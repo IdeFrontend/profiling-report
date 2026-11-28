@@ -857,6 +857,9 @@ describe('ReportToolbar', () => {
     expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*background:\s*rgba\(42,\s*42,\s*42,\s*0\.41\)/);
     expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*height:\s*28px/);
     expect(src).toMatch(/\.pr-compare__k\s*\{[^}]*color:\s*#999999/);
+    // Aside chevron: masked glyph, CSS triangle hidden (bare 20px box looked broken).
+    expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev\)\s*\{[^}]*mask:\s*url\('\.\.\/icons\/chevron-down\.png'\)/);
+    expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev::before\)\s*\{[^}]*display:\s*none/);
     expect(src).not.toMatch(/\.pr-compare__baseline/);
     expect(src).not.toMatch(/\.pr-compare__select/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);

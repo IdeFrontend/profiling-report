@@ -2366,7 +2366,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-compare__field :deep(.pr-metric-select__chev) {
   width: 20px;
   height: 20px;
-  color: #b3b3b3;
+  flex: 0 0 20px;
+  background-color: #b3b3b3;
+  -webkit-mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+  mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+}
+
+.pr-compare__field :deep(.pr-metric-select__chev::before) {
+  display: none;
 }
 
 .pr-compare__exit {
