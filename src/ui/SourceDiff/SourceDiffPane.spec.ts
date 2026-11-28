@@ -27,6 +27,21 @@ const sudu = vi.hoisted(() => ({
     setVScrollListener: ReturnType<typeof vi.fn>;
     setVScrollPos: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    $w4: {
+      $rootView0: {
+        $editor3: {
+          $colors: {
+            $codeMapBg: {
+              $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
+              $insertedColor: { $r: number; $g1: number; $b: number; $a: number };
+              $editedColor: { $r: number; $g1: number; $b: number; $a: number };
+              $editedColor2: { $r: number; $g1: number; $b: number; $a: number };
+              $excludedColor: { $r: number; $g1: number; $b: number; $a: number };
+            };
+          };
+        };
+      };
+    };
   }[],
 }));
 
@@ -36,11 +51,27 @@ vi.mock('@sudu-ide/code-review', () => ({
   newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
     sudu.args.push(args);
     sudu.sides.push(left);
+    const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
     const view = {
       setModel: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
       dispose: vi.fn(),
+      $w4: {
+        $rootView0: {
+          $editor3: {
+            $colors: {
+              $codeMapBg: {
+                $deletedColor: { ...opaque },
+                $insertedColor: { ...opaque },
+                $editedColor: { ...opaque },
+                $editedColor2: { ...opaque },
+                $excludedColor: { ...opaque },
+              },
+            },
+          },
+        },
+      },
     };
     sudu.views.push(view);
     return view;
@@ -782,6 +813,26 @@ describe('SourceDiffPane', () => {
     expect(button.classes()).toContain('pr-src-diff-pane__icon-btn');
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-115: the SideDiff code-map palette is cleared before setModel', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
+    for (const key of [
+      '$deletedColor',
+      '$insertedColor',
+      '$editedColor',
+      '$editedColor2',
+      '$excludedColor',
+    ] as const) {
+      expect(mapBg[key].$a).toBe(0);
+    }
+    expect(view.setModel).toHaveBeenCalledWith(sudu.diffModel);
+    // The vertical scrollbar API stays; only the map palette is cleared.
+    expect(paneSrc).not.toContain('setVScrollVisible(false)');
     wrapper.unmount();
   });
 });
