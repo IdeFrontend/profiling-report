@@ -15,7 +15,8 @@ const tableSrc = readFileSync(resolve(__dirname, '../SourceView/SourceMetricsTab
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
-  lineHeight: (_born?: number): number => 18,
+  lineHeight: (_born?: number, _serial?: number): number => 18,
+  editors: 0,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
     dispose: ReturnType<typeof vi.fn>;
@@ -49,10 +50,12 @@ vi.mock('@sudu-ide/code-review', () => ({
   // editor was created at, so a test can keep a pre-zoom device height on it.
   newEditor: vi.fn(() => {
     const born = sudu.dpr;
+    const serial = sudu.editors;
+    sudu.editors += 1;
     return {
       dispose: vi.fn(),
       getDevicePixelRatio: () => sudu.dpr,
-      getLineHeight: () => sudu.lineHeight(born),
+      getLineHeight: () => sudu.lineHeight(born, serial),
       getFontSize: () => 12 * sudu.dpr,
       getFontFamily: () => 'monospace',
     };
@@ -93,6 +96,7 @@ describe('SourceDiffPane', () => {
     sudu.views.length = 0;
     sudu.args.length = 0;
     sudu.dpr = 1;
+    sudu.editors = 0;
     sudu.lineHeight = () => 18;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
@@ -366,7 +370,7 @@ describe('SourceDiffPane', () => {
     scroll.scrollTop = 40;
     scroll.dispatchEvent(new Event('scroll'));
 
-    sudu.lineHeight = (born) => (born === end ? 24 : 0);
+    sudu.lineHeight = (born) => (born === end ? 30 : 0);
     sudu.dpr = mid;
     Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
     window.dispatchEvent(new Event('resize'));
@@ -374,15 +378,65 @@ describe('SourceDiffPane', () => {
     Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
     window.dispatchEvent(new Event('resize'));
     await nextTick();
-    expect(rowHeight()).toBe(24 / end);
+    // 30/12 is 2.5, not the pre-zoom 20/10. Device scroll moves with the ratio.
+    expect(rowHeight()).toBe(30 / end);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(20 * (30 / end) * end));
     const calls = view.setVScrollPos.mock.calls.length;
 
     for (let i = 0; i < 12; i += 1) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     await nextTick();
-    expect(rowHeight()).toBe(24 / end);
+    expect(rowHeight()).toBe(30 / end);
     expect(view.setVScrollPos).toHaveBeenCalledTimes(calls);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-110: zooming back does not apply the probe a later zoom replaced', async () => {
+    const start = 30;
+    const mid = 31;
+    const end = 32;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    const oldSerial = sudu.editors;
+    let releaseOld = false;
+    sudu.lineHeight = (born, serial) => {
+      if (serial === oldSerial) return releaseOld ? 80 : 0;
+      if (born === end) return 16;
+      if (born === mid) return 62;
+      return 20;
+    };
+
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    sudu.dpr = end;
+    Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(rowHeight()).toBe(16 / end);
+
+    const editorsBeforeBack = sudu.editors;
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(sudu.editors).toBe(editorsBeforeBack + 1);
+    expect(rowHeight()).toBe(62 / mid);
+
+    releaseOld = true;
+    for (let i = 0; i < 4; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await nextTick();
+    expect(rowHeight()).toBe(62 / mid);
     wrapper.unmount();
   });
 

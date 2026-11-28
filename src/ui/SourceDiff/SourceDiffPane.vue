@@ -146,6 +146,9 @@ function measureDiff(
   if (cached && cached.dpr === currentDpr) return cached;
   const pending = inflightByTheme.get(DIFF_EDITOR_THEME);
   if (pending && pending.dpr === currentDpr) return pending.promise;
+  // A newer ratio replaces the slot. The previous promise must not still look
+  // like the owner, or a zoom back to its ratio reuses the stale editor.
+  if (pending) inflightByTheme.delete(DIFF_EDITOR_THEME);
   if (typeof document === 'undefined') return fallbackMeasurement(currentDpr);
   const host = document.createElement('div');
   host.id = `pr-src-diff-measure-${Math.random().toString(36).slice(2)}`;
@@ -296,6 +299,7 @@ let view: SideDiffView | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
+let resizeEpoch = 0;
 /** Device px applied by the parent; its own scroll echo must not bounce back. */
 let pendingEcho = -1;
 /** CSS scrollTop just written by the editor or by setScrollCss. The browser
@@ -541,11 +545,15 @@ function onViewportResize(): void {
   if (currentDpr === measurement.value?.dpr) return;
   const oldRowH = rowH.value;
   const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
+  const epoch = ++resizeEpoch;
   const measured = measureDiff(suduApi, props.workers);
   // A positive line height is synchronous, so the zoom test sees the new row
   // height in this turn. A zero first read (a real probe) resolves on a frame.
   if (isMeasurementPromise(measured)) {
-    void measured.then((value) => applyZoomMeasurement(value, topRow));
+    void measured.then((value) => {
+      if (epoch !== resizeEpoch) return;
+      applyZoomMeasurement(value, topRow);
+    });
     return;
   }
   applyZoomMeasurement(measured, topRow);
