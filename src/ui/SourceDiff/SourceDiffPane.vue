@@ -295,6 +295,34 @@ const gutterCss = computed(() => {
 
 type SideDiffView = ReturnType<SuduApi['newSideDiff']>;
 
+type CodeMapBg = {
+  $deletedColor?: { $a?: number };
+  $insertedColor?: { $a?: number };
+  $editedColor?: { $a?: number };
+  $editedColor2?: { $a?: number };
+  $excludedColor?: { $a?: number };
+};
+
+/**
+ * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
+ * is present. There is no public hide API; theme indices 25–29 are no-ops.
+ * ponytail: private `$w4.$rootView0.$editor3` path (same as setVScrollVisible).
+ */
+function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
+  const mapBg = (
+    sideDiff as {
+      $w4?: { $rootView0?: { $editor3?: { $colors?: { $codeMapBg?: CodeMapBg } } } };
+    }
+  ).$w4?.$rootView0?.$editor3?.$colors?.$codeMapBg;
+  if (!mapBg) return;
+  const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
+  mapBg.$deletedColor = clear;
+  mapBg.$insertedColor = clear;
+  mapBg.$editedColor = clear;
+  mapBg.$editedColor2 = clear;
+  mapBg.$excludedColor = clear;
+}
+
 let view: SideDiffView | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
@@ -502,6 +530,8 @@ async function boot(): Promise<void> {
       },
       props.side === 'left',
     );
+    // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
+    hideSideDiffCodeMap(view);
     if (props.diffModel) view.setModel(props.diffModel);
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
