@@ -820,10 +820,19 @@ describe('ReportToolbar', () => {
     expect(hidden.find('[data-testid="compare-report-select"]').exists()).toBe(true);
     expect(hidden.find('[data-testid="compare-operator-select"]').exists()).toBe(true);
     expect(hidden.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'en-US'));
+    expect(hidden.find('.pr-compare__field').exists()).toBe(true);
+    expect(hidden.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
+      `${t('sourceDiffReport', 'en-US')}:`,
+      `${t('sourceDiffOperator', 'en-US')}:`,
+    ]);
     hidden.unmount();
 
     const zh = mount(ReportToolbar, { props: { ...base, locale: 'zh-CN' } });
     expect(zh.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'zh-CN'));
+    expect(zh.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
+      `${t('sourceDiffReport', 'zh-CN')}：`,
+      `${t('sourceDiffOperator', 'zh-CN')}：`,
+    ]);
     expect(zh.get('[data-testid="compare-report-select"] button').attributes('aria-label'))
       .toBe(`${t('sourceDiffReport', 'zh-CN')}: a.rep`);
     expect(zh.get('[data-testid="compare-operator-select"] button').attributes('aria-label'))
@@ -841,10 +850,13 @@ describe('ReportToolbar', () => {
     expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*min-height:\s*60px/);
     expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*padding:\s*8px/);
     expect(src).toMatch(/\.pr-toolbar--compare\s*\{[^}]*gap:\s*8px/);
-    // Left group uses the shared 8px rhythm.
+    // Left group uses the shared 8px rhythm; selects share one aside-style field.
     expect(src).toMatch(/\.pr-compare__left\s*\{[^}]*gap:\s*8px/);
     expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*font-weight:\s*400/);
     expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*color:\s*#ffffff/);
+    expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*background:\s*rgba\(42,\s*42,\s*42,\s*0\.41\)/);
+    expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*height:\s*28px/);
+    expect(src).toMatch(/\.pr-compare__k\s*\{[^}]*color:\s*#999999/);
     expect(src).not.toMatch(/\.pr-compare__baseline/);
     expect(src).not.toMatch(/\.pr-compare__select/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);

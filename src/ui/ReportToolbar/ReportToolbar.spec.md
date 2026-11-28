@@ -129,7 +129,7 @@ Sketch shows **seven** action icons (fit, measure, chart, flag, deps, layers, he
 
 ### Compare chrome (source-diff)
 
-Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1130/1130_仿真上板公共_baseline和源码diff_源码对比.jpeg) (7680×4320 = 4 image px per CSS px). The compare band reuses the Timeline chrome: `60px` tall, `8px` padding, `#3a3a3a` bottom edge and the top-left accent wash. Only the structural left group (title → report select → operator select) is compare-specific; the shared search pill (`190px`, radius `4px`, icon `16px`) and the `6px` action-icon radius are the Timeline tokens.
+Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1130/1130_仿真上板公共_baseline和源码diff_源码对比.jpeg) (7680×4320 = 4 image px per CSS px). The compare band reuses the Timeline chrome: `60px` tall, `8px` padding, `#3a3a3a` bottom edge and the top-left accent wash. Only the structural left group (title → labeled report/operator field) is compare-specific; the shared search pill (`190px`, radius `4px`, icon `16px`) and the `6px` action-icon radius are the Timeline tokens.
 
 | Token | Value |
 |-------|--------|
@@ -137,9 +137,12 @@ Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1
 | Wash | visible: same 208px top-left accent fade as Timeline |
 | Edges | no top inset line; `border-bottom: 1px solid #3a3a3a` |
 | Operator trigger (tab strip) | same `.pr-op-select__trigger` as the Timeline tab: `padding: 4px 6px`, `font-size: 18px` / `700` / lh `26px`; x = band `8px` inset |
-| Title 源码对比 | first item of the compare left group; `12px` / `400` / `#ffffff`; margin-right `8px` |
-| Report select | inline `CardMetricSelect` (`compare-report-select`); `max-width: 11.5rem` (`184px`), `flex: 0 1 auto`, value ellipsis; lists only the checked baselines, labelled by `baselineDisplayTitle`; aria label `sourceDiffReport: <title>`; emits `update:primaryBaselineId` |
-| Operator select | inline `CardMetricSelect` (`compare-operator-select`); same width and ellipsis; lists the selected baseline's operators, labelled by `ReportOperator.label` then the id; aria label `sourceDiffOperator: <label>`; emits `update:compareOperatorId` |
+| Title 源码对比 | first item of the compare left group; `12px` / `400` / `#ffffff`; `8px` gap to the field |
+| Field chrome | one `.pr-compare__field` shared strip (`28px`, radius `4px`, `padding: 0 12px`, `rgba(42,42,42,0.41)`) holding both sub-selects — same tokens as the aside baseline row |
+| Report caption | `.pr-compare__k` `Report:` / `报告：` (`12px` / `#999999`) before the report select |
+| Operator caption | `.pr-compare__k` `Operator:` / `算子：` before the operator select |
+| Report select | inline `CardMetricSelect` (`compare-report-select`); `max-width: 11.5rem` (`184px`), value ellipsis; lists only the checked baselines, labelled by `baselineDisplayTitle`; aria label `sourceDiffReport: <title>`; emits `update:primaryBaselineId` |
+| Operator select | inline `CardMetricSelect` (`compare-operator-select`); value ellipsis; lists the selected baseline's operators, labelled by `ReportOperator.label` then the id; aria label `sourceDiffOperator: <label>`; emits `update:compareOperatorId` |
 | Exit comparison | label `#b4b4b4`; box `114.41×28`, bg `#343434` (unchanged) |
 | Right group | after exit: search, then 6 icon actions (find next/prev, highest, sort asc/desc, lowest); gaps `8px` |
 | Narrow widths | each select stays capped at `11.5rem` and ellipsizes its label; when the band runs out of room the compare toolbar wraps (`flex-wrap: wrap`, `overflow-x: visible`) and the right group drops to a second row instead of being cropped |
@@ -241,7 +244,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 34. **PR-TOOLBAR-033** — The baselines control is absent when `pickBaselineFile` is not provided; with the hook the control renders and the checked set flows through `update:baselines` — there is no row-selection emit (the aside's Baseline dropdown is the only global selector).
 35. **PR-TOOLBAR-034** — The toolbar exposes `closeBaselinesPicker()` (next to `syncToolbarClipInert`): it calls the picker's exposed `close()` and dismisses an open baselines popover — the root wires it to the aside's `baseline-bar-down` (review PR #234).
 36. **PR-TOOLBAR-040** — The compare chrome has **no** `export-html` button (export stays in the normal report chrome only). It renders two inline `CardMetricSelect`s: `compare-report-select` lists the checked `baselines` and is labelled by `baselineDisplayTitle`; `compare-operator-select` lists the selected baseline's `operators` and is labelled by `ReportOperator.label`, falling back to the id. Neither control is a native `<select>`; the report select emits `update:primaryBaselineId` and the operator select emits `update:compareOperatorId`.
-37. **PR-TOOLBAR-041** — The compare chrome reuses the Timeline band: `60px` tall with `padding: 8px`, `border-bottom: 1px solid #3a3a3a`, no inset top line, corner wash visible, toolbar gap `8px`. The compare left group is a `flex` row with an `8px` gap (title → report select → operator select), title `#ffffff` at weight `400`, exit label `#b4b4b4`. The compare search pill reuses the Timeline tokens (`190px`, radius `4px`, `32px` text inset, icon `16px` at `10px`, placeholder `#999999`), and compare action icons keep the `6px` base radius with `8px` gaps. Exit box, labels, status bar, and the tab-strip operator selector (x `8` in both tabs) are unchanged.
+37. **PR-TOOLBAR-041** — The compare chrome reuses the Timeline band: `60px` tall with `padding: 8px`, `border-bottom: 1px solid #3a3a3a`, no inset top line, corner wash visible, toolbar gap `8px`. The compare left group is a `flex` row with an `8px` gap (title → shared field), title `#ffffff` at weight `400`, exit label `#b4b4b4`. The report and operator selects sit in one `.pr-compare__field` (`28px`, radius `4px`, `rgba(42,42,42,0.41)`) with visible `Report:` / `Operator:` captions (`#999999`), matching the aside baseline row. The compare search pill reuses the Timeline tokens (`190px`, radius `4px`, `32px` text inset, icon `16px` at `10px`, placeholder `#999999`), and compare action icons keep the `6px` base radius with `8px` gaps. Exit box, labels, status bar, and the tab-strip operator selector (x `8` in both tabs) are unchanged.
 38. **PR-TOOLBAR-042** — Picking a report emits `update:primaryBaselineId` with that baseline id; the root switches the right pane and resets the operator to the new baseline's default. Picking an operator emits `update:compareOperatorId` and swaps only the right pane. Long labels shrink with an ellipsis inside the left group before the right action group wraps, so no compare control overlaps or clips at 640–1920px.
 39. **PR-TOOLBAR-043** — On the Source tab the compare entry is always rendered: `disabled` when `compareAvailable` is false and enabled otherwise. The disabled state is greyed (`opacity: 0.45`, `cursor: default`) and its hover does not change the background.
 
@@ -269,6 +272,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
+- **2026-11-29** — Compare report/operator selects share one aside-style field with `Report:` / `Operator:` captions (`PR-TOOLBAR-041`).
 - **2026-11-26** — Compare chrome replaces the static primary-baseline text with two inline `CardMetricSelect`s (`PR-TOOLBAR-040`..`PR-TOOLBAR-042`): `compare-report-select` over the checked baselines and `compare-operator-select` over the selected baseline's operators; the `.pr-compare__baseline` label/value and its `305px` CSS are removed.
 - **2026-11-25** — Spec prose corrected: `PR-TOOLBAR-041` no longer lists the removed compare dock as unchanged, and the OP-selector changelog entry now states the tab strip must be visible on Source compare.
 - **2026-11-25** — Compare chrome aligned to the Timeline chrome (`PR-TOOLBAR-041`): band `40 → 60px` with `padding: 5.5px 8px → 8px`, `#2a2a2a` edges → no inset line + `1px solid #3a3a3a` bottom, corner wash restored; compare toolbar/left-group/right-group gaps normalised to `8px`; compare search pill `184px`/`6px`/`44.75px` → shared `190px`/`4px`/`32px`; compare action-icon radius `4 → 6px`.
