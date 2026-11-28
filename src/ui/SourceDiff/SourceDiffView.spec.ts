@@ -31,7 +31,13 @@ vi.mock('@sudu-ide/code-review', () => ({
   }),
   newSideDiff: vi.fn((_args: unknown, left: boolean) => {
     sudu.sides.push(left);
-    const view = { setModel: vi.fn(), setVScrollListener: vi.fn(), setVScrollPos: vi.fn(), dispose: vi.fn() };
+    const view = {
+      setModel: vi.fn(),
+      setVScrollVisible: vi.fn(),
+      setVScrollListener: vi.fn(),
+      setVScrollPos: vi.fn(),
+      dispose: vi.fn(),
+    };
     sudu.views.push(view);
     return view;
   }),

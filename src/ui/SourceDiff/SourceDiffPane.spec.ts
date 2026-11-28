@@ -24,6 +24,7 @@ const sudu = vi.hoisted(() => ({
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
+    setVScrollVisible: ReturnType<typeof vi.fn>;
     setVScrollListener: ReturnType<typeof vi.fn>;
     setVScrollPos: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
@@ -54,6 +55,7 @@ vi.mock('@sudu-ide/code-review', () => ({
     const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
     const view = {
       setModel: vi.fn(),
+      setVScrollVisible: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
       dispose: vi.fn(),
@@ -831,8 +833,15 @@ describe('SourceDiffPane', () => {
       expect(mapBg[key].$a).toBe(0);
     }
     expect(view.setModel).toHaveBeenCalledWith(sudu.diffModel);
-    // The vertical scrollbar API stays; only the map palette is cleared.
-    expect(paneSrc).not.toContain('setVScrollVisible(false)');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-116: SideDiff hides the vertical scrollbar like SuduCodePane', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1 })],
+      'left',
+    );
+    expect(sudu.views.at(-1)!.setVScrollVisible).toHaveBeenCalledWith(false);
     wrapper.unmount();
   });
 });

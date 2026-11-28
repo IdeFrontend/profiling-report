@@ -533,6 +533,8 @@ async function boot(): Promise<void> {
     // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
     hideSideDiffCodeMap(view);
     if (props.diffModel) view.setModel(props.diffModel);
+    // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
+    view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
