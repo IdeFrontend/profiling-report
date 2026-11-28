@@ -46,12 +46,39 @@ export function diffRowsByKind(rows: DiffRow[], kind: DiffRowKind): number[] {
   return out
 }
 
-/** One aligned block from the library's `oseewd_DiffRange` (0-based line indices). */
+/**
+ * One aligned block from the library's `oseewd_DiffRange` (0-based line indices).
+ * Sudu `$type`: 0 equal, 1 delete, 2 insert, 3 edit. Optional for hand-built tests.
+ */
 export interface DiffRangeLike {
   $fromL: number
   $lenL: number
   $fromR: number
   $lenR: number
+  $type?: number
+}
+
+/** Edition when Sudu says so, or both sides are non-empty (tests that omit `$type`). */
+function isEditionRange(range: DiffRangeLike): boolean {
+  if (range.$type === 3) return true
+  if (range.$type != null) return false
+  return range.$lenL > 0 && range.$lenR > 0
+}
+
+function kindForRangeCell(
+  range: DiffRangeLike,
+  hasLeft: boolean,
+  hasRight: boolean,
+  leftText: string,
+  rightText: string,
+): DiffRowKind {
+  // Edition: Sudu paints every line yellow, including unpaired excess on the longer side.
+  if (isEditionRange(range)) {
+    if (hasLeft && hasRight && leftText === rightText) return 'same'
+    return 'changed'
+  }
+  if (hasLeft && hasRight) return leftText === rightText ? 'same' : 'changed'
+  return hasLeft ? 'onlyLeft' : 'onlyRight'
 }
 
 /**
@@ -83,7 +110,7 @@ export function rowsFromRanges(
       const leftText = hasLeft ? left[leftIndex] ?? '' : ''
       const rightText = hasRight ? right[rightIndex] ?? '' : ''
       rows.push({
-        kind: hasLeft && hasRight ? (leftText === rightText ? 'same' : 'changed') : hasLeft ? 'onlyLeft' : 'onlyRight',
+        kind: kindForRangeCell(range, hasLeft, hasRight, leftText, rightText),
         leftLine: hasLeft ? leftIndex + 1 : null,
         rightLine: hasRight ? rightIndex + 1 : null,
         leftText,
