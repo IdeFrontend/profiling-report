@@ -179,7 +179,8 @@ function measureDiff(
       return measured;
     }
     const pendingEditor = editor;
-    const promise = waitForLineHeight(pendingEditor).then((height) => {
+    // Annotate before the self-compare in `.then`, or TS7022 treats `promise` as any.
+    const promise: Promise<DiffMeasurement> = waitForLineHeight(pendingEditor).then((height) => {
       const current = inflightByTheme.get(DIFF_EDITOR_THEME);
       const stillMine = current?.promise === promise;
       if (stillMine) inflightByTheme.delete(DIFF_EDITOR_THEME);
