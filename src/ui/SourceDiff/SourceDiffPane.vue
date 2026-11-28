@@ -79,13 +79,22 @@ function measurementFrom(editor: ProbeEditor, lineHeight: number): DiffMeasureme
   };
 }
 
-function settleProbe(editor: ProbeEditor, host: HTMLElement, lineHeight: number): DiffMeasurement {
+function settleProbe(
+  editor: ProbeEditor,
+  host: HTMLElement,
+  lineHeight: number,
+  cache: boolean,
+): DiffMeasurement {
   const measured = measurementFrom(editor, lineHeight);
-  editor.dispose();
-  host.remove();
+  try {
+    editor.dispose();
+  } finally {
+    host.remove();
+  }
   // A timed-out 0 is the 18px fallback. Do not cache it: the next open can still
-  // read a real line height.
-  if (lineHeight > 0) measurementByTheme.set(DIFF_EDITOR_THEME, measured);
+  // read a real line height. A probe that lost the in-flight slot, or whose ratio
+  // moved, must not overwrite the one measurement this theme keeps.
+  if (cache && lineHeight > 0) measurementByTheme.set(DIFF_EDITOR_THEME, measured);
   return measured;
 }
 
@@ -126,28 +135,51 @@ function measureDiff(
   if (typeof document === 'undefined') return fallbackMeasurement(currentDpr);
   const host = document.createElement('div');
   host.id = `pr-src-diff-measure-${Math.random().toString(36).slice(2)}`;
+  host.setAttribute('inert', '');
+  host.setAttribute('aria-hidden', 'true');
   host.style.position = 'fixed';
   host.style.left = '-10000px';
   host.style.top = '0';
   host.style.width = '64px';
   host.style.height = '64px';
+  host.style.pointerEvents = 'none';
   document.body.append(host);
-  const editor = api.newEditor({
-    containerId: host.id,
-    workers,
-    readonly: true,
-    disableParser: true,
-    theme: DIFF_EDITOR_THEME,
-  });
-  const lineHeight = editor.getLineHeight();
-  if (lineHeight > 0) return settleProbe(editor, host, lineHeight);
-  const promise = waitForLineHeight(editor).then((height) => {
-    const current = inflightByTheme.get(DIFF_EDITOR_THEME);
-    if (current?.promise === promise) inflightByTheme.delete(DIFF_EDITOR_THEME);
-    return settleProbe(editor, host, height);
-  });
-  inflightByTheme.set(DIFF_EDITOR_THEME, { dpr: currentDpr, promise });
-  return promise;
+  let editor: ProbeEditor | undefined;
+  let handedOff = false;
+  try {
+    editor = api.newEditor({
+      containerId: host.id,
+      workers,
+      readonly: true,
+      disableParser: true,
+      theme: DIFF_EDITOR_THEME,
+    });
+    const lineHeight = editor.getLineHeight();
+    if (lineHeight > 0) {
+      const measured = settleProbe(editor, host, lineHeight, true);
+      handedOff = true;
+      return measured;
+    }
+    const pendingEditor = editor;
+    const promise = waitForLineHeight(pendingEditor).then((height) => {
+      const current = inflightByTheme.get(DIFF_EDITOR_THEME);
+      const stillMine = current?.promise === promise;
+      if (stillMine) inflightByTheme.delete(DIFF_EDITOR_THEME);
+      const dprNow = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+      return settleProbe(pendingEditor, host, height, stillMine && dprNow === currentDpr);
+    });
+    inflightByTheme.set(DIFF_EDITOR_THEME, { dpr: currentDpr, promise });
+    handedOff = true;
+    return promise;
+  } finally {
+    if (!handedOff) {
+      try {
+        editor?.dispose();
+      } finally {
+        host.remove();
+      }
+    }
+  }
 }
 </script>
 
@@ -416,9 +448,25 @@ async function boot(): Promise<void> {
     if (disposed || !editorHost.value || !props.workers) return;
     suduApi = api;
     editorHost.value.id = containerId;
-    const measured = measureDiff(api, props.workers);
-    measurement.value = isMeasurementPromise(measured) ? await measured : measured;
+    let measured = measureDiff(api, props.workers);
+    if (isMeasurementPromise(measured)) measured = await measured;
+    // view is still null, so a zoom during this wait never entered
+    // onViewportResize. The probe editor kept the ratio it was created at.
+    // ponytail: PROBE_FRAMES retries, then the next window resize measures again.
+    let spins = 0;
+    while (
+      !disposed &&
+      editorHost.value &&
+      props.workers &&
+      (window.devicePixelRatio || 1) !== measured.dpr &&
+      spins < PROBE_FRAMES
+    ) {
+      spins += 1;
+      const again = measureDiff(api, props.workers);
+      measured = isMeasurementPromise(again) ? await again : again;
+    }
     if (disposed || !editorHost.value || !props.workers) return;
+    measurement.value = measured;
     rowH.value = measurement.value.rowHeightCss;
     view = api.newSideDiff(
       {

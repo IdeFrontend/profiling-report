@@ -15,12 +15,15 @@ source-line metrics table for that side.
   column) and shares the row height, so line 1 starts level with metric row 1.
 - The row height is the probe editor's device line height divided by the device
   pixel ratio, with no rounding. The probe is a temporary plain Sudu editor in an
-  attached off-screen box. Sudu applies the font on a resize observer after
-  `newEditor` returns, so a zero first `getLineHeight()` waits a few frames. A zero
-  read does not stick the table at 18px, and that fallback is not cached. A positive
-  read is kept per theme and re-measured when `window.devicePixelRatio` changes
-  (browser zoom). `getFontSize()` is device pixels and is stored as CSS px. A zoom
-  restores the visible row after the new row height commits.
+  attached off-screen box that is inert and hidden from assistive tech. Sudu applies
+  the font on a resize observer after `newEditor` returns, so a zero first
+  `getLineHeight()` waits a few frames. A zero read does not stick the table at 18px.
+  A line height that stays 0 falls back to 18px, and that fallback is not cached. A
+  positive read is kept per theme (one ratio) and re-measured when
+  `window.devicePixelRatio` changes (browser zoom). A zoom that lands while the cold
+  probe is still waiting is measured again before the canvas is created, and scroll
+  uses the ratio from after the change. `getFontSize()` is device pixels and is
+  stored as CSS px. A zoom restores the visible row after the new row height commits.
 - The metrics file handed to the table omits `lineCount`, so the table extent is the
   view-row list. A source `lineCount` shorter than that list does not drop the tail.
 - The metrics table is the scroll authority in CSS pixels; the pane converts to device
@@ -40,6 +43,7 @@ source-line metrics table for that side.
 - **PR-DIFF-107** A row this side lacks paints no overlay, and its metrics row stays blank: no capsule, no divider, no separator.
 - **PR-DIFF-108** Every element inside the code plane has a computed `background-image` without `repeating-linear-gradient`; the metric hatch belongs only to rows that carry values.
 - **PR-DIFF-110** A browser-zoom change (device pixel ratio) re-measures the row height and keeps the top visible source row; a second resize at the same ratio does not re-measure or re-scroll.
-- **PR-DIFF-111** The code plane sends theme index `15` (`#432224`) for rows only the left file has, index `17` (`#432224`) for rows only the right file has, and index `23` (`#463520`) for a changed row both files have. Index `24` (edited-token overlay) matches `23` so word bands cannot keep the default blue. Each worker DiffInfo, including the token diff that replaces the line-only one, has per-token `$elementTypes` cleared before the code plane paints, so the code plane is line bands only. The library paints those hexes verbatim. The design has exactly two band states: the metrics table repeats the band per row kind — removed `#472628`, modified `#4a3924` — and a row this side lacks carries no tint. Untinted rows do not highlight on hover. A 1 px `#2a2a2a` divider sits on the metrics plane's left edge, and every untinted, non-blank metrics row draws a 1 px `#2a2a2a` bottom line with an inset box-shadow so its 18 px height never changes; tinted and blank rows draw none. The header keeps `#2a2a2a` with a 1 px `#353535` bottom edge.
+- **PR-DIFF-111** The code plane sends theme index `15` (`#432224`) for rows only the left file has, index `17` (`#432224`) for rows only the right file has, and index `23` (`#463520`) for a changed row both files have. Index `24` (edited-token overlay) matches `23` so word bands cannot keep the default blue. Each worker DiffInfo, including the token diff that replaces the line-only one, has per-token `$elementTypes` cleared before the code plane paints, so the code plane is line bands only. The library paints those hexes verbatim. The design has exactly two band states: the metrics table repeats the band per row kind — removed `#472628`, modified `#4a3924` — and a row this side lacks carries no tint. Untinted rows do not highlight on hover. A 1 px `#2a2a2a` divider sits on the metrics plane's left edge, and every untinted, non-blank metrics row draws a 1 px `#2a2a2a` bottom line with an inset box-shadow so the line does not add a pixel to the measured row height; tinted and blank rows draw none. The header keeps `#2a2a2a` with a 1 px `#353535` bottom edge.
 - **PR-DIFF-112** The pane bar shows the workspace pick button (`source-diff-workspace-${side}`) only when `workspaceAvailable` is true. The button uses the pane-bar icon style and the `workspaceTitle` label, and a click emits `pick-workspace` with no payload.
-- **PR-DIFF-113** The metrics row height is the probe editor's device line height divided by the device pixel ratio, read after Sudu has applied the font. A zero first read does not stick the table at 18px.
+- **PR-DIFF-113** The metrics row height is the probe editor's device line height divided by the device pixel ratio, read after Sudu has applied the font. A zero first read does not stick the table at 18px. A line height that stays 0 falls back to 18px, and that fallback is not cached: the next open at the same ratio reads the probe again.
+- **PR-DIFF-114** A device-pixel-ratio change during the cold probe, before the canvas exists, is measured again. Scroll uses the ratio from after the change.

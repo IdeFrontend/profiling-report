@@ -1009,8 +1009,9 @@ tr:hover td {
   background: #472628;
 }
 
-/* Diff plane 1px row line, inset so the 18px row keeps its height. Tinted and blank
-   spacer rows stay unbroken, matching the code bands and PR-DIFF-107. */
+/* Diff plane 1px row line, inset so it does not add a pixel to the measured row
+   height. Tinted and blank spacer rows stay unbroken, matching the code bands
+   and PR-DIFF-107. */
 .pr-src-metrics--toned tbody tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--modified):not(.pr-src-metrics__row--blank) td {
   box-shadow: inset 0 -1px 0 #2a2a2a;
 }
