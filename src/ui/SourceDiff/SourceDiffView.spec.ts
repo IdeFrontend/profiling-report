@@ -114,7 +114,8 @@ describe('SourceDiffView', () => {
     await nextTick();
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as { kind: string }[];
     // The LCS would pair 'b' with nothing and keep 'c' same; the library hunks win.
-    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'onlyLeft']);
+    // Edition excess on the longer side is changed (yellow), not onlyLeft (red).
+    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'changed']);
     wrapper.unmount();
   });
 

@@ -56,3 +56,4 @@ source-line metrics table for that side.
 - **PR-DIFF-114** A device-pixel-ratio change during the cold probe, before the canvas exists, is measured again with an editor created at the new ratio. Scroll uses that ratio. The line height of the editor created before the change is not kept.
 - **PR-DIFF-115** The SideDiff code map over the vertical scrollbar is not visible.
 - **PR-DIFF-116** After SideDiff boots, the pane calls `setVScrollVisible(false)` so the canvas vertical scrollbar stays hidden, the same as the standard Source editor (`SuduCodePane`).
+- **PR-DIFF-117** An unequal **edition** hunk (Sudu DiffRange `$type` 3, or both sides non-empty) paints **modified** on every metrics row that has a source line on this side — including unpaired excess lines the other pane lacks. Pure delete/insert hunks still paint **removed**. The empty side of an excess row stays blank/untinted.

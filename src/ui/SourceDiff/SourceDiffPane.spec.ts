@@ -844,4 +844,30 @@ describe('SourceDiffPane', () => {
     expect(sudu.views.at(-1)!.setVScrollVisible).toHaveBeenCalledWith(false);
     wrapper.unmount();
   });
+
+  it('PR-DIFF-117: edition excess metrics rows are modified, not removed', async () => {
+    const file: SourceFileModel = {
+      ...metrics,
+      lines: [1, 2, 3].map((line) => ({ line, values: { cycles: line * 10 } })),
+    };
+    // Unequal edition: first row paired, next two excess on the left (Sudu paints all yellow).
+    const rows = [
+      row({ kind: 'changed', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'A' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: null, leftText: 'b' }),
+      row({ kind: 'changed', leftLine: 3, rightLine: null, leftText: 'c' }),
+    ];
+    const left = await mountPane(rows, 'left', file);
+    expect(left.get('tr[data-line="1"]').classes()).toContain('pr-src-metrics__row--modified');
+    expect(left.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
+    expect(left.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--modified');
+    expect(left.get('tr[data-line="2"]').classes()).not.toContain('pr-src-metrics__row--removed');
+    left.unmount();
+
+    const right = await mountPane(rows, 'right', file);
+    expect(right.get('tr[data-line="1"]').classes()).toContain('pr-src-metrics__row--modified');
+    // Excess view rows are spacers on the short side — blank, not red.
+    expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--blank');
+    expect(right.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--blank');
+    right.unmount();
+  });
 });
