@@ -31,7 +31,14 @@ const DIFF_EDITOR_THEME = {
 
 interface DiffMeasurement {
   rowHeightCss: number;
+  /** Editor ratio at settle. Sudu reports the live `window.devicePixelRatio`. */
   dpr: number;
+  /**
+   * Window ratio when this probe was created. A zoom during the wait moves
+   * `dpr` with the window and leaves this behind, which is the signal to
+   * measure again instead of trusting the line height of the old editor.
+   */
+  startedDpr: number;
   fontSize: number;
   fontFamily: string | null;
 }
@@ -55,6 +62,7 @@ function fallbackMeasurement(dpr: number): DiffMeasurement {
   return {
     rowHeightCss: 18,
     dpr,
+    startedDpr: dpr,
     fontSize: SOURCE_TAB_EDITOR_FONT.size,
     fontFamily: SOURCE_TAB_EDITOR_FONT.family,
   };
@@ -65,7 +73,11 @@ function fallbackMeasurement(dpr: number): DiffMeasurement {
  * rounding it up to 18 makes every metrics row one device pixel taller than
  * the canvas line.
  */
-function measurementFrom(editor: ProbeEditor, lineHeight: number): DiffMeasurement {
+function measurementFrom(
+  editor: ProbeEditor,
+  lineHeight: number,
+  startedDpr: number,
+): DiffMeasurement {
   const windowDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = editor.getDevicePixelRatio() || windowDpr;
   const deviceFont = editor.getFontSize();
@@ -73,6 +85,7 @@ function measurementFrom(editor: ProbeEditor, lineHeight: number): DiffMeasureme
   return {
     rowHeightCss: lineHeight > 0 ? cssRowHeight({ lineHeight, dpr }) : fallback.rowHeightCss,
     dpr,
+    startedDpr,
     // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
     fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
     fontFamily: editor.getFontFamily() || fallback.fontFamily,
@@ -84,8 +97,9 @@ function settleProbe(
   host: HTMLElement,
   lineHeight: number,
   cache: boolean,
+  startedDpr: number,
 ): DiffMeasurement {
-  const measured = measurementFrom(editor, lineHeight);
+  const measured = measurementFrom(editor, lineHeight, startedDpr);
   try {
     editor.dispose();
   } finally {
@@ -156,7 +170,7 @@ function measureDiff(
     });
     const lineHeight = editor.getLineHeight();
     if (lineHeight > 0) {
-      const measured = settleProbe(editor, host, lineHeight, true);
+      const measured = settleProbe(editor, host, lineHeight, true, currentDpr);
       handedOff = true;
       return measured;
     }
@@ -166,7 +180,7 @@ function measureDiff(
       const stillMine = current?.promise === promise;
       if (stillMine) inflightByTheme.delete(DIFF_EDITOR_THEME);
       const dprNow = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-      return settleProbe(pendingEditor, host, height, stillMine && dprNow === currentDpr);
+      return settleProbe(pendingEditor, host, height, stillMine && dprNow === currentDpr, currentDpr);
     });
     inflightByTheme.set(DIFF_EDITOR_THEME, { dpr: currentDpr, promise });
     handedOff = true;
@@ -451,14 +465,15 @@ async function boot(): Promise<void> {
     let measured = measureDiff(api, props.workers);
     if (isMeasurementPromise(measured)) measured = await measured;
     // view is still null, so a zoom during this wait never entered
-    // onViewportResize. The probe editor kept the ratio it was created at.
+    // onViewportResize. The editor's own ratio tracks the window, so compare
+    // against the ratio captured when the probe started.
     // ponytail: PROBE_FRAMES retries, then the next window resize measures again.
     let spins = 0;
     while (
       !disposed &&
       editorHost.value &&
       props.workers &&
-      (window.devicePixelRatio || 1) !== measured.dpr &&
+      (window.devicePixelRatio || 1) !== measured.startedDpr &&
       spins < PROBE_FRAMES
     ) {
       spins += 1;
@@ -501,8 +516,10 @@ async function boot(): Promise<void> {
  */
 function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
   if (disposed) return;
-  // A zoom that landed while the probe was still waiting owns the newer ratio.
-  if ((window.devicePixelRatio || 1) !== measured.dpr) return;
+  const dprNow = window.devicePixelRatio || 1;
+  // The editor ratio tracks the window, so a second zoom during the wait still
+  // matches measured.dpr. startedDpr is the ratio this probe was created at.
+  if (dprNow !== measured.dpr || dprNow !== measured.startedDpr) return;
   measurement.value = measured;
   rowH.value = measured.rowHeightCss;
   // The table still has the old row height until Vue flushes; restoring now clamps

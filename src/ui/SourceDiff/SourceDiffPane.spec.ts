@@ -15,7 +15,7 @@ const tableSrc = readFileSync(resolve(__dirname, '../SourceView/SourceMetricsTab
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
-  lineHeight: () => 18,
+  lineHeight: (_born?: number): number => 18,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
     dispose: ReturnType<typeof vi.fn>;
@@ -44,16 +44,16 @@ vi.mock('@sudu-ide/code-review', () => ({
     sudu.views.push(view);
     return view;
   }),
-  // Measurement-only editor: the pane never attaches or scrolls it.
-  // Snapshot the ratio at creation. A probe born before a zoom must not start
-  // reporting the new ratio; the pane remeasures with a new editor instead.
+  // Measurement-only editor. getDevicePixelRatio tracks sudu.dpr, matching
+  // Sudu (`window.devicePixelRatio`). lineHeight receives the ratio this
+  // editor was created at, so a test can keep a pre-zoom device height on it.
   newEditor: vi.fn(() => {
-    const dpr = sudu.dpr;
+    const born = sudu.dpr;
     return {
       dispose: vi.fn(),
-      getDevicePixelRatio: () => dpr,
-      getLineHeight: () => sudu.lineHeight(),
-      getFontSize: () => 12 * dpr,
+      getDevicePixelRatio: () => sudu.dpr,
+      getLineHeight: () => sudu.lineHeight(born),
+      getFontSize: () => 12 * sudu.dpr,
       getFontFamily: () => 'monospace',
     };
   }),
@@ -311,6 +311,43 @@ describe('SourceDiffPane', () => {
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
+  it('PR-DIFF-110: a zoom whose first line-height read is 0 applies on the next frame', async () => {
+    const start = 8;
+    const zoomed = 9;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    expect(rowHeight()).toBe(20 / start);
+    scroll.scrollTop = 50;
+    scroll.dispatchEvent(new Event('scroll'));
+    const topRow = Math.floor(50 / rowHeight());
+
+    let reads = 0;
+    sudu.lineHeight = () => {
+      reads += 1;
+      return reads === 1 ? 0 : 36;
+    };
+    sudu.dpr = zoomed;
+    Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(rowHeight()).toBe(20 / start);
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    expect(rowHeight()).toBe(36 / zoomed);
+    expect(scroll.scrollTop).toBe(topRow * rowHeight());
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(topRow * rowHeight() * zoomed));
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-113: a zero first line-height read does not stick the row at 18px', async () => {
     // The theme cache keeps one ratio. 4 is not a ratio an earlier test left
     // behind, and 35/4 is an exact CSS px so the style string round-trips.
@@ -379,7 +416,7 @@ describe('SourceDiffPane', () => {
     const zoomed = 7;
     let reads = 0;
     sudu.dpr = start;
-    sudu.lineHeight = () => {
+    sudu.lineHeight = (born) => {
       reads += 1;
       if (reads === 1) {
         const scroll = document.querySelector('[data-testid="source-metrics-scroll"]') as HTMLElement | null;
@@ -388,7 +425,9 @@ describe('SourceDiffPane', () => {
         Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
         return 0;
       }
-      return 35;
+      // The editor created before the zoom keeps 35 device px. The editor
+      // created at the new ratio reports 28, so reusing the old one fails.
+      return born === start ? 35 : 28;
     };
     Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
     const wrapper = await mountPane(
@@ -396,7 +435,7 @@ describe('SourceDiffPane', () => {
       'left',
     );
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
-    expect(parseFloat(rowEl.style.height)).toBe(35 / zoomed);
+    expect(parseFloat(rowEl.style.height)).toBe(28 / zoomed);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(Math.round(40 * zoomed));
     wrapper.unmount();
   });
