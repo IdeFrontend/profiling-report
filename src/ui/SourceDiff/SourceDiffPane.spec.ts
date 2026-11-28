@@ -15,6 +15,8 @@ const tableSrc = readFileSync(resolve(__dirname, '../SourceView/SourceMetricsTab
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
+  lineHeight: (_born?: number, _serial?: number): number => 18,
+  editors: 0,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
     dispose: ReturnType<typeof vi.fn>;
@@ -43,14 +45,21 @@ vi.mock('@sudu-ide/code-review', () => ({
     sudu.views.push(view);
     return view;
   }),
-  // Measurement-only editor: the pane never attaches or scrolls it.
-  newEditor: vi.fn(() => ({
-    dispose: vi.fn(),
-    getDevicePixelRatio: () => sudu.dpr,
-    getLineHeight: () => 18,
-    getFontSize: () => 12 * sudu.dpr,
-    getFontFamily: () => 'monospace',
-  })),
+  // Measurement-only editor. getDevicePixelRatio tracks sudu.dpr, matching
+  // Sudu (`window.devicePixelRatio`). lineHeight receives the ratio this
+  // editor was created at, so a test can keep a pre-zoom device height on it.
+  newEditor: vi.fn(() => {
+    const born = sudu.dpr;
+    const serial = sudu.editors;
+    sudu.editors += 1;
+    return {
+      dispose: vi.fn(),
+      getDevicePixelRatio: () => sudu.dpr,
+      getLineHeight: () => sudu.lineHeight(born, serial),
+      getFontSize: () => 12 * sudu.dpr,
+      getFontFamily: () => 'monospace',
+    };
+  }),
 }));
 
 const metrics: SourceFileModel = {
@@ -86,6 +95,10 @@ describe('SourceDiffPane', () => {
     sudu.sides.length = 0;
     sudu.views.length = 0;
     sudu.args.length = 0;
+    sudu.dpr = 1;
+    sudu.editors = 0;
+    sudu.lineHeight = () => 18;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
   it('PR-DIFF-101: each pane renders the shared model through native SideDiff', async () => {
@@ -255,7 +268,7 @@ describe('SourceDiffPane', () => {
     // Removed band shifted to the measured design brown; the modified band matches theme 23.
     expect(tableSrc).toContain('background: #472628;');
     expect(tableSrc).toContain('background: #4a3924;');
-    // Inset line keeps the 18px row height and skips tinted and blank spacer rows.
+    // Inset line does not add a pixel to the measured row height and skips tinted and blank spacer rows.
     expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 #2a2a2a;');
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--blank) td {');
     // 1px divider on the metrics side of the boundary, both panes share this rule.
@@ -300,6 +313,294 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
     sudu.dpr = 1;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-110: a zoom whose first line-height read is 0 applies on the next frame', async () => {
+    const start = 8;
+    const zoomed = 9;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    expect(rowHeight()).toBe(20 / start);
+    scroll.scrollTop = 50;
+    scroll.dispatchEvent(new Event('scroll'));
+    const topRow = Math.floor(50 / rowHeight());
+
+    let reads = 0;
+    sudu.lineHeight = () => {
+      reads += 1;
+      return reads === 1 ? 0 : 36;
+    };
+    sudu.dpr = zoomed;
+    Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(rowHeight()).toBe(20 / start);
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    expect(rowHeight()).toBe(36 / zoomed);
+    expect(scroll.scrollTop).toBe(topRow * rowHeight());
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(topRow * rowHeight() * zoomed));
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-110: a second zoom during the first probe keeps the later row', async () => {
+    const start = 10;
+    const mid = 11;
+    const end = 12;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    scroll.scrollTop = 40;
+    scroll.dispatchEvent(new Event('scroll'));
+
+    sudu.lineHeight = (born) => (born === end ? 30 : 0);
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    sudu.dpr = end;
+    Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    // 30/12 is 2.5, not the pre-zoom 20/10. Device scroll moves with the ratio.
+    expect(rowHeight()).toBe(30 / end);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(20 * (30 / end) * end));
+    const calls = view.setVScrollPos.mock.calls.length;
+
+    for (let i = 0; i < 12; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await nextTick();
+    expect(rowHeight()).toBe(30 / end);
+    expect(view.setVScrollPos).toHaveBeenCalledTimes(calls);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-110: zooming back does not apply the probe a later zoom replaced', async () => {
+    const start = 30;
+    const mid = 31;
+    const end = 32;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    const oldSerial = sudu.editors;
+    let releaseOld = false;
+    sudu.lineHeight = (born, serial) => {
+      if (serial === oldSerial) return releaseOld ? 80 : 0;
+      if (born === end) return 16;
+      if (born === mid) return 62;
+      return 20;
+    };
+
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    sudu.dpr = end;
+    Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(rowHeight()).toBe(16 / end);
+
+    const editorsBeforeBack = sudu.editors;
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(sudu.editors).toBe(editorsBeforeBack + 1);
+    expect(rowHeight()).toBe(62 / mid);
+
+    releaseOld = true;
+    for (let i = 0; i < 4; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await nextTick();
+    expect(rowHeight()).toBe(62 / mid);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-113: a zero first line-height read does not stick the row at 18px', async () => {
+    // The theme cache keeps one ratio. 4 is not a ratio an earlier test left
+    // behind, and 35/4 is an exact CSS px so the style string round-trips.
+    const dpr = 4;
+    let reads = 0;
+    sudu.dpr = dpr;
+    sudu.lineHeight = () => {
+      reads += 1;
+      if (reads === 1) {
+        const host = document.querySelector('[id^="pr-src-diff-measure-"]');
+        const box = host as HTMLElement | null;
+        expect(box?.getAttribute('aria-hidden')).toBe('true');
+        expect(box?.hasAttribute('inert')).toBe(true);
+        expect(box?.style.pointerEvents).toBe('none');
+        expect(box?.style.display).toBe('');
+        expect(box?.style.width).toBe('64px');
+        expect(box?.style.height).toBe('64px');
+        return 0;
+      }
+      return 35;
+    };
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    const height = parseFloat(
+      (wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height,
+    );
+    expect(height).toBe(35 / dpr);
+    expect(height).not.toBe(18);
+    expect(document.querySelector('[id^="pr-src-diff-measure-"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-113: a timed-out zero falls back to 18px and is not cached', async () => {
+    const dpr = 5;
+    let positive = false;
+    sudu.dpr = dpr;
+    sudu.lineHeight = () => (positive ? 40 : 0);
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const heightOf = (wrapper: { get: (selector: string) => { element: Element } }) =>
+      parseFloat((wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height);
+    const first = await mountPane(rows, 'left');
+    for (
+      let i = 0;
+      i < 20 && document.querySelector('[id^="pr-src-diff-measure-"]');
+      i += 1
+    ) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await nextTick();
+    // The probe finished (host removed) on a string of zeros, so 18 is the
+    // fallback rather than the row's initial value, and it was not cached.
+    expect(document.querySelector('[id^="pr-src-diff-measure-"]')).toBeNull();
+    expect(heightOf(first)).toBe(18);
+    first.unmount();
+
+    positive = true;
+    const second = await mountPane(rows, 'left');
+    expect(heightOf(second)).toBe(40 / dpr);
+    second.unmount();
+  });
+
+  it('PR-DIFF-114: a zoom during the cold probe scrolls at the new ratio', async () => {
+    const start = 6;
+    const zoomed = 7;
+    let reads = 0;
+    sudu.dpr = start;
+    sudu.lineHeight = (born) => {
+      reads += 1;
+      if (reads === 1) {
+        const scroll = document.querySelector('[data-testid="source-metrics-scroll"]') as HTMLElement | null;
+        if (scroll) scroll.scrollTop = 40;
+        sudu.dpr = zoomed;
+        Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
+        return 0;
+      }
+      // The editor created before the zoom keeps 35 device px. The editor
+      // created at the new ratio reports 28, so reusing the old one fails.
+      return born === start ? 35 : 28;
+    };
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(28 / zoomed);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(Math.round(40 * zoomed));
+    wrapper.unmount();
+  });
+
+  async function mountRetriedPane() {
+    const base = 20;
+    const seen = new Set<number>();
+    sudu.dpr = base;
+    Object.defineProperty(window, 'devicePixelRatio', { value: base, configurable: true });
+    sudu.lineHeight = (born = base) => {
+      if (!seen.has(born)) {
+        seen.add(born);
+        const next = (window.devicePixelRatio || 1) + 1;
+        sudu.dpr = next;
+        Object.defineProperty(window, 'devicePixelRatio', { value: next, configurable: true });
+        return 0;
+      }
+      return 22;
+    };
+    const before = sudu.views.length;
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    for (let i = 0; i < 40 && sudu.views.length === before; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await flushPromises();
+    }
+    expect(sudu.views.length).toBe(before + 1);
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    return {
+      wrapper,
+      rowEl,
+      stale: parseFloat(rowEl.style.height),
+      live: window.devicePixelRatio || 1,
+    };
+  }
+
+  it('PR-DIFF-114: exhausting the cold-probe retry still remeasures on the next resize', async () => {
+    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
+    // An exact CSS px so the style string round-trips. The stale row is 22 / live.
+    sudu.lineHeight = () => live * 2;
+    sudu.dpr = live;
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(parseFloat(rowEl.style.height)).toBe(2);
+    expect(stale).not.toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-114: a resize back at the probe start ratio remeasures after the cap', async () => {
+    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
+    const started = live - 1;
+    sudu.lineHeight = () => started * 3;
+    sudu.dpr = started;
+    Object.defineProperty(window, 'devicePixelRatio', { value: started, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(parseFloat(rowEl.style.height)).toBe(3);
+    expect(stale).not.toBe(3);
+    wrapper.unmount();
   });
 
   it('an unsampled source line keeps its separator and is not a filler', async () => {
