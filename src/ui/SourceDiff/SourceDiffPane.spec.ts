@@ -312,6 +312,10 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\)[\s\S]*?box-shadow: inset 0 -1px 0 #2a2a2a;/,
     );
+    // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
+    expect(tableSrc).toMatch(
+      /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
+    );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
