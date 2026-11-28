@@ -231,6 +231,11 @@ onBeforeUnmount(() => {
   disposed = true;
   modelGeneration += 1;
   window.removeEventListener('keydown', onWindowKeydown);
+  if (scrollMirrorRaf) {
+    cancelAnimationFrame(scrollMirrorRaf);
+    scrollMirrorRaf = 0;
+  }
+  pendingMirror = null;
 });
 
 // Child panes dispose their views first; the pool is process-cached and never disposed.
@@ -243,12 +248,31 @@ const leftPane = ref<InstanceType<typeof SourceDiffPane> | null>(null);
 const rightPane = ref<InstanceType<typeof SourceDiffPane> | null>(null);
 const sharedScroll = ref(0);
 
+/**
+ * Sibling mirror is rAF-coalesced. The driving pane already called setVScrollPos
+ * synchronously (same as SuduCodePane); doing the other pane's table+editor write
+ * inline on every scroll tick delays that canvas paint under fast wheel/trackpad.
+ * Latest CSS wins; one sibling setScrollCss per frame.
+ */
+let scrollMirrorRaf = 0;
+let pendingMirror: { side: 'left' | 'right'; css: number } | null = null;
+
+function flushScrollMirror(): void {
+  scrollMirrorRaf = 0;
+  const pending = pendingMirror;
+  pendingMirror = null;
+  if (!pending) return;
+  sharedScroll.value = pending.css;
+  if (pending.side === 'left') rightPane.value?.setScrollCss(pending.css);
+  else leftPane.value?.setScrollCss(pending.css);
+}
+
 /** Mirror one pane's wheel into the other; the pane's own echo sentinel stops the bounce. */
 function syncScroll(side: 'left' | 'right') {
   return (css: number): void => {
-    sharedScroll.value = css;
-    if (side === 'left') rightPane.value?.setScrollCss(css);
-    else leftPane.value?.setScrollCss(css);
+    pendingMirror = { side, css };
+    if (scrollMirrorRaf) return;
+    scrollMirrorRaf = requestAnimationFrame(flushScrollMirror);
   };
 }
 

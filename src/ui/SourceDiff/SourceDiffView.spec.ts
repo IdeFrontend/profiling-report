@@ -211,9 +211,40 @@ describe('SourceDiffView', () => {
     const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
     const rightListener = panes[1]!.props('scrollListener') as (css: number) => void;
     leftListener(126);
+    expect(rightSetScroll).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     expect(rightSetScroll).toHaveBeenLastCalledWith(126);
+    rightSetScroll.mockClear();
+    leftSetScroll.mockClear();
     rightListener(54);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     expect(leftSetScroll).toHaveBeenLastCalledWith(54);
+    expect(rightSetScroll).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-121: rapid sibling mirrors coalesce to one setScrollCss per frame', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'))]),
+        baseline: correlation([file('cur', RIGHT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    type ScrollPane = { setScrollCss: (css: number) => void };
+    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
+    const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
+    leftListener(10);
+    leftListener(40);
+    leftListener(90);
+    expect(rightSetScroll).not.toHaveBeenCalled();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(rightSetScroll).toHaveBeenCalledTimes(1);
+    expect(rightSetScroll).toHaveBeenCalledWith(90);
     wrapper.unmount();
   });
 
