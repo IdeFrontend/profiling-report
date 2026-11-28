@@ -154,7 +154,7 @@ describe('rowsFromRanges', () => {
   it('keeps the library pairing instead of recomputing an LCS', () => {
     const left = ['a', 'b', 'c'];
     const right = ['a', 'c'];
-    // The library pairs 'b' with 'c' inside one hunk.
+    // The library pairs 'b' with 'c' inside one hunk; excess stays changed (edition).
     const rows = rowsFromRanges(
       [
         { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
@@ -163,14 +163,32 @@ describe('rowsFromRanges', () => {
       left,
       right,
     )!;
-    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'onlyLeft']);
+    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'changed']);
+    expect(rows[2]).toMatchObject({ leftLine: 3, rightLine: null });
     expect(alignSourceLines(left, right).map((row) => row.kind)).toEqual(['same', 'onlyLeft', 'same']);
   });
 
-  it('pads the shorter side with filler rows', () => {
+  it('pads the shorter side with filler rows; edition excess is changed', () => {
     const rows = rowsFromRanges([{ $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 1 }], ['a', 'b'], ['a'])!;
-    expect(rows.map((row) => row.kind)).toEqual(['same', 'onlyLeft']);
+    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed']);
     expect(rows[1]).toMatchObject({ leftLine: 2, rightLine: null, rightText: '' });
+  });
+
+  it('PR-DIFF-117: $type 3 edition excess is changed; pure delete stays onlyLeft', () => {
+    const edition = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 3, $fromR: 0, $lenR: 1, $type: 3 }],
+      ['a', 'b', 'c'],
+      ['A'],
+    )!;
+    expect(edition.map((row) => row.kind)).toEqual(['changed', 'changed', 'changed']);
+    expect(edition[2]).toMatchObject({ leftLine: 3, rightLine: null });
+
+    const deleted = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 0, $type: 1 }],
+      ['x', 'y'],
+      [],
+    )!;
+    expect(deleted.map((row) => row.kind)).toEqual(['onlyLeft', 'onlyLeft']);
   });
 
   it('returns null when the ranges do not partition both texts', () => {
