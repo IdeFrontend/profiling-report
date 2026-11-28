@@ -17,8 +17,9 @@ const DIFF_EDITOR_THEME = {
   // Compare has no current-line band; matching EditorBackground keeps Sudu from painting it.
   13: EDITOR_BG_HEX,
   14: EDITOR_BG_HEX,
-  // Both one-sided kinds paint the design brown: 15 is removed, 17 is added.
-  15: '#432224',
+  // Left = current, right = baseline: left-only is added (green), right-only removed (red).
+  // Muted greens mirror the red/#472628 lightness so bands stay in the dark palette.
+  15: '#224332',
   17: '#432224',
   // 23 is the edited-region band for a changed row both files have.
   23: '#463520',
@@ -383,12 +384,14 @@ const viewMetrics = computed<SourceFileModel>(() => {
 /**
  * Design tint per view row, keyed by table line. A row this side lacks is a spacer on the
  * code plane, so it gets no tone either — the metrics plane must match the canvas band.
+ * onlyLeft (current-only) → added green; onlyRight (baseline-only) → removed red.
  */
 const rowTones = computed<Record<number, string>>(() => {
   const tones: Record<number, string> = {};
   props.rows.forEach((row, index) => {
     if (row.kind === 'same' || sideLine(row) == null) return;
-    tones[index + 1] = row.kind === 'changed' ? 'modified' : 'removed';
+    tones[index + 1] =
+      row.kind === 'changed' ? 'modified' : row.kind === 'onlyLeft' ? 'added' : 'removed';
   });
   return tones;
 });

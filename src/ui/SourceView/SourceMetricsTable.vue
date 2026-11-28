@@ -998,8 +998,13 @@ tr:hover td {
   background: #323232;
 }
 
-/* Diff plane: only the two band states tint a row, so an untinted row never highlights. */
-.pr-src-metrics--toned tbody tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--modified):hover td {
+/* Diff plane: only tinted band states highlight; untinted rows stay flat. */
+.pr-src-metrics--toned
+  tbody
+  tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
+    .pr-src-metrics__row--modified
+  ):hover
+  td {
   background: transparent;
 }
 
@@ -1009,10 +1014,21 @@ tr:hover td {
   background: #472628;
 }
 
+/* Current-only (added) band: muted green paired with theme index 15 `#224332`. */
+.pr-src-metrics__row--added td,
+.pr-src-metrics__row--added:hover td {
+  background: #284728;
+}
+
 /* Diff plane 1px row line, inset so it does not add a pixel to the measured row
    height. Tinted and blank spacer rows stay unbroken, matching the code bands
    and PR-DIFF-107. */
-.pr-src-metrics--toned tbody tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--modified):not(.pr-src-metrics__row--blank) td {
+.pr-src-metrics--toned
+  tbody
+  tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
+    .pr-src-metrics__row--modified
+  ):not(.pr-src-metrics__row--blank)
+  td {
   box-shadow: inset 0 -1px 0 #2a2a2a;
 }
 

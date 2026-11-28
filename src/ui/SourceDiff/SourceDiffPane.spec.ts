@@ -263,7 +263,7 @@ describe('SourceDiffPane', () => {
     rightWrapper.unmount();
   });
 
-  it('PR-DIFF-111: removed code rows use theme index 15, added 17, edited 23', async () => {
+  it('PR-DIFF-111: left-only green 15, right-only red 17, edited 23', async () => {
     const file: SourceFileModel = {
       ...metrics,
       lines: [1, 2, 3, 5].map((line) => ({ line, values: { cycles: line * 10 } })),
@@ -277,8 +277,8 @@ describe('SourceDiffPane', () => {
 
     const right = await mountPane(rows, 'right', file);
     const theme = (sudu.args.at(-1) as { theme: Record<number, unknown> }).theme;
-    expect(theme[15]).toBe('#432224');
-    // Index 17 is the added tone: both one-sided kinds paint the design brown.
+    // Index 15 = current-only (added) green; 17 = baseline-only (removed) red.
+    expect(theme[15]).toBe('#224332');
     expect(theme[17]).toBe('#432224');
     // Index 23 is the edited band for a changed row both files have.
     expect(theme[23]).toBe('#463520');
@@ -288,27 +288,50 @@ describe('SourceDiffPane', () => {
     expect(right.get('tr[data-line="4"]').classes()).toContain('pr-src-metrics__row--removed');
     // onlyLeft is a spacer on this side, so its metrics row stays untinted.
     expect(right.get('tr[data-line="3"]').classes()).not.toContain('pr-src-metrics__row--removed');
+    expect(right.get('tr[data-line="3"]').classes()).not.toContain('pr-src-metrics__row--added');
     right.unmount();
 
     const left = await mountPane(rows, 'left', file);
     expect(left.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
-    expect(left.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--removed');
+    expect(left.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--added');
     expect(left.get('tr[data-line="4"]').classes()).not.toContain('pr-src-metrics__row--removed');
     left.unmount();
   });
 
   it('PR-DIFF-111: plane divider and inset row separators match the design CSS', () => {
-    // Removed band shifted to the measured design brown; the modified band matches theme 23.
     expect(tableSrc).toContain('background: #472628;');
+    expect(tableSrc).toContain('background: #284728;');
     expect(tableSrc).toContain('background: #4a3924;');
     // Inset line does not add a pixel to the measured row height and skips tinted and blank spacer rows.
     expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 #2a2a2a;');
-    expect(tableSrc).toContain(':not(.pr-src-metrics__row--blank) td {');
+    expect(tableSrc).toMatch(/pr-src-metrics__row--added/);
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
     expect(paneSrc).toContain('border-bottom: 1px solid #353535;');
     expect(paneSrc).toContain('deviceFont / (dpr || 1)');
+  });
+
+  it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {
+    const file: SourceFileModel = {
+      ...metrics,
+      lines: [1, 2].map((line) => ({ line, values: { cycles: line * 10 } })),
+    };
+    const rows = [
+      row({ kind: 'onlyLeft', leftLine: 1, rightLine: null, leftText: 'new' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, rightText: 'old' }),
+    ];
+    const left = await mountPane(rows, 'left', file);
+    expect(left.get('tr[data-line="1"]').classes()).toContain('pr-src-metrics__row--added');
+    expect(left.get('tr[data-line="1"]').classes()).not.toContain('pr-src-metrics__row--removed');
+    expect(left.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--blank');
+    left.unmount();
+
+    const right = await mountPane(rows, 'right', file);
+    expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--removed');
+    expect(right.get('tr[data-line="2"]').classes()).not.toContain('pr-src-metrics__row--added');
+    expect(right.get('tr[data-line="1"]').classes()).toContain('pr-src-metrics__row--blank');
+    right.unmount();
   });
 
   it('PR-DIFF-110: browser zoom re-measures geometry and keeps the visible source row', async () => {
