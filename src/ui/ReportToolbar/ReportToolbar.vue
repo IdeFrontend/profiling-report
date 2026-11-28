@@ -232,6 +232,11 @@ const compareReportLabel = (id: string): string => {
 const compareOperatorOptions = computed(() => (props.compareOperators ?? []).map((o) => o.id));
 const compareOperatorLabel = (id: string): string =>
   props.compareOperators?.find((o) => o.id === id)?.label ?? id;
+/** Field captions, same colon rule as the aside baseline row (`Report:` / `报告：`). */
+function compareFieldCaption(key: 'sourceDiffReport' | 'sourceDiffOperator'): string {
+  const zh = (props.locale ?? 'zh').toLowerCase().startsWith('zh');
+  return `${t(key, props.locale)}${zh ? '：' : ':'}`;
+}
 const compareReportAriaLabel = computed(() => {
   const id = props.primaryBaselineId;
   return `${t('sourceDiffReport', props.locale)}: ${id ? compareReportLabel(id) : ''}`;
@@ -1285,24 +1290,34 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
       <template v-if="compareMode">
         <div class="pr-compare__left">
           <span class="pr-compare__title">{{ t('sourceDiffTitle', locale) }}</span>
-          <CardMetricSelect
-            variant="inline"
-            test-id-prefix="compare-report"
-            :model-value="primaryBaselineId ?? ''"
-            :options="compareReportOptions"
-            :ariaLabel="compareReportAriaLabel"
-            :label-of="compareReportLabel"
-            @update:model-value="emit('update:primaryBaselineId', $event)"
-          />
-          <CardMetricSelect
-            variant="inline"
-            test-id-prefix="compare-operator"
-            :model-value="compareOperatorId ?? ''"
-            :options="compareOperatorOptions"
-            :ariaLabel="compareOperatorAriaLabel"
-            :label-of="compareOperatorLabel"
-            @update:model-value="emit('update:compareOperatorId', $event)"
-          />
+          <!-- Same labeled shared field as the aside baseline row (Report / Operator). -->
+          <span class="pr-compare__field">
+            <span class="pr-compare__sub pr-compare__sub--report">
+              <span class="pr-compare__k">{{ compareFieldCaption('sourceDiffReport') }}</span>
+              <CardMetricSelect
+                variant="inline"
+                test-id-prefix="compare-report"
+                :model-value="primaryBaselineId ?? ''"
+                :options="compareReportOptions"
+                :ariaLabel="compareReportAriaLabel"
+                :label-of="compareReportLabel"
+                @update:model-value="emit('update:primaryBaselineId', $event)"
+              />
+            </span>
+            <span class="pr-compare__gap" aria-hidden="true" />
+            <span class="pr-compare__sub pr-compare__sub--operator">
+              <span class="pr-compare__k">{{ compareFieldCaption('sourceDiffOperator') }}</span>
+              <CardMetricSelect
+                variant="inline"
+                test-id-prefix="compare-operator"
+                :model-value="compareOperatorId ?? ''"
+                :options="compareOperatorOptions"
+                :ariaLabel="compareOperatorAriaLabel"
+                :label-of="compareOperatorLabel"
+                @update:model-value="emit('update:compareOperatorId', $event)"
+              />
+            </span>
+          </span>
         </div>
         <div class="pr-compare__right">
           <button
@@ -2279,6 +2294,86 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   font-weight: 400;
   color: #ffffff;
   white-space: nowrap;
+}
+
+/* Aside baseline field chrome: one 28px rounded strip holds Report + Operator. */
+.pr-compare__field {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: rgba(42, 42, 42, 0.41);
+  overflow: hidden;
+}
+
+.pr-compare__sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.pr-compare__gap {
+  flex: 0 20 28px;
+  min-width: 8px;
+  align-self: stretch;
+}
+
+.pr-compare__sub--report {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pr-compare__sub--operator {
+  flex: 0 0 auto;
+}
+
+.pr-compare__k {
+  font-size: 12px;
+  line-height: 16px;
+  color: #999999;
+  white-space: nowrap;
+}
+
+.pr-compare__field :deep(.pr-metric-select) {
+  flex: 0 1 auto;
+  max-width: 11.5rem;
+  min-width: 26px;
+}
+
+.pr-compare__field :deep(.pr-metric-select__trigger) {
+  height: 20px;
+  padding: 0;
+}
+
+.pr-compare__field :deep(.pr-metric-select__trigger:hover),
+.pr-compare__field :deep(.pr-metric-select--open .pr-metric-select__trigger) {
+  border-color: transparent;
+}
+
+.pr-compare__field :deep(.pr-metric-select__label) {
+  color: #e6e6e6;
+}
+
+.pr-compare__field :deep(.pr-metric-select__chev) {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  background-color: #b3b3b3;
+  -webkit-mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+  mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+}
+
+.pr-compare__field :deep(.pr-metric-select__chev::before) {
+  display: none;
 }
 
 .pr-compare__exit {
