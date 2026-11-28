@@ -37,27 +37,100 @@ interface DiffMeasurement {
 }
 
 const measurementByTheme = new WeakMap<object, DiffMeasurement>();
+/** One in-flight probe per theme, so the two panes share it. */
+const inflightByTheme = new WeakMap<object, { dpr: number; promise: Promise<DiffMeasurement> }>();
+
+/** ResizeObserver delivers the font on a later frame. A few frames is enough. */
+const PROBE_FRAMES = 8;
+
+type ProbeEditor = ReturnType<SuduApi['newEditor']>;
+
+function isMeasurementPromise(
+  value: DiffMeasurement | Promise<DiffMeasurement>,
+): value is Promise<DiffMeasurement> {
+  return typeof (value as Promise<DiffMeasurement>).then === 'function';
+}
+
+function fallbackMeasurement(dpr: number): DiffMeasurement {
+  return {
+    rowHeightCss: 18,
+    dpr,
+    fontSize: SOURCE_TAB_EDITOR_FONT.size,
+    fontFamily: SOURCE_TAB_EDITOR_FONT.family,
+  };
+}
 
 /**
- * SideDiff exposes no geometry, so measure the font once with a plain editor in a
- * hidden host. Sudu only mounts its canvas when the container is in the document;
- * a detached host makes dispose log "disconnectFromDom: called on already disconnected".
+ * `lineHeight / dpr`, unrounded. A 17.5px row is 35 device px at ratio 2;
+ * rounding it up to 18 makes every metrics row one device pixel taller than
+ * the canvas line.
  */
-function measureDiff(api: SuduApi, workers: SuduWorkerPool): DiffMeasurement {
+function measurementFrom(editor: ProbeEditor, lineHeight: number): DiffMeasurement {
+  const windowDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const dpr = editor.getDevicePixelRatio() || windowDpr;
+  const deviceFont = editor.getFontSize();
+  const fallback = fallbackMeasurement(dpr);
+  return {
+    rowHeightCss: lineHeight > 0 ? cssRowHeight({ lineHeight, dpr }) : fallback.rowHeightCss,
+    dpr,
+    // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
+    fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
+    fontFamily: editor.getFontFamily() || fallback.fontFamily,
+  };
+}
+
+function settleProbe(editor: ProbeEditor, host: HTMLElement, lineHeight: number): DiffMeasurement {
+  const measured = measurementFrom(editor, lineHeight);
+  editor.dispose();
+  host.remove();
+  // A timed-out 0 is the 18px fallback. Do not cache it: the next open can still
+  // read a real line height.
+  if (lineHeight > 0) measurementByTheme.set(DIFF_EDITOR_THEME, measured);
+  return measured;
+}
+
+function waitForLineHeight(editor: ProbeEditor): Promise<number> {
+  return new Promise((resolve) => {
+    let frames = 0;
+    const tick = () => {
+      const height = editor.getLineHeight();
+      if (height > 0 || frames >= PROBE_FRAMES) {
+        resolve(height);
+        return;
+      }
+      frames += 1;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/**
+ * SideDiff exposes no geometry, so measure the font with a plain editor.
+ * The host stays in the document (a detached host makes dispose log
+ * "disconnectFromDom") and has a real box: `display: none` never fires
+ * ResizeObserver, `getLineHeight()` stays 0, and the table locks to 18px.
+ * Sudu applies the font on that observer, after `newEditor` returns. A positive
+ * height is returned in this turn; a zero first read waits a few frames.
+ */
+function measureDiff(
+  api: SuduApi,
+  workers: SuduWorkerPool,
+): DiffMeasurement | Promise<DiffMeasurement> {
   const currentDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const cached = measurementByTheme.get(DIFF_EDITOR_THEME);
   // Zoom changes the device ratio; a cached measurement would desync the scroll scale.
   if (cached && cached.dpr === currentDpr) return cached;
-  const fallback: DiffMeasurement = {
-    rowHeightCss: 18,
-    dpr: currentDpr,
-    fontSize: SOURCE_TAB_EDITOR_FONT.size,
-    fontFamily: SOURCE_TAB_EDITOR_FONT.family,
-  };
-  if (typeof document === 'undefined') return fallback;
+  const pending = inflightByTheme.get(DIFF_EDITOR_THEME);
+  if (pending && pending.dpr === currentDpr) return pending.promise;
+  if (typeof document === 'undefined') return fallbackMeasurement(currentDpr);
   const host = document.createElement('div');
   host.id = `pr-src-diff-measure-${Math.random().toString(36).slice(2)}`;
-  host.style.display = 'none';
+  host.style.position = 'fixed';
+  host.style.left = '-10000px';
+  host.style.top = '0';
+  host.style.width = '64px';
+  host.style.height = '64px';
   document.body.append(host);
   const editor = api.newEditor({
     containerId: host.id,
@@ -66,19 +139,15 @@ function measureDiff(api: SuduApi, workers: SuduWorkerPool): DiffMeasurement {
     disableParser: true,
     theme: DIFF_EDITOR_THEME,
   });
-  const dpr = editor.getDevicePixelRatio() || fallback.dpr;
-  // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
-  const deviceFont = editor.getFontSize();
-  const measured: DiffMeasurement = {
-    rowHeightCss: cssRowHeight({ lineHeight: editor.getLineHeight(), dpr }) || fallback.rowHeightCss,
-    dpr,
-    fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
-    fontFamily: editor.getFontFamily() || fallback.fontFamily,
-  };
-  editor.dispose();
-  host.remove();
-  measurementByTheme.set(DIFF_EDITOR_THEME, measured);
-  return measured;
+  const lineHeight = editor.getLineHeight();
+  if (lineHeight > 0) return settleProbe(editor, host, lineHeight);
+  const promise = waitForLineHeight(editor).then((height) => {
+    const current = inflightByTheme.get(DIFF_EDITOR_THEME);
+    if (current?.promise === promise) inflightByTheme.delete(DIFF_EDITOR_THEME);
+    return settleProbe(editor, host, height);
+  });
+  inflightByTheme.set(DIFF_EDITOR_THEME, { dpr: currentDpr, promise });
+  return promise;
 }
 </script>
 
@@ -347,7 +416,9 @@ async function boot(): Promise<void> {
     if (disposed || !editorHost.value || !props.workers) return;
     suduApi = api;
     editorHost.value.id = containerId;
-    measurement.value = measureDiff(api, props.workers);
+    const measured = measureDiff(api, props.workers);
+    measurement.value = isMeasurementPromise(measured) ? await measured : measured;
+    if (disposed || !editorHost.value || !props.workers) return;
     rowH.value = measurement.value.rowHeightCss;
     view = api.newSideDiff(
       {
@@ -380,20 +451,34 @@ async function boot(): Promise<void> {
  * Browser zoom changes the device ratio without remounting. Re-measure, then
  * reapply the current CSS offset through the shared sync path so rows stay put.
  */
-function onViewportResize(): void {
-  const currentDpr = window.devicePixelRatio || 1;
-  if (!view || !suduApi || !props.workers) return;
-  if (currentDpr === measurement.value?.dpr) return;
-  const oldRowH = rowH.value;
-  const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
-  measurement.value = measureDiff(suduApi, props.workers);
-  rowH.value = measurement.value.rowHeightCss;
+function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
+  if (disposed) return;
+  // A zoom that landed while the probe was still waiting owns the newer ratio.
+  if ((window.devicePixelRatio || 1) !== measured.dpr) return;
+  measurement.value = measured;
+  rowH.value = measured.rowHeightCss;
   // The table still has the old row height until Vue flushes; restoring now clamps
   // against the short scrollHeight and that offset never gets rewritten.
   const top = topRow * rowH.value;
   void nextTick(() => {
     setScrollCss(top);
   });
+}
+
+function onViewportResize(): void {
+  const currentDpr = window.devicePixelRatio || 1;
+  if (!view || !suduApi || !props.workers) return;
+  if (currentDpr === measurement.value?.dpr) return;
+  const oldRowH = rowH.value;
+  const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
+  const measured = measureDiff(suduApi, props.workers);
+  // A positive line height is synchronous, so the zoom test sees the new row
+  // height in this turn. A zero first read (a real probe) resolves on a frame.
+  if (isMeasurementPromise(measured)) {
+    void measured.then((value) => applyZoomMeasurement(value, topRow));
+    return;
+  }
+  applyZoomMeasurement(measured, topRow);
 }
 
 watch(

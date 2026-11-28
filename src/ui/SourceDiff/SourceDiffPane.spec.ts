@@ -15,6 +15,7 @@ const tableSrc = readFileSync(resolve(__dirname, '../SourceView/SourceMetricsTab
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
+  lineHeight: () => 18,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
     dispose: ReturnType<typeof vi.fn>;
@@ -47,7 +48,7 @@ vi.mock('@sudu-ide/code-review', () => ({
   newEditor: vi.fn(() => ({
     dispose: vi.fn(),
     getDevicePixelRatio: () => sudu.dpr,
-    getLineHeight: () => 18,
+    getLineHeight: () => sudu.lineHeight(),
     getFontSize: () => 12 * sudu.dpr,
     getFontFamily: () => 'monospace',
   })),
@@ -86,6 +87,9 @@ describe('SourceDiffPane', () => {
     sudu.sides.length = 0;
     sudu.views.length = 0;
     sudu.args.length = 0;
+    sudu.dpr = 1;
+    sudu.lineHeight = () => 18;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
   it('PR-DIFF-101: each pane renders the shared model through native SideDiff', async () => {
@@ -300,6 +304,31 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
     sudu.dpr = 1;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-113: a zero first line-height read does not stick the row at 18px', async () => {
+    // PR-DIFF-110 caches ratios 1 and 2 on the shared theme. 4 is uncached,
+    // and 35/4 is an exact CSS px so the style string round-trips.
+    const dpr = 4;
+    let reads = 0;
+    sudu.dpr = dpr;
+    sudu.lineHeight = () => {
+      reads += 1;
+      return reads === 1 ? 0 : 35;
+    };
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    const height = parseFloat(
+      (wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height,
+    );
+    expect(height).toBe(35 / dpr);
+    expect(height).not.toBe(18);
+    wrapper.unmount();
   });
 
   it('an unsampled source line keeps its separator and is not a filler', async () => {
