@@ -34,7 +34,8 @@ source-line metrics table for that side.
   view-row list. A source `lineCount` shorter than that list does not drop the tail.
 - The metrics table is the scroll authority in CSS pixels; the pane converts to device
   pixels for `setVScrollPos` and converts editor scroll back through the device pixel
-  ratio.
+  ratio. The SideDiff vertical scrollbar is hidden (`setVScrollVisible(false)`), matching
+  the standard Source editor — wheel, keyboard, and programmatic scroll still work.
 - The pane surface draws a focus ring only while its `focused` prop is set; the parent
   passes it for the pane the operator last pressed.
 
@@ -53,4 +54,5 @@ source-line metrics table for that side.
 - **PR-DIFF-112** The pane bar shows the workspace pick button (`source-diff-workspace-${side}`) only when `workspaceAvailable` is true. The button uses the pane-bar icon style and the `workspaceTitle` label, and a click emits `pick-workspace` with no payload.
 - **PR-DIFF-113** The metrics row height is the probe editor's device line height divided by the device pixel ratio, read after Sudu has applied the font. A zero first read does not stick the table at 18px. A line height that stays 0 falls back to 18px, and that fallback is not cached: the next open at the same ratio reads the probe again.
 - **PR-DIFF-114** A device-pixel-ratio change during the cold probe, before the canvas exists, is measured again with an editor created at the new ratio. Scroll uses that ratio. The line height of the editor created before the change is not kept.
-- **PR-DIFF-115** The SideDiff code map over the vertical scrollbar is not visible; the scrollbar itself stays.
+- **PR-DIFF-115** The SideDiff code map over the vertical scrollbar is not visible.
+- **PR-DIFF-116** After SideDiff boots, the pane calls `setVScrollVisible(false)` so the canvas vertical scrollbar stays hidden, the same as the standard Source editor (`SuduCodePane`).
