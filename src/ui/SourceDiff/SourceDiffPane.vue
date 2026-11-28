@@ -219,7 +219,9 @@ import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 import {
   ensureSourceColWidths,
+  sourceColCanResize,
   SOURCE_COL_WIDTH_MIN,
+  startSourceColBoundaryResize,
 } from '../SourceView/sourceColumnResize';
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
@@ -396,8 +398,20 @@ const rowTones = computed<Record<number, string>>(() => {
   return tones;
 });
 
-/** Header columns reuse the body table's default widths so labels sit over their values. */
+/** Header columns reuse the body table's widths so labels sit over their values. */
 const metricColumns = computed(() => props.metrics.metricsColumns);
+const metricColIds = computed(() => metricColumns.value.map((col) => col.id));
+const metricColWidths = ref<Record<string, number>>(
+  ensureSourceColWidths(metricColIds.value),
+);
+watch(
+  metricColIds,
+  (ids) => {
+    metricColWidths.value = ensureSourceColWidths(ids, metricColWidths.value);
+  },
+  { deep: true },
+);
+
 const navigateOptions = computed<SourceSelectOption[]>(() =>
   metricColumns.value.map((col) => ({ id: col.id, label: col.label })),
 );
@@ -423,16 +437,66 @@ watch(
     emit('update:navigateBy', first);
   },
 );
-const metricWidths = computed(() =>
-  ensureSourceColWidths(metricColumns.value.map((col) => col.id)),
-);
 
 function metricColStyle(colId: string): { width: string; minWidth: string } {
-  const total = Object.values(metricWidths.value).reduce((sum, px) => sum + px, 0) || 1;
+  const ids = metricColIds.value;
+  const total = ids.reduce((sum, id) => sum + (metricColWidths.value[id] ?? 100), 0) || 1;
+  const px = metricColWidths.value[colId] ?? 100;
   return {
-    width: `${((metricWidths.value[colId] ?? 100) / total) * 100}%`,
+    width: `${(px / total) * 100}%`,
     minWidth: `${SOURCE_COL_WIDTH_MIN}px`,
   };
+}
+
+let metricResizeSession: ReturnType<typeof startSourceColBoundaryResize> | null = null;
+
+function endMetricResizeSession() {
+  if (!metricResizeSession) return;
+  metricResizeSession.end();
+  metricResizeSession = null;
+  window.removeEventListener('pointermove', onMetricResizeWindowMove);
+  window.removeEventListener('pointerup', onMetricResizeWindowUp);
+  window.removeEventListener('pointercancel', onMetricResizeWindowUp);
+}
+
+function onMetricResizeWindowMove(e: PointerEvent) {
+  metricResizeSession?.move(e.clientX);
+}
+
+function onMetricResizeWindowUp() {
+  endMetricResizeSession();
+}
+
+function onMetricColResizeDown(colId: string, e: PointerEvent) {
+  if (e.button !== 0) return;
+  if (!sourceColCanResize(metricColIds.value, colId)) return;
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture?.(e.pointerId);
+  const table = el.closest('table');
+  endMetricResizeSession();
+  metricResizeSession = startSourceColBoundaryResize({
+    startClientX: e.clientX,
+    leftId: colId,
+    ids: metricColIds.value,
+    startWidths: metricColWidths.value,
+    onChange: (next) => {
+      metricColWidths.value = next;
+    },
+    trackWidthPx: table?.clientWidth,
+  });
+  window.addEventListener('pointermove', onMetricResizeWindowMove);
+  window.addEventListener('pointerup', onMetricResizeWindowUp);
+  window.addEventListener('pointercancel', onMetricResizeWindowUp);
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function onMetricColResizeMove(e: PointerEvent) {
+  metricResizeSession?.move(e.clientX);
+}
+
+function onMetricColResizeUp() {
+  endMetricResizeSession();
 }
 
 function onEditorScroll(vScrollPos: number): void {
@@ -619,6 +683,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   window.removeEventListener('resize', onViewportResize);
+  endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
   tableScrollEl.value = null;
   view?.dispose();
@@ -734,6 +799,7 @@ defineExpose({ setScrollCss, scrollToRow });
             <col
               v-for="col in metricColumns"
               :key="col.id"
+              :class="`pr-src-metrics__col--${col.id}`"
               :style="metricColStyle(col.id)"
             >
           </colgroup>
@@ -743,8 +809,21 @@ defineExpose({ setScrollCss, scrollToRow });
                 v-for="col in metricColumns"
                 :key="col.id"
                 :title="col.label"
+                class="pr-src-diff-pane__metric-th"
               >
                 <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
+                <span
+                  v-if="sourceColCanResize(metricColIds, col.id)"
+                  class="pr-src-diff-pane__col-resize"
+                  data-testid="source-col-resize"
+                  :data-col="col.id"
+                  role="separator"
+                  :aria-label="t('sourceResizeColumn', locale)"
+                  @pointerdown="onMetricColResizeDown(col.id, $event)"
+                  @pointermove="onMetricColResizeMove"
+                  @pointerup="onMetricColResizeUp"
+                  @pointercancel="onMetricColResizeUp"
+                />
               </th>
             </tr>
           </thead>
@@ -764,6 +843,7 @@ defineExpose({ setScrollCss, scrollToRow });
         {{ loadError }}
       </p>
       <SourceMetricsTable
+        v-model:column-widths="metricColWidths"
         :file="viewMetrics"
         :row-tones="rowTones"
         :current-line="null"
@@ -911,6 +991,10 @@ defineExpose({ setScrollCss, scrollToRow });
   background: #2a2a2a;
 }
 
+.pr-src-diff-pane__metric-th {
+  position: relative;
+}
+
 .pr-src-diff-pane__col-line {
   width: var(--pr-src-gutter-w, 20px);
 }
@@ -920,6 +1004,42 @@ defineExpose({ setScrollCss, scrollToRow });
   overflow: hidden;
   text-overflow: ellipsis;
   padding-right: 6px;
+}
+
+/* Same rail as SuduCodePane / SourceMetricsTable — always-visible hit target. */
+.pr-src-diff-pane__col-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  z-index: 2;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pr-src-diff-pane__col-resize::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: #555555;
+  pointer-events: none;
+}
+
+.pr-src-diff-pane__col-resize:hover,
+.pr-src-diff-pane__col-resize:active {
+  background: rgba(48, 120, 240, 0.2);
+}
+
+.pr-src-diff-pane__col-resize:hover::before,
+.pr-src-diff-pane__col-resize:active::before {
+  background: #3078f0;
+  width: 2px;
 }
 
 .pr-src-diff-pane__body {

@@ -904,4 +904,49 @@ describe('SourceDiffPane', () => {
     expect(right.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--blank');
     right.unmount();
   });
+
+  it('PR-DIFF-119: metrics head resize trades with the next column', async () => {
+    const file: SourceFileModel = {
+      ...metrics,
+      metricsColumns: [
+        { id: 'cycles', label: 'Cycles', kind: 'number' },
+        { id: 'stall', label: 'Stall', kind: 'number' },
+        { id: 'occupancy', label: 'Occupancy', kind: 'percent' },
+      ],
+      lines: [{ line: 1, values: { cycles: 10, stall: 2, occupancy: 0.5 } }],
+    };
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1 })],
+      'left',
+      file,
+    );
+    const head = wrapper.find('.pr-src-diff-pane__head-metrics');
+    const handle = head.find('[data-testid="source-col-resize"][data-col="cycles"]');
+    expect(handle.exists()).toBe(true);
+    // Last column has no right neighbor — no handle.
+    expect(head.find('[data-testid="source-col-resize"][data-col="occupancy"]').exists()).toBe(
+      false,
+    );
+    const pct = (el: { attributes: (n: string) => string | undefined }) =>
+      Number.parseFloat((el.attributes('style') ?? '').match(/width:\s*([\d.]+)%/)?.[1] ?? '0');
+    const cycles = head.find('col.pr-src-metrics__col--cycles');
+    const stall = head.find('col.pr-src-metrics__col--stall');
+    const occupancy = head.find('col.pr-src-metrics__col--occupancy');
+    const beforeCycles = pct(cycles);
+    const beforeStall = pct(stall);
+    const beforeOcc = pct(occupancy);
+    await handle.trigger('pointerdown', { button: 0, clientX: 100, pointerId: 1 });
+    await handle.trigger('pointermove', { clientX: 160, pointerId: 1 });
+    await handle.trigger('pointerup', { pointerId: 1 });
+    await nextTick();
+    expect(pct(cycles)).toBeGreaterThan(beforeCycles);
+    expect(pct(stall)).toBeLessThan(beforeStall);
+    expect(pct(occupancy)).toBeCloseTo(beforeOcc, 5);
+    // Body table tracks the same widths.
+    const bodyCycles = wrapper.find(
+      '[data-testid="source-metrics-scroll"] col.pr-src-metrics__col--cycles',
+    );
+    expect(pct(bodyCycles)).toBeCloseTo(pct(cycles), 5);
+    wrapper.unmount();
+  });
 });

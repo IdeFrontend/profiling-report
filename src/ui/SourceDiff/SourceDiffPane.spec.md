@@ -58,3 +58,4 @@ source-line metrics table for that side.
 - **PR-DIFF-115** The SideDiff code map over the vertical scrollbar is not visible.
 - **PR-DIFF-116** After SideDiff boots, the pane calls `setVScrollVisible(false)` so the canvas vertical scrollbar stays hidden, the same as the standard Source editor (`SuduCodePane`).
 - **PR-DIFF-117** An unequal **edition** hunk (Sudu DiffRange `$type` 3, or both sides non-empty) paints **modified** on every metrics row that has a source line on this side — including unpaired excess lines the other pane lacks. Pure delete (baseline-only) still paints **removed**; pure insert (current-only) paints **added**. The empty side of an excess row stays blank/untinted.
+- **PR-DIFF-119** The metrics chrome head exposes `source-col-resize` on every metric column except the last (same rule as PR-SOURCE-017). Dragging a handle trades width with the next column so only that divider moves; the body table follows via `v-model:column-widths`.
