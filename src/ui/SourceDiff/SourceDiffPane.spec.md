@@ -34,7 +34,10 @@ source-line metrics table for that side.
   view-row list. A source `lineCount` shorter than that list does not drop the tail.
 - The metrics table is the scroll authority in CSS pixels; the pane converts to device
   pixels for `setVScrollPos` and converts editor scroll back through the device pixel
-  ratio. The SideDiff vertical scrollbar is hidden (`setVScrollVisible(false)`), matching
+  ratio. After SideDiff boots, row height / dpr / trailing fillers follow the **live**
+  SideDiff editor (private `$editor3`), not only the probe — same contract as
+  `SuduCodePane` — so the table and canvas share one scroll scale (PR-DIFF-122).
+  The SideDiff vertical scrollbar is hidden (`setVScrollVisible(false)`), matching
   the standard Source editor — wheel, keyboard, and programmatic scroll still work.
 - The pane surface draws a focus ring only while its `focused` prop is set; the parent
   passes it for the pane the operator last pressed.
@@ -61,3 +64,4 @@ source-line metrics table for that side.
 - **PR-DIFF-119** The metrics chrome head exposes `source-col-resize` on every metric column except the last (same rule as Source metrics column resize). Dragging a handle trades width with the next column so only that divider moves; the body table follows via `v-model:column-widths`.
 - **PR-DIFF-120** A metrics-driven `setVScrollPos` hop must not rewrite the table `scrollTop` or re-enter `setVScrollPos` (same echo rule as Sudu / PR-SOURCE-014f). The editor listener returns on `pendingEcho` before touching the table, so native table scroll stays authoritative mid-gesture. An editor scroll that is not that echo still moves the table and notifies `scrollListener` once.
 - **PR-DIFF-121** Parent-level sibling scroll mirror is rAF-coalesced (see `SourceDiffView`): the driving pane's local `setVScrollPos` stays synchronous; the other pane's `setScrollCss` runs once per frame with the latest offset.
+- **PR-DIFF-122** After SideDiff boots, metrics `row-height-css` and trailing `filler-rows` come from the live SideDiff `$lineHeight` / editor height / max-scroll formula (`(numLines+5)*lineHeight - editorHeight`), not a stale probe alone. A probe that disagrees with the live canvas is overridden once live geometry is readable.

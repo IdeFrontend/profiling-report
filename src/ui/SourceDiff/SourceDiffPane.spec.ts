@@ -68,6 +68,15 @@ vi.mock('@sudu-ide/code-review', () => ({
       $w4: {
         $rootView0: {
           $editor3: {
+            // Live SideDiff geometry (PR-DIFF-122). Track sudu.dpr / lineHeight
+            // so zoom tests keep probe and canvas in agreement.
+            get $lineHeight() {
+              return sudu.lineHeight(sudu.dpr);
+            },
+            get $dpr0() {
+              return sudu.dpr;
+            },
+            $size6: { $y: 600 },
             $colors: {
               $codeMapBg: {
                 $deletedColor: { ...opaque },
@@ -954,6 +963,34 @@ describe('SourceDiffPane', () => {
     );
     expect(pct(bodyCycles)).toBeCloseTo(pct(cycles), 5);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-122: live SideDiff line height overrides the probe for metrics rows', async () => {
+    sudu.lineHeight = () => 18;
+    const rows = Array.from({ length: 20 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: `L${i}`, rightText: `L${i}` }),
+    );
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    // Probe would keep 18px; live canvas reports 36 device px at dpr 1 → 36 CSS px rows.
+    Object.defineProperty(view.$w4.$rootView0.$editor3, '$lineHeight', {
+      configurable: true,
+      get: () => 36,
+    });
+    Object.defineProperty(view.$w4.$rootView0.$editor3, '$dpr0', {
+      configurable: true,
+      get: () => 1,
+    });
+    window.dispatchEvent(new Event('resize'));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await nextTick();
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(36);
+    // Trailing fillers pad to SideDiff's +5 virtual lines.
+    const filler = wrapper.findAll('tr.pr-src-metrics__filler');
+    expect(filler.length).toBeGreaterThan(0);
+    wrapper.unmount();
+    sudu.lineHeight = () => 18;
   });
 
   it('PR-DIFF-120: metrics→editor hop does not rewrite table scrollTop', async () => {

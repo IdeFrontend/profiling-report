@@ -225,7 +225,13 @@ import {
 } from '../SourceView/sourceColumnResize';
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
-import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
+import {
+  cssRowHeight,
+  cssScrollFromDevice,
+  deviceScrollFromCss,
+  trailingRowCount,
+  type EditorGeometry,
+} from '../SourceView/editorTableSync';
 import { loadSuduApi } from '../SourceView/suduRuntime';
 import type { DiffRow } from './diffAlign';
 
@@ -281,8 +287,10 @@ const editorHost = ref<HTMLElement | null>(null);
 const tableScrollEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
+/** Trailing blank rows so table max scroll matches SideDiff's +5 virtual lines. */
+const filler = ref(0);
 const scrollCss = ref(0);
-/** Font metrics measured once from a plain editor; SideDiff exposes no geometry. */
+/** Font metrics from the probe editor; dpr/rowH prefer live SideDiff when available. */
 const measurement = ref<DiffMeasurement | null>(null);
 
 /** Same formula as codereview.js: widest source line number + 5px, rounded half up. */
@@ -307,17 +315,29 @@ type CodeMapBg = {
   $excludedColor?: { $a?: number };
 };
 
+/** Private EditorComponent fields on SideDiff (no public geometry API). */
+type SideDiffEditor = {
+  $lineHeight?: number;
+  $dpr0?: number;
+  $size6?: { $y?: number };
+  $colors?: { $codeMapBg?: CodeMapBg };
+};
+
+/**
+ * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible /
+ * code-map hide). SideDiffView exposes no getLineHeight / getMaxVScrollPos.
+ */
+function sideDiffEditor(sideDiff: SideDiffView): SideDiffEditor | undefined {
+  return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
+    ?.$rootView0?.$editor3;
+}
+
 /**
  * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
  * is present. There is no public hide API; theme indices 25–29 are no-ops.
- * ponytail: private `$w4.$rootView0.$editor3` path (same as setVScrollVisible).
  */
 function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
-  const mapBg = (
-    sideDiff as {
-      $w4?: { $rootView0?: { $editor3?: { $colors?: { $codeMapBg?: CodeMapBg } } } };
-    }
-  ).$w4?.$rootView0?.$editor3?.$colors?.$codeMapBg;
+  const mapBg = sideDiffEditor(sideDiff)?.$colors?.$codeMapBg;
   if (!mapBg) return;
   const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
   mapBg.$deletedColor = clear;
@@ -491,11 +511,80 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   e.stopPropagation();
 }
 
+/**
+ * Live SideDiff geometry. The probe `newEditor` can disagree with the canvas
+ * `$lineHeight`, which makes the metrics table scroll faster/slower than the
+ * code plane (lasting mid-doc drift). SuduCodePane reads the live editor.
+ */
+function readLiveGeom(): EditorGeometry | null {
+  if (!view) return null;
+  const ed = sideDiffEditor(view);
+  const lineHeight = ed?.$lineHeight ?? 0;
+  const editorHeight = ed?.$size6?.$y ?? 0;
+  const liveDpr = ed?.$dpr0 && ed.$dpr0 > 0 ? ed.$dpr0 : window.devicePixelRatio || 1;
+  if (!(lineHeight > 0) || !(editorHeight > 0) || !(liveDpr > 0)) return null;
+  // View-row list matches SideDiff's aligned document (spacers included).
+  const numLines = Math.max(props.rows.length, 1);
+  // EditorComponent.maxVScrollPos: (numLines + 5) * lineHeight - editorHeight.
+  const maxVScrollPos = Math.max(numLines * lineHeight + 5 * lineHeight - editorHeight, 0);
+  return {
+    dpr: liveDpr,
+    lineHeight,
+    editorHeight,
+    maxVScrollPos,
+    numLines,
+    fontSize: measurement.value?.fontSize ?? 0,
+    fontFamily: measurement.value?.fontFamily ?? null,
+  };
+}
+
+function applyLiveGeom(): boolean {
+  const g = readLiveGeom();
+  if (!g) return false;
+  const nextRow = cssRowHeight(g);
+  rowH.value = nextRow;
+  filler.value = trailingRowCount(g);
+  const fonts = measurement.value;
+  measurement.value = {
+    rowHeightCss: nextRow,
+    dpr: g.dpr,
+    startedDpr: g.dpr,
+    fontSize: fonts?.fontSize ?? g.fontSize,
+    fontFamily: fonts?.fontFamily ?? g.fontFamily,
+  };
+  return true;
+}
+
+let liveGeomFrame = 0;
+
+function scheduleLiveGeomRefresh(): void {
+  if (liveGeomFrame) return;
+  liveGeomFrame = requestAnimationFrame(() => {
+    liveGeomFrame = 0;
+    if (disposed || !applyLiveGeom()) return;
+    void nextTick(() => {
+      if (!disposed) setScrollCss(getScrollCss());
+    });
+  });
+}
+
+function waitForLiveGeom(frames = 0): void {
+  if (disposed || !view) return;
+  if (applyLiveGeom()) {
+    void nextTick(() => {
+      if (!disposed) setScrollCss(getScrollCss());
+    });
+    return;
+  }
+  if (frames >= PROBE_FRAMES) return;
+  requestAnimationFrame(() => waitForLiveGeom(frames + 1));
+}
+
 function onEditorScroll(vScrollPos: number): void {
   const dpr = measurement.value?.dpr ?? 0;
   if (!(dpr > 0)) return;
   // Table→editor hop: setVScrollPos notifies synchronously. Match SuduCodePane —
-  // return before rewriting scrollTop or clamp-pushing, or native table scroll fights.
+  // return before rewriting scrollTop, or native table scroll fights.
   if (vScrollPos === pendingEcho) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
   const scroll = tableScrollEl.value;
@@ -503,12 +592,8 @@ function onEditorScroll(vScrollPos: number): void {
     scroll.scrollTop = css;
     mirroredScrollTop = scroll.scrollTop;
   }
-  // The table clamps at its own scroll range; push the clamped offset back to the canvas.
+  // Match Sudu: no clamp-push. Fillers keep table max aligned with the canvas.
   const applied = scroll ? scroll.scrollTop : css;
-  if (applied !== css) {
-    const devicePos = deviceScrollFromCss(applied, dpr);
-    if (devicePos !== vScrollPos) view?.setVScrollPos(devicePos);
-  }
   scrollCss.value = applied;
   props.scrollListener?.(applied);
 }
@@ -599,6 +684,8 @@ async function boot(): Promise<void> {
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
+    // Prefer the live canvas line height over the probe once Sudu has laid out.
+    waitForLiveGeom();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
     const seeded = pendingScrollCss != null;
     const initial = pendingScrollCss ?? (tableScrollEl.value ? getScrollCss() : null);
@@ -624,8 +711,16 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
   if (dprNow !== measured.dpr || dprNow !== measured.startedDpr) return;
   measurement.value = measured;
   rowH.value = measured.rowHeightCss;
-  // The table still has the old row height until Vue flushes; restoring now clamps
-  // against the short scrollHeight and that offset never gets rewritten.
+  // Prefer live SideDiff once it has applied the new ratio; otherwise keep probe.
+  if (!applyLiveGeom()) {
+    // The table still has the old row height until Vue flushes; restoring now clamps
+    // against the short scrollHeight and that offset never gets rewritten.
+    const top = topRow * rowH.value;
+    void nextTick(() => {
+      setScrollCss(top);
+    });
+    return;
+  }
   const top = topRow * rowH.value;
   void nextTick(() => {
     setScrollCss(top);
@@ -638,7 +733,11 @@ function onViewportResize(): void {
   // A cap-tripped probe stores the live ratio in dpr and the older one in
   // startedDpr. Either ratio still needs a fresh measure.
   const held = measurement.value;
-  if (held && currentDpr === held.dpr && held.dpr === held.startedDpr) return;
+  if (held && currentDpr === held.dpr && held.dpr === held.startedDpr) {
+    // Height-only resize: refresh fillers / rowH from the live canvas.
+    scheduleLiveGeomRefresh();
+    return;
+  }
   const oldRowH = rowH.value;
   const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
   const epoch = ++resizeEpoch;
@@ -665,7 +764,17 @@ watch(
 watch(
   () => props.diffModel,
   (model) => {
-    if (view && model) view.setModel(model);
+    if (view && model) {
+      view.setModel(model);
+      scheduleLiveGeomRefresh();
+    }
+  },
+);
+
+watch(
+  () => props.rows.length,
+  () => {
+    if (view) scheduleLiveGeomRefresh();
   },
 );
 
@@ -677,6 +786,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   window.removeEventListener('resize', onViewportResize);
+  if (liveGeomFrame) {
+    cancelAnimationFrame(liveGeomFrame);
+    liveGeomFrame = 0;
+  }
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
   tableScrollEl.value = null;
@@ -839,6 +952,7 @@ defineExpose({ setScrollCss, scrollToRow });
         :row-tones="rowTones"
         :current-line="null"
         :row-height-css="rowH"
+        :filler-rows="filler"
         :show-header="false"
         :show-line-numbers="false"
         :locale="locale"
