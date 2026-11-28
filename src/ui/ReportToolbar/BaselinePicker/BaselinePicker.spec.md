@@ -26,7 +26,7 @@ Baseline (对比基线) picker: a toolbar popover listing the app's reports as c
 
 **Toggling.** Checking a row appends it to `baselines` via `update:baselines`; unchecking removes it — immediately, with no staged draft. Checking reuses the already-committed entry when one exists, so a render never replaces its id / host-declared `operators` / `pickedAt` with the display row's copy. Closing and reopening keeps whatever is checked (the host-owned list).
 
-**Add report file.** The left footer action (`data-testid="baseline-browse"`, folder glyph) calls `pickBaselineFile()`. A `null` result or a rejected hook changes nothing. A pick appends `{ id, name, path, pickedAt }` (fresh id; name falls back to the path basename; `pickedAt` is the pick's mtime or the pick moment) to the checked set via `update:baselines` immediately. Re-picking an already-checked path emits nothing. The action stays available while comparing.
+**Add report file.** The left footer action (`data-testid="baseline-browse"`, folder glyph) calls `pickBaselineFile()`. A `null` result or a rejected hook changes nothing. A pick appends `{ id, name, path, pickedAt }` (a path already listed in `recentBaselines` reuses that row's id and operators; only a path with no row mints a fresh id; name falls back to the path basename; `pickedAt` is the pick's mtime or the pick moment) to the checked set via `update:baselines` immediately. Re-picking an already-checked path emits nothing. The action stays available while comparing.
 
 **Compare baselines.** The right-hand action (`data-testid="baseline-compare"`) emits `compare-baselines` with the checked set and closes the popover (focus returns to the trigger). Disabled (native `disabled`, 0.6 opacity) when nothing is checked.
 

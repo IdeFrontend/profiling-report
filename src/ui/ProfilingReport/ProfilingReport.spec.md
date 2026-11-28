@@ -222,7 +222,7 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 39. **PR-ROOT-039** — Bare W/S/A/D and Shift+P do not zoom/pan/pin the unmounted timeline while 概览 is active; `viewState` start / end / pinned lanes stay unchanged.
 
 45. **PR-ROOT-045** — A checkbox toggle forwards the checked set immediately as `update:baselines` (the checked set IS the host-owned baseline list).
-46. **PR-ROOT-046** — 添加报告文件 / **Add report file** appends the picked report to the host list immediately (`update:baselines` with a fresh-id `{name, path}` entry).
+46. **PR-ROOT-046** — 添加报告文件 / **Add report file** appends the picked report to the host list immediately (`update:baselines`; a path already in `recentBaselines` reuses that row's id and operators, otherwise a fresh-id `{name, path}` entry).
 47. **PR-ROOT-047** — Host-owned invariant: a comparison row can only reference a checked baseline — when the list loses a row's baseline, the root emits `update:baselineRows` with the kept rows; it never re-defaults a row from the list change alone (PR-ROOT-052).
 48. **PR-ROOT-048** — The aside receives `baselines` / `baselineRows` / `baselineReports`, and every row edit (add / remove / report / operator) is forwarded verbatim as the host-owned `update:baselineRows`.
 49. **PR-ROOT-049** — Comparison paints from per-baseline cached packs (`baselineReports` keyed by id): switching a row to an already-adapted baseline updates the comparison in place (no tear-down); a row whose pack has not landed yet paints **no comparison** — never another baseline's values — and the badge returns when its pack arrives, without remounting the aside.
