@@ -299,12 +299,19 @@ describe('SourceDiffPane', () => {
   });
 
   it('PR-DIFF-111: plane divider and inset row separators match the design CSS', () => {
-    expect(tableSrc).toContain('background: #472628;');
-    expect(tableSrc).toContain('background: #284728;');
-    expect(tableSrc).toContain('background: #4a3924;');
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--removed td,\s*\.pr-src-metrics__row--removed:hover td \{\s*background: #472628;/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--added td,\s*\.pr-src-metrics__row--added:hover td \{\s*background: #284728;/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: #4a3924;/,
+    );
     // Inset line does not add a pixel to the measured row height and skips tinted and blank spacer rows.
-    expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 #2a2a2a;');
-    expect(tableSrc).toMatch(/pr-src-metrics__row--added/);
+    expect(tableSrc).toMatch(
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\)[\s\S]*?box-shadow: inset 0 -1px 0 #2a2a2a;/,
+    );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
