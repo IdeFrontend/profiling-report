@@ -3,7 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shall
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
-import { alignSourceLines, diffRowsFromModel, splitSourceLines, textForSideDiff, type DiffRow } from './diffAlign';
+import {
+  alignSourceLines,
+  bindFlattenDiffOverlays,
+  diffRowsFromModel,
+  splitSourceLines,
+  textForSideDiff,
+  type DiffRow,
+} from './diffAlign';
 import SourceDiffPane from './SourceDiffPane.vue';
 import PrIcon from '../PrIcon.vue';
 import { getSuduWorkerPool, loadSuduApi, type SuduApi, type SuduWorkerPool } from '../SourceView/suduRuntime';
@@ -170,6 +177,9 @@ async function rebuildDiffModel(): Promise<void> {
     if (disposed || generation !== modelGeneration) return;
     workers.value = pool;
     const next = buildDiffModel(api, pool);
+    // Line-only diff lands first; the post-lex token diff replaces $diffModel0.
+    // The setter clears word overlays before setDiffModel paints the panes.
+    bindFlattenDiffOverlays(next);
     const previous = diffModel.value;
     diffModel.value = next;
     // Panes apply the new model on the next flush; dispose the old one after that.

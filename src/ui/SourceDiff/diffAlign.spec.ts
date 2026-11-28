@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   alignSourceLines,
+  bindFlattenDiffOverlays,
   diffRowsByKind,
   diffRowsFromModel,
+  flattenDiffElementTypes,
   rowsFromRanges,
   splitSourceLines,
   textForSideDiff,
@@ -193,5 +195,59 @@ describe('diffRowsFromModel', () => {
     expect(diffRowsFromModel(null, ['a'], ['a'])).toBeNull();
     expect(diffRowsFromModel({}, ['a'], ['a'])).toBeNull();
     expect(diffRowsFromModel({ $javaModel0: { $diffModel0: { $ranges: {} } } }, ['a'], ['a'])).toBeNull();
+  });
+});
+
+describe('flattenDiffElementTypes', () => {
+  it('PR-DIFF-111: clears per-token overlays on both sides', () => {
+    const left = { $elementTypes: { data: [1, 3, 2] } };
+    const right = { $elementTypes: { data: [3, 0] } };
+    const model = {
+      $javaModel0: {
+        $diffModel0: {
+          $lineDiffsL: { data: [left, null] },
+          $lineDiffsR: { data: [right] },
+        },
+      },
+    };
+    flattenDiffElementTypes(model);
+    expect(left.$elementTypes).toBeNull();
+    expect(right.$elementTypes).toBeNull();
+  });
+
+  it('is a no-op when the private DiffInfo fields are missing', () => {
+    expect(() => flattenDiffElementTypes(null)).not.toThrow();
+    expect(() => flattenDiffElementTypes({})).not.toThrow();
+  });
+});
+
+describe('bindFlattenDiffOverlays', () => {
+  it('PR-DIFF-111: clears the installed DiffInfo and every replacement', () => {
+    const installed = { $elementTypes: { data: [1, 2] } };
+    const java: {
+      $diffModel0: {
+        $lineDiffsL: { data: ({ $elementTypes: unknown } | null)[] };
+        $lineDiffsR: { data: ({ $elementTypes: unknown } | null)[] };
+      };
+    } = {
+      $diffModel0: {
+        $lineDiffsL: { data: [installed] },
+        $lineDiffsR: { data: [] },
+      },
+    };
+    bindFlattenDiffOverlays({ $javaModel0: java });
+    expect(installed.$elementTypes).toBeNull();
+
+    const replacement = { $elementTypes: { data: [3, 1] } };
+    java.$diffModel0 = {
+      $lineDiffsL: { data: [replacement, null] },
+      $lineDiffsR: { data: [replacement] },
+    };
+    expect(replacement.$elementTypes).toBeNull();
+  });
+
+  it('is a no-op when the private model is missing', () => {
+    expect(() => bindFlattenDiffOverlays(null)).not.toThrow();
+    expect(() => bindFlattenDiffOverlays({})).not.toThrow();
   });
 });
