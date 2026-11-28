@@ -170,7 +170,8 @@ function measureDiff(
     });
     const lineHeight = editor.getLineHeight();
     if (lineHeight > 0) {
-      const measured = settleProbe(editor, host, lineHeight, true, currentDpr);
+      const dprNow = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+      const measured = settleProbe(editor, host, lineHeight, dprNow === currentDpr, currentDpr);
       handedOff = true;
       return measured;
     }
@@ -467,7 +468,8 @@ async function boot(): Promise<void> {
     // view is still null, so a zoom during this wait never entered
     // onViewportResize. The editor's own ratio tracks the window, so compare
     // against the ratio captured when the probe started.
-    // ponytail: PROBE_FRAMES retries, then the next window resize measures again.
+    // ponytail: PROBE_FRAMES retries. A ratio that is still moving keeps the
+    // start ratio on the measurement so the next resize does not no-op.
     let spins = 0;
     while (
       !disposed &&
@@ -481,6 +483,9 @@ async function boot(): Promise<void> {
       measured = isMeasurementPromise(again) ? await again : again;
     }
     if (disposed || !editorHost.value || !props.workers) return;
+    if ((window.devicePixelRatio || 1) !== measured.startedDpr) {
+      measured = { ...measured, dpr: measured.startedDpr };
+    }
     measurement.value = measured;
     rowH.value = measurement.value.rowHeightCss;
     view = api.newSideDiff(

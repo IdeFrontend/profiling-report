@@ -348,6 +348,44 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-110: a second zoom during the first probe keeps the later row', async () => {
+    const start = 10;
+    const mid = 11;
+    const end = 12;
+    sudu.dpr = start;
+    sudu.lineHeight = () => 20;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const rowHeight = () => parseFloat(rowEl.style.height);
+    scroll.scrollTop = 40;
+    scroll.dispatchEvent(new Event('scroll'));
+
+    sudu.lineHeight = (born) => (born === end ? 24 : 0);
+    sudu.dpr = mid;
+    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    sudu.dpr = end;
+    Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(rowHeight()).toBe(24 / end);
+    const calls = view.setVScrollPos.mock.calls.length;
+
+    for (let i = 0; i < 12; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    await nextTick();
+    expect(rowHeight()).toBe(24 / end);
+    expect(view.setVScrollPos).toHaveBeenCalledTimes(calls);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-113: a zero first line-height read does not stick the row at 18px', async () => {
     // The theme cache keeps one ratio. 4 is not a ratio an earlier test left
     // behind, and 35/4 is an exact CSS px so the style string round-trips.
@@ -358,9 +396,13 @@ describe('SourceDiffPane', () => {
       reads += 1;
       if (reads === 1) {
         const host = document.querySelector('[id^="pr-src-diff-measure-"]');
-        expect(host?.getAttribute('aria-hidden')).toBe('true');
-        expect(host?.hasAttribute('inert')).toBe(true);
-        expect((host as HTMLElement | null)?.style.pointerEvents).toBe('none');
+        const box = host as HTMLElement | null;
+        expect(box?.getAttribute('aria-hidden')).toBe('true');
+        expect(box?.hasAttribute('inert')).toBe(true);
+        expect(box?.style.pointerEvents).toBe('none');
+        expect(box?.style.display).toBe('');
+        expect(box?.style.width).toBe('64px');
+        expect(box?.style.height).toBe('64px');
         return 0;
       }
       return 35;
@@ -437,6 +479,52 @@ describe('SourceDiffPane', () => {
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
     expect(parseFloat(rowEl.style.height)).toBe(28 / zoomed);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(Math.round(40 * zoomed));
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-114: exhausting the cold-probe retry still remeasures on the next resize', async () => {
+    const base = 20;
+    const seen = new Set<number>();
+    sudu.dpr = base;
+    Object.defineProperty(window, 'devicePixelRatio', { value: base, configurable: true });
+    sudu.lineHeight = (born = base) => {
+      if (!seen.has(born)) {
+        seen.add(born);
+        const next = (window.devicePixelRatio || 1) + 1;
+        sudu.dpr = next;
+        Object.defineProperty(window, 'devicePixelRatio', { value: next, configurable: true });
+        return 0;
+      }
+      return 22;
+    };
+    const before = sudu.views.length;
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    for (let i = 0; i < 40 && sudu.views.length === before; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await flushPromises();
+    }
+    expect(sudu.views.length).toBe(before + 1);
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    const stale = parseFloat(rowEl.style.height);
+    const live = window.devicePixelRatio || 1;
+    // An exact CSS px so the style string round-trips. The stale row is 22 / live.
+    sudu.lineHeight = () => live * 2;
+    sudu.dpr = live;
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(parseFloat(rowEl.style.height)).toBe(2);
+    expect(stale).not.toBe(2);
     wrapper.unmount();
   });
 
