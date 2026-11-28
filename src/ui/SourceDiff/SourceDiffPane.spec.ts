@@ -995,6 +995,20 @@ describe('SourceDiffPane', () => {
     expect(scroll.scrollTop).toBe(100.5);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith(100.5);
+
+    // Editor-driven scroll: pendingEcho is already clear, so the tail after the
+    // echo return must move the table and notify the sibling once.
+    const onEditorScroll = view.setVScrollListener.mock.calls.at(-1)?.[0] as
+      | ((pos: number) => void)
+      | undefined;
+    expect(onEditorScroll).toEqual(expect.any(Function));
+    listener.mockClear();
+    view.setVScrollPos.mockClear();
+    onEditorScroll!(200);
+    expect(scroll.scrollTop).toBe(200);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(200);
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 });
