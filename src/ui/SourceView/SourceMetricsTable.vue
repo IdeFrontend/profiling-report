@@ -783,6 +783,8 @@ const styleVars = computed(() => {
   overflow-y: scroll;
   overflow-x: auto;
   scrollbar-gutter: stable;
+  /* Rubber-band is a visual transform; scrollTop stays clamped, so editor sync cannot cancel it. */
+  overscroll-behavior: none;
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar {

@@ -13,6 +13,12 @@ function ruleBody(selector: string): string {
   return src.slice(open, src.indexOf('}', open));
 }
 
+describe('SourceMetricsTable overscroll', () => {
+  it('PR-SOURCE-033: the metrics scroller does not rubber-band at the edges', () => {
+    expect(ruleBody('.pr-src-metrics__scroll')).toContain('overscroll-behavior: none');
+  });
+});
+
 describe('SourceMetricsTable occupancy hatch', () => {
   it('draws the 135deg hatch on the unfilled track, never on the fill', () => {
     const track = ruleBody('.pr-src-metrics__bar-track');
