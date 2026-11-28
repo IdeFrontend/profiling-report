@@ -63,12 +63,14 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 30. **PR-SOURCE-030** — The View picker (`source-view-select`) shows the caption `View` before the pill and offers Source, SASS, and Source and SASS; Source and SASS is the default. Each option renders only its panes: Source hides the SASS pane, SASS hides the Source pane, Source and SASS shows both. Picking a single pane also makes it the selected pane (`pr-source-view__pane--selected`); Source and SASS keeps that selection. An asm row chosen while Source is unmounted does not arm the echo gate, so the next source click moves the asm caret. Remounting SASS scrolls to the current asm line, or to the first file-match instruction when there is no caret.
 31. **PR-SOURCE-031** — The Source pane bar shows the workspace pick button (`source-workspace-pick`) only when `workspaceAvailable` is true. The button uses the pane-bar icon style and the `sourceWorkspacePick` label, and a click emits `pick-workspace` with no payload.
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
+33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 ## Design sketches
 
 - [`visual/source-correlation.png`](./visual/source-correlation.png) ← [`v930-source/source-correlation`](../../../docs/ui/source/930-legacy/v930-source/source-correlation.jpeg)
 
 ## Changelog
 
+- **2026-11-28** — The metrics scroller disables edge rubber-banding so a touchpad fling stays aligned with the editor in source view and source diff (`PR-SOURCE-033`).
 - **2026-11-26** — A sparse gap caret is restored when Source is shown again. An unmapped asm row clears it even while Source is unmounted (`PR-SRC-018`).
 - **2026-11-26** — The View caption stays visible beside the picker. An asm row chosen while Source is unmounted does not arm the echo gate, and bringing SASS back scrolls to the stored asm line or the file-match row (`PR-SOURCE-030`).
 - **2026-11-26** — One **View** picker (Source / SASS / Source and SASS, default Source and SASS) replaces Left/Right View; per-pane link toggles are removed and caret, correlation and Navigate By sync stay always on (`PR-SOURCE-007`/`009`/`019`/`025`/`030`; [UI-56](../../../docs/context/decisions/UI.md)).
