@@ -236,6 +236,8 @@ describe('SourceDiffPane', () => {
     expect(theme[17]).toBe('#432224');
     // Index 23 is the edited band for a changed row both files have.
     expect(theme[23]).toBe('#463520');
+    // Index 24 is the edited-token overlay; match 23 so word bands stay yellow.
+    expect(theme[24]).toBe('#463520');
     expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
     expect(right.get('tr[data-line="4"]').classes()).toContain('pr-src-metrics__row--removed');
     // onlyLeft is a spacer on this side, so its metrics row stays untinted.

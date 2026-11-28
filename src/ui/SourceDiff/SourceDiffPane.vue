@@ -22,6 +22,8 @@ const DIFF_EDITOR_THEME = {
   17: '#432224',
   // 23 is the edited-region band for a changed row both files have.
   23: '#463520',
+  // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
+  24: '#463520',
   19: '#575757',
   20: '#575757',
   21: '#575757',
@@ -456,7 +458,12 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, scrollToRow });
+/** Parent re-applies after flattening word overlays on the shared DiffInfo. */
+function reapplyDiffModel(): void {
+  if (view && props.diffModel) view.setModel(props.diffModel);
+}
+
+defineExpose({ setScrollCss, scrollToRow, reapplyDiffModel });
 </script>
 
 <template>

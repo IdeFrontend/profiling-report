@@ -3,6 +3,7 @@ import {
   alignSourceLines,
   diffRowsByKind,
   diffRowsFromModel,
+  flattenDiffElementTypes,
   rowsFromRanges,
   splitSourceLines,
   textForSideDiff,
@@ -193,5 +194,28 @@ describe('diffRowsFromModel', () => {
     expect(diffRowsFromModel(null, ['a'], ['a'])).toBeNull();
     expect(diffRowsFromModel({}, ['a'], ['a'])).toBeNull();
     expect(diffRowsFromModel({ $javaModel0: { $diffModel0: { $ranges: {} } } }, ['a'], ['a'])).toBeNull();
+  });
+});
+
+describe('flattenDiffElementTypes', () => {
+  it('PR-DIFF-111: clears per-token overlays on both sides', () => {
+    const left = { $elementTypes: { data: [1, 3, 2] } };
+    const right = { $elementTypes: { data: [3, 0] } };
+    const model = {
+      $javaModel0: {
+        $diffModel0: {
+          $lineDiffsL: { data: [left, null] },
+          $lineDiffsR: { data: [right] },
+        },
+      },
+    };
+    flattenDiffElementTypes(model);
+    expect(left.$elementTypes).toBeNull();
+    expect(right.$elementTypes).toBeNull();
+  });
+
+  it('is a no-op when the private DiffInfo fields are missing', () => {
+    expect(() => flattenDiffElementTypes(null)).not.toThrow();
+    expect(() => flattenDiffElementTypes({})).not.toThrow();
   });
 });

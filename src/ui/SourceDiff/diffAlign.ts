@@ -108,6 +108,32 @@ export function diffRowsFromModel(model: unknown, left: string[], right: string[
   return rowsFromRanges(data as DiffRangeLike[], left, right)
 }
 
+type LineDiffLike = { $elementTypes?: unknown } | null | undefined
+
+/**
+ * Drop Sudu's per-token element overlays so SideDiff paints only line bands.
+ * Same private DiffInfo path as `diffRowsFromModel`; a rename is a no-op.
+ */
+export function flattenDiffElementTypes(model: unknown): void {
+  const diff = (
+    model as {
+      $javaModel0?: {
+        $diffModel0?: {
+          $lineDiffsL?: { data?: LineDiffLike[] }
+          $lineDiffsR?: { data?: LineDiffLike[] }
+        }
+      }
+    } | null
+  )?.$javaModel0?.$diffModel0
+  if (!diff) return
+  for (const side of [diff.$lineDiffsL?.data, diff.$lineDiffsR?.data]) {
+    if (!Array.isArray(side)) continue
+    for (const line of side) {
+      if (line) line.$elementTypes = null
+    }
+  }
+}
+
 export function alignSourceLines(left: string[], right: string[]): DiffRow[] {
   if (left.length * right.length > LCS_CELL_LIMIT) return alignWithoutLcs(left, right)
 

@@ -3,7 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shall
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
-import { alignSourceLines, diffRowsFromModel, splitSourceLines, textForSideDiff, type DiffRow } from './diffAlign';
+import {
+  alignSourceLines,
+  diffRowsFromModel,
+  flattenDiffElementTypes,
+  splitSourceLines,
+  textForSideDiff,
+  type DiffRow,
+} from './diffAlign';
 import SourceDiffPane from './SourceDiffPane.vue';
 import PrIcon from '../PrIcon.vue';
 import { getSuduWorkerPool, loadSuduApi, type SuduApi, type SuduWorkerPool } from '../SourceView/suduRuntime';
@@ -178,7 +185,12 @@ async function rebuildDiffModel(): Promise<void> {
       .getLinesInfo()
       .then(() => {
         if (disposed || generation !== modelGeneration) return;
+        // Word overlays nest maroon/blue inside the yellow band; clear them first.
+        flattenDiffElementTypes(next);
         modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
+        // SideDiff already applied the model with overlays; re-set so the canvas drops them.
+        leftPane.value?.reapplyDiffModel();
+        rightPane.value?.reapplyDiffModel();
       })
       .catch(() => {
         // The LCS rows stay when the worker diff fails.
