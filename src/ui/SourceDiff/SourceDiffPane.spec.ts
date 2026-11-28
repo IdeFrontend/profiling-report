@@ -53,11 +53,17 @@ vi.mock('@sudu-ide/code-review', () => ({
     sudu.args.push(args);
     sudu.sides.push(left);
     const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
+    let vScrollListener: ((pos: number) => void) | null = null;
     const view = {
       setModel: vi.fn(),
       setVScrollVisible: vi.fn(),
-      setVScrollListener: vi.fn(),
-      setVScrollPos: vi.fn(),
+      setVScrollListener: vi.fn((listener: ((pos: number) => void) | null) => {
+        vScrollListener = listener;
+      }),
+      // Match SideDiff: notify the listener synchronously with the absolute position.
+      setVScrollPos: vi.fn((pos: number) => {
+        vScrollListener?.(pos);
+      }),
       dispose: vi.fn(),
       $w4: {
         $rootView0: {
@@ -947,6 +953,48 @@ describe('SourceDiffPane', () => {
       '[data-testid="source-metrics-scroll"] col.pr-src-metrics__col--cycles',
     );
     expect(pct(bodyCycles)).toBeCloseTo(pct(cycles), 5);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-120: metrics→editor hop does not rewrite table scrollTop', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: `L${i}`, rightText: `L${i}` }),
+    );
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: rows.map((_, i) => ({ line: i + 1, values: { cycles: i } })),
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Half-pixel CSS offset: without pendingEcho-first, device round-trip rewrites to 101.
+    Object.defineProperty(scroll, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 100.5,
+    });
+    view.setVScrollPos.mockClear();
+    listener.mockClear();
+    scroll.dispatchEvent(new Event('scroll'));
+    // One user-driven setVScrollPos; the sync listener must not nest another or move the table.
+    expect(view.setVScrollPos).toHaveBeenCalledTimes(1);
+    expect(view.setVScrollPos).toHaveBeenCalledWith(101);
+    expect(scroll.scrollTop).toBe(100.5);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(100.5);
     wrapper.unmount();
   });
 });

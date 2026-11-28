@@ -494,6 +494,9 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
 function onEditorScroll(vScrollPos: number): void {
   const dpr = measurement.value?.dpr ?? 0;
   if (!(dpr > 0)) return;
+  // Table→editor hop: setVScrollPos notifies synchronously. Match SuduCodePane —
+  // return before rewriting scrollTop or clamp-pushing, or native table scroll fights.
+  if (vScrollPos === pendingEcho) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
   const scroll = tableScrollEl.value;
   if (scroll && Math.abs(scroll.scrollTop - css) >= 0.5) {
@@ -507,7 +510,6 @@ function onEditorScroll(vScrollPos: number): void {
     if (devicePos !== vScrollPos) view?.setVScrollPos(devicePos);
   }
   scrollCss.value = applied;
-  if (vScrollPos === pendingEcho) return;
   props.scrollListener?.(applied);
 }
 
