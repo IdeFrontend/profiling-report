@@ -536,7 +536,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-114: exhausting the cold-probe retry still remeasures on the next resize', async () => {
+  async function mountRetriedPane() {
     const base = 20;
     const seen = new Set<number>();
     sudu.dpr = base;
@@ -570,8 +570,16 @@ describe('SourceDiffPane', () => {
     }
     expect(sudu.views.length).toBe(before + 1);
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
-    const stale = parseFloat(rowEl.style.height);
-    const live = window.devicePixelRatio || 1;
+    return {
+      wrapper,
+      rowEl,
+      stale: parseFloat(rowEl.style.height),
+      live: window.devicePixelRatio || 1,
+    };
+  }
+
+  it('PR-DIFF-114: exhausting the cold-probe retry still remeasures on the next resize', async () => {
+    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
     // An exact CSS px so the style string round-trips. The stale row is 22 / live.
     sudu.lineHeight = () => live * 2;
     sudu.dpr = live;
@@ -579,6 +587,19 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(parseFloat(rowEl.style.height)).toBe(2);
     expect(stale).not.toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-114: a resize back at the probe start ratio remeasures after the cap', async () => {
+    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
+    const started = live - 1;
+    sudu.lineHeight = () => started * 3;
+    sudu.dpr = started;
+    Object.defineProperty(window, 'devicePixelRatio', { value: started, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(parseFloat(rowEl.style.height)).toBe(3);
+    expect(stale).not.toBe(3);
     wrapper.unmount();
   });
 

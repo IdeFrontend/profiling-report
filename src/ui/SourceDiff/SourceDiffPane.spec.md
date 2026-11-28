@@ -24,8 +24,9 @@ source-line metrics table for that side.
   probe is still waiting is measured again before the canvas is created. The editor
   reports the live window ratio, so the retry keys off the ratio captured when that
   probe started, and the line height of the editor created before the zoom is not
-  kept. If the ratio is still moving when that retry gives up, the stored ratio
-  stays the one the last probe started at, so the next resize measures again.
+  kept. If the ratio is still moving when that retry gives up, scroll keeps the
+  live ratio and the measurement is not finished: the next resize measures
+  again, including a resize back at the ratio the last probe started at.
   Scroll uses the ratio from after the change. A zoom whose first line-height
   read is 0 applies the new row on a later frame. `getFontSize()` is device pixels and is
   stored as CSS px. A zoom restores the visible row after the new row height commits.

@@ -472,8 +472,8 @@ async function boot(): Promise<void> {
     // view is still null, so a zoom during this wait never entered
     // onViewportResize. The editor's own ratio tracks the window, so compare
     // against the ratio captured when the probe started.
-    // ponytail: PROBE_FRAMES retries. A ratio that is still moving keeps the
-    // start ratio on the measurement so the next resize does not no-op.
+    // ponytail: PROBE_FRAMES retries. A ratio that is still moving is left
+    // unfinished (dpr !== startedDpr) so the next resize measures again.
     let spins = 0;
     while (
       !disposed &&
@@ -487,9 +487,8 @@ async function boot(): Promise<void> {
       measured = isMeasurementPromise(again) ? await again : again;
     }
     if (disposed || !editorHost.value || !props.workers) return;
-    if ((window.devicePixelRatio || 1) !== measured.startedDpr) {
-      measured = { ...measured, dpr: measured.startedDpr };
-    }
+    // Leave dpr as the live ratio. startedDpr stays behind when the cap trips,
+    // and onViewportResize treats that pair as unfinished.
     measurement.value = measured;
     rowH.value = measurement.value.rowHeightCss;
     view = api.newSideDiff(
@@ -542,7 +541,10 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 function onViewportResize(): void {
   const currentDpr = window.devicePixelRatio || 1;
   if (!view || !suduApi || !props.workers) return;
-  if (currentDpr === measurement.value?.dpr) return;
+  // A cap-tripped probe stores the live ratio in dpr and the older one in
+  // startedDpr. Either ratio still needs a fresh measure.
+  const held = measurement.value;
+  if (held && currentDpr === held.dpr && held.dpr === held.startedDpr) return;
   const oldRowH = rowH.value;
   const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
   const epoch = ++resizeEpoch;
