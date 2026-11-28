@@ -5,8 +5,8 @@ import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types
 import { t } from '../../i18n';
 import {
   alignSourceLines,
+  bindFlattenDiffOverlays,
   diffRowsFromModel,
-  flattenDiffElementTypes,
   splitSourceLines,
   textForSideDiff,
   type DiffRow,
@@ -177,6 +177,9 @@ async function rebuildDiffModel(): Promise<void> {
     if (disposed || generation !== modelGeneration) return;
     workers.value = pool;
     const next = buildDiffModel(api, pool);
+    // Line-only diff lands first; the post-lex token diff replaces $diffModel0.
+    // The setter clears word overlays before setDiffModel paints the panes.
+    bindFlattenDiffOverlays(next);
     const previous = diffModel.value;
     diffModel.value = next;
     // Panes apply the new model on the next flush; dispose the old one after that.
@@ -185,12 +188,7 @@ async function rebuildDiffModel(): Promise<void> {
       .getLinesInfo()
       .then(() => {
         if (disposed || generation !== modelGeneration) return;
-        // Word overlays nest maroon/blue inside the yellow band; clear them first.
-        flattenDiffElementTypes(next);
         modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
-        // SideDiff already applied the model with overlays; re-set so the canvas drops them.
-        leftPane.value?.reapplyDiffModel();
-        rightPane.value?.reapplyDiffModel();
       })
       .catch(() => {
         // The LCS rows stay when the worker diff fails.

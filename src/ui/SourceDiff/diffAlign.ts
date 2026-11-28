@@ -110,21 +110,12 @@ export function diffRowsFromModel(model: unknown, left: string[], right: string[
 
 type LineDiffLike = { $elementTypes?: unknown } | null | undefined
 
-/**
- * Drop Sudu's per-token element overlays so SideDiff paints only line bands.
- * Same private DiffInfo path as `diffRowsFromModel`; a rename is a no-op.
- */
-export function flattenDiffElementTypes(model: unknown): void {
-  const diff = (
-    model as {
-      $javaModel0?: {
-        $diffModel0?: {
-          $lineDiffsL?: { data?: LineDiffLike[] }
-          $lineDiffsR?: { data?: LineDiffLike[] }
-        }
-      }
-    } | null
-  )?.$javaModel0?.$diffModel0
+type DiffInfoLike = {
+  $lineDiffsL?: { data?: LineDiffLike[] }
+  $lineDiffsR?: { data?: LineDiffLike[] }
+}
+
+function lineDiffsOf(diff: DiffInfoLike | null | undefined): void {
   if (!diff) return
   for (const side of [diff.$lineDiffsL?.data, diff.$lineDiffsR?.data]) {
     if (!Array.isArray(side)) continue
@@ -132,6 +123,56 @@ export function flattenDiffElementTypes(model: unknown): void {
       if (line) line.$elementTypes = null
     }
   }
+}
+
+/**
+ * Drop Sudu's per-token element overlays so SideDiff paints only line bands.
+ * Same private DiffInfo path as `diffRowsFromModel`; a rename is a no-op.
+ */
+export function flattenDiffElementTypes(model: unknown): void {
+  lineDiffsOf(
+    (
+      model as {
+        $javaModel0?: { $diffModel0?: DiffInfoLike }
+      } | null
+    )?.$javaModel0?.$diffModel0,
+  )
+}
+
+/**
+ * Clear word overlays on every DiffInfo Sudu installs.
+ * `getLinesInfo` resolves once, on the line-only diff. The post-lex token diff
+ * assigns `$diffModel0` again, and `setDiffModel` does that before views paint.
+ * ponytail: setter on `$javaModel0.$diffModel0`. In-place `$lineDiffs*` edits
+ * (sync-edit) are not seen; a rename makes this a one-shot flatten.
+ */
+export function bindFlattenDiffOverlays(model: unknown): void {
+  const java = (
+    model as { $javaModel0?: { $diffModel0?: DiffInfoLike } } | null
+  )?.$javaModel0
+  if (!java) return
+  const existing = Object.getOwnPropertyDescriptor(java, '$diffModel0')
+  if (existing?.get) {
+    flattenDiffElementTypes(model)
+    return
+  }
+  let current: DiffInfoLike | null | undefined = java.$diffModel0
+  try {
+    Object.defineProperty(java, '$diffModel0', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return current
+      },
+      set(next: DiffInfoLike | null | undefined) {
+        current = next
+        lineDiffsOf(next)
+      },
+    })
+  } catch {
+    // A non-configurable field still drops overlays on the DiffInfo already installed.
+  }
+  lineDiffsOf(current)
 }
 
 export function alignSourceLines(left: string[], right: string[]): DiffRow[] {

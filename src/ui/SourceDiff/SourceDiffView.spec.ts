@@ -229,6 +229,19 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-111: a replacement DiffInfo loses word overlays before paint', async () => {
+    const wrapper = await mountView();
+    const model = sudu.diffModels.at(-1)!;
+    const line = { $elementTypes: { data: [1, 3, 2] } };
+    (model.$javaModel0 as { $diffModel0: unknown }).$diffModel0 = {
+      $ranges: { data: sudu.ranges },
+      $lineDiffsL: { data: [line, null] },
+      $lineDiffsR: { data: [line] },
+    };
+    expect(line.$elementTypes).toBeNull();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-213: each pane forwards its own workspace availability and emit', async () => {
     const wrapper = mount(SourceDiffView, {
       props: {

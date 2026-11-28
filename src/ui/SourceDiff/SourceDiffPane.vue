@@ -458,12 +458,7 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-/** Parent re-applies after flattening word overlays on the shared DiffInfo. */
-function reapplyDiffModel(): void {
-  if (view && props.diffModel) view.setModel(props.diffModel);
-}
-
-defineExpose({ setScrollCss, scrollToRow, reapplyDiffModel });
+defineExpose({ setScrollCss, scrollToRow });
 </script>
 
 <template>
