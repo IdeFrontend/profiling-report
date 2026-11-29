@@ -10,6 +10,16 @@ import type {
  * the legacy fallback cancel waits this long and adopts any files already picked.
  */
 export const SOURCE_WORKSPACE_FOCUS_CANCEL_MS = 5000;
+/** Mirrors the CLI reader's per-file cap so both paths fill the same files. */
+const MAX_PICKED_FILE_BYTES = 256 * 1024;
+
+/** CLI reader parity: `node_modules` and dot entries never carry source text. */
+function skippedPath(file: File): boolean {
+  return (file.webkitRelativePath || file.name)
+    .split('/')
+    .slice(0, -1)
+    .some((part) => part === 'node_modules' || part.startsWith('.'));
+}
 
 /**
  * Host picker for a source workspace (directory). One hidden directory input
@@ -39,7 +49,12 @@ export const pickSourceWorkspace: PickSourceWorkspace = (request) =>
 
     async function readPicked(files: FileList | null): Promise<void> {
       const wanted = new Set(request.map((entry) => entry.basename.toLowerCase()));
-      const picked = [...(files ?? [])].filter((file) => wanted.has(file.name.toLowerCase()));
+      const picked = [...(files ?? [])].filter(
+        (file) =>
+          wanted.has(file.name.toLowerCase()) &&
+          !skippedPath(file) &&
+          file.size <= MAX_PICKED_FILE_BYTES,
+      );
       try {
         const read = await Promise.all(
           picked.map(async (file) => ({

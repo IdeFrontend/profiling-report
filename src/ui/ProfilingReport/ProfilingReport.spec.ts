@@ -4693,6 +4693,69 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-068: a baseline switch during an in-flight pick drops the stale fill', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const placeholderPack = (): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: correlationWith(
+          '/build/kernel.asc',
+          `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+        ),
+      },
+    });
+    let openPick: (pick: { files: Array<{ path: string; text: string }> }) => void = () => undefined;
+    const pick = vi.fn(
+      () =>
+        new Promise<{ files: Array<{ path: string; text: string }> }>((resolve) => {
+          openPick = resolve;
+        }),
+    );
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-switch-inflight',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+        ],
+        baselineRows: [
+          { id: 'brow-1', baselineId: 'b-1', operatorId: '' },
+          { id: 'brow-2', baselineId: 'b-2', operatorId: '' },
+        ],
+        baselineReports: {
+          'b-1': { baselineId: 'b-1', report: placeholderPack() },
+          'b-2': { baselineId: 'b-2', report: placeholderPack() },
+        },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickBaselineSourceWorkspace: () => Promise<void>;
+      onCompareBaselineChange: (id: string) => void;
+    };
+    const pending = vm.onPickBaselineSourceWorkspace();
+    await nextTick();
+    vm.onCompareBaselineChange('b-2');
+    await nextTick();
+    openPick({ files: [{ path: 'kernel.asc', text: 'int STALE()' }] });
+    await pending;
+    await flushPromises();
+
+    const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-067: removing a baseline absent from the previous list picks the last checked one', () => {
     const items = [{ id: 'b-2' }, { id: 'b-3' }];
     // The doc's `else the last checked one` case: no removed index to reuse.
@@ -5268,6 +5331,67 @@ describe('ProfilingReport scaffold', () => {
     await flushPromises();
     expect(filled()).toContain('int relu()');
     wrapper.unmount();
+  });
+
+  it('PR-ROOT-069: an operator change during an in-flight report pick fills the new operator', async () => {
+    const adapters = await import('../../adapters');
+    const swim = {
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [{ id: 't', name: 'T', events: [{ id: 'e', name: 'ev', startTime: 0, duration: 10 }] }],
+        },
+      ],
+      minTime: 0,
+      maxTime: 10,
+    };
+    const missing = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    const reportA = { ...emptyReportViewModel(), sourceCorrelation: missing('/build/a.asc') };
+    const reportB = { ...emptyReportViewModel(), sourceCorrelation: missing('/build/b.asc') };
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue({
+      swimlaneModel: swim,
+      reportModel: reportA,
+      operators: [
+        { id: 'a', label: 'a' },
+        { id: 'b', label: 'b' },
+      ],
+      operatorReports: {
+        a: { swimlaneModel: swim, reportModel: reportA },
+        b: { swimlaneModel: swim, reportModel: reportB },
+      },
+      selectedOperatorId: 'a',
+    });
+    try {
+      let openPick: (picked: { files: { path: string; text: string }[] }) => void = () => undefined;
+      const pick = vi.fn(
+        () =>
+          new Promise<{ files: { path: string; text: string }[] }>((resolve) => {
+            openPick = resolve;
+          }),
+      );
+      const wrapper = mount(ProfilingReport, {
+        props: { source: new ArrayBuffer(8), pickSourceWorkspace: pick },
+      });
+      await flushPromises();
+      const vm = wrapper.vm as unknown as {
+        onPickReportSourceWorkspace: () => Promise<void>;
+        onOperatorChange: (id: string) => void;
+        report: { sourceCorrelation: SourceCorrelationModel };
+      };
+      const pending = vm.onPickReportSourceWorkspace();
+      await nextTick();
+      vm.onOperatorChange('b');
+      await nextTick();
+      openPick({ files: [{ path: 'b.asc', text: 'int B_PICKED() {}' }] });
+      await pending;
+      await flushPromises();
+      expect(vm.report.sourceCorrelation.files[0]!.text).toContain('B_PICKED');
+      wrapper.unmount();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a late resolve hook keeps the open report text a workspace pick supplied', async () => {

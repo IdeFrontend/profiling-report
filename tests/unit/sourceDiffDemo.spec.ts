@@ -211,12 +211,13 @@ describe('PR-DIFF: source-diff demo fixture', () => {
       ['mid', 'right'],
     ] as const;
     for (const [leftSide, rightSide] of pairs) {
+      const leftLines = [...rows[leftSide].keys()];
       expect(
-        [...rows[leftSide].keys()],
+        leftLines,
         `${leftSide}-${rightSide} shared common lines`,
       ).toEqual([...rows[rightSide].keys()]);
       for (const metric of COMMON_METRICS) {
-        const differing = [...rows[leftSide].keys()].filter(
+        const differing = leftLines.filter(
           (line) => rows[leftSide].get(line)![metric] !== rows[rightSide].get(line)![metric],
         );
         expect(

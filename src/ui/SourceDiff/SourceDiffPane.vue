@@ -491,14 +491,6 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   e.stopPropagation();
 }
 
-function onMetricColResizeMove(e: PointerEvent) {
-  metricResizeSession?.move(e.clientX);
-}
-
-function onMetricColResizeUp() {
-  endMetricResizeSession();
-}
-
 function onEditorScroll(vScrollPos: number): void {
   const dpr = measurement.value?.dpr ?? 0;
   if (!(dpr > 0)) return;
@@ -820,9 +812,6 @@ defineExpose({ setScrollCss, scrollToRow });
                   role="separator"
                   :aria-label="t('sourceResizeColumn', locale)"
                   @pointerdown="onMetricColResizeDown(col.id, $event)"
-                  @pointermove="onMetricColResizeMove"
-                  @pointerup="onMetricColResizeUp"
-                  @pointercancel="onMetricColResizeUp"
                 />
               </th>
             </tr>

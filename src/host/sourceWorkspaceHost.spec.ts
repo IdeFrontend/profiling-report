@@ -4,6 +4,7 @@ import { pickSourceWorkspace, SOURCE_WORKSPACE_FOCUS_CANCEL_MS } from './sourceW
 type FakeFile = {
   name: string;
   webkitRelativePath: string;
+  size?: number;
   text: () => Promise<string>;
 };
 
@@ -12,7 +13,10 @@ function hiddenInput(): HTMLInputElement | null {
 }
 
 function setFiles(input: HTMLInputElement, files: FakeFile[]): void {
-  Object.defineProperty(input, 'files', { configurable: true, value: files });
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    value: files.map((file) => ({ size: 0, ...file })),
+  });
 }
 
 afterEach(() => {
@@ -39,6 +43,26 @@ describe('pickSourceWorkspace host', () => {
     expect(wanted).toHaveBeenCalledTimes(1);
     expect(unwanted).not.toHaveBeenCalled();
     expect(hiddenInput()).toBeNull();
+  });
+
+  it('skips node_modules, dot directories and files over the size cap', async () => {
+    const read = vi.fn(async () => 'int kernel() {}\n');
+    const promise = pickSourceWorkspace([
+      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
+    ]);
+    const input = hiddenInput()!;
+    setFiles(input, [
+      { name: 'kernel.asc', webkitRelativePath: 'ws/node_modules/pkg/kernel.asc', text: read },
+      { name: 'kernel.asc', webkitRelativePath: 'ws/.git/kernel.asc', text: read },
+      { name: 'kernel.asc', webkitRelativePath: 'ws/build/kernel.asc', size: 256 * 1024 + 1, text: read },
+      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
+    ]);
+    input.dispatchEvent(new Event('change'));
+
+    await expect(promise).resolves.toEqual({
+      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
+    });
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('resolves null and removes the input on cancel', async () => {

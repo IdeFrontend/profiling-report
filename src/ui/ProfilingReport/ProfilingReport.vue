@@ -1543,16 +1543,28 @@ async function onPickReportSourceWorkspace() {
   if (!model || !pick) return;
   const requests = reportPickRequests();
   if (requests.length === 0) return;
-  // The dialog can outlive the report it was opened for: claim the generation
-  // before awaiting so a report swap while it is open drops the stale result.
-  const resolveGen = ++sourceResolveGen;
+  // The dialog can outlive the report it was opened for: capture both identities
+  // before awaiting and drop the result when the loaded report changed.
+  sourceResolveGen += 1;
+  const sourceGenAtOpen = sourceLoadGen;
+  const propModelAtOpen = props.reportModel;
   const picked = await pick(requests);
-  if (!picked || resolveGen !== sourceResolveGen) return;
+  if (!picked) return;
+  const swapped = props.reportModel
+    ? props.reportModel !== propModelAtOpen
+    : sourceLoadGen !== sourceGenAtOpen;
+  if (swapped) return;
+  // An operator change while the dialog was open bumped the generation, but the
+  // files still belong to this report: merge them and fill the new operator.
   reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
+  const target =
+    props.reportModel?.sourceCorrelation ??
+    internalReport.value?.sourceCorrelation ??
+    model;
   await fillReportSourceFiles(
-    model,
-    resolveGen,
+    target,
+    ++sourceResolveGen,
     chainResolve(reportWorkspaceResolve, props.resolveSourceFile),
   );
 }
@@ -1567,10 +1579,14 @@ async function onPickBaselineSourceWorkspace() {
   if (requests.length === 0) return;
   const picked = await pick(requests);
   if (!picked) return;
+  // The dialog can outlive the pair it opened for: drop the result when the
+  // selected baseline changed while the pick was open. A same-baseline pack
+  // refresh or operator change keeps the files and replays them on that pair.
+  const currentRow = compareRow.value;
+  if (!currentRow || currentRow.baselineId !== row.baselineId) return;
   baselineWorkspaceFiles = mergeWorkspaceFiles(baselineWorkspaceFiles, picked);
   baselineWorkspaceResolve = workspaceSourceResolver({ files: baselineWorkspaceFiles });
-  // The dialog can outlive the pair it opened for: fill whatever pair is current now.
-  baselineWorkspacePackId = compareRow.value?.baselineId ?? row.baselineId;
+  baselineWorkspacePackId = row.baselineId;
   replayBaselineFill();
 }
 

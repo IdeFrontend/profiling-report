@@ -36,7 +36,7 @@ describe('readSourceWorkspace', () => {
     expect(readSourceWorkspace(dir)).toEqual({ 'small.asc': 'kernel\n' });
   });
 
-  it('reads source extensions only and skips dotfiles', () => {
+  it('reads source extensions only and skips dotfiles and dot directories', () => {
     const dir = workspace();
     writeFileSync(join(dir, 'op.asc'), 'kernel\n');
     writeFileSync(join(dir, 'kernel.cpp'), 'int main() {}\n');
