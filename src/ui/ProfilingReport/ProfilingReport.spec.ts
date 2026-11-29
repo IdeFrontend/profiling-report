@@ -3864,7 +3864,7 @@ describe('ProfilingReport scaffold', () => {
     single.unmount();
   });
 
-  it('PR-ROOT-054: the right pane follows the selected baseline row into its pack operator correlation', async () => {
+  it('PR-ROOT-071: the right pane follows the selected baseline row into its pack operator correlation', async () => {
     const correlation = markedCorrelation('open');
     const packCorrelation = markedCorrelation('pack');
     const matmulCorrelation = markedCorrelation('matmul');
@@ -3915,7 +3915,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054b: the compare pair skips a row whose pack has no source correlation', async () => {
+  it('PR-ROOT-071b: the compare pair skips a row whose pack has no source correlation', async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const secondCorrelation = { ...mockSourceCorrelation(), mock: false };
     const wrapper = mount(ProfilingReport, {
@@ -3961,7 +3961,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054c: the compare pair falls back to a checked baseline with no row', async () => {
+  it('PR-ROOT-071c: the compare pair falls back to a checked baseline with no row', async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const secondCorrelation = { ...mockSourceCorrelation(), mock: false };
     const wrapper = mount(ProfilingReport, {
@@ -4078,7 +4078,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054d: compare-report-select lists checked baselines, switches the right pane and resets the operator', async () => {
+  it('PR-ROOT-071d: compare-report-select lists checked baselines, switches the right pane and resets the operator', async () => {
     const correlation = markedCorrelation('open');
     const firstCorrelation = markedCorrelation('first-matmul');
     const reluCorrelation = markedCorrelation('first-relu');
@@ -4179,7 +4179,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054f: auto-seeded compare upgrades when a later pack gains source, until an explicit pick', async () => {
+  it('PR-ROOT-071f: auto-seeded compare upgrades when a later pack gains source, until an explicit pick', async () => {
     const correlation = markedCorrelation('open');
     const secondCorrelation = markedCorrelation('second');
     const thirdCorrelation = markedCorrelation('third');
@@ -4229,7 +4229,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054g: an operator select shows declared operators before the pack loads', async () => {
+  it('PR-ROOT-071g: an operator select shows declared operators before the pack loads', async () => {
     const correlation = markedCorrelation('open');
     const matmulCorrelation = markedCorrelation('matmul');
     const reluCorrelation = markedCorrelation('relu');
@@ -4292,7 +4292,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054h: manual exit then re-open seeds the default baseline again', async () => {
+  it('PR-ROOT-071h: manual exit then re-open seeds the default baseline again', async () => {
     const firstCorrelation = markedCorrelation('first');
     const secondCorrelation = markedCorrelation('second');
     const adapted = (sourceCorrelation: SourceCorrelationModel): AdaptedReport => ({
@@ -4331,7 +4331,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-054e: compare-operator-select lists the baseline operators and switches the right pane', async () => {
+  it('PR-ROOT-071e: compare-operator-select lists the baseline operators and switches the right pane', async () => {
     const correlation = markedCorrelation('open');
     const matmulCorrelation = markedCorrelation('matmul');
     const reluCorrelation = markedCorrelation('relu');
