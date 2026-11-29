@@ -1,0 +1,1063 @@
+<script lang="ts">
+import { cssRowHeight } from '../SourceView/editorTableSync';
+import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
+import type { SuduApi, SuduWorkerPool } from '../SourceView/suduRuntime';
+
+/** Same background SuduCodePane pins, so the diff canvas matches the Source tab. */
+const SUDU_EDITOR_BG = { r: 0x1a, g: 0x1a, b: 0x1a };
+const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_EDITOR_BG.g
+  .toString(16)
+  .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
+
+/** One object for both panes, so the per-theme measurement cache hits. */
+const DIFF_EDITOR_THEME = {
+  baseTheme: 'dark' as const,
+  editorFont: { ...SOURCE_TAB_EDITOR_FONT, size: 12 },
+  11: EDITOR_BG_HEX,
+  // Compare has no current-line band; matching EditorBackground keeps Sudu from painting it.
+  13: EDITOR_BG_HEX,
+  14: EDITOR_BG_HEX,
+  // Left = current, right = baseline: left-only is added (green), right-only removed (red).
+  // Muted greens mirror the red/#472628 lightness so bands stay in the dark palette.
+  15: '#224332',
+  17: '#432224',
+  // 23 is the edited-region band for a changed row both files have.
+  23: '#463520',
+  // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
+  24: '#463520',
+  19: '#575757',
+  20: '#575757',
+  21: '#575757',
+};
+
+interface DiffMeasurement {
+  rowHeightCss: number;
+  /** Editor ratio at settle. Sudu reports the live `window.devicePixelRatio`. */
+  dpr: number;
+  /**
+   * Window ratio when this probe was created. A zoom during the wait moves
+   * `dpr` with the window and leaves this behind, which is the signal to
+   * measure again instead of trusting the line height of the old editor.
+   */
+  startedDpr: number;
+  fontSize: number;
+  fontFamily: string | null;
+}
+
+const measurementByTheme = new WeakMap<object, DiffMeasurement>();
+/** One in-flight probe per theme, so the two panes share it. */
+const inflightByTheme = new WeakMap<object, { dpr: number; promise: Promise<DiffMeasurement> }>();
+
+/** ResizeObserver delivers the font on a later frame. A few frames is enough. */
+const PROBE_FRAMES = 8;
+
+type ProbeEditor = ReturnType<SuduApi['newEditor']>;
+
+function isMeasurementPromise(
+  value: DiffMeasurement | Promise<DiffMeasurement>,
+): value is Promise<DiffMeasurement> {
+  return typeof (value as Promise<DiffMeasurement>).then === 'function';
+}
+
+function fallbackMeasurement(dpr: number): DiffMeasurement {
+  return {
+    rowHeightCss: 18,
+    dpr,
+    startedDpr: dpr,
+    fontSize: SOURCE_TAB_EDITOR_FONT.size,
+    fontFamily: SOURCE_TAB_EDITOR_FONT.family,
+  };
+}
+
+/**
+ * `lineHeight / dpr`, unrounded. A 17.5px row is 35 device px at ratio 2;
+ * rounding it up to 18 makes every metrics row one device pixel taller than
+ * the canvas line.
+ */
+function measurementFrom(
+  editor: ProbeEditor,
+  lineHeight: number,
+  startedDpr: number,
+): DiffMeasurement {
+  const windowDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const dpr = editor.getDevicePixelRatio() || windowDpr;
+  const deviceFont = editor.getFontSize();
+  const fallback = fallbackMeasurement(dpr);
+  return {
+    rowHeightCss: lineHeight > 0 ? cssRowHeight({ lineHeight, dpr }) : fallback.rowHeightCss,
+    dpr,
+    startedDpr,
+    // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
+    fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
+    fontFamily: editor.getFontFamily() || fallback.fontFamily,
+  };
+}
+
+function settleProbe(
+  editor: ProbeEditor,
+  host: HTMLElement,
+  lineHeight: number,
+  cache: boolean,
+  startedDpr: number,
+): DiffMeasurement {
+  const measured = measurementFrom(editor, lineHeight, startedDpr);
+  try {
+    editor.dispose();
+  } finally {
+    host.remove();
+  }
+  // A timed-out 0 is the 18px fallback. Do not cache it: the next open can still
+  // read a real line height. A probe that lost the in-flight slot, or whose ratio
+  // moved, must not overwrite the one measurement this theme keeps.
+  if (cache && lineHeight > 0) measurementByTheme.set(DIFF_EDITOR_THEME, measured);
+  return measured;
+}
+
+function waitForLineHeight(editor: ProbeEditor): Promise<number> {
+  return new Promise((resolve) => {
+    let frames = 0;
+    const tick = () => {
+      const height = editor.getLineHeight();
+      if (height > 0 || frames >= PROBE_FRAMES) {
+        resolve(height);
+        return;
+      }
+      frames += 1;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/**
+ * SideDiff exposes no geometry, so measure the font with a plain editor.
+ * The host stays in the document (a detached host makes dispose log
+ * "disconnectFromDom") and has a real box: `display: none` never fires
+ * ResizeObserver, `getLineHeight()` stays 0, and the table locks to 18px.
+ * Sudu applies the font on that observer, after `newEditor` returns. A positive
+ * height is returned in this turn; a zero first read waits a few frames.
+ */
+function measureDiff(
+  api: SuduApi,
+  workers: SuduWorkerPool,
+): DiffMeasurement | Promise<DiffMeasurement> {
+  const currentDpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const cached = measurementByTheme.get(DIFF_EDITOR_THEME);
+  // Zoom changes the device ratio; a cached measurement would desync the scroll scale.
+  if (cached && cached.dpr === currentDpr) return cached;
+  const pending = inflightByTheme.get(DIFF_EDITOR_THEME);
+  if (pending && pending.dpr === currentDpr) return pending.promise;
+  // A newer ratio replaces the slot. The previous promise must not still look
+  // like the owner, or a zoom back to its ratio reuses the stale editor.
+  if (pending) inflightByTheme.delete(DIFF_EDITOR_THEME);
+  if (typeof document === 'undefined') return fallbackMeasurement(currentDpr);
+  const host = document.createElement('div');
+  host.id = `pr-src-diff-measure-${Math.random().toString(36).slice(2)}`;
+  host.setAttribute('inert', '');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.position = 'fixed';
+  host.style.left = '-10000px';
+  host.style.top = '0';
+  host.style.width = '64px';
+  host.style.height = '64px';
+  host.style.pointerEvents = 'none';
+  document.body.append(host);
+  let editor: ProbeEditor | undefined;
+  let handedOff = false;
+  try {
+    editor = api.newEditor({
+      containerId: host.id,
+      workers,
+      readonly: true,
+      disableParser: true,
+      theme: DIFF_EDITOR_THEME,
+    });
+    const lineHeight = editor.getLineHeight();
+    if (lineHeight > 0) {
+      const dprNow = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+      const measured = settleProbe(editor, host, lineHeight, dprNow === currentDpr, currentDpr);
+      handedOff = true;
+      return measured;
+    }
+    const pendingEditor = editor;
+    // Annotate before the self-compare in `.then`, or TS7022 treats `promise` as any.
+    const promise: Promise<DiffMeasurement> = waitForLineHeight(pendingEditor).then((height) => {
+      const current = inflightByTheme.get(DIFF_EDITOR_THEME);
+      const stillMine = current?.promise === promise;
+      if (stillMine) inflightByTheme.delete(DIFF_EDITOR_THEME);
+      const dprNow = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+      return settleProbe(pendingEditor, host, height, stillMine && dprNow === currentDpr, currentDpr);
+    });
+    inflightByTheme.set(DIFF_EDITOR_THEME, { dpr: currentDpr, promise });
+    handedOff = true;
+    return promise;
+  } finally {
+    if (!handedOff) {
+      try {
+        editor?.dispose();
+      } finally {
+        host.remove();
+      }
+    }
+  }
+}
+</script>
+
+<script setup lang="ts">
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch,
+} from 'vue';
+import type { ITextDiffModel } from '@sudu-ide/code-review';
+import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
+import { t } from '../../i18n';
+import PrIcon from '../PrIcon.vue';
+import {
+  ensureSourceColWidths,
+  sourceColCanResize,
+  SOURCE_COL_WIDTH_MIN,
+  startSourceColBoundaryResize,
+} from '../SourceView/sourceColumnResize';
+import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
+import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
+import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { loadSuduApi } from '../SourceView/suduRuntime';
+import type { DiffRow } from './diffAlign';
+
+const props = withDefaults(
+  defineProps<{
+    rows: DiffRow[];
+    side: 'left' | 'right';
+    /** Source-line metrics for this side's file; values are looked up by source line. */
+    metrics: SourceFileModel;
+    locale?: string;
+    /** Shared model for both panes; the parent rebuilds it when either file changes. */
+    diffModel?: ITextDiffModel | null;
+    /** Shared worker pool used to construct the native SideDiff view. */
+    workers?: SuduWorkerPool | null;
+    /** Sibling files offered by the pane header; defaults to `metrics` alone. */
+    files?: SourceFileModel[];
+    activeFileId?: string;
+    /** Vertical scroll in CSS px (parent mirrors it into the other pane). */
+    scrollListener?: (cssScroll: number) => void;
+    /** Metric column emphasized by Navigate By. */
+    highlightColumn?: string | null;
+    /** Whether this pane owns the focus ring. */
+    focused?: boolean;
+    /** Show this side's workspace picker button (the file text is a placeholder). */
+    workspaceAvailable?: boolean;
+    /** Accessible name / tooltip for the workspace picker button. */
+    workspaceTitle?: string;
+  }>(),
+  {
+    locale: undefined,
+    diffModel: null,
+    workers: null,
+    files: undefined,
+    activeFileId: undefined,
+    scrollListener: undefined,
+    highlightColumn: null,
+    focused: false,
+    workspaceAvailable: false,
+    workspaceTitle: '',
+  },
+);
+
+const emit = defineEmits<{
+  'select-file': [id: string];
+  'update:navigateBy': [id: string];
+  'pick-workspace': [];
+}>();
+
+const domId = useId().replace(/:/g, '');
+const containerId = `pr-src-diff-${domId}`;
+const rootEl = ref<HTMLElement | null>(null);
+const editorHost = ref<HTMLElement | null>(null);
+const tableScrollEl = ref<HTMLElement | null>(null);
+const loadError = ref<string | null>(null);
+const rowH = ref(18);
+const scrollCss = ref(0);
+/** Font metrics measured once from a plain editor; SideDiff exposes no geometry. */
+const measurement = ref<DiffMeasurement | null>(null);
+
+/** Same formula as codereview.js: widest source line number + 5px, rounded half up. */
+const gutterCss = computed(() => {
+  const lineCount = props.metrics.lineCount ?? props.metrics.lines.length;
+  const digits = String(Math.max(1, lineCount)).length;
+  const ctx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!ctx) return 20;
+  const size = measurement.value?.fontSize || SOURCE_TAB_EDITOR_FONT.size;
+  const family = measurement.value?.fontFamily || SOURCE_TAB_EDITOR_FONT.family;
+  ctx.font = `400 ${size}px ${family}`;
+  return (ctx.measureText('0'.repeat(digits)).width + 5.5) | 0;
+});
+
+type SideDiffView = ReturnType<SuduApi['newSideDiff']>;
+
+type CodeMapBg = {
+  $deletedColor?: { $a?: number };
+  $insertedColor?: { $a?: number };
+  $editedColor?: { $a?: number };
+  $editedColor2?: { $a?: number };
+  $excludedColor?: { $a?: number };
+};
+
+/**
+ * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
+ * is present. There is no public hide API; theme indices 25–29 are no-ops.
+ * ponytail: private `$w4.$rootView0.$editor3` path (same as setVScrollVisible).
+ */
+function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
+  const mapBg = (
+    sideDiff as {
+      $w4?: { $rootView0?: { $editor3?: { $colors?: { $codeMapBg?: CodeMapBg } } } };
+    }
+  ).$w4?.$rootView0?.$editor3?.$colors?.$codeMapBg;
+  if (!mapBg) return;
+  const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
+  mapBg.$deletedColor = clear;
+  mapBg.$insertedColor = clear;
+  mapBg.$editedColor = clear;
+  mapBg.$editedColor2 = clear;
+  mapBg.$excludedColor = clear;
+}
+
+let view: SideDiffView | null = null;
+let suduApi: SuduApi | null = null;
+let disposed = false;
+let booting = false;
+let resizeEpoch = 0;
+/** Device px applied by the parent; its own scroll echo must not bounce back. */
+let pendingEcho = -1;
+/** CSS scrollTop just written by the editor or by setScrollCss. The browser
+ *  reports it back asynchronously, after pendingEcho has already been cleared. */
+let mirroredScrollTop: number | null = null;
+/** Scroll requested before SideDiff has booted. Applied at the end of boot. */
+let pendingScrollCss: number | null = null;
+
+const fileOptions = computed<SourceSelectOption[]>(() => {
+  const files = props.files?.length ? props.files : [props.metrics];
+  return files.map((file) => ({
+    id: file.id,
+    label: file.path,
+  }));
+});
+const activeFileId = computed(() => props.activeFileId ?? props.metrics.id);
+
+function sideLine(row: DiffRow): number | null {
+  return props.side === 'left' ? row.leftLine : row.rightLine;
+}
+
+const metricsByLine = computed(() => {
+  const map = new Map<number, SourceLineMetrics>();
+  for (const line of props.metrics.lines) map.set(line.line, line);
+  return map;
+});
+
+/**
+ * SourceMetricsTable looks values up by `line`, so feed it view rows and copy the
+ * values of that row's source line. Filler rows carry no values.
+ */
+const viewMetrics = computed<SourceFileModel>(() => {
+  // Drop lineCount so the table's extent is the view-row list, not the source file's.
+  const metrics = { ...props.metrics };
+  delete metrics.lineCount;
+  return {
+    ...metrics,
+    lines: props.rows.map((row, index) => {
+      const sourceLine = sideLine(row);
+      const hit = sourceLine == null ? undefined : metricsByLine.value.get(sourceLine);
+      // Only a spacer (this side has no source line) is an empty values object.
+      // A real line with no sample still lists the columns so the capsule and
+      // the row separator stay.
+      const values = sourceLine == null
+        ? {}
+        : hit?.values ?? Object.fromEntries(props.metrics.metricsColumns.map((col) => [col.id, null]));
+      return { line: index + 1, values, stallBreakdown: hit?.stallBreakdown };
+    }),
+  };
+});
+
+/**
+ * Design tint per view row, keyed by table line. A row this side lacks is a spacer on the
+ * code plane, so it gets no tone either — the metrics plane must match the canvas band.
+ * onlyLeft (current-only) → added green; onlyRight (baseline-only) → removed red.
+ */
+const rowTones = computed<Record<number, string>>(() => {
+  const tones: Record<number, string> = {};
+  props.rows.forEach((row, index) => {
+    if (row.kind === 'same' || sideLine(row) == null) return;
+    tones[index + 1] =
+      row.kind === 'changed' ? 'modified' : row.kind === 'onlyLeft' ? 'added' : 'removed';
+  });
+  return tones;
+});
+
+/** Header columns reuse the body table's widths so labels sit over their values. */
+const metricColumns = computed(() => props.metrics.metricsColumns);
+const metricColIds = computed(() => metricColumns.value.map((col) => col.id));
+const metricColWidths = ref<Record<string, number>>(
+  ensureSourceColWidths(metricColIds.value),
+);
+watch(
+  metricColIds,
+  (ids) => {
+    metricColWidths.value = ensureSourceColWidths(ids, metricColWidths.value);
+  },
+  { deep: true },
+);
+
+const navigateOptions = computed<SourceSelectOption[]>(() =>
+  metricColumns.value.map((col) => ({ id: col.id, label: col.label })),
+);
+const navigateValue = computed(() => {
+  if (props.highlightColumn) return props.highlightColumn;
+  return navigateOptions.value[0]?.id ?? '';
+});
+
+watch(
+  () =>
+    [
+      props.focused,
+      props.highlightColumn,
+      navigateOptions.value.map((opt) => opt.id).join('\0'),
+    ] as const,
+  () => {
+    if (!props.focused) return;
+    const first = navigateOptions.value[0]?.id;
+    if (!first) return;
+    if (props.highlightColumn && navigateOptions.value.some((opt) => opt.id === props.highlightColumn)) {
+      return;
+    }
+    emit('update:navigateBy', first);
+  },
+);
+
+function metricColStyle(colId: string): { width: string; minWidth: string } {
+  const ids = metricColIds.value;
+  const total = ids.reduce((sum, id) => sum + (metricColWidths.value[id] ?? 100), 0) || 1;
+  const px = metricColWidths.value[colId] ?? 100;
+  return {
+    width: `${(px / total) * 100}%`,
+    minWidth: `${SOURCE_COL_WIDTH_MIN}px`,
+  };
+}
+
+let metricResizeSession: ReturnType<typeof startSourceColBoundaryResize> | null = null;
+
+function endMetricResizeSession() {
+  if (!metricResizeSession) return;
+  metricResizeSession.end();
+  metricResizeSession = null;
+  window.removeEventListener('pointermove', onMetricResizeWindowMove);
+  window.removeEventListener('pointerup', onMetricResizeWindowUp);
+  window.removeEventListener('pointercancel', onMetricResizeWindowUp);
+}
+
+function onMetricResizeWindowMove(e: PointerEvent) {
+  metricResizeSession?.move(e.clientX);
+}
+
+function onMetricResizeWindowUp() {
+  endMetricResizeSession();
+}
+
+function onMetricColResizeDown(colId: string, e: PointerEvent) {
+  if (e.button !== 0) return;
+  if (!sourceColCanResize(metricColIds.value, colId)) return;
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture?.(e.pointerId);
+  const table = el.closest('table');
+  endMetricResizeSession();
+  metricResizeSession = startSourceColBoundaryResize({
+    startClientX: e.clientX,
+    leftId: colId,
+    ids: metricColIds.value,
+    startWidths: metricColWidths.value,
+    onChange: (next) => {
+      metricColWidths.value = next;
+    },
+    trackWidthPx: table?.clientWidth,
+  });
+  window.addEventListener('pointermove', onMetricResizeWindowMove);
+  window.addEventListener('pointerup', onMetricResizeWindowUp);
+  window.addEventListener('pointercancel', onMetricResizeWindowUp);
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function onEditorScroll(vScrollPos: number): void {
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!(dpr > 0)) return;
+  const css = cssScrollFromDevice(vScrollPos, dpr);
+  const scroll = tableScrollEl.value;
+  if (scroll && Math.abs(scroll.scrollTop - css) >= 0.5) {
+    scroll.scrollTop = css;
+    mirroredScrollTop = scroll.scrollTop;
+  }
+  // The table clamps at its own scroll range; push the clamped offset back to the canvas.
+  const applied = scroll ? scroll.scrollTop : css;
+  if (applied !== css) {
+    const devicePos = deviceScrollFromCss(applied, dpr);
+    if (devicePos !== vScrollPos) view?.setVScrollPos(devicePos);
+  }
+  scrollCss.value = applied;
+  if (vScrollPos === pendingEcho) return;
+  props.scrollListener?.(applied);
+}
+
+function onTableScroll(): void {
+  const scroll = tableScrollEl.value;
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!view || !(dpr > 0) || !scroll) return;
+  if (mirroredScrollTop != null) {
+    if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
+      mirroredScrollTop = null;
+      return;
+    }
+    // Any other scroll is the user's; keep no sentinel that could swallow a later one.
+    mirroredScrollTop = null;
+  }
+  const devicePos = deviceScrollFromCss(scroll.scrollTop, dpr);
+  if (devicePos === pendingEcho) return;
+  pendingEcho = devicePos;
+  view.setVScrollPos(devicePos);
+  pendingEcho = -1;
+  scrollCss.value = scroll.scrollTop;
+  props.scrollListener?.(scroll.scrollTop);
+}
+
+/** Metrics row click scrolls the canvas to the same view row; SideDiff has no caret API. */
+function onRowClick(line: number): void {
+  const css = Math.max(0, (line - 1) * rowH.value);
+  setScrollCss(css);
+  // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
+  props.scrollListener?.(getScrollCss());
+}
+
+function bindTableScroll(): void {
+  if (tableScrollEl.value) return;
+  tableScrollEl.value =
+    rootEl.value?.querySelector<HTMLElement>('[data-testid="source-metrics-scroll"]') ?? null;
+  tableScrollEl.value?.addEventListener('scroll', onTableScroll);
+}
+
+async function boot(): Promise<void> {
+  if (booting || view || disposed || !props.workers) return;
+  booting = true;
+  try {
+    const api = await loadSuduApi();
+    if (disposed || !editorHost.value || !props.workers) return;
+    suduApi = api;
+    editorHost.value.id = containerId;
+    let measured = measureDiff(api, props.workers);
+    if (isMeasurementPromise(measured)) measured = await measured;
+    // view is still null, so a zoom during this wait never entered
+    // onViewportResize. The editor's own ratio tracks the window, so compare
+    // against the ratio captured when the probe started.
+    // ponytail: PROBE_FRAMES retries. A ratio that is still moving is left
+    // unfinished (dpr !== startedDpr) so the next resize measures again.
+    let spins = 0;
+    while (
+      !disposed &&
+      editorHost.value &&
+      props.workers &&
+      (window.devicePixelRatio || 1) !== measured.startedDpr &&
+      spins < PROBE_FRAMES
+    ) {
+      spins += 1;
+      const again = measureDiff(api, props.workers);
+      measured = isMeasurementPromise(again) ? await again : again;
+    }
+    if (disposed || !editorHost.value || !props.workers) return;
+    // Leave dpr as the live ratio. startedDpr stays behind when the cap trips,
+    // and onViewportResize treats that pair as unfinished.
+    measurement.value = measured;
+    rowH.value = measurement.value.rowHeightCss;
+    view = api.newSideDiff(
+      {
+        containerId,
+        workers: props.workers,
+        theme: DIFF_EDITOR_THEME,
+        readonly: true,
+        // Keep the language parser so both sides keep syntax colors.
+        disableParser: false,
+      },
+      props.side === 'left',
+    );
+    // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
+    hideSideDiffCodeMap(view);
+    if (props.diffModel) view.setModel(props.diffModel);
+    // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
+    view.setVScrollVisible(false);
+    view.setVScrollListener(onEditorScroll);
+    bindTableScroll();
+    // A wheel over the metrics table before SideDiff booted is a real user scroll.
+    const seeded = pendingScrollCss != null;
+    const initial = pendingScrollCss ?? (tableScrollEl.value ? getScrollCss() : null);
+    if (initial != null) setScrollCss(initial);
+    // An adopted table offset is a user scroll; mirror it to the sibling pane.
+    if (!seeded && initial) props.scrollListener?.(getScrollCss());
+  } catch (e) {
+    loadError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    booting = false;
+  }
+}
+
+/**
+ * Browser zoom changes the device ratio without remounting. Re-measure, then
+ * reapply the current CSS offset through the shared sync path so rows stay put.
+ */
+function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
+  if (disposed) return;
+  const dprNow = window.devicePixelRatio || 1;
+  // The editor ratio tracks the window, so a second zoom during the wait still
+  // matches measured.dpr. startedDpr is the ratio this probe was created at.
+  if (dprNow !== measured.dpr || dprNow !== measured.startedDpr) return;
+  measurement.value = measured;
+  rowH.value = measured.rowHeightCss;
+  // The table still has the old row height until Vue flushes; restoring now clamps
+  // against the short scrollHeight and that offset never gets rewritten.
+  const top = topRow * rowH.value;
+  void nextTick(() => {
+    setScrollCss(top);
+  });
+}
+
+function onViewportResize(): void {
+  const currentDpr = window.devicePixelRatio || 1;
+  if (!view || !suduApi || !props.workers) return;
+  // A cap-tripped probe stores the live ratio in dpr and the older one in
+  // startedDpr. Either ratio still needs a fresh measure.
+  const held = measurement.value;
+  if (held && currentDpr === held.dpr && held.dpr === held.startedDpr) return;
+  const oldRowH = rowH.value;
+  const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
+  const epoch = ++resizeEpoch;
+  const measured = measureDiff(suduApi, props.workers);
+  // A positive line height is synchronous, so the zoom test sees the new row
+  // height in this turn. A zero first read (a real probe) resolves on a frame.
+  if (isMeasurementPromise(measured)) {
+    void measured.then((value) => {
+      if (epoch !== resizeEpoch) return;
+      applyZoomMeasurement(value, topRow);
+    });
+    return;
+  }
+  applyZoomMeasurement(measured, topRow);
+}
+
+watch(
+  () => props.workers,
+  () => {
+    void boot();
+  },
+);
+
+watch(
+  () => props.diffModel,
+  (model) => {
+    if (view && model) view.setModel(model);
+  },
+);
+
+onMounted(() => {
+  window.addEventListener('resize', onViewportResize);
+  void boot();
+});
+
+onBeforeUnmount(() => {
+  disposed = true;
+  window.removeEventListener('resize', onViewportResize);
+  endMetricResizeSession();
+  tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
+  tableScrollEl.value = null;
+  view?.dispose();
+  view = null;
+});
+
+/** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
+function setScrollCss(css: number): void {
+  pendingScrollCss = css;
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!view || !(dpr > 0)) return;
+  pendingScrollCss = null;
+  const scroll = tableScrollEl.value;
+  if (scroll) {
+    // Arm the echo sentinel only when the write moves the table: a no-op write
+    // emits no scroll event, and a stale sentinel would swallow the user's next one.
+    const before = scroll.scrollTop;
+    scroll.scrollTop = css;
+    if (scroll.scrollTop !== before) mirroredScrollTop = scroll.scrollTop;
+  }
+  // Clamp to the table's range so table rows and the canvas share one offset.
+  const applied = scroll ? scroll.scrollTop : css;
+  const devicePos = deviceScrollFromCss(applied, dpr);
+  pendingEcho = devicePos;
+  view.setVScrollPos(devicePos);
+  pendingEcho = -1;
+  scrollCss.value = applied;
+}
+
+/** Jump to a view row (change navigation). */
+function scrollToRow(index: number): number {
+  const css = Math.max(0, index * rowH.value);
+  setScrollCss(css);
+  return css;
+}
+
+function getScrollCss(): number {
+  return tableScrollEl.value?.scrollTop ?? scrollCss.value;
+}
+
+defineExpose({ setScrollCss, scrollToRow });
+</script>
+
+<template>
+  <div
+    ref="rootEl"
+    class="pr-src-diff-pane"
+    role="region"
+    :aria-label="t(side === 'left' ? 'sourceDiffLeftPane' : 'sourceDiffRightPane', locale)"
+    :data-side="side"
+    :data-testid="`source-diff-pane-${side}`"
+    :style="{ '--pr-src-gutter-w': `${gutterCss}px` }"
+  >
+    <div class="pr-src-diff-pane__bar">
+      <SourcePillSelect
+        class="pr-src-diff-pane__file"
+        :caption="t('sourceDiffSourcePane', locale)"
+        :model-value="activeFileId"
+        :options="fileOptions"
+        :test-id="`source-diff-file-${side}`"
+        @update:model-value="emit('select-file', $event)"
+      />
+      <button
+        v-if="workspaceAvailable"
+        type="button"
+        class="pr-src-diff-pane__icon-btn"
+        :data-testid="`source-diff-workspace-${side}`"
+        :aria-label="workspaceTitle"
+        :title="workspaceTitle"
+        @click="emit('pick-workspace')"
+      >
+        <PrIcon name="add-baseline" />
+      </button>
+      <SourcePillSelect
+        class="pr-src-diff-pane__nav"
+        :caption="t('sourceNavigateBy', locale)"
+        :model-value="navigateValue"
+        :options="navigateOptions"
+        :test-id="`source-diff-navigate-${side}`"
+        @update:model-value="emit('update:navigateBy', $event)"
+      />
+    </div>
+    <div
+      class="pr-src-diff-pane__surface"
+      :class="{ 'pr-src-diff-pane__surface--focused': focused }"
+    >
+      <div
+        class="pr-src-diff-pane__head"
+        data-testid="source-diff-head"
+        :style="{ height: `${rowH}px`, lineHeight: `${rowH}px` }"
+      >
+      <div class="pr-src-diff-pane__head-editor">
+        <table class="pr-src-diff-pane__head-table">
+          <colgroup>
+            <col class="pr-src-diff-pane__col-line">
+            <col>
+          </colgroup>
+          <thead>
+            <tr>
+              <th title="#">
+                #
+              </th>
+              <th :title="t('sourceDiffSourcePane', locale)">
+                {{ t('sourceDiffSourcePane', locale) }}
+              </th>
+            </tr>
+          </thead>
+        </table>
+      </div>
+      <div class="pr-src-diff-pane__head-metrics">
+        <table class="pr-src-diff-pane__head-table">
+          <colgroup>
+            <col
+              v-for="col in metricColumns"
+              :key="col.id"
+              :class="`pr-src-metrics__col--${col.id}`"
+              :style="metricColStyle(col.id)"
+            >
+          </colgroup>
+          <thead>
+            <tr>
+              <th
+                v-for="col in metricColumns"
+                :key="col.id"
+                :title="col.label"
+                class="pr-src-diff-pane__metric-th"
+              >
+                <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
+                <span
+                  v-if="sourceColCanResize(metricColIds, col.id)"
+                  class="pr-src-diff-pane__col-resize"
+                  data-testid="source-col-resize"
+                  :data-col="col.id"
+                  role="separator"
+                  :aria-label="t('sourceResizeColumn', locale)"
+                  @pointerdown="onMetricColResizeDown(col.id, $event)"
+                />
+              </th>
+            </tr>
+          </thead>
+        </table>
+      </div>
+    </div>
+    <div class="pr-src-diff-pane__body">
+      <div
+        ref="editorHost"
+        class="pr-src-diff-pane__editor"
+      />
+      <p
+        v-if="loadError"
+        class="pr-src-diff-pane__error"
+        :data-testid="`source-diff-error-${side}`"
+      >
+        {{ loadError }}
+      </p>
+      <SourceMetricsTable
+        v-model:column-widths="metricColWidths"
+        :file="viewMetrics"
+        :row-tones="rowTones"
+        :current-line="null"
+        :row-height-css="rowH"
+        :show-header="false"
+        :show-line-numbers="false"
+        :locale="locale"
+        @row-click="onRowClick"
+      />
+    </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pr-src-diff-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--pr-bg-deep, #1f1f1f);
+}
+
+.pr-src-diff-pane__bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px;
+  min-height: 52px;
+}
+
+/* v930 sketch pane bar: flat #2a2a2a pills, no border, #999 text. */
+.pr-src-diff-pane__bar :deep(.pr-source-view__field) {
+  gap: 8px;
+  min-width: 0;
+}
+
+.pr-src-diff-pane__bar :deep(.pr-block-pill) {
+  border: 0;
+  border-radius: 4px;
+  background-color: #2a2a2a;
+  color: #999999;
+}
+
+.pr-src-diff-pane__nav :deep(.pr-source-view__select) {
+  width: 174px;
+  max-width: 174px;
+}
+
+.pr-src-diff-pane__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #363636;
+  color: #b3b3b3;
+  cursor: pointer;
+}
+
+.pr-src-diff-pane__icon-btn:hover {
+  background: var(--pr-surface-hover, #424242);
+  color: #ffffff;
+}
+
+.pr-src-diff-pane__icon-btn:focus-visible {
+  outline: 2px solid var(--pr-playhead, #3078f0);
+  outline-offset: 1px;
+}
+
+.pr-src-diff-pane__surface {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--pr-border-gutter, #313131);
+  border-radius: 6px 6px 0 0;
+}
+
+.pr-src-diff-pane__surface--focused {
+  border-color: #317af7;
+  border-radius: 6px;
+}
+/* canvas composites over an inset box-shadow/outline, so the 2px ring is its own layer */
+.pr-src-diff-pane__surface--focused::after {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border: 1px solid #317af7;
+  border-radius: 6px;
+  pointer-events: none;
+  content: '';
+}
+
+.pr-src-diff-pane__head {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: #2a2a2a;
+  border-bottom: 1px solid #353535;
+  border-radius: 6px 6px 0 0;
+}
+
+.pr-src-diff-pane__head-editor {
+  flex: 0 0 55.5%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pr-src-diff-pane__head-metrics {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid #2a2a2a;
+}
+
+.pr-src-diff-pane__head-table {
+  width: 100%;
+  height: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  background: #2a2a2a;
+}
+
+.pr-src-diff-pane__head-table th {
+  padding: 0 8px;
+  color: #b3b3b3;
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #2a2a2a;
+}
+
+.pr-src-diff-pane__metric-th {
+  position: relative;
+}
+
+.pr-src-diff-pane__col-line {
+  width: var(--pr-src-gutter-w, 20px);
+}
+
+.pr-src-diff-pane__th-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 6px;
+}
+
+/* Same rail as SuduCodePane / SourceMetricsTable — always-visible hit target. */
+.pr-src-diff-pane__col-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  z-index: 2;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pr-src-diff-pane__col-resize::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: #555555;
+  pointer-events: none;
+}
+
+.pr-src-diff-pane__col-resize:hover,
+.pr-src-diff-pane__col-resize:active {
+  background: rgba(48, 120, 240, 0.2);
+}
+
+.pr-src-diff-pane__col-resize:hover::before,
+.pr-src-diff-pane__col-resize:active::before {
+  background: #3078f0;
+  width: 2px;
+}
+
+.pr-src-diff-pane__body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Metrics fill the remaining width so the head columns sit over their values. */
+.pr-src-diff-pane__body :deep(.pr-src-metrics) {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  /* Divider between the code plane and the metrics plane, on the metrics side. */
+  border-left: 1px solid #2a2a2a;
+}
+
+.pr-src-diff-pane__editor {
+  position: relative;
+  flex: 0 0 55.5%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pr-src-diff-pane__error {
+  position: absolute;
+  margin: 8px;
+  color: var(--pr-text-muted, #9aa0a6);
+  font-size: 12px;
+}
+</style>
