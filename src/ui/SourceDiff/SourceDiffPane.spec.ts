@@ -965,6 +965,32 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-122: zoom keeps the probe when live SideDiff still has the old dpr', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(18);
+    // SideDiff has not re-laid out yet: live still reports the pre-zoom ratio.
+    Object.defineProperty(view.$w4.$rootView0.$editor3, '$dpr0', {
+      configurable: true,
+      get: () => 1,
+    });
+    Object.defineProperty(view.$w4.$rootView0.$editor3, '$lineHeight', {
+      configurable: true,
+      get: () => 18,
+    });
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    // Fresh probe at dpr 2 → 9px. Stale live (18/1) must not win.
+    expect(parseFloat(rowEl.style.height)).toBe(9);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
   it('PR-DIFF-122: live SideDiff line height overrides the probe for metrics rows', async () => {
     sudu.lineHeight = () => 18;
     const rows = Array.from({ length: 20 }, (_, i) =>

@@ -1,5 +1,4 @@
 <script lang="ts">
-import { cssRowHeight } from '../SourceView/editorTableSync';
 import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
 import type { SuduApi, SuduWorkerPool } from '../SourceView/suduRuntime';
 
@@ -538,9 +537,11 @@ function readLiveGeom(): EditorGeometry | null {
   };
 }
 
-function applyLiveGeom(): boolean {
+/** When `expectedDpr` is set, reject live geom that still reports the old ratio. */
+function applyLiveGeom(expectedDpr?: number): boolean {
   const g = readLiveGeom();
   if (!g) return false;
+  if (expectedDpr != null && g.dpr !== expectedDpr) return false;
   const nextRow = cssRowHeight(g);
   rowH.value = nextRow;
   filler.value = trailingRowCount(g);
@@ -568,16 +569,18 @@ function scheduleLiveGeomRefresh(): void {
   });
 }
 
-function waitForLiveGeom(frames = 0): void {
+function waitForLiveGeom(frames = 0, expectedDpr?: number, topRow?: number): void {
   if (disposed || !view) return;
-  if (applyLiveGeom()) {
+  if (applyLiveGeom(expectedDpr)) {
     void nextTick(() => {
-      if (!disposed) setScrollCss(getScrollCss());
+      if (disposed) return;
+      if (topRow != null) setScrollCss(topRow * rowH.value);
+      else setScrollCss(getScrollCss());
     });
     return;
   }
   if (frames >= PROBE_FRAMES) return;
-  requestAnimationFrame(() => waitForLiveGeom(frames + 1));
+  requestAnimationFrame(() => waitForLiveGeom(frames + 1, expectedDpr, topRow));
 }
 
 function onEditorScroll(vScrollPos: number): void {
@@ -711,16 +714,11 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
   if (dprNow !== measured.dpr || dprNow !== measured.startedDpr) return;
   measurement.value = measured;
   rowH.value = measured.rowHeightCss;
-  // Prefer live SideDiff once it has applied the new ratio; otherwise keep probe.
-  if (!applyLiveGeom()) {
-    // The table still has the old row height until Vue flushes; restoring now clamps
-    // against the short scrollHeight and that offset never gets rewritten.
-    const top = topRow * rowH.value;
-    void nextTick(() => {
-      setScrollCss(top);
-    });
-    return;
-  }
+  // Prefer live SideDiff only once it reports the new ratio; stale live geom
+  // must not overwrite the fresh probe. Retry a few frames if SideDiff lags.
+  if (!applyLiveGeom(measured.dpr)) waitForLiveGeom(0, measured.dpr, topRow);
+  // The table still has the old row height until Vue flushes; restoring now clamps
+  // against the short scrollHeight and that offset never gets rewritten.
   const top = topRow * rowH.value;
   void nextTick(() => {
     setScrollCss(top);
