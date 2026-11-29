@@ -908,16 +908,84 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
-    // Simulate SideDiff's mousedown caret move before the host listener runs.
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // Capture old caret, then simulate SideDiff moveCaret before host mousedown.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
-    await wrapper.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 0 });
+    await host.trigger('mousedown', { button: 0 });
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3]);
-    await wrapper.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 2 });
+    await host.trigger('mousedown', { button: 2 });
     expect(wrapper.emitted('select-view-row')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: filler view rows skip the private caret write', async () => {
+  it('PR-DIFF-221: canvas click maps document caret past a filler to the view row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
+    // Left doc line 2 (0-based 1) is view row 3 after the onlyRight filler.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: canvas click that does not move the caret does not re-mark', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 2,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    await host.trigger('pointerdown', { button: 0 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: filler view rows skip caret and highlight writes', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -942,6 +1010,42 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
+    expect(view.highlightRanges).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: caret and highlight use document line after a filler above', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    view.highlightRanges.mockClear();
+    await wrapper.setProps({ currentViewRow: 3 });
+    await nextTick();
+    // View row 3 → left document line 2 → caret 1, highlight startLineNumber 2.
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
     expect(view.highlightRanges).toHaveBeenCalledWith([
       { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
     ]);

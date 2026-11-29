@@ -39,11 +39,12 @@ source-line metrics table for that side.
 - The pane surface draws a focus ring only while its `focused` prop is set; the parent
   passes it for the pane the operator last pressed.
 - `currentViewRow` (1-based aligned index, or null) drives metrics `current-line`, a
-  silent SideDiff caret on `$editor3.$model.$caretLine0` when this side owns that row,
-  and a full-line `highlightRanges` overlay (hunk rows stay visible). Idle Diff keeps
-  theme 13/14 pinned to EditorBackground; a non-null row switches to the caret theme.
-  Metrics clicks scroll then emit `select-view-row`; canvas `mousedown` (primary button)
-  emits the post-click caret row so the parent can mark both panes without scroll steal.
+  silent SideDiff caret and full-line `highlightRanges` on this side's document line
+  (`sideLine(row)`), skipping fillers. Idle Diff keeps theme 13/14 pinned to
+  EditorBackground; a non-null row switches to the caret theme. Metrics clicks scroll
+  then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
+  document caret back to the view row (skips when caret did not move) so the parent
+  can mark both panes without scroll steal.
 
 ## Acceptance Criteria
 
