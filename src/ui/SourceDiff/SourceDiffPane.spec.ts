@@ -1008,6 +1008,35 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-221: first canvas click on the boot caret line still marks', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-221: filler view rows skip caret and highlight writes', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
