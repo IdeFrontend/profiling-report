@@ -38,6 +38,11 @@ source-line metrics table for that side.
   the standard Source editor — wheel, keyboard, and programmatic scroll still work.
 - The pane surface draws a focus ring only while its `focused` prop is set; the parent
   passes it for the pane the operator last pressed.
+- `currentViewRow` (1-based aligned index, or null) drives metrics `current-line` and a
+  silent SideDiff caret on `$editor3.$model.$caretLine0` (Navigate By current-row mark
+  on the view). Idle Diff keeps theme 13/14 pinned to EditorBackground; a non-null row
+  switches to the caret theme. Metrics and canvas clicks emit `select-view-row` so the
+  parent can mark both panes.
 
 ## Acceptance Criteria
 

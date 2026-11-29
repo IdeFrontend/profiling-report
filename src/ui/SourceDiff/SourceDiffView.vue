@@ -351,6 +351,14 @@ function jumpToViewRow(index: number): void {
   revealViewRow(index);
 }
 
+/** 1-based view row for metrics current + SideDiff caret; null until Navigate By / click. */
+const currentViewRow = computed(() => (navCursor.value >= 0 ? navCursor.value + 1 : null));
+
+/** Metrics or canvas click: same path as Navigate By so both panes mark the row. */
+function onSelectViewRow(line1: number): void {
+  jumpToViewRow(Math.max(0, line1 - 1));
+}
+
 /** Next/previous data row in document order; does not wrap, the end stays. */
 function stepDataRow(dir: 1 | -1): void {
   const rowsInOrder = dataRows.value;
@@ -449,10 +457,12 @@ defineExpose({
           :workers="workers"
           :scroll-listener="syncScroll('left')"
           :highlight-column="navigateBy"
+          :current-view-row="currentViewRow"
           :workspace-available="currentWorkspaceAvailable"
           :workspace-title="t('sourceWorkspacePick', locale)"
           @pick-workspace="emit('pick-current-workspace')"
           @update:navigate-by="navigateBy = $event"
+          @select-view-row="onSelectViewRow"
           @select-file="
             (id) => {
               leftFileId = id;
@@ -480,10 +490,12 @@ defineExpose({
           :workers="workers"
           :scroll-listener="syncScroll('right')"
           :highlight-column="navigateBy"
+          :current-view-row="currentViewRow"
           :workspace-available="baselineWorkspaceAvailable"
           :workspace-title="t('sourceWorkspaceBaselinePick', locale)"
           @pick-workspace="emit('pick-baseline-workspace')"
           @update:navigate-by="navigateBy = $event"
+          @select-view-row="onSelectViewRow"
           @select-file="
             (id) => {
               rightFileId = id;

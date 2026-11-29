@@ -27,10 +27,13 @@ const sudu = vi.hoisted(() => ({
     setVScrollVisible: ReturnType<typeof vi.fn>;
     setVScrollListener: ReturnType<typeof vi.fn>;
     setVScrollPos: ReturnType<typeof vi.fn>;
+    highlightRanges: ReturnType<typeof vi.fn>;
+    setTheme: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     $w4: {
       $rootView0: {
         $editor3: {
+          $model: { $caretLine0: number };
           $colors: {
             $codeMapBg: {
               $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
@@ -58,10 +61,13 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollVisible: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
+      highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
       dispose: vi.fn(),
       $w4: {
         $rootView0: {
           $editor3: {
+            $model: { $caretLine0: 0 },
             $colors: {
               $codeMapBg: {
                 $deletedColor: { ...opaque },
@@ -798,7 +804,65 @@ describe('SourceDiffPane', () => {
     await nextTick();
     await wrapper.get('tr[data-line="1"]').trigger('click');
     expect(listener).toHaveBeenCalled();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: currentViewRow paints metrics current and a silent SideDiff caret', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const bootTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(bootTheme[13]).toBe('#1a1a1a');
+    expect(bootTheme[14]).toBe('#1a1a1a');
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+    expect(view.highlightRanges).toHaveBeenCalledWith(null);
+    const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
+    expect(caretTheme[13]).toBeUndefined();
+    expect(caretTheme[14]).toBeUndefined();
+    expect(caretTheme[15]).toBe('#224332');
+
+    await wrapper.setProps({ currentViewRow: null });
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
+    );
+    expect(wrapper.find('.source-diff-current-line').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: toned current outline keeps tint backgrounds', () => {
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td \{\s*box-shadow: inset 0 0 0 1px #8a8a8a;/,
+    );
   });
 
   it('a programmatic scroll does not bounce back into the editor', async () => {
