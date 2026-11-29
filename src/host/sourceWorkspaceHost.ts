@@ -13,11 +13,11 @@ export const SOURCE_WORKSPACE_FOCUS_CANCEL_MS = 5000;
 /** Mirrors the CLI reader's per-file cap so both paths fill the same files. */
 const MAX_PICKED_FILE_BYTES = 256 * 1024;
 
-/** CLI reader parity: `node_modules` and dot entries never carry source text. */
+/** CLI reader parity: `node_modules` and dot entries never carry source text,
+ *  including a dot-prefixed basename such as a root `.config.asc`. */
 function skippedPath(file: File): boolean {
   return (file.webkitRelativePath || file.name)
     .split('/')
-    .slice(0, -1)
     .some((part) => part === 'node_modules' || part.startsWith('.'));
 }
 

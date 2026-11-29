@@ -1558,10 +1558,9 @@ async function onPickReportSourceWorkspace() {
   // files still belong to this report: merge them and fill the new operator.
   reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
-  const target =
-    props.reportModel?.sourceCorrelation ??
-    internalReport.value?.sourceCorrelation ??
-    model;
+  // Fill the overlay-aware model the renderer shows, so text a host resolve
+  // already placed is not requested from the picker again.
+  const target = report.value?.sourceCorrelation ?? model;
   await fillReportSourceFiles(
     target,
     ++sourceResolveGen,

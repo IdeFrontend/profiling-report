@@ -65,6 +65,29 @@ describe('pickSourceWorkspace host', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('skips a root dotfile and a dot directory, matching the CLI reader', async () => {
+    const readable = vi.fn(async () => 'int readable() {}\n');
+    const skipped = vi.fn(async () => 'int skipped() {}\n');
+    const promise = pickSourceWorkspace([
+      { fileName: '/sdk/.config.asc', basename: '.config.asc' },
+      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
+    ]);
+    const input = hiddenInput()!;
+    setFiles(input, [
+      // Root of the picked directory: the dot rule must cover the basename.
+      { name: '.config.asc', webkitRelativePath: 'ws/.config.asc', text: skipped },
+      { name: 'kernel.asc', webkitRelativePath: 'ws/.hidden/kernel.asc', text: skipped },
+      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: readable },
+    ]);
+    input.dispatchEvent(new Event('change'));
+
+    await expect(promise).resolves.toEqual({
+      files: [{ path: 'ws/src/kernel.asc', text: 'int readable() {}\n' }],
+    });
+    expect(readable).toHaveBeenCalledTimes(1);
+    expect(skipped).not.toHaveBeenCalled();
+  });
+
   it('resolves null and removes the input on cancel', async () => {
     const promise = pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]);
     const input = hiddenInput()!;

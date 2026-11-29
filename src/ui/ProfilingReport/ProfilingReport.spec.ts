@@ -5394,6 +5394,47 @@ describe('ProfilingReport scaffold', () => {
     }
   });
 
+  it('PR-ROOT-070: a second report pick starts from the overlaid model', async () => {
+    const aPath = '/sdk/a.asc';
+    const bPath = '/sdk/b.asc';
+    const missing = correlationWith(aPath, `${MISSING_SOURCE_EMBED_PREFIX}${aPath}\n`);
+    missing.files.push({
+      ...missing.files[0]!,
+      id: '8',
+      path: bPath,
+      text: `${MISSING_SOURCE_EMBED_PREFIX}${bPath}\n`,
+    });
+    // The host fills `a.asc` only, so `b.asc` stays a placeholder for the pick.
+    const resolveSourceFile = vi.fn(async (request: { fileName: string }) =>
+      request.fileName === aPath ? 'int host_a() {}' : null,
+    );
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'elsewhere/unrelated.asc', text: 'int unrelated() {}' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-overlaid-target',
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+        resolveSourceFile,
+        pickSourceWorkspace: pick,
+      },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('host_a');
+    expect(resolveSourceFile).toHaveBeenCalledTimes(2);
+
+    await vm.onPickReportSourceWorkspace();
+    await flushPromises();
+    // Only the still-missing file is requested; the host-filled file is not.
+    expect(pick).toHaveBeenLastCalledWith([{ fileName: bPath, basename: 'b.asc' }]);
+    expect(resolveSourceFile.mock.calls.filter(([req]) => req.fileName === aPath)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('a late resolve hook keeps the open report text a workspace pick supplied', async () => {
     const path = '/p/kernel.asc';
     const missing = correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
