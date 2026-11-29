@@ -1560,9 +1560,8 @@ async function onPickReportSourceWorkspace() {
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
   // Fill the overlay-aware model the renderer shows, so text a host resolve
   // already placed is not requested from the picker again.
-  const target = report.value?.sourceCorrelation ?? model;
   await fillReportSourceFiles(
-    target,
+    report.value?.sourceCorrelation,
     ++sourceResolveGen,
     chainResolve(reportWorkspaceResolve, props.resolveSourceFile),
   );
