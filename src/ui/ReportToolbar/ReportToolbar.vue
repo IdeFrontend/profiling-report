@@ -1312,7 +1312,10 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
                 @update:model-value="emit('update:primaryBaselineId', $event)"
               />
             </span>
-            <span class="pr-compare__gap" aria-hidden="true" />
+            <span
+              class="pr-compare__gap"
+              aria-hidden="true"
+            />
             <span class="pr-compare__sub pr-compare__sub--operator">
               <span class="pr-compare__k">{{ compareFieldCaption('sourceDiffOperator') }}</span>
               <CardMetricSelect
