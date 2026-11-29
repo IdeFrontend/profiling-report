@@ -247,6 +247,8 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 66. **PR-ROOT-065** — Both compare workspace buttons hide when the host passes no `pickSourceWorkspace`: the open report and the baseline pack may still hold placeholder files, but neither `source-diff-workspace-left` nor `source-diff-workspace-right` renders.
 67. **PR-ROOT-066** — Switching the checked compare report inside compare mode drops the previous baseline workspace pick: the kept resolver, files, pack id and resolve generation reset, so the new baseline keeps its placeholder text and shows its workspace button instead of inheriting the other baseline's source.
 68. **PR-ROOT-067** — When the checked list loses a compare selection that its previous value never carried (`removedIndex === -1`), the pair moves to the last checked baseline; otherwise it reuses the removed index clamped to the list.
+69. **PR-ROOT-068** — An in-flight baseline workspace pick drops its result when the selected baseline changed while the dialog was open, so the new baseline keeps its placeholder text. A same-baseline pack refresh or operator change keeps and replays the pick.
+70. **PR-ROOT-069** — An operator change during an in-flight open-report pick keeps the returned files: they merge into the workspace resolver and fill the newly selected operator, while a swapped report still drops the result.
 
 ## Edge Cases
 
