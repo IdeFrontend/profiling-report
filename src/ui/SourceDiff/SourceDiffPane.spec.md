@@ -41,10 +41,10 @@ source-line metrics table for that side.
 - `currentViewRow` (1-based aligned index, or null) drives metrics `current-line`, a
   silent SideDiff caret and full-line `highlightRanges` on this side's document line
   (`sideLine(row)`), skipping fillers. Idle Diff keeps theme 13/14 pinned to
-  EditorBackground; a non-null row switches to the caret theme.   Metrics clicks scroll
+  EditorBackground; a non-null row switches to the caret theme. Metrics clicks scroll
   then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
-  document caret back to the view row (skips only when the caret did not move and
-  that row is already current) so the parent can mark both panes without scroll steal.
+  document caret back to the view row (skips a caret-static click only when a row is
+  already marked) so the parent can mark both panes without scroll steal.
 
 ## Acceptance Criteria
 

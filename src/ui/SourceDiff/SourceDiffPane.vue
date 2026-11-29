@@ -634,17 +634,13 @@ function onEditorMouseDown(event: MouseEvent): void {
   const docLine = line0 + 1;
   const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
   if (viewIndex < 0) return;
-  const viewRow1 = viewIndex + 1;
-  // Skip only when the caret did not move AND that row is already current
-  // (code-map / gutter). A click on the caret line while unmarked must still emit.
-  if (
-    caretAtPointerDown != null &&
-    line0 === caretAtPointerDown &&
-    viewRow1 === props.currentViewRow
-  ) {
+  // Code-map / gutter: caret unchanged. Skip once a row is already marked so a
+  // filler current (caret left on the previous line) cannot jump the mark.
+  // Boot / unmarked still emits so a first click on line 1 marks.
+  if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
     return;
   }
-  emit('select-view-row', viewRow1);
+  emit('select-view-row', viewIndex + 1);
 }
 
 function bindTableScroll(): void {
