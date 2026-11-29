@@ -631,12 +631,20 @@ function onEditorMouseDown(event: MouseEvent): void {
   if (event.button !== 0 || !view || ignoreCaret) return;
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
-  // Code-map / gutter hits do not moveCaret — do not re-mark the previous row.
-  if (caretAtPointerDown != null && line0 === caretAtPointerDown) return;
   const docLine = line0 + 1;
   const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
   if (viewIndex < 0) return;
-  emit('select-view-row', viewIndex + 1);
+  const viewRow1 = viewIndex + 1;
+  // Skip only when the caret did not move AND that row is already current
+  // (code-map / gutter). A click on the caret line while unmarked must still emit.
+  if (
+    caretAtPointerDown != null &&
+    line0 === caretAtPointerDown &&
+    viewRow1 === props.currentViewRow
+  ) {
+    return;
+  }
+  emit('select-view-row', viewRow1);
 }
 
 function bindTableScroll(): void {
