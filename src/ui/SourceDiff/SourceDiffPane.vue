@@ -9,14 +9,11 @@ const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_
   .toString(16)
   .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
 
-/** One object for both panes, so the per-theme measurement cache hits. */
-const DIFF_EDITOR_THEME = {
+/** Shared band colors; probe WeakMap keys the hide-caret object below. */
+const DIFF_EDITOR_THEME_BASE = {
   baseTheme: 'dark' as const,
   editorFont: { ...SOURCE_TAB_EDITOR_FONT, size: 12 },
   11: EDITOR_BG_HEX,
-  // Compare has no current-line band; matching EditorBackground keeps Sudu from painting it.
-  13: EDITOR_BG_HEX,
-  14: EDITOR_BG_HEX,
   // Left = current, right = baseline: left-only is added (green), right-only removed (red).
   // Muted greens mirror the red/#472628 lightness so bands stay in the dark palette.
   15: '#224332',
@@ -29,6 +26,19 @@ const DIFF_EDITOR_THEME = {
   20: '#575757',
   21: '#575757',
 };
+
+/**
+ * Boot / idle: pin current-line indices to EditorBackground so Diff does not look
+ * like line 1 is selected. Also the probe measurement WeakMap key — do not mutate.
+ */
+const DIFF_EDITOR_THEME = {
+  ...DIFF_EDITOR_THEME_BASE,
+  13: EDITOR_BG_HEX,
+  14: EDITOR_BG_HEX,
+};
+
+/** After Navigate By / click: omit 13/14 so Sudu paints the default current-line blend. */
+const DIFF_EDITOR_THEME_CARET = { ...DIFF_EDITOR_THEME_BASE };
 
 interface DiffMeasurement {
   rowHeightCss: number;
@@ -248,6 +258,11 @@ const props = withDefaults(
     scrollListener?: (cssScroll: number) => void;
     /** Metric column emphasized by Navigate By. */
     highlightColumn?: string | null;
+    /**
+     * 1-based aligned view row for metrics current + SideDiff caret.
+     * Null until Navigate By or a row/canvas click.
+     */
+    currentViewRow?: number | null;
     /** Whether this pane owns the focus ring. */
     focused?: boolean;
     /** Paints case-insensitive matches on this side's source text. */
@@ -265,6 +280,7 @@ const props = withDefaults(
     activeFileId: undefined,
     scrollListener: undefined,
     highlightColumn: null,
+    currentViewRow: null,
     focused: false,
     searchQuery: '',
     workspaceAvailable: false,
@@ -276,6 +292,8 @@ const emit = defineEmits<{
   'select-file': [id: string];
   'update:navigateBy': [id: string];
   'pick-workspace': [];
+  /** 1-based view row from a metrics or canvas click. */
+  'select-view-row': [line: number];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -311,17 +329,27 @@ type CodeMapBg = {
   $excludedColor?: { $a?: number };
 };
 
+/** Private EditorComponent fields on SideDiff (no public caret / geometry API). */
+type SideDiffEditor = {
+  $model?: { $caretLine0?: number };
+  $colors?: { $codeMapBg?: CodeMapBg };
+};
+
+/**
+ * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible /
+ * code-map hide). SideDiffView exposes no setPosition.
+ */
+function sideDiffEditor(sideDiff: SideDiffView): SideDiffEditor | undefined {
+  return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
+    ?.$rootView0?.$editor3;
+}
+
 /**
  * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
  * is present. There is no public hide API; theme indices 25–29 are no-ops.
- * ponytail: private `$w4.$rootView0.$editor3` path (same as setVScrollVisible).
  */
 function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
-  const mapBg = (
-    sideDiff as {
-      $w4?: { $rootView0?: { $editor3?: { $colors?: { $codeMapBg?: CodeMapBg } } } };
-    }
-  ).$w4?.$rootView0?.$editor3?.$colors?.$codeMapBg;
+  const mapBg = sideDiffEditor(sideDiff)?.$colors?.$codeMapBg;
   if (!mapBg) return;
   const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
   mapBg.$deletedColor = clear;
@@ -329,6 +357,18 @@ function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
   mapBg.$editedColor = clear;
   mapBg.$editedColor2 = clear;
   mapBg.$excludedColor = clear;
+}
+
+/**
+ * Silent caret on the aligned view row. Does not adjust scroll (table owns that).
+ * ponytail: `$model.$caretLine0`; upgrade if SideDiff grows setPosition.
+ */
+function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): void {
+  const model = sideDiffEditor(sideDiff)?.$model;
+  if (!model) return;
+  model.$caretLine0 = Math.max(0, viewRow1 - 1);
+  // Public no-op highlight clear always WebWindow.repaints (unlike same-pos setVScrollPos).
+  sideDiff.highlightRanges(null);
 }
 
 let view: SideDiffView | null = null;
@@ -342,6 +382,8 @@ let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
 let resizeEpoch = 0;
+/** Suppress canvas pointerdown→emit while we write the caret ourselves. */
+let ignoreCaret = false;
 /** Device px applied by the parent; its own scroll echo must not bounce back. */
 let pendingEcho = -1;
 /** CSS scrollTop just written by the editor or by setScrollCss. The browser
@@ -579,12 +621,43 @@ function applySearchHighlights(): void {
   view.highlightRanges(ranges.length ? ranges : null);
 }
 
-/** Metrics row click scrolls the canvas to the same view row; SideDiff has no caret API. */
+/** Apply native caret + theme for the shared current view row (or hide when null). */
+function applyCurrentViewRow(row1: number | null): void {
+  if (!view) return;
+  if (row1 == null) {
+    view.setTheme(DIFF_EDITOR_THEME);
+    return;
+  }
+  ignoreCaret = true;
+  try {
+    setCaretViewRow(view, row1);
+    view.setTheme(DIFF_EDITOR_THEME_CARET);
+  } finally {
+    ignoreCaret = false;
+  }
+}
+
+/** Metrics row click scrolls and asks the parent to mark both panes. */
 function onRowClick(line: number): void {
   const css = Math.max(0, (line - 1) * rowH.value);
   setScrollCss(css);
   // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
   props.scrollListener?.(getScrollCss());
+  emit('select-view-row', line);
+}
+
+/**
+ * Canvas click. SideDiff moves the caret; after paint, lift that 0-based line to
+ * the parent so the metrics current row follows (same as SuduCodePane).
+ */
+function onEditorPointerDown(): void {
+  if (!view) return;
+  void nextTick(() => {
+    if (!view || ignoreCaret) return;
+    const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+    if (line0 == null || line0 < 0) return;
+    emit('select-view-row', line0 + 1);
+  });
 }
 
 function bindTableScroll(): void {
@@ -651,6 +724,8 @@ async function boot(): Promise<void> {
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) props.scrollListener?.(getScrollCss());
     applySearchHighlights();
+    // A Navigate By that landed before boot still needs the caret / theme.
+    applyCurrentViewRow(props.currentViewRow ?? null);
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -721,6 +796,13 @@ watch(
   () => props.searchQuery,
   () => {
     applySearchHighlights();
+  },
+);
+
+watch(
+  () => props.currentViewRow,
+  (row) => {
+    applyCurrentViewRow(row ?? null);
   },
 );
 
@@ -885,6 +967,7 @@ defineExpose({ setScrollCss, scrollToRow });
       <div
         ref="editorHost"
         class="pr-src-diff-pane__editor"
+        @pointerdown="onEditorPointerDown"
       />
       <p
         v-if="loadError"
@@ -898,7 +981,7 @@ defineExpose({ setScrollCss, scrollToRow });
         :file="viewMetrics"
         :hide-empty-columns="false"
         :row-tones="rowTones"
-        :current-line="null"
+        :current-line="currentViewRow ?? null"
         :row-height-css="rowH"
         :show-header="false"
         :show-line-numbers="false"

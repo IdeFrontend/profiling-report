@@ -1117,6 +1117,11 @@ tr:hover td {
   background: #4a3924;
 }
 
+/* Diff plane: keep tint hexes; outline the Navigate By / click current row. */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td {
+  box-shadow: inset 0 0 0 1px #8a8a8a;
+}
+
 .pr-src-metrics__filler,
 .pr-src-metrics__filler td {
   pointer-events: none;

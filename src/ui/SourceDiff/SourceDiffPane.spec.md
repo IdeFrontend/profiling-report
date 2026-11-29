@@ -43,6 +43,13 @@ source-line metrics table for that side.
   file text does not move the marks; the query keeps painting the document on the canvas
   until the replacement diff model is set. The metrics table is not marked. An empty
   query clears the marks, and the replacement model paints the current query.
+- `currentViewRow` (1-based aligned index, or null) drives metrics `current-line`, a
+  silent SideDiff caret and full-line `highlightRanges` on this side's document line
+  (`sideLine(row)`), skipping fillers. Idle Diff keeps theme 13/14 pinned to
+  EditorBackground; a non-null row switches to the caret theme. Metrics clicks scroll
+  then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
+  document caret back to the view row (skips a caret-static click only when a row is
+  already marked) so the parent can mark both panes without scroll steal.
 
 ## Acceptance Criteria
 

@@ -17,8 +17,15 @@ const sudu = vi.hoisted(() => ({
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
+    setVScrollVisible: ReturnType<typeof vi.fn>;
+    setVScrollListener: ReturnType<typeof vi.fn>;
+    setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
+    setTheme: ReturnType<typeof vi.fn>;
+    dispose: ReturnType<typeof vi.fn>;
+    $w4: { $rootView0: { $editor3: { $model: { $caretLine0: number } } } };
   }[],
+  args: [] as Record<string, unknown>[],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
@@ -32,7 +39,8 @@ vi.mock('@sudu-ide/code-review', () => ({
     sudu.diffModels.push(model);
     return model;
   }),
-  newSideDiff: vi.fn((_args: unknown, left: boolean) => {
+  newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
+    sudu.args.push(args);
     sudu.sides.push(left);
     const view = {
       setModel: vi.fn(),
@@ -40,7 +48,9 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
       dispose: vi.fn(),
+      $w4: { $rootView0: { $editor3: { $model: { $caretLine0: 0 } } } },
     };
     sudu.views.push(view);
     return view;
@@ -99,6 +109,7 @@ describe('SourceDiffView', () => {
     sudu.ranges.length = 0;
     sudu.sides.length = 0;
     sudu.views.length = 0;
+    sudu.args.length = 0;
   });
 
   it('rows follow the library ranges once the worker diff lands', async () => {
@@ -501,6 +512,69 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes()[0]!.props('highlightColumn')).toBe('relTime');
     expect(panes()[1]!.props('highlightColumn')).toBe('relTime');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: Navigate By marks the current view row on both panes', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 2, values: { cycles: 9 } },
+      { line: 3, values: { cycles: 3 } },
+    ];
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [
+      { line: 1, values: { cycles: 2 } },
+      { line: 2, values: { cycles: 4 } },
+      { line: 3, values: { cycles: 8 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const bootTheme = sudu.args[0]!.theme as Record<number | string, unknown>;
+    expect(bootTheme[13]).toBe('#1a1a1a');
+    expect(bootTheme[14]).toBe('#1a1a1a');
+    expect(wrapper.find('.source-diff-current-line').exists()).toBe(false);
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    expect(panes[0]!.props('currentViewRow')).toBe(2);
+    expect(panes[1]!.props('currentViewRow')).toBe(2);
+    expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
+    for (const view of sudu.views) {
+      expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+      expect(view.highlightRanges).toHaveBeenCalledWith(null);
+      const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
+      expect(theme[13]).toBeUndefined();
+      expect(theme[14]).toBeUndefined();
+    }
+
+    await wrapper.setProps({ searchQuery: 'a' });
+    (wrapper.vm as unknown as { findSearch: (dir: 1 | -1) => void }).findSearch(1);
+    await nextTick();
+    // Search scrolls but keeps the Navigate By cursor / current mark.
+    expect(panes[0]!.props('currentViewRow')).toBe(2);
+    expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
+
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     wrapper.unmount();
   });
 });

@@ -18,7 +18,11 @@ Sudu `SideDiff` views fed by one shared diff model.
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Both panes paint that query on their own source text as it changes; an empty
   query clears the marks. Search does not move the Navigate By cursor. All of these
-  scroll both panes.
+  scroll both panes. Navigate By and a metrics/canvas click mark the same 1-based view
+  row on both panes (`pr-src-metrics__row--current`, silent SideDiff caret when that
+  side has a line, and a full-line `highlightRanges` overlay so hunk rows stay visible);
+  search does not. Navigate By scrolls both panes; a canvas click marks without
+  stealing scroll.
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes
@@ -48,3 +52,4 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-218** Picking a file on either pane selects that path on the other pane when it exists. Replacing a correlation object without changing file ids or paths keeps the selection.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
 - **PR-DIFF-222** Both panes paint the search query on their own source text. An empty query clears those marks.
+- **PR-DIFF-221** After Navigate By next/highest (or a metrics/canvas click), both panes mark that 1-based view row: metrics `pr-src-metrics__row--current` stays visible on toned and untinted rows; each SideDiff that owns a source line at that row maps the view index through `sideLine` and writes `$editor3.$model.$caretLine0` / a full-line `highlightRanges` to that document line (above diff bands). A filler on this side keeps the caret but clears the full-line highlight and returns to the idle theme. A canvas click maps the post-mousedown document caret back to the view row before emitting and skips a caret-static click only when a row is already marked; Navigate By reveals the row, canvas marks without scroll steal. Boot pins theme 13/14 to editor background; the first selection switches to a theme without those pins. Search does not set the current mark. No DOM current-line overlay on the editor host.
