@@ -346,17 +346,25 @@ function revealViewRow(index: number): void {
   scrollToRow(index);
 }
 
-function jumpToViewRow(index: number): void {
+/** Mark the Navigate By / click current row without scrolling. */
+function markViewRow(index: number): void {
   navCursor.value = index;
+}
+
+function jumpToViewRow(index: number): void {
+  markViewRow(index);
   revealViewRow(index);
 }
 
 /** 1-based view row for metrics current + SideDiff caret; null until Navigate By / click. */
 const currentViewRow = computed(() => (navCursor.value >= 0 ? navCursor.value + 1 : null));
 
-/** Metrics or canvas click: same path as Navigate By so both panes mark the row. */
+/**
+ * Metrics or canvas click: mark both panes. Metrics already scrolled its own
+ * pane (+ sibling via scrollListener); canvas must not steal scroll.
+ */
 function onSelectViewRow(line1: number): void {
-  jumpToViewRow(Math.max(0, line1 - 1));
+  markViewRow(Math.max(0, line1 - 1));
 }
 
 /** Next/previous data row in document order; does not wrap, the end stays. */

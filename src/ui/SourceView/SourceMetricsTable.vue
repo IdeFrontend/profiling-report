@@ -1022,12 +1022,12 @@ tr:hover td {
 
 /* Diff plane 1px row line, inset so it does not add a pixel to the measured row
    height. Tinted and blank spacer rows stay unbroken, matching the code bands
-   and PR-DIFF-107. */
+   and PR-DIFF-107. Skip --current so the Navigate By outline owns box-shadow. */
 .pr-src-metrics--toned
   tbody
   tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
-  ):not(.pr-src-metrics__row--blank)
+  ):not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current)
   td {
   box-shadow: inset 0 -1px 0 #2a2a2a;
 }
@@ -1038,9 +1038,48 @@ tr:hover td {
   background: #4a3924;
 }
 
-/* Diff plane: keep tint hexes; outline the Navigate By / click current row. */
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td {
-  box-shadow: inset 0 0 0 1px #8a8a8a;
+/* Diff plane: lighten the tint and outline so Navigate By / click current stays
+   visible over band fills (band rules above would otherwise win). */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
+  background: #3a3a3a;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
+  td {
+  background: #5a3236;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
+  td {
+  background: #355a35;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
+  td {
+  background: #5c4a30;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics__filler,

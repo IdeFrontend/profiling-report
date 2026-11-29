@@ -536,7 +536,9 @@ describe('SourceDiffView', () => {
     expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
     for (const view of sudu.views) {
       expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-      expect(view.highlightRanges).toHaveBeenCalledWith(null);
+      expect(view.highlightRanges).toHaveBeenCalledWith([
+        { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
+      ]);
       const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
       expect(theme[13]).toBeUndefined();
       expect(theme[14]).toBeUndefined();
@@ -556,6 +558,17 @@ describe('SourceDiffView', () => {
     expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
     expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+
+    // Canvas click marks the post-mousedown caret without revealing/scrolling.
+    const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    leftScroll.scrollTop = 54;
+    sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await panes[0]!.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 0 });
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(1);
+    expect(panes[1]!.props('currentViewRow')).toBe(1);
+    expect(leftScroll.scrollTop).toBe(54);
     wrapper.unmount();
   });
 });

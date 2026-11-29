@@ -18,7 +18,9 @@ Sudu `SideDiff` views fed by one shared diff model.
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Search does not move the Navigate By cursor. All of these scroll both panes.
   Navigate By and a metrics/canvas click mark the same 1-based view row on both panes
-  (`pr-src-metrics__row--current` plus a silent SideDiff caret); search does not.
+  (`pr-src-metrics__row--current`, silent SideDiff caret when that side has a line, and a
+  full-line `highlightRanges` overlay so hunk rows stay visible); search does not.
+  Navigate By scrolls both panes; a canvas click marks without stealing scroll.
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes
@@ -47,4 +49,4 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-220** In `data/source-diff/demo.npu-rep`, `sharpen_common.asc` carries the same sampled line numbers on every operator but different `Instructions_Executed`, `Sampling Stall` and `Warp Occupancy` values, so every operator pair reports a non-zero metric diff for that file.
 - **PR-DIFF-218** Picking a file on either pane selects that path on the other pane when it exists. Replacing a correlation object without changing file ids or paths keeps the selection.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
-- **PR-DIFF-221** After Navigate By next/highest (or a metrics/canvas click), both panes mark that 1-based view row: metrics `pr-src-metrics__row--current`, and each SideDiff `$editor3.$model.$caretLine0` is the matching 0-based index with a `highlightRanges(null)` repaint (no scroll steal). Boot pins theme 13/14 to editor background; the first selection switches to a theme without those pins. Search does not set the current mark. No DOM current-line overlay on the editor host.
+- **PR-DIFF-221** After Navigate By next/highest (or a metrics/canvas click), both panes mark that 1-based view row: metrics `pr-src-metrics__row--current` stays visible on toned and untinted rows; each SideDiff that owns a source line at that row writes `$editor3.$model.$caretLine0` to the matching 0-based index and paints a full-line `highlightRanges` overlay (above diff bands). Navigate By reveals the row; a canvas click marks without scroll steal. Boot pins theme 13/14 to editor background; the first selection switches to a theme without those pins. Search does not set the current mark. No DOM current-line overlay on the editor host.

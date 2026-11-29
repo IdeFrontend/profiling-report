@@ -843,7 +843,9 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    expect(view.highlightRanges).toHaveBeenCalledWith(null);
+    expect(view.highlightRanges).toHaveBeenCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
+    ]);
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
     expect(caretTheme[13]).toBeUndefined();
     expect(caretTheme[14]).toBeUndefined();
@@ -852,6 +854,7 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ currentViewRow: null });
     await nextTick();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     expect(view.setTheme).toHaveBeenLastCalledWith(
       expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
     );
@@ -859,10 +862,90 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: toned current outline keeps tint backgrounds', () => {
+  it('PR-DIFF-221: toned current fills lighten band tints and skip separator override', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td \{\s*box-shadow: inset 0 0 0 1px #8a8a8a;/,
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)/,
     );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#5a3236/,
+    );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--added\.pr-src-metrics__row--current[\s\S]*?background:\s*#355a35/,
+    );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--modified\.pr-src-metrics__row--current[\s\S]*?background:\s*#5c4a30/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td[\s\S]*?box-shadow:\s*inset 0 0 0 2px #c8c8c8/,
+    );
+  });
+
+  it('PR-DIFF-221: canvas mousedown emits the clicked caret row, not a preset one', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+            { line: 3, values: { cycles: 30 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // Simulate SideDiff's mousedown caret move before the host listener runs.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
+    await wrapper.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3]);
+    await wrapper.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 2 });
+    expect(wrapper.emitted('select-view-row')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: filler view rows skip the private caret write', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    view.highlightRanges.mockClear();
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
+    expect(view.highlightRanges).toHaveBeenCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
+    ]);
+    wrapper.unmount();
   });
 
   it('a programmatic scroll does not bounce back into the editor', async () => {
