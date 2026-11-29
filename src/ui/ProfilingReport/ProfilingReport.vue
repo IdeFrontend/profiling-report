@@ -1538,9 +1538,9 @@ function baselinePickRequests(pack: AdaptedReport): ResolveSourceFileRequest[] {
 }
 
 async function onPickReportSourceWorkspace() {
-  const model = report.value?.sourceCorrelation;
+  const openedModel = report.value?.sourceCorrelation;
   const pick = props.pickSourceWorkspace;
-  if (!model || !pick) return;
+  if (!openedModel || !pick) return;
   const requests = reportPickRequests();
   if (requests.length === 0) return;
   // The dialog can outlive the report it was opened for: capture both identities
