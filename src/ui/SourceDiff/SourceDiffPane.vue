@@ -360,15 +360,27 @@ function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
 }
 
 /**
- * Silent caret on the aligned view row. Does not adjust scroll (table owns that).
+ * Silent caret + full-line highlight on the aligned view row. Does not scroll
+ * (table / Navigate By own that). Diff bands replace native currentLineBg, so
+ * highlightRanges paints above the hunk fill via Sudu's range overlay.
  * ponytail: `$model.$caretLine0`; upgrade if SideDiff grows setPosition.
  */
 function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): void {
-  const model = sideDiffEditor(sideDiff)?.$model;
-  if (!model) return;
-  model.$caretLine0 = Math.max(0, viewRow1 - 1);
-  // Public no-op highlight clear always WebWindow.repaints (unlike same-pos setVScrollPos).
-  sideDiff.highlightRanges(null);
+  const row = props.rows[viewRow1 - 1];
+  // Filler on this side has no document line — skip the private caret write.
+  if (row && sideLine(row) != null) {
+    const model = sideDiffEditor(sideDiff)?.$model;
+    if (model) model.$caretLine0 = Math.max(0, viewRow1 - 1);
+  }
+  // Full-line range draws above diff bands; also triggers WebWindow.repaint.
+  sideDiff.highlightRanges([
+    {
+      startLineNumber: viewRow1,
+      startColumn: 1,
+      endLineNumber: viewRow1,
+      endColumn: 1_000_000,
+    },
+  ]);
 }
 
 let view: SideDiffView | null = null;
@@ -382,7 +394,7 @@ let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
 let resizeEpoch = 0;
-/** Suppress canvas pointerdown→emit while we write the caret ourselves. */
+/** Suppress canvas mousedown→emit while we write the caret ourselves. */
 let ignoreCaret = false;
 /** Device px applied by the parent; its own scroll echo must not bounce back. */
 let pendingEcho = -1;
@@ -625,6 +637,7 @@ function applySearchHighlights(): void {
 function applyCurrentViewRow(row1: number | null): void {
   if (!view) return;
   if (row1 == null) {
+    view.highlightRanges(null);
     view.setTheme(DIFF_EDITOR_THEME);
     return;
   }
@@ -647,17 +660,15 @@ function onRowClick(line: number): void {
 }
 
 /**
- * Canvas click. SideDiff moves the caret; after paint, lift that 0-based line to
- * the parent so the metrics current row follows (same as SuduCodePane).
+ * Canvas click. SideDiff moves the caret in its own mousedown listener; this
+ * host listener bubbles afterward so `$caretLine0` is already the clicked row.
+ * Parent marks only — no reveal scroll (Navigate By owns that).
  */
-function onEditorPointerDown(): void {
-  if (!view) return;
-  void nextTick(() => {
-    if (!view || ignoreCaret) return;
-    const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
-    if (line0 == null || line0 < 0) return;
-    emit('select-view-row', line0 + 1);
-  });
+function onEditorMouseDown(event: MouseEvent): void {
+  if (event.button !== 0 || !view || ignoreCaret) return;
+  const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+  if (line0 == null || line0 < 0) return;
+  emit('select-view-row', line0 + 1);
 }
 
 function bindTableScroll(): void {
@@ -967,7 +978,7 @@ defineExpose({ setScrollCss, scrollToRow });
       <div
         ref="editorHost"
         class="pr-src-diff-pane__editor"
-        @pointerdown="onEditorPointerDown"
+        @mousedown="onEditorMouseDown"
       />
       <p
         v-if="loadError"

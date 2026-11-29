@@ -1117,9 +1117,48 @@ tr:hover td {
   background: #4a3924;
 }
 
-/* Diff plane: keep tint hexes; outline the Navigate By / click current row. */
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td {
-  box-shadow: inset 0 0 0 1px #8a8a8a;
+/* Diff plane: lighten the tint and outline so Navigate By / click current stays
+   visible over band fills (band rules above would otherwise win). */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
+  background: #3a3a3a;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
+  td {
+  background: #5a3236;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
+  td {
+  background: #355a35;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
+  td {
+  background: #5c4a30;
+  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics__filler,
