@@ -516,6 +516,46 @@ describe('RooflinePanel', () => {
     expect(tip).not.toContain('0.090');
   });
 
+  it('PR-ROOF-004: re-clamps when tipBody grows without pointer move', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    await point.trigger('mouseenter', { clientX: 40, clientY: 80 });
+    const tip = document.querySelector('[data-testid="roofline-tooltip"]') as HTMLElement;
+    expect(tip).toBeTruthy();
+
+    const vh = window.innerHeight;
+    const tipH = 160;
+    tip.getBoundingClientRect = () =>
+      ({
+        x: 52,
+        y: vh - 50,
+        width: 220,
+        height: tipH,
+        top: vh - 50,
+        left: 52,
+        right: 272,
+        bottom: vh - 50 + tipH,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+
+    const longLabel = `${'VeryLongEmulateKernelName'.repeat(6)} - SIMD`;
+    await wrapper.setProps({
+      model: {
+        ...sample,
+        points: [{ ...sample.points[0]!, label: longLabel }],
+      },
+    });
+    await nextTick();
+    await nextTick();
+    expect(tip.textContent).toContain(longLabel);
+    expect(tip.style.bottom).toBe('auto');
+    expect(parseFloat(tip.style.top)).toBe(
+      Math.max(FIXED_TIP_PAD_PX, vh - tipH - FIXED_TIP_PAD_PX),
+    );
+  });
+
   it('PR-ROOF-004: leave / aside scroll / resize / dropped id dismiss the tip', async () => {
     const aside = document.createElement('div');
     aside.className = 'pr-aside__body';

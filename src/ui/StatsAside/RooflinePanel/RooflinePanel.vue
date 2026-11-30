@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { t } from '../../../i18n';
 import {
+  clampFixedTipOrigin,
   FIXED_TIP_OFFSET_PX,
   FIXED_TIP_PAD_PX,
 } from '../../placeFixedTip';
@@ -358,12 +359,6 @@ function placeTip(e: MouseEvent) {
   void nextTick(clampTipToViewport);
 }
 
-/** Same far-edge clamp as `placeFixedTip` once size is known. */
-function clampOrigin(start: number, size: number, viewport: number, pad: number): number {
-  const maxStart = Math.max(pad, viewport - size - pad);
-  return Math.min(Math.max(start, pad), maxStart);
-}
-
 /**
  * Keep the near-edge `right` / `bottom` flip from `placeTip`, then pull any
  * overflow inside the viewport pad after the real tip paints (estimate can
@@ -386,11 +381,11 @@ function clampTipToViewport() {
 
   let { left, right, top, bottom } = tipPos.value;
   if (overflowY) {
-    top = `${clampOrigin(rect.top, rect.height, vh, pad)}px`;
+    top = `${clampFixedTipOrigin(rect.top, rect.height, vh, pad)}px`;
     bottom = 'auto';
   }
   if (overflowX) {
-    left = `${clampOrigin(rect.left, rect.width, vw, pad)}px`;
+    left = `${clampFixedTipOrigin(rect.left, rect.width, vw, pad)}px`;
     right = 'auto';
   }
 
@@ -493,6 +488,9 @@ watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
   if (!body && hoverTip.value) closePointTip();
+  // Same id with a longer label (model replace) can grow past the viewport
+  // without a mousemove — re-clamp after paint (PR-ROOF-004).
+  else if (body) void nextTick(clampTipToViewport);
 });
 watch(hasPoints, (ok) => {
   if (!ok) closePointTip();

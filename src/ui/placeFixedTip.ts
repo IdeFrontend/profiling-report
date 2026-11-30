@@ -31,6 +31,20 @@ export type PlaceFixedTipInput = {
 
 export type PlaceFixedTipResult = { left: number; top: number };
 
+/**
+ * Pin one axis of a measured tip box inside the viewport pad (shared by
+ * `placeFixedTip` and tips that flip with `right` / `bottom` then clamp).
+ */
+export function clampFixedTipOrigin(
+  start: number,
+  size: number,
+  viewport: number,
+  pad: number = FIXED_TIP_PAD_PX,
+): number {
+  const maxStart = Math.max(pad, viewport - size - pad);
+  return Math.min(Math.max(start, pad), maxStart);
+}
+
 export function placeFixedTip(input: PlaceFixedTipInput): PlaceFixedTipResult {
   const offset = input.offset ?? FIXED_TIP_OFFSET_PX;
   const pad = input.pad ?? FIXED_TIP_PAD_PX;
@@ -52,10 +66,8 @@ export function placeFixedTip(input: PlaceFixedTipInput): PlaceFixedTipResult {
   }
 
   // Final clamp: flip alone can still overflow on a tiny viewport or huge tip.
-  const maxLeft = Math.max(pad, vw - tipW - pad);
-  const maxTop = Math.max(pad, vh - tipH - pad);
-  left = Math.min(Math.max(left, pad), maxLeft);
-  top = Math.min(Math.max(top, pad), maxTop);
+  left = clampFixedTipOrigin(left, tipW, vw, pad);
+  top = clampFixedTipOrigin(top, tipH, vh, pad);
 
   return { left, top };
 }
