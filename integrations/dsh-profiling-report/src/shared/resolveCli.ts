@@ -1,10 +1,10 @@
 /**
  * Resolve `npu-rep-html.mjs`:
- *   NPU_REP_HTML → packaged vendor/ → ~/.cache → GitCode download.
+ *   NPU_REP_HTML → packaged vendor/ → ~/.cache (or %LOCALAPPDATA%) → GitCode download.
  * `releases/latest` may omit the asset, so we scan release pages when downloading.
  */
 import { createWriteStream, readFileSync } from 'node:fs'
-import { access, mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { access, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,7 +49,12 @@ export interface ResolveCliResult {
   source: 'env' | 'vendor' | 'cache' | 'download'
 }
 
-function cacheRoot(): string {
+/** Linux/macOS: ~/.cache/npu-rep-html; Windows: %LOCALAPPDATA%/npu-rep-html. */
+export function cacheRoot(): string {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA?.trim()
+    if (local) return join(local, 'npu-rep-html')
+  }
   return join(homedir(), '.cache', 'npu-rep-html')
 }
 
@@ -61,9 +66,15 @@ async function isUsableScript(path: string): Promise<boolean> {
   try {
     const info = await stat(path)
     if (!info.isFile() || info.size === 0) return false
-    const head = await readFile(path, { encoding: 'utf8', flag: 'r' })
-    const first = head.split(/\r?\n/, 1)[0] ?? ''
-    return first === SHEBANG
+    const fh = await open(path, 'r')
+    try {
+      const buf = Buffer.alloc(64)
+      const { bytesRead } = await fh.read(buf, 0, 64, 0)
+      const first = buf.subarray(0, bytesRead).toString('utf8').split(/\r?\n/, 1)[0] ?? ''
+      return first === SHEBANG
+    } finally {
+      await fh.close()
+    }
   } catch {
     return false
   }
@@ -94,6 +105,30 @@ function newerTag(a: string, b: string): string {
     if (pa[i]! !== pb[i]!) return pa[i]! > pb[i]! ? a : b
   }
   return a
+}
+
+/**
+ * Newest usable cached script under the cache root (no network).
+ * Tag directories are compared by semver when possible.
+ */
+export async function findCachedScript(
+  root = cacheRoot(),
+): Promise<{ scriptPath: string; tag: string } | null> {
+  let names: string[]
+  try {
+    names = await readdir(root)
+  } catch {
+    return null
+  }
+  let best: { scriptPath: string; tag: string } | null = null
+  for (const tag of names) {
+    const scriptPath = join(root, tag, ASSET_NAME)
+    if (!(await isUsableScript(scriptPath))) continue
+    if (!best || newerTag(tag, best.tag) === tag) {
+      best = { scriptPath, tag }
+    }
+  }
+  return best
 }
 
 /** Newest release (by semver) that lists `npu-rep-html.mjs`. */
@@ -159,6 +194,12 @@ export async function resolveNpuRepHtmlCli(): Promise<ResolveCliResult> {
   const vendor = vendorScriptPath()
   if (await isUsableScript(vendor)) {
     return { scriptPath: vendor, tag: null, source: 'vendor' }
+  }
+
+  // Offline-first: any usable cache hit before touching GitCode.
+  const cachedHit = await findCachedScript()
+  if (cachedHit) {
+    return { scriptPath: cachedHit.scriptPath, tag: cachedHit.tag, source: 'cache' }
   }
 
   const { tag, url } = await fetchReleaseWithAsset()

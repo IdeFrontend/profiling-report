@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import {
+  cacheRoot,
+  findCachedScript,
   packageRoot,
   resolveNpuRepHtmlCli,
   vendorScriptPath,
@@ -49,4 +51,27 @@ test('packaged vendor wins when env is unset', async () => {
   } finally {
     if (prev !== undefined) process.env.NPU_REP_HTML = prev
   }
+})
+
+test('findCachedScript picks newest semver tag without network', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dpr-cache-'))
+  await mkdir(join(root, '1.5.5'), { recursive: true })
+  await mkdir(join(root, '1.6.0'), { recursive: true })
+  await mkdir(join(root, '1.4.0'), { recursive: true })
+  await writeFile(join(root, '1.5.5', 'npu-rep-html.mjs'), '#!/usr/bin/env node\n', 'utf8')
+  await writeFile(join(root, '1.6.0', 'npu-rep-html.mjs'), '#!/usr/bin/env node\n', 'utf8')
+  await writeFile(join(root, '1.4.0', 'npu-rep-html.mjs'), 'not-a-shebang\n', 'utf8')
+  const hit = await findCachedScript(root)
+  assert.ok(hit)
+  assert.equal(hit.tag, '1.6.0')
+  assert.equal(hit.scriptPath, join(root, '1.6.0', 'npu-rep-html.mjs'))
+})
+
+test('cacheRoot uses ~/.cache on non-Windows', async () => {
+  const { homedir } = await import('node:os')
+  if (process.platform === 'win32') {
+    assert.match(cacheRoot(), /npu-rep-html/)
+    return
+  }
+  assert.equal(cacheRoot(), join(homedir(), '.cache', 'npu-rep-html'))
 })

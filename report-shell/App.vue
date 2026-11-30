@@ -100,6 +100,8 @@ function b64ToArrayBuffer(b64: string): ArrayBuffer {
 }
 
 function onHostMessage(event: MessageEvent): void {
+  // Embedded preview: only trust the parent host (DSH). Standalone HTML ignores hosts.
+  if (window.parent === window || event.source !== window.parent) return;
   const msg = parseInboundMessage(event.data);
   if (!msg) return;
   if (msg.type === 'cannbot-sessions') {

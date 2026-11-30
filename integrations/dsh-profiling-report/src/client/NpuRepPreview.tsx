@@ -185,11 +185,10 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
 
   useEffect(() => {
     const onMessage = (event: MessageEvent): void => {
+      // Reject unless the message is from our preview iframe (null ref ⇒ not ready).
+      if (event.source !== iframeRef.current?.contentWindow) return
       const msg = parseOutboundMessage(event.data)
       if (!msg) return
-      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) {
-        return
-      }
       handleOutbound(msg)
     }
     window.addEventListener('message', onMessage)
@@ -240,7 +239,8 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       return
     }
     const requestId = mintRequestId()
-    const scope = pending.kind === 'cannbot' ? pending.scope : 'summary'
+    // optimize / open-cannwork are not part of the per-scope session chrome machine.
+    const chromeScope = pending.kind === 'cannbot' ? pending.scope : null
     setSending(true)
     void promptSession({
       requestId,
@@ -251,20 +251,20 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       setSending(false)
       setPending(null)
       if (!result.ok) {
-        setScopeStatus(scope, 'error', requestId)
+        if (chromeScope) setScopeStatus(chromeScope, 'error', requestId)
         setBanner(`${t('cannbotFailed')}: ${result.error.code} — ${result.error.message}`)
         return
       }
       // v1: queue accept ⇒ completed (injected semantics).
-      setScopeStatus(scope, 'completed', requestId)
+      if (chromeScope) setScopeStatus(chromeScope, 'completed', requestId)
       setBanner(t('cannbotSent'))
     }, (error: unknown) => {
       setSending(false)
       setPending(null)
-      setScopeStatus(scope, 'error', requestId)
+      if (chromeScope) setScopeStatus(chromeScope, 'error', requestId)
       setBanner(`${t('cannbotFailed')}: ${String(error)}`)
     })
-    setScopeStatus(scope, 'running', requestId)
+    if (chromeScope) setScopeStatus(chromeScope, 'running', requestId)
   }
 
   const onIframeLoad = (): void => {

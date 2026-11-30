@@ -65,4 +65,19 @@ describe('report-shell embedBridge', () => {
       '*',
     );
   });
+
+  it('rejects inbound envelopes that are not from the host source', () => {
+    expect(parseInboundMessage({
+      source: EMBED_OUT_SOURCE,
+      v: 1,
+      type: 'cannbot-sessions',
+      sessions: {},
+    })).toBeNull();
+    expect(parseInboundMessage({
+      source: EMBED_IN_SOURCE,
+      v: 2,
+      type: 'set-report-meta',
+      path: '/x',
+    })).toBeNull();
+  });
 });

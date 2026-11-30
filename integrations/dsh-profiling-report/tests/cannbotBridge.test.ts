@@ -55,4 +55,9 @@ test('buildCannbotInjectText keeps full payload and lead-in', () => {
   assert.match(text, /```json/)
   assert.match(text, /"scope": "summary"/)
   assert.match(text, /Respect the `prompt` field/)
+  // No 8KB truncate at the bridge — large payloads stay intact for the confirm modal / queue.
+  const fat = { scope: 'compute', blob: 'x'.repeat(12_000) }
+  const fatText = buildCannbotInjectText(fat)
+  assert.ok(fatText.includes(fat.blob))
+  assert.ok(fatText.length > 8 * 1024)
 })
