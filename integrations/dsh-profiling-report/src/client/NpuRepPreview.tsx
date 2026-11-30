@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from 'react'
 import { resolvePreviewMode } from '../shared/previewMode.ts'
-import { ASSETS_ROUTE, HTML_ROUTE } from '../shared/routes.ts'
+import { HTML_ROUTE } from '../shared/routes.ts'
 import {
   buildCannbotInjectText,
   buildInboundReportMeta,
@@ -30,7 +30,7 @@ import {
 } from './cannbotBridge.ts'
 import { fetchReportBytes, rootsFor } from './fetchReportBytes.ts'
 import type { Translate } from './i18n.ts'
-import { loadViewer } from './loadViewer.ts'
+import { getViewerAssetUrls, loadViewer } from './loadViewer.ts'
 import { basename } from './pathBrowser.ts'
 import type { ViewerApi, ViewerMountProps } from './viewerApi.ts'
 
@@ -236,7 +236,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       },
       locale: localeToFlag(locale),
       cannbotSessions: sessions as ViewerMountProps['cannbotSessions'],
-      suduWorkerUrl: `/${ASSETS_ROUTE}/sudu-worker.js`,
+      suduWorkerUrl: getViewerAssetUrls()?.sudu,
       onCannbotRequest: (payload) => {
         handleOutbound({ source: 'npu-rep-html', v: 1, type: 'cannbot-request', payload })
       },

@@ -7,12 +7,14 @@ import { createApp, h, reactive, type App } from 'vue'
 import { configurePcSamplingSql } from '@profiling-report'
 import HostApp from './HostApp.vue'
 import type { ViewerApi, ViewerMountProps } from './types'
-import { ASSETS_ROUTE } from '../src/shared/routes'
-
-const ASSET_BASE = `/${ASSETS_ROUTE}`
-
 configurePcSamplingSql({
-  locateFile: (file: string) => `${ASSET_BASE}/${file}`,
+  // Prefer blob URLs published by the React host (POST /asset → blob);
+  // fall back to a same-origin path only for standalone debugging.
+  locateFile: (file: string) => {
+    const mapped = window.__DshNpuRepAssetUrls__?.[file]
+    if (mapped) return mapped
+    return `/api/dsh-profiling-report/asset/${file}`
+  },
 })
 
 interface MountRecord {

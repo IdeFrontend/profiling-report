@@ -33,5 +33,6 @@ export interface ViewerApi {
 declare global {
   interface Window {
     __DshNpuRepViewer__?: ViewerApi
+    __DshNpuRepAssetUrls__?: Partial<Record<string, string>>
   }
 }

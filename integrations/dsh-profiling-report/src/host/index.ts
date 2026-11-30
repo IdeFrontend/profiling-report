@@ -7,7 +7,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { generateHtmlReport, type LocaleFlag } from '../shared/generateHtml.ts'
 import { PathNotAllowedError } from '../shared/pathAllowlist.ts'
 import { ReportTooLargeError, readReportBytes } from '../shared/readReportBytes.ts'
-import { ASSETS_ROUTE, BYTES_ROUTE, HTML_ROUTE } from '../shared/routes.ts'
+import { ASSET_ROUTE, BYTES_ROUTE, HTML_ROUTE } from '../shared/routes.ts'
 import { assetNames, readStaticAsset } from './staticAssets.ts'
 
 export const name = 'dsh-profiling-report'
@@ -215,19 +215,28 @@ export function apply(ctx: HostContext): void {
     }
   }
 
-  const serveAsset = (assetName: string) => async (): Promise<Response> => {
+  const assetRoute = async (request: Request): Promise<Response> => {
+    const body = await bodyOf(request)
+    const assetName = typeof body?.name === 'string' ? body.name.trim() : ''
+    if (!assetName || !assetNames().includes(assetName)) {
+      return json({
+        ok: false,
+        error: { code: `${name}/bad-asset`, message: `unknown asset: ${assetName || '(empty)'}` },
+      }, 400)
+    }
     const asset = await readStaticAsset(assetName)
     if (!asset) {
-      return new Response(`missing vendored asset: ${assetName}`, {
-        status: 404,
-        headers: { 'cache-control': 'no-store' },
-      })
+      return json({
+        ok: false,
+        error: { code: `${name}/missing-asset`, message: `missing vendored asset: ${assetName}` },
+      }, 404)
     }
     return new Response(new Uint8Array(asset.body), {
       status: 200,
       headers: {
         'content-type': asset.type,
-        'cache-control': 'public, max-age=3600',
+        'cache-control': 'no-store',
+        'x-npu-rep-asset': assetName,
       },
     })
   }
@@ -252,14 +261,13 @@ export function apply(ctx: HostContext): void {
     `${name}: ${HTML_ROUTE}`,
   )
 
-  for (const assetName of assetNames()) {
-    ctx.effect(
-      () => ctx.connection.fetch.register({
-        path: `/${ASSETS_ROUTE}/${assetName}`,
-        methods: ['GET'],
-        fetch: serveAsset(assetName),
-      }),
-      `${name}: ${ASSETS_ROUTE}/${assetName}`,
-    )
-  }
+  ctx.effect(
+    () => ctx.connection.fetch.register({
+      path: `/${ASSET_ROUTE}`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: assetRoute,
+    }),
+    `${name}: ${ASSET_ROUTE}`,
+  )
 }
