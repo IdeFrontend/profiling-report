@@ -1023,7 +1023,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           if (row.brightChunks || row.liftChunks) {
             // Src-over so keep-bright fills replace the muted bar (additive would double).
             if (!srcOverBase) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+              setRowBlend(true); // keep blendOver in sync - raw gl calls would desync it
               if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 1);
             }
             if (row.brightChunks) drawChunks(row.brightChunks, meshes.color, 1);

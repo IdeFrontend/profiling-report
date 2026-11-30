@@ -1457,6 +1457,9 @@ describe('PR-RENDER: lane chrome color', () => {
     // Blend is chosen per row: additive for durable-only rows, source-over for tick rows.
     expect(webglSrc).toMatch(/tickRow/);
     expect(webglSrc).toMatch(/setRowBlend/);
+    // The blend cache must be updated by the same setter: a raw blendFuncSeparate inside the row
+    // loop would desync it (the restore would then early-return and leave the wrong mode).
+    expect(webglSrc).toMatch(/setRowBlend\(true\)/);
     expect(shaderSrc).not.toMatch(/uUseCountMetric/);
     expect(shaderSrc).not.toMatch(/vStippleAlt/);
     expect(shaderSrc).not.toMatch(/uDensityCap/);
