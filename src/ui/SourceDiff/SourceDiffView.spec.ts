@@ -438,7 +438,7 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: both panes paint their own source matches', async () => {
+  it('PR-DIFF-222: both panes paint their own source matches', async () => {
     const wrapper = await mountView('alpha\nkeep', 'keep\nALPHA');
     await wrapper.setProps({ searchQuery: 'alpha' });
     await nextTick();
