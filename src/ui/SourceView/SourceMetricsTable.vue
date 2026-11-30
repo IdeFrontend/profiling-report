@@ -1043,8 +1043,8 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;
-  /* Keep the row line on planes that have no Navigate By outline (toned plane
-     replaces it with the 2px select outline). */
+  /* Keep the row line on the plain plane; the toned plane marks the row with
+     its tone fill alone. */
   box-shadow: inset 0 -1px 0 #353535;
 }
 
@@ -1134,12 +1134,11 @@ tr:hover td {
   background: #4a3924;
 }
 
-/* Diff plane: lighten the tint and outline so Navigate By / click current stays
-   visible over band fills (band rules above would otherwise win). */
+/* Diff plane: lighten the tint so Navigate By / click current stays visible over
+   band fills (band rules above would otherwise win). */
 .pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
 .pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
   background: #3a3a3a;
-  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics--toned
@@ -1151,7 +1150,6 @@ tr:hover td {
   tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
   td {
   background: #5a3236;
-  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics--toned
@@ -1163,7 +1161,6 @@ tr:hover td {
   tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
   td {
   background: #355a35;
-  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics--toned
@@ -1175,7 +1172,6 @@ tr:hover td {
   tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
   td {
   background: #5c4a30;
-  box-shadow: inset 0 0 0 2px #c8c8c8;
 }
 
 .pr-src-metrics__filler,

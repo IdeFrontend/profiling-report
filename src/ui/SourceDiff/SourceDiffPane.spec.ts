@@ -906,17 +906,15 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /tr\.pr-src-metrics__row--modified\.pr-src-metrics__row--current[\s\S]*?background:\s*#5c4a30/,
     );
-    expect(tableSrc).toMatch(
-      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td[\s\S]*?box-shadow:\s*inset 0 0 0 2px #c8c8c8/,
-    );
+    expect(tableSrc).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
   });
 
   it('PR-SOURCE-035: every metrics body plane draws the row separator, tinted and blank rows skip it', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 #2a2a2a/,
     );
-    // The current row keeps its line on the plain plane; only the toned plane
-    // swaps it for the 2px select outline.
+    // The current row keeps its line on the plain plane; the toned plane drops
+    // the line and relies on its tone fill.
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
     );
