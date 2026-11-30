@@ -2,7 +2,7 @@
  * Fetch `.npu-rep` bytes from the host. Prefer opaque octet-stream; fall back
  * to base64 JSON when Cordis (or a proxy) cannot pass binary bodies.
  */
-import { dirname } from './pathBrowser.ts'
+import { dirname, isAbsolutePath } from './pathBrowser.ts'
 import { BYTES_ROUTE } from '../shared/routes.ts'
 
 export interface FetchReportBytesResult {
@@ -12,10 +12,10 @@ export interface FetchReportBytesResult {
   transport: 'binary' | 'base64'
 }
 
-function rootsFor(filePath: string, cwd?: string): string[] {
+export function rootsFor(filePath: string, cwd?: string): string[] {
   const roots: string[] = []
   if (cwd) roots.push(cwd)
-  roots.push(dirname(filePath))
+  if (isAbsolutePath(filePath)) roots.push(dirname(filePath))
   return [...new Set(roots)]
 }
 

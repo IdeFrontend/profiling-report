@@ -2,7 +2,7 @@
  * Host half: model-facing `npu_rep_html` tool + preview routes
  * (`/bytes`, `/html`, `/assets/*`).
  */
-import { basename, dirname } from 'node:path'
+import { basename, dirname, isAbsolute } from 'node:path'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { generateHtmlReport, type LocaleFlag } from '../shared/generateHtml.ts'
 import { PathNotAllowedError } from '../shared/pathAllowlist.ts'
@@ -57,8 +57,9 @@ function rootsFromBody(body: Record<string, unknown> | null, input: string, cwd?
   const explicit = asStringList(body?.roots) ?? []
   const roots = [...explicit]
   if (cwd) roots.push(cwd)
-  // Document preview often opens an absolute path; allow its directory.
-  if (input.trim()) roots.push(dirname(input.trim()))
+  // Document preview uses absolute host paths; allow the archive directory only then.
+  const trimmed = input.trim()
+  if (trimmed && isAbsolute(trimmed)) roots.push(dirname(trimmed))
   return [...new Set(roots)]
 }
 

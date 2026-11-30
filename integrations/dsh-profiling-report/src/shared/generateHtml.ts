@@ -88,7 +88,10 @@ export async function generateHtmlReport(input: GenerateHtmlInput): Promise<Gene
     throw new Error(`input .npu-rep not found: ${inputPath}`)
   }
 
-  const htmlPath = abs(input.output?.trim() || defaultOutput(inputPath), cwd)
+  const htmlOut = input.output?.trim() || defaultOutput(inputPath)
+  const htmlPath = input.trustInput === false
+    ? resolveAllowedPath({ input: htmlOut, cwd, roots: input.roots })
+    : abs(htmlOut, cwd)
   const localeFlag = resolveLocaleFlag(input.locale)
   const cli = await resolveNpuRepHtmlCli()
   const args = [inputPath, '-o', htmlPath]

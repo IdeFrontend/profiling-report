@@ -52,6 +52,14 @@ describe('pathAllowlist', () => {
     assert.equal(isInsideRoot(join(pluginRoot, 'src'), pluginRoot), true)
   })
 
+  it('resolves workspace-relative paths under an explicit root', () => {
+    const abs = resolveAllowedPath({
+      input: 'vendor/npu-rep-html.mjs',
+      roots: [pluginRoot],
+    })
+    assert.equal(abs, join(pluginRoot, 'vendor/npu-rep-html.mjs'))
+  })
+
   it('requires cwd or roots', () => {
     assert.throws(
       () => resolveAllowedPath({ input: '/abs/only' }),

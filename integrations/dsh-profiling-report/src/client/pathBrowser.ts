@@ -1,5 +1,10 @@
 /** Minimal path helpers for the browser half (no node:path). */
 
+export function isAbsolutePath(path: string): boolean {
+  const p = path.trim()
+  return p.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(p)
+}
+
 export function dirname(path: string): string {
   const normalized = path.replace(/\\/g, '/')
   const idx = normalized.lastIndexOf('/')

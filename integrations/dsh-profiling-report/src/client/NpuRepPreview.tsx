@@ -28,7 +28,7 @@ import {
   type CannbotSessions,
   type OutboundMessage,
 } from './cannbotBridge.ts'
-import { fetchReportBytes } from './fetchReportBytes.ts'
+import { fetchReportBytes, rootsFor } from './fetchReportBytes.ts'
 import type { Translate } from './i18n.ts'
 import { loadViewer } from './loadViewer.ts'
 import { basename } from './pathBrowser.ts'
@@ -86,6 +86,7 @@ interface ConvertErr {
 }
 
 async function convert(filePath: string, cwd?: string, locale?: string): Promise<ConvertOk> {
+  const roots = rootsFor(filePath, cwd)
   const res = await fetch(`/${HTML_ROUTE}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -93,7 +94,7 @@ async function convert(filePath: string, cwd?: string, locale?: string): Promise
       input: filePath,
       cwd,
       locale: locale ?? 'en',
-      roots: cwd ? [cwd] : undefined,
+      roots: roots.length > 0 ? roots : undefined,
     }),
   })
   const body = (await res.json()) as ConvertOk | ConvertErr

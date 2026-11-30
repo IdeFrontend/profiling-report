@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { PathNotAllowedError } from '../src/shared/pathAllowlist.ts'
 import { generateHtmlReport } from '../src/shared/generateHtml.ts'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -37,6 +38,21 @@ test('generateHtmlReport rejects missing input', async () => {
   await assert.rejects(
     () => generateHtmlReport({ input: join(tmpdir(), 'missing.npu-rep') }),
     /input \.npu-rep not found/,
+  )
+})
+
+test('generateHtmlReport allowlists output when trustInput is false', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dpr-html-'))
+  const fake = join(dir, 'x.npu-rep')
+  await writeFile(fake, 'not-a-real-archive')
+  await assert.rejects(
+    () => generateHtmlReport({
+      input: fake,
+      output: join(tmpdir(), 'escape.html'),
+      trustInput: false,
+      roots: [dir],
+    }),
+    (error: unknown) => error instanceof PathNotAllowedError,
   )
 })
 
