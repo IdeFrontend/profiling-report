@@ -55,7 +55,9 @@
     "e2e:smoke": "node scripts/e2e-smoke.mjs",
     "register": "dsh plugin --profile web add .",
     "unregister": "dsh plugin --profile web remove dsh-profiling-report",
-    "prepare": "node scripts/build.mjs"
+    "prepare": "node scripts/build.mjs",
+    "prepack": "pnpm run build:all",
+    "pack:bundle": "pnpm pack --pack-destination ."
   },
   "dsh": {
     "bundle": {

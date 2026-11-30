@@ -31,6 +31,20 @@ dsh plugin --profile web add .
 dsh web
 ```
 
+### Deployable tarball (one file for DSH)
+
+DSH installs **npm bundles**, not a single `.js`. Pack this plugin into one `.tgz` (includes `lib/`, `vendor/viewer/`, wasm/Sudu, `npu-rep-html`, patch):
+
+```sh
+cd integrations/dsh-profiling-report
+pnpm install --ignore-workspace
+pnpm run pack:bundle    # → dsh-profiling-report-0.1.0.tgz (runs build:all first)
+dsh plugin --profile web add ./dsh-profiling-report-0.1.0.tgz
+dsh web                 # restart profile after install
+```
+
+Not a literal single JS file: Cordis needs host + client + `cordis.patch.yml` + vendored viewer assets. The `.tgz` is the deployable unit.
+
 What that does:
 
 1. Builds `vendor/viewer/` (Vue IIFE + CSS), `vendor/assets/` (sql.js WASM + Sudu worker), `lib/index.js` (host), `lib/client.js` (browser).
