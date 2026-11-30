@@ -6,13 +6,24 @@ description: >
   (env pin or dsh-profiling-report vendor), then the user cache, then fetches the
   latest GitCode release when needed. Installs Node >= 20 when missing or older.
   Works on Linux, macOS, and Windows.
-  Use when the user asks for an HTML report, offline report, file:// share-out, CI
-  profiling HTML artifact, `npu-rep-html`, or to turn `.npu-rep` into openable HTML.
+  Use ONLY when the user asks to generate/export an HTML report, offline/file://
+  share-out, CI profiling HTML artifact, or `npu-rep-html`.
+  Do NOT use for "open / preview / show / view" a `.npu-rep` in DSH — that is the
+  sidebar document previewer (click the file, or present the path). Do not
+  regenerate HTML, run Playwright, or inspect the plugin when the ask is only open.
 ---
 
 # npu-rep HTML report
 
 Turn a `.npu-rep` into one offline HTML file (interactive swimlane viewer). Needs **Node ≥ 20** and **`npu-rep-html.mjs`**. Prefer a local/bundled copy; only then use the [opdevtools/plugin_release](https://gitcode.com/opdevtools/plugin_release) GitCode release (fallback tag `1.5.5`). Do not publish or commit an ad-hoc downloaded script into the skill folder (the plugin may ship a monorepo-built `vendor/npu-rep-html.mjs`).
+
+## Not this skill
+
+If the user only wants to **open / preview / view** a `.npu-rep` inside DeepSeek Harness:
+
+1. Do **not** load this skill, convert, screenshot, or read the plugin source.
+2. With `dsh-profiling-report` installed: tell them to open the file in the Files sidebar (or `present` the `.npu-rep` path). The native Vue preview (host bytes → library mount) runs there — do not convert to HTML first.
+3. Without the plugin: say so in one line and offer either install (`dsh plugin --profile <name> add <path-to-dsh-profiling-report>`) or an HTML export via this skill — do not start converting until they choose.
 
 On Windows, including Git Bash (`uname -s` is `MINGW*`, `MSYS*`, or `CYGWIN*`), use the PowerShell blocks and `%LOCALAPPDATA%`. Do not install the Linux tarball there. On PowerShell, call `curl.exe`, not `curl` (`curl` is an alias of `Invoke-WebRequest`).
 

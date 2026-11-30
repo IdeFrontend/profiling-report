@@ -15,14 +15,15 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const watch = process.argv.includes('--watch')
 const banner = `/*! ${pkg.name} v${pkg.version} | ${pkg.license} */`
 
-const PLATFORM_MODULES = ['react', '@deepseek-ai/dsh-util-crypto']
+// Must match the shell seed table (dsh-web PLATFORM_MODULES). Anything else
+// externalized will throw at materialize() and the Cordis fiber never applies.
+const PLATFORM_MODULES = ['react']
 
 /** Host peers must resolve from the running dsh profile, not from this bundle. */
 const HOST_EXTERNALS = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-tools',
   '@deepseek-ai/schemastery',
-  '@deepseek-ai/dsh-util-crypto',
 ]
 
 /** @type {import('esbuild').BuildOptions} */

@@ -1,7 +1,7 @@
 {
   "name": "dsh-profiling-report",
   "version": "0.1.0",
-  "description": "DeepSeek Harness plugin: turn Ascend/CANN .npu-rep profiling archives into interactive HTML reports and preview them in the sidebar.",
+  "description": "DeepSeek Harness plugin: open Ascend/CANN .npu-rep archives natively in the sidebar (Vue viewer mount) and optionally export interactive HTML.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -26,7 +26,9 @@
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
-    "./cordis.patch.yml": "./cordis.patch.yml"
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./vendor/viewer/*": "./vendor/viewer/*",
+    "./vendor/assets/*": "./vendor/assets/*"
   },
   "files": [
     "icon.svg",
@@ -36,11 +38,15 @@
     "cordis.patch.yml",
     "skills/**",
     "vendor/npu-rep-html.mjs",
+    "vendor/viewer/**",
+    "vendor/assets/**",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
+    "build:viewer": "node scripts/build-viewer.mjs",
     "build": "node scripts/build.mjs",
+    "build:all": "pnpm run build:viewer && pnpm run build",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --import tsx --test tests/**/*.test.ts",
@@ -58,23 +64,20 @@
     "client": {
       "inject": [
         "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
         "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-client-connection",
-        "@deepseek-ai/dsh-util-crypto",
-        "remote.session"
+        "@deepseek-ai/dsh-client-connection"
       ],
       "platform": "web"
     }
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-util-crypto": ">=0.2.2-rc.1"
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
     "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-util-crypto": "0.2.2-rc.5",
     "@types/node": "^22.20.0",
     "@types/react": "^18.3.31",
     "esbuild": "^0.28.2",

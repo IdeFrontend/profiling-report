@@ -51,6 +51,14 @@
   background: #fff;
 }
 
+.dpr-viewer-host {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
 .dpr-banner {
   flex: 0 0 auto;
   padding: 8px 12px;

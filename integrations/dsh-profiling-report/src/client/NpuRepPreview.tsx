@@ -1,7 +1,7 @@
 /**
- * Document preview body for `.npu-rep`: POST convert on the host, iframe the
- * HTML, and bridge CannWork button emits into the DSH session via
- * `remote.session.prompt` (queue) after a confirm modal.
+ * Document preview body for `.npu-rep`.
+ * Default: native Vue viewer (bytes → mountProfilingReport).
+ * Fallback: HTML convert + iframe (`window.__DSH_NPU_REP_PREVIEW__ = 'iframe'`).
  */
 import {
   createElement,
@@ -12,7 +12,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { HTML_ROUTE } from '../shared/routes.ts'
+import { resolvePreviewMode } from '../shared/previewMode.ts'
+import { ASSETS_ROUTE, HTML_ROUTE } from '../shared/routes.ts'
 import {
   buildCannbotInjectText,
   buildInboundReportMeta,
@@ -27,7 +28,11 @@ import {
   type CannbotSessions,
   type OutboundMessage,
 } from './cannbotBridge.ts'
+import { fetchReportBytes } from './fetchReportBytes.ts'
 import type { Translate } from './i18n.ts'
+import { loadViewer } from './loadViewer.ts'
+import { basename } from './pathBrowser.ts'
+import type { ViewerApi, ViewerMountProps } from './viewerApi.ts'
 
 export interface SessionPromptRequest {
   requestId: string
@@ -45,18 +50,13 @@ export type PromptSession = (
 ) => Promise<SessionPromptResult>
 
 export interface PreviewProps {
-  /** Absolute or session path of the open `.npu-rep`. */
   filePath?: string
-  /** Session cwd used to resolve relative paths on the host. */
   cwd?: string
-  /** Active Harness session id for queue-mode prompt injection. */
   sessionId?: string
-  /** Mint request ids (ops-tune uses dsh-util-crypto randomUUID). */
+  locale?: string
   mintRequestId: () => string
-  /** Queue a user turn into the current session; omit when remote.session unavailable. */
   promptSession?: PromptSession
   t: Translate
-  /** Notify the shared preview shell that content loaded / failed. */
   onLoaded?: (version?: unknown) => void
   onFailed?: () => void
   revision?: number
@@ -65,7 +65,8 @@ export interface PreviewProps {
 type Phase =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'ready'; url: string; htmlPath: string }
+  | { kind: 'ready-iframe'; url: string; htmlPath: string }
+  | { kind: 'ready-native' }
   | { kind: 'error'; message: string }
 
 type PendingInject =
@@ -84,11 +85,16 @@ interface ConvertErr {
   error?: { message?: string }
 }
 
-async function convert(filePath: string, cwd?: string): Promise<ConvertOk> {
+async function convert(filePath: string, cwd?: string, locale?: string): Promise<ConvertOk> {
   const res = await fetch(`/${HTML_ROUTE}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ input: filePath, cwd, locale: 'en' }),
+    body: JSON.stringify({
+      input: filePath,
+      cwd,
+      locale: locale ?? 'en',
+      roots: cwd ? [cwd] : undefined,
+    }),
   })
   const body = (await res.json()) as ConvertOk | ConvertErr
   if (!res.ok || !body || body.ok !== true || typeof body.html !== 'string') {
@@ -106,11 +112,19 @@ function scopeOfPayload(payload: unknown): string {
   return 'summary'
 }
 
+function localeToFlag(locale?: string): string {
+  if (!locale) return 'en'
+  const n = locale.trim().toLowerCase()
+  if (n.startsWith('zh')) return 'zh-CN'
+  return 'en'
+}
+
 export function NpuRepPreview(props: PreviewProps): ReactNode {
   const {
     filePath,
     cwd,
     sessionId,
+    locale,
     mintRequestId,
     promptSession,
     t,
@@ -118,15 +132,26 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
     onFailed,
     revision = 0,
   } = props
+  const mode = resolvePreviewMode()
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [pending, setPending] = useState<PendingInject | null>(null)
   const [sending, setSending] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
   const blobUrl = useRef<string | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const hostRef = useRef<HTMLDivElement | null>(null)
+  const viewerApi = useRef<ViewerApi | null>(null)
   const sessionsRef = useRef(new Map<string, { sessionId: string; status: CannbotSessionStatus }>())
 
-  const pushSessions = useCallback(() => {
+  const pushSessionsNative = useCallback(() => {
+    if (!filePath || !hostRef.current || !viewerApi.current) return
+    const sessions = flattenSessions(sessionsRef.current, filePath)
+    viewerApi.current.updateProfilingReport(hostRef.current, {
+      cannbotSessions: sessions as ViewerMountProps['cannbotSessions'],
+    })
+  }, [filePath])
+
+  const pushSessionsIframe = useCallback(() => {
     const frame = iframeRef.current?.contentWindow
     if (!frame || !filePath) return
     const sessions = flattenSessions(sessionsRef.current, filePath)
@@ -136,10 +161,11 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
   const setScopeStatus = useCallback((scope: string, status: CannbotSessionStatus, id: string) => {
     if (!filePath) return
     sessionsRef.current.set(sessionKey(filePath, scope), { sessionId: id, status })
-    pushSessions()
-  }, [filePath, pushSessions])
+    if (mode === 'native') pushSessionsNative()
+    else pushSessionsIframe()
+  }, [filePath, mode, pushSessionsNative, pushSessionsIframe])
 
-  const postReportMeta = useCallback(() => {
+  const postReportMetaIframe = useCallback(() => {
     const frame = iframeRef.current?.contentWindow
     if (!frame || !filePath) return
     frame.postMessage(buildInboundReportMeta(filePath), '*')
@@ -150,50 +176,10 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       URL.revokeObjectURL(blobUrl.current)
       blobUrl.current = null
     }
+    if (hostRef.current && viewerApi.current) {
+      viewerApi.current.unmountProfilingReport(hostRef.current)
+    }
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    if (!filePath) {
-      setPhase({ kind: 'error', message: t('missingPath') })
-      onFailed?.()
-      return
-    }
-
-    setPhase({ kind: 'loading' })
-    void (async () => {
-      try {
-        const result = await convert(filePath, cwd)
-        if (cancelled) return
-        if (blobUrl.current) URL.revokeObjectURL(blobUrl.current)
-        const url = URL.createObjectURL(new Blob([result.html], { type: 'text/html' }))
-        blobUrl.current = url
-        setPhase({ kind: 'ready', url, htmlPath: result.htmlPath })
-        onLoaded?.()
-      } catch (error) {
-        if (cancelled) return
-        setPhase({
-          kind: 'error',
-          message: error instanceof Error ? error.message : String(error),
-        })
-        onFailed?.()
-      }
-    })()
-
-    return () => { cancelled = true }
-  }, [filePath, cwd, revision, t, onLoaded, onFailed])
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent): void => {
-      // Reject unless the message is from our preview iframe (null ref ⇒ not ready).
-      if (event.source !== iframeRef.current?.contentWindow) return
-      const msg = parseOutboundMessage(event.data)
-      if (!msg) return
-      handleOutbound(msg)
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [filePath, sessionId, promptSession])
 
   function handleOutbound(msg: OutboundMessage): void {
     setBanner(null)
@@ -226,6 +212,117 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
     }
   }
 
+  const mountNative = useCallback(async (
+    path: string,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const bytes = await fetchReportBytes(path, cwd, signal)
+    if (signal.aborted) return
+    const api = await loadViewer()
+    if (signal.aborted) return
+    viewerApi.current = api
+    const el = hostRef.current
+    if (!el) throw new Error('viewer host element missing')
+
+    const sessions = flattenSessions(sessionsRef.current, path)
+    const mountProps: ViewerMountProps = {
+      source: bytes.buffer,
+      reportMeta: {
+        name: bytes.name || basename(path),
+        id: bytes.name || basename(path),
+        path: bytes.path || path,
+        collectedAt: new Date().toISOString(),
+      },
+      locale: localeToFlag(locale),
+      cannbotSessions: sessions as ViewerMountProps['cannbotSessions'],
+      suduWorkerUrl: `/${ASSETS_ROUTE}/sudu-worker.js`,
+      onCannbotRequest: (payload) => {
+        handleOutbound({ source: 'npu-rep-html', v: 1, type: 'cannbot-request', payload })
+      },
+      onCannbotStop: (scope) => {
+        handleOutbound({ source: 'npu-rep-html', v: 1, type: 'open-cannbot-stop', payload: scope })
+      },
+      onPerformOptimization: (payload) => {
+        handleOutbound({ source: 'npu-rep-html', v: 1, type: 'perform-optimization', payload })
+      },
+      onOpenCannwork: () => {
+        handleOutbound({ source: 'npu-rep-html', v: 1, type: 'open-cannwork' })
+      },
+      onOpenUserGuide: (url) => {
+        try { window.open(url, '_blank', 'noopener,noreferrer') } catch { /* ignore */ }
+      },
+      onViewFullCsv: (payload) => {
+        try {
+          const blob = new Blob([payload.text], { type: 'text/csv;charset=utf-8' })
+          const url = URL.createObjectURL(blob)
+          window.open(url, '_blank', 'noopener,noreferrer')
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+        } catch { /* ignore */ }
+      },
+      onError: (message) => {
+        setBanner(`${t('viewerError')}: ${message}`)
+      },
+    }
+    api.mountProfilingReport(el, mountProps)
+    setPhase({ kind: 'ready-native' })
+    onLoaded?.()
+  }, [cwd, locale, onLoaded, t])
+
+  useEffect(() => {
+    let cancelled = false
+    const abort = new AbortController()
+    if (!filePath) {
+      setPhase({ kind: 'error', message: t('missingPath') })
+      onFailed?.()
+      return
+    }
+
+    setPhase({ kind: 'loading' })
+    if (hostRef.current && viewerApi.current) {
+      viewerApi.current.unmountProfilingReport(hostRef.current)
+    }
+
+    void (async () => {
+      try {
+        if (mode === 'native') {
+          await mountNative(filePath, abort.signal)
+          return
+        }
+        const result = await convert(filePath, cwd, locale)
+        if (cancelled) return
+        if (blobUrl.current) URL.revokeObjectURL(blobUrl.current)
+        const url = URL.createObjectURL(new Blob([result.html], { type: 'text/html' }))
+        blobUrl.current = url
+        setPhase({ kind: 'ready-iframe', url, htmlPath: result.htmlPath })
+        onLoaded?.()
+      } catch (error) {
+        if (cancelled || abort.signal.aborted) return
+        setPhase({
+          kind: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        })
+        onFailed?.()
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      abort.abort()
+    }
+  }, [filePath, cwd, revision, t, onLoaded, onFailed, mode, locale, mountNative])
+
+  useEffect(() => {
+    if (mode !== 'iframe') return
+    const onMessage = (event: MessageEvent): void => {
+      if (event.source !== iframeRef.current?.contentWindow) return
+      const msg = parseOutboundMessage(event.data)
+      if (!msg) return
+      handleOutbound(msg)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [filePath, sessionId, promptSession, mode])
+
   const confirmPending = (): void => {
     if (!pending) return
     if (!sessionId) {
@@ -239,7 +336,6 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       return
     }
     const requestId = mintRequestId()
-    // optimize / open-cannwork are not part of the per-scope session chrome machine.
     const chromeScope = pending.kind === 'cannbot' ? pending.scope : null
     setSending(true)
     void promptSession({
@@ -255,7 +351,6 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
         setBanner(`${t('cannbotFailed')}: ${result.error.code} — ${result.error.message}`)
         return
       }
-      // v1: queue accept ⇒ completed (injected semantics).
       if (chromeScope) setScopeStatus(chromeScope, 'completed', requestId)
       setBanner(t('cannbotSent'))
     }, (error: unknown) => {
@@ -268,11 +363,37 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
   }
 
   const onIframeLoad = (): void => {
-    postReportMeta()
-    pushSessions()
+    postReportMetaIframe()
+    pushSessionsIframe()
   }
 
-  if (phase.kind === 'ready') {
+  const chrome = createElement(
+    Fragment,
+    null,
+    banner
+      ? createElement('div', { className: 'dpr-banner', 'data-testid': 'cannbot-banner' }, banner)
+      : null,
+    pending
+      ? createElement(ConfirmModal, {
+        t,
+        text: pending.text,
+        scope: pending.kind === 'cannbot' ? pending.scope : pending.kind,
+        sending,
+        onCancel: () => setPending(null),
+        onConfirm: confirmPending,
+      })
+      : null,
+  )
+
+  // Always keep the native host node mounted so ref is available before load.
+  const nativeHost = createElement('div', {
+    ref: hostRef,
+    className: 'dpr-viewer-host',
+    'data-testid': 'npu-rep-viewer-host',
+    style: phase.kind === 'ready-native' ? undefined : { display: 'none' },
+  })
+
+  if (phase.kind === 'ready-iframe') {
     return createElement(
       Fragment,
       null,
@@ -284,32 +405,35 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
         sandbox: 'allow-scripts',
         onLoad: onIframeLoad,
       }),
-      banner
-        ? createElement('div', { className: 'dpr-banner', 'data-testid': 'cannbot-banner' }, banner)
-        : null,
-      pending
-        ? createElement(ConfirmModal, {
-          t,
-          text: pending.text,
-          scope: pending.kind === 'cannbot' ? pending.scope : pending.kind,
-          sending,
-          onCancel: () => setPending(null),
-          onConfirm: confirmPending,
-        })
-        : null,
+      chrome,
+    )
+  }
+
+  if (phase.kind === 'ready-native') {
+    return createElement(
+      'div',
+      { className: 'dpr-root' },
+      nativeHost,
+      chrome,
     )
   }
 
   const retry = (): void => {
     setPhase({ kind: 'loading' })
+    // bump via parent revision is preferred; local retry re-runs effect by toggling state then path
     void (async () => {
       if (!filePath) return
+      const abort = new AbortController()
       try {
-        const result = await convert(filePath, cwd)
+        if (mode === 'native') {
+          await mountNative(filePath, abort.signal)
+          return
+        }
+        const result = await convert(filePath, cwd, locale)
         if (blobUrl.current) URL.revokeObjectURL(blobUrl.current)
         const url = URL.createObjectURL(new Blob([result.html], { type: 'text/html' }))
         blobUrl.current = url
-        setPhase({ kind: 'ready', url, htmlPath: result.htmlPath })
+        setPhase({ kind: 'ready-iframe', url, htmlPath: result.htmlPath })
         onLoaded?.()
       } catch (error) {
         setPhase({
@@ -324,15 +448,16 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
   return createElement(
     'div',
     { className: 'dpr-root' },
+    nativeHost,
     createElement(
       'div',
       { className: 'dpr-status' },
       phase.kind === 'loading'
-        ? createElement('p', null, t('converting'))
+        ? createElement('p', null, mode === 'native' ? t('loadingNative') : t('converting'))
         : createElement(
           Fragment,
           null,
-          createElement('p', { className: 'dpr-error' }, t('convertFailed')),
+          createElement('p', { className: 'dpr-error' }, mode === 'native' ? t('loadFailed') : t('convertFailed')),
           createElement('p', null, phase.kind === 'error' ? phase.message : ''),
           createElement('p', null, t('hint')),
           createElement('button', { type: 'button', onClick: retry }, t('retry')),

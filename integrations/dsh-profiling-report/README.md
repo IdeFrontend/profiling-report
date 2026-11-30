@@ -1,104 +1,82 @@
 # dsh-profiling-report
 
-DeepSeek Harness (`dsh`) plugin that converts Ascend / CANN **`.npu-rep`** archives into self-contained interactive HTML reports and previews them in the sidebar.
+DeepSeek Harness (`dsh`) plugin: open Ascend / CANN **`.npu-rep`** (and classic cann-rep) archives **natively** in the web sidebar (Vue `@huawei/profiling-report` mounted from thin React chrome). HTML convert remains for share/CI only.
 
-This package ships a vendored zero-dep CLI [`vendor/npu-rep-html.mjs`](vendor/npu-rep-html.mjs) (built from this monorepo’s `npm run build:report-shell`). It does **not** embed the Vue `@huawei/profiling-report` library into Harness’s React client.
-
-## What you get
+The Cordis React client stays purity-clean (`react` only). The Vue library ships as a separate Vite IIFE under `vendor/viewer/`, loaded at preview time.
 
 | Surface | Behavior |
 |---|---|
-| Tool `npu_rep_html` | Model-callable convert: `.npu-rep` → `.html` |
-| Document preview | Opening a `.npu-rep` in the sidebar converts via the host and iframes the HTML (`sandbox="allow-scripts"`) |
-| CannWork bridge | Analyze / stop / optimize / open-cannwork buttons in the HTML postMessage to the client; confirm modal → `remote.session.prompt` (queue) |
-| Bundled skill | `skills/npu-rep-html/SKILL.md` for agent playbooks without the plugin |
+| Sidebar preview | Open a `.npu-rep` in Files → host `/bytes` → Vue `ProfilingReport` mount |
+| Tool `npu_rep_html` | Model-callable convert to a sibling `.html` file (share/export) |
+| CannWork bridge | Report buttons → confirm → `remote.session.prompt` (queue) |
+| Bundled skill | `skills/npu-rep-html/` (optional; **not** installed by `dsh plugin add`) |
 
-Coding Tools **interactive** HTML preview is required for the viewer (static mode strips scripts).
+**Preview tip:** click the **`.npu-rep`** in the Files sidebar. Do not convert to HTML first. Emergency rollback: `window.__DSH_NPU_REP_PREVIEW__ = 'iframe'` (HTML convert + sandboxed iframe).
 
-## CLI resolve order
+## Requirements
 
-`NPU_REP_HTML` → packaged `vendor/npu-rep-html.mjs` → `~/.cache/npu-rep-html/<tag>/` (Windows `%LOCALAPPDATA%`) → GitCode download (last resort).
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) CLI **`dsh` ≥ 0.2.2-rc.1** (`dsh --version`)
+- Node **20.18+ / 22.19+ / 24+**
+- **Web** profile (`dsh web`). The **desktop** profile is Electron-managed; the CLI cannot install plugins into it.
 
-Refresh the vendor copy whenever the report-shell changes: `npm run build:report-shell` at the monorepo root also writes `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
+## Install (local / linked)
 
-Pin a local CLI:
-
-```sh
-export NPU_REP_HTML=/path/to/npu-rep-html.mjs
-```
-
-## CannWork ↔ DSH mapping
-
-| HTML emit (`source: npu-rep-html`) | DSH client |
-|---|---|
-| `cannbot-request` | Confirm modal → queue user turn with full payload JSON (no 8KB truncate) |
-| `open-cannbot-stop` | Local session status `stopped` + postMessage `cannbot-sessions` (no Harness cancel API in v1) |
-| `perform-optimization` | Confirm → queue optimize lead-in + `{ report_path, op_name }` |
-| `open-cannwork` | Confirm → short “continue analysis” queue text |
-
-After iframe load the client posts `set-report-meta` with the absolute `.npu-rep` path so payload `report_path` is useful. Session chrome: per-`(reportPath, scope)` map flattened into the iframe; queue accept marks the scope `completed` (injected semantics).
-
-## Coexistence with ops-tune-workbench
-
-Safe to install beside [ops-tune-workbench](https://gitcode.com/jinyingqi/ops-tune-workbench): different Cordis ids, tools, and UI surfaces. That plugin consumes **unpacked product directories** (OPPROF_/PROF_/npu-compute unpack) and does not register a `.npu-rep` document previewer. This plugin owns direct `.npu-rep` open + HTML viz; use ops-tune for collect → verdict → baseline.
-
-## Install into DeepSeek Harness
+From this package directory:
 
 ```sh
-cd integrations/dsh-profiling-report
-pnpm install --ignore-workspace
-pnpm build
+cd integrations/dsh-profiling-report   # or: cd /path/to/dsh-profiling-report
+pnpm install --ignore-workspace        # if node_modules missing
+pnpm run build:all                     # Vite viewer + Cordis host/client
 dsh plugin --profile web add .
 dsh web
 ```
 
-Throwaway profile:
+What that does:
+
+1. Builds `vendor/viewer/` (Vue IIFE + CSS), `vendor/assets/` (sql.js WASM + Sudu worker), `lib/index.js` (host), `lib/client.js` (browser).
+2. `dsh plugin --profile web add .` runs pnpm in `~/.dsh/profiles/web`, adds a `link:` dependency, and appends `dsh-profiling-report` to `dsh.profile.bundles`.
+3. `dsh web` boots the profile (default http://127.0.0.1:3080).
+
+### Install from an absolute path
 
 ```sh
-DSH_HOME=/tmp/dsh-home-npu dsh plugin --profile web add "$PWD"
-DSH_HOME=/tmp/dsh-home-npu dsh web --no-open --port 47311
+dsh plugin --profile web add /absolute/path/to/dsh-profiling-report
+dsh web
 ```
 
-### Bundled skill
+Build that package first (`pnpm run build:all` there) so `lib/` and `vendor/` exist.
 
-Skills are **not** installed by `dsh plugin add`. Copy or symlink the skill into a scanned root:
+### After code changes
 
 ```sh
-# project (rank 200)
+pnpm run build:all   # refresh viewer + lib/
+dsh web              # restart (or hard-refresh the browser if only the client half changed)
+```
+
+You do **not** need to re-run `dsh plugin add` unless `package.json` / `cordis.patch.yml` / the package name changed.
+
+### Uninstall
+
+```sh
+dsh plugin --profile web remove dsh-profiling-report
+```
+
+### Optional: install the agent skill
+
+`dsh plugin add` does **not** register skills. To make `npu-rep-html` discoverable:
+
+```sh
 mkdir -p .agents/skills
 cp -R integrations/dsh-profiling-report/skills/npu-rep-html .agents/skills/
-
-# or user dsh home (rank 400)
-mkdir -p "${DSH_HOME:-$HOME/.dsh}/skills"
-cp -R integrations/dsh-profiling-report/skills/npu-rep-html "${DSH_HOME:-$HOME/.dsh}/skills/"
 ```
 
-Or point `dsh-skill-filesystem` `customSkillDirs` at this package’s `skills/` directory (see comments in `cordis.patch.yml`). When the skill lives under this plugin, it resolves `../../vendor/npu-rep-html.mjs` before cache/download.
+## Verify
 
-## Develop
+1. Start `dsh web` and open the UI.
+2. In Files, open a `.npu-rep` (e.g. monorepo `data/gelu.npu-rep`).
+3. The right sidebar should show the interactive report (native Vue mount — not “preview unavailable”).
 
-### Host-only (`--patch`)
-
-From a [deepseek-harness](https://github.com/deepseek-ai/deepseek-harness) checkout:
-
-```sh
-node -e "console.log(require('node:url').pathToFileURL('$PWD/src/host/index.ts').href)"
-# paste into dev/cordis.yml, then:
-pnpm dsh web --patch /ABS/PATH/integrations/dsh-profiling-report/dev/cordis.yml
-```
-
-`--patch` does **not** load the browser half.
-
-### Full GUI (host + client)
-
-```sh
-pnpm build
-dsh plugin --profile web add .
-dsh web
-# after client edits: pnpm build && hard-refresh
-```
-
-### Checks
+Checks in this package:
 
 ```sh
 pnpm test
@@ -106,18 +84,62 @@ pnpm run verify:skill
 pnpm run e2e:smoke
 ```
 
+## Preview modes
+
+| Mode | How | Notes |
+|---|---|---|
+| **native** (default) | `POST /api/dsh-profiling-report/bytes` → `mountProfilingReport` | Playground/MSTT contract |
+| **iframe** | `POST /api/dsh-profiling-report/html` → sandboxed iframe | Set `window.__DSH_NPU_REP_PREVIEW__ = 'iframe'` |
+
+## CLI resolve order (HTML export only)
+
+`NPU_REP_HTML` → packaged `vendor/npu-rep-html.mjs` → `~/.cache/npu-rep-html/<tag>/` → GitCode download.
+
+```sh
+export NPU_REP_HTML=/path/to/npu-rep-html.mjs   # optional pin
+```
+
+## CannWork ↔ DSH
+
+Native path: library emits → React confirm → `remote.session.prompt` (queue).  
+Iframe fallback still uses `postMessage` (`source: npu-rep-html` ↔ `dsh-profiling-report`).
+
+| Emit | DSH client |
+|---|---|
+| `cannbot-request` | Confirm → queue full payload JSON |
+| `open-cannbot-stop` | Local status `stopped` + sessions update |
+| `perform-optimization` | Confirm → optimize lead-in + `{ report_path, op_name }` |
+| `open-cannwork` | Confirm → short “continue analysis” text |
+
+## Coexistence with ops-tune-workbench
+
+Safe beside [ops-tune-workbench](https://gitcode.com/jinyingqi/ops-tune-workbench): different Cordis ids and surfaces. Ops-tune owns unpacked product dirs; this plugin owns direct `.npu-rep` open + Vue viz.
+
+## Develop
+
+**Full GUI:** `pnpm run build:all && dsh plugin --profile web add . && dsh web`
+
+Viewer-only (from monorepo, needs root `node_modules` for vue/vite):
+
+```sh
+pnpm run build:viewer
+```
+
 ## Layout
 
 ```text
-src/shared/     resolve CLI + generate HTML (unit-tested)
-src/host/       npu_rep_html tool + POST /api/dsh-profiling-report/html
-src/client/     .npu-rep preview + CannWork postMessage bridge
-vendor/         packaged npu-rep-html.mjs (offline convert)
-skills/         npu-rep-html SKILL.md for DSH skill roots
+src/shared/     path allowlist, bytes reader, routes, preview mode
+src/host/       npu_rep_html tool + /bytes + /html + /assets/*
+src/client/     .npu-rep preview (native mount + iframe fallback) + CannWork
+viewer/         Vite Vue host (mountProfilingReport IIFE)
+vendor/viewer/  built viewer.js + viewer.css
+vendor/assets/  sql-wasm.wasm + sudu-worker.js
+vendor/         npu-rep-html.mjs (share/export CLI)
+skills/         npu-rep-html SKILL.md
 ```
 
 ## Related
 
-- Parent library / MSTT packaging: [../../Readme.md](../../Readme.md)
-- HTML CLI skill: [../../.agents/skills/npu-rep-html/SKILL.md](../../.agents/skills/npu-rep-html/SKILL.md)
-- Harness plugin template: https://github.com/kun2-5code/dsh-plugin-template
+- Parent library: [../../Readme.md](../../Readme.md)
+- HTML skill: [../../.agents/skills/npu-rep-html/SKILL.md](../../.agents/skills/npu-rep-html/SKILL.md)
+- Plugin template: https://github.com/kun2-5code/dsh-plugin-template

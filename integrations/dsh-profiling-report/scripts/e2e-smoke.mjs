@@ -37,6 +37,25 @@ function run(command, args, env = process.env) {
 
 await access(fixture)
 
+const { readReportBytes } = await import(pathToFileURL(join(root, 'src/shared/readReportBytes.ts')).href)
+const bytes = await readReportBytes({ input: fixture, roots: [repoRoot] })
+if (bytes.size < 1000) throw new Error(`native bytes too small: ${bytes.size}`)
+console.log(`e2e-smoke: native bytes ok size=${bytes.size} path=${bytes.path}`)
+
+const viewerJs = join(root, 'vendor/viewer/viewer.js')
+const viewerCss = join(root, 'vendor/viewer/viewer.css')
+await access(viewerJs)
+await access(viewerCss)
+const css = await readFile(viewerCss, 'utf8')
+if (/(^|[^a-zA-Z-]):root\b/.test(css) || css.startsWith(':root')) {
+  throw new Error('viewer.css still contains :root (Harness CSS pollution)')
+}
+const js = await readFile(viewerJs, 'utf8')
+if (!js.includes('__DshNpuRepViewer__') || !js.includes('mountProfilingReport')) {
+  throw new Error('viewer.js missing mount API')
+}
+console.log('e2e-smoke: viewer artifacts ok')
+
 const { generateHtmlReport } = await import(pathToFileURL(join(root, 'src/shared/generateHtml.ts')).href)
 
 const dir = await mkdtemp(join(tmpdir(), 'dpr-e2e-'))
@@ -47,7 +66,7 @@ try {
   if (!html.includes('__NPU_REP_B64__') || !/<script/i.test(html)) {
     throw new Error('generated HTML missing interactive markers')
   }
-  console.log('e2e-smoke: HTML ok')
+  console.log('e2e-smoke: HTML export ok')
   console.log(`  htmlPath=${result.htmlPath}`)
   console.log(`  cliSource=${result.source} tag=${result.tag ?? '(env)'}`)
 } catch (error) {

@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { resolveAllowedPath } from './pathAllowlist.ts'
 import { resolveNpuRepHtmlCli } from './resolveCli.ts'
 
 export type LocaleFlag = 'en' | 'zh'
@@ -17,6 +18,14 @@ export interface GenerateHtmlInput {
   locale?: LocaleFlag | string
   /** Working directory for relative paths. */
   cwd?: string
+  /** Extra allowlisted roots (with cwd) for path checks. */
+  roots?: readonly string[]
+  /**
+   * When true (default for the model tool), skip the preview allowlist and
+   * only require the file to exist — the agent already has filesystem tools.
+   * Preview `/html` sets this false.
+   */
+  trustInput?: boolean
 }
 
 export interface GenerateHtmlResult {
@@ -70,7 +79,9 @@ function runNode(script: string, args: string[], cwd: string): Promise<{ code: n
 /** Generate a self-contained HTML report next to (or at) the requested path. */
 export async function generateHtmlReport(input: GenerateHtmlInput): Promise<GenerateHtmlResult> {
   const cwd = input.cwd ? resolve(input.cwd) : process.cwd()
-  const inputPath = abs(input.input, cwd)
+  const inputPath = input.trustInput === false
+    ? resolveAllowedPath({ input: input.input, cwd, roots: input.roots })
+    : abs(input.input, cwd)
   try {
     await access(inputPath)
   } catch {

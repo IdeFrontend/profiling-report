@@ -37,7 +37,7 @@ Domain background (who develops what, pain points, glossary): [DOMAIN_AND_USERS.
 | **npu_emulate / Asc Toolkit** | Primary (producer) | Packs simulator leaves into `.npu-rep` for the same host open path ([PROC-6](decisions/PROC.md)) |
 | **pypto-tools** | Optional later | May consume the library or remain on its own swimGraph; no pypto changes required for this project’s MVP |
 | Standalone / browser demo | Nice-to-have | Host can feed `ArrayBuffer` or parsed models without VS Code APIs |
-| **DeepSeek Harness** | Optional | Cordis plugin [`integrations/dsh-profiling-report`](../../integrations/dsh-profiling-report/) wraps `npu-rep-html` (tool + HTML iframe preview); not a Vue library mount |
+| **DeepSeek Harness** | Optional | Cordis plugin [`integrations/dsh-profiling-report`](../../integrations/dsh-profiling-report/) mounts the Vue library from thin React chrome (host `/bytes` → `ProfilingReport`); `npu-rep-html` remains for share/CI HTML export |
 
 ## Success criteria (MVP)
 
