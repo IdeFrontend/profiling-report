@@ -13,6 +13,13 @@ describe('highlightParts', () => {
   it('returns a single non-match part when query is empty', () => {
     expect(highlightParts('abc', '')).toEqual([{ text: 'abc', match: false }]);
   });
+
+  it('keeps a later match in original units when lowercase expands', () => {
+    expect(highlightParts('İ alpha', 'alpha')).toEqual([
+      { text: 'İ ', match: false },
+      { text: 'alpha', match: true },
+    ]);
+  });
 });
 
 describe('matchRanges', () => {
@@ -25,5 +32,11 @@ describe('matchRanges', () => {
 
   it('returns empty for blank query', () => {
     expect(matchRanges('abc', '  ')).toEqual([]);
+  });
+
+  it('keeps columns in original units when lowercase expands', () => {
+    expect(matchRanges('İ alpha', 'alpha')).toEqual([
+      { startLineNumber: 1, startColumn: 3, endLineNumber: 1, endColumn: 8 },
+    ]);
   });
 });

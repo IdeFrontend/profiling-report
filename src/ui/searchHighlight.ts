@@ -6,25 +6,36 @@ export type SearchRange = {
   endColumn: number;
 };
 
+/**
+ * Next case-insensitive match, in original string units.
+ * Folding the whole line first shifts later columns when one character expands.
+ */
+function findFolded(text: string, query: string, needle: string, from: number): number {
+  const last = text.length - query.length;
+  for (let i = from; i <= last; i += 1) {
+    if (text.slice(i, i + query.length).toLowerCase() === needle) return i;
+  }
+  return -1;
+}
+
 /** Split `text` into runs for UI-43 substring chips (case-insensitive). */
 export function highlightParts(
   text: string,
   query: string,
 ): { text: string; match: boolean }[] {
   if (!query) return [{ text, match: false }];
-  const lower = text.toLowerCase();
-  const q = query.toLowerCase();
+  const needle = query.toLowerCase();
   const parts: { text: string; match: boolean }[] = [];
   let i = 0;
   while (i < text.length) {
-    const j = lower.indexOf(q, i);
+    const j = findFolded(text, query, needle, i);
     if (j === -1) {
       parts.push({ text: text.slice(i), match: false });
       break;
     }
     if (j > i) parts.push({ text: text.slice(i, j), match: false });
-    parts.push({ text: text.slice(j, j + q.length), match: true });
-    i = j + q.length;
+    parts.push({ text: text.slice(j, j + query.length), match: true });
+    i = j + query.length;
   }
   return parts;
 }
@@ -41,10 +52,9 @@ export function matchRanges(text: string, query: string): SearchRange[] {
   const lines = text.split(/\r?\n/);
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li]!;
-    const lower = line.toLowerCase();
     let from = 0;
-    while (from <= lower.length - needle.length) {
-      const idx = lower.indexOf(needle, from);
+    while (from <= line.length - q.length) {
+      const idx = findFolded(line, q, needle, from);
       if (idx < 0) break;
       ranges.push({
         startLineNumber: li + 1,
