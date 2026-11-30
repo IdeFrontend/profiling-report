@@ -360,8 +360,8 @@ function jumpToViewRow(index: number): void {
 const currentViewRow = computed(() => (navCursor.value >= 0 ? navCursor.value + 1 : null));
 
 /**
- * Metrics or canvas click: mark both panes. Metrics already scrolled its own
- * pane (+ sibling via scrollListener); canvas must not steal scroll.
+ * Metrics or canvas click: mark both panes. The click already scrolled its own
+ * pane (+ sibling via scrollListener).
  */
 function onSelectViewRow(line1: number): void {
   markViewRow(Math.max(0, line1 - 1));

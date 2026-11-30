@@ -1027,6 +1027,50 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-223: canvas click scrolls the metrics table and sibling to the clicked row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+            { line: 3, values: { cycles: 30 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
+    await host.trigger('mousedown', { button: 0 });
+    // View row 3 sits at (3 - 1) * 18 css pixels, the same offset a row click writes.
+    expect(table.scrollTop).toBe(2 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(2 * 18);
+    expect(listener).toHaveBeenLastCalledWith(2 * 18);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3]);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-223: canvas click maps document caret past a filler to the view row', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),

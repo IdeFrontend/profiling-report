@@ -707,8 +707,8 @@ function onEditorPointerDownCapture(): void {
 /**
  * Canvas click. SideDiff moves the caret in its own mousedown listener; this
  * host listener bubbles afterward so `$caretLine0` is the clicked document line.
- * Map that to the aligned view row before emitting. Parent marks only — no
- * reveal scroll (Navigate By owns that).
+ * Map that to the aligned view row, then reuse the metrics row click so both
+ * planes scroll there and the parent marks it.
  */
 function onEditorMouseDown(event: MouseEvent): void {
   if (event.button !== 0 || !view || ignoreCaret) return;
@@ -723,7 +723,7 @@ function onEditorMouseDown(event: MouseEvent): void {
   if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
     return;
   }
-  emit('select-view-row', viewIndex + 1);
+  onRowClick(viewIndex + 1);
 }
 
 function bindTableScroll(): void {

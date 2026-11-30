@@ -577,8 +577,10 @@ describe('SourceDiffView', () => {
     expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
 
-    // Canvas click marks the post-mousedown caret without revealing/scrolling.
+    // Canvas click marks the post-mousedown caret row and scrolls it to the top.
     const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    const rightScroll = panes[1]!.get('[data-testid="source-metrics-scroll"]')
       .element as HTMLElement;
     leftScroll.scrollTop = 54;
     sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
@@ -586,7 +588,8 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes[0]!.props('currentViewRow')).toBe(1);
     expect(panes[1]!.props('currentViewRow')).toBe(1);
-    expect(leftScroll.scrollTop).toBe(54);
+    expect(leftScroll.scrollTop).toBe(0);
+    expect(rightScroll.scrollTop).toBe(0);
     wrapper.unmount();
   });
 });

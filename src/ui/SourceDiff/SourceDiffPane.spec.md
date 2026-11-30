@@ -57,7 +57,8 @@ source-line metrics table for that side.
   accent. Metrics clicks scroll
   then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
   document caret back to the view row (skips a caret-static click only when a row is
-  already marked) so the parent can mark both panes without scroll steal.
+  already marked) and runs the same row click, so both planes scroll that row to the
+  top and the parent marks it.
 
 ## Acceptance Criteria
 
