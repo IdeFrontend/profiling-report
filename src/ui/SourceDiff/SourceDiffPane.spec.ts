@@ -993,4 +993,33 @@ describe('SourceDiffPane', () => {
     ]);
     wrapper.unmount();
   });
+
+  it('PR-DIFF-221: a newer file text does not paint onto the previous diff model', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
+      'left',
+      { ...metrics, text: 'Alpha\nkeep' },
+      { searchQuery: 'alpha' },
+    );
+    const view = sudu.views.at(-1)!;
+    view.highlightRanges.mockClear();
+    view.setModel.mockClear();
+
+    await wrapper.setProps({ metrics: { ...metrics, text: 'x\nx\nx\nx\nalpha' } });
+    expect(view.setModel).not.toHaveBeenCalled();
+    expect(view.highlightRanges).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ searchQuery: 'keep' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+    ]);
+
+    const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
+    await wrapper.setProps({ diffModel: nextModel, searchQuery: 'alpha' });
+    expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
+    ]);
+    wrapper.unmount();
+  });
 });

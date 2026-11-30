@@ -332,6 +332,12 @@ function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
 }
 
 let view: SideDiffView | null = null;
+/**
+ * Document text last given to `setModel`. `metrics.text` updates before
+ * `rebuildDiffModel` finishes, and ranges from that newer text must not land
+ * on the document still on the canvas.
+ */
+let canvasText: string | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
@@ -536,13 +542,20 @@ function onTableScroll(): void {
   props.scrollListener?.(scroll.scrollTop);
 }
 
+/** Bind the canvas document and remember the text those lines were built from. */
+function bindDiffModel(model: ITextDiffModel | null | undefined): void {
+  if (!view || !model) return;
+  view.setModel(model);
+  canvasText = textForSideDiff(props.metrics.text);
+}
+
 /**
- * Paint this side's source matches. Ranges are document lines of the model
- * text (`textForSideDiff` drops one trailing newline). An empty query clears.
+ * Paint matches on the document currently on the canvas. A newer `metrics.text`
+ * is ignored until `bindDiffModel` runs. An empty query clears.
  */
 function applySearchHighlights(): void {
-  if (!view) return;
-  const ranges = matchRanges(textForSideDiff(props.metrics.text), props.searchQuery ?? '');
+  if (!view || canvasText == null) return;
+  const ranges = matchRanges(canvasText, props.searchQuery ?? '');
   view.highlightRanges(ranges.length ? ranges : null);
 }
 
@@ -606,7 +619,7 @@ async function boot(): Promise<void> {
     );
     // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
     hideSideDiffCodeMap(view);
-    if (props.diffModel) view.setModel(props.diffModel);
+    bindDiffModel(props.diffModel);
     // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
@@ -678,14 +691,14 @@ watch(
 watch(
   () => props.diffModel,
   (model) => {
-    if (view && model) view.setModel(model);
     // setModel replaces the document the ranges were written on.
+    bindDiffModel(model);
     applySearchHighlights();
   },
 );
 
 watch(
-  () => [props.searchQuery, props.metrics.text] as const,
+  () => props.searchQuery,
   () => {
     applySearchHighlights();
   },
