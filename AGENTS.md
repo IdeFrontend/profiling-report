@@ -80,8 +80,10 @@ Do **not** load these into every turn. Use only when the user asks or the trigge
 |---|---|---|
 | **caveman** | "caveman mode", "talk like caveman", "use caveman", "less tokens", `/caveman`, or token-efficient replies | Self-contained in `.agents/skills/caveman/` |
 | **cavecrew** | "delegate to subagent", "use cavecrew", "spawn investigator/builder/reviewer", "save context" | Decision guide only. Subagent defs (`cavecrew-investigator` / `builder` / `reviewer`) are **not** in this repo — they need a full `JuliusBrussee/caveman` install. Without them, use vanilla Explore / edit / reviewer. |
-| **npu-rep-html** | HTML / offline report from `.npu-rep`, `npu-rep-html`, share/CI HTML artifact | [`.agents/skills/npu-rep-html/SKILL.md`](.agents/skills/npu-rep-html/SKILL.md); downloads the latest GitCode release of `npu-rep-html.mjs` when that tag is not cached (Linux, macOS, and Windows). First-party — not in `skills-lock.json`. |
+| **npu-rep-html** | HTML / offline report from `.npu-rep`, `npu-rep-html`, share/CI HTML artifact | [`.agents/skills/npu-rep-html/SKILL.md`](.agents/skills/npu-rep-html/SKILL.md); downloads the latest GitCode release of `npu-rep-html.mjs` when that tag is not cached (Linux, macOS, and Windows). First-party — not in `skills-lock.json`. Bundled for DeepSeek Harness under [`integrations/dsh-profiling-report/skills/npu-rep-html/`](integrations/dsh-profiling-report/skills/npu-rep-html/). |
 | **design-tools** | Octo design export / `arkUIDSL` / `docs/ui/source/1130`, "render / diff / sanitize a design screen", "find `<element>` in the design" (e.g. "the UB element in Memory Load analysis") | [`.agents/skills/design-tools/SKILL.md`](.agents/skills/design-tools/SKILL.md); `npm run design:sanitize / design:render / design:diff / design:find` (`scripts/design-*.mjs`). First-party — not in `skills-lock.json`. |
+
+DeepSeek Harness Cordis plugin (HTML tool + `.npu-rep` preview): [`integrations/dsh-profiling-report/`](integrations/dsh-profiling-report/).
 
 Read the matching `SKILL.md` only for that turn/session.
 

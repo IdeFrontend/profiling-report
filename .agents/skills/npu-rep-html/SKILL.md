@@ -19,13 +19,14 @@ On Windows, including Git Bash (`uname -s` is `MINGW*`, `MSYS*`, or `CYGWIN*`), 
 ## Resolve the script
 
 1. If `NPU_REP_HTML` is set, use that path and do not download. If it is missing or not a file, stop and report the path.
-2. If `NPU_REP_HTML` is unset, resolve the latest release (no token):
+2. If `NPU_REP_HTML` is unset, find the **newest semver release that lists** `npu-rep-html.mjs` (no token). Do **not** trust `releases/latest` alone — newer toolkit tags often omit this asset:
 
 ```bash
-curl -fsSL "https://api.gitcode.com/api/v5/repos/opdevtools/plugin_release/releases/latest"
+curl -fsSL "https://api.gitcode.com/api/v5/repos/opdevtools/plugin_release/releases?per_page=20&page=1"
+# repeat page=2.. until you find assets[].name == npu-rep-html.mjs; pick the highest X.Y.Z tag
 ```
 
-On Windows: `curl.exe -fsSL` with the same URL. Read `tag_name`. From `assets`, take the entry whose `name` is `npu-rep-html.mjs` and use its `browser_download_url` (`https://gitcode.com/opdevtools/plugin_release/releases/download/<tag>/npu-rep-html.mjs`).
+On Windows: `curl.exe -fsSL` with the same URLs. From that release’s `assets`, take `npu-rep-html.mjs` and use its `browser_download_url` (or `https://gitcode.com/opdevtools/plugin_release/releases/download/<tag>/npu-rep-html.mjs`). If no release lists the asset, fall back to tag `1.5.5`.
 
 3. Cache path:
    - Linux and macOS: `$HOME/.cache/npu-rep-html/<tag>/npu-rep-html.mjs`
