@@ -349,6 +349,10 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
     expect(tableSrc).toContain('.pr-src-metrics__row--blank');
     expect(tableSrc).not.toContain('box-shadow: none;');
+    // Inset line does not add a pixel to the measured row height, draws on tinted rows, and skips blank spacer rows.
+    expect(tableSrc).toMatch(
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\);/,
+    );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
       /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
@@ -907,7 +911,7 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
     expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)/,
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\)/,
     );
     expect(tableSrc).toMatch(
       /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#5a3236/,
@@ -921,9 +925,9 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
   });
 
-  it('PR-SOURCE-035: every metrics body plane draws the row separator, tinted and blank rows skip it', () => {
+  it('PR-SOURCE-035: every metrics body plane draws the row separator, blank rows skip it', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 #2a2a2a/,
+      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/,
     );
     // The current row keeps its line on both planes; the left accent is the
     // non-colour cue over the tone fill.
