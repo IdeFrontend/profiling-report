@@ -45,10 +45,12 @@ source-line metrics table for that side.
   query clears the marks, and the replacement model paints the current query.
 - `currentViewRow` (1-based aligned index, or null) drives metrics `current-line` and a
   silent SideDiff caret (`$caretLine0`) on this side's document line (`sideLine(row)`),
-  skipping fillers. The current line is marked by the Sudu caret band, not a range: theme
-  13/14 are `#2a2a2a` on a source row and the idle `#1a1a1a` otherwise, so no current-line
-  range reaches `highlightRanges`. Diff-coloured rows keep their diff fill, and search
-  matches still paint through `highlightRanges`. Metrics clicks scroll
+  skipping fillers. On an unchanged row, the current line is marked by the Sudu caret
+  band, not a range: theme 13/14 are `#6b6b6b` on a source row and the idle `#1a1a1a`
+  otherwise, so no current-line range reaches `highlightRanges`. A diff-coloured row has
+  no code-plane current-line mark because its diff fill wins; there the metrics current
+  row and its 2px left accent mark the line, while search matches still paint through
+  `highlightRanges`. Metrics clicks scroll
   then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
   document caret back to the view row (skips a caret-static click only when a row is
   already marked) so the parent can mark both panes without scroll steal.

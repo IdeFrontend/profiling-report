@@ -10,7 +10,7 @@ const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_
   .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
 
 /** Neutral band for theme 13/14 while a row is current; not a diff tone. */
-const CURRENT_LINE_HEX = '#2a2a2a';
+const CURRENT_LINE_HEX = '#6b6b6b';
 
 /** Shared band colors; probe WeakMap keys the hide-caret object below. */
 const DIFF_EDITOR_THEME_BASE = {

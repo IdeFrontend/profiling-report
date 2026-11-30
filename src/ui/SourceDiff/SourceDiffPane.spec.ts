@@ -876,15 +876,17 @@ describe('SourceDiffPane', () => {
     expect(bootTheme[14]).toBe('#1a1a1a');
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
 
+    const rangeCalls = view.highlightRanges.mock.calls.length;
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    // The current line is the caret band now, not a highlightRanges range.
+    // Row 2 is `changed`: its diff fill wins, so the current line paints no range.
+    expect(view.highlightRanges.mock.calls.length).toBeGreaterThan(rangeCalls);
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
-    expect(caretTheme[13]).toBe('#2a2a2a');
-    expect(caretTheme[14]).toBe('#2a2a2a');
+    expect(caretTheme[13]).toBe('#6b6b6b');
+    expect(caretTheme[14]).toBe('#6b6b6b');
     expect(caretTheme[15]).toBe('#224332');
 
     await wrapper.setProps({ currentViewRow: null });
@@ -1216,7 +1218,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-115: the SideDiff code-map palette is cleared before setModel', async () => {
+  it('PR-DIFF-115: the SideDiff code-map palette is cleared after setModel', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
