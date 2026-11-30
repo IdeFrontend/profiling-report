@@ -336,6 +336,11 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
     expect(paneSrc).toContain('border-bottom: 1px solid #353535;');
+    // Value-metric headers match SourceMetricsTable 16/6/16 (not uniform 0 8px).
+    expect(paneSrc).toContain('pr-src-diff-pane__metric-th--pad');
+    expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
+    expect(paneSrc).toContain('padding-left: 16px');
+    expect(paneSrc).toContain('padding-right: 16px');
     expect(paneSrc).toContain('deviceFont / (dpr || 1)');
   });
 

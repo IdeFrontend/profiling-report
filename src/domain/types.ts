@@ -504,7 +504,10 @@ export interface ReportViewModel {
 export interface SourceMetricsColumn {
   id: string;
   label: string;
-  /** `countBar`: absolute count with max-relative fill; `bar`: 0..1 fraction shown as %. */
+  /**
+   * `countBar`: absolute count with max-relative fill.
+   * `bar`: 0..1 fraction shown as %, or tick-style absolute when value is > 1 (e.g. RelTime).
+   */
   kind: 'number' | 'percent' | 'bar' | 'countBar' | 'text';
 }
 
