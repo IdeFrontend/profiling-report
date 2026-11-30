@@ -899,7 +899,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: toned current fills lighten band tints and skip separator override', () => {
+  it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
     expect(tableSrc).toMatch(
       /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)/,
     );
@@ -919,10 +919,13 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 #2a2a2a/,
     );
-    // The current row keeps its line on the plain plane; the toned plane drops
-    // the line and relies on its tone fill.
+    // The current row keeps its line on both planes; the left accent is the
+    // non-colour cue over the tone fill.
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:\s*inset 2px 0 0 #c8c8c8/,
     );
     expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
   });

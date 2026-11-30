@@ -65,7 +65,8 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 34. **PR-SOURCE-034** — Empty metric columns hide in Source and SASS; zero is data. A column holding only zeros stays visible but is not listed in Navigate By, because navigation has no row to step through.
-35. **PR-SOURCE-035** — Metrics body rows show a 1px separator on every plane; tinted and blank rows show none, and the current row keeps its line (the toned plane swaps it for the 2px select outline).
+35. **PR-SOURCE-035** — Metrics body rows show a 1px separator on every plane; tinted and blank rows show none. The current row keeps its line on both planes and adds a 2px left accent, because the toned plane's tone fill alone is low contrast. The toned plane uses its tone fill, not a select ring.
+
 ## Design sketches
 
 - [`visual/source-correlation.png`](./visual/source-correlation.png) ← [`v930-source/source-correlation`](../../../docs/ui/source/930-legacy/v930-source/source-correlation.jpeg)

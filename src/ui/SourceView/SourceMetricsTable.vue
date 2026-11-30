@@ -1043,9 +1043,14 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;
-  /* Keep the row line on the plain plane; the toned plane marks the row with
-     its tone fill alone. */
+  /* Keep the row line on both planes; the accent below adds the non-colour cue. */
   box-shadow: inset 0 -1px 0 #353535;
+}
+
+/* Non-colour cue for the current row: the 2px left accent stays visible over
+   the tone fill and the low-contrast band tints on both planes. */
+.pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
 }
 
 .pr-src-metrics__row--correlated td {
