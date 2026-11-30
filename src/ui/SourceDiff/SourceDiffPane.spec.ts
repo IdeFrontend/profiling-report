@@ -985,9 +985,12 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ searchQuery: '' });
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
 
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    view.highlightRanges.mockClear();
     const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
-    await wrapper.setProps({ searchQuery: 'alpha', diffModel: nextModel });
+    await wrapper.setProps({ diffModel: nextModel });
     expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(view.highlightRanges).toHaveBeenCalledTimes(1);
     expect(view.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
     ]);
@@ -1014,9 +1017,12 @@ describe('SourceDiffPane', () => {
       { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
     ]);
 
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    view.highlightRanges.mockClear();
     const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
-    await wrapper.setProps({ diffModel: nextModel, searchQuery: 'alpha' });
+    await wrapper.setProps({ diffModel: nextModel });
     expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(view.highlightRanges).toHaveBeenCalledTimes(1);
     expect(view.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
     ]);
