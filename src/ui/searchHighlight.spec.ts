@@ -20,6 +20,13 @@ describe('highlightParts', () => {
       { text: 'alpha', match: true },
     ]);
   });
+
+  it('matches a letter whose lowercase is longer than the query', () => {
+    expect(highlightParts('İstanbul', 'i')).toEqual([
+      { text: 'İ', match: true },
+      { text: 'stanbul', match: false },
+    ]);
+  });
 });
 
 describe('matchRanges', () => {
@@ -37,6 +44,15 @@ describe('matchRanges', () => {
   it('keeps columns in original units when lowercase expands', () => {
     expect(matchRanges('İ alpha', 'alpha')).toEqual([
       { startLineNumber: 1, startColumn: 3, endLineNumber: 1, endColumn: 8 },
+    ]);
+  });
+
+  it('matches a letter whose lowercase is longer than the query', () => {
+    expect(matchRanges('İstanbul', 'i')).toEqual([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 2 },
+    ]);
+    expect(matchRanges('İ', 'i\u0307')).toEqual([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 3 },
     ]);
   });
 });
