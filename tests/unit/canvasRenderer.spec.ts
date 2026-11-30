@@ -39,7 +39,6 @@ import {
   TICK_ALTERNATE_MAX_GAP,
   TICK_DENSITY_MIN_DIM,
   assignTickDensityDims,
-  columnCoverage,
   binTicksByCssColumn,
   buildTickDensityCap,
   sampleTickDensityCap,
@@ -200,6 +199,16 @@ function recordingCanvas(): {
   const canvas = document.createElement('canvas');
   canvas.getContext = (() => ctx) as unknown as HTMLCanvasElement['getContext'];
   return { canvas, fills, texts };
+}
+
+/**
+ * Horizontal coverage of one device-pixel column `col` by a span `[l, r]` (device px),
+ * clipped to that column. Test-side mirror of the swimlane FS so the AA identity can be
+ * checked without WebGL (jsdom cannot run GL). Keep in sync with `SWIMLANE_FS`; the shader
+ * lines it mirrors are pinned in PR-RENDER-064 below.
+ */
+function columnCoverage(l: number, r: number, col: number): number {
+  return Math.max(0, Math.min(r, col + 1) - Math.max(l, col));
 }
 
 describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
@@ -1469,6 +1478,12 @@ describe('PR-RENDER: lane chrome color', () => {
       columnCoverage(centre - tickW / 2, centre + tickW / 2, 9);
     expect(inkInLeadingColumn(10.2)).toBeCloseTo(0.625, 10);
     expect(inkInLeadingColumn(10.4)).toBeCloseTo(0.425, 10);
+    // Tie the mirror to the shader: these are the FS lines `columnCoverage` reproduces, so a
+    // change to the clip or the subtraction breaks the test instead of silently drifting.
+    expect(shaderSrc).toMatch(/float lPx = max\(l, vScreenPos\.x - 0\.5\);/);
+    expect(shaderSrc).toMatch(/float rPx = min\(r, vScreenPos\.x \+ 0\.5\);/);
+    expect(shaderSrc).toMatch(/float hCoverage = rPx - lPx;/);
+
     // Durables keep the same identity over their exact extended span.
     let durableInk = 0;
     for (let col = 9; col <= 14; col++) durableInk += columnCoverage(10.2, 13.7, col);
