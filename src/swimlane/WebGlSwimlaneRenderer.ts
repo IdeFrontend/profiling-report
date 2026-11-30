@@ -896,8 +896,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     // beneath them, which is what makes a dense column converge to uTickBand instead of piling
     // up to white. Both are clipped to their sub-row band (uYBounds), so a tick never touches a
     // neighbouring lane, and within a sub-row events are horizontally exclusive by the layout
-    // contract. Producers also do not mix the two kinds in one pipe, so this behaves as two
-    // dedicated modes: additive durables, density-alpha ticks.
+    // contract. The mode is chosen per row, so a pipe (and even a row) may carry both kinds:
+    // a tick row composites source-over while its durables still emit alpha 0 (=> additive).
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(swim.program);
