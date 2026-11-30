@@ -323,9 +323,10 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: #4a3924;/,
     );
-    // Inset line does not add a pixel to the measured row height and skips tinted and blank spacer rows.
-    expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\)[\s\S]*?box-shadow: inset 0 -1px 0 #2a2a2a;/,
+    // Inset line on bar cells only; tinted/blank clear it (PR-DIFF-107).
+    expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    expect(tableSrc).toContain(
+      'tr.pr-src-metrics__row--blank td.pr-src-metrics__bar-cell',
     );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
@@ -698,7 +699,8 @@ describe('SourceDiffPane', () => {
     const wrapper = await mountPane(rows, 'left', file);
     const beta = wrapper.get('tr[data-line="2"]');
     expect(beta.classes()).not.toContain('pr-src-metrics__row--blank');
-    expect(beta.find('.pr-src-metrics__bar-track').exists()).toBe(true);
+    // 1130: missing / zero metrics stay blank (no empty bar stub).
+    expect(beta.find('[data-testid="source-metric-bar"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

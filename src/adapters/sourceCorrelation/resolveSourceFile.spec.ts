@@ -70,8 +70,8 @@ describe('resolveSourceFile helpers', () => {
         lineCount: 1728,
         sparse: true,
         metricsColumns: [
-          { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'number' },
-          { id: 'samplingStall', label: 'Sampling Stall', kind: 'number' },
+          { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+          { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
           { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'percent' },
         ],
       }),
@@ -92,8 +92,8 @@ describe('resolveSourceFile helpers', () => {
       placeholderFile({
         lineCount: 100,
         metricsColumns: [
-          { id: 'executionCount', label: 'Instructions Executed', kind: 'number' },
-          { id: 'tickCount', label: 'Tick Count', kind: 'number' },
+          { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
+          { id: 'tickCount', label: 'Tick Count', kind: 'countBar' },
         ],
         lines: [{ line: 2, values: { executionCount: 9, tickCount: 3 } }],
       }),

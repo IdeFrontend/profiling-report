@@ -12,7 +12,7 @@ function bigAsmFile(n: number): SourceFileModel {
     metricsColumns: [
       { id: 'address', label: 'Address', kind: 'text' },
       { id: 'assembly', label: 'Assembly', kind: 'text' },
-      { id: 'executionCount', label: 'Instructions Executed', kind: 'number' },
+      { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
     ],
     lines: Array.from({ length: n }, (_, i) => ({
       line: i + 1,
@@ -63,7 +63,7 @@ describe('SourceMetricsTable virtualization', () => {
       path: '/sdk/huge.h',
       text: `${Array.from({ length: n }, () => '').join('\n')}\n`,
       metricsColumns: [
-        { id: 'executionCount', label: 'Instructions Executed', kind: 'number' },
+        { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
       ],
       lines: [
         { line: 3, values: { executionCount: 10 } },
@@ -95,12 +95,12 @@ describe('SourceMetricsTable virtualization', () => {
       path: '/sdk/kernel.asc',
       text: `${Array.from({ length: 24 }, () => '').join('\n')}\n`,
       metricsColumns: [
-        { id: 'executionCount', label: 'Instructions Executed', kind: 'number' },
+        { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
         { id: 'relTime', label: 'Relative time', kind: 'bar' },
         { id: 'warpOccupancy', label: 'Warp occupancy', kind: 'bar' },
       ],
       lines: [
-        { line: 17, values: { executionCount: 3 } },
+        { line: 17, values: { executionCount: 3, relTime: 0.2, warpOccupancy: 0.5 } },
         { line: 22, values: { executionCount: 0 } },
         { line: 24, values: { executionCount: 5 } },
       ],
@@ -134,9 +134,11 @@ describe('SourceMetricsTable virtualization', () => {
     const gaps = wrapper.findAll('.pr-src-metrics__row--gap');
     expect(gaps).toHaveLength(4);
     expect(gaps.map((tr) => tr.text())).toEqual(['', '', '', '']);
-    // Skipped ranges stay blank — no hatch bar on Relative time / Warp occupancy.
+    // Skipped ranges stay blank; zero / missing stay blank; non-zero paints bars.
     expect(wrapper.findAll('.pr-src-metrics__row--gap .pr-src-metrics__bar-track')).toHaveLength(0);
-    expect(wrapper.findAll('tr[data-line="17"] .pr-src-metrics__bar-track')).toHaveLength(2);
+    expect(wrapper.findAll('tr[data-line="17"] [data-testid="source-metric-bar"]')).toHaveLength(3);
+    expect(wrapper.findAll('tr[data-line="22"] [data-testid="source-metric-bar"]')).toHaveLength(0);
+    expect(wrapper.findAll('tr[data-line="24"] [data-testid="source-metric-bar"]')).toHaveLength(1);
     wrapper.unmount();
 
     const marked = mount(SourceMetricsTable, {

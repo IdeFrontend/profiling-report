@@ -105,6 +105,15 @@ describe('adaptEmulateSourceCorrelation', () => {
       'warpOccupancy',
       'vectorUtilization',
     ]);
+    expect(model!.assembly.metricsColumns.map((c) => [c.id, c.kind])).toEqual([
+      ['address', 'text'],
+      ['assembly', 'text'],
+      ['executionCount', 'countBar'],
+      ['tickCount', 'countBar'],
+      ['relTime', 'bar'],
+      ['warpOccupancy', 'bar'],
+      ['vectorUtilization', 'percent'],
+    ]);
   });
 
   it('PR-SRC-012: VectorUtilization 0–100 scales by 100, including 1 and fractions', () => {

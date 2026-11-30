@@ -233,6 +233,25 @@ function restoreThemeIfOverridden() {
 const metricColumns = computed(() => props.file.metricsColumns);
 const metricColIds = computed(() => metricColumns.value.map((c) => c.id));
 
+/** Same value-metric set as SourceMetricsTable — 16px outer / 12px between. */
+function isValueMetricKind(kind: string): boolean {
+  return kind === 'bar' || kind === 'countBar' || kind === 'percent' || kind === 'number';
+}
+
+const valueMetricColIds = computed(() =>
+  metricColumns.value.filter((c) => isValueMetricKind(c.kind)).map((c) => c.id),
+);
+
+function valueMetricEdgeClass(colId: string): Record<string, boolean> {
+  const ids = valueMetricColIds.value;
+  const i = ids.indexOf(colId);
+  if (i < 0) return {};
+  return {
+    'pr-sudu-pane__metric-th--first': i === 0,
+    'pr-sudu-pane__metric-th--last': i === ids.length - 1,
+  };
+}
+
 const metricColWidths = ref<Record<string, number>>(
   ensureSourceColWidths(metricColIds.value),
 );
@@ -950,7 +969,13 @@ defineExpose({
                   :key="col.id"
                   :title="col.label"
                   class="pr-sudu-pane__metric-th"
-                  :class="{ 'pr-sudu-pane__th-left': col.id === 'address' }"
+                  :class="[
+                    {
+                      'pr-sudu-pane__th-left': col.id === 'address',
+                      'pr-sudu-pane__metric-th--pad': isValueMetricKind(col.kind),
+                    },
+                    isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+                  ]"
                 >
                   <span class="pr-sudu-pane__th-label">{{ col.label }}</span>
                   <span
@@ -1194,6 +1219,19 @@ defineExpose({
   text-overflow: ellipsis;
   height: var(--pr-src-row-h);
   background: #2a2a2a;
+}
+
+/* 1130 value-metric headers: 16px outer / 12px between (match body metric-pad). */
+.pr-sudu-pane__head-table th.pr-sudu-pane__metric-th--pad {
+  padding: 0 6px;
+}
+
+.pr-sudu-pane__head-table th.pr-sudu-pane__metric-th--pad.pr-sudu-pane__metric-th--first {
+  padding-left: 16px;
+}
+
+.pr-sudu-pane__head-table th.pr-sudu-pane__metric-th--pad.pr-sudu-pane__metric-th--last {
+  padding-right: 16px;
 }
 
 .pr-sudu-pane__head-table th:last-child {

@@ -184,8 +184,8 @@ describe('SourceDiffView', () => {
 
   it('PR-DIFF-207: Navigate By highlights one shared metric; scroll sync is always on', async () => {
     const columns: SourceMetricsColumn[] = [
-      { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'bar' },
-      { id: 'samplingStall', label: 'Sampling Stall', kind: 'bar' },
+      { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+      { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
     ];
     const wrapper = mount(SourceDiffView, {
       props: {

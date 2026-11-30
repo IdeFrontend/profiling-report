@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Occupancy hatch is a CSS contract, so assert the declared rule bodies in the SFC.
+// 1130 bar chrome is a CSS contract, so assert the declared rule bodies in the SFC.
 const src = readFileSync(resolve(__dirname, 'SourceMetricsTable.vue'), 'utf8');
 
 function ruleBody(selector: string): string {
@@ -19,19 +19,52 @@ describe('SourceMetricsTable overscroll', () => {
   });
 });
 
-describe('SourceMetricsTable occupancy hatch', () => {
-  it('draws the 135deg hatch on the unfilled track, never on the fill', () => {
+describe('SourceMetricsTable 1130 metric bars', () => {
+  it('uses a transparent track and solid #3f64ae fill (no hatch capsule)', () => {
     const track = ruleBody('.pr-src-metrics__bar-track');
-    // Axis stops at 135deg; horizontal period 4px is a whole number of device pixels at every DPR.
-    expect(track).toContain(
-      'repeating-linear-gradient(135deg, rgb(52 52 52) 0 1.0606601717798212px, transparent 1.0606601717798212px 2.8284271247461903px)',
-    );
-    expect(track).toContain('var(--table-bg)');
+    expect(track).not.toContain('repeating-linear-gradient');
+    expect(track).toContain('height: 16px');
+    expect(track).toContain('width: 100%');
+    expect(track).toContain('border-radius: 4px');
+    expect(track).toContain('border: 1px solid rgba(255, 255, 255, 0.1)');
 
     const fill = ruleBody('.pr-src-metrics__bar-fill');
+    expect(fill).toContain('background: #3f64ae');
     expect(fill).not.toContain('gradient');
+    expect(fill).toContain('border-radius: 4px 0 0 4px');
+
+    const bar = ruleBody('.pr-src-metrics__bar');
+    expect(bar).not.toContain('gap:');
+    expect(bar).toContain('position: relative');
+
+    const label = ruleBody('.pr-src-metrics__bar-label');
+    expect(label).toContain('position: absolute');
+    expect(label).toContain('right: 8px');
 
     const tip = ruleBody('.pr-src-metrics__tip');
     expect(tip).toContain('--table-bg: #1e1e1e');
+  });
+
+  it('draws a 1px row rule on bar cells only (not # / Address / Assembly)', () => {
+    expect(src).toContain(
+      'tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler)\n  td.pr-src-metrics__bar-cell',
+    );
+    expect(src).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+  });
+
+  it('spaces value metrics 12px apart with 16px from the group edges', () => {
+    const cell = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad',
+    );
+    expect(cell).toContain('padding: 0 6px');
+    const first = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--first,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--first',
+    );
+    expect(first).toContain('padding-left: 16px');
+    const last = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--last,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--last',
+    );
+    expect(last).toContain('padding-right: 16px');
+    expect(ruleBody('.pr-src-metrics__bar-label')).toContain('right: 8px');
   });
 });

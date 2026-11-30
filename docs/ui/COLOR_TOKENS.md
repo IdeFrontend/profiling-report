@@ -33,6 +33,7 @@ Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MST
 | Zoom pill fill | `#363636` | Compound zoom control |
 | Zoom track filled | `#FFFFFF` | Left of thumb |
 | Zoom track unfilled | `#1A1A1A` | Right of thumb |
+| Source metrics bar fill | `#3F64AE` | [`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) countBar / bar cells ([`1130/SourceCodeCompareFromTab`](./source/1130/SourceCodeCompareFromTab/screenshot.png)) |
 
 Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 

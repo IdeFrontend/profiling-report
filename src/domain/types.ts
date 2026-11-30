@@ -504,7 +504,8 @@ export interface ReportViewModel {
 export interface SourceMetricsColumn {
   id: string;
   label: string;
-  kind: 'number' | 'percent' | 'bar' | 'text';
+  /** `countBar`: absolute count with max-relative fill; `bar`: 0..1 fraction shown as %. */
+  kind: 'number' | 'percent' | 'bar' | 'countBar' | 'text';
 }
 
 export interface SourceStallBreakdown {
