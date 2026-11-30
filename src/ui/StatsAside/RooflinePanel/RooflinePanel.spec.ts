@@ -387,10 +387,11 @@ describe('RooflinePanel', () => {
     const heightBefore = card.element.getBoundingClientRect().height;
     const tipW = Number(src.match(/const TIP_EST_W = (\d+)/)?.[1]);
     const tipH = Number(src.match(/const TIP_EST_H = (\d+)/)?.[1]);
-    // 3 wrapped name lines + 2 value lines + name margin + pad + border.
-    const minTipH = 12 * 1.45 * 5 + 4 + 8 * 2 + 1 * 2;
+    // Up to ~4 wrapped name lines + 3 knee value lines + name margin + pad + border.
+    const minTipH = 12 * 1.45 * 7 + 4 + 8 * 2 + 1 * 2;
     expect(tipW).toBe(280);
     expect(tipH).toBeGreaterThanOrEqual(minTipH);
+    expect(src).toContain('clampTipToViewport');
 
     const point = wrapper.get('[data-testid="roofline-point"]');
     expect(point.attributes('r')).toBe('4');
@@ -440,6 +441,62 @@ describe('RooflinePanel', () => {
     await point.trigger('mousemove', { clientX: 40, clientY: nearBottom });
     expectBeside(40, nearBottom);
     expect(parseFloat(tip.style.bottom)).toBe(window.innerHeight - nearBottom + FIXED_TIP_OFFSET_PX);
+  });
+
+  it('PR-ROOF-004: layout clamps a tip that would crop past the viewport', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    await point.trigger('mouseenter', { clientX: 40, clientY: 80 });
+    const tip = document.querySelector('[data-testid="roofline-tooltip"]') as HTMLElement;
+    expect(tip).toBeTruthy();
+
+    const vh = window.innerHeight;
+    const tipH = 140;
+    const tipW = 200;
+    // Estimate placed below-right; real box still overflows the bottom (and later the left).
+    tip.getBoundingClientRect = () =>
+      ({
+        x: 52,
+        y: vh - 40,
+        width: tipW,
+        height: tipH,
+        top: vh - 40,
+        left: 52,
+        right: 52 + tipW,
+        bottom: vh - 40 + tipH,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+
+    await point.trigger('mousemove', { clientX: 40, clientY: 80 });
+    await nextTick();
+    await nextTick();
+    expect(tip.style.bottom).toBe('auto');
+    expect(parseFloat(tip.style.top)).toBe(
+      Math.max(FIXED_TIP_PAD_PX, vh - tipH - FIXED_TIP_PAD_PX),
+    );
+
+    const nearRight = window.innerWidth - 40;
+    tip.getBoundingClientRect = () =>
+      ({
+        x: -30,
+        y: 100,
+        width: tipW,
+        height: tipH,
+        top: 100,
+        left: -30,
+        right: -30 + tipW,
+        bottom: 100 + tipH,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+    await point.trigger('mousemove', { clientX: nearRight, clientY: 80 });
+    await nextTick();
+    await nextTick();
+    expect(tip.style.right).toBe('auto');
+    expect(parseFloat(tip.style.left)).toBe(FIXED_TIP_PAD_PX);
   });
 
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {

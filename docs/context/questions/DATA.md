@@ -101,6 +101,6 @@ Open **DATA** questions (file/field/formula data mapping). Status enum, prefix t
 
 **Question:** How should the viewer map npu-simulator Roofline embeds (`RooflineMetadata` / `RooflinePoints` / `RooflineComputePeaks` / `RooflineBandwidthPeaks`, optional `roofline.json`) into `reportModel.roofline` — axis units (GOP/s vs TOps/s), which dtype×bandwidth roofs to draw, AIC `tf32_hf32` legend id, point coloring, and CSV vs JSON precedence?
 
-**Answer so far (2026-11-17):** Prefer packed `Roofline*.csv` gated by `AnalysisState` `roofline` passed; convert Y/peaks GOPS → TOps/s (`/1000`); draw the producer HTML all-on roof set (per-unit compute×bandwidth cross-product); new series id `aic-tf32-hf32`; point color by execution-mode heuristic; `roofline.json` fallback only. See DATA-57a.
+**Answer so far (2026-11-17):** Prefer packed `Roofline*.csv` gated by `AnalysisState` `roofline` passed; convert Y/peaks GOPS → TOps/s (`/1000`); draw the producer HTML all-on roof set (per-unit compute×bandwidth cross-product); new series id `aic-tf32-hf32`; point color by execution-mode heuristic; `roofline.json` fallback only. Point tip labels keep the full `FunctionName` (no 45-char truncate). See DATA-57a.
 
 **Specs when answered:** [roofline](../../views/roofline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-016, [view-models](../../../specs/core/view-models.spec.md), [RooflinePanel.spec.md](../../../src/ui/StatsAside/RooflinePanel/RooflinePanel.spec.md).
