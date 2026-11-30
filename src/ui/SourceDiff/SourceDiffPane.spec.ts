@@ -1132,15 +1132,57 @@ describe('SourceDiffPane', () => {
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const clickAt = (y: number): void => {
+      const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+      Object.defineProperty(event, 'offsetY', { value: y });
+      host.element.dispatchEvent(event);
+    };
     // The click lands on the line the caret already sits on: the mark stays put.
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
     await host.trigger('pointerdown', { button: 0 });
-    await host.trigger('mousedown', { button: 0 });
+    clickAt(1 * 18 + 2);
     expect(table.scrollTop).toBe(1 * 18);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(1 * 18);
     expect(listener).toHaveBeenLastCalledWith(1 * 18);
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a filler-row click does not scroll back to the marked row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
+    // Row 2 is filler on this side, so the caret stays on row 1.
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: 1 * 18 + 2 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    expect(table.scrollTop).toBe(0);
     wrapper.unmount();
   });
 
@@ -1273,8 +1315,8 @@ describe('SourceDiffPane', () => {
     // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
     // Non-bubbling: only the pane's capture-phase listener can see this key.
-    const pressKey = async (key: string, caret0: number): Promise<void> => {
-      canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: false }));
+    const pressKey = async (key: string, caret0: number, ctrl = false): Promise<void> => {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: false }));
       // SideDiff moves the caret after its own keydown handling.
       view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
       await flushPromises();
@@ -1292,6 +1334,25 @@ describe('SourceDiffPane', () => {
     // A horizontal key moves within the line and leaves the mark alone.
     await pressKey('ArrowRight', 5);
     expect(wrapper.emitted('select-view-row')).toHaveLength(2);
+    // The table is scrolled: a move to an above row brings it back to the top.
+    await pressKey('ArrowUp', 1);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    expect(table.scrollTop).toBe(1 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(1 * 18);
+    expect(listener).toHaveBeenLastCalledWith(1 * 18);
+    // Ctrl+PageDown / PageUp move the caret to the last / first visible line.
+    await pressKey('PageDown', 5, true);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
+    expect(table.scrollTop).toBe(3 * 18);
+    expect(listener).toHaveBeenLastCalledWith(3 * 18);
+    await pressKey('PageUp', 0, true);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
+    expect(table.scrollTop).toBe(0);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
+    expect(listener).toHaveBeenLastCalledWith(0);
+    // Ctrl with an arrow only scrolls the canvas, so the mark stays.
+    await pressKey('ArrowDown', 0, true);
+    expect(wrapper.emitted('select-view-row')).toHaveLength(5);
     wrapper.unmount();
   });
 

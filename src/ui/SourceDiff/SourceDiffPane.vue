@@ -721,7 +721,9 @@ function revealViewRowIfOutside(line: number): void {
  * caret moves after this handler, so read it on the next microtask.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
-  if (!view || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!view || event.altKey || event.metaKey) return;
+  // Ctrl+PageUp/PageDown move the caret to the first/last visible line; Ctrl+arrows only scroll.
+  if (event.ctrlKey && event.key !== 'PageUp' && event.key !== 'PageDown') return;
   if (!CARET_MOVE_KEYS.has(event.key)) return;
   queueMicrotask(() => {
     if (!view || disposed) return;
@@ -740,6 +742,12 @@ function onEditorPointerDownCapture(): void {
   caretAtPointerDown = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
 }
 
+/** View row under the pointer. The canvas repaints, so this needs no scroll term. */
+function viewRowAtPointer(event: MouseEvent): number | null {
+  const row = Math.floor(event.offsetY / rowH.value) + 1;
+  return row >= 1 && row <= props.rows.length ? row : null;
+}
+
 /**
  * Canvas click. SideDiff moves the caret in its own mousedown listener; this
  * host listener bubbles afterward so `$caretLine0` is the clicked document line.
@@ -754,11 +762,12 @@ function onEditorMouseDown(event: MouseEvent): void {
   const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
   if (viewIndex < 0) return;
   const viewRow = viewIndex + 1;
-  // Code-map / gutter: caret unchanged. A click on the marked row skips the
-  // re-mark but must still scroll; a filler current keeps the caret where it is.
+  // Code-map / gutter: caret unchanged. Only a click on the marked row's own
+  // band scrolls; a filler click leaves the caret but must not jump the mark.
   // Boot / unmarked still emits so a first click on line 1 marks.
   if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
-    if (viewRow === props.currentViewRow) onRowClick(viewRow);
+    const clicked = viewRowAtPointer(event);
+    if (clicked != null && clicked === props.currentViewRow) onRowClick(clicked);
     return;
   }
   onRowClick(viewRow);

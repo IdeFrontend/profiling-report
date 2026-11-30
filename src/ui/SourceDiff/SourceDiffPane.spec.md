@@ -59,11 +59,13 @@ source-line metrics table for that side.
   document caret back to the view row and runs the same row click, so both planes
   scroll that row toward the top, clamped to the table range, and the parent marks
   it. A caret-static click on the already-marked row still scrolls and only skips
-  the re-mark. A vertical caret key (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`)
-  in the canvas maps the moved document caret to its view row, scrolls only when
-  that row sits outside the visible table area, and emits `select-view-row` so the
-  parent marks both panes. The pane listens in the capture phase because SideDiff
-  stops keydown propagation on its own canvas.
+  the re-mark; a click on a filler row never scrolls back to the marked row. A
+  vertical caret key (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`) in the canvas
+  maps the moved document caret to its view row, scrolls only when that row sits
+  outside the visible table area, and emits `select-view-row` so the parent marks
+  both panes. Ctrl+PageUp and Ctrl+PageDown keep the library behavior and jump to
+  the first or last visible line. The pane listens in the capture phase because
+  SideDiff stops keydown propagation on its own canvas.
 
 ## Acceptance Criteria
 
@@ -86,4 +88,4 @@ source-line metrics table for that side.
 - **PR-DIFF-117** An unequal **edition** hunk (Sudu DiffRange `$type` 3, or both sides non-empty) paints **modified** on every metrics row that has a source line on this side — including unpaired excess lines the other pane lacks. Pure delete (baseline-only) still paints **removed**; pure insert (current-only) paints **added**. The empty side of an excess row stays blank/untinted.
 - **PR-DIFF-119** The metrics chrome head exposes `source-col-resize` on every metric column except the last (same rule as Source metrics column resize). Dragging a handle trades width with the next column so only that divider moves; the body table follows via `v-model:column-widths`.
 - **PR-DIFF-221** A search query paints this side's canvas matches through SideDiff `highlightRanges`. A newer file text does not paint until the replacement diff model is set. An empty query clears the marks.
-- **PR-DIFF-224** A vertical caret key in the canvas (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`) maps the moved document caret through `sideLine` to its view row and emits `select-view-row`, so both panes mark that row. The pane scrolls its metrics table (and the sibling through `scrollListener`) only when the row sits outside the visible table area, scrolling an above row to the top and a below row to the bottom, clamped to the table range. Keys with Ctrl, Alt or Meta and horizontal keys change nothing. The pane listens on the canvas host in the capture phase, because SideDiff stops keydown propagation on its own canvas.
+- **PR-DIFF-224** A vertical caret key in the canvas (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`) maps the moved document caret through `sideLine` to its view row and emits `select-view-row`, so both panes mark that row. The pane scrolls its metrics table (and the sibling through `scrollListener`) only when the row sits outside the visible table area, scrolling an above row to the top and a below row to the bottom, clamped to the table range. Ctrl+PageUp and Ctrl+PageDown still move the caret to the first or last visible line and mark it. Alt, Meta, Ctrl with `ArrowUp`/`ArrowDown`, and horizontal keys change nothing. The pane listens on the canvas host in the capture phase, because SideDiff stops keydown propagation on its own canvas.
