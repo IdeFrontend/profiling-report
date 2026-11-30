@@ -1,26 +1,52 @@
 /**
- * Resolve `npu-rep-html.mjs`: honor `NPU_REP_HTML`, else cache under
- * `~/.cache/npu-rep-html/<tag>/` after fetching a GitCode release that ships
- * the asset. `releases/latest` may omit it, so we scan release pages.
+ * Resolve `npu-rep-html.mjs`:
+ *   NPU_REP_HTML → packaged vendor/ → ~/.cache → GitCode download.
+ * `releases/latest` may omit the asset, so we scan release pages when downloading.
  */
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, readFileSync } from 'node:fs'
 import { access, mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 
 const RELEASES_API =
   'https://api.gitcode.com/api/v5/repos/opdevtools/plugin_release/releases'
 const ASSET_NAME = 'npu-rep-html.mjs'
+const PACKAGE_NAME = 'dsh-profiling-report'
 const SHEBANG = '#!/usr/bin/env node'
 /** Last-known tag that published the asset when the API list is empty. */
 const FALLBACK_TAG = '1.5.5'
 
+/**
+ * Directory that contains this package's `package.json`.
+ * Works from the bundled `lib/index.js` and from `tsx` loading `src/shared/`.
+ */
+export function packageRoot(): string {
+  let dir = dirname(fileURLToPath(import.meta.url))
+  for (let i = 0; i < 8; i += 1) {
+    try {
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: string }
+      if (pkg.name === PACKAGE_NAME) return dir
+    } catch {
+      /* keep walking */
+    }
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return join(dirname(fileURLToPath(import.meta.url)), '..')
+}
+
+export function vendorScriptPath(root = packageRoot()): string {
+  return join(root, 'vendor', ASSET_NAME)
+}
+
 export interface ResolveCliResult {
   scriptPath: string
   tag: string | null
-  source: 'env' | 'cache' | 'download'
+  source: 'env' | 'vendor' | 'cache' | 'download'
 }
 
 function cacheRoot(): string {
@@ -128,6 +154,11 @@ export async function resolveNpuRepHtmlCli(): Promise<ResolveCliResult> {
       throw new Error(`NPU_REP_HTML is not a usable npu-rep-html.mjs: ${fromEnv}`)
     }
     return { scriptPath: fromEnv, tag: null, source: 'env' }
+  }
+
+  const vendor = vendorScriptPath()
+  if (await isUsableScript(vendor)) {
+    return { scriptPath: vendor, tag: null, source: 'vendor' }
   }
 
   const { tag, url } = await fetchReleaseWithAsset()

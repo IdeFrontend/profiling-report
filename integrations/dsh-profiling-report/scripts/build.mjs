@@ -15,13 +15,14 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const watch = process.argv.includes('--watch')
 const banner = `/*! ${pkg.name} v${pkg.version} | ${pkg.license} */`
 
-const PLATFORM_MODULES = ['react']
+const PLATFORM_MODULES = ['react', '@deepseek-ai/dsh-util-crypto']
 
 /** Host peers must resolve from the running dsh profile, not from this bundle. */
 const HOST_EXTERNALS = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-tools',
   '@deepseek-ai/schemastery',
+  '@deepseek-ai/dsh-util-crypto',
 ]
 
 /** @type {import('esbuild').BuildOptions} */

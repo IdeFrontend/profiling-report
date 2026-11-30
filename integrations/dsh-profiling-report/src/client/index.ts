@@ -1,12 +1,15 @@
 /**
  * Browser half: register a `.npu-rep` document previewer that converts via the
- * host route and iframes the self-contained HTML.
+ * host route, iframes the HTML, and bridges CannWork emits into
+ * `remote.session.prompt` (queue).
  *
- * Runtime value imports are limited to `react` (platform module table).
+ * Runtime value imports are limited to the platform module table (`react`,
+ * `@deepseek-ai/dsh-util-crypto`).
  */
 import { createElement, useCallback } from 'react'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { DICTS, NS, type Translate } from './i18n.ts'
-import { NpuRepPreview } from './NpuRepPreview.tsx'
+import { NpuRepPreview, type PromptSession, type SessionPromptResult } from './NpuRepPreview.tsx'
 import css from './styles.css'
 
 interface LocaleService {
@@ -46,6 +49,17 @@ interface SlotsService {
   register(registration: { name: string; id?: string }, component: (props: SlotComponentProps) => unknown): unknown
 }
 
+interface SessionPromptFace {
+  prompt: (
+    request: {
+      requestId: string
+      sessionId: string
+      mode: 'queue'
+      content: ReadonlyArray<{ type: 'text'; text: string }>
+    },
+  ) => Promise<SessionPromptResult>
+}
+
 interface ClientContext {
   locale: LocaleService
   slots: SlotsService
@@ -67,9 +81,19 @@ function filePathOf(props: SlotComponentProps): string | undefined {
   return typeof absolute === 'string' && absolute.trim() ? absolute.trim() : undefined
 }
 
-function PreviewBody(props: SlotComponentProps & { t: Translate }) {
+function sessionRemoteOf(ctx: ClientContext): SessionPromptFace | undefined {
+  const remote = ctx.get?.('remote') as { session?: SessionPromptFace } | undefined
+  if (!remote?.session || typeof remote.session.prompt !== 'function') return undefined
+  return remote.session
+}
+
+function PreviewBody(props: SlotComponentProps & {
+  t: Translate
+  promptSession?: PromptSession
+}) {
   const path = filePathOf(props)
   const content = props.content
+  const sessionId = props.useTabInfo?.()?.tab?.sessionId
   const onLoaded = useCallback((version?: unknown) => {
     content?.loaded?.(version)
   }, [content])
@@ -79,6 +103,9 @@ function PreviewBody(props: SlotComponentProps & { t: Translate }) {
 
   return createElement('div', { className: 'dpr-root' }, createElement(NpuRepPreview, {
     filePath: path,
+    sessionId,
+    mintRequestId: () => randomUUID(),
+    promptSession: props.promptSession,
     t: props.t,
     revision: content?.revision,
     onLoaded,
@@ -103,6 +130,11 @@ function apply(ctx: ClientContext): void {
   const documentPreviews = ctx.documentPreviews
     ?? (typeof ctx.get === 'function' ? ctx.get('documentPreviews') as DocumentPreviewsService | undefined : undefined)
 
+  const remote = sessionRemoteOf(ctx)
+  const promptSession: PromptSession | undefined = remote
+    ? (request) => remote.prompt(request)
+    : undefined
+
   if (documentPreviews && typeof documentPreviews.register === 'function') {
     ctx.effect(() => documentPreviews.register({
       id: PREVIEW_ID,
@@ -116,13 +148,13 @@ function apply(ctx: ClientContext): void {
 
     ctx.slots.inject(DOC_SLOT, () => ctx.slots.register(
       { name: DOC_SLOT, id: PREVIEW_ID },
-      (props) => createElement(PreviewBody, { ...props, t }),
+      (props) => createElement(PreviewBody, { ...props, t, promptSession }),
     ))
   }
 }
 
 module.exports = {
   name: NS,
-  inject: ['slots', 'locale'],
+  inject: ['slots', 'locale', 'remote', 'remote.session'],
   apply,
 }

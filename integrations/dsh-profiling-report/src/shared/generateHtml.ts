@@ -24,7 +24,7 @@ export interface GenerateHtmlResult {
   inputPath: string
   scriptPath: string
   tag: string | null
-  source: 'env' | 'cache' | 'download'
+  source: 'env' | 'vendor' | 'cache' | 'download'
   stdout: string
   stderr: string
 }

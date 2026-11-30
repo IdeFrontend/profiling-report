@@ -71,6 +71,7 @@ The stats aside hides 引用 and 查看 for 1130 pending CANNWork API integratio
 [view-models](./view-models.spec.md) — the `ReportViewModel` sections reused by reference. Consumers: [StatsAside](../../src/ui/StatsAside/StatsAside.spec.md), [ProfilingReport](../../src/ui/ProfilingReport/ProfilingReport.spec.md).
 
 ## Changelog
+- **2026-11-30** — HTML hosts (report-shell / `npu-rep-html`) may bridge `cannbot-request` and session chrome via versioned `postMessage`; DeepSeek Harness injects analysis turns with `remote.session.prompt` (queue). Payload assembly and `CANNBOT_PROMPT` are unchanged for MSTT.
 - **2026-11-17** — Hide Reference and View for 1130 until CANNWork API integration in 1209. Idle and settled show analysis; running shows stop (PR-CANNBOT-003).
 - **2026-11-10** — Roofline scope activated: `CannbotScope` adds `roofline`, payload maps it to `roofline` only (points / series / mix labels). Implemented set is now four scopes; `sol` / `pipeline` / `communication` stay reserved.
 - **2026-11-09** — Review follow-up: the three-state rendering is restated to match the shipped code — 引用 is always on (idle 分析\|引用, running 正在分析\|引用, settled 分析\|引用\|查看), and the running label is 正在分析. Derivation rule (`PR-CANNBOT-003`) is unchanged. Superseded by the 1130 hide recorded on 2026-11-17.

@@ -3,7 +3,11 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { resolveNpuRepHtmlCli } from '../src/shared/resolveCli.ts'
+import {
+  packageRoot,
+  resolveNpuRepHtmlCli,
+  vendorScriptPath,
+} from '../src/shared/resolveCli.ts'
 
 test('NPU_REP_HTML pin wins when the file is a usable script', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dpr-cli-'))
@@ -30,5 +34,19 @@ test('NPU_REP_HTML missing file throws', async () => {
   } finally {
     if (prev === undefined) delete process.env.NPU_REP_HTML
     else process.env.NPU_REP_HTML = prev
+  }
+})
+
+test('packaged vendor wins when env is unset', async () => {
+  const prev = process.env.NPU_REP_HTML
+  delete process.env.NPU_REP_HTML
+  try {
+    const vendor = vendorScriptPath(packageRoot())
+    const resolved = await resolveNpuRepHtmlCli()
+    assert.equal(resolved.source, 'vendor')
+    assert.equal(resolved.scriptPath, vendor)
+    assert.equal(resolved.tag, null)
+  } finally {
+    if (prev !== undefined) process.env.NPU_REP_HTML = prev
   }
 })

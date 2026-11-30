@@ -50,3 +50,129 @@
   border: 0;
   background: #fff;
 }
+
+.dpr-banner {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  font-size: 12px;
+  background: color-mix(in srgb, #3078f0 18%, transparent);
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.dpr-cbmodal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.dpr-cbmodal {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--dsh-color-bg, #161a22);
+  color: var(--dsh-color-fg, #e8eaed);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  padding: 14px 16px 16px;
+}
+
+.dpr-cbmodal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dpr-cbmodal-title {
+  font-weight: 600;
+}
+
+.dpr-cbmodal-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.dpr-cbmodal-rows {
+  margin: 0 0 10px;
+}
+
+.dpr-cbmodal-row {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0;
+}
+
+.dpr-cbmodal-row dt {
+  width: 72px;
+  opacity: 0.7;
+}
+
+.dpr-cbmodal-row dd {
+  margin: 0;
+}
+
+.dpr-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  font-size: 12px;
+}
+
+.dpr-cbmodal-preview {
+  margin: 0 0 10px;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dpr-cbmodal-note {
+  margin: 0 0 12px;
+  opacity: 0.75;
+  font-size: 12px;
+}
+
+.dpr-cbmodal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dpr-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.dpr-btn--primary {
+  border-color: #3078f0;
+  background: #3078f0;
+  color: #fff;
+}
+
+.dpr-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
