@@ -71,7 +71,7 @@ export function matchRanges(text: string, query: string): SearchRange[] {
         startLineNumber: li + 1,
         startColumn: hit.index + 1,
         endLineNumber: li + 1,
-        endColumn: hit.index + q.length + 1,
+        endColumn: hit.index + hit.consumed + 1,
       });
       from = hit.index + hit.consumed;
     }

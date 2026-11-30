@@ -52,7 +52,20 @@ describe('matchRanges', () => {
       { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 2 },
     ]);
     expect(matchRanges('İ', 'i\u0307')).toEqual([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 2 },
+    ]);
+  });
+
+  it('sizes the range by the original characters the match covers', () => {
+    expect(matchRanges('i\u0307', 'İ')).toEqual([
       { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 3 },
+    ]);
+    expect(matchRanges('aİ', 'i\u0307')).toEqual([
+      { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 3 },
+    ]);
+    expect(matchRanges('İİ', 'i\u0307')).toEqual([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 2 },
+      { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 3 },
     ]);
   });
 });
