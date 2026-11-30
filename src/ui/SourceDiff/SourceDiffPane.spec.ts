@@ -1240,6 +1240,55 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-224: a keyboard caret move marks the mapped row and scrolls only at the edge', async () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: rows.map((_, index) => ({ line: index + 1, values: { cycles: (index + 1) * 10 } })),
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    await host.trigger('keydown', { key: 'ArrowDown' });
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    // Row 6 sits past the viewport bottom, so the table scrolls to reveal it.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 5;
+    await host.trigger('keydown', { key: 'ArrowDown' });
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
+    expect(table.scrollTop).toBe(3 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(3 * 18);
+    expect(listener).toHaveBeenLastCalledWith(3 * 18);
+    // A horizontal key moves within the line and leaves the mark alone.
+    await host.trigger('keydown', { key: 'ArrowRight' });
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-223: caret uses the document line after a filler above', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),

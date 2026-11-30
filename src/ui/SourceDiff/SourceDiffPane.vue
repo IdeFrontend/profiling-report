@@ -698,6 +698,41 @@ function onRowClick(line: number): void {
   emit('select-view-row', line);
 }
 
+/** Vertical caret keys; the caret lands after the editor's own keydown handling. */
+const CARET_MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);
+
+/** Scroll only when the row sits outside the visible table area, so one caret step never jumps. */
+function revealViewRowIfOutside(line: number): void {
+  const scroll = tableScrollEl.value;
+  if (!scroll) return;
+  const top = (line - 1) * rowH.value;
+  const viewTop = scroll.scrollTop;
+  // clientHeight is 0 until layout; then no row is visible and the scroll below applies.
+  if (top >= viewTop && top + rowH.value <= viewTop + scroll.clientHeight) return;
+  const css = top < viewTop ? top : Math.max(0, top + rowH.value - scroll.clientHeight);
+  setScrollCss(css);
+  // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
+  props.scrollListener?.(getScrollCss());
+}
+
+/**
+ * Keyboard caret move in the canvas: mark the mapped view row in both panes.
+ * The caret moves after this handler, so read it on the next microtask.
+ */
+function onEditorKeyDown(event: KeyboardEvent): void {
+  if (!view || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!CARET_MOVE_KEYS.has(event.key)) return;
+  queueMicrotask(() => {
+    if (!view || disposed) return;
+    const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+    if (line0 == null || line0 < 0) return;
+    const viewIndex = props.rows.findIndex((r) => sideLine(r) === line0 + 1);
+    if (viewIndex < 0) return;
+    revealViewRowIfOutside(viewIndex + 1);
+    emit('select-view-row', viewIndex + 1);
+  });
+}
+
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
 function onEditorPointerDownCapture(): void {
   if (!view) return;
@@ -1039,6 +1074,7 @@ defineExpose({ setScrollCss, scrollToRow });
           class="pr-src-diff-pane__editor"
           @pointerdown.capture="onEditorPointerDownCapture"
           @mousedown="onEditorMouseDown"
+          @keydown="onEditorKeyDown"
         />
         <div
           v-if="currentAccentTop !== null"
