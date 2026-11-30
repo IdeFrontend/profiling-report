@@ -135,17 +135,25 @@ void main() {
   vTickA = clamp(1.0 - pow(1.0 - uTickBand, overlap), 0.0, uTickAlphaMax);
 
   float screenY = glToPixelY(pos.y);
-  // Geometry no longer encodes tick density: a duration-0 tick paints exactly one device
-  // column centred on its timestamp; durables keep the exact extended span (+1 col if degenerate).
-  float screenL = floor(extendedL);
-  float screenR = ceil(extendedR);
+  // Ticks: one pixel-snapped column centred on the timestamp.
+  // Durables: the pre-tick rule - a sub-pixel event is centred continuously (center +- 0.5) so
+  // floor/ceil cannot make it flicker between one and two columns under fractional pan; wider
+  // events snap their extended edges (with a one-column guard if they collapse).
+  float extW = extendedR - extendedL;
+  float screenL;
+  float screenR;
   if (vTick > 0.5) {
-    // Pixel-snapped bar, uTickWidthPx device px wide: coverage is exactly 1 across it.
     float tickL = floor((lPx + rPx) * 0.5 - tickWpx * 0.5);
     screenL = tickL;
     screenR = tickL + tickWpx;
-  } else if (screenR <= screenL) {
-    screenR = screenL + 1.0;
+  } else if (extW < 1.0) {
+    float c = (extendedL + extendedR) * 0.5;
+    screenL = c - 0.5;
+    screenR = c + 0.5;
+  } else {
+    screenL = floor(extendedL);
+    screenR = ceil(extendedR);
+    if (screenR <= screenL) screenR = screenL + 1.0;
   }
   float screenX = mix(screenL, screenR, aTex.y);
   pos.x = pixelToGlX(screenX);
@@ -201,12 +209,12 @@ void main() {
   float rrShape = clamp(0.5 - dist, 0.0, 1.0);
   // Analytical length AA for durables (ticks add their density alpha on top).
   float cov = min(hCoverage, rrShape);
-  // Tick ladder: premultiplied output, one blend func for the whole interval pass
-  // (ONE, ONE_MINUS_SRC_ALPHA). Durables emit alpha 0 -> the blend degenerates to additive.
-  // Ticks emit alpha = c*cov -> overlaps accumulate source-over, converging to the lane
-  // colour (never white) with a gap-driven ladder: 1-(1-c)^N.
+  // Premultiplied output. uColor.xyz is already premultiplied by uColor.a (drawChunks), so a
+  // tick only scales rgb by its own alpha (tickK) - scaling by uColor.a again would make ticks
+  // a-times darker than their neighbours under search dim / mute / collapse fade.
+  // Durables: tickK = 0 -> alpha 0 (the pass blend is additive for their rows).
   float tickK = vTick * vTickA; // 0 for durables
-  float rgbK = uSrcOver > 0.5 ? cov : cov * mix(1.0, uColor.a * tickK, vTick);
+  float rgbK = uSrcOver > 0.5 ? cov : cov * mix(1.0, tickK, vTick);
   float alpha = uSrcOver > 0.5 ? uColor.a * cov : uColor.a * tickK * cov;
   outColor = vec4(uColor.xyz * rgbK, alpha);
 }

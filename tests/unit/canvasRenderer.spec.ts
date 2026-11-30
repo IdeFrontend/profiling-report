@@ -1444,7 +1444,17 @@ describe('PR-RENDER: lane chrome color', () => {
     // A covered column converges to uTickBand for any density: 1 - (1 - band)^(bars per px).
     expect(shaderSrc).toMatch(/1\.0 - pow\(1\.0 - uTickBand, overlap\)/);
     // Premultiplied output; durables carry alpha 0 in the shared pass.
+    // Premultiplied: rgb scales by the tick alpha only (uColor.xyz already carries uColor.a),
+    // alpha carries uColor.a * tickK * cov.
+    expect(shaderSrc).toMatch(/cov \* mix\(1\.0, tickK, vTick\)/);
     expect(shaderSrc).toMatch(/uColor\.a \* tickK \* cov/);
+    expect(shaderSrc).not.toMatch(/uColor\.a \* tickK, vTick/);
+    // Durables keep the pre-tick sub-pixel snap (continuous centre on a 1/2 px grid).
+    expect(shaderSrc).toMatch(/extW < 1\.0/);
+    expect(shaderSrc).toMatch(/screenL = c - 0\.5;/);
+    // Blend is chosen per row: additive for durable-only rows, source-over for tick rows.
+    expect(webglSrc).toMatch(/tickRow/);
+    expect(webglSrc).toMatch(/setRowBlend/);
     expect(shaderSrc).not.toMatch(/uUseCountMetric/);
     expect(shaderSrc).not.toMatch(/vStippleAlt/);
     expect(shaderSrc).not.toMatch(/uDensityCap/);

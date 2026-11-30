@@ -144,6 +144,8 @@ interface SubRowMesh {
   brightChunks: MeshChunk[] | null;
   /** Selected / multi intervals: selected-state fill (overlay no longer 2D-lifts the set). */
   liftChunks: MeshChunk[] | null;
+  /** Row carries duration-0 ticks, so it needs the source-over (alpha-accumulating) pass. */
+  tickRow: boolean;
 }
 
 interface LaneMeshes {
@@ -927,6 +929,20 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     // One CSS px wide tick bar in device px.
     if (swim.uTickWidthPx) gl.uniform1f(swim.uTickWidthPx, Math.max(1, Math.round(dpr)));
 
+    // Blend is chosen per row: durable-only rows keep the literal pre-tick additive mode,
+    // tick rows need source-over so their alphas accumulate. Cached to avoid redundant GL calls.
+    let blendOver = true;
+    const setRowBlend = (over: boolean): void => {
+      if (over === blendOver) return;
+      blendOver = over;
+      gl.blendFuncSeparate(
+        gl.ONE,
+        over ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE,
+        gl.ONE,
+        gl.ONE_MINUS_SRC_ALPHA,
+      );
+    };
+
     const muteRest =
       this.searchQuery.length === 0 && (this.selectedId != null || this.multiIds.size > 0);
     const mutedRgb = hexToRgb(SELECTION_MUTED_FILL);
@@ -966,8 +982,9 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
         const mute = muteRest && !meshes.summary;
         const srcOverBase = !!meshes.summary;
+        // Summary bars and tick rows composite; durable-only rows use the old additive mode.
+        setRowBlend(srcOverBase || row.tickRow);
         if (srcOverBase) {
-          gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 1);
         }
 
@@ -1014,7 +1031,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
               drawChunks(row.liftChunks, hexToRgb(eventFill(lane.color, 'selected')), 1);
             }
             if (!srcOverBase) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+              setRowBlend(row.tickRow);
               if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 0);
             }
           }
@@ -1291,6 +1308,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           emphasisLayers: null,
           brightChunks: null,
           liftChunks: null,
+          tickRow: events.some((e) => e.event.duration === 0),
         };
       });
       return {
