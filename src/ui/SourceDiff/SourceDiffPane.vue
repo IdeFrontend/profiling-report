@@ -226,8 +226,9 @@ import {
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
-import type { DiffRow } from './diffAlign';
+import { textForSideDiff, type DiffRow } from './diffAlign';
 
 const props = withDefaults(
   defineProps<{
@@ -249,6 +250,8 @@ const props = withDefaults(
     highlightColumn?: string | null;
     /** Whether this pane owns the focus ring. */
     focused?: boolean;
+    /** Paints case-insensitive matches on this side's source text. */
+    searchQuery?: string;
     /** Show this side's workspace picker button (the file text is a placeholder). */
     workspaceAvailable?: boolean;
     /** Accessible name / tooltip for the workspace picker button. */
@@ -263,6 +266,7 @@ const props = withDefaults(
     scrollListener: undefined,
     highlightColumn: null,
     focused: false,
+    searchQuery: '',
     workspaceAvailable: false,
     workspaceTitle: '',
   },
@@ -532,6 +536,16 @@ function onTableScroll(): void {
   props.scrollListener?.(scroll.scrollTop);
 }
 
+/**
+ * Paint this side's source matches. Ranges are document lines of the model
+ * text (`textForSideDiff` drops one trailing newline). An empty query clears.
+ */
+function applySearchHighlights(): void {
+  if (!view) return;
+  const ranges = matchRanges(textForSideDiff(props.metrics.text), props.searchQuery ?? '');
+  view.highlightRanges(ranges.length ? ranges : null);
+}
+
 /** Metrics row click scrolls the canvas to the same view row; SideDiff has no caret API. */
 function onRowClick(line: number): void {
   const css = Math.max(0, (line - 1) * rowH.value);
@@ -603,6 +617,7 @@ async function boot(): Promise<void> {
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) props.scrollListener?.(getScrollCss());
+    applySearchHighlights();
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -664,6 +679,15 @@ watch(
   () => props.diffModel,
   (model) => {
     if (view && model) view.setModel(model);
+    // setModel replaces the document the ranges were written on.
+    applySearchHighlights();
+  },
+);
+
+watch(
+  () => [props.searchQuery, props.metrics.text] as const,
+  () => {
+    applySearchHighlights();
   },
 );
 
@@ -678,6 +702,7 @@ onBeforeUnmount(() => {
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
   tableScrollEl.value = null;
+  view?.highlightRanges(null);
   view?.dispose();
   view = null;
 });

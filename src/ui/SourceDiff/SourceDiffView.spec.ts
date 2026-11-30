@@ -15,7 +15,10 @@ const sudu = vi.hoisted(() => ({
   }[],
   ranges: [] as { $fromL: number; $lenL: number; $fromR: number; $lenR: number }[],
   sides: [] as boolean[],
-  views: [] as { setModel: ReturnType<typeof vi.fn> }[],
+  views: [] as {
+    setModel: ReturnType<typeof vi.fn>;
+    highlightRanges: ReturnType<typeof vi.fn>;
+  }[],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
@@ -36,6 +39,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollVisible: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
+      highlightRanges: vi.fn(),
       dispose: vi.fn(),
     };
     sudu.views.push(view);
@@ -431,6 +435,21 @@ describe('SourceDiffView', () => {
     rightScroll.mockClear();
     vm.findNext();
     expect(rightScroll).toHaveBeenLastCalledWith(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: both panes paint their own source matches', async () => {
+    const wrapper = await mountView('alpha\nkeep', 'keep\nALPHA');
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    await nextTick();
+    const left = sudu.views[sudu.sides.indexOf(true)]!;
+    const right = sudu.views[sudu.sides.indexOf(false)]!;
+    expect(left.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
+    ]);
+    expect(right.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 6 },
+    ]);
     wrapper.unmount();
   });
 

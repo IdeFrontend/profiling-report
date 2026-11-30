@@ -16,7 +16,9 @@ Sudu `SideDiff` views fed by one shared diff model.
 - Navigation mirrors the Source tab and follows the focused pane: find next/previous
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
-  pane. Search does not move the Navigate By cursor. All of these scroll both panes.
+  pane. Both panes paint that query on their own source text as it changes; an empty
+  query clears the marks. Search does not move the Navigate By cursor. All of these
+  scroll both panes.
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes
