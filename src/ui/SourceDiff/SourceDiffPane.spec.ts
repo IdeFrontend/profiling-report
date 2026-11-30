@@ -1264,27 +1264,33 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
-    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    // The SideDiff mock appends no DOM: a stub canvas stands in for the library's,
+    // whose own keydown listener stops propagation before the event bubbles.
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
-    await host.trigger('keydown', { key: 'ArrowDown' });
-    await flushPromises();
+    // Non-bubbling: only the pane's capture-phase listener can see this key.
+    const pressKey = async (key: string, caret0: number): Promise<void> => {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: false }));
+      // SideDiff moves the caret after its own keydown handling.
+      view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
+      await flushPromises();
+    };
+    await pressKey('ArrowDown', 1);
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(table.scrollTop).toBe(0);
     expect(listener).not.toHaveBeenCalled();
     // Row 6 sits past the viewport bottom, so the table scrolls to reveal it.
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 5;
-    await host.trigger('keydown', { key: 'ArrowDown' });
-    await flushPromises();
+    await pressKey('ArrowDown', 5);
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
     expect(table.scrollTop).toBe(3 * 18);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(3 * 18);
     expect(listener).toHaveBeenLastCalledWith(3 * 18);
     // A horizontal key moves within the line and leaves the mark alone.
-    await host.trigger('keydown', { key: 'ArrowRight' });
-    await flushPromises();
+    await pressKey('ArrowRight', 5);
     expect(wrapper.emitted('select-view-row')).toHaveLength(2);
     wrapper.unmount();
   });

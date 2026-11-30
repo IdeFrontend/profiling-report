@@ -717,7 +717,8 @@ function revealViewRowIfOutside(line: number): void {
 
 /**
  * Keyboard caret move in the canvas: mark the mapped view row in both panes.
- * The caret moves after this handler, so read it on the next microtask.
+ * Capture phase: SideDiff stops keydown propagation on its own canvas, and the
+ * caret moves after this handler, so read it on the next microtask.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
   if (!view || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1074,7 +1075,7 @@ defineExpose({ setScrollCss, scrollToRow });
           class="pr-src-diff-pane__editor"
           @pointerdown.capture="onEditorPointerDownCapture"
           @mousedown="onEditorMouseDown"
-          @keydown="onEditorKeyDown"
+          @keydown.capture="onEditorKeyDown"
         />
         <div
           v-if="currentAccentTop !== null"
