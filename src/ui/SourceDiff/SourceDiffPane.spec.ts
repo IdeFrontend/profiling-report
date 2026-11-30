@@ -55,7 +55,18 @@ vi.mock('@sudu-ide/code-review', () => ({
   newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
     sudu.args.push(args);
     sudu.sides.push(left);
-    const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
+    // Real SideDiff rebuilds the palette on setTheme/setModel, which discards
+    // the code-map clear; the mock does the same so the regression is visible.
+    const opaqueMap = () => {
+      const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
+      return {
+        $deletedColor: { ...opaque },
+        $insertedColor: { ...opaque },
+        $editedColor: { ...opaque },
+        $editedColor2: { ...opaque },
+        $excludedColor: { ...opaque },
+      };
+    };
     const view = {
       setModel: vi.fn(),
       setVScrollVisible: vi.fn(),
@@ -68,19 +79,16 @@ vi.mock('@sudu-ide/code-review', () => ({
         $rootView0: {
           $editor3: {
             $model: { $caretLine0: 0 },
-            $colors: {
-              $codeMapBg: {
-                $deletedColor: { ...opaque },
-                $insertedColor: { ...opaque },
-                $editedColor: { ...opaque },
-                $editedColor2: { ...opaque },
-                $excludedColor: { ...opaque },
-              },
-            },
+            $colors: { $codeMapBg: opaqueMap() },
           },
         },
       },
     };
+    const rebuild = () => {
+      view.$w4.$rootView0.$editor3.$colors.$codeMapBg = opaqueMap();
+    };
+    view.setTheme.mockImplementation(rebuild);
+    view.setModel.mockImplementation(rebuild);
     sudu.views.push(view);
     return view;
   }),
@@ -903,9 +911,14 @@ describe('SourceDiffPane', () => {
     );
   });
 
-  it('PR-SOURCE-035: every metrics body plane draws the row separator, tinted and current rows skip it', () => {
+  it('PR-SOURCE-035: every metrics body plane draws the row separator, tinted and blank rows skip it', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 #2a2a2a/,
+    );
+    // The current row keeps its line on the plain plane; only the toned plane
+    // swaps it for the 2px select outline.
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
     );
     expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
   });
@@ -1074,7 +1087,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: filler view rows skip caret and highlight writes', async () => {
+  it('PR-DIFF-221: filler view rows keep the caret and clear the previous highlight', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1087,19 +1100,27 @@ describe('SourceDiffPane', () => {
         locale: 'en-US',
         diffModel: sudu.diffModel,
         workers: sudu.pool,
-        currentViewRow: null,
+        currentViewRow: 1,
       },
       attachTo: document.body,
     });
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
+    expect(view.highlightRanges).toHaveBeenCalledWith([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1_000_000 },
+    ]);
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     view.highlightRanges.mockClear();
+    view.setTheme.mockClear();
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
+    // Filler has no left line: caret stays put, the previous row loses its mark.
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
-    expect(view.highlightRanges).not.toHaveBeenCalled();
+    expect(view.highlightRanges).toHaveBeenCalledWith(null);
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
+    );
     wrapper.unmount();
   });
 
@@ -1207,6 +1228,35 @@ describe('SourceDiffPane', () => {
       expect(mapBg[key].$a).toBe(0);
     }
     expect(view.setModel).toHaveBeenCalledWith(sudu.diffModel);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-115: the code map stays hidden after every theme and model update', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const mapAlpha = () => {
+      const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
+      return [
+        mapBg.$deletedColor.$a,
+        mapBg.$insertedColor.$a,
+        mapBg.$editedColor.$a,
+        mapBg.$editedColor2.$a,
+        mapBg.$excludedColor.$a,
+      ];
+    };
+    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
+    // setTheme rebuilds $colors from the scheme; the clear must survive it.
+    await wrapper.setProps({ currentViewRow: 1 });
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalled();
+    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
+    // A later model swap redraws the palette too.
+    const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
+    await wrapper.setProps({ diffModel: nextModel });
+    await nextTick();
+    expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
     wrapper.unmount();
   });
 

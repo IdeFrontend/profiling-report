@@ -360,17 +360,35 @@ function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
 }
 
 /**
+ * setTheme rebuilds `$colors` from the scheme, so the code-map clear is lost.
+ * Re-clear after every theme write; setModel redraws the palette the same way.
+ */
+function applyTheme(sideDiff: SideDiffView, theme: Parameters<SideDiffView['setTheme']>[0]): void {
+  sideDiff.setTheme(theme);
+  hideSideDiffCodeMap(sideDiff);
+}
+
+function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
+  sideDiff.setModel(model);
+  hideSideDiffCodeMap(sideDiff);
+}
+
+/**
  * Silent caret + full-line highlight on this side's document line for the
  * aligned view row. Does not scroll (table / Navigate By own that). Diff bands
  * replace native currentLineBg, so highlightRanges paints above the hunk fill.
  * View index ≠ document line when fillers sit above the row — map via sideLine.
  * ponytail: `$model.$caretLine0`; upgrade if SideDiff grows setPosition.
  */
-function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): void {
+function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
   const row = props.rows[viewRow1 - 1];
   const docLine = row ? sideLine(row) : null;
-  // Filler on this side: leave sibling caret/highlight alone (shared DiffModel).
-  if (docLine == null) return;
+  // Filler on this side: no line is current here. Clear the previous full-line
+  // mark so it stops reading as the marked row; leave the sibling caret alone.
+  if (docLine == null) {
+    sideDiff.highlightRanges(null);
+    return false;
+  }
   const model = sideDiffEditor(sideDiff)?.$model;
   if (model) model.$caretLine0 = docLine - 1;
   // Full-line range draws above diff bands; also triggers WebWindow.repaint.
@@ -382,6 +400,7 @@ function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): void {
       endColumn: 1_000_000,
     },
   ]);
+  return true;
 }
 
 let view: SideDiffView | null = null;
@@ -622,7 +641,7 @@ function onTableScroll(): void {
 /** Bind the canvas document and remember the text those lines were built from. */
 function bindDiffModel(model: ITextDiffModel | null | undefined): void {
   if (!view || !model) return;
-  view.setModel(model);
+  applyModel(view, model);
   canvasText = textForSideDiff(props.metrics.text);
 }
 
@@ -639,15 +658,17 @@ function applySearchHighlights(): void {
 /** Apply native caret + theme for the shared current view row (or hide when null). */
 function applyCurrentViewRow(row1: number | null): void {
   if (!view) return;
-  if (row1 == null) {
-    view.highlightRanges(null);
-    view.setTheme(DIFF_EDITOR_THEME);
-    return;
-  }
   ignoreCaret = true;
   try {
-    setCaretViewRow(view, row1);
-    view.setTheme(DIFF_EDITOR_THEME_CARET);
+    if (row1 == null) {
+      view.highlightRanges(null);
+      applyTheme(view, DIFF_EDITOR_THEME);
+      return;
+    }
+    const painted = setCaretViewRow(view, row1);
+    // A filler row owns no line on this side, so keep the idle theme: the caret
+    // theme would light the line the caret was left on.
+    applyTheme(view, painted ? DIFF_EDITOR_THEME_CARET : DIFF_EDITOR_THEME);
   } finally {
     ignoreCaret = false;
   }
@@ -937,89 +958,89 @@ defineExpose({ setScrollCss, scrollToRow });
         data-testid="source-diff-head"
         :style="{ height: `${rowH}px`, lineHeight: `${rowH}px` }"
       >
-      <div class="pr-src-diff-pane__head-editor">
-        <table class="pr-src-diff-pane__head-table">
-          <colgroup>
-            <col class="pr-src-diff-pane__col-line">
-            <col>
-          </colgroup>
-          <thead>
-            <tr>
-              <th title="#">
-                #
-              </th>
-              <th :title="t('sourceDiffSourcePane', locale)">
-                {{ t('sourceDiffSourcePane', locale) }}
-              </th>
-            </tr>
-          </thead>
-        </table>
-      </div>
-      <div class="pr-src-diff-pane__head-metrics">
-        <table class="pr-src-diff-pane__head-table">
-          <colgroup>
-            <col
-              v-for="col in metricColumns"
-              :key="col.id"
-              :class="`pr-src-metrics__col--${col.id}`"
-              :style="metricColStyle(col.id)"
-            >
-          </colgroup>
-          <thead>
-            <tr>
-              <th
+        <div class="pr-src-diff-pane__head-editor">
+          <table class="pr-src-diff-pane__head-table">
+            <colgroup>
+              <col class="pr-src-diff-pane__col-line">
+              <col>
+            </colgroup>
+            <thead>
+              <tr>
+                <th title="#">
+                  #
+                </th>
+                <th :title="t('sourceDiffSourcePane', locale)">
+                  {{ t('sourceDiffSourcePane', locale) }}
+                </th>
+              </tr>
+            </thead>
+          </table>
+        </div>
+        <div class="pr-src-diff-pane__head-metrics">
+          <table class="pr-src-diff-pane__head-table">
+            <colgroup>
+              <col
                 v-for="col in metricColumns"
                 :key="col.id"
-                :title="col.label"
-                class="pr-src-diff-pane__metric-th"
-                :class="[
-                  { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
-                  isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
-                ]"
+                :class="`pr-src-metrics__col--${col.id}`"
+                :style="metricColStyle(col.id)"
               >
-                <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
-                <span
-                  v-if="sourceColCanResize(metricColIds, col.id)"
-                  class="pr-src-diff-pane__col-resize"
-                  data-testid="source-col-resize"
-                  :data-col="col.id"
-                  role="separator"
-                  :aria-label="t('sourceResizeColumn', locale)"
-                  @pointerdown="onMetricColResizeDown(col.id, $event)"
-                />
-              </th>
-            </tr>
-          </thead>
-        </table>
+            </colgroup>
+            <thead>
+              <tr>
+                <th
+                  v-for="col in metricColumns"
+                  :key="col.id"
+                  :title="col.label"
+                  class="pr-src-diff-pane__metric-th"
+                  :class="[
+                    { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
+                    isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+                  ]"
+                >
+                  <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
+                  <span
+                    v-if="sourceColCanResize(metricColIds, col.id)"
+                    class="pr-src-diff-pane__col-resize"
+                    data-testid="source-col-resize"
+                    :data-col="col.id"
+                    role="separator"
+                    :aria-label="t('sourceResizeColumn', locale)"
+                    @pointerdown="onMetricColResizeDown(col.id, $event)"
+                  />
+                </th>
+              </tr>
+            </thead>
+          </table>
+        </div>
       </div>
-    </div>
-    <div class="pr-src-diff-pane__body">
-      <div
-        ref="editorHost"
-        class="pr-src-diff-pane__editor"
-        @pointerdown.capture="onEditorPointerDownCapture"
-        @mousedown="onEditorMouseDown"
-      />
-      <p
-        v-if="loadError"
-        class="pr-src-diff-pane__error"
-        :data-testid="`source-diff-error-${side}`"
-      >
-        {{ loadError }}
-      </p>
-      <SourceMetricsTable
-        v-model:column-widths="metricColWidths"
-        :file="viewMetrics"
-        :hide-empty-columns="false"
-        :row-tones="rowTones"
-        :current-line="currentViewRow ?? null"
-        :row-height-css="rowH"
-        :show-header="false"
-        :show-line-numbers="false"
-        :locale="locale"
-        @row-click="onRowClick"
-      />
-    </div>
+      <div class="pr-src-diff-pane__body">
+        <div
+          ref="editorHost"
+          class="pr-src-diff-pane__editor"
+          @pointerdown.capture="onEditorPointerDownCapture"
+          @mousedown="onEditorMouseDown"
+        />
+        <p
+          v-if="loadError"
+          class="pr-src-diff-pane__error"
+          :data-testid="`source-diff-error-${side}`"
+        >
+          {{ loadError }}
+        </p>
+        <SourceMetricsTable
+          v-model:column-widths="metricColWidths"
+          :file="viewMetrics"
+          :hide-empty-columns="false"
+          :row-tones="rowTones"
+          :current-line="currentViewRow ?? null"
+          :row-height-css="rowH"
+          :show-header="false"
+          :show-line-numbers="false"
+          :locale="locale"
+          @row-click="onRowClick"
+        />
+      </div>
     </div>
   </div>
 </template>
