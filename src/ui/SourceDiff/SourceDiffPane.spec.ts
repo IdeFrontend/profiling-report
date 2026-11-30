@@ -881,12 +881,17 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    // Row 2 is `changed`: its diff fill wins, so the current line paints no range.
-    expect(view.highlightRanges.mock.calls.length).toBeGreaterThan(rangeCalls);
-    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    // Row 2 is `changed`: its diff fill wins, so every range painted after the
+    // mark is null, and the code-plane accent marks the line instead.
+    const markCalls = view.highlightRanges.mock.calls.slice(rangeCalls);
+    expect(markCalls.length).toBeGreaterThan(0);
+    for (const call of markCalls) expect(call[0]).toBeNull();
+    const accent = wrapper.get('.pr-src-diff-pane__current-accent');
+    expect(accent.attributes('style')).toContain('top: 18px');
+    expect(accent.attributes('style')).toContain('height: 18px');
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
-    expect(caretTheme[13]).toBe('#6b6b6b');
-    expect(caretTheme[14]).toBe('#6b6b6b');
+    expect(caretTheme[13]).toBe('#2a2a2a');
+    expect(caretTheme[14]).toBe('#2a2a2a');
     expect(caretTheme[15]).toBe('#224332');
 
     await wrapper.setProps({ currentViewRow: null });
@@ -1122,9 +1127,10 @@ describe('SourceDiffPane', () => {
     view.setTheme.mockClear();
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
-    // Filler has no left line: caret stays put and no range is painted.
+    // Filler has no left line: caret stays put, no range is painted, no accent.
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    expect(wrapper.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     expect(view.setTheme).toHaveBeenLastCalledWith(
       expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
     );

@@ -558,8 +558,8 @@ describe('SourceDiffView', () => {
       // The current line is the caret band, so no range is painted here.
       expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
       const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
-      expect(theme[13]).toBe('#6b6b6b');
-      expect(theme[14]).toBe('#6b6b6b');
+      expect(theme[13]).toBe('#2a2a2a');
+      expect(theme[14]).toBe('#2a2a2a');
     }
 
     await wrapper.setProps({ searchQuery: 'a' });

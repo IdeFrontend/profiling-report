@@ -10,7 +10,7 @@ const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_
   .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
 
 /** Neutral band for theme 13/14 while a row is current; not a diff tone. */
-const CURRENT_LINE_HEX = '#6b6b6b';
+const CURRENT_LINE_HEX = '#2a2a2a';
 
 /** Shared band colors; probe WeakMap keys the hide-caret object below. */
 const DIFF_EDITOR_THEME_BASE = {
@@ -311,6 +311,18 @@ const tableScrollEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
 const scrollCss = ref(0);
+/**
+ * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
+ * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
+ * tracks the same offset and hides on a row this side lacks.
+ */
+const currentAccentTop = computed<number | null>(() => {
+  const row1 = props.currentViewRow;
+  if (row1 == null) return null;
+  const row = props.rows[row1 - 1];
+  if (!row || sideLine(row) == null) return null;
+  return (row1 - 1) * rowH.value - scrollCss.value;
+});
 /** Font metrics measured once from a plain editor; SideDiff exposes no geometry. */
 const measurement = ref<DiffMeasurement | null>(null);
 
@@ -1021,6 +1033,11 @@ defineExpose({ setScrollCss, scrollToRow });
           @pointerdown.capture="onEditorPointerDownCapture"
           @mousedown="onEditorMouseDown"
         />
+        <div
+          v-if="currentAccentTop !== null"
+          class="pr-src-diff-pane__current-accent"
+          :style="{ top: `${currentAccentTop}px`, height: `${rowH}px` }"
+        />
         <p
           v-if="loadError"
           class="pr-src-diff-pane__error"
@@ -1252,6 +1269,16 @@ defineExpose({ setScrollCss, scrollToRow });
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+/* 2px current-line cue over the canvas, which paints no DOM rows. */
+.pr-src-diff-pane__current-accent {
+  position: absolute;
+  left: 0;
+  width: 2px;
+  z-index: 2;
+  background: #c8c8c8;
+  pointer-events: none;
 }
 
 /* Metrics fill the remaining width so the head columns sit over their values. */
