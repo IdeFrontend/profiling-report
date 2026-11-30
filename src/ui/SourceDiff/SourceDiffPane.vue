@@ -9,6 +9,9 @@ const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_
   .toString(16)
   .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
 
+/** Neutral band for theme 13/14 while a row is current; not a diff tone. */
+const CURRENT_LINE_HEX = '#2a2a2a';
+
 /** Shared band colors; probe WeakMap keys the hide-caret object below. */
 const DIFF_EDITOR_THEME_BASE = {
   baseTheme: 'dark' as const,
@@ -37,8 +40,12 @@ const DIFF_EDITOR_THEME = {
   14: EDITOR_BG_HEX,
 };
 
-/** After Navigate By / click: omit 13/14 so Sudu paints the default current-line blend. */
-const DIFF_EDITOR_THEME_CARET = { ...DIFF_EDITOR_THEME_BASE };
+/** After Navigate By / click: a neutral caret band marks the current line. */
+const DIFF_EDITOR_THEME_CARET = {
+  ...DIFF_EDITOR_THEME_BASE,
+  13: CURRENT_LINE_HEX,
+  14: CURRENT_LINE_HEX,
+};
 
 interface DiffMeasurement {
   rowHeightCss: number;
@@ -374,25 +381,23 @@ function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
 }
 
 /**
- * Silent caret + full-line highlight on this side's document line for the
- * aligned view row. Does not scroll (table / Navigate By own that). Diff bands
- * replace native currentLineBg, so highlightRanges paints above the hunk fill.
- * View index ≠ document line when fillers sit above the row — map via sideLine.
+ * Silent caret for this side's document line for the aligned view row. Does not
+ * scroll (table / Navigate By own that). The caret band marks the current line on
+ * unchanged rows, and diff-coloured rows keep their diff fill. View index ≠
+ * document line when fillers sit above the row — map via sideLine.
  * ponytail: `$model.$caretLine0`; upgrade if SideDiff grows setPosition.
  */
 function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
   const row = props.rows[viewRow1 - 1];
   const docLine = row ? sideLine(row) : null;
-  // Filler on this side: no line is current here. Clear the previous full-line
-  // mark so it stops reading as the marked row; leave the sibling caret alone.
-  currentDocLine = docLine;
+  // Filler on this side: no line is current here. Repaint the search matches so
+  // they stay, and leave the sibling caret alone.
   if (docLine == null) {
     paintCanvasRanges();
     return false;
   }
   const model = sideDiffEditor(sideDiff)?.$model;
   if (model) model.$caretLine0 = docLine - 1;
-  // Full-line range draws above diff bands; also triggers WebWindow.repaint.
   paintCanvasRanges();
   return true;
 }
@@ -404,8 +409,6 @@ let view: SideDiffView | null = null;
  * on the document still on the canvas.
  */
 let canvasText: string | null = null;
-/** Document line of the marked view row, or null; painted with the search matches. */
-let currentDocLine: number | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
@@ -642,21 +645,13 @@ function bindDiffModel(model: ITextDiffModel | null | undefined): void {
 }
 
 /**
- * Paint search matches plus the current-row full line on the document currently on
- * the canvas, so neither mark erases the other. A newer `metrics.text` is ignored
- * until `bindDiffModel` runs. An empty query clears the matches.
+ * Paint search matches on the document currently on the canvas. A newer
+ * `metrics.text` is ignored until `bindDiffModel` runs. An empty query clears
+ * the matches.
  */
 function paintCanvasRanges(): void {
   if (!view || canvasText == null) return;
   const ranges = matchRanges(canvasText, props.searchQuery ?? '');
-  if (currentDocLine != null) {
-    ranges.push({
-      startLineNumber: currentDocLine,
-      startColumn: 1,
-      endLineNumber: currentDocLine,
-      endColumn: 1_000_000,
-    });
-  }
   view.highlightRanges(ranges.length ? ranges : null);
 }
 
@@ -666,7 +661,6 @@ function applyCurrentViewRow(row1: number | null): void {
   ignoreCaret = true;
   try {
     if (row1 == null) {
-      currentDocLine = null;
       paintCanvasRanges();
       applyTheme(view, DIFF_EDITOR_THEME);
       return;

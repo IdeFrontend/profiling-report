@@ -880,12 +880,11 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    expect(view.highlightRanges).toHaveBeenCalledWith([
-      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
-    ]);
+    // The current line is the caret band now, not a highlightRanges range.
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
-    expect(caretTheme[13]).toBeUndefined();
-    expect(caretTheme[14]).toBeUndefined();
+    expect(caretTheme[13]).toBe('#2a2a2a');
+    expect(caretTheme[14]).toBe('#2a2a2a');
     expect(caretTheme[15]).toBe('#224332');
 
     await wrapper.setProps({ currentViewRow: null });
@@ -1114,24 +1113,23 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
-    expect(view.highlightRanges).toHaveBeenCalledWith([
-      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1_000_000 },
-    ]);
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     view.highlightRanges.mockClear();
     view.setTheme.mockClear();
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
-    // Filler has no left line: caret stays put, the previous row loses its mark.
+    // Filler has no left line: caret stays put and no range is painted.
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
-    expect(view.highlightRanges).toHaveBeenCalledWith(null);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     expect(view.setTheme).toHaveBeenLastCalledWith(
       expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
     );
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: caret and highlight use document line after a filler above', async () => {
+  it('PR-DIFF-223: caret uses the document line after a filler above', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1161,11 +1159,9 @@ describe('SourceDiffPane', () => {
     view.highlightRanges.mockClear();
     await wrapper.setProps({ currentViewRow: 3 });
     await nextTick();
-    // View row 3 → left document line 2 → caret 1, highlight startLineNumber 2.
+    // View row 3 → left document line 2 → caret 1; no range, the caret band marks it.
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    expect(view.highlightRanges).toHaveBeenCalledWith([
-      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
-    ]);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     wrapper.unmount();
   });
 
@@ -1404,7 +1400,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: the current-row mark and search matches paint together', async () => {
+  it('PR-DIFF-221: the search matches survive a current-row change', async () => {
     const wrapper = await mountPane(
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
       'left',
@@ -1413,9 +1409,9 @@ describe('SourceDiffPane', () => {
     );
     const view = sudu.views.at(-1)!;
     await wrapper.setProps({ currentViewRow: 1 });
+    // The current line is the caret band, so only the search match is a range.
     expect(view.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
-      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1000000 },
     ]);
 
     await wrapper.setProps({ currentViewRow: null });

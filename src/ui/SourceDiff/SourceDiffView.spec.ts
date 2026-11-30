@@ -555,12 +555,11 @@ describe('SourceDiffView', () => {
     expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
     for (const view of sudu.views) {
       expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-      expect(view.highlightRanges).toHaveBeenCalledWith([
-        { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 1_000_000 },
-      ]);
+      // The current line is the caret band, so no range is painted here.
+      expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
       const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
-      expect(theme[13]).toBeUndefined();
-      expect(theme[14]).toBeUndefined();
+      expect(theme[13]).toBe('#2a2a2a');
+      expect(theme[14]).toBe('#2a2a2a');
     }
 
     await wrapper.setProps({ searchQuery: 'a' });
