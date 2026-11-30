@@ -39,6 +39,7 @@ import {
   TICK_ALTERNATE_MAX_GAP,
   TICK_DENSITY_MIN_DIM,
   assignTickDensityDims,
+  columnCoverage,
   binTicksByCssColumn,
   buildTickDensityCap,
   sampleTickDensityCap,
@@ -1446,6 +1447,33 @@ describe('PR-RENDER: lane chrome color', () => {
     // A covered column converges to uTickBand for any density: 1 - (1 - band)^(bars per px).
     expect(shaderSrc).toMatch(/1\.0 - pow\(1\.0 - uTickBand, overlap\)/);
     // Premultiplied output; durables carry alpha 0 in the shared pass.
+    // Always-extended tick span (unconditional), then analytical coverage - not a snapped quad.
+    expect(shaderSrc).toMatch(/tickC - tickWpx \* 0\.5/);
+    expect(shaderSrc).toMatch(/tickC \+ tickWpx \* 0\.5/);
+
+    // Behavioural half: pin the AA identity the shader relies on. jsdom cannot run GL, so
+    // `columnCoverage` mirrors the FS hCoverage. Total ink must equal the exact span width
+    // and be independent of the sub-pixel offset, while two offsets inside one column must
+    // differ - the pre-fix snapped column rendered them identically.
+    const tickW = 1.65;
+    for (const centre of [10, 10.25, 10.5, 10.9]) {
+      let total = 0;
+      for (let col = 8; col <= 12; col++) {
+        total += columnCoverage(centre - tickW / 2, centre + tickW / 2, col);
+      }
+      expect(total).toBeCloseTo(tickW, 10);
+    }
+    // A 1 CSS px bar always leaves one column fully covered, so sub-pixel position lives in the
+    // two *edge* fractions: shifting the centre moves ink from one edge column to the other.
+    const inkInLeadingColumn = (centre: number) =>
+      columnCoverage(centre - tickW / 2, centre + tickW / 2, 9);
+    expect(inkInLeadingColumn(10.2)).toBeCloseTo(0.625, 10);
+    expect(inkInLeadingColumn(10.4)).toBeCloseTo(0.425, 10);
+    // Durables keep the same identity over their exact extended span.
+    let durableInk = 0;
+    for (let col = 9; col <= 14; col++) durableInk += columnCoverage(10.2, 13.7, col);
+    expect(durableInk).toBeCloseTo(13.7 - 10.2, 10);
+
     // Premultiplied: rgb scales by the tick alpha only (uColor.xyz already carries uColor.a),
     // alpha carries uColor.a * tickK * cov.
     expect(shaderSrc).toMatch(/cov \* mix\(1\.0, tickK, vTick\)/);

@@ -48,6 +48,18 @@ export function snapDevicePx(v: number): number {
   return Math.round(v);
 }
 
+/**
+ * Horizontal coverage of one device-pixel column `col` by a span `[l, r]` (device px),
+ * clipped to that column. Mirrors the swimlane FS `hCoverage` (fragment centre sits at
+ * `col + 0.5`), so the anti-aliasing identity can be unit-tested without WebGL: the
+ * fractions over every column the span touches sum to `r - l`, and they move between
+ * columns as the span shifts sub-pixel. Coverage is capped at 1 per column; callers with
+ * spans narrower than one column must multiply by `rrShape` as the shader does.
+ */
+export function columnCoverage(l: number, r: number, col: number): number {
+  return Math.max(0, Math.min(r, col + 1) - Math.max(l, col));
+}
+
 /** Snap a device-pixel rect so all four edges are integers. Min size = 1 device px. */
 export function snapEventRect(
   x: number,
