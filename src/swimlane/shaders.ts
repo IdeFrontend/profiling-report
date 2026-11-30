@@ -135,33 +135,36 @@ void main() {
   vTickA = clamp(1.0 - pow(1.0 - uTickBand, overlap), 0.0, uTickAlphaMax);
 
   float screenY = glToPixelY(pos.y);
-  // Ticks: one pixel-snapped column centred on the timestamp.
-  // Durables: the pre-tick rule - a sub-pixel event is centred continuously (center +- 0.5) so
-  // floor/ceil cannot make it flicker between one and two columns under fractional pan; wider
-  // events snap their extended edges (with a one-column guard if they collapse).
-  float extW = extendedR - extendedL;
+  // Exact painted span, before any pixel snapping. A duration-0 tick has no width of its own, so
+  // it is ALWAYS extended to uTickWidthPx around its true centre (same idea as the durable
+  // extension, but unconditional). Its sub-pixel position therefore survives into the fragment
+  // shader instead of being quantised onto the pixel grid.
+  float tickC = (lPx + rPx) * 0.5;
+  float exactL = vTick > 0.5 ? tickC - tickWpx * 0.5 : extendedL;
+  float exactR = vTick > 0.5 ? tickC + tickWpx * 0.5 : extendedR;
+
+  // Quad snapping only decides which pixels receive fragments; coverage is computed from the
+  // exact span in the FS. Durables keep the pre-tick rule: a sub-pixel span is centred
+  // continuously (center +- 0.5) so floor/ceil cannot make it flicker under fractional pan;
+  // wider spans (and every tick, whose span is >= uTickWidthPx) snap their edges.
+  float extW = exactR - exactL;
   float screenL;
   float screenR;
-  if (vTick > 0.5) {
-    float tickL = floor((lPx + rPx) * 0.5 - tickWpx * 0.5);
-    screenL = tickL;
-    screenR = tickL + tickWpx;
-  } else if (extW < 1.0) {
-    float c = (extendedL + extendedR) * 0.5;
+  if (extW < 1.0) {
+    float c = (exactL + exactR) * 0.5;
     screenL = c - 0.5;
     screenR = c + 0.5;
   } else {
-    screenL = floor(extendedL);
-    screenR = ceil(extendedR);
+    screenL = floor(exactL);
+    screenR = ceil(exactR);
     if (screenR <= screenL) screenR = screenL + 1.0;
   }
   float screenX = mix(screenL, screenR, aTex.y);
   pos.x = pixelToGlX(screenX);
 
-
   vScreenPos = vec2(screenX, screenY);
-  // Ticks: the snapped column is also their coverage (cov ~ 1 in that pixel). Durables: exact edges.
-  vLrScreen = vTick > 0.5 ? vec2(screenL, screenR) : vec2(extendedL, extendedR);
+  // Exact span for both kinds: the FS derives analytical per-pixel coverage from it.
+  vLrScreen = vec2(exactL, exactR);
   gl_Position = vec4(pos, 0.0, 1.0);
 }
 `;

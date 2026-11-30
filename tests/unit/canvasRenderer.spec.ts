@@ -1427,7 +1427,7 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(webglSrc).toMatch(/uTickBand/);
     expect(webglSrc).toMatch(/uTickAlphaMax/);
     expect(webglSrc).toMatch(/uTickWidthPx/);
-    expect(webglSrc).toMatch(/Math\.max\(1, Math\.round\(dpr\)\)/);
+    expect(webglSrc).toMatch(/Math\.max\(1, dpr\)/);
     // The replaced per-pipe count metric / density cap / stipple are gone.
     expect(webglSrc).not.toMatch(/uUseCountMetric/);
     expect(webglSrc).not.toMatch(/uDensityCap/);
@@ -1437,10 +1437,12 @@ describe('PR-RENDER: lane chrome color', () => {
     const shaderSrc = (await import('../../src/swimlane/shaders.ts?raw')).default as string;
     // A tick is the only degenerate encoded pair (encoder contract) - no extra attribute.
     expect(shaderSrc).toMatch(/vTick = \(lX == rX\) \? 1\.0 : 0\.0;/);
-    // Pixel-snapped bar, round(dpr) device px wide.
+    // Always-extended bar, one CSS px wide (unrounded so the FS can anti-alias it).
     expect(shaderSrc).toMatch(/tickWpx = max\(1\.0, uTickWidthPx\)/);
-    expect(shaderSrc).toMatch(/screenL = tickL;/);
-    expect(shaderSrc).toMatch(/screenR = tickL \+ tickWpx;/);
+    // Ticks are always extended to uTickWidthPx and leave the pixel grid unquantised: the FS
+    // derives coverage from the exact span, so sub-pixel position is visible.
+    expect(shaderSrc).toMatch(/vLrScreen = vec2\(exactL, exactR\);/);
+    expect(shaderSrc).not.toMatch(/screenL = tickL;/);
     // A covered column converges to uTickBand for any density: 1 - (1 - band)^(bars per px).
     expect(shaderSrc).toMatch(/1\.0 - pow\(1\.0 - uTickBand, overlap\)/);
     // Premultiplied output; durables carry alpha 0 in the shared pass.

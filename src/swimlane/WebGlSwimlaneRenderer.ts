@@ -926,8 +926,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     // Dense-column target brightness: overlapping bars converge to this instead of piling up.
     if (swim.uTickBand) gl.uniform1f(swim.uTickBand, tickBand);
     if (swim.uTickAlphaMax) gl.uniform1f(swim.uTickAlphaMax, tickAlphaMax);
-    // One CSS px wide tick bar in device px.
-    if (swim.uTickWidthPx) gl.uniform1f(swim.uTickWidthPx, Math.max(1, Math.round(dpr)));
+    // One CSS px wide tick bar in device px (unrounded: the FS anti-aliases the exact span).
+    if (swim.uTickWidthPx) gl.uniform1f(swim.uTickWidthPx, Math.max(1, dpr));
 
     // Blend is chosen per row: durable-only rows keep the literal pre-tick additive mode,
     // tick rows need source-over so their alphas accumulate. Cached to avoid redundant GL calls.
