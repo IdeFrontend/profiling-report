@@ -311,12 +311,15 @@ const tableScrollEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
 const scrollCss = ref(0);
+/** True once SideDiff exists; the accent must not outlive it or cover the error. */
+const viewReady = ref(false);
 /**
  * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
  * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
  * tracks the same offset and hides on a row this side lacks.
  */
 const currentAccentTop = computed<number | null>(() => {
+  if (!viewReady.value || loadError.value) return null;
   const row1 = props.currentViewRow;
   if (row1 == null) return null;
   const row = props.rows[row1 - 1];
@@ -773,6 +776,7 @@ async function boot(): Promise<void> {
       },
       props.side === 'left',
     );
+    viewReady.value = true;
     // applyModel re-clears after setModel; a model-less boot still needs the hide.
     if (props.diffModel) bindDiffModel(props.diffModel);
     else hideSideDiffCodeMap(view);
@@ -876,6 +880,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  viewReady.value = false;
   window.removeEventListener('resize', onViewportResize);
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);

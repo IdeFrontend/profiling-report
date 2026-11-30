@@ -49,7 +49,10 @@ source-line metrics table for that side.
   band, not a range: theme 13/14 are `#2a2a2a` on a source row and the idle `#1a1a1a`
   otherwise, so no current-line range reaches `highlightRanges`. The code plane also
   draws a 2px `#c8c8c8` left accent on that row, DOM-positioned from the scroll offset,
-  so the mark survives diff-coloured rows that keep their diff fill. There the metrics
+  so the mark survives diff-coloured rows that keep their diff fill. The caret band
+  cannot reach 4.5:1 on the per-token glyph background there, so the accent is
+  DOM-positioned from the same `scrollCss` the canvas uses; a full-row DOM overlay
+  stays forbidden. There the metrics
   current row, its 2px left accent, and the code-plane accent mark the line, while
   search matches still paint through `highlightRanges`. A filler on this side has no
   accent. Metrics clicks scroll

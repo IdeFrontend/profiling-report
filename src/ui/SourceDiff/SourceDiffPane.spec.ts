@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
+import { newSideDiff } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
 import SourceDiffPane from './SourceDiffPane.vue';
 import type { DiffRow } from './diffAlign';
@@ -885,14 +886,19 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    // Row 2 is `changed`: its diff fill wins, so every range painted after the
-    // mark is null, and the code-plane accent marks the line instead.
+    // The search query is empty, so no range is painted after the mark; the
+    // diff fill is library-side and the mock cannot observe it.
     const markCalls = view.highlightRanges.mock.calls.slice(rangeCalls);
     expect(markCalls.length).toBeGreaterThan(0);
     for (const call of markCalls) expect(call[0]).toBeNull();
     const accent = wrapper.get('.pr-src-diff-pane__current-accent');
     expect(accent.attributes('style')).toContain('top: 18px');
     expect(accent.attributes('style')).toContain('height: 18px');
+    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
+    await nextTick();
+    expect(wrapper.get('.pr-src-diff-pane__current-accent').attributes('style')).toContain(
+      'top: -22px',
+    );
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
     expect(caretTheme[13]).toBe('#2a2a2a');
     expect(caretTheme[14]).toBe('#2a2a2a');
@@ -907,6 +913,50 @@ describe('SourceDiffPane', () => {
     );
     expect(wrapper.find('.source-diff-current-line').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: the accent waits for boot and hides on a load error', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    // Before SideDiff exists there is no canvas to put the accent on.
+    const pending = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    expect(pending.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
+    pending.unmount();
+
+    // A boot failure keeps the error text and no accent.
+    const broken = {
+      setModel: vi.fn(),
+      setVScrollVisible: () => {
+        throw new Error('boom');
+      },
+      setVScrollListener: vi.fn(),
+      setVScrollPos: vi.fn(),
+      highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
+      dispose: vi.fn(),
+      $w4: {
+        $rootView0: { $editor3: { $model: { $caretLine0: 0 }, $colors: { $codeMapBg: {} } } },
+      },
+    };
+    vi.mocked(newSideDiff).mockImplementationOnce(() => broken as never);
+
+    const failed = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    expect(failed.get('.pr-src-diff-pane__error').text()).toContain('boom');
+    expect(failed.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
+    failed.unmount();
   });
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
