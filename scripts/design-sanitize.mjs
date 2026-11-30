@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Design ingest — the ONE command for a fresh Octo/HDesign export.
+// Design ingest — the ONE command for a fresh or revised Octo/HDesign export.
 //   npm run design:sanitize -- <export.zip>            full flow: extract -> fix -> dedupe -> verify
+//   npm run design:sanitize -- <export.zip> --batch <name>   force the target batch
 //   npm run design:sanitize -- <designFolder>          check-only report
 //   npm run design:sanitize -- <designFolder> --fix    run fix + dedupe + verify on a folder
-// Options: [--skip-verify] [--keep-zip] [--tailwind-src <file>]
+// Options: [--batch <name>] [--skip-verify] [--keep-zip] [--tailwind-src <file>]
 //
 // Flow (zip input): extract into docs/ui/source/<batch>/ -> per-screen html fixes
 // (local tailwind + fonts, 24px canvas margin) -> drop dsl.json/index.ets ->
@@ -12,6 +13,12 @@
 // rewriting in arkUIDSL.json and index.html -> render + pixel-diff every screen before
 // and after -> update the 1130 section of docs/ui/DESIGN_INDEX.md -> remove temporary
 // renders -> delete the zip on success.
+//
+// A zip whose name carries an existing batch id (`1130-all […].zip` -> `1130`) — or any
+// zip with `--batch <existing>` — is a revision of that batch, not a new one: the archive
+// is staged, screens whose screenshot pixels and DSL are unchanged are dropped without
+// being imported, changed screens replace their folders, and asset dedupe is seeded from
+// the existing _shared/assets so unchanged assets are deleted, never duplicated.
 import {
   readdirSync, readFileSync, writeFileSync, existsSync, statSync, lstatSync, realpathSync,
   mkdirSync, copyFileSync, unlinkSync, rmdirSync, rmSync, renameSync,
@@ -71,6 +78,114 @@ function assertSafeTree(dir) {
   })(dir);
 }
 
+function listScreens(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
+    .map((d) => d.name);
+}
+function listBatchFolders() {
+  return readdirSync(SOURCE, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !d.name.startsWith('_'))
+    .map((d) => d.name);
+}
+// The batch is exactly one folder under docs/ui/source and later becomes a delete target
+// (mergeUpdate removes changed screen folders inside it). A zip named `...zip` strips to
+// `..`, which would make root `docs/ui` and let the merge delete entries there — validate
+// before the name is used as a path.
+function resolveBatchRoot(batch) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(batch)) {
+    console.error(`refusing batch name ${JSON.stringify(batch)}: expected a single folder name`);
+    process.exit(2);
+  }
+  const dir = resolve(SOURCE, batch);
+  if (dir === resolve(SOURCE) || !dir.startsWith(resolve(SOURCE) + sep)) {
+    console.error(`refusing batch name ${JSON.stringify(batch)}: resolves outside ${SOURCE}`);
+    process.exit(2);
+  }
+  return dir;
+}
+// An export revision re-serializes every screen. `meta.octoId` is session-scoped and
+// changes without any design change (observed across the 1130 revisions); refs differ
+// only by prefix (`assets/x` in a raw export, `../_shared/assets/x` after dedupe).
+// Normalize both away: what remains is the design content. Keep the path after the
+// prefix so two assets with the same basename in different subfolders stay distinct.
+function normalizeAssetRef(src) {
+  if (src.startsWith('../_shared/assets/')) return src.slice('../_shared/assets/'.length);
+  if (src.startsWith('assets/')) return src.slice('assets/'.length);
+  return src;
+}
+function normalizeDsl(v) {
+  if (Array.isArray(v)) return v.map(normalizeDsl);
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const k of Object.keys(v).sort()) {
+      if (k === 'octoId') continue;
+      const x = v[k];
+      out[k] = k === 'src' && typeof x === 'string' ? normalizeAssetRef(x) : normalizeDsl(x);
+    }
+    return out;
+  }
+  return v;
+}
+function dslSignature(dir) {
+  const p = join(dir, 'arkUIDSL.json');
+  if (!existsSync(p)) return null;
+  try { return JSON.stringify(normalizeDsl(JSON.parse(readFileSync(p, 'utf-8')))); } catch { return null; }
+}
+async function sameImage(a, b) {
+  if (!existsSync(a) || !existsSync(b)) return false;
+  try {
+    const [ra, rb] = await Promise.all([
+      sharp(a).raw().toBuffer({ resolveWithObject: true }),
+      sharp(b).raw().toBuffer({ resolveWithObject: true }),
+    ]);
+    return ra.info.width === rb.info.width && ra.info.height === rb.info.height &&
+      ra.info.channels === rb.info.channels && ra.data.equals(rb.data);
+  } catch { return false; }
+}
+// Merge a revised export into an existing batch. A screen is imported only when its
+// exported screenshot pixels or its DSL (see normalizeDsl) differ; identical screens are
+// dropped with the staging tree, so their sanitized files and shared assets are never
+// rewritten. Changed screens replace their folder; screens absent from the revision are
+// kept — the export may be partial. Returns the imported screen names.
+async function mergeUpdate(staging, target, batch) {
+  const staged = listScreens(staging);
+  if (!staged.length) throw new Error('the archive contains no screen folders');
+  const existing = new Set(listScreens(target));
+  const added = [], changed = [], unchanged = [];
+  for (const s of staged) {
+    if (!existing.has(s)) { added.push(s); continue; }
+    const reasons = [];
+    if (!(await sameImage(join(staging, s, 'screenshot.png'), join(target, s, 'screenshot.png')))) reasons.push('screenshot');
+    const a = dslSignature(join(staging, s)), b = dslSignature(join(target, s));
+    if (a == null || b == null || a !== b) reasons.push('dsl');
+    if (reasons.length) changed.push({ s, reasons });
+    else unchanged.push(s);
+  }
+  const kept = [...existing].filter((s) => !staged.includes(s));
+  // fonts are the only shared payload an Octo export ships; byte-compare so an unchanged
+  // font is a no-op and a revised one replaces the shared copy
+  const fontIn = join(staging, '_shared', 'fonts');
+  if (existsSync(fontIn)) {
+    const fontOut = join(target, '_shared', 'fonts');
+    mkdirSync(fontOut, { recursive: true });
+    for (const f of readdirSync(fontIn)) {
+      const from = join(fontIn, f), to = join(fontOut, f);
+      if (!existsSync(to) || !readFileSync(to).equals(readFileSync(from))) copyFileSync(from, to);
+    }
+  }
+  const imported = [...added, ...changed.map((c) => c.s)];
+  for (const s of imported) {
+    rmSync(join(target, s), { recursive: true, force: true });
+    renameSync(join(staging, s), join(target, s));
+  }
+  console.log(`update ${batch}: ${staged.length} screens in export | ${imported.length} imported (${added.length} new, ${changed.length} changed) | ${unchanged.length} unchanged skipped | ${kept.length} kept (not in export)`);
+  for (const c of changed) console.log(`  changed: ${c.s} (${c.reasons.join(' + ')})`);
+  for (const s of added) console.log(`  new: ${s}`);
+  if (kept.length) console.log(`  kept (not in export): ${kept.join(', ')}`);
+  return imported;
+}
+
 const args = process.argv.slice(2);
 const skipVerify = args.includes('--skip-verify');
 const keepZip = args.includes('--keep-zip');
@@ -78,33 +193,56 @@ const tailIdx = args.indexOf('--tailwind-src');
 const tailwindSrc = tailIdx >= 0 ? args[tailIdx + 1] : null;
 const scIdx = args.indexOf('--self-check');
 const selfCheckScreen = scIdx >= 0 ? args[scIdx + 1] : null;
+const batchIdx = args.indexOf('--batch');
+const batchArg = batchIdx >= 0 ? args[batchIdx + 1] : null;
 // the first positional is the input root/zip — never an option's value
-const optionValues = new Set(['--tailwind-src', '--self-check']
+const optionValues = new Set(['--tailwind-src', '--self-check', '--batch']
   .map((opt) => { const i = args.indexOf(opt); return i >= 0 ? args[i + 1] : null; })
   .filter((v) => v != null));
 const input = args.find((a) => !a.startsWith('--') && !optionValues.has(a));
 if (!input && selfCheckScreen) {
   // `design:sanitize -- --self-check <Screen>` works without an explicit root
 } else if (!input) {
-  console.error('usage: npm run design:sanitize -- <export.zip | designFolder> [--fix] [--skip-verify] [--keep-zip] [--tailwind-src <file>] [--self-check <Screen>]');
+  console.error('usage: npm run design:sanitize -- <export.zip | designFolder> [--batch <name>] [--fix] [--skip-verify] [--keep-zip] [--tailwind-src <file>] [--self-check <Screen>]');
   process.exit(2);
 }
 
 let zipPath = null;
 let root;
 let fix = args.includes('--fix');
+let update = false; // zip merged into an existing batch
+let importedScreens = null; // screens that actually entered the batch (update-mode work scope)
 if (input && input.toLowerCase().endsWith('.zip')) {
   zipPath = input;
-  const batch = basename(input).replace(/\.zip$/i, '');
-  root = join(SOURCE, batch);
-  if (existsSync(root)) { console.error(`target folder already exists: ${root}`); process.exit(2); }
-  console.log(`extracting ${input} -> ${root}`);
+  const zipBase = basename(input).replace(/\.zip$/i, '');
+  // A revision of an existing batch re-ships every screen. Match the zip name against
+  // existing batch folders (longest prefix — `1130-all […].zip` -> `1130`) unless
+  // --batch names the target explicitly. An existing target folder means update.
+  const batch = batchArg || (() => {
+    const dirs = listBatchFolders();
+    if (dirs.includes(zipBase)) return zipBase;
+    return dirs
+      .filter((d) => zipBase.startsWith(d) && !/[A-Za-z0-9]/.test(zipBase[d.length] ?? ''))
+      .sort((a, b) => b.length - a.length)[0] || zipBase;
+  })();
+  root = resolveBatchRoot(batch);
+  update = existsSync(root);
+  // update: stage outside the batch so unchanged screens never touch it; new: extract in place.
+  // The `_` prefix keeps an interrupted staging tree out of screen discovery (all tools skip
+  // `_`-prefixed folders); .gitignore keeps it out of git.
+  const extractRoot = update ? join(SOURCE, `_ingest-${batch}-${process.pid}`) : root;
+  if (update) {
+    rmSync(extractRoot, { recursive: true, force: true });
+    console.log(`updating ${root} from ${input}`);
+  } else {
+    console.log(`extracting ${input} -> ${root}`);
+  }
   // tar -C requires the destination to exist (Expand-Archive creates it itself)
-  mkdirSync(root, { recursive: true });
+  mkdirSync(extractRoot, { recursive: true });
   try {
     assertSafeArchiveEntries(listArchiveEntries(input));
   } catch (e) {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(extractRoot, { recursive: true, force: true });
     console.error(`refusing to extract ${input}: ${e.message}`);
     process.exit(2);
   }
@@ -119,7 +257,7 @@ if (input && input.toLowerCase().endsWith('.zip')) {
     for (const cmd of candidates) {
       try {
         // quiet: a failed candidate (e.g. GNU tar without zip support) must not spam
-        execFileSync(cmd, ['-xf', input, '-C', root], { stdio: 'pipe' });
+        execFileSync(cmd, ['-xf', input, '-C', extractRoot], { stdio: 'pipe' });
         extracted = true;
         break;
       } catch { /* try the next extractor */ }
@@ -128,27 +266,40 @@ if (input && input.toLowerCase().endsWith('.zip')) {
     if (!extracted) {
       // $ProgressPreference: Expand-Archive's Write-Progress crashes in headless/non-console runs
       execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-        `$ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath '${psq(input)}' -DestinationPath '${psq(root)}' -Force`],
+        `$ProgressPreference='SilentlyContinue'; Expand-Archive -LiteralPath '${psq(input)}' -DestinationPath '${psq(extractRoot)}' -Force`],
       { stdio: 'inherit' });
     }
   } else {
-    execFileSync(process.env.UNZIP || 'unzip', ['-q', input, '-d', root], { stdio: 'inherit' });
+    execFileSync(process.env.UNZIP || 'unzip', ['-q', input, '-d', extractRoot], { stdio: 'inherit' });
   }
   try {
-    assertSafeTree(root);
+    assertSafeTree(extractRoot);
   } catch (e) {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(extractRoot, { recursive: true, force: true });
     console.error(`refusing to use ${input}: ${e.message}`);
     process.exit(2);
   }
   // Octo exports wrap everything in a single top-level folder (<batch>/): unwrap it
-  // so screens land directly under the design root.
-  const top = readdirSync(root, { withFileTypes: true });
-  if (top.length === 1 && top[0].isDirectory() && !existsSync(join(root, 'arkUIDSL.json'))) {
-    const inner = join(root, top[0].name);
-    for (const e of readdirSync(inner)) renameSync(join(inner, e), join(root, e));
-    rmdirSync(inner);
-    console.log(`unwrapped archive folder ${top[0].name}/`);
+  // so screens land directly under the design root. A single screen folder is not a
+  // wrapper — it carries its own arkUIDSL.json and must stay a screen.
+  const top = readdirSync(extractRoot, { withFileTypes: true });
+  if (top.length === 1 && top[0].isDirectory() && !existsSync(join(extractRoot, 'arkUIDSL.json'))) {
+    const inner = join(extractRoot, top[0].name);
+    if (!existsSync(join(inner, 'arkUIDSL.json'))) {
+      for (const e of readdirSync(inner)) renameSync(join(inner, e), join(extractRoot, e));
+      rmdirSync(inner);
+      console.log(`unwrapped archive folder ${top[0].name}/`);
+    }
+  }
+  if (update) {
+    try {
+      importedScreens = await mergeUpdate(extractRoot, root, batch);
+    } catch (e) {
+      rmSync(extractRoot, { recursive: true, force: true });
+      console.error(`refusing to update ${root}: ${e.message}`);
+      process.exit(2);
+    }
+    rmSync(extractRoot, { recursive: true, force: true });
   }
   fix = true;
 } else if (input) {
@@ -191,9 +342,7 @@ function readPageIds() {
   return ids;
 }
 
-const screens = readdirSync(root, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
-  .map((d) => d.name);
+const screens = listScreens(root);
 const batch = basename(root);
 const idxPath = join(ROOT, 'docs/ui/DESIGN_INDEX.md');
 const mStart = `<!-- design-screens:${batch}:start -->`;
@@ -222,7 +371,7 @@ function ensureTailwind() {
   if (existsSync(local)) return local;
   if (!fix) return null; // check-only never writes into the batch
   for (const d of readdirSync(SOURCE, { withFileTypes: true })) {
-    if (!d.isDirectory()) continue;
+    if (!d.isDirectory() || d.name.startsWith('_')) continue;
     const other = join(SOURCE, d.name, '_shared', 'tailwind-play.js');
     if (existsSync(other)) {
       mkdirSync(join(root, '_shared'), { recursive: true });
@@ -242,13 +391,13 @@ function ensureTailwind() {
 const tailwindLocal = ensureTailwind();
 
 // --- per-screen fixes ---
-function hoistFonts(screen, url) {
+function hoistFonts(screen, url, writable) {
   if (url.includes('_shared')) return url;
   const from = safeRefPath(join(root, screen), url);
   if (!from) { problems.push(`${screen}: font url escapes the batch: ${url}`); return url; }
   const name = basename(url.split('?')[0]);
-  if (!fix) {
-    // check-only never modifies the batch
+  if (!writable) {
+    // check-only (and screens an update did not import) never modifies the batch
     if (!existsSync(from)) problems.push(`${screen}: font file missing on disk: ${url}`);
     else problems.push(`${screen}: font url ${url} (--fix hoists it into _shared/fonts/)`);
     return url;
@@ -264,6 +413,9 @@ function hoistFonts(screen, url) {
 }
 
 for (const s of screens) {
+  // in update mode only the imported screens may be written — unchanged screens are
+  // already sanitized and stay byte-identical (checks below still report their state)
+  const screenFix = fix && (!update || importedScreens.includes(s));
   const dir = join(root, s);
   const htmlPath = join(dir, 'index.html');
   if (!existsSync(htmlPath)) { problems.push(`${s}: no index.html`); continue; }
@@ -275,7 +427,7 @@ for (const s of screens) {
   if (tail) {
     const target = '../_shared/tailwind-play.js';
     if (tail[1] !== target) {
-      if (fix) { html = html.replace(tail[0], `src="${target}"`); fixCount++; }
+      if (screenFix) { html = html.replace(tail[0], `src="${target}"`); fixCount++; }
       else problems.push(`${s}: tailwind ref ${tail[1]} (--fix rewrites to ${target})`);
     }
     if (!tailwindLocal && !existsSync(join(root, s, target.split('?')[0]))) {
@@ -288,7 +440,7 @@ for (const s of screens) {
   // fonts -> ../_shared/fonts/
   html = html.replace(/url\((['"]?)([^'")]+\.(?:woff2?|ttf|otf))\1\)/gi, (m, q, u) => {
     if (u.startsWith('http') || !u.includes('_shared')) {
-      const local = hoistFonts(s, u);
+      const local = hoistFonts(s, u, screenFix);
       return `url("${local}")`;
     }
     return m;
@@ -335,7 +487,7 @@ for (const s of screens) {
       const w = hdr.readUInt32BE(16), h = hdr.readUInt32BE(20);
       if (Math.abs(w - cw) > 2 || Math.abs(h - chh) > 2) {
         invalidShots.set(s, { w, h, cw, chh });
-        if (fix) {
+        if (screenFix) {
           unlinkSync(shotPath);
           fixCount++;
           console.log(`  ${s}: removed invalid screenshot (${w}x${h} popup crop, canvas ${cw}x${chh})`);
@@ -349,12 +501,12 @@ for (const s of screens) {
   for (const junk of ['dsl.json', 'index.ets']) {
     const jp = join(dir, junk);
     if (existsSync(jp)) {
-      if (fix) { unlinkSync(jp); fixCount++; }
+      if (screenFix) { unlinkSync(jp); fixCount++; }
       else problems.push(`${s}: ${junk} present (unused — dropped by --fix)`);
     }
   }
 
-  if (fix && html !== orig) writeFileSync(htmlPath, html);
+  if (screenFix && html !== orig) writeFileSync(htmlPath, html);
 }
 
 // per-screen export archives are redundant once the folders are extracted
@@ -415,7 +567,9 @@ for (const s of screens) {
       try { fontSize = statSync(iconFont).size; } catch { /* already removed */ }
       try { unlinkSync(iconFont); } catch { /* already removed */ }
       let stripped = 0;
-      for (const s of screens) {
+      // usage is scanned across the whole batch, but only screens this run imported may be
+      // rewritten; unchanged screens keep their already-sanitized html byte-for-byte
+      for (const s of (update ? importedScreens : screens)) {
         const hp = join(root, s, 'index.html');
         if (!existsSync(hp)) continue;
         const html = readFileSync(hp, 'utf-8');
@@ -521,13 +675,15 @@ async function runPool(items, worker, concurrency) {
 if (fix) {
   const t0 = Date.now();
   let pngN = 0, svgN = 0, saved = 0, failedVerify = 0, shotSaved = 0;
+  // an update touched only the imported screens: everything else is already optimized
+  const optimizeScreens = update ? importedScreens : screens;
   const dirs = [];
-  for (const s of screens) {
+  for (const s of optimizeScreens) {
     const d = join(root, s, 'assets');
     if (existsSync(d)) dirs.push(d);
   }
   const sharedAssets = join(root, '_shared', 'assets');
-  if (existsSync(sharedAssets)) dirs.push(sharedAssets);
+  if (!update && existsSync(sharedAssets)) dirs.push(sharedAssets);
   // collect work: PNG files recompress synchronously (zlib is fast), SVG minification
   // is verified by rasterization and parallelized across workers
   const svgJobs = [];
@@ -559,7 +715,7 @@ if (fix) {
     saved += job.before.length - job.minBuf.length;
   }, 8);
   // design screenshots: the export stores them with a weak deflate too — same lossless pass
-  for (const s of screens) {
+  for (const s of optimizeScreens) {
     const p = join(root, s, 'screenshot.png');
     if (!existsSync(p)) continue;
     const before = readFileSync(p);
@@ -1032,9 +1188,11 @@ Work with them via the design-tools skill (\`.agents/skills/design-tools/SKILL.m
 \`npm run design:find -- "<element>" docs/ui/source/${batch}\` to locate a UI element across screens,
 \`npm run design:render -- <Screen> docs/ui/source/${batch}\` /
 \`npm run design:diff -- <Screen> docs/ui/source/${batch}\` to render and compare with the screenshot.
-\`npm run design:sanitize -- <export.zip>\` ingests a fresh export (extract, tailwind/fonts/margins,
+\`npm run design:sanitize -- <export.zip>\` ingests an export (extract, tailwind/fonts/margins,
 lossless PNG/SVG optimization, asset dedupe, structural asset recovery, before/after
-verification) — this section is regenerated by that command.
+verification). A zip named after this batch (e.g. \`${batch}-all ….zip\`) or passed with
+\`--batch ${batch}\` is a revision: only screens whose screenshot/DSL changed are imported,
+identical screens and assets are left untouched — this section is regenerated by that command.
 
 ### Screens
 

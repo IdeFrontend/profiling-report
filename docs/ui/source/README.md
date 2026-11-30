@@ -1,6 +1,6 @@
 # Design sources
 
-Full-frame high-res design dumps. **Append-only** by batch; do not overwrite files in place — add a new batch folder when product design changes. A resolution-only replacement of an existing id (same frame, higher resolution) may overwrite that file.
+Full-frame high-res design dumps. A new design/product area gets a **new batch folder**. A revised export of the same batch (`1130-all […].zip`) updates that batch in place: `design:sanitize` imports only screens whose screenshot/DSL changed and leaves identical screens and shared assets untouched — a design change does not fork a new batch id. A resolution-only replacement of an existing id (same frame, higher resolution) may overwrite that file.
 
 ## Layout
 

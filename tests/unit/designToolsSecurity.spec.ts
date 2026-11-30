@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import sharp from 'sharp';
@@ -213,5 +213,194 @@ describe('design-sanitize check-only', () => {
     } finally {
       writeFileSync(idx, before);
     }
+  }, 120000);
+});
+
+describe('design-sanitize batch revision', () => {
+  function dsl(text: string, octoId: string): unknown {
+    return {
+      ui: {
+        styles: { width: 20, height: 20 },
+        componentName: 'Page',
+        meta: { octoName: 'page', bbox: [0, 0, 20, 20], octoId },
+        children: [
+          {
+            componentName: 'Image', src: 'assets/a.png', styles: {},
+            meta: { octoName: 'img', bbox: [0, 0, 10, 10], octoId: `${octoId}-img` }, children: [],
+          },
+          {
+            componentName: 'Text', content: text, styles: {},
+            meta: { octoName: 'text', bbox: [0, 10, 20, 20], octoId: `${octoId}-text` }, children: [],
+          },
+        ],
+      },
+    };
+  }
+
+  it('imports only changed screens and leaves identical ones untouched', async () => {
+    const batch = `design-update-${process.pid}`;
+    const target = join(process.cwd(), 'docs', 'ui', 'source', batch);
+    const idx = join(process.cwd(), 'docs', 'ui', 'DESIGN_INDEX.md');
+    const before = readFileSync(idx, 'utf-8');
+    rmSync(target, { recursive: true, force: true });
+    const png = await sharp({
+      create: { width: 20, height: 20, channels: 4, background: { r: 22, g: 24, b: 26, alpha: 1 } },
+    }).png().toBuffer();
+    const html = '<html><head><script src="../_shared/tailwind-play.js"></script></head><body><img src="assets/a.png"></body></html>';
+    try {
+      // the existing sanitized batch: two screens, shared tailwind, identical asset bytes
+      for (const [name, text] of [['Same', 'hello'], ['Changed', 'original']] as const) {
+        const dir = join(target, name);
+        mkdirSync(join(dir, 'assets'), { recursive: true });
+        writeFileSync(join(dir, 'arkUIDSL.json'), JSON.stringify(dsl(text, `old-${name}`)));
+        writeFileSync(join(dir, 'screenshot.png'), png);
+        writeFileSync(join(dir, 'index.html'), html);
+        writeFileSync(join(dir, 'assets', 'a.png'), Buffer.from('a'));
+        writeFileSync(join(dir, 'marker.txt'), 'kept');
+      }
+      mkdirSync(join(target, '_shared'), { recursive: true });
+      writeFileSync(join(target, '_shared', 'tailwind-play.js'), '// tailwind runtime\n');
+
+      // the revision: Same is identical apart from session-scoped octoIds; Changed has new text
+      const zipPath = join(tempRoot('design-update-zip-'), `${batch}-all.zip`);
+      writeFileSync(zipPath, buildZip([
+        { name: 'Same/arkUIDSL.json', data: Buffer.from(JSON.stringify(dsl('hello', 'new-Same'))) },
+        { name: 'Same/screenshot.png', data: png },
+        { name: 'Same/index.html', data: Buffer.from(html) },
+        { name: 'Same/assets/a.png', data: Buffer.from('a') },
+        { name: 'Changed/arkUIDSL.json', data: Buffer.from(JSON.stringify(dsl('revised', 'new-Changed'))) },
+        { name: 'Changed/screenshot.png', data: png },
+        { name: 'Changed/index.html', data: Buffer.from(html) },
+        { name: 'Changed/assets/a.png', data: Buffer.from('a') },
+      ]));
+
+      const res = spawnSync(process.execPath, [SANITIZE, zipPath, '--skip-verify'], { encoding: 'utf-8' });
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('1 imported (0 new, 1 changed)');
+      expect(res.stdout).toContain('1 unchanged skipped');
+      expect(res.stdout).toContain('changed: Changed (dsl)');
+      expect(existsSync(join(target, 'Same', 'marker.txt'))).toBe(true);
+      expect(existsSync(join(target, 'Changed', 'marker.txt'))).toBe(false);
+      expect(readFileSync(join(target, 'Changed', 'arkUIDSL.json'), 'utf-8')).toContain('revised');
+      expect(readdirSync(join(process.cwd(), 'docs', 'ui', 'source')).some((d) => d.startsWith('_ingest-'))).toBe(false);
+    } finally {
+      writeFileSync(idx, before);
+      rmSync(target, { recursive: true, force: true });
+    }
+  }, 120000);
+
+  it('treats a moved asset subfolder as a screen change', async () => {
+    const batch = `design-subpath-${process.pid}`;
+    const target = join(process.cwd(), 'docs', 'ui', 'source', batch);
+    const idx = join(process.cwd(), 'docs', 'ui', 'DESIGN_INDEX.md');
+    const before = readFileSync(idx, 'utf-8');
+    rmSync(target, { recursive: true, force: true });
+    const png = await sharp({
+      create: { width: 20, height: 20, channels: 4, background: { r: 22, g: 24, b: 26, alpha: 1 } },
+    }).png().toBuffer();
+    const html = '<html><head><script src="../_shared/tailwind-play.js"></script></head><body></body></html>';
+    const screenDsl = (src: string) => ({
+      ui: {
+        styles: { width: 20, height: 20 },
+        componentName: 'Page',
+        meta: { octoName: 'page', bbox: [0, 0, 20, 20] },
+        children: [
+          { componentName: 'Image', src, styles: {}, meta: { octoName: 'img', bbox: [0, 0, 20, 20] }, children: [] },
+        ],
+      },
+    });
+    try {
+      const dir = join(target, 'Sub');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'arkUIDSL.json'), JSON.stringify(screenDsl('assets/a/x.png')));
+      writeFileSync(join(dir, 'screenshot.png'), png);
+      writeFileSync(join(dir, 'index.html'), html);
+      writeFileSync(join(dir, 'marker.txt'), 'kept');
+      mkdirSync(join(target, '_shared'), { recursive: true });
+      writeFileSync(join(target, '_shared', 'tailwind-play.js'), '// tailwind runtime\n');
+
+      // same pixels and bytes, only the asset subfolder moved: must count as a change
+      const zipPath = join(tempRoot('design-subpath-zip-'), `${batch}-all.zip`);
+      writeFileSync(zipPath, buildZip([
+        { name: 'Sub/arkUIDSL.json', data: Buffer.from(JSON.stringify(screenDsl('assets/b/x.png'))) },
+        { name: 'Sub/screenshot.png', data: png },
+        { name: 'Sub/index.html', data: Buffer.from(html) },
+      ]));
+
+      const res = spawnSync(process.execPath, [SANITIZE, zipPath, '--skip-verify'], { encoding: 'utf-8' });
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('1 imported (0 new, 1 changed)');
+      expect(res.stdout).toContain('changed: Sub (dsl)');
+      expect(existsSync(join(target, 'Sub', 'marker.txt'))).toBe(false);
+      expect(readFileSync(join(target, 'Sub', 'arkUIDSL.json'), 'utf-8')).toContain('b/x.png');
+    } finally {
+      writeFileSync(idx, before);
+      rmSync(target, { recursive: true, force: true });
+    }
+  }, 120000);
+});
+
+describe('design-sanitize single-screen archive', () => {
+  it('keeps a lone screen folder instead of unwrapping it', async () => {
+    const batch = `design-single-${process.pid}`;
+    const target = join(process.cwd(), 'docs', 'ui', 'source', batch);
+    const idx = join(process.cwd(), 'docs', 'ui', 'DESIGN_INDEX.md');
+    const before = readFileSync(idx, 'utf-8');
+    rmSync(target, { recursive: true, force: true });
+    const png = await sharp({
+      create: { width: 20, height: 20, channels: 4, background: { r: 22, g: 24, b: 26, alpha: 1 } },
+    }).png().toBuffer();
+    const dsl = {
+      ui: {
+        styles: { width: 20, height: 20 },
+        componentName: 'Page',
+        meta: { octoName: 'page', bbox: [0, 0, 20, 20] },
+        children: [],
+      },
+    };
+    const html = '<html><head><script src="../_shared/tailwind-play.js"></script></head><body></body></html>';
+    try {
+      const zipPath = join(tempRoot('design-single-zip-'), `${batch}.zip`);
+      writeFileSync(zipPath, buildZip([
+        { name: 'Page/arkUIDSL.json', data: Buffer.from(JSON.stringify(dsl)) },
+        { name: 'Page/screenshot.png', data: png },
+        { name: 'Page/index.html', data: Buffer.from(html) },
+      ]));
+
+      const res = spawnSync(process.execPath, [SANITIZE, zipPath, '--skip-verify'], { encoding: 'utf-8' });
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('screens: 1');
+      expect(res.stdout).not.toContain('unwrapped archive folder');
+      expect(existsSync(join(target, 'Page', 'arkUIDSL.json'))).toBe(true);
+      expect(existsSync(join(target, 'arkUIDSL.json'))).toBe(false);
+    } finally {
+      writeFileSync(idx, before);
+      rmSync(target, { recursive: true, force: true });
+    }
+  }, 120000);
+});
+
+describe('design-sanitize batch name trust boundary', () => {
+  // The archive carries no screen folders: if validation regressed, the merge would abort
+  // before any delete, so the test can never damage the working tree.
+  function oneFileZip(name: string): string {
+    const zipPath = join(tempRoot('design-batch-name-'), name);
+    writeFileSync(zipPath, buildZip([{ name: 'note.txt', data: Buffer.from('x') }]));
+    return zipPath;
+  }
+
+  it('refuses a zip whose stripped name escapes docs/ui/source', () => {
+    const res = spawnSync(process.execPath, [SANITIZE, oneFileZip('...zip'), '--skip-verify'], { encoding: 'utf-8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('refusing batch name');
+  }, 120000);
+
+  it('refuses --batch that is not a single folder name', () => {
+    const res = spawnSync(process.execPath, [SANITIZE, oneFileZip('revision.zip'), '--batch', '..', '--skip-verify'], { encoding: 'utf-8' });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('refusing batch name');
   }, 120000);
 });
