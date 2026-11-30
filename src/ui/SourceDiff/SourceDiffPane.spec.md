@@ -40,9 +40,9 @@ source-line metrics table for that side.
   passes it for the pane the operator last pressed.
 - A search query paints case-insensitive substring matches on the source text currently
   on the canvas through SideDiff `highlightRanges`. Ranges use that document. A newer
-  file text, and a query typed while that text is still waiting on the replacement diff
-  model, do not paint onto the previous document. The metrics table is not marked. An
-  empty query clears the marks, and the replacement model paints the current query.
+  file text does not move the marks; the query keeps painting the document on the canvas
+  until the replacement diff model is set. The metrics table is not marked. An empty
+  query clears the marks, and the replacement model paints the current query.
 
 ## Acceptance Criteria
 
