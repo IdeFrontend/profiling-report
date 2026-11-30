@@ -385,21 +385,15 @@ function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
   const docLine = row ? sideLine(row) : null;
   // Filler on this side: no line is current here. Clear the previous full-line
   // mark so it stops reading as the marked row; leave the sibling caret alone.
+  currentDocLine = docLine;
   if (docLine == null) {
-    sideDiff.highlightRanges(null);
+    paintCanvasRanges();
     return false;
   }
   const model = sideDiffEditor(sideDiff)?.$model;
   if (model) model.$caretLine0 = docLine - 1;
   // Full-line range draws above diff bands; also triggers WebWindow.repaint.
-  sideDiff.highlightRanges([
-    {
-      startLineNumber: docLine,
-      startColumn: 1,
-      endLineNumber: docLine,
-      endColumn: 1_000_000,
-    },
-  ]);
+  paintCanvasRanges();
   return true;
 }
 
@@ -410,6 +404,8 @@ let view: SideDiffView | null = null;
  * on the document still on the canvas.
  */
 let canvasText: string | null = null;
+/** Document line of the marked view row, or null; painted with the search matches. */
+let currentDocLine: number | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
@@ -646,12 +642,21 @@ function bindDiffModel(model: ITextDiffModel | null | undefined): void {
 }
 
 /**
- * Paint matches on the document currently on the canvas. A newer `metrics.text`
- * is ignored until `bindDiffModel` runs. An empty query clears.
+ * Paint search matches plus the current-row full line on the document currently on
+ * the canvas, so neither mark erases the other. A newer `metrics.text` is ignored
+ * until `bindDiffModel` runs. An empty query clears the matches.
  */
-function applySearchHighlights(): void {
+function paintCanvasRanges(): void {
   if (!view || canvasText == null) return;
   const ranges = matchRanges(canvasText, props.searchQuery ?? '');
+  if (currentDocLine != null) {
+    ranges.push({
+      startLineNumber: currentDocLine,
+      startColumn: 1,
+      endLineNumber: currentDocLine,
+      endColumn: 1_000_000,
+    });
+  }
   view.highlightRanges(ranges.length ? ranges : null);
 }
 
@@ -661,7 +666,8 @@ function applyCurrentViewRow(row1: number | null): void {
   ignoreCaret = true;
   try {
     if (row1 == null) {
-      view.highlightRanges(null);
+      currentDocLine = null;
+      paintCanvasRanges();
       applyTheme(view, DIFF_EDITOR_THEME);
       return;
     }
@@ -774,7 +780,7 @@ async function boot(): Promise<void> {
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) props.scrollListener?.(getScrollCss());
-    applySearchHighlights();
+    paintCanvasRanges();
     // A Navigate By that landed before boot still needs the caret / theme.
     applyCurrentViewRow(props.currentViewRow ?? null);
   } catch (e) {
@@ -839,14 +845,14 @@ watch(
   (model) => {
     // setModel replaces the document the ranges were written on.
     bindDiffModel(model);
-    applySearchHighlights();
+    paintCanvasRanges();
   },
 );
 
 watch(
   () => props.searchQuery,
   () => {
-    applySearchHighlights();
+    paintCanvasRanges();
   },
 );
 

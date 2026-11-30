@@ -839,7 +839,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: currentViewRow paints metrics current and a silent SideDiff caret', async () => {
+  it('PR-DIFF-223: currentViewRow paints metrics current and a silent SideDiff caret', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
@@ -893,7 +893,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: toned current fills lighten band tints and skip separator override', () => {
+  it('PR-DIFF-223: toned current fills lighten band tints and skip separator override', () => {
     expect(tableSrc).toMatch(
       /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)/,
     );
@@ -921,7 +921,7 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
   });
 
-  it('PR-DIFF-221: canvas mousedown emits the clicked caret row, not a preset one', async () => {
+  it('PR-DIFF-223: canvas mousedown emits the clicked caret row, not a preset one', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
@@ -961,7 +961,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: canvas click maps document caret past a filler to the view row', async () => {
+  it('PR-DIFF-223: canvas click maps document caret past a filler to the view row', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -998,7 +998,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: canvas click that does not move the caret does not re-mark', async () => {
+  it('PR-DIFF-223: canvas click that does not move the caret does not re-mark', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
@@ -1026,7 +1026,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: first canvas click on the boot caret line still marks', async () => {
+  it('PR-DIFF-223: first canvas click on the boot caret line still marks', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1055,7 +1055,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: caret-static click does not jump the mark off a filler current', async () => {
+  it('PR-DIFF-223: caret-static click does not jump the mark off a filler current', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1085,7 +1085,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: filler view rows keep the caret and clear the previous highlight', async () => {
+  it('PR-DIFF-223: filler view rows keep the caret and clear the previous highlight', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1122,7 +1122,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: caret and highlight use document line after a filler above', async () => {
+  it('PR-DIFF-223: caret and highlight use document line after a filler above', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1366,6 +1366,27 @@ describe('SourceDiffPane', () => {
     expect(view.highlightRanges).toHaveBeenCalledTimes(1);
     expect(view.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: the current-row mark and search matches paint together', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
+      'left',
+      { ...metrics, text: 'Alpha\nkeep' },
+      { searchQuery: 'keep', currentViewRow: null },
+    );
+    const view = sudu.views.at(-1)!;
+    await wrapper.setProps({ currentViewRow: 1 });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1000000 },
+    ]);
+
+    await wrapper.setProps({ currentViewRow: null });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
     ]);
     wrapper.unmount();
   });

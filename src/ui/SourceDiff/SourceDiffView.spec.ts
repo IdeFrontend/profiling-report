@@ -515,7 +515,7 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: Navigate By marks the current view row on both panes', async () => {
+  it('PR-DIFF-223: Navigate By marks the current view row on both panes', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
     const left = file('cur', 'a\nb\nc', columns);
     left.lines = [
