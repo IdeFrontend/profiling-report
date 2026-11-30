@@ -22,6 +22,8 @@ const sudu = vi.hoisted(() => ({
     dispose: ReturnType<typeof vi.fn>;
   },
   sides: [] as boolean[],
+  /** Code-map alpha seen at each setTheme call, before that theme rebuilds it. */
+  themeAlpha: [] as number[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
     setVScrollVisible: ReturnType<typeof vi.fn>;
@@ -87,7 +89,10 @@ vi.mock('@sudu-ide/code-review', () => ({
     const rebuild = () => {
       view.$w4.$rootView0.$editor3.$colors.$codeMapBg = opaqueMap();
     };
-    view.setTheme.mockImplementation(rebuild);
+    view.setTheme.mockImplementation(() => {
+      sudu.themeAlpha.push(view.$w4.$rootView0.$editor3.$colors.$codeMapBg.$deletedColor.$a);
+      rebuild();
+    });
     view.setModel.mockImplementation(rebuild);
     sudu.views.push(view);
     return view;
@@ -157,6 +162,7 @@ describe('SourceDiffPane', () => {
     sudu.args.length = 0;
     sudu.dpr = 1;
     sudu.editors = 0;
+    sudu.themeAlpha.length = 0;
     sudu.lineHeight = () => 18;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
@@ -1255,6 +1261,31 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
     expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-115: a model-less boot still hides the code map', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = mount(SourceDiffPane, {
+      props: { rows, side: 'left', metrics, locale: 'en-US', workers: sudu.pool },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
+    for (const key of [
+      '$deletedColor',
+      '$insertedColor',
+      '$editedColor',
+      '$editedColor2',
+      '$excludedColor',
+    ] as const) {
+      expect(mapBg[key].$a).toBe(0);
+    }
+    // No setModel ran, so the boot hide is the only clear before the boot theme.
+    expect(view.setModel).not.toHaveBeenCalled();
+    expect(sudu.themeAlpha[0]).toBe(0);
     wrapper.unmount();
   });
 

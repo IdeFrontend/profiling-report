@@ -767,9 +767,9 @@ async function boot(): Promise<void> {
       },
       props.side === 'left',
     );
-    // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
-    hideSideDiffCodeMap(view);
-    bindDiffModel(props.diffModel);
+    // applyModel re-clears after setModel; a model-less boot still needs the hide.
+    if (props.diffModel) bindDiffModel(props.diffModel);
+    else hideSideDiffCodeMap(view);
     // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
