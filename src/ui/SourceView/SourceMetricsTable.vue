@@ -1111,6 +1111,20 @@ tr:hover td {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
+/*
+ * PR-SOURCE-035: every metrics body plane draws the row line. Tinted, blank and
+ * current rows stay unlined, matching the code bands and PR-DIFF-107. Scoped to
+ * the whole table so the untoned plane is ruled too, not just the toned one.
+ */
+.pr-src-metrics
+  tbody
+  tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
+      .pr-src-metrics__row--modified
+    ):not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current)
+  td {
+  box-shadow: inset 0 -1px 0 #2a2a2a;
+}
+
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */
 .pr-src-metrics__row--modified td,
 .pr-src-metrics__row--modified:hover td {

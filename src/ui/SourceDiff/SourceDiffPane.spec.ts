@@ -903,6 +903,13 @@ describe('SourceDiffPane', () => {
     );
   });
 
+  it('PR-SOURCE-035: every metrics body plane draws the row separator, tinted and current rows skip it', () => {
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 #2a2a2a/,
+    );
+    expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
+  });
+
   it('PR-DIFF-221: canvas mousedown emits the clicked caret row, not a preset one', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
