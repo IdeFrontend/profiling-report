@@ -751,8 +751,8 @@ function viewRowAtPointer(event: MouseEvent): number | null {
 /**
  * Canvas click. SideDiff moves the caret in its own mousedown listener; this
  * host listener bubbles afterward so `$caretLine0` is the clicked document line.
- * Map that to the aligned view row, then reuse the metrics row click so both
- * planes scroll there and the parent marks it.
+ * Map that to the aligned view row, mark it, and scroll both planes only when
+ * that row sits outside the visible table area.
  */
 function onEditorMouseDown(event: MouseEvent): void {
   if (event.button !== 0 || !view || ignoreCaret) return;
@@ -763,14 +763,18 @@ function onEditorMouseDown(event: MouseEvent): void {
   if (viewIndex < 0) return;
   const viewRow = viewIndex + 1;
   // Code-map / gutter: caret unchanged. Only a click on the marked row's own
-  // band scrolls; a filler click leaves the caret but must not jump the mark.
+  // band marks it and scrolls at the edge; a filler click must not jump the mark.
   // Boot / unmarked still emits so a first click on line 1 marks.
   if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
     const clicked = viewRowAtPointer(event);
-    if (clicked != null && clicked === props.currentViewRow) onRowClick(clicked);
+    if (clicked != null && clicked === props.currentViewRow) {
+      revealViewRowIfOutside(clicked);
+      emit('select-view-row', clicked);
+    }
     return;
   }
-  onRowClick(viewRow);
+  revealViewRowIfOutside(viewRow);
+  emit('select-view-row', viewRow);
 }
 
 function bindTableScroll(): void {

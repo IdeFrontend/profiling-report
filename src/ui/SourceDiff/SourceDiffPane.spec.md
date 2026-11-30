@@ -56,16 +56,16 @@ source-line metrics table for that side.
   search matches still paint through `highlightRanges`. A filler on this side has no
   accent. Metrics clicks scroll
   then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
-  document caret back to the view row and runs the same row click, so both planes
-  scroll that row toward the top, clamped to the table range, and the parent marks
-  it. A caret-static click on the already-marked row still scrolls and only skips
-  the re-mark; a click on a filler row never scrolls back to the marked row. A
-  vertical caret key (`ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`) in the canvas
-  maps the moved document caret to its view row, scrolls only when that row sits
-  outside the visible table area, and emits `select-view-row` so the parent marks
-  both panes. Ctrl+PageUp and Ctrl+PageDown keep the library behavior and jump to
-  the first or last visible line. The pane listens in the capture phase because
-  SideDiff stops keydown propagation on its own canvas.
+  document caret back to the view row and marks it, and both planes scroll only
+  when that row sits outside the visible table area. A caret-static click on the
+  already-marked row keeps the scroll unchanged; a click on a filler row never
+  scrolls back to the marked row. A vertical caret key (`ArrowUp`, `ArrowDown`,
+  `PageUp`, `PageDown`)
+  in the canvas maps the moved document caret to its view row, scrolls only when
+  that row sits outside the visible table area, and emits `select-view-row` so the
+  parent marks both panes. Ctrl+PageUp and Ctrl+PageDown keep the library behavior
+  and jump to the first or last visible line. The pane listens in the capture phase
+  because SideDiff stops keydown propagation on its own canvas.
 
 ## Acceptance Criteria
 

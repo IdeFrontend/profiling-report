@@ -1027,12 +1027,10 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: canvas click scrolls the metrics table and sibling to the clicked row', async () => {
-    const rows = [
-      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
-      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
-      row({ kind: 'same', leftLine: 3, rightLine: 3, leftText: 'c', rightText: 'c' }),
-    ];
+  it('PR-DIFF-223: canvas click marks the row and scrolls only at the viewport edge', async () => {
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((t, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: t, rightText: t }),
+    );
     const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
       props: {
@@ -1040,11 +1038,7 @@ describe('SourceDiffPane', () => {
         side: 'left',
         metrics: {
           ...metrics,
-          lines: [
-            { line: 1, values: { cycles: 10 } },
-            { line: 2, values: { cycles: 20 } },
-            { line: 3, values: { cycles: 30 } },
-          ],
+          lines: rows.map((_, i) => ({ line: i + 1, values: { cycles: (i + 1) * 10 } })),
         },
         locale: 'en-US',
         diffModel: sudu.diffModel,
@@ -1059,15 +1053,25 @@ describe('SourceDiffPane', () => {
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // A three-row viewport: a click on an already visible row must not jump.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
+    // View row 2 is on screen, so the click only marks it.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
     await host.trigger('mousedown', { button: 0 });
-    // View row 3 sits at (3 - 1) * 18 css pixels, the same offset a row click writes.
-    expect(table.scrollTop).toBe(2 * 18);
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(2 * 18);
-    expect(listener).toHaveBeenLastCalledWith(2 * 18);
-    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3]);
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    await host.trigger('pointerdown', { button: 0 });
+    // View row 6 is below the viewport: scroll it to the bottom edge.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 5;
+    await host.trigger('mousedown', { button: 0 });
+    expect(table.scrollTop).toBe(5 * 18 + 18 - 3 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(5 * 18 + 18 - 3 * 18);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith(5 * 18 + 18 - 3 * 18);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
     wrapper.unmount();
   });
 
@@ -1108,7 +1112,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: caret-static click on the marked row still scrolls', async () => {
+  it('PR-DIFF-223: caret-static click on the marked row marks without scrolling', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
@@ -1137,13 +1141,16 @@ describe('SourceDiffPane', () => {
       Object.defineProperty(event, 'offsetY', { value: y });
       host.element.dispatchEvent(event);
     };
+    // Two visible rows hold row 2, so a static click must not move the table.
+    Object.defineProperty(table, 'clientHeight', { value: 2 * 18, configurable: true });
     // The click lands on the line the caret already sits on: the mark stays put.
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
     await host.trigger('pointerdown', { button: 0 });
+    const scrollCalls = view.setVScrollPos.mock.calls.length;
     clickAt(1 * 18 + 2);
-    expect(table.scrollTop).toBe(1 * 18);
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(1 * 18);
-    expect(listener).toHaveBeenLastCalledWith(1 * 18);
+    expect(table.scrollTop).toBe(0);
+    expect(view.setVScrollPos.mock.calls.length).toBe(scrollCalls);
+    expect(listener).not.toHaveBeenCalled();
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
     wrapper.unmount();
