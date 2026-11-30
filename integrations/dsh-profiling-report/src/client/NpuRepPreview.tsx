@@ -194,8 +194,6 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-    // handleOutbound closes over latest props via refs below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath, sessionId, promptSession])
 
   function handleOutbound(msg: OutboundMessage): void {
