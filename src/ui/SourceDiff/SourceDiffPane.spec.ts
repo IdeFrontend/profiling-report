@@ -1321,14 +1321,32 @@ describe('SourceDiffPane', () => {
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    // The poll runs on animation frames: queue them and pump one per step.
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb) => frames.push(cb));
+    const frame = (): void => {
+      frames.shift()?.call(globalThis, 0);
+    };
     // Non-bubbling: only the pane's capture-phase listener can see this key.
     const pressKey = async (key: string, caret0: number, ctrl = false): Promise<void> => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: false }));
-      // SideDiff moves the caret after its own keydown handling.
+      // SideDiff moves the caret after its own keydown handling; the next frame marks it.
       view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
+      frame();
       await flushPromises();
     };
-    await pressKey('ArrowDown', 1);
+    // A keydown alone must not mark: the editor has not moved the caret yet.
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    // The editor writes the caret only after the microtask queue drains, so a
+    // single microtask read would still see the line the caret left.
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    // The next animation frame sees the new line and marks row 2.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    frame();
+    await flushPromises();
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(table.scrollTop).toBe(0);
     expect(listener).not.toHaveBeenCalled();
@@ -1361,6 +1379,7 @@ describe('SourceDiffPane', () => {
     await pressKey('ArrowDown', 0, true);
     expect(wrapper.emitted('select-view-row')).toHaveLength(5);
     wrapper.unmount();
+    raf.mockRestore();
   });
 
   it('PR-DIFF-223: caret uses the document line after a filler above', async () => {

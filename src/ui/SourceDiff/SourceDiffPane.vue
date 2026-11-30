@@ -701,6 +701,12 @@ function onRowClick(line: number): void {
 /** Vertical caret keys; the caret lands after the editor's own keydown handling. */
 const CARET_MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);
 
+/** A keydown waits at most this long for the editor to move the caret. */
+const CARET_POLL_MS = 250;
+
+/** Bumped on every keydown so an older caret poll stops. */
+let caretPollToken = 0;
+
 /** Scroll only when the row sits outside the visible table area, so one caret step never jumps. */
 function revealViewRowIfOutside(line: number): void {
   const scroll = tableScrollEl.value;
@@ -715,25 +721,40 @@ function revealViewRowIfOutside(line: number): void {
   props.scrollListener?.(getScrollCss());
 }
 
+/** Map a 1-based document line to its aligned view row, mark it, scroll only at the edge. */
+function markDocLine(docLine: number): void {
+  const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
+  if (viewIndex < 0) return;
+  revealViewRowIfOutside(viewIndex + 1);
+  emit('select-view-row', viewIndex + 1);
+}
+
 /**
  * Keyboard caret move in the canvas: mark the mapped view row in both panes.
  * Capture phase: SideDiff stops keydown propagation on its own canvas, and the
- * caret moves after this handler, so read it on the next microtask.
+ * caret moves after this handler runs, so poll animation frames until it changes.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
   if (!view || event.altKey || event.metaKey) return;
   // Ctrl+PageUp/PageDown move the caret to the first/last visible line; Ctrl+arrows only scroll.
   if (event.ctrlKey && event.key !== 'PageUp' && event.key !== 'PageDown') return;
   if (!CARET_MOVE_KEYS.has(event.key)) return;
-  queueMicrotask(() => {
-    if (!view || disposed) return;
+  // Capture phase sees the pre-move caret; the editor writes the new line later.
+  const before = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
+  const token = ++caretPollToken;
+  const started = performance.now();
+  const poll = (): void => {
+    // A newer keydown, a disposed pane, or a lost view ends this poll.
+    if (token !== caretPollToken || disposed || !view) return;
     const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
-    if (line0 == null || line0 < 0) return;
-    const viewIndex = props.rows.findIndex((r) => sideLine(r) === line0 + 1);
-    if (viewIndex < 0) return;
-    revealViewRowIfOutside(viewIndex + 1);
-    emit('select-view-row', viewIndex + 1);
-  });
+    if (line0 != null && line0 !== before) {
+      markDocLine(line0 + 1);
+      return;
+    }
+    if (performance.now() - started > CARET_POLL_MS) return;
+    requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
 }
 
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
@@ -759,9 +780,6 @@ function onEditorMouseDown(event: MouseEvent): void {
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
   const docLine = line0 + 1;
-  const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
-  if (viewIndex < 0) return;
-  const viewRow = viewIndex + 1;
   // Code-map / gutter: caret unchanged. Only a click on the marked row's own
   // band marks it and scrolls at the edge; a filler click must not jump the mark.
   // Boot / unmarked still emits so a first click on line 1 marks.
@@ -773,8 +791,7 @@ function onEditorMouseDown(event: MouseEvent): void {
     }
     return;
   }
-  revealViewRowIfOutside(viewRow);
-  emit('select-view-row', viewRow);
+  markDocLine(docLine);
 }
 
 function bindTableScroll(): void {

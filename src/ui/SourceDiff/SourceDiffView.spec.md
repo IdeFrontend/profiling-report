@@ -18,7 +18,8 @@ Sudu `SideDiff` views fed by one shared diff model.
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Both panes paint that query on their own source text as it changes; an empty
   query clears the marks. Search does not move the Navigate By cursor. All of these
-  scroll both panes. Navigate By and a metrics/canvas click mark the same 1-based view
+  scroll both panes. Navigate By, a metrics/canvas click, and a vertical caret key in
+  the code canvas mark the same 1-based view
   row on both panes (`pr-src-metrics__row--current`, silent SideDiff caret when that
   side has a line, and a full-line `highlightRanges` overlay so hunk rows stay visible);
   search does not. Navigate By scrolls both panes; a canvas click marks without
