@@ -27,6 +27,7 @@ const sudu = vi.hoisted(() => ({
     setVScrollVisible: ReturnType<typeof vi.fn>;
     setVScrollListener: ReturnType<typeof vi.fn>;
     setVScrollPos: ReturnType<typeof vi.fn>;
+    highlightRanges: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     $w4: {
       $rootView0: {
@@ -58,6 +59,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollVisible: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
+      highlightRanges: vi.fn(),
       dispose: vi.fn(),
       $w4: {
         $rootView0: {
@@ -111,9 +113,22 @@ function row(over: Partial<DiffRow>): DiffRow {
   return { kind: 'same', leftLine: null, rightLine: null, leftText: '', rightText: '', ...over };
 }
 
-async function mountPane(rows: DiffRow[], side: 'left' | 'right', file: SourceFileModel = metrics) {
+async function mountPane(
+  rows: DiffRow[],
+  side: 'left' | 'right',
+  file: SourceFileModel = metrics,
+  extra: Record<string, unknown> = {},
+) {
   const wrapper = mount(SourceDiffPane, {
-    props: { rows, side, metrics: file, locale: 'en-US', diffModel: sudu.diffModel, workers: sudu.pool },
+    props: {
+      rows,
+      side,
+      metrics: file,
+      locale: 'en-US',
+      diffModel: sudu.diffModel,
+      workers: sudu.pool,
+      ...extra,
+    },
     attachTo: document.body,
   });
   await flushPromises();
@@ -947,6 +962,70 @@ describe('SourceDiffPane', () => {
       '[data-testid="source-metrics-scroll"] col.pr-src-metrics__col--cycles',
     );
     expect(pct(bodyCycles)).toBeCloseTo(pct(cycles), 5);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: search paints this side through highlightRanges and clears when empty', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
+      'left',
+      { ...metrics, text: 'Alpha\nkeep' },
+      { searchQuery: 'alpha' },
+    );
+    const view = sudu.views.at(-1)!;
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
+    ]);
+
+    await wrapper.setProps({ searchQuery: 'keep' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+    ]);
+
+    await wrapper.setProps({ searchQuery: '' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    view.highlightRanges.mockClear();
+    const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
+    await wrapper.setProps({ diffModel: nextModel });
+    expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(view.highlightRanges).toHaveBeenCalledTimes(1);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: a newer file text does not paint onto the previous diff model', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
+      'left',
+      { ...metrics, text: 'Alpha\nkeep' },
+      { searchQuery: 'alpha' },
+    );
+    const view = sudu.views.at(-1)!;
+    view.highlightRanges.mockClear();
+    view.setModel.mockClear();
+
+    await wrapper.setProps({ metrics: { ...metrics, text: 'x\nx\nx\nx\nalpha' } });
+    expect(view.setModel).not.toHaveBeenCalled();
+    expect(view.highlightRanges).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ searchQuery: 'keep' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+    ]);
+
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    view.highlightRanges.mockClear();
+    const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
+    await wrapper.setProps({ diffModel: nextModel });
+    expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    expect(view.highlightRanges).toHaveBeenCalledTimes(1);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
+    ]);
     wrapper.unmount();
   });
 });

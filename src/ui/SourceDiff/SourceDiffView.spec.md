@@ -16,7 +16,9 @@ Sudu `SideDiff` views fed by one shared diff model.
 - Navigation mirrors the Source tab and follows the focused pane: find next/previous
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
-  pane. Search does not move the Navigate By cursor. All of these scroll both panes.
+  pane. Both panes paint that query on their own source text as it changes; an empty
+  query clears the marks. Search does not move the Navigate By cursor. All of these
+  scroll both panes.
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes
@@ -45,3 +47,4 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-220** In `data/source-diff/demo.npu-rep`, `sharpen_common.asc` carries the same sampled line numbers on every operator but different `Instructions_Executed`, `Sampling Stall` and `Warp Occupancy` values, so every operator pair reports a non-zero metric diff for that file.
 - **PR-DIFF-218** Picking a file on either pane selects that path on the other pane when it exists. Replacing a correlation object without changing file ids or paths keeps the selection.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
+- **PR-DIFF-222** Both panes paint the search query on their own source text. An empty query clears those marks.

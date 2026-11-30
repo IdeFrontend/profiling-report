@@ -226,8 +226,9 @@ import {
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
-import type { DiffRow } from './diffAlign';
+import { textForSideDiff, type DiffRow } from './diffAlign';
 
 const props = withDefaults(
   defineProps<{
@@ -249,6 +250,8 @@ const props = withDefaults(
     highlightColumn?: string | null;
     /** Whether this pane owns the focus ring. */
     focused?: boolean;
+    /** Paints case-insensitive matches on this side's source text. */
+    searchQuery?: string;
     /** Show this side's workspace picker button (the file text is a placeholder). */
     workspaceAvailable?: boolean;
     /** Accessible name / tooltip for the workspace picker button. */
@@ -263,6 +266,7 @@ const props = withDefaults(
     scrollListener: undefined,
     highlightColumn: null,
     focused: false,
+    searchQuery: '',
     workspaceAvailable: false,
     workspaceTitle: '',
   },
@@ -328,6 +332,12 @@ function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
 }
 
 let view: SideDiffView | null = null;
+/**
+ * Document text last given to `setModel`. `metrics.text` updates before
+ * `rebuildDiffModel` finishes, and ranges from that newer text must not land
+ * on the document still on the canvas.
+ */
+let canvasText: string | null = null;
 let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
@@ -532,6 +542,23 @@ function onTableScroll(): void {
   props.scrollListener?.(scroll.scrollTop);
 }
 
+/** Bind the canvas document and remember the text those lines were built from. */
+function bindDiffModel(model: ITextDiffModel | null | undefined): void {
+  if (!view || !model) return;
+  view.setModel(model);
+  canvasText = textForSideDiff(props.metrics.text);
+}
+
+/**
+ * Paint matches on the document currently on the canvas. A newer `metrics.text`
+ * is ignored until `bindDiffModel` runs. An empty query clears.
+ */
+function applySearchHighlights(): void {
+  if (!view || canvasText == null) return;
+  const ranges = matchRanges(canvasText, props.searchQuery ?? '');
+  view.highlightRanges(ranges.length ? ranges : null);
+}
+
 /** Metrics row click scrolls the canvas to the same view row; SideDiff has no caret API. */
 function onRowClick(line: number): void {
   const css = Math.max(0, (line - 1) * rowH.value);
@@ -592,7 +619,7 @@ async function boot(): Promise<void> {
     );
     // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
     hideSideDiffCodeMap(view);
-    if (props.diffModel) view.setModel(props.diffModel);
+    bindDiffModel(props.diffModel);
     // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
@@ -603,6 +630,7 @@ async function boot(): Promise<void> {
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) props.scrollListener?.(getScrollCss());
+    applySearchHighlights();
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -663,7 +691,16 @@ watch(
 watch(
   () => props.diffModel,
   (model) => {
-    if (view && model) view.setModel(model);
+    // setModel replaces the document the ranges were written on.
+    bindDiffModel(model);
+    applySearchHighlights();
+  },
+);
+
+watch(
+  () => props.searchQuery,
+  () => {
+    applySearchHighlights();
   },
 );
 
@@ -678,6 +715,7 @@ onBeforeUnmount(() => {
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
   tableScrollEl.value = null;
+  view?.highlightRanges(null);
   view?.dispose();
   view = null;
 });
