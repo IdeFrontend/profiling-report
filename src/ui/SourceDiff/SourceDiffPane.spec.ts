@@ -1108,11 +1108,12 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: canvas click that does not move the caret does not re-mark', async () => {
+  it('PR-DIFF-223: caret-static click on the marked row still scrolls', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
     ];
+    const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
       props: {
         rows,
@@ -1122,6 +1123,7 @@ describe('SourceDiffPane', () => {
         diffModel: sudu.diffModel,
         workers: sudu.pool,
         currentViewRow: 2,
+        scrollListener: listener,
       },
       attachTo: document.body,
     });
@@ -1129,10 +1131,16 @@ describe('SourceDiffPane', () => {
     await nextTick();
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // The click lands on the line the caret already sits on: the mark stays put.
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
     await host.trigger('pointerdown', { button: 0 });
     await host.trigger('mousedown', { button: 0 });
-    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(table.scrollTop).toBe(1 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(1 * 18);
+    expect(listener).toHaveBeenLastCalledWith(1 * 18);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
     wrapper.unmount();
   });
 

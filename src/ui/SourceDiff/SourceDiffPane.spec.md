@@ -56,9 +56,10 @@ source-line metrics table for that side.
   search matches still paint through `highlightRanges`. A filler on this side has no
   accent. Metrics clicks scroll
   then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
-  document caret back to the view row (skips a caret-static click only when a row is
-  already marked) and runs the same row click, so both planes scroll that row to the
-  top and the parent marks it.
+  document caret back to the view row and runs the same row click, so both planes
+  scroll that row toward the top, clamped to the table range, and the parent marks
+  it. A caret-static click on the already-marked row still scrolls and only skips
+  the re-mark.
 
 ## Acceptance Criteria
 
