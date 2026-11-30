@@ -64,6 +64,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 31. **PR-SOURCE-031** — The Source pane bar shows the workspace pick button (`source-workspace-pick`) only when `workspaceAvailable` is true. The button uses the pane-bar icon style and the `sourceWorkspacePick` label, and a click emits `pick-workspace` with no payload.
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
+34. **PR-SOURCE-034** — Metrics body rows show a 1px separator on every plane; tinted, blank and current rows show none.
 ## Design sketches
 
 - [`visual/source-correlation.png`](./visual/source-correlation.png) ← [`v930-source/source-correlation`](../../../docs/ui/source/930-legacy/v930-source/source-correlation.jpeg)

@@ -1020,10 +1020,11 @@ tr:hover td {
   background: #284728;
 }
 
-/* Diff plane 1px row line, inset so it does not add a pixel to the measured row
-   height. Tinted and blank spacer rows stay unbroken, matching the code bands
-   and PR-DIFF-107. Skip --current so the Navigate By outline owns box-shadow. */
-.pr-src-metrics--toned
+/* 1px row line on every metrics body plane, inset so it does not add a pixel to
+   the measured row height. Tinted, blank spacer and current rows stay unlined
+   (the Navigate By outline owns box-shadow), matching the code bands and
+   PR-DIFF-107. */
+.pr-src-metrics
   tbody
   tr[data-line]:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
