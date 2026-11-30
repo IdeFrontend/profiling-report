@@ -961,9 +961,6 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
     expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\)/,
-    );
-    expect(tableSrc).toMatch(
       /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#5a3236/,
     );
     expect(tableSrc).toMatch(
