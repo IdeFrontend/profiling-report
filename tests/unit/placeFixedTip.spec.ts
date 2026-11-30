@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampFixedTipOrigin,
   COUNTER_HOVER_TIP_EST_H,
   COUNTER_HOVER_TIP_EST_W,
   FIXED_TIP_OFFSET_PX,
@@ -94,5 +95,11 @@ describe('placeFixedTip', () => {
       viewportH: 60,
     });
     expect(pos.top).toBe(FIXED_TIP_PAD_PX);
+  });
+
+  it('clampFixedTipOrigin pins start inside the viewport pad', () => {
+    expect(clampFixedTipOrigin(-20, 200, 800, FIXED_TIP_PAD_PX)).toBe(FIXED_TIP_PAD_PX);
+    expect(clampFixedTipOrigin(700, 200, 800, FIXED_TIP_PAD_PX)).toBe(800 - 200 - FIXED_TIP_PAD_PX);
+    expect(clampFixedTipOrigin(100, 200, 800, FIXED_TIP_PAD_PX)).toBe(100);
   });
 });

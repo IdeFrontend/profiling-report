@@ -102,17 +102,16 @@ describe('rooflineEmulate (DATA-57a)', () => {
     expect(ridgeFp16Simd).toBeCloseTo(54000 / 50353.92, 8);
   });
 
-  it('disambiguates colliding truncated labels with PC hex', () => {
-    const longA =
+  it('keeps full FunctionName in point labels and disambiguates collisions with PC hex', () => {
+    const long =
       '_ZN7AscendCL28BinaryContinuousImplTemplateIfNS_3Reg9RegTensorIfL_ZNS1_L14RegTraitNumOneEEEEXadL_ZNS1_L3MulIfLNS1_13MaskMergeModeE2ES3_EEvRT1_S7_S7_RDv4_xEEEEvPU3AS6T_SC_SC_i.vector.thread';
-    const longB =
-      '_ZN7AscendCL28BinaryContinuousImplTemplateIfNS_3Reg9RegTensorIfL_ZNS1_L14RegTraitNumOneEEEEXadL_ZNS1_L3AddIfLNS1_13MaskMergeModeE2ES3_EEvRT1_S7_S7_RDv4_xEEEEvPU3AS6T_SC_SC_i.vector.thread';
+    expect(long.length).toBeGreaterThan(48);
     const model = rooflineFromEmulatePayloads({
       'RooflinePoints.csv': enc.encode(
         [
           'FunctionPC,FunctionSize,FunctionName,ExecutionMode,Unit,MemoryLevel,ExecutionCount,DurationTicks,FpOperations,IntegerOperations,TotalOperations,ProcessedBytes,ArithmeticIntensity,ThroughputGBs,PerformanceGFlops',
-          `1024,32,${longA},SIMD,AIV,SIMD-UB,1,1,1,0,1,8,0.125,1,1`,
-          `1124,32,${longB},SIMD,AIV,SIMD-UB,1,1,1,0,1,8,0.125,1,1`,
+          `1024,32,${long},SIMD,AIV,SIMD-UB,1,1,1,0,1,8,0.125,1,1`,
+          `1124,32,${long},SIMD,AIV,SIMD-UB,1,1,1,0,1,8,0.125,1,1`,
         ].join('\n'),
       ),
       'RooflineComputePeaks.csv': enc.encode('Unit,DataType,PeakGFlops\nAIV,fp16,54000.0\n'),
@@ -122,6 +121,8 @@ describe('rooflineEmulate (DATA-57a)', () => {
     });
     expect(model).toBeDefined();
     const labels = model!.points.map((p) => p.label);
+    expect(labels.every((l) => l.includes(long))).toBe(true);
+    expect(labels.every((l) => !l.includes('…'))).toBe(true);
     expect(new Set(labels).size).toBe(2);
     expect(labels.every((l) => /@ 0x[0-9A-F]+$/.test(l))).toBe(true);
     expect(labels.some((l) => l.endsWith('@ 0x400'))).toBe(true);

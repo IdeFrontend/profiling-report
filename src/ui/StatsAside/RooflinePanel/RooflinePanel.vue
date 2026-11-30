@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { t } from '../../../i18n';
 import {
+  clampFixedTipOrigin,
   FIXED_TIP_OFFSET_PX,
   FIXED_TIP_PAD_PX,
 } from '../../placeFixedTip';
@@ -48,6 +49,7 @@ const opsY = plotBottomY;
  */
 const rootEl = ref<HTMLElement | null>(null);
 const legendScrollEl = ref<HTMLElement | null>(null);
+const tipEl = ref<HTMLElement | null>(null);
 const tipId = useId();
 type HoverTip = { kind: 'point'; id: string } | { kind: 'knee'; id: string };
 const hoverTip = ref<HoverTip | null>(null);
@@ -59,18 +61,18 @@ const tipPos = ref<{
 } | null>(null);
 /**
  * Flip threshold only — not the placed origin. Width is the tip max-width.
- * Height covers a wrapped emulate label (48-char symbol + level + PC → up to
- * 3 name lines) plus the two value lines:
- * 12px × 1.45 × 5 + 4px name margin + 8×2 pad + 1×2 border = 109.
- * Knee tips are shorter; the taller estimate still flips early enough.
+ * Height covers a wrapped emulate label (up to ~4 name lines at max-width) plus
+ * knee value lines (Ops/Byte + TOps/s + GB/s):
+ * 12px × 1.45 × 7 + 4px name margin + 8×2 pad + 1×2 border ≈ 144.
+ * Point tips (2 value lines) flip a little early — fine.
  * A left/above flip anchors with `right` / `bottom` (StatsAside card tips) so
  * the near edge stays `FIXED_TIP_OFFSET_PX` from the pointer. Subtracting this
  * estimate from `left` parked a narrower box a max-width away.
- * ponytail: a viewport narrower than max-width + gap can still run a left-flipped
- * tip off the left edge. Measure and clamp if a small window becomes a target.
+ * After layout, `clampTipToViewport` pulls any remaining overflow inside the pad
+ * so wrapped labels are not cropped at the viewport edge.
  */
 const TIP_EST_W = 280;
-const TIP_EST_H = 112;
+const TIP_EST_H = 144;
 let asideScrollEl: Element | null = null;
 
 /**
@@ -354,6 +356,47 @@ function placeTip(e: MouseEvent) {
     top: below ? `${y + offset}px` : 'auto',
     bottom: below ? 'auto' : `${vh - y + offset}px`,
   };
+  void nextTick(clampTipToViewport);
+}
+
+/**
+ * Keep the near-edge `right` / `bottom` flip from `placeTip`, then pull any
+ * overflow inside the viewport pad after the real tip paints (estimate can
+ * undershoot wrapped names / knee value lines). Overflowing axes switch to
+ * `left` / `top` so the measured box stays fully visible.
+ */
+function clampTipToViewport() {
+  const el = tipEl.value;
+  if (!el || !tipPos.value) return;
+  const pad = FIXED_TIP_PAD_PX;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rect = el.getBoundingClientRect();
+  // jsdom / pre-layout: nothing to clamp.
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const overflowX = rect.left < pad || rect.right > vw - pad;
+  const overflowY = rect.top < pad || rect.bottom > vh - pad;
+  if (!overflowX && !overflowY) return;
+
+  let { left, right, top, bottom } = tipPos.value;
+  if (overflowY) {
+    top = `${clampFixedTipOrigin(rect.top, rect.height, vh, pad)}px`;
+    bottom = 'auto';
+  }
+  if (overflowX) {
+    left = `${clampFixedTipOrigin(rect.left, rect.width, vw, pad)}px`;
+    right = 'auto';
+  }
+
+  if (
+    left !== tipPos.value.left ||
+    right !== tipPos.value.right ||
+    top !== tipPos.value.top ||
+    bottom !== tipPos.value.bottom
+  ) {
+    tipPos.value = { left, right, top, bottom };
+  }
 }
 
 function pointRadius(id: string): number {
@@ -445,6 +488,9 @@ watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
   if (!body && hoverTip.value) closePointTip();
+  // Same id with a longer label (model replace) can grow past the viewport
+  // without a mousemove — re-clamp after paint (PR-ROOF-004).
+  else if (body) void nextTick(clampTipToViewport);
 });
 watch(hasPoints, (ok) => {
   if (!ok) closePointTip();
@@ -788,6 +834,7 @@ onBeforeUnmount(() => {
       <div
         v-if="tipBody && tipPos"
         :id="tipId"
+        ref="tipEl"
         class="pr-tooltip pr-roofline-tip"
         role="tooltip"
         data-testid="roofline-tooltip"
