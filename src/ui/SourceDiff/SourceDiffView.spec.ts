@@ -450,6 +450,10 @@ describe('SourceDiffView', () => {
     expect(right.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 6 },
     ]);
+
+    await wrapper.setProps({ searchQuery: '' });
+    expect(left.highlightRanges).toHaveBeenLastCalledWith(null);
+    expect(right.highlightRanges).toHaveBeenLastCalledWith(null);
     wrapper.unmount();
   });
 
