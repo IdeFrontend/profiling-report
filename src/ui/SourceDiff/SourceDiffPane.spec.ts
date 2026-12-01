@@ -159,7 +159,7 @@ async function mountPane(
   });
   await flushPromises();
   await nextTick();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   await nextTick();
   return wrapper;
 }
@@ -466,7 +466,7 @@ describe('SourceDiffPane', () => {
     window.dispatchEvent(new Event('resize'));
     expect(rowHeight()).toBe(20 / start);
 
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await nextTick();
     expect(rowHeight()).toBe(36 / zoomed);
     expect(scroll.scrollTop).toBe(topRow * rowHeight());
@@ -506,7 +506,7 @@ describe('SourceDiffPane', () => {
     const calls = view.setVScrollPos.mock.calls.length;
 
     for (let i = 0; i < 12; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
     await nextTick();
     expect(rowHeight()).toBe(30 / end);
@@ -555,7 +555,7 @@ describe('SourceDiffPane', () => {
 
     releaseOld = true;
     for (let i = 0; i < 4; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
     await nextTick();
     expect(rowHeight()).toBe(62 / mid);
@@ -588,7 +588,7 @@ describe('SourceDiffPane', () => {
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
       'left',
     );
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await nextTick();
     const height = parseFloat(
       (wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height,
@@ -614,7 +614,7 @@ describe('SourceDiffPane', () => {
       i < 20 && document.querySelector('[id^="pr-src-diff-measure-"]');
       i += 1
     ) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
     await nextTick();
     // The probe finished (host removed) on a string of zeros, so 18 is the
@@ -687,7 +687,7 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     for (let i = 0; i < 40 && sudu.views.length === before; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       await flushPromises();
     }
     expect(sudu.views.length).toBe(before + 1);
@@ -1400,14 +1400,19 @@ describe('SourceDiffPane', () => {
     // Non-bubbling: only the pane's capture-phase listener can see this key.
     const pressKey = async (key: string, caret0: number, ctrl = false): Promise<void> => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: false }));
-      // The mock never moves its own caret; the test writes it inside the dispatch,
-      // as SideDiff's synchronous key handler does on the real canvas.
-      view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
+      // The mock never moves its own caret; SideDiff commits the move after the
+      // dispatch, in its own microtask, so the test writes it the same way.
+      queueMicrotask(() => {
+        view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
+      });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       await flushPromises();
     };
+    const nextFrame = (): Promise<void> => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     // A keydown with no caret move leaves the mark alone.
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    await nextFrame();
     await flushPromises();
     expect(wrapper.emitted('select-view-row')).toBeUndefined();
     // One keydown and its caret write mark row 2 once the dispatch ends.
@@ -1446,7 +1451,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-224: a key that does not move the caret keeps an older pending mark', async () => {
+  it('PR-DIFF-224: a second caret key replaces the pending read instead of marking twice', async () => {
     const rows = [1, 2, 3].map((line) =>
       row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
     );
@@ -1473,12 +1478,12 @@ describe('SourceDiffPane', () => {
     };
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     press();
-    // SideDiff writes the caret synchronously, before the read microtask runs.
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
-    // A second caret key finds the caret already there and must not cancel that read.
+    // A second key before the caret lands replaces the first pending read.
     press();
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await flushPromises();
-    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    expect(wrapper.emitted('select-view-row')).toEqual([[2]]);
     wrapper.unmount();
   });
 

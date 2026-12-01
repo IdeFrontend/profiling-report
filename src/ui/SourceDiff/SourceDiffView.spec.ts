@@ -662,6 +662,60 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-229: a keyboard caret move marks the current row in both panes', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);
+    left.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc\nd\ne\nf', columns);
+    right.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    for (const pane of panes) {
+      const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+      // Every row is visible, so a caret step moves the mark without scrolling.
+      Object.defineProperty(table, 'clientHeight', { value: 6 * 18, configurable: true });
+    }
+    const host = panes[0]!.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    // Only the pane's capture-phase listener sees a non-bubbling canvas key.
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    // SideDiff commits the caret after the dispatch, in its own microtask.
+    queueMicrotask(() => {
+      sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
+    });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await flushPromises();
+    await nextTick();
+
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    const accents = wrapper.findAll('.pr-src-diff-pane__current-accent');
+    expect(accents).toHaveLength(2);
+    for (const accent of accents) {
+      expect(accent.attributes('style')).toContain('top: 36px');
+    }
+
+    // The metrics click path still marks the same row in both panes.
+    await panes[1]!.get('tr[data-line="5"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(5);
+    expect(panes[1]!.props('currentViewRow')).toBe(5);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-227: a missing-source placeholder keeps its line count and pairs rows by index', async () => {
     const real = Array.from({ length: 310 }, (_, i) => (i === 5 ? '' : `line ${i + 1}`));
     const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 310));

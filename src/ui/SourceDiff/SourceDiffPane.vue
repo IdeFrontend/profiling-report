@@ -743,12 +743,38 @@ function markDocLine(docLine: number): void {
   emit('select-view-row', viewIndex + 1);
 }
 
+/** Frames to wait for the editor caret to land; SideDiff commits the move after its own microtask. */
+const CARET_SETTLE_FRAMES = 3;
+let caretReadFrame: number | null = null;
+let caretReadBefore: number | null = null;
+let caretReadFrames = 0;
+
+function clearCaretRead(): void {
+  if (caretReadFrame != null) cancelAnimationFrame(caretReadFrame);
+  caretReadFrame = null;
+}
+
+/** Read the settled caret line; SideDiff writes it after its keydown handler returns. */
+function readCaretAfterFrame(): void {
+  caretReadFrame = null;
+  if (disposed || !view) return;
+  const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+  if (line0 != null && line0 !== caretReadBefore) {
+    markDocLine(line0 + 1);
+    return;
+  }
+  // A caret at the document edge keeps its line; the retries stop at the frame cap.
+  if (caretReadFrames++ < CARET_SETTLE_FRAMES) {
+    caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
+  }
+}
+
 /**
  * Keyboard caret move in the canvas: mark the mapped view row in both panes.
- * Capture phase runs before SideDiff's own keydown handler, which writes the
- * caret synchronously, so one microtask after the dispatch reads the new line.
- * A lost view or disposal skips the mark; a keydown in the same task does not
- * cancel it.
+ * Capture phase runs before SideDiff's own keydown handler. That handler queues
+ * its caret write as a microtask, so a microtask queued here reads the old line;
+ * the frame after the dispatch reads the new one.
+ * A newer key replaces the pending read, and a lost view or disposal skips the mark.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
   if (!view || event.altKey || event.metaKey) return;
@@ -756,12 +782,10 @@ function onEditorKeyDown(event: KeyboardEvent): void {
   if (event.ctrlKey && event.key !== 'PageUp' && event.key !== 'PageDown') return;
   if (!CARET_MOVE_KEYS.has(event.key)) return;
   // Capture phase sees the pre-move caret; SideDiff writes the new line later in this dispatch.
-  const before = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
-  queueMicrotask(() => {
-    if (disposed || !view) return;
-    const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
-    if (line0 != null && line0 !== before) markDocLine(line0 + 1);
-  });
+  clearCaretRead();
+  caretReadBefore = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
+  caretReadFrames = 0;
+  caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
 }
 
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
@@ -958,6 +982,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearCaretRead();
   viewReady.value = false;
   window.removeEventListener('resize', onViewportResize);
   endMetricResizeSession();
