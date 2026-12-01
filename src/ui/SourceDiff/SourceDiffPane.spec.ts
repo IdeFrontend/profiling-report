@@ -1738,6 +1738,27 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-221: the placeholder banner is not searchable in compare', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: 'keep' })],
+      'left',
+      {
+        ...metrics,
+        text: '// missing source embed: /home/build/gather_2d.asc\nkeep\n\n',
+      },
+      { searchQuery: 'missing source embed' },
+    );
+    const view = sudu.views.at(-1)!;
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+
+    // The rest of the placeholder document stays searchable.
+    await wrapper.setProps({ searchQuery: 'keep' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+    ]);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-221: search paints this side through highlightRanges and clears when empty', async () => {
     const wrapper = await mountPane(
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],

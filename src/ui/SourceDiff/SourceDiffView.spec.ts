@@ -682,6 +682,10 @@ describe('SourceDiffView', () => {
     expect(rows).toHaveLength(placeholder.lines.length);
     expect(rows[5]).toMatchObject({ leftLine: 6, rightLine: 6, leftText: '' });
     expect(rows.at(-1)!.rightLine).toBe(310);
+    // Blank against real text is changed; blank against the real empty line 6 is same.
+    expect(rows[0]!.kind).toBe('changed');
+    expect(rows[5]!.kind).toBe('same');
+    expect(wrapper.findAll('tr.pr-src-metrics__row--modified').length).toBeGreaterThan(0);
     wrapper.unmount();
   });
 });

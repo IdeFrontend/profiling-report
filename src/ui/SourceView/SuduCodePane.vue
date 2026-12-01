@@ -33,7 +33,10 @@ import {
   type SparseSourceDocument,
 } from './sourceDocument';
 import { visibleMetricsColumns } from './sourceColumns';
-import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import {
+  isMissingSourceEmbed,
+  withoutMissingSourceBanner,
+} from '../../adapters/sourceCorrelation/resolveSourceFile';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -222,14 +225,6 @@ function toSourceLine(row: number): number | null {
   if (!doc) return row;
   const line = doc.sourceLineOfDoc[row - 1] ?? 0;
   return line > 0 ? line : null;
-}
-
-/**
- * Text search runs over; the placeholder banner is chrome, never a match.
- * The rest of a placeholder document stays searchable.
- */
-function searchableText(file: SourceFileModel, text: string): string {
-  return isMissingSourceEmbed(file.text) ? text.replace(/^[^\n]*/, '') : text;
 }
 
 /**
@@ -667,7 +662,7 @@ watch(
 /** Paint (or clear) Sudu search segment highlights for the current query. */
 function applySearchHighlights() {
   if (!editor) return;
-  const ranges = matchRanges(searchableText(props.file, doc?.text ?? props.file.text), props.searchQuery ?? '');
+  const ranges = matchRanges(withoutMissingSourceBanner(doc?.text ?? props.file.text), props.searchQuery ?? '');
   paintedSearchRanges = ranges;
   editor.highlightRanges(ranges.length ? ranges : null);
 }

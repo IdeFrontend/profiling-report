@@ -1646,7 +1646,7 @@ describe('SourceView', () => {
       const ed = (original?.(args) ?? {}) as unknown as Record<string, unknown>;
       return { ...ed, getEditorHeight: () => editorHeight } as ReturnType<typeof newEditor>;
     });
-    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation(), workspaceAvailable: true } });
     await flushPromises();
     const pane = wrapper.get('[data-testid="sudu-code-pane"]');
     expect(pane.classes()).toContain('pr-sudu-pane--loading');
@@ -1654,6 +1654,9 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="sudu-loading"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="sudu-metrics-header-row"]').exists()).toBe(true);
     expect(pane.find('.pr-sudu-pane__stage').exists()).toBe(true);
+    // Before the chip can render, the bar button is the one pick control.
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
 
     editorHeight = 200;
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
@@ -1663,6 +1666,8 @@ describe('SourceView', () => {
     expect(pane.attributes('aria-busy')).toBe('false');
     expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid="source-metrics"]')[0]!.find('tr[data-line="1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     if (original) vi.mocked(newEditor).mockImplementation(original);
     wrapper.unmount();
   });

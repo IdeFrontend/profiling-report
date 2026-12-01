@@ -12,6 +12,14 @@ export function isMissingSourceEmbed(text: string): boolean {
 }
 
 /**
+ * Text search paints over: the placeholder banner is chrome and never a match.
+ * The rest of a placeholder document stays searchable.
+ */
+export function withoutMissingSourceBanner(text: string): string {
+  return isMissingSourceEmbed(text) ? text.replace(/^[^\n]*/, '') : text;
+}
+
+/**
  * Placeholder text aligned to `lineCount` so the metrics table and Sudu stay
  * in sync until a host fills the real document.
  */

@@ -242,6 +242,7 @@ import {
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { withoutMissingSourceBanner } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
 import { textForSideDiff, type DiffRow } from './diffAlign';
@@ -665,7 +666,7 @@ function bindDiffModel(model: ITextDiffModel | null | undefined): void {
  */
 function paintCanvasRanges(): void {
   if (!view || canvasText == null) return;
-  const ranges = matchRanges(canvasText, props.searchQuery ?? '');
+  const ranges = matchRanges(withoutMissingSourceBanner(canvasText), props.searchQuery ?? '');
   view.highlightRanges(ranges.length ? ranges : null);
 }
 

@@ -137,13 +137,27 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
 /** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
 function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'): DiffRow[] {
   const count = Math.max(left.length, right.length);
-  return Array.from({ length: count }, (_, index) => ({
-    kind: 'same' as const,
-    leftLine: index < left.length ? index + 1 : null,
-    rightLine: index < right.length ? index + 1 : null,
-    leftText: side === 'left' ? '' : left[index] ?? '',
-    rightText: side === 'right' ? '' : right[index] ?? '',
-  }));
+  return Array.from({ length: count }, (_, index) => {
+    const hasLeft = index < left.length;
+    const hasRight = index < right.length;
+    const leftText = side === 'left' ? '' : left[index] ?? '';
+    const rightText = side === 'right' ? '' : right[index] ?? '';
+    // The canvas diffs the blanked side against the real one, so the kind must follow it.
+    const kind: DiffRow['kind'] = !hasLeft
+      ? 'onlyRight'
+      : !hasRight
+        ? 'onlyLeft'
+        : leftText === rightText
+          ? 'same'
+          : 'changed';
+    return {
+      kind,
+      leftLine: hasLeft ? index + 1 : null,
+      rightLine: hasRight ? index + 1 : null,
+      leftText,
+      rightText,
+    };
+  });
 }
 
 /** Rows from the library's own ranges once the worker diff lands. */
