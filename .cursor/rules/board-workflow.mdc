@@ -5,9 +5,19 @@ alwaysApply: true
 
 # Board workflow (Profiling Report Board)
 
-Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). Shared text: [`AGENTS.md`](AGENTS.md) § Board workflow; process note: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow; decision [PROC-10](docs/context/decisions/PROC.md).
+**Normative ops text for this workflow** (commands, ids, prerequisites). Shared one-liner + behavior: [`AGENTS.md`](AGENTS.md) § Board workflow. Process pointer: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow. Decision: [PROC-10](docs/context/decisions/PROC.md).
+
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**).
 
 Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+
+## Prerequisites
+
+1. **Project scope** — board GraphQL / `gh project *` need the `project` scope. If calls fail with `INSUFFICIENT_SCOPES` / missing `read:project`, run:
+   ```bash
+   gh auth refresh -s project
+   ```
+2. **`gh` version for `--parent`** — `gh issue create --parent` requires **GitHub CLI ≥ 2.94.0** (Issues 2.0 / [cli/cli#13057](https://github.com/cli/cli/pull/13057)). Check with `gh --version`. On older `gh`, use the GraphQL `addSubIssue` fallback below (do not invent a fake `--parent`).
 
 ## A — PR-bound chat work
 
@@ -28,41 +38,67 @@ Skip for pure Q&A, local-only experiments, or when the user said not to open a P
 
 During board work, if Product/user must decide and the agent cannot choose safely:
 
-1. Create a **sub-issue** of the parent (`gh issue create --parent <N> --label needs-decision`), body = question + context + options.
+1. Create a **sub-issue** of the parent, labeled **`needs-decision`**, body = question + context + options:
+   - **Preferred (`gh` ≥ 2.94.0):**
+     ```bash
+     gh issue create --repo IdeFrontend/profiling-report \
+       --parent <N> --label needs-decision \
+       --title "<short question>" --body "<question + context + options>"
+     ```
+   - **Fallback (older `gh`):** create the child issue, then link with GraphQL `addSubIssue` (needs parent + child node ids from `repository.issue(number:…).id`):
+     ```bash
+     CHILD_URL=$(gh issue create --repo IdeFrontend/profiling-report \
+       --label needs-decision --title "<short question>" --body "<…>")
+     # resolve PARENT_ID / CHILD_ID via GraphQL, then:
+     gh api graphql -f query='
+       mutation($parent:ID!,$child:ID!) {
+         addSubIssue(input:{issueId:$parent, subIssueId:$child}) {
+           issue { number }
+         }
+       }' -f parent="$PARENT_ID" -f child="$CHILD_ID"
+     ```
 2. Add it to project `#1`, set Status **`Ready`** (waiting on Product).
 3. Pause only the blocked slice; do not invent product truth.
-4. Do **not** poll. Resume when the user says the answer landed (or equivalent).
+4. Do **not** poll or `/loop`. **Resume trigger (assignee clarification on #302):** resume when the user says the answer landed (or equivalent). That user ping is the observe channel — Status → **Done** alone does not wake the agent.
 5. On resume: read the sub-issue comments (and Status). If Status is **`Done`** or a clear answer is in comments, implement on the parent task. For lasting product rules, also run the resolve-open-questions checklist (specs + `docs/context/decisions/` + remove from `questions/`).
 6. After implementing: set the sub-issue Status to **`Done`**, close it, and leave or remove the `needs-decision` label (either is fine). Parent stays **In progress** while waiting unless the whole task is blocked.
 
 ## Project IDs + working `gh` recipes
+
+Cached convenience ids (re-check after Status field recreation):
 
 - Project id: `PVT_kwDODdk5As4Bp9es`
 - Status field id: `PVTSSF_lADODdk5As4Bp9eszhoWrkg`
 - Status options: Backlog `f75ad846` · Ready `61e4505c` · In progress `47fc9ee4` · In review `df73e18b` · Done `98236657`
 
 ```bash
-# Add issue/PR to the board
-gh project item-add 1 --owner IdeFrontend --url https://github.com/IdeFrontend/profiling-report/issues/<N>
+# Re-derive field / option ids when the cache may be stale
+gh project field-list 1 --owner IdeFrontend --format json
 
-# Set Status by issue URL (name-based)
+# Add issue/PR to the board (no field ids — number + owner + url only)
+gh project item-add 1 --owner IdeFrontend \
+  --url https://github.com/IdeFrontend/profiling-report/issues/<N>
+
+# Look up the project *item* id for that issue
+gh project item-list 1 --owner IdeFrontend --format json --limit 100
+# take .items[] where .content.number == <N> → .id
+
+# Set Status by issue URL (name-based; needs project scope)
 gh project item-edit 1 --owner IdeFrontend \
   --url https://github.com/IdeFrontend/profiling-report/issues/<N> \
   --field Status --value "In progress"
 
-# Set Status by node IDs when name-based flags fail
+# Set Status by node ids when name-based flags fail
 gh project item-edit --id <item-node-id> \
   --project-id PVT_kwDODdk5As4Bp9es \
   --field-id PVTSSF_lADODdk5As4Bp9eszhoWrkg \
   --single-select-option-id 47fc9ee4
 ```
 
-Resolve `<item-node-id>` via the issue's `projectItems` GraphQL field when needed.
-
 ## Do not
 
-- Create board issues for every chat by default
-- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists
-- Guess Product answers instead of filing a `needs-decision` sub-issue
-- Poll / `/loop` waiting for question answers
-- Skip the in-repo decision log when a board answer is product-normative
+- Create board issues for every chat by default.
+- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists.
+- Guess Product answers instead of filing a `needs-decision` sub-issue.
+- Poll / `/loop` waiting for question answers.
+- Skip the in-repo decision log when a board answer is product-normative.

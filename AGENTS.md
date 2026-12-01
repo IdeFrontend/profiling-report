@@ -70,36 +70,12 @@ Do not ask the user to restate “from fresh remote master” every time; treat 
 
 ## Board workflow
 
-Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). Cursor checklist: `.cursor/rules/board-workflow.mdc`. Process note: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow. Decision: [PROC-10](docs/context/decisions/PROC.md).
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). **Ops SSOT** (prerequisites, `gh` recipes, ids, `--parent` fallback): `.cursor/rules/board-workflow.mdc`. Process pointer: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow. Decision: [PROC-10](docs/context/decisions/PROC.md).
 
-Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+Status: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
 
-### PR-bound chat work
-
-When a chat is clearly headed to a PR:
-
-1. Resolve the board issue (use the existing GitHub issue already on project `#1`, or create one — below).
-2. Keep Status in sync: coding → **In progress**; PR open / awaiting review → **In review**; merged or abandoned → **Done** (close the issue when Done).
-3. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
-
-**If there is no board issue yet:** create a repo issue (`IdeFrontend/profiling-report`) titled for the work, add it to project `#1`, set Status **`In progress`**, then follow the Status map above.
-
-Skip for pure Q&A, local-only experiments, or when the user said not to open a PR / issue.
-
-### Open questions during board work
-
-When the agent hits a decision it cannot make safely (Product/user must answer):
-
-1. Create a **sub-issue** of the parent (`gh issue create --parent <N> --label needs-decision`). Body = question + context + options.
-2. Add it to project `#1`, set Status **`Ready`** (waiting on Product).
-3. Pause only the blocked slice; do not invent product truth.
-4. Do **not** poll. Resume when the user says the answer landed (or equivalent).
-5. On resume: read the sub-issue comments (and Status). If Status is **`Done`** or a clear answer is in comments, implement on the parent task. For lasting product rules, also run the resolve-open-questions checklist below.
-6. After implementing: set the sub-issue Status to **`Done`**, close it, and leave or remove the `needs-decision` label (either is fine).
-
-Parent Status stays **In progress** while waiting unless the whole task is blocked. The board tracks escalation; in-repo [`docs/context/decisions/`](docs/context/decisions/) remains the SSOT after a product answer.
-
-Useful ids + working `gh` recipes: `.cursor/rules/board-workflow.mdc` (project `PVT_kwDODdk5As4Bp9es`; Status field `PVTSSF_lADODdk5As4Bp9eszhoWrkg`; options Backlog `f75ad846`, Ready `61e4505c`, In progress `47fc9ee4`, In review `df73e18b`, Done `98236657`).
+- **PR-bound chat:** resolve a board issue (create + add to project `#1` if missing); keep Status in sync with the PR (`In progress` → `In review` → `Done`); link the PR (`Fixes #N`). Skip for Q&A / local-only / “no PR” chats.
+- **Blocked product question:** create a `needs-decision` sub-issue at Status **`Ready`**; do **not** poll; **resume when the user says the answer landed** (assignee clarification on #302 — user ping is the observe channel). Implement from comments; then Done/close the sub-issue. Product-normative answers also go through the resolve-open-questions checklist below.
 
 ## Resolving open questions
 
