@@ -1561,20 +1561,7 @@ describe('SourceDiffPane', () => {
     const rows = [1, 2, 3].map((line) =>
       row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
     );
-    const wrapper = mount(SourceDiffPane, {
-      props: {
-        rows,
-        side: 'left',
-        metrics,
-        locale: 'en-US',
-        diffModel: sudu.diffModel,
-        workers: sudu.pool,
-        currentViewRow: null,
-      },
-      attachTo: document.body,
-    });
-    await flushPromises();
-    await nextTick();
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
     const canvas = document.createElement('canvas');
@@ -1601,20 +1588,7 @@ describe('SourceDiffPane', () => {
     const rows = [1, 2, 3].map((line) =>
       row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
     );
-    const wrapper = mount(SourceDiffPane, {
-      props: {
-        rows,
-        side: 'left',
-        metrics,
-        locale: 'en-US',
-        diffModel: sudu.diffModel,
-        workers: sudu.pool,
-        currentViewRow: null,
-      },
-      attachTo: document.body,
-    });
-    await flushPromises();
-    await nextTick();
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
     const canvas = document.createElement('canvas');
