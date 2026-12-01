@@ -506,7 +506,7 @@ export interface SourceMetricsColumn {
   label: string;
   /**
    * `countBar`: absolute count with max-relative fill.
-   * `bar`: 0..1 fraction shown as %, or tick-style absolute when value is > 1 (e.g. RelTime).
+   * `bar`: 0..1 fraction shown as % (e.g. RelTime, Warp Occupancy).
    */
   kind: 'number' | 'percent' | 'bar' | 'countBar' | 'text';
 }

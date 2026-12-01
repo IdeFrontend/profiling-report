@@ -45,9 +45,9 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(tip).toContain('--table-bg: #1e1e1e');
   });
 
-  it('draws a 1px row rule on bar cells only (not # / Address / Assembly)', () => {
+  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap rows)', () => {
     expect(src).toContain(
-      'tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler)\n  td.pr-src-metrics__bar-cell',
+      'tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap)\n  td.pr-src-metrics__bar-cell',
     );
     expect(src).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
   });

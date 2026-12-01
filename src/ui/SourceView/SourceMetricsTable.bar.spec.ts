@@ -87,7 +87,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
-  it('scales tick-style bar values (>1) to the column max, with a numeric label', () => {
+  it('renders RelTime as a 0..1 bar (%) , not a max-relative count', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {
         file: file({
@@ -96,8 +96,8 @@ describe('SourceMetricsTable countBar / bar cells', () => {
             { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
           ],
           lines: [
-            { line: 1, values: { relTime: 200, warpOccupancy: 0.5 } },
-            { line: 2, values: { relTime: 100, warpOccupancy: 0.25 } },
+            { line: 1, values: { relTime: 1, warpOccupancy: 0.5 } },
+            { line: 2, values: { relTime: 0.5, warpOccupancy: 0.25 } },
           ],
         }),
         currentLine: null,
@@ -109,7 +109,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     });
 
     const hot = wrapper.find('tr[data-line="1"]');
-    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('200');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('100%');
     expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
       'width: 100%',
     );
@@ -119,7 +119,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
       'width: 50%',
     );
-    expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('100');
+    expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('50%');
 
     wrapper.unmount();
   });

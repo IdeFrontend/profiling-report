@@ -336,14 +336,11 @@ const bottomPadPx = computed(() => {
   return Math.max(0, (lineExtent.value - windowStart.value - shown) * rowH.value);
 });
 
-/**
- * Maxima for relative fills (avoid O(n) per cell).
- * `countBar` always uses this; `bar` uses it when a value is > 1 (tick-style RelTime).
- */
+/** Maxima for `countBar` fills (avoid O(n) per cell). `bar` is always a 0..1 fraction. */
 const barMaxByCol = computed(() => {
   const maxes: Record<string, number> = {};
   for (const col of columns.value) {
-    if (col.kind !== 'countBar' && col.kind !== 'bar') continue;
+    if (col.kind !== 'countBar') continue;
     let max = 1;
     for (const row of props.file.lines) {
       const n = row.values[col.id];
@@ -487,11 +484,10 @@ function cellText(row: SourceLineMetrics | null, colId: string): string {
   if (v == null) return '';
   if (typeof v === 'number') {
     const col = props.file.metricsColumns.find((c) => c.id === colId);
-    // Fraction bars (0..1) and percent columns show `%`; tick-style `bar` (>1) is a number.
-    if (col?.kind === 'percent' || (col?.kind === 'bar' && v <= 1)) {
+    // `bar` (0..1) and `percent` show `%`; countBar / number keep the absolute value.
+    if (col?.kind === 'percent' || col?.kind === 'bar') {
       return `${Math.round(v * 100)}%`;
     }
-    // countBar + number + tick-style bar: absolute value label.
     return String(Math.round(v * 100) / 100);
   }
   return String(v);
@@ -509,9 +505,8 @@ function barWidth(row: SourceLineMetrics | null, colId: string): number {
   const v = row?.values[colId];
   if (typeof v !== 'number' || v <= 0) return 0;
   const col = props.file.metricsColumns.find((c) => c.id === colId);
-  // 0..1 fraction → percent of track; otherwise max-relative (countBar + tick-style bar).
-  if (col?.kind === 'bar' && v <= 1) return Math.min(100, v * 100);
-  if (col?.kind === 'bar' || col?.kind === 'countBar') {
+  if (col?.kind === 'bar') return Math.min(100, v * 100);
+  if (col?.kind === 'countBar') {
     const max = barMaxByCol.value[colId] ?? 1;
     return Math.min(100, (v / max) * 100);
   }
@@ -600,7 +595,6 @@ const styleVars = computed(() => {
               :class="[
                 {
                   'pr-src-metrics__left': isTextCol(col),
-                  'pr-src-metrics__bar-th': isBarKind(col.kind),
                   'pr-src-metrics__metric-pad': isValueMetricKind(col.kind),
                 },
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
@@ -1095,7 +1089,7 @@ tr:hover td {
  */
 .pr-src-metrics__table
   tbody
-  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler)
+  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap)
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
