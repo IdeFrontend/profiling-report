@@ -132,6 +132,36 @@ function row(over: Partial<DiffRow>): DiffRow {
   return { kind: 'same', leftLine: null, rightLine: null, leftText: '', rightText: '', ...over };
 }
 
+/**
+ * Deterministic animation frames: each `frame()` runs the callbacks queued for
+ * that frame. The caret retry cap is a frame count, so a real clock cannot pin it.
+ */
+function installFrameQueue(): { frame: () => void; restore: () => void } {
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextHandle = 0;
+  const realRaf = window.requestAnimationFrame;
+  const realCancel = window.cancelAnimationFrame;
+  window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
+    nextHandle += 1;
+    pending.set(nextHandle, cb);
+    return nextHandle;
+  };
+  window.cancelAnimationFrame = (handle: number): void => {
+    pending.delete(handle);
+  };
+  return {
+    frame: (): void => {
+      const due = [...pending.values()];
+      pending.clear();
+      for (const cb of due) cb(performance.now());
+    },
+    restore: (): void => {
+      window.requestAnimationFrame = realRaf;
+      window.cancelAnimationFrame = realCancel;
+    },
+  };
+}
+
 /** Rows the view produces for a blanked placeholder side: same grid, blank left text. */
 function blankedRows(count: number): DiffRow[] {
   return Array.from({ length: count }, (_, i) =>
@@ -1525,6 +1555,87 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     expect(wrapper.emitted('select-view-row')).toEqual([[2]]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-224: a caret that lands three frames late still marks the row', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    const frames = installFrameQueue();
+    try {
+      view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+      // Three quiet reads; the caret then lands before the last retry read.
+      frames.frame();
+      frames.frame();
+      frames.frame();
+      view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+      frames.frame();
+      await flushPromises();
+      expect(wrapper.emitted('select-view-row')).toEqual([[2]]);
+    } finally {
+      frames.restore();
+      wrapper.unmount();
+    }
+  });
+
+  it('PR-DIFF-224: a caret that lands four frames late stops at the retry cap', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    const frames = installFrameQueue();
+    try {
+      view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+      // Four quiet reads exhaust the cap, so the late caret has no read left.
+      frames.frame();
+      frames.frame();
+      frames.frame();
+      frames.frame();
+      view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+      frames.frame();
+      await flushPromises();
+      expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    } finally {
+      frames.restore();
+      wrapper.unmount();
+    }
   });
 
   it('PR-DIFF-223: caret uses the document line after a filler above', async () => {
