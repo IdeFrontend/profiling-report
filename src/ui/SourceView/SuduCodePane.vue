@@ -9,6 +9,7 @@ import {
   watch,
 } from 'vue';
 import type { SourceFileModel } from '../../domain/types';
+import PrIcon from '../PrIcon.vue';
 import SourceMetricsTable from './SourceMetricsTable.vue';
 import {
   cssRowHeight,
@@ -96,6 +97,8 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
+    /** Draw the workspace pick inside the no-content card. */
+    workspaceAvailable?: boolean;
     locale?: string;
   }>(),
   {
@@ -107,6 +110,7 @@ const props = withDefaults(
     searchQuery: '',
     dimZeroFor: null,
     followScroll: true,
+    workspaceAvailable: false,
     locale: undefined,
   },
 );
@@ -118,6 +122,7 @@ const emit = defineEmits<{
   'row-click': [line: number];
   /** Boot error, so the pane bar hides its workspace pick. Null once boot recovers. */
   'update:loadError': [error: string | null];
+  'pick-workspace': [];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -150,6 +155,10 @@ const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
 watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
+/** Placeholder file with no canvas text: the code plane shows a card instead. */
+const noContentCard = computed(
+  () => isMissingSourceEmbed(props.file.text) && loadError.value == null,
+);
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -1015,18 +1024,38 @@ defineExpose({
       </div>
 
       <div class="pr-sudu-pane__body">
-        <div
-          ref="editorHost"
-          class="pr-sudu-pane__editor"
-          data-testid="sudu-editor-host"
-          @pointerdown="onEditorPointerDown"
-          @contextmenu.capture.prevent.stop="onEditorContextMenu"
-        >
-          <pre
-            v-if="loadError"
-            class="pr-sudu-pane__fallback"
-            data-testid="sudu-fallback"
-          >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+        <div class="pr-sudu-pane__code">
+          <div
+            ref="editorHost"
+            class="pr-sudu-pane__editor"
+            data-testid="sudu-editor-host"
+            @pointerdown="onEditorPointerDown"
+            @contextmenu.capture.prevent.stop="onEditorContextMenu"
+          >
+            <pre
+              v-if="loadError"
+              class="pr-sudu-pane__fallback"
+              data-testid="sudu-fallback"
+            >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+          </div>
+          <div
+            v-if="noContentCard"
+            class="pr-sudu-pane__empty pr-sudu-pane__no-content"
+            data-testid="source-view-no-content"
+          >
+            <span class="pr-sudu-pane__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <button
+              v-if="workspaceAvailable"
+              type="button"
+              class="pr-sudu-pane__empty-btn"
+              data-testid="source-view-workspace-pick"
+              :title="t('sourceWorkspacePick', locale)"
+              :aria-label="t('sourceWorkspacePick', locale)"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
+          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1168,7 +1197,7 @@ defineExpose({
 }
 
 .pr-sudu-pane__hpad,
-.pr-sudu-pane__editor {
+.pr-sudu-pane__code {
   flex: 0 0 calc(var(--pr-editor-ratio) * 100%);
   min-width: 0;
 }
@@ -1314,11 +1343,58 @@ defineExpose({
   text-align: left !important;
 }
 
+.pr-sudu-pane__code {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+}
+
 .pr-sudu-pane__editor {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   background: #1e1f22;
   overflow: hidden;
+}
+
+/* Same card as the source diff pane; it replaces the blank canvas text. */
+.pr-sudu-pane__empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.pr-sudu-pane__no-content {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pr-sudu-pane__empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  color: #999999;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__empty-btn:hover {
+  color: #e5e5e5;
+  border-color: #555555;
 }
 
 .pr-sudu-pane__table {

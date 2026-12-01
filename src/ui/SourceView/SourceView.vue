@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
@@ -236,6 +237,10 @@ function onSourceFileChange(fileId: string) {
 const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
+/** Placeholder file with no canvas text: the pane shows a card instead of the bar pick. */
+const sourceNoContentCard = computed(
+  () => !!sourceFile.value && isMissingSourceEmbed(sourceFile.value.text),
+);
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -857,7 +862,7 @@ onBeforeUnmount(() => {
               @update:model-value="onSourceFileChange"
             />
             <button
-              v-if="workspaceAvailable && suduLoadError == null"
+              v-if="workspaceAvailable && suduLoadError == null && !sourceNoContentCard"
               type="button"
               class="pr-source-view__workspace-pick"
               data-testid="source-workspace-hint"
@@ -891,10 +896,12 @@ onBeforeUnmount(() => {
           :correlated-lines="correlatedSource"
           :search-query="trimmedSearch"
           :editor-ratio="0.62"
+          :workspace-available="workspaceAvailable"
           :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
           @update:load-error="suduLoadError = $event"
+          @pick-workspace="emit('pick-workspace')"
         />
       </div>
       <div

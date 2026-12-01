@@ -451,7 +451,7 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-036: the pane-bar pick follows the hook, placeholders and load errors', async () => {
+  it('PR-SOURCE-036: the pane-bar pick follows the hook and hides on a load error', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
@@ -475,25 +475,6 @@ describe('SourceView', () => {
     expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
     real.unmount();
 
-    const wrapper = mount(SourceView, {
-      props: { model: missing, workspaceAvailable: true, locale: 'en' },
-    });
-    await flushPromises();
-    const hint = wrapper.find('[data-testid="source-workspace-hint"]');
-    expect(hint.exists()).toBe(true);
-    expect(hint.text()).toBe('Pick source workspace');
-    expect(hint.classes()).toContain('pr-source-view__workspace-pick');
-    // Exactly one pick control in the pane.
-    expect(wrapper.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(1);
-    expect(wrapper.find('[data-testid="source-workspace-overlay"]').exists()).toBe(false);
-    // The metrics table stays beside the code canvas.
-    expect(
-      wrapper.find('[data-testid="source-pane-source"] [data-testid="source-metrics"]').exists(),
-    ).toBe(true);
-    await hint.trigger('click');
-    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
-    wrapper.unmount();
-
     const src = (await import('./SuduCodePane.vue?raw')).default as string;
     expect(src).not.toMatch(/pr-sudu-pane__workspace-overlay/);
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
@@ -512,6 +493,51 @@ describe('SourceView', () => {
     expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
     expect(failed.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(0);
     failed.unmount();
+  });
+
+  it('PR-SOURCE-036: a placeholder file shows the no-content card and hides the bar pick', async () => {
+    const base = mockSourceCorrelation();
+    const missing: SourceCorrelationModel = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          text: '// missing source embed: /home/build/k.asc\n',
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    const card = wrapper.get('[data-testid="source-view-no-content"]');
+    expect(card.classes()).toContain('pr-sudu-pane__no-content');
+    // The card covers the canvas, so the editor cannot paint text under it.
+    expect(card.element.closest('.pr-sudu-pane__code')).not.toBeNull();
+    expect(card.text()).toBe(t('sourceDiffNoContent', 'en'));
+    // The bar pick is hidden while the card stands in for the blank canvas.
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    const pick = card.get('[data-testid="source-view-workspace-pick"]');
+    expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
+    expect(pick.attributes('aria-label')).toBe(t('sourceWorkspacePick', 'en'));
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+
+    const src = (await import('./SuduCodePane.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*position:\s*absolute/);
+    expect(src).toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*inset:\s*0/);
+  });
+
+  it('PR-SOURCE-036: a real file keeps the bar pick and shows no card', async () => {
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    wrapper.unmount();
   });
 
   it('PR-SOURCE-008: search ignores the missing-source banner', async () => {

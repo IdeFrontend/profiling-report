@@ -4521,14 +4521,17 @@ describe('ProfilingReport scaffold', () => {
     // Real button over the placeholder canvas, not the handler behind it.
     await wrapper.find('[data-testid="tab-source"]').trigger('click');
     await flushPromises();
-    const workspaceButton = wrapper.find('[data-testid="source-workspace-hint"]');
+    // The placeholder shows the card pick; the pane-bar chip hides (PR-SOURCE-036).
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    const workspaceButton = wrapper.find('[data-testid="source-view-workspace-pick"]');
     expect(workspaceButton.exists()).toBe(true);
     await workspaceButton.trigger('click');
     await flushPromises();
     expect(pick).toHaveBeenCalledWith([{ fileName: path, basename: 'kernel.asc' }]);
     expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('float gather_2d');
-    // The chip follows the hook, so a resolved report keeps it.
+    // The chip follows the hook, so a resolved report keeps it and drops the card.
     expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
     await wrapper.find('[data-testid="tab-timeline"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="export-html"]').exists()).toBe(true);
