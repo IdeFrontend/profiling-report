@@ -1739,13 +1739,15 @@ describe('SourceDiffPane', () => {
   });
 
   it('PR-DIFF-221: the placeholder banner is not searchable in compare', async () => {
-    const rows = Array.from({ length: 4 }, (_, i) =>
+    // Padding is blank, so append a real line to prove only the banner is stripped.
+    const text = `${missingSourceEmbedText('/home/build/gather_2d.asc', 2)}alpha`;
+    const rows = Array.from({ length: 3 }, (_, i) =>
       row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: '' }),
     );
     const wrapper = await mountPane(
       rows,
       'left',
-      { ...metrics, text: missingSourceEmbedText('/home/build/gather_2d.asc', 4) },
+      { ...metrics, text },
       { searchQuery: 'missing source embed' },
     );
     const view = sudu.views.at(-1)!;
@@ -1754,6 +1756,12 @@ describe('SourceDiffPane', () => {
     // The embedded path also sits on the banner line, so it is chrome as well.
     await wrapper.setProps({ searchQuery: 'gather_2d' });
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+
+    // Text outside the banner still paints, so only line 1 is stripped.
+    await wrapper.setProps({ searchQuery: 'alpha' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 3, startColumn: 1, endLineNumber: 3, endColumn: 6 },
+    ]);
     wrapper.unmount();
   });
 

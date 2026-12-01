@@ -138,6 +138,7 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
 
 /** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
 const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
+/** One row per padded line, with the kind the canvas diff gives that cell. */
 function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'): DiffRow[] {
   const count = Math.max(left.length, right.length);
   return Array.from({ length: count }, (_, index) => {
