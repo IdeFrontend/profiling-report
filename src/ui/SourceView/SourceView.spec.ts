@@ -468,6 +468,7 @@ describe('SourceView', () => {
     });
     await flushPromises();
     expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    expect(real.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
     real.unmount();
 
     const wrapper = mount(SourceView, {
@@ -478,6 +479,11 @@ describe('SourceView', () => {
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toBe('Pick source workspace');
     expect(hint.classes()).toContain('pr-sudu-pane__workspace-pick');
+    // The pane bar button would be a second pick control for the same placeholder file.
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    expect(
+      wrapper.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
+    ).toHaveLength(1);
     const overlay = wrapper.get('[data-testid="source-workspace-overlay"]');
     expect(overlay.classes()).toContain('pr-sudu-pane__workspace-overlay');
     // The metrics table stays beside the replaced code plane.

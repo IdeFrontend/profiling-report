@@ -1528,6 +1528,7 @@ describe('SourceDiffPane', () => {
     });
     expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
     expect(real.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
+    expect(real.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(true);
     real.unmount();
 
     const wrapper = await mountPane(rows, 'right', placeholder, {
@@ -1536,6 +1537,13 @@ describe('SourceDiffPane', () => {
     });
     const overlay = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
     expect(overlay.classes()).toContain('pr-src-diff-pane__workspace');
+    // The pane bar button would be a second pick control for the same placeholder file.
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(
+      wrapper.findAll(
+        '[data-testid="source-diff-workspace-pick-right"], [data-testid="source-diff-workspace-right"]',
+      ),
+    ).toHaveLength(1);
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
     expect(pick.text()).toBe('Pick baseline source workspace');
     expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');

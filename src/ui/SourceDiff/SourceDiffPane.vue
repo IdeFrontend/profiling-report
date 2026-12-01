@@ -1005,7 +1005,7 @@ defineExpose({ setScrollCss, scrollToRow });
         @update:model-value="emit('select-file', $event)"
       />
       <button
-        v-if="workspaceAvailable"
+        v-if="workspaceAvailable && !showWorkspacePick"
         type="button"
         class="pr-src-diff-pane__icon-btn"
         :data-testid="`source-diff-workspace-${side}`"

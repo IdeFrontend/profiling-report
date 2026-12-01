@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
@@ -234,6 +235,11 @@ function onSourceFileChange(fileId: string) {
 const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
+
+/** A placeholder file shows the canvas picker, so the pane bar button would duplicate it. */
+const showWorkspacePick = computed(
+  () => props.workspaceAvailable && isMissingSourceEmbed(sourceFile.value?.text ?? ''),
+);
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -855,7 +861,7 @@ onBeforeUnmount(() => {
               @update:model-value="onSourceFileChange"
             />
             <button
-              v-if="workspaceAvailable"
+              v-if="workspaceAvailable && !showWorkspacePick"
               type="button"
               class="pr-source-view__icon-btn pr-icon-tip"
               data-testid="source-workspace-pick"
