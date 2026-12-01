@@ -47,6 +47,23 @@ const DIFF_EDITOR_THEME_CARET = {
   14: CURRENT_LINE_HEX,
 };
 
+/**
+ * Blanked placeholder side: the canvas paints no text, so its gutter numbers
+ * would label rows that are not source. 19/20/21 are the LineNumber colours.
+ */
+const BLANKED_GUTTER_THEME = {
+  ...DIFF_EDITOR_THEME,
+  19: EDITOR_BG_HEX,
+  20: EDITOR_BG_HEX,
+  21: EDITOR_BG_HEX,
+};
+const BLANKED_GUTTER_CARET_THEME = {
+  ...DIFF_EDITOR_THEME_CARET,
+  19: EDITOR_BG_HEX,
+  20: EDITOR_BG_HEX,
+  21: EDITOR_BG_HEX,
+};
+
 interface DiffMeasurement {
   rowHeightCss: number;
   /** Editor ratio at settle. Sudu reports the live `window.devicePixelRatio`. */
@@ -232,6 +249,7 @@ import {
 } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import {
   ensureSourceColWidths,
@@ -293,6 +311,13 @@ const props = withDefaults(
     workspaceAvailable: false,
     workspaceTitle: '',
   },
+);
+
+/** Blanked placeholder side: the gutter must not number rows the canvas hides. */
+const blankedGutter = computed(() => isMissingSourceEmbed(props.metrics.text));
+const idleTheme = computed(() => (blankedGutter.value ? BLANKED_GUTTER_THEME : DIFF_EDITOR_THEME));
+const caretTheme = computed(() =>
+  blankedGutter.value ? BLANKED_GUTTER_CARET_THEME : DIFF_EDITOR_THEME_CARET,
 );
 
 const emit = defineEmits<{
@@ -677,13 +702,13 @@ function applyCurrentViewRow(row1: number | null): void {
   try {
     if (row1 == null) {
       paintCanvasRanges();
-      applyTheme(view, DIFF_EDITOR_THEME);
+      applyTheme(view, idleTheme.value);
       return;
     }
     const painted = setCaretViewRow(view, row1);
     // A filler row owns no line on this side, so keep the idle theme: the caret
     // theme would light the line the caret was left on.
-    applyTheme(view, painted ? DIFF_EDITOR_THEME_CARET : DIFF_EDITOR_THEME);
+    applyTheme(view, painted ? caretTheme.value : idleTheme.value);
   } finally {
     ignoreCaret = false;
   }
@@ -820,7 +845,7 @@ async function boot(): Promise<void> {
       {
         containerId,
         workers: props.workers,
-        theme: DIFF_EDITOR_THEME,
+        theme: idleTheme.value,
         readonly: true,
         // Keep the language parser so both sides keep syntax colors.
         disableParser: false,
@@ -909,6 +934,9 @@ watch(
     paintCanvasRanges();
   },
 );
+
+// A workspace fill swaps placeholder text for real text on one side.
+watch(blankedGutter, () => applyCurrentViewRow(props.currentViewRow ?? null));
 
 watch(
   () => props.searchQuery,

@@ -64,7 +64,8 @@ export type SourceWorkspacePick = {
 
 /**
  * Optional host hook: let the operator pick a source workspace (directory).
- * Requests describe the missing files. Return `null` when the operator cancels.
+ * Requests cover every source file with a path, packed text included. Return
+ * `null` when the operator cancels.
  */
 export type PickSourceWorkspace = (
   request: ResolveSourceFileRequest[],
@@ -170,14 +171,14 @@ export function modelNeedsSourceResolve(
   return model.files.some(fileNeedsSourceResolve);
 }
 
-/** Deduped picker requests for the placeholder files in `model`. */
+/** Deduped picker requests for every file with a path, packed text included. */
 export function sourceResolveRequests(
   model: SourceCorrelationModel,
 ): ResolveSourceFileRequest[] {
   const seen = new Set<string>();
   const requests: ResolveSourceFileRequest[] = [];
   for (const file of model.files) {
-    if (!fileNeedsSourceResolve(file)) continue;
+    if (file.path === '') continue;
     const key = slashPath(file.path);
     if (seen.has(key)) continue;
     seen.add(key);

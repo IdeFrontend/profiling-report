@@ -929,6 +929,39 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-228: the blanked placeholder side paints no gutter numbers', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const base = {
+      rows,
+      side: 'left' as const,
+      locale: 'en-US',
+      diffModel: sudu.diffModel,
+      workers: sudu.pool,
+      currentViewRow: null,
+    };
+    const blanked = mount(SourceDiffPane, {
+      props: { ...base, metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) } },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const blankedTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(blankedTheme[19]).toBe('#1a1a1a');
+    expect(blankedTheme[20]).toBe('#1a1a1a');
+    expect(blankedTheme[21]).toBe('#1a1a1a');
+    blanked.unmount();
+
+    const real = mount(SourceDiffPane, {
+      props: { ...base, metrics: { ...metrics, text: 'int main() { return 0; }\n' } },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const realTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(realTheme[19]).toBe('#575757');
+    real.unmount();
+  });
+
   it('PR-DIFF-223: the accent waits for boot and hides on a load error', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
