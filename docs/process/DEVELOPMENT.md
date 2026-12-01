@@ -99,7 +99,7 @@ Do **not** leave a `resolved` row parked on the open-questions list. Agents: see
 
 ## Board workflow
 
-Agents keep [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` project **#1**) in sync for PR-bound work and blocked Product questions. **Ops SSOT:** [`.cursor/rules/board-workflow.mdc`](../../.cursor/rules/board-workflow.mdc) (prerequisites, commands, ids). Behavior summary: [`AGENTS.md`](../../AGENTS.md) § Board workflow. Decision: [PROC-10](../context/decisions/PROC.md).
+Agents keep [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` project **#1**) in sync for PR-bound work and blocked Product questions. **Ops SSOT:** [BOARD.md](BOARD.md). Behavior summary: [`AGENTS.md`](../../AGENTS.md) § Board workflow. Cursor checklist: [`.cursor/rules/board-workflow.mdc`](../../.cursor/rules/board-workflow.mdc). Decision: [PROC-10](../context/decisions/PROC.md).
 
 ## Copy-paste policy
 
