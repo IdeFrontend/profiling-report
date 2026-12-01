@@ -1661,7 +1661,10 @@ describe('SourceView', () => {
   });
 
   it('PR-SOURCE-022: both pane bars wrap together when one overflows', async () => {
-    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() }, attachTo: document.body });
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true },
+      attachTo: document.body,
+    });
     await flushPromises();
     const bars = wrapper.findAll('[data-testid="source-pane-bar"]');
     expect(bars).toHaveLength(2);
@@ -1688,6 +1691,19 @@ describe('SourceView', () => {
     expect(wrapper.findAll('.pr-source-view__pane-bar-break')).toHaveLength(2);
 
     box(right!.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'offset');
+    window.dispatchEvent(new Event('resize'));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
+
+    // The pick sits outside the lead now: its width must still reach the measure.
+    const pick = left!.querySelector('.pr-source-view__workspace-pick');
+    expect(pick).not.toBeNull();
+    box(pick!, 240, 'offset');
+    window.dispatchEvent(new Event('resize'));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+
+    box(pick!, 80, 'offset');
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');

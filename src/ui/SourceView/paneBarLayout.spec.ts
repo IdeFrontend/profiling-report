@@ -16,6 +16,20 @@ describe('paneBarsUseTwoLines', () => {
     ], 10)).toBe(true);
   });
 
+  it('wraps both when the pick overflows an otherwise fitting row', () => {
+    expect(paneBarsUseTwoLines([
+      { lead: 200, nav: 180, pick: 160, available: 500 },
+      { lead: 200, nav: 180, pick: 0, available: 500 },
+    ], 10)).toBe(true);
+  });
+
+  it('stays one line while the pick fits', () => {
+    expect(paneBarsUseTwoLines([
+      { lead: 200, nav: 180, pick: 80, available: 500 },
+      { lead: 240, nav: 180, available: 500 },
+    ], 10)).toBe(false);
+  });
+
   it('ignores bars that have not been laid out', () => {
     expect(paneBarsUseTwoLines([
       { lead: 0, nav: 0, available: 0 },

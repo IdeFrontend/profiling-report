@@ -630,15 +630,17 @@ const panesEl = ref<HTMLElement | null>(null);
 const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
-function paneBarBox(bar: HTMLElement): { lead: number; nav: number; available: number } | null {
+function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number; available: number } | null {
   const lead = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-lead');
   const nav = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-nav');
   if (!lead || !nav) return null;
+  const pick = bar.querySelector<HTMLElement>('.pr-source-view__workspace-pick');
   const style = getComputedStyle(bar);
   const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
   return {
     lead: lead.offsetWidth,
     nav: nav.offsetWidth,
+    pick: pick?.offsetWidth ?? 0,
     available: Math.max(0, bar.clientWidth - pad),
   };
 }
@@ -661,7 +663,7 @@ function bindPaneBarObserver() {
   if (!root || typeof ResizeObserver === 'undefined') return;
   paneBarObserver = new ResizeObserver(() => syncPaneBars());
   paneBarObserver.observe(root);
-  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav')
+  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav, .pr-source-view__workspace-pick')
     .forEach((el) => paneBarObserver?.observe(el));
 }
 
