@@ -700,7 +700,8 @@ describe('SourceDiffView', () => {
     expect(panes[0]!.props('currentViewRow')).toBe(3);
     expect(panes[1]!.props('currentViewRow')).toBe(3);
     expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
-    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    // The pane maps the settled caret to view row 3 and emits it; the parent re-marks both panes.
+    expect(panes[0]!.emitted('select-view-row')?.at(-1)).toEqual([3]);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     const accents = wrapper.findAll('.pr-src-diff-pane__current-accent');
     expect(accents).toHaveLength(2);

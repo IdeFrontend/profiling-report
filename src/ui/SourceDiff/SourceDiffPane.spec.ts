@@ -159,7 +159,7 @@ async function mountPane(
   });
   await flushPromises();
   await nextTick();
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   await nextTick();
   return wrapper;
 }
@@ -466,7 +466,7 @@ describe('SourceDiffPane', () => {
     window.dispatchEvent(new Event('resize'));
     expect(rowHeight()).toBe(20 / start);
 
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     await nextTick();
     expect(rowHeight()).toBe(36 / zoomed);
     expect(scroll.scrollTop).toBe(topRow * rowHeight());
@@ -506,7 +506,7 @@ describe('SourceDiffPane', () => {
     const calls = view.setVScrollPos.mock.calls.length;
 
     for (let i = 0; i < 12; i += 1) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     await nextTick();
     expect(rowHeight()).toBe(30 / end);
@@ -555,7 +555,7 @@ describe('SourceDiffPane', () => {
 
     releaseOld = true;
     for (let i = 0; i < 4; i += 1) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     await nextTick();
     expect(rowHeight()).toBe(62 / mid);
@@ -588,7 +588,7 @@ describe('SourceDiffPane', () => {
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
       'left',
     );
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     await nextTick();
     const height = parseFloat(
       (wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height,
@@ -614,7 +614,7 @@ describe('SourceDiffPane', () => {
       i < 20 && document.querySelector('[id^="pr-src-diff-measure-"]');
       i += 1
     ) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     await nextTick();
     // The probe finished (host removed) on a string of zeros, so 18 is the
@@ -687,7 +687,7 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     for (let i = 0; i < 40 && sudu.views.length === before; i += 1) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
       await flushPromises();
     }
     expect(sudu.views.length).toBe(before + 1);
@@ -1482,6 +1482,46 @@ describe('SourceDiffPane', () => {
     press();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')).toEqual([[2]]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-224: a caret that lands two frames late still marks the row', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    // Non-bubbling: only the pane's capture-phase listener sees this key.
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    // A slow editor commits its caret two frames after the key, past the first read.
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+          // The pane's next retry read is already queued before this callback.
+          requestAnimationFrame(() => resolve());
+        });
+      });
+    });
     await flushPromises();
     expect(wrapper.emitted('select-view-row')).toEqual([[2]]);
     wrapper.unmount();
