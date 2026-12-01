@@ -1482,10 +1482,10 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-112: workspace pick button follows availability and emits', async () => {
+  it('PR-DIFF-112: workspace chip follows availability and emits', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1 })];
     const bare = await mountPane(rows, 'left');
-    expect(bare.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
+    expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
     bare.unmount();
 
     const wrapper = mount(SourceDiffPane, {
@@ -1502,16 +1502,17 @@ describe('SourceDiffPane', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    const button = wrapper.find('[data-testid="source-diff-workspace-right"]');
-    expect(button.exists()).toBe(true);
+    const chip = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
+    expect(chip.classes()).toContain('pr-src-diff-pane__workspace');
+    const button = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
     expect(button.attributes('aria-label')).toBe('Pick baseline source workspace');
-    expect(button.classes()).toContain('pr-src-diff-pane__icon-btn');
+    expect(button.classes()).toContain('pr-src-diff-pane__workspace-pick');
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-226: a placeholder pane centers a workspace pick over the canvas and keeps metrics', async () => {
+  it('PR-DIFF-226: the workspace chip rides the canvas without blocking it', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
     const placeholder: SourceFileModel = {
       ...metrics,
@@ -1526,9 +1527,8 @@ describe('SourceDiffPane', () => {
       workspaceAvailable: true,
       workspaceTitle: 'Pick source workspace',
     });
-    expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(true);
     expect(real.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
-    expect(real.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(true);
     real.unmount();
 
     const wrapper = await mountPane(rows, 'right', placeholder, {
@@ -1537,7 +1537,7 @@ describe('SourceDiffPane', () => {
     });
     const overlay = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
     expect(overlay.classes()).toContain('pr-src-diff-pane__workspace');
-    // The pane bar button would be a second pick control for the same placeholder file.
+    // Only the canvas chip offers the pick; the pane bar carries no button.
     expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     expect(
       wrapper.findAll(
@@ -1547,16 +1547,16 @@ describe('SourceDiffPane', () => {
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
     expect(pick.text()).toBe('Pick baseline source workspace');
     expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
-    // The covered canvas leaves the tab order; the pick button stays reachable.
-    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeDefined();
-    // The metrics table stays beside the replaced code plane.
+    // The canvas stays interactive; only the chip takes pointer events.
+    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
+    // The metrics table stays beside the code plane.
     expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
     await pick.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
 
     expect(paneSrc).toMatch(
-      /\.pr-src-diff-pane__workspace\s*\{[^}]*width:\s*55\.5%[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
+      /\.pr-src-diff-pane__workspace\s*\{[^}]*right:\s*calc\(44\.5% \+ 8px\)[^}]*pointer-events:\s*none/,
     );
   });
 

@@ -235,9 +235,6 @@ const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
 
-/** True while SuduCodePane paints its own pick overlay over the canvas. */
-const overlayPickVisible = ref(false);
-
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
   if (!showFileMatch.value) return;
@@ -857,17 +854,6 @@ onBeforeUnmount(() => {
               test-id="source-file-select"
               @update:model-value="onSourceFileChange"
             />
-            <button
-              v-if="workspaceAvailable && !overlayPickVisible"
-              type="button"
-              class="pr-source-view__icon-btn pr-icon-tip"
-              data-testid="source-workspace-pick"
-              :aria-label="t('sourceWorkspacePick', locale)"
-              :title="t('sourceWorkspacePick', locale)"
-              @click="emit('pick-workspace')"
-            >
-              <PrIcon name="add-baseline" />
-            </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
           <div class="pr-source-view__pane-bar-nav">
@@ -896,7 +882,6 @@ onBeforeUnmount(() => {
           :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
-          @update:workspace-pick-visible="overlayPickVisible = $event"
           @pick-workspace="emit('pick-workspace')"
         />
       </div>

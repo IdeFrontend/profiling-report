@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import {
   alignSourceLines,
@@ -153,10 +154,15 @@ const diffModel = shallowRef<DiffModel | null>(null);
 let modelGeneration = 0;
 let disposed = false;
 
+/** SideDiff text; a missing-source placeholder paints nothing. */
+function canvasText(file: SourceFileModel): string {
+  return isMissingSourceEmbed(file.text) ? '' : textForSideDiff(file.text);
+}
+
 function buildDiffModel(api: SuduApi, pool: SuduWorkerPool): DiffModel {
-  const leftText = textForSideDiff(leftFile.value.text);
+  const leftText = canvasText(leftFile.value);
   // An empty baseline must not paint the whole file as removed.
-  const rightText = baselineEmpty.value ? leftText : textForSideDiff(rightFile.value.text);
+  const rightText = baselineEmpty.value ? leftText : canvasText(rightFile.value);
   return api.newDiffModel(
     pool,
     leftText,

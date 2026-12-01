@@ -93,7 +93,7 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
-    /** Show the inline workspace hint on a missing-source banner row. */
+    /** Show the workspace pick chip over the code canvas. */
     workspaceAvailable?: boolean;
     locale?: string;
   }>(),
@@ -117,8 +117,6 @@ const emit = defineEmits<{
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
   'pick-workspace': [];
-  /** Mirrors `showWorkspacePick` so the pane bar hides its duplicate button. */
-  'update:workspacePickVisible': [visible: boolean];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -155,13 +153,8 @@ const showWorkspacePick = computed(
   () =>
     ready.value &&
     loadError.value == null &&
-    props.workspaceAvailable &&
-    isMissingSourceEmbed(props.file.text),
+    props.workspaceAvailable,
 );
-// The pane bar owns the other pick control; it shows only while this overlay is hidden.
-watch(showWorkspacePick, (visible) => emit('update:workspacePickVisible', visible), {
-  immediate: true,
-});
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -233,12 +226,19 @@ function toSourceLine(row: number): number | null {
 function createModel(api: SuduApi, file: SourceFileModel): TextModel {
   if (!pool) throw new Error('Sudu worker pool is not ready');
   doc = sparseSourceDocument(file);
+  // A missing-source placeholder is not code: keep its row map, paint no text.
+  const blank = isMissingSourceEmbed(file.text);
   if (doc) {
-    return api.newTextModelFromLines(pool, doc.rows, file.language, {
-      path: file.path,
-    });
+    return api.newTextModelFromLines(
+      pool,
+      blank ? doc.rows.map((row) => ({ ...row, tokens: [] })) : doc.rows,
+      file.language,
+      {
+        path: file.path,
+      },
+    );
   }
-  return api.newTextModel(pool, file.text, file.language, { path: file.path });
+  return api.newTextModel(pool, blank ? '' : file.text, file.language, { path: file.path });
 }
 
 /** True when Sudu reports focus — covers click, tab, and other focus paths. */
@@ -1024,7 +1024,6 @@ defineExpose({
           ref="editorHost"
           class="pr-sudu-pane__editor"
           data-testid="sudu-editor-host"
-          :inert="showWorkspacePick"
           @pointerdown="onEditorPointerDown"
           @contextmenu.capture.prevent.stop="onEditorContextMenu"
         >
@@ -1033,22 +1032,22 @@ defineExpose({
             class="pr-sudu-pane__fallback"
             data-testid="sudu-fallback"
           >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
-        </div>
-        <div
-          v-if="showWorkspacePick"
-          class="pr-sudu-pane__workspace-overlay"
-          data-testid="source-workspace-overlay"
-          @pointerdown.stop
-          @click.stop
-        >
-          <button
-            type="button"
-            class="pr-sudu-pane__workspace-pick"
-            data-testid="source-workspace-hint"
-            @click.stop="emit('pick-workspace')"
+          <div
+            v-if="showWorkspacePick"
+            class="pr-sudu-pane__workspace-overlay"
+            data-testid="source-workspace-overlay"
+            @pointerdown.stop
+            @click.stop
           >
-            {{ t('sourceWorkspacePick', locale) }}
-          </button>
+            <button
+              type="button"
+              class="pr-sudu-pane__workspace-pick"
+              data-testid="source-workspace-hint"
+              @click.stop="emit('pick-workspace')"
+            >
+              {{ t('sourceWorkspacePick', locale) }}
+            </button>
+          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1185,7 +1184,6 @@ defineExpose({
 }
 
 .pr-sudu-pane__body {
-  position: relative;
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -1360,23 +1358,21 @@ defineExpose({
 
 .pr-sudu-pane__workspace-overlay {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--pr-editor-ratio) * 100%);
+  top: 8px;
+  right: 8px;
   z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #1e1f22;
+  pointer-events: none;
 }
 
 .pr-sudu-pane__workspace-pick {
-  padding: 5px 12px;
+  pointer-events: auto;
+  padding: 3px 10px;
   border: 1px solid #43454a;
-  border-radius: 3px;
+  border-radius: 10px;
   background: #2b2d30;
   color: #dfe1e5;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 

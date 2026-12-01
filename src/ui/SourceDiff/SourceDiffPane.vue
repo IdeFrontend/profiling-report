@@ -232,9 +232,7 @@ import {
 } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
-import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
-import PrIcon from '../PrIcon.vue';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -275,9 +273,9 @@ const props = withDefaults(
     focused?: boolean;
     /** Paints case-insensitive matches on this side's source text. */
     searchQuery?: string;
-    /** Show this side's workspace picker button (the file text is a placeholder). */
+    /** Show this side's workspace pick chip over the code canvas. */
     workspaceAvailable?: boolean;
-    /** Accessible name / tooltip for the workspace picker button. */
+    /** Accessible name / tooltip for the workspace pick chip. */
     workspaceTitle?: string;
   }>(),
   {
@@ -314,13 +312,6 @@ const rowH = ref(18);
 const scrollCss = ref(0);
 /** True once SideDiff exists; the accent must not outlive it or cover the error. */
 const viewReady = ref(false);
-/** A placeholder file has no code to paint, so the picker replaces the canvas. */
-const showWorkspacePick = computed(
-  () =>
-    props.workspaceAvailable &&
-    loadError.value == null &&
-    isMissingSourceEmbed(props.metrics.text),
-);
 /**
  * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
  * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
@@ -1005,17 +996,6 @@ defineExpose({ setScrollCss, scrollToRow });
         :test-id="`source-diff-file-${side}`"
         @update:model-value="emit('select-file', $event)"
       />
-      <button
-        v-if="workspaceAvailable && !showWorkspacePick"
-        type="button"
-        class="pr-src-diff-pane__icon-btn"
-        :data-testid="`source-diff-workspace-${side}`"
-        :aria-label="workspaceTitle"
-        :title="workspaceTitle"
-        @click="emit('pick-workspace')"
-      >
-        <PrIcon name="add-baseline" />
-      </button>
       <SourcePillSelect
         class="pr-src-diff-pane__nav"
         :caption="t('sourceNavigateBy', locale)"
@@ -1094,13 +1074,12 @@ defineExpose({ setScrollCss, scrollToRow });
         <div
           ref="editorHost"
           class="pr-src-diff-pane__editor"
-          :inert="showWorkspacePick"
           @pointerdown.capture="onEditorPointerDownCapture"
           @mousedown="onEditorMouseDown"
           @keydown.capture="onEditorKeyDown"
         />
         <div
-          v-if="showWorkspacePick"
+          v-if="workspaceAvailable && loadError == null"
           class="pr-src-diff-pane__workspace"
           :data-testid="`source-diff-workspace-overlay-${side}`"
         >
@@ -1178,31 +1157,6 @@ defineExpose({ setScrollCss, scrollToRow });
 .pr-src-diff-pane__nav :deep(.pr-source-view__select) {
   width: 174px;
   max-width: 174px;
-}
-
-.pr-src-diff-pane__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: #363636;
-  color: #b3b3b3;
-  cursor: pointer;
-}
-
-.pr-src-diff-pane__icon-btn:hover {
-  background: var(--pr-surface-hover, #424242);
-  color: #ffffff;
-}
-
-.pr-src-diff-pane__icon-btn:focus-visible {
-  outline: 2px solid var(--pr-playhead, #3078f0);
-  outline-offset: 1px;
 }
 
 .pr-src-diff-pane__surface {
@@ -1377,26 +1331,25 @@ defineExpose({ setScrollCss, scrollToRow });
   overflow: hidden;
 }
 
-/* Opaque cover over the 55.5% code plane only, so the metrics table stays. */
+/* Chip parked in the code plane's top-right corner; the canvas stays interactive. */
 .pr-src-diff-pane__workspace {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 55.5%;
+  top: 8px;
+  /* Body = 55.5% code plane + metrics, so offset the metrics width. */
+  right: calc(44.5% + 8px);
   z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #1a1a1a;
+  pointer-events: none;
 }
 
 .pr-src-diff-pane__workspace-pick {
-  padding: 5px 12px;
+  pointer-events: auto;
+  padding: 3px 10px;
   border: 1px solid #43454a;
-  border-radius: 3px;
+  border-radius: 10px;
   background: #2b2d30;
   color: #dfe1e5;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 

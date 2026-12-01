@@ -62,6 +62,16 @@ vi.mock('@sudu-ide/code-review', () => ({
     };
   }),
   newTextModel: vi.fn(() => ({ dispose: vi.fn() })),
+  newSideDiff: vi.fn(() => ({
+    setModel: vi.fn(),
+    setTheme: vi.fn(),
+    setVScrollVisible: vi.fn(),
+    setVScrollListener: vi.fn(),
+    setVScrollPos: vi.fn(),
+    highlightRanges: vi.fn(),
+    dispose: vi.fn(),
+    $w4: { $rootView0: { $editor3: { $model: { $caretLine0: 0 } } } },
+  })),
 }));
 
 /** Two linked events, so the dock mounts its Relevent column. */
@@ -4612,8 +4622,8 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
@@ -4636,7 +4646,7 @@ describe('ProfilingReport scaffold', () => {
       },
     });
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4691,7 +4701,7 @@ describe('ProfilingReport scaffold', () => {
     expect(
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
     ).toContain(MISSING_SOURCE_EMBED_PREFIX);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4754,7 +4764,7 @@ describe('ProfilingReport scaffold', () => {
 
     const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
     expect(baseline.files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4884,8 +4894,8 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -4919,8 +4929,8 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -4942,6 +4952,7 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -5219,7 +5230,7 @@ describe('ProfilingReport scaffold', () => {
     expect(baseline.files[0]!.text).toContain('int a()');
     expect(baseline.files[1]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
 
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     expect(pick).toHaveBeenLastCalledWith([{ fileName: '/build/b.asc', basename: 'b.asc' }]);
     baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;

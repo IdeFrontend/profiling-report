@@ -428,8 +428,10 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
   });
 
-  it('PR-SOURCE-031: workspace pick button follows availability and emits', async () => {
+  it('PR-SOURCE-031: the workspace pick chip rides the code canvas', async () => {
     const hidden = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    await flushPromises();
+    expect(hidden.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
     expect(hidden.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     hidden.unmount();
 
@@ -437,16 +439,18 @@ describe('SourceView', () => {
       props: { model: mockSourceCorrelation(), workspaceAvailable: true },
     });
     await flushPromises();
-    const button = wrapper.find('[data-testid="source-workspace-pick"]');
-    expect(button.exists()).toBe(true);
-    expect(button.attributes('aria-label')).toBe(t('sourceWorkspacePick'));
-    expect(button.classes()).toContain('pr-source-view__icon-btn');
+    // The pane bar no longer carries a duplicate pick button.
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    const chip = wrapper.get('[data-testid="source-workspace-overlay"]');
+    expect(chip.classes()).toContain('pr-sudu-pane__workspace-overlay');
+    const button = wrapper.get('[data-testid="source-workspace-hint"]');
+    expect(button.text()).toBe(t('sourceWorkspacePick'));
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-036: a missing-source file centers a workspace pick over the canvas', async () => {
+  it('PR-SOURCE-036: the workspace chip follows the hook and survives real source text', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
@@ -467,8 +471,8 @@ describe('SourceView', () => {
       props: { model: mockSourceCorrelation(), workspaceAvailable: true },
     });
     await flushPromises();
-    expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
-    expect(real.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
+    expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(real.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     real.unmount();
 
     const wrapper = mount(SourceView, {
@@ -479,16 +483,14 @@ describe('SourceView', () => {
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toBe('Pick source workspace');
     expect(hint.classes()).toContain('pr-sudu-pane__workspace-pick');
-    // The pane bar button would be a second pick control for the same placeholder file.
+    // The pane bar carries no second pick control.
     expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     expect(
       wrapper.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
     ).toHaveLength(1);
     const overlay = wrapper.get('[data-testid="source-workspace-overlay"]');
     expect(overlay.classes()).toContain('pr-sudu-pane__workspace-overlay');
-    // The replaced canvas leaves the focus order while the pick sits over it.
-    expect(wrapper.get('[data-testid="sudu-editor-host"]').attributes('inert')).toBeDefined();
-    // The metrics table stays beside the replaced code plane.
+    // The metrics table stays beside the code canvas.
     expect(
       wrapper.find('[data-testid="source-pane-source"] [data-testid="source-metrics"]').exists(),
     ).toBe(true);
@@ -498,7 +500,7 @@ describe('SourceView', () => {
 
     const src = (await import('./SuduCodePane.vue?raw')).default as string;
     expect(src).toMatch(
-      /\.pr-sudu-pane__workspace-overlay\s*\{[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
+      /\.pr-sudu-pane__workspace-overlay\s*\{[^}]*top:\s*8px[^}]*pointer-events:\s*none/,
     );
 
     // A boot error hides the picker and keeps the fallback document.
@@ -512,12 +514,6 @@ describe('SourceView', () => {
     await flushPromises();
     expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
     expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
-    // The overlay cannot render without a canvas, so the bar button is the only pick.
-    expect(failed.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
-    expect(failed.get('[data-testid="sudu-editor-host"]').attributes('inert')).toBeUndefined();
-    expect(
-      failed.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
-    ).toHaveLength(1);
     failed.unmount();
   });
 
