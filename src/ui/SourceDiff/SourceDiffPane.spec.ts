@@ -967,6 +967,15 @@ describe('SourceDiffPane', () => {
     await nextTick();
     const realTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
     expect(realTheme[19]).toBe('#575757');
+
+    // The reverse direction hides the numbers again when the fill is replaced.
+    await real.setProps({
+      metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) },
+    });
+    await nextTick();
+    expect(sudu.views.at(-1)!.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 19: '#1a1a1a', 20: '#1a1a1a', 21: '#1a1a1a' }),
+    );
     real.unmount();
   });
 
