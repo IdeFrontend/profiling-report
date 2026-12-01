@@ -110,6 +110,34 @@ async function mountView(leftText = LEFT_LINES.join('\n'), rightText = RIGHT_LIN
   return wrapper;
 }
 
+/** Three rows with Navigate By data on both sides, for the navigation-jump focus tests. */
+async function mountJumpView() {
+  const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+  const left = file('cur', 'a\nb\nc', columns);
+  left.lines = [
+    { line: 1, values: { cycles: 1 } },
+    { line: 2, values: { cycles: 9 } },
+    { line: 3, values: { cycles: 3 } },
+  ];
+  const right = file('cur', 'a\nb\nc', columns);
+  right.lines = [
+    { line: 1, values: { cycles: 2 } },
+    { line: 2, values: { cycles: 4 } },
+    { line: 3, values: { cycles: 8 } },
+  ];
+  const wrapper = mount(SourceDiffView, {
+    props: {
+      current: correlation([left]),
+      baseline: correlation([right]),
+      locale: 'en-US',
+    },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  await nextTick();
+  return wrapper;
+}
+
 describe('SourceDiffView', () => {
   beforeEach(() => {
     sudu.diffModels.length = 0;
@@ -764,6 +792,68 @@ describe('SourceDiffView', () => {
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     wrapper.unmount();
   });
+
+  it('PR-DIFF-230: a jump after Tab into the right canvas keeps focus in the right pane', async () => {
+    const wrapper = await mountJumpView();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const rightCanvas = document.createElement('canvas');
+    rightCanvas.tabIndex = 0;
+    panes[1]!.get('.pr-src-diff-pane__editor').element.append(rightCanvas);
+    // The real canvas takes focus on view.focus(); the mock stands in for it.
+    sudu.views[1]!.focus.mockImplementation(() => rightCanvas.focus());
+
+    // Tab into the right canvas: focusin bubbles to the pane host.
+    rightCanvas.focus();
+    await nextTick();
+    expect(document.activeElement).toBe(rightCanvas);
+    expect(panes[1]!.props('focused')).toBe(true);
+    expect(panes[0]!.props('focused')).toBe(false);
+
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[1]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rightCanvas);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a toolbar jump moves focus from the button to the active canvas', async () => {
+    const wrapper = await mountJumpView();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const leftCanvas = document.createElement('canvas');
+    leftCanvas.tabIndex = 0;
+    panes[0]!.get('.pr-src-diff-pane__editor').element.append(leftCanvas);
+    sudu.views[0]!.focus.mockImplementation(() => leftCanvas.focus());
+
+    // The compare toolbar button emits compare-nav-highest; the parent calls navHighest().
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+
+    expect(document.activeElement).toBe(leftCanvas);
+    expect(button).not.toBe(document.activeElement);
+    button.remove();
+    wrapper.unmount();
+  });
+
+  it.each(['findNext', 'findPrev', 'navHighest', 'navLowest', 'sortAsc', 'sortDesc'])(
+    'PR-DIFF-230: %s focuses the active canvas at the row it jumps to',
+    async (method) => {
+      const wrapper = await mountJumpView();
+      const panes = wrapper.findAllComponents(SourceDiffPane);
+      (wrapper.vm as unknown as Record<string, () => void>)[method]!();
+      await nextTick();
+
+      expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+      expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+      const row = panes[0]!.props('currentViewRow') as number;
+      expect(row).not.toBeNull();
+      expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(row - 1);
+      wrapper.unmount();
+    },
+  );
 
   it('PR-DIFF-230: a metrics row click never focuses a canvas', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
