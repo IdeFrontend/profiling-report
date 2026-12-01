@@ -1527,6 +1527,7 @@ describe('SourceDiffPane', () => {
       workspaceTitle: 'Pick source workspace',
     });
     expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(real.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
     real.unmount();
 
     const wrapper = await mountPane(rows, 'right', placeholder, {
@@ -1536,8 +1537,10 @@ describe('SourceDiffPane', () => {
     const overlay = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
     expect(overlay.classes()).toContain('pr-src-diff-pane__workspace');
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
-    expect(pick.text()).toBe('Pick source workspace');
-    expect(pick.attributes('aria-label')).toBe('Pick source workspace');
+    expect(pick.text()).toBe('Pick baseline source workspace');
+    expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
+    // The covered canvas leaves the tab order; the pick button stays reachable.
+    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeDefined();
     // The metrics table stays beside the replaced code plane.
     expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
     await pick.trigger('click');
@@ -1545,8 +1548,26 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
 
     expect(paneSrc).toMatch(
-      /\.pr-src-diff-pane__workspace\s*\{[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
+      /\.pr-src-diff-pane__workspace\s*\{[^}]*width:\s*55\.5%[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
     );
+  });
+
+  it('PR-DIFF-226: a pane-level boot error hides the pick overlay', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+    vi.mocked(newSideDiff).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const wrapper = await mountPane(rows, 'left', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick source workspace',
+    });
+    expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it('PR-DIFF-115: the SideDiff code-map palette is cleared after setModel', async () => {

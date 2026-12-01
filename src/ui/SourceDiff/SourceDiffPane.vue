@@ -1093,6 +1093,7 @@ defineExpose({ setScrollCss, scrollToRow });
         <div
           ref="editorHost"
           class="pr-src-diff-pane__editor"
+          :inert="showWorkspacePick"
           @pointerdown.capture="onEditorPointerDownCapture"
           @mousedown="onEditorMouseDown"
           @keydown.capture="onEditorKeyDown"
@@ -1106,10 +1107,10 @@ defineExpose({ setScrollCss, scrollToRow });
             type="button"
             class="pr-src-diff-pane__workspace-pick"
             :data-testid="`source-diff-workspace-pick-${side}`"
-            :aria-label="t('sourceWorkspacePick', locale)"
+            :aria-label="workspaceTitle"
             @click="emit('pick-workspace')"
           >
-            {{ t('sourceWorkspacePick', locale) }}
+            {{ workspaceTitle }}
           </button>
         </div>
         <div
