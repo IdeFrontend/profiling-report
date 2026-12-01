@@ -446,6 +446,54 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-036: missing-source banner offers a workspace hint', async () => {
+    const base = mockSourceCorrelation();
+    const missing: SourceCorrelationModel = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          text: '// missing source embed: /home/build/k.asc\n',
+        },
+      ],
+    };
+    const noPicker = mount(SourceView, { props: { model: missing } });
+    await flushPromises();
+    expect(noPicker.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    noPicker.unmount();
+
+    const real = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true },
+    });
+    await flushPromises();
+    expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    real.unmount();
+
+    const wrapper = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    const hint = wrapper.find('[data-testid="source-workspace-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toBe('Pick source workspace');
+    expect(hint.attributes('style')).toContain('top: 0px');
+    await hint.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+
+    const ed = await latestSuduEditor();
+    const vScrollCb = ed.setVScrollListener.mock.calls.at(-1)?.[0] as
+      | ((pos: number) => void)
+      | undefined;
+    expect(vScrollCb).toBeTypeOf('function');
+    vScrollCb!(36);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="source-workspace-hint"]').attributes('style')).toContain(
+      'top: -36px',
+    );
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-008: both panes paint search; Enter and prev/next use selected pane', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model } });

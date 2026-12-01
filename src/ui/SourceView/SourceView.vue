@@ -889,8 +889,11 @@ onBeforeUnmount(() => {
           :correlated-lines="correlatedSource"
           :search-query="trimmedSearch"
           :editor-ratio="0.62"
+          :workspace-available="workspaceAvailable"
+          :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
+          @pick-workspace="emit('pick-workspace')"
         />
       </div>
       <div

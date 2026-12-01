@@ -66,6 +66,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 34. **PR-SOURCE-034** — Empty metric columns hide in Source and SASS; zero is data. A column holding only zeros stays visible but is not listed in Navigate By, because navigation has no row to step through.
 35. **PR-SOURCE-035** — Metrics body rows show a 1px separator on every plane; tinted rows draw it and blank rows do not. The current row keeps its line on both planes and adds a 2px left accent, because the toned plane's tone fill alone is low contrast. The toned plane uses its tone fill, not a select ring.
+36. **PR-SOURCE-036** — When the selected file is a missing-source placeholder and `workspaceAvailable` is true, the editor shows the `source-workspace-hint` button with the `sourceWorkspacePick` label on the banner row. The hint is hidden before boot, on a load error, and for real source text. A click emits `pick-workspace`, and its `top` follows the editor scroll so it stays on row 1.
 
 ## Design sketches
 
@@ -75,6 +76,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 
 - **2026-12-02** — Hide metric columns that have no data in the current Source / SASS rows; a numeric 0 stays data (`PR-SOURCE-034`, [#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
 - **2026-12-01** — `bar` is 0..1 only (RelTime / Warp Occupancy); tick-style max-relative fills stay on `countBar`. Out-of-range `bar` labels clamp to 100%.
+- **2026-12-01** — A missing-source banner offers the `Pick source workspace` action in place, not only in the pane bar (`PR-SOURCE-036`).
 - **2026-11-28** — The metrics scroller disables edge rubber-banding so a touchpad fling stays aligned with the editor in source view and source diff (`PR-SOURCE-033`).
 - **2026-11-26** — A sparse gap caret is restored when Source is shown again. An unmapped asm row clears it even while Source is unmounted (`PR-SRC-018`).
 - **2026-11-26** — The View caption stays visible beside the picker. An asm row chosen while Source is unmounted does not arm the echo gate, and bringing SASS back scrolls to the stored asm line or the file-match row (`PR-SOURCE-030`).

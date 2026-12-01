@@ -33,6 +33,7 @@ import {
   type SparseSourceDocument,
 } from './sourceDocument';
 import { visibleMetricsColumns } from './sourceColumns';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -92,6 +93,9 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
+    /** Show the inline workspace hint on a missing-source banner row. */
+    workspaceAvailable?: boolean;
+    locale?: string;
   }>(),
   {
     editorRatio: 0.62,
@@ -102,6 +106,8 @@ const props = withDefaults(
     searchQuery: '',
     dimZeroFor: null,
     followScroll: true,
+    workspaceAvailable: false,
+    locale: undefined,
   },
 );
 
@@ -110,6 +116,7 @@ const emit = defineEmits<{
   /** Document row of the caret, or null when the current-line band is cleared. */
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
+  'pick-workspace': [];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -139,8 +146,22 @@ const fontSizeCss = ref(12);
 const fontFamily = ref<string | null>(null);
 const ready = ref(false);
 const loadError = ref<string | null>(null);
+/** Editor vscroll in CSS px, so the banner hint follows row 1 while scrolling. */
+const editorScrollCss = ref(0);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
+/**
+ * Row 1 is the missing-source banner. Show the workspace hint on it only after
+ * boot, and move it with the editor scroll so it stays on that row.
+ */
+const missingSourceHintTop = computed<number | null>(() =>
+  ready.value &&
+  loadError.value == null &&
+  props.workspaceAvailable &&
+  isMissingSourceEmbed(props.file.text)
+    ? -editorScrollCss.value
+    : null,
+);
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -494,6 +515,7 @@ function waitForGeom() {
   if (readGeom()) {
     bindTableScroll();
     syncTableToCaret();
+    editorScrollCss.value = 0;
     ready.value = true;
     return;
   }
@@ -504,6 +526,9 @@ function wireSync() {
   if (!editor) return;
   // Match standalone-sample/editorAndTable.js: device-px vscroll ↔ CSS table scroll.
   editor.setVScrollListener((vScrollPos: number) => {
+    if (geom.value.dpr > 0) {
+      editorScrollCss.value = cssScrollFromDevice(vScrollPos, geom.value.dpr);
+    }
     if (vScrollPos === pendingEcho) return;
     if (props.followScroll === false) return;
     const scroll = tableScrollEl.value;
@@ -816,6 +841,7 @@ watch(
       editor.setModel(model);
       prev.dispose();
       readGeom();
+      editorScrollCss.value = 0;
       applySearchHighlights();
       if (props.currentLine != null) setLine(props.currentLine);
       else clearLine();
@@ -1011,6 +1037,17 @@ defineExpose({
             class="pr-sudu-pane__fallback"
             data-testid="sudu-fallback"
           >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+          <button
+            v-if="missingSourceHintTop !== null"
+            type="button"
+            class="pr-sudu-pane__workspace-hint"
+            data-testid="source-workspace-hint"
+            :style="{ top: `${missingSourceHintTop}px`, height: `${rowH}px` }"
+            @pointerdown.stop
+            @click.stop="emit('pick-workspace')"
+          >
+            {{ t('sourceWorkspacePick', locale) }}
+          </button>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1317,6 +1354,26 @@ defineExpose({
   color: #d0d0d0;
   font-size: 12px;
   white-space: pre;
+}
+
+.pr-sudu-pane__workspace-hint {
+  position: absolute;
+  right: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #43454a;
+  border-radius: 3px;
+  background: #2b2d30;
+  color: #dfe1e5;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__workspace-hint:hover {
+  background: #393b40;
 }
 
 </style>
