@@ -281,7 +281,9 @@ function valuesByLine(file: SourceFileModel): Map<number, SourceFileModel['lines
 const leftByLine = computed(() => valuesByLine(leftFile.value));
 const rightByLine = computed(() => valuesByLine(rightFile.value));
 
-function focusPane(side: PaneSide): void {
+function focusPane(side: PaneSide, event?: PointerEvent): void {
+  // A metrics row click marks the shared current row; it must not move the focus.
+  if (event?.target instanceof Element && event.target.closest('tr[data-line]')) return;
   if (side === 'right' && baselineEmpty.value) {
     activeSide.value = 'left';
     return;
@@ -450,7 +452,7 @@ defineExpose({
       <div
         class="pr-src-diff__pane pr-src-diff__pane--left"
         data-testid="source-diff-pane-host-left"
-        @pointerdown="focusPane('left')"
+        @pointerdown="focusPane('left', $event)"
       >
         <SourceDiffPane
           ref="leftPane"
@@ -483,7 +485,7 @@ defineExpose({
       <div
         class="pr-src-diff__pane"
         data-testid="source-diff-pane-host-right"
-        @pointerdown="focusPane('right')"
+        @pointerdown="focusPane('right', $event)"
       >
         <SourceDiffPane
           v-if="!baselineEmpty"

@@ -827,7 +827,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('a metrics row click asks the sibling pane to follow', async () => {
+  it('PR-DIFF-225: a metrics row click marks both panes without scrolling either plane', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
@@ -844,8 +844,14 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    scroll.scrollTop = 36;
+    const view = sudu.views.at(-1)!;
+    view.setVScrollPos.mockClear();
     await wrapper.get('tr[data-line="1"]').trigger('click');
-    expect(listener).toHaveBeenCalled();
+    expect(scroll.scrollTop).toBe(36);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
     wrapper.unmount();
   });

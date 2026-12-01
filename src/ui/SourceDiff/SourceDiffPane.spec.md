@@ -54,8 +54,8 @@ source-line metrics table for that side.
   stays forbidden. On that row the metrics
   current row, its 2px left accent, and the code-plane accent mark the line, while
   search matches still paint through `highlightRanges`. A filler on this side has no
-  accent. Metrics clicks scroll
-  then emit `select-view-row`; canvas `mousedown` (primary) maps the post-click
+  accent. Metrics clicks emit `select-view-row` without scrolling either plane;
+  canvas `mousedown` (primary) maps the post-click
   document caret back to the view row and marks it, and both planes scroll only
   when that row sits outside the visible table area. A caret-static click on the
   already-marked row keeps the scroll unchanged; a click on a filler row never

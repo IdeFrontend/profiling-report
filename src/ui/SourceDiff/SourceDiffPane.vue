@@ -689,12 +689,8 @@ function applyCurrentViewRow(row1: number | null): void {
   }
 }
 
-/** Metrics row click scrolls and asks the parent to mark both panes. */
+/** Metrics row click marks both panes; it never scrolls either plane. */
 function onRowClick(line: number): void {
-  const css = Math.max(0, (line - 1) * rowH.value);
-  setScrollCss(css);
-  // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
-  props.scrollListener?.(getScrollCss());
   emit('select-view-row', line);
 }
 

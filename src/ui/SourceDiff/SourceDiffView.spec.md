@@ -17,20 +17,21 @@ Sudu `SideDiff` views fed by one shared diff model.
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Both panes paint that query on their own source text as it changes; an empty
-  query clears the marks. Search does not move the Navigate By cursor. All of these
-  scroll both panes. Navigate By, a metrics/canvas click, and a vertical caret key in
-  the code canvas mark the same 1-based view
+  query clears the marks. Search does not move the Navigate By cursor. Navigate By and
+  the vertical caret keys scroll both panes. Navigate By, a metrics-row click, and a
+  vertical caret key in the code canvas mark the same 1-based view
   row on both panes (`pr-src-metrics__row--current`, silent SideDiff caret when that
-  side has a line, and a full-line `highlightRanges` overlay so hunk rows stay visible);
-  search does not. Navigate By scrolls both panes; a canvas click marks without
-  stealing scroll.
+  side has a line, and the 2px code-plane accent so hunk rows stay visible);
+  search does not. A metrics-row click never scrolls either pane and keeps the focused
+  pane; a canvas click marks without stealing scroll.
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes
   focus on mount, and a window Escape also exits). The parent drops the compare chrome
   and returns to the single-file Source pane.
 - The focus ring follows the last pressed pane: a pointerdown on either pane host makes
-  that pane the focused one, and the left pane starts focused.
+  that pane the focused one, except a metrics row click, which keeps the current focus.
+  The left pane starts focused.
 - No bottom dock: the two panes fill the view height.
 
 ## Acceptance Criteria
@@ -42,7 +43,7 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-205** `data/source-diff/demo.npu-rep` loads as three correlated `left` / `mid` / `right` operators whose two source files each carry 3 metric columns and start on the missing-source placeholder (`// missing source embed:`) with no embedded text; a workspace pick of the four loose `.asc` files refills both files on every leaf, and the refilled `left` vs `right` delta is 1 line.
 - **PR-DIFF-206** Every `data/source-diff/demo.npu-rep` leaf carries four entries, including a donor `PipeTrace.json` entry (type 2), and adapts a swimlane for the left, mid, and right sides.
 - **PR-DIFF-207** `Navigate By` defaults to the first metric column and keeps the same column selected in both panes; scroll sync is always on and the pane bar renders no link toggle.
-- **PR-DIFF-109** A pointerdown on a pane host moves the focus ring to that pane; exactly one pane carries the focused class, and the left pane is focused by default.
+- **PR-DIFF-109** A pointerdown on a pane host moves the focus ring to that pane; exactly one pane carries the focused class, and the left pane is focused by default. A pointerdown on a metrics row leaves the focus ring on its current pane.
 - **PR-DIFF-210** Both panes receive one shared diff model built from the two file texts; a text change rebuilds it, disposes the old model, and both panes adopt the replacement.
 - **PR-DIFF-212** Two correlations with disjoint file paths still render a left/right pane pair through the first-file fallback, and the view does not throw.
 - **PR-DIFF-213** Each pane's workspace button follows its own side: the left button tracks `currentWorkspaceAvailable`, the right tracks `baselineWorkspaceAvailable`. They emit `pick-current-workspace` / `pick-baseline-workspace` and carry the open-report / baseline labels.
@@ -54,3 +55,4 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
 - **PR-DIFF-222** Both panes paint the search query on their own source text. An empty query clears those marks.
 - **PR-DIFF-223** After Navigate By next/highest (or a metrics/canvas click), both panes mark that 1-based view row: metrics `pr-src-metrics__row--current` stays visible on toned and untinted rows; each SideDiff that owns a source line at that row maps the view index through `sideLine` and writes `$editor3.$model.$caretLine0` so the caret lands on that document line. On an unchanged row the current line is marked by the Sudu caret band (theme keys 13/14 set to a neutral `#2a2a2a`), not by a `highlightRanges` range. The code plane also draws a 2px `#c8c8c8` left accent, DOM-positioned from the scroll offset, so a diff-coloured row keeps its diff fill and still shows the accent; the metrics current row plus its 2px left accent mark the line there, and search matches still paint through `highlightRanges`. A filler on this side keeps the caret, has no accent, and returns to the idle theme. A canvas click maps the post-mousedown document caret back to the view row and marks it; both panes scroll only when that row sits outside the visible table area, and a click there scrolls it to the nearest edge. A caret-static click on the already-marked row keeps the scroll unchanged. Boot pins theme 13/14 to editor background; the first selection switches to the neutral caret band. Search does not set the current mark. No full-row DOM overlay: the caret band cannot reach 4.5:1 on the per-token glyph background, so the 2px accent is DOM-positioned from the same `scrollCss` the canvas uses; a full-row overlay stays forbidden. The accent exists only after the SideDiff view boots and disappears on a boot error while the error text stays.
+- **PR-DIFF-225** A metrics row click sets the current view row and the silent SideDiff caret on both panes, and marks that row in both metrics tables. It scrolls neither metrics body nor either code plane and leaves the focused pane unchanged, including a click in the unfocused pane's metrics table.

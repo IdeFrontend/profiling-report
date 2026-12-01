@@ -592,4 +592,46 @@ describe('SourceDiffView', () => {
     expect(rightScroll.scrollTop).toBe(0);
     wrapper.unmount();
   });
+
+  it('PR-DIFF-225: a metrics row click marks the caret without scrolling or moving focus', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd', columns);
+    left.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc\nd', columns);
+    right.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    const rightScroll = panes[1]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    leftScroll.scrollTop = 36;
+    rightScroll.scrollTop = 36;
+
+    // The right pane is not focused: its metrics row must not take the focus.
+    const row = panes[1]!.get('tr[data-line="4"]');
+    await row.trigger('pointerdown');
+    await row.trigger('click');
+    await nextTick();
+
+    expect(panes[0]!.props('focused')).toBe(true);
+    expect(panes[1]!.props('focused')).toBe(false);
+    expect(panes[0]!.props('currentViewRow')).toBe(4);
+    expect(panes[1]!.props('currentViewRow')).toBe(4);
+    expect(wrapper.findAll('tr[data-line="4"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
+    expect(leftScroll.scrollTop).toBe(36);
+    expect(rightScroll.scrollTop).toBe(36);
+    wrapper.unmount();
+  });
 });
