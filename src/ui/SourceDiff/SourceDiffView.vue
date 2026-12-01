@@ -134,11 +134,28 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
   }));
 }
 
+/** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
+function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'): DiffRow[] {
+  const count = Math.max(left.length, right.length);
+  return Array.from({ length: count }, (_, index) => ({
+    kind: 'same' as const,
+    leftLine: index < left.length ? index + 1 : null,
+    rightLine: index < right.length ? index + 1 : null,
+    leftText: side === 'left' ? '' : left[index] ?? '',
+    rightText: side === 'right' ? '' : right[index] ?? '',
+  }));
+}
+
 /** Rows from the library's own ranges once the worker diff lands. */
 const modelRows = shallowRef<DiffRow[] | null>(null);
 
 const rows = computed<DiffRow[]>(() => {
   if (baselineEmpty.value) return leftOnlyRows(leftLines.value);
+  // A blanked placeholder side must stay on the same grid as the canvas.
+  if (isMissingSourceEmbed(leftFile.value.text))
+    return blankedSideRows(leftLines.value, rightLines.value, 'left');
+  if (isMissingSourceEmbed(rightFile.value.text))
+    return blankedSideRows(leftLines.value, rightLines.value, 'right');
   return modelRows.value ?? alignSourceLines(leftLines.value, rightLines.value);
 });
 

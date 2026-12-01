@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { SourceCorrelationModel, SourceFileModel, SourceMetricsColumn } from '../../domain/types';
 import { t } from '../../i18n';
+import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import SourceDiffPane from './SourceDiffPane.vue';
 import SourceDiffView from './SourceDiffView.vue';
 import type { DiffRow } from './diffAlign';
@@ -658,6 +659,29 @@ describe('SourceDiffView', () => {
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
     expect(leftScroll.scrollTop).toBe(36);
     expect(rightScroll.scrollTop).toBe(36);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: a missing-source placeholder keeps its line count and pairs rows by index', async () => {
+    const real = Array.from({ length: 310 }, (_, i) => (i === 5 ? '' : `line ${i + 1}`));
+    const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 310));
+    placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    placeholder.lines = real.map((_, i) => ({ line: i + 1, values: { cycles: i } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([placeholder]),
+        baseline: correlation([file('cur', real.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
+    // Pairing by index, not LCS: the metrics grid keeps every placeholder line.
+    expect(rows).toHaveLength(placeholder.lines.length);
+    expect(rows[5]).toMatchObject({ leftLine: 6, rightLine: 6, leftText: '' });
+    expect(rows.at(-1)!.rightLine).toBe(310);
     wrapper.unmount();
   });
 });

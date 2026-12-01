@@ -6,6 +6,7 @@ import { nextTick } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import { newSideDiff } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
+import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import SourceDiffPane from './SourceDiffPane.vue';
 import type { DiffRow } from './diffAlign';
 
@@ -129,6 +130,13 @@ const metrics: SourceFileModel = {
 
 function row(over: Partial<DiffRow>): DiffRow {
   return { kind: 'same', leftLine: null, rightLine: null, leftText: '', rightText: '', ...over };
+}
+
+/** Rows the view produces for a blanked placeholder side: same grid, blank left text. */
+function blankedRows(count: number): DiffRow[] {
+  return Array.from({ length: count }, (_, i) =>
+    row({ leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: `line ${i + 1}` }),
+  );
 }
 
 async function mountPane(
@@ -1813,5 +1821,42 @@ describe('SourceDiffPane', () => {
       { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
     ]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: a click on visible line 6 marks row 6, not the LCS filler row', async () => {
+    const rows = blankedRows(310);
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
+    };
+    const wrapper = await mountPane(rows, 'right', placeholder, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await host.trigger('pointerdown', { button: 0 });
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 5;
+    await host.trigger('mousedown', { button: 0 });
+    // The blanked map pairs by index, so document line 6 is view row 6.
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: current row 6 writes caret line 5 on both panes', async () => {
+    const rows = blankedRows(310);
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
+    };
+    const left = await mountPane(rows, 'left', placeholder, { currentViewRow: 1 });
+    const leftView = sudu.views.at(-1)!;
+    const right = await mountPane(rows, 'right', placeholder, { currentViewRow: 1 });
+    const rightView = sudu.views.at(-1)!;
+    await left.setProps({ currentViewRow: 6 });
+    await right.setProps({ currentViewRow: 6 });
+    await nextTick();
+    expect(leftView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
+    expect(rightView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
+    left.unmount();
+    right.unmount();
   });
 });
