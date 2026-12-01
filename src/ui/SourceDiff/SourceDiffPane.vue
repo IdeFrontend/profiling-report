@@ -731,7 +731,8 @@ function markDocLine(docLine: number): void {
  * Keyboard caret move in the canvas: mark the mapped view row in both panes.
  * Capture phase runs before SideDiff's own keydown handler, which writes the
  * caret synchronously, so one microtask after the dispatch reads the new line.
- * A lost view or disposal skips the mark; a newer keydown does not cancel it.
+ * A lost view or disposal skips the mark; a keydown in the same task does not
+ * cancel it.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
   if (!view || event.altKey || event.metaKey) return;

@@ -117,6 +117,8 @@ const emit = defineEmits<{
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
   'pick-workspace': [];
+  /** Mirrors `showWorkspacePick` so the pane bar hides its duplicate button. */
+  'update:workspacePickVisible': [visible: boolean];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -156,6 +158,10 @@ const showWorkspacePick = computed(
     props.workspaceAvailable &&
     isMissingSourceEmbed(props.file.text),
 );
+// The pane bar owns the other pick control; it shows only while this overlay is hidden.
+watch(showWorkspacePick, (visible) => emit('update:workspacePickVisible', visible), {
+  immediate: true,
+});
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -1018,6 +1024,7 @@ defineExpose({
           ref="editorHost"
           class="pr-sudu-pane__editor"
           data-testid="sudu-editor-host"
+          :inert="showWorkspacePick"
           @pointerdown="onEditorPointerDown"
           @contextmenu.capture.prevent.stop="onEditorContextMenu"
         >
@@ -1026,22 +1033,22 @@ defineExpose({
             class="pr-sudu-pane__fallback"
             data-testid="sudu-fallback"
           >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
-          <div
-            v-if="showWorkspacePick"
-            class="pr-sudu-pane__workspace-overlay"
-            data-testid="source-workspace-overlay"
-            @pointerdown.stop
-            @click.stop
+        </div>
+        <div
+          v-if="showWorkspacePick"
+          class="pr-sudu-pane__workspace-overlay"
+          data-testid="source-workspace-overlay"
+          @pointerdown.stop
+          @click.stop
+        >
+          <button
+            type="button"
+            class="pr-sudu-pane__workspace-pick"
+            data-testid="source-workspace-hint"
+            @click.stop="emit('pick-workspace')"
           >
-            <button
-              type="button"
-              class="pr-sudu-pane__workspace-pick"
-              data-testid="source-workspace-hint"
-              @click.stop="emit('pick-workspace')"
-            >
-              {{ t('sourceWorkspacePick', locale) }}
-            </button>
-          </div>
+            {{ t('sourceWorkspacePick', locale) }}
+          </button>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1178,6 +1185,7 @@ defineExpose({
 }
 
 .pr-sudu-pane__body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -1352,7 +1360,8 @@ defineExpose({
 
 .pr-sudu-pane__workspace-overlay {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
+  width: calc(var(--pr-editor-ratio) * 100%);
   z-index: 3;
   display: flex;
   align-items: center;

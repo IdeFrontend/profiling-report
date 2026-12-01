@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
-import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
@@ -236,10 +235,8 @@ const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
 
-/** A placeholder file shows the canvas picker, so the pane bar button would duplicate it. */
-const showWorkspacePick = computed(
-  () => props.workspaceAvailable && isMissingSourceEmbed(sourceFile.value?.text ?? ''),
-);
+/** True while SuduCodePane paints its own pick overlay over the canvas. */
+const overlayPickVisible = ref(false);
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -861,7 +858,7 @@ onBeforeUnmount(() => {
               @update:model-value="onSourceFileChange"
             />
             <button
-              v-if="workspaceAvailable && !showWorkspacePick"
+              v-if="workspaceAvailable && !overlayPickVisible"
               type="button"
               class="pr-source-view__icon-btn pr-icon-tip"
               data-testid="source-workspace-pick"
@@ -899,6 +896,7 @@ onBeforeUnmount(() => {
           :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
+          @update:workspace-pick-visible="overlayPickVisible = $event"
           @pick-workspace="emit('pick-workspace')"
         />
       </div>

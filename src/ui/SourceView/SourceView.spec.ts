@@ -486,6 +486,8 @@ describe('SourceView', () => {
     ).toHaveLength(1);
     const overlay = wrapper.get('[data-testid="source-workspace-overlay"]');
     expect(overlay.classes()).toContain('pr-sudu-pane__workspace-overlay');
+    // The replaced canvas leaves the focus order while the pick sits over it.
+    expect(wrapper.get('[data-testid="sudu-editor-host"]').attributes('inert')).toBeDefined();
     // The metrics table stays beside the replaced code plane.
     expect(
       wrapper.find('[data-testid="source-pane-source"] [data-testid="source-metrics"]').exists(),
@@ -510,6 +512,12 @@ describe('SourceView', () => {
     await flushPromises();
     expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
     expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    // The overlay cannot render without a canvas, so the bar button is the only pick.
+    expect(failed.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
+    expect(failed.get('[data-testid="sudu-editor-host"]').attributes('inert')).toBeUndefined();
+    expect(
+      failed.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
+    ).toHaveLength(1);
     failed.unmount();
   });
 
