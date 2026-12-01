@@ -22,7 +22,7 @@ function sparseFile(overrides: Partial<SourceFileModel> = {}): SourceFileModel {
       { 17: '{', 22: 'set_atomic_none();', 23: 'set_mask_norm();', 24: '}' },
       24,
     ),
-    metricsColumns: [{ id: 'executionCount', label: 'Instructions Executed', kind: 'number' }],
+    metricsColumns: [{ id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' }],
     lines: [
       { line: 24, values: { executionCount: 2 } },
       { line: 17, values: { executionCount: 10 } },

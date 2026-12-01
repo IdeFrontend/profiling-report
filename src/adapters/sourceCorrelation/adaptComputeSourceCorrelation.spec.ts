@@ -63,6 +63,13 @@ describe('adaptComputeSourceCorrelation', () => {
     expect(model!.files[0]!.language).toBe('ascend-c');
     expect(model!.files[0]!.text).toContain('gather_2d_custom');
     expect(model!.assembly.lines.length).toBeGreaterThan(40);
+    expect(model!.assembly.metricsColumns.map((c) => [c.id, c.kind])).toEqual([
+      ['address', 'text'],
+      ['assembly', 'text'],
+      ['instructionsExecuted', 'countBar'],
+      ['samplingStall', 'countBar'],
+      ['warpOccupancy', 'bar'],
+    ]);
     const hot = model!.assembly.lines.find((l) => l.values.address?.toString().endsWith('00000268'));
     expect(hot?.values.samplingStall).toBe(15504);
     expect(hot?.values.instructionsExecuted).toBe(0);

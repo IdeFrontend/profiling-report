@@ -323,10 +323,14 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: #4a3924;/,
     );
-    // Inset line does not add a pixel to the measured row height and skips tinted and blank spacer rows.
-    expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--blank\)[\s\S]*?box-shadow: inset 0 -1px 0 #2a2a2a;/,
-    );
+    // Inset line on bar cells only. Tinted/blank rows are excluded on the setter
+    // (a later box-shadow: none is less specific and does not clear them).
+    expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--removed)');
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--added)');
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
+    expect(tableSrc).toContain('.pr-src-metrics__row--blank');
+    expect(tableSrc).not.toContain('box-shadow: none;');
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
       /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
@@ -335,6 +339,11 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
     expect(paneSrc).toContain('border-bottom: 1px solid #353535;');
+    // Value-metric headers match SourceMetricsTable 16/6/16 (not uniform 0 8px).
+    expect(paneSrc).toContain('pr-src-diff-pane__metric-th--pad');
+    expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
+    expect(paneSrc).toContain('padding-left: 16px');
+    expect(paneSrc).toContain('padding-right: 16px');
     expect(paneSrc).toContain('deviceFont / (dpr || 1)');
   });
 
@@ -698,7 +707,8 @@ describe('SourceDiffPane', () => {
     const wrapper = await mountPane(rows, 'left', file);
     const beta = wrapper.get('tr[data-line="2"]');
     expect(beta.classes()).not.toContain('pr-src-metrics__row--blank');
-    expect(beta.find('.pr-src-metrics__bar-track').exists()).toBe(true);
+    // 1130: missing / zero metrics stay blank (no empty bar stub).
+    expect(beta.find('[data-testid="source-metric-bar"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

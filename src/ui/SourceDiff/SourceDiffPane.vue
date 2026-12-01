@@ -411,6 +411,26 @@ const rowTones = computed<Record<number, string>>(() => {
 /** Header columns reuse the body table's widths so labels sit over their values. */
 const metricColumns = computed(() => props.metrics.metricsColumns);
 const metricColIds = computed(() => metricColumns.value.map((col) => col.id));
+
+/** Same value-metric set as SourceMetricsTable / SuduCodePane — 16px outer / 12px between. */
+function isValueMetricKind(kind: string): boolean {
+  return kind === 'bar' || kind === 'countBar' || kind === 'percent' || kind === 'number';
+}
+
+const valueMetricColIds = computed(() =>
+  metricColumns.value.filter((c) => isValueMetricKind(c.kind)).map((c) => c.id),
+);
+
+function valueMetricEdgeClass(colId: string): Record<string, boolean> {
+  const ids = valueMetricColIds.value;
+  const i = ids.indexOf(colId);
+  if (i < 0) return {};
+  return {
+    'pr-src-diff-pane__metric-th--first': i === 0,
+    'pr-src-diff-pane__metric-th--last': i === ids.length - 1,
+  };
+}
+
 const metricColWidths = ref<Record<string, number>>(
   ensureSourceColWidths(metricColIds.value),
 );
@@ -840,6 +860,10 @@ defineExpose({ setScrollCss, scrollToRow });
                 :key="col.id"
                 :title="col.label"
                 class="pr-src-diff-pane__metric-th"
+                :class="[
+                  { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
+                  isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+                ]"
               >
                 <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
                 <span
@@ -1016,6 +1040,23 @@ defineExpose({ setScrollCss, scrollToRow });
   overflow: hidden;
   text-overflow: ellipsis;
   background: #2a2a2a;
+}
+
+/* 1130 value-metric headers: 16px outer / 12px between (match SourceMetricsTable body). */
+.pr-src-diff-pane__head-metrics .pr-src-diff-pane__head-table th.pr-src-diff-pane__metric-th--pad {
+  padding: 0 6px;
+}
+
+.pr-src-diff-pane__head-metrics
+  .pr-src-diff-pane__head-table
+  th.pr-src-diff-pane__metric-th--pad.pr-src-diff-pane__metric-th--first {
+  padding-left: 16px;
+}
+
+.pr-src-diff-pane__head-metrics
+  .pr-src-diff-pane__head-table
+  th.pr-src-diff-pane__metric-th--pad.pr-src-diff-pane__metric-th--last {
+  padding-right: 16px;
 }
 
 .pr-src-diff-pane__metric-th {

@@ -24,8 +24,8 @@ export const EMULATE_SOURCE_EMBED_NAMES = {
 } as const;
 
 const SOURCE_COLUMNS: SourceMetricsColumn[] = [
-  { id: 'executionCount', label: 'Instructions Executed', kind: 'number' },
-  { id: 'tickCount', label: 'Instruction Ticks', kind: 'number' },
+  { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
+  { id: 'tickCount', label: 'Instruction Ticks', kind: 'countBar' },
   { id: 'relTime', label: 'Relative Time', kind: 'bar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
   { id: 'vectorUtilization', label: 'Vector Utilization', kind: 'percent' },

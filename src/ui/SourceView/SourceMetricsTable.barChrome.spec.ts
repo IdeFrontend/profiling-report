@@ -1,0 +1,77 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// 1130 bar chrome is a CSS contract, so assert the declared rule bodies in the SFC.
+const src = readFileSync(resolve(__dirname, 'SourceMetricsTable.vue'), 'utf8');
+
+function ruleBody(selector: string): string {
+  const head = `\n${selector} {`;
+  const start = src.indexOf(head);
+  expect(src.indexOf(head, start + 1), `${selector} must have one rule`).toBe(-1);
+  const open = start + head.length;
+  return src.slice(open, src.indexOf('}', open));
+}
+
+describe('SourceMetricsTable overscroll', () => {
+  it('PR-SOURCE-033: the metrics scroller does not rubber-band at the edges', () => {
+    expect(ruleBody('.pr-src-metrics__scroll')).toContain('overscroll-behavior: none');
+  });
+});
+
+describe('SourceMetricsTable 1130 metric bars', () => {
+  it('uses a transparent track and solid #3f64ae fill (no hatch capsule)', () => {
+    const track = ruleBody('.pr-src-metrics__bar-track');
+    expect(track).not.toContain('repeating-linear-gradient');
+    expect(track).toContain('height: 16px');
+    expect(track).toContain('width: 100%');
+    expect(track).toContain('border-radius: 4px');
+    expect(track).toContain('border: 1px solid rgba(255, 255, 255, 0.1)');
+
+    const fill = ruleBody('.pr-src-metrics__bar-fill');
+    expect(fill).toContain('background: #3f64ae');
+    expect(fill).not.toContain('gradient');
+    expect(fill).toContain('border-radius: 4px 0 0 4px');
+
+    const bar = ruleBody('.pr-src-metrics__bar');
+    expect(bar).not.toContain('gap:');
+    expect(bar).toContain('position: relative');
+
+    const label = ruleBody('.pr-src-metrics__bar-label');
+    expect(label).toContain('position: absolute');
+    expect(label).toContain('right: 8px');
+
+    const tip = ruleBody('.pr-src-metrics__tip');
+    expect(tip).toContain('--table-bg: #1e1e1e');
+  });
+
+  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap / tinted / blank rows)', () => {
+    const selector =
+      '  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap):not(\n' +
+      '      .pr-src-metrics__row--removed\n' +
+      '    ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(\n' +
+      '      .pr-src-metrics__row--blank\n' +
+      '    )\n' +
+      '  td.pr-src-metrics__bar-cell';
+    expect(src).toContain(selector);
+    expect(ruleBody(selector)).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    // A later `box-shadow: none` declaration is less specific than this setter.
+    expect(src).not.toContain('box-shadow: none;');
+  });
+
+  it('spaces value metrics 12px apart with 16px from the group edges', () => {
+    const cell = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad',
+    );
+    expect(cell).toContain('padding: 0 6px');
+    const first = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--first,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--first',
+    );
+    expect(first).toContain('padding-left: 16px');
+    const last = ruleBody(
+      '.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--last,\n.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--last',
+    );
+    expect(last).toContain('padding-right: 16px');
+    expect(ruleBody('.pr-src-metrics__bar-label')).toContain('right: 8px');
+  });
+});
