@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -1119,7 +1119,7 @@ describe('SourceDiffPane', () => {
   });
 
   it('PR-DIFF-223: caret-static click on the marked row marks without scrolling', async () => {
-    const rows = [1, 2, 3, 4].map((line) =>
+    const rows = [1, 2, 3, 4, 5].map((line) =>
       row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
     );
     const listener = vi.fn();
@@ -1146,9 +1146,9 @@ describe('SourceDiffPane', () => {
       Object.defineProperty(event, 'offsetY', { value: y });
       host.element.dispatchEvent(event);
     };
-    // Three visible rows, scrolled by two: row 4 sits at y 18 under the pointer.
+    // Five rows in a three-row viewport: a two-row scroll is within the real maximum.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
-    Object.defineProperty(table, 'scrollHeight', { value: 4 * 18, configurable: true });
+    Object.defineProperty(table, 'scrollHeight', { value: 5 * 18, configurable: true });
     (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(2 * 18);
     expect(table.scrollTop).toBe(2 * 18);
     view.setVScrollPos.mockClear();
@@ -1170,6 +1170,7 @@ describe('SourceDiffPane', () => {
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
       row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 4, leftText: 'd', rightText: 'd' }),
     ];
     const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
@@ -1191,8 +1192,9 @@ describe('SourceDiffPane', () => {
     const host = wrapper.get('.pr-src-diff-pane__editor');
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
-    Object.defineProperty(table, 'scrollHeight', { value: 5 * 18, configurable: true });
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(1 * 18);
+    Object.defineProperty(table, 'scrollHeight', { value: 4 * 18, configurable: true });
+    // The browser scroll is pending: only scrollTop moved, the scroll event has not run.
+    table.scrollTop = 1 * 18;
     expect(table.scrollTop).toBe(1 * 18);
     view.setVScrollPos.mockClear();
     listener.mockClear();
@@ -1337,32 +1339,21 @@ describe('SourceDiffPane', () => {
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
-    // The poll runs on animation frames: queue them and pump one per step.
-    const frames: FrameRequestCallback[] = [];
-    const raf = vi
-      .spyOn(globalThis, 'requestAnimationFrame')
-      .mockImplementation((cb) => frames.push(cb));
-    onTestFinished(() => raf.mockRestore());
-    const frame = (): void => {
-      frames.shift()?.call(globalThis, 0);
-    };
     // Non-bubbling: only the pane's capture-phase listener can see this key.
     const pressKey = async (key: string, caret0: number, ctrl = false): Promise<void> => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: false }));
-      // The test writes the caret the way SideDiff's synchronous key handler would.
+      // The mock never moves its own caret; the test writes it inside the dispatch,
+      // as SideDiff's synchronous key handler does on the real canvas.
       view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
-      frame();
       await flushPromises();
     };
-    // The mock SideDiff never moves its own caret; only the test writes it. So a
-    // keydown alone must not mark: no caret move has been simulated yet.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    // A keydown with no caret move leaves the mark alone.
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
     await flushPromises();
     expect(wrapper.emitted('select-view-row')).toBeUndefined();
-    // The next animation frame sees the new line and marks row 2.
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
-    frame();
-    await flushPromises();
+    // One keydown and its caret write mark row 2 once the dispatch ends.
+    await pressKey('ArrowDown', 1);
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(table.scrollTop).toBe(0);
     expect(listener).not.toHaveBeenCalled();
@@ -1419,22 +1410,15 @@ describe('SourceDiffPane', () => {
     const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
     const canvas = document.createElement('canvas');
     host.append(canvas);
-    const frames: FrameRequestCallback[] = [];
-    const raf = vi
-      .spyOn(globalThis, 'requestAnimationFrame')
-      .mockImplementation((cb) => frames.push(cb));
-    onTestFinished(() => raf.mockRestore());
     const press = (): void => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
     };
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     press();
-    // SideDiff moves the caret synchronously; the first poll has not run yet.
+    // SideDiff writes the caret synchronously, before the read microtask runs.
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
-    // A second caret key finds the caret already there and must not cancel that poll.
+    // A second caret key finds the caret already there and must not cancel that read.
     press();
-    frames.shift()?.call(globalThis, 0);
-    frames.shift()?.call(globalThis, 0);
     await flushPromises();
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     wrapper.unmount();

@@ -705,9 +705,6 @@ function onRowClick(line: number): void {
 /** Vertical caret keys; the caret lands after the editor's own keydown handling. */
 const CARET_MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);
 
-/** A keydown waits at most this long for the editor to move the caret. */
-const CARET_POLL_MS = 250;
-
 /** Scroll only when the row sits outside the visible table area, so one caret step never jumps. */
 function revealViewRowIfOutside(line: number): void {
   const scroll = tableScrollEl.value;
@@ -732,30 +729,22 @@ function markDocLine(docLine: number): void {
 
 /**
  * Keyboard caret move in the canvas: mark the mapped view row in both panes.
- * Capture phase runs before SideDiff's own keydown handler, which moves the
- * caret synchronously; one animation frame later that write is done. Every poll
- * compares against its own pre-move line, so a key that does not move the caret
- * cannot cancel an older pending mark.
+ * Capture phase runs before SideDiff's own keydown handler, which writes the
+ * caret synchronously, so one microtask after the dispatch reads the new line.
+ * A lost view or disposal skips the mark; a newer keydown does not cancel it.
  */
 function onEditorKeyDown(event: KeyboardEvent): void {
   if (!view || event.altKey || event.metaKey) return;
   // Ctrl+PageUp/PageDown move the caret to the first/last visible line; Ctrl+arrows only scroll.
   if (event.ctrlKey && event.key !== 'PageUp' && event.key !== 'PageDown') return;
   if (!CARET_MOVE_KEYS.has(event.key)) return;
-  // Capture phase sees the pre-move caret; the editor writes the new line after this handler.
+  // Capture phase sees the pre-move caret; SideDiff writes the new line later in this dispatch.
   const before = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
-  const started = performance.now();
-  const poll = (): void => {
+  queueMicrotask(() => {
     if (disposed || !view) return;
     const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
-    if (line0 != null && line0 !== before) {
-      markDocLine(line0 + 1);
-      return;
-    }
-    if (performance.now() - started > CARET_POLL_MS) return;
-    requestAnimationFrame(poll);
-  };
-  requestAnimationFrame(poll);
+    if (line0 != null && line0 !== before) markDocLine(line0 + 1);
+  });
 }
 
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
@@ -766,7 +755,7 @@ function onEditorPointerDownCapture(): void {
 
 /** View row under the pointer. The canvas paints at `lineHeight * i - scroll`, so add the scroll. */
 function viewRowAtPointer(event: MouseEvent): number | null {
-  const row = Math.floor((event.offsetY + scrollCss.value) / rowH.value) + 1;
+  const row = Math.floor((event.offsetY + getScrollCss()) / rowH.value) + 1;
   return row >= 1 && row <= props.rows.length ? row : null;
 }
 
