@@ -391,9 +391,16 @@ function markViewRow(index: number): void {
   navCursor.value = index;
 }
 
+/** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */
+function focusActivePane(row1: number): void {
+  const pane = activeSide.value === 'right' ? rightPane.value : leftPane.value;
+  pane?.focusCurrentRow(row1);
+}
+
 function jumpToViewRow(index: number): void {
   markViewRow(index);
   revealViewRow(index);
+  focusActivePane(index + 1);
 }
 
 /** 1-based view row for metrics current + SideDiff caret; null until Navigate By / click. */

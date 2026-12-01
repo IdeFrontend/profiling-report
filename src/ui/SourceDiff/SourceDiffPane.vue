@@ -713,6 +713,16 @@ function applyCurrentViewRow(row1: number | null): void {
   }
 }
 
+/**
+ * Navigation jump: focus this canvas, then write the caret for the jumped row.
+ * Sudu paints the caret glyph only while the canvas has focus.
+ */
+function focusCurrentRow(row1: number): void {
+  if (!view) return;
+  view.focus();
+  applyCurrentViewRow(row1);
+}
+
 /** Metrics row click marks both panes; it never scrolls either plane. */
 function onRowClick(line: number): void {
   emit('select-view-row', line);
@@ -1027,7 +1037,7 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, scrollToRow });
+defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
 </script>
 
 <template>

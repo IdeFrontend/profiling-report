@@ -25,6 +25,7 @@ const sudu = vi.hoisted(() => ({
     highlightRanges: ReturnType<typeof vi.fn>;
     setTheme: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    focus: ReturnType<typeof vi.fn>;
     $w4: { $rootView0: { $editor3: { $model: { $caretLine0: number } } } };
   }[],
   args: [] as Record<string, unknown>[],
@@ -55,6 +56,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       highlightRanges: vi.fn(),
       setTheme: vi.fn(),
       dispose: vi.fn(),
+      focus: vi.fn(),
       $w4: { $rootView0: { $editor3: { $model: { $caretLine0: 0 } } } },
     };
     sudu.views.push(view);
@@ -714,6 +716,82 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes[0]!.props('currentViewRow')).toBe(5);
     expect(panes[1]!.props('currentViewRow')).toBe(5);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a navigation jump focuses the active pane canvas at the new row', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 2, values: { cycles: 9 } },
+      { line: 3, values: { cycles: 3 } },
+    ];
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [
+      { line: 1, values: { cycles: 2 } },
+      { line: 2, values: { cycles: 4 } },
+      { line: 3, values: { cycles: 8 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    expect(sudu.views).toHaveLength(2);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+
+    // The left pane is active: its canvas takes focus, the sibling does not.
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+
+    // After a pointerdown marks the right pane active, the next jump focuses it.
+    await wrapper.find('[data-testid="source-diff-pane-host-right"]').trigger('pointerdown');
+    await nextTick();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[1]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a metrics row click never focuses a canvas', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+
+    const row = panes[1]!.get('tr[data-line="3"]');
+    await row.trigger('pointerdown');
+    await row.trigger('click');
+    await nextTick();
+
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     wrapper.unmount();
   });
 
