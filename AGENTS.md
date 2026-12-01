@@ -68,6 +68,37 @@ When the user starts a **new chat** for new work and asks for a worktree (or imp
 
 Do not ask the user to restate “from fresh remote master” every time; treat that as the default unless they name another base (PR branch, tag, etc.).
 
+## Board workflow
+
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). Cursor checklist: `.cursor/rules/board-workflow.mdc`. Process note: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow. Decision: [PROC-10](docs/context/decisions/PROC.md).
+
+Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+
+### PR-bound chat work (no board issue yet)
+
+When a chat is clearly headed to a PR and there is **no** GitHub issue already on this board for that work:
+
+1. Create a repo issue (`IdeFrontend/profiling-report`) titled for the work.
+2. Add it to project `#1` and set Status **`In progress`**.
+3. Update Status as the PR moves: coding → **In progress**; PR open / awaiting review → **In review**; merged or abandoned → **Done** (close the issue when Done).
+4. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
+
+Skip for pure Q&A, local-only experiments, or when the user said not to open a PR / issue.
+
+### Open questions during board work
+
+When the agent hits a decision it cannot make safely (Product/user must answer):
+
+1. Create a **sub-issue** of the parent (`gh issue create --parent <N>`). Body = question + context + options.
+2. Label it **`needs-decision`**, add it to project `#1`, set Status **`Ready`** (waiting on Product).
+3. Pause only the blocked slice; do not invent product truth.
+4. Do **not** poll. Resume when the user says the answer landed (or equivalent).
+5. On resume: read the sub-issue comments (and Status). If it is **`Done`** or a clear answer is in comments, implement on the parent task. For lasting product rules, also run the resolve-open-questions checklist below.
+
+Parent Status stays **In progress** while waiting unless the whole task is blocked. The board tracks escalation; in-repo [`docs/context/decisions/`](docs/context/decisions/) remains the SSOT after a product answer.
+
+Useful ids: project `PVT_kwDODdk5As4Bp9es`; Status field `PVTSSF_lADODdk5As4Bp9eszhoWrkg`; options Backlog `f75ad846`, Ready `61e4505c`, In progress `47fc9ee4`, In review `df73e18b`, Done `98236657`.
+
 ## Resolving open questions
 
 When Product answers a question: write it into the owning specs, file it in [`docs/context/decisions/`](docs/context/decisions/), and **remove** it from [`docs/context/questions/`](docs/context/questions/) in the same change. Do not leave a `resolved` row on the open list. Process: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Resolving open questions; Cursor rule `.cursor/rules/resolve-open-questions.mdc`.

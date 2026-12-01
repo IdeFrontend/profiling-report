@@ -83,3 +83,13 @@ Format and statuses: [README.md](README.md).
 - **Decision:** `origin` is a uint16: `1` compute, `2` simulator, `3` sanitizer. Detection of a simulator leaf stays `manifest.json` ([PROC-8](./PROC.md)). `parseNpuRep160` accepts only `1` and throws otherwise.
 - **Specs:** [compute/SCHEMA](../../formats/compute/SCHEMA.md), [formats README](../../formats/README.md), [npu-rep](../../../specs/core/npu-rep.spec.md)
 - **Source:** Product PDF *npu-compute性能优化* (性能优化 / performance optimization), export qLDqqw, §11.1.3.8, 2026-10-23
+
+---
+
+## PROC-10
+
+- **Resolved:** 2026-12-01
+- **Question:** How should agents use Profiling Report Board for chat→PR work and blocked open questions?
+- **Decision:** For each PR-bound chat without a board issue, create a GitHub issue on the board and advance Status with the PR (`In progress` → `In review` → `Done`). For undecidable open questions during that work, create a parented sub-issue labeled `needs-decision` at Status `Ready`, do not poll, and resume only when the user says the answer landed; then implement from comments and, when product-normative, file the in-repo decision log. Board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1).
+- **Specs:** [`AGENTS.md`](../../../AGENTS.md), [`.cursor/rules/board-workflow.mdc`](../../../.cursor/rules/board-workflow.mdc), [DEVELOPMENT.md](../../process/DEVELOPMENT.md)
+- **Source:** Product / assignee on [issue #302](https://github.com/IdeFrontend/profiling-report/issues/302) (2026-12-01) — Ready for waiting questions; resume on user signal; `needs-decision` label
