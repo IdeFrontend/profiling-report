@@ -73,8 +73,8 @@ type PaneApi = {
 };
 
 const selectedFileId = ref(props.model.files[0]?.id ?? '');
-/** True while SuduCodePane shows its pick chip; the bar button covers the rest. */
-const workspacePickVisible = ref(false);
+/** Sudu boot error; the pane bar hides its workspace pick while it is set. */
+const suduLoadError = ref<string | null>(null);
 const sourceNavigateBy = ref(
   firstListedNavigate(
     props.model.navigateBy,
@@ -857,15 +857,15 @@ onBeforeUnmount(() => {
               @update:model-value="onSourceFileChange"
             />
             <button
-              v-if="workspaceAvailable && !workspacePickVisible"
+              v-if="workspaceAvailable && suduLoadError == null"
               type="button"
-              class="pr-source-view__icon-btn pr-icon-tip"
-              data-testid="source-workspace-pick"
+              class="pr-source-view__workspace-pick"
+              data-testid="source-workspace-hint"
               :aria-label="t('sourceWorkspacePick', locale)"
               :title="t('sourceWorkspacePick', locale)"
               @click="emit('pick-workspace')"
             >
-              <PrIcon name="add-baseline" />
+              {{ t('sourceWorkspacePick', locale) }}
             </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
@@ -891,12 +891,10 @@ onBeforeUnmount(() => {
           :correlated-lines="correlatedSource"
           :search-query="trimmedSearch"
           :editor-ratio="0.62"
-          :workspace-available="workspaceAvailable"
           :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
-          @update:workspace-pick-visible="workspacePickVisible = $event"
-          @pick-workspace="emit('pick-workspace')"
+          @update:load-error="suduLoadError = $event"
         />
       </div>
       <div
@@ -1058,6 +1056,27 @@ onBeforeUnmount(() => {
 }
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
+
+/* Pane-bar workspace pick: same 28px box and border as the Source select beside it. */
+.pr-source-view__workspace-pick {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  height: var(--pr-src-control-h, 28px);
+  padding: 0 10px;
+  border: 1px solid var(--pr-divider, #3a3a3a);
+  border-radius: var(--pr-src-control-radius, 6px);
+  background: var(--pr-src-bg-control, #363636);
+  color: var(--pr-src-text, #c8c8c8);
+  font-family: var(--pr-src-ui-font);
+  font-size: 12px;
+  line-height: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-source-view__workspace-pick:hover {
+  background: #404040;
+}
 
 .pr-source-view__actions {
   display: inline-flex;

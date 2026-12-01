@@ -1059,6 +1059,16 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
         :test-id="`source-diff-file-${side}`"
         @update:model-value="emit('select-file', $event)"
       />
+      <button
+        v-if="workspaceAvailable && loadError == null"
+        type="button"
+        class="pr-src-diff-pane__workspace-pick"
+        :data-testid="`source-diff-workspace-pick-${side}`"
+        :aria-label="workspaceTitle"
+        @click="emit('pick-workspace')"
+      >
+        {{ workspaceTitle }}
+      </button>
       <SourcePillSelect
         class="pr-src-diff-pane__nav"
         :caption="t('sourceNavigateBy', locale)"
@@ -1141,21 +1151,6 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
           @mousedown="onEditorMouseDown"
           @keydown.capture="onEditorKeyDown"
         />
-        <div
-          v-if="workspaceAvailable && loadError == null"
-          class="pr-src-diff-pane__workspace"
-          :data-testid="`source-diff-workspace-overlay-${side}`"
-        >
-          <button
-            type="button"
-            class="pr-src-diff-pane__workspace-pick"
-            :data-testid="`source-diff-workspace-pick-${side}`"
-            :aria-label="workspaceTitle"
-            @click="emit('pick-workspace')"
-          >
-            {{ workspaceTitle }}
-          </button>
-        </div>
         <div
           v-if="currentAccentTop !== null"
           class="pr-src-diff-pane__current-accent"
@@ -1394,25 +1389,23 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   overflow: hidden;
 }
 
-/* Chip parked in the code plane's top-right corner; the canvas stays interactive. */
-.pr-src-diff-pane__workspace {
-  position: absolute;
-  top: 8px;
-  /* Body = 55.5% code plane + metrics, so offset the metrics width. */
-  right: calc(44.5% + 8px);
-  z-index: 3;
-  pointer-events: none;
-}
-
+/* Pane-bar control: same 28px box and flat #2a2a2a pill as the Source select. */
 .pr-src-diff-pane__workspace-pick {
-  pointer-events: auto;
-  padding: 3px 10px;
-  border: 1px solid #43454a;
-  border-radius: 10px;
-  background: #2b2d30;
-  color: #dfe1e5;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  max-width: 200px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #999999;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 

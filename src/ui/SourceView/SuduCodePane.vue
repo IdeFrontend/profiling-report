@@ -96,8 +96,6 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
-    /** Show the workspace pick chip over the code canvas. */
-    workspaceAvailable?: boolean;
     locale?: string;
   }>(),
   {
@@ -109,7 +107,6 @@ const props = withDefaults(
     searchQuery: '',
     dimZeroFor: null,
     followScroll: true,
-    workspaceAvailable: false,
     locale: undefined,
   },
 );
@@ -119,9 +116,8 @@ const emit = defineEmits<{
   /** Document row of the caret, or null when the current-line band is cleared. */
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
-  'pick-workspace': [];
-  /** Mirrors the chip's visibility so the pane bar hides its fallback button. */
-  'update:workspacePickVisible': [visible: boolean];
+  /** Boot error, so the pane bar hides its workspace pick. Null once boot recovers. */
+  'update:loadError': [error: string | null];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -153,17 +149,7 @@ const ready = ref(false);
 const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
-/** A placeholder file has no code to paint, so the picker replaces the canvas. */
-const showWorkspacePick = computed(
-  () =>
-    ready.value &&
-    loadError.value == null &&
-    props.workspaceAvailable,
-);
-// Boot error has no canvas chip, so the pane bar shows its button instead.
-watch(showWorkspacePick, (visible) => emit('update:workspacePickVisible', visible), {
-  immediate: true,
-});
+watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -1041,20 +1027,6 @@ defineExpose({
             class="pr-sudu-pane__fallback"
             data-testid="sudu-fallback"
           >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
-          <div
-            v-if="showWorkspacePick"
-            class="pr-sudu-pane__workspace-overlay"
-            data-testid="source-workspace-overlay"
-          >
-            <button
-              type="button"
-              class="pr-sudu-pane__workspace-pick"
-              data-testid="source-workspace-hint"
-              @click.stop="emit('pick-workspace')"
-            >
-              {{ t('sourceWorkspacePick', locale) }}
-            </button>
-          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1361,30 +1333,6 @@ defineExpose({
   color: #d0d0d0;
   font-size: 12px;
   white-space: pre;
-}
-
-.pr-sudu-pane__workspace-overlay {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.pr-sudu-pane__workspace-pick {
-  pointer-events: auto;
-  padding: 3px 10px;
-  border: 1px solid #43454a;
-  border-radius: 10px;
-  background: #2b2d30;
-  color: #dfe1e5;
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.pr-sudu-pane__workspace-pick:hover {
-  background: #393b40;
 }
 
 </style>

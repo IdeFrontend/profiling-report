@@ -428,29 +428,30 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
   });
 
-  it('PR-SOURCE-031: the workspace pick chip rides the code canvas', async () => {
+  it('PR-SOURCE-031: the workspace pick sits in the pane bar after the source selector', async () => {
     const hidden = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await flushPromises();
     expect(hidden.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
-    expect(hidden.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     hidden.unmount();
 
     const wrapper = mount(SourceView, {
       props: { model: mockSourceCorrelation(), workspaceAvailable: true },
     });
     await flushPromises();
-    // The pane bar no longer carries a duplicate pick button.
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
-    const chip = wrapper.get('[data-testid="source-workspace-overlay"]');
-    expect(chip.classes()).toContain('pr-sudu-pane__workspace-overlay');
     const button = wrapper.get('[data-testid="source-workspace-hint"]');
+    expect(button.element.closest('[data-testid="source-pane-bar"]')).not.toBeNull();
+    expect(
+      button.element.previousElementSibling?.querySelector('[data-testid="source-file-select"]'),
+    ).not.toBeNull();
+    // The canvas carries no overlay any more.
+    expect(wrapper.find('[data-testid="source-workspace-overlay"]').exists()).toBe(false);
     expect(button.text()).toBe(t('sourceWorkspacePick'));
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-036: the workspace chip follows the hook and survives real source text', async () => {
+  it('PR-SOURCE-036: the pane-bar pick follows the hook, placeholders and load errors', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
@@ -472,7 +473,6 @@ describe('SourceView', () => {
     });
     await flushPromises();
     expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
-    expect(real.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     real.unmount();
 
     const wrapper = mount(SourceView, {
@@ -482,14 +482,10 @@ describe('SourceView', () => {
     const hint = wrapper.find('[data-testid="source-workspace-hint"]');
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toBe('Pick source workspace');
-    expect(hint.classes()).toContain('pr-sudu-pane__workspace-pick');
-    // The pane bar carries no second pick control.
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
-    expect(
-      wrapper.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
-    ).toHaveLength(1);
-    const overlay = wrapper.get('[data-testid="source-workspace-overlay"]');
-    expect(overlay.classes()).toContain('pr-sudu-pane__workspace-overlay');
+    expect(hint.classes()).toContain('pr-source-view__workspace-pick');
+    // Exactly one pick control in the pane.
+    expect(wrapper.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="source-workspace-overlay"]').exists()).toBe(false);
     // The metrics table stays beside the code canvas.
     expect(
       wrapper.find('[data-testid="source-pane-source"] [data-testid="source-metrics"]').exists(),
@@ -499,9 +495,9 @@ describe('SourceView', () => {
     wrapper.unmount();
 
     const src = (await import('./SuduCodePane.vue?raw')).default as string;
-    expect(src).toMatch(
-      /\.pr-sudu-pane__workspace-overlay\s*\{[^}]*top:\s*8px[^}]*pointer-events:\s*none/,
-    );
+    expect(src).not.toMatch(/pr-sudu-pane__workspace-overlay/);
+    const viewSrc = (await import('./SourceView.vue?raw')).default as string;
+    expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*height:\s*var\(--pr-src-control-h, 28px\)/);
 
     // A boot error hides the picker and keeps the fallback document.
     const { newEditor } = await import('@sudu-ide/code-review');
@@ -514,11 +510,7 @@ describe('SourceView', () => {
     await flushPromises();
     expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
     expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
-    // No canvas chip on a boot error: the pane bar button is the pick control.
-    expect(failed.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
-    expect(
-      failed.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
-    ).toHaveLength(1);
+    expect(failed.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(0);
     failed.unmount();
   });
 
@@ -1673,9 +1665,8 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="sudu-loading"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="sudu-metrics-header-row"]').exists()).toBe(true);
     expect(pane.find('.pr-sudu-pane__stage').exists()).toBe(true);
-    // Before the chip can render, the bar button is the one pick control.
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    // Before boot the pane-bar pick is already the one pick control.
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
 
     editorHeight = 200;
     await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
@@ -1686,7 +1677,6 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid="source-metrics"]')[0]!.find('tr[data-line="1"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     if (original) vi.mocked(newEditor).mockImplementation(original);
     wrapper.unmount();
   });

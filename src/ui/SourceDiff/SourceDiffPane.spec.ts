@@ -1631,7 +1631,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-112: workspace chip follows availability and emits', async () => {
+  it('PR-DIFF-112: the pane-bar pick follows the source selector and emits', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1 })];
     const bare = await mountPane(rows, 'left');
     expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
@@ -1651,9 +1651,13 @@ describe('SourceDiffPane', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    const chip = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
-    expect(chip.classes()).toContain('pr-src-diff-pane__workspace');
     const button = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
+    expect(button.element.closest('.pr-src-diff-pane__bar')).not.toBeNull();
+    expect(
+      button.element.previousElementSibling?.querySelector('[data-testid="source-diff-file-right"]'),
+    ).not.toBeNull();
+    // No canvas overlay: the pick is a header control only.
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     expect(button.attributes('aria-label')).toBe('Pick baseline source workspace');
     expect(button.classes()).toContain('pr-src-diff-pane__workspace-pick');
     await button.trigger('click');
@@ -1661,7 +1665,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-226: the workspace chip rides the canvas without blocking it', async () => {
+  it('PR-DIFF-226: the pane-bar pick survives placeholders and hides on a load error', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
     const placeholder: SourceFileModel = {
       ...metrics,
@@ -1676,7 +1680,7 @@ describe('SourceDiffPane', () => {
       workspaceAvailable: true,
       workspaceTitle: 'Pick source workspace',
     });
-    expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(true);
+    expect(real.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
     expect(real.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
     real.unmount();
 
@@ -1684,9 +1688,8 @@ describe('SourceDiffPane', () => {
       workspaceAvailable: true,
       workspaceTitle: 'Pick baseline source workspace',
     });
-    const overlay = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
-    expect(overlay.classes()).toContain('pr-src-diff-pane__workspace');
-    // Only the canvas chip offers the pick; the pane bar carries no button.
+    // The pick lives in the bar, so nothing covers or blocks the canvas.
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     expect(
       wrapper.findAll(
@@ -1696,7 +1699,6 @@ describe('SourceDiffPane', () => {
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
     expect(pick.text()).toBe('Pick baseline source workspace');
     expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
-    // The canvas stays interactive; only the chip takes pointer events.
     expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
     // The metrics table stays beside the code plane.
     expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
@@ -1704,12 +1706,11 @@ describe('SourceDiffPane', () => {
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
 
-    expect(paneSrc).toMatch(
-      /\.pr-src-diff-pane__workspace\s*\{[^}]*right:\s*calc\(44\.5% \+ 8px\)[^}]*pointer-events:\s*none/,
-    );
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*height:\s*28px/);
+    expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__workspace\s*\{/);
   });
 
-  it('PR-DIFF-226: a pane-level boot error hides the pick overlay', async () => {
+  it('PR-DIFF-226: a pane-level boot error hides the pick button', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
     const placeholder: SourceFileModel = {
       ...metrics,
@@ -1723,7 +1724,7 @@ describe('SourceDiffPane', () => {
       workspaceTitle: 'Pick source workspace',
     });
     expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

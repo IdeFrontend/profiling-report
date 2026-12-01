@@ -4620,9 +4620,8 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    // Both panes follow the hook, so the packed left file keeps its chip too.
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(true);
+    // Both panes follow the hook, so the packed left file keeps its pick too.
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
@@ -4897,9 +4896,9 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    // The hook decides, not the text: packed source keeps both chips.
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(true);
+    // The hook decides, not the text: packed source keeps both picks.
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
@@ -4940,8 +4939,8 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -4962,7 +4961,6 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="tab-source"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
     wrapper.unmount();
   });
