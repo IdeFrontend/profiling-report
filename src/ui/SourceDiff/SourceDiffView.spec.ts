@@ -817,7 +817,7 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-230: a toolbar jump moves focus from the button to the active canvas', async () => {
+  it('PR-DIFF-230: navHighest moves focus from a focused button to the active canvas', async () => {
     const wrapper = await mountJumpView();
     const panes = wrapper.findAllComponents(SourceDiffPane);
     const leftCanvas = document.createElement('canvas');
@@ -825,7 +825,7 @@ describe('SourceDiffView', () => {
     panes[0]!.get('.pr-src-diff-pane__editor').element.append(leftCanvas);
     sudu.views[0]!.focus.mockImplementation(() => leftCanvas.focus());
 
-    // The compare toolbar button emits compare-nav-highest; the parent calls navHighest().
+    // The toolbar wiring is outside this view; call the exposed method directly.
     const button = document.createElement('button');
     document.body.append(button);
     button.focus();

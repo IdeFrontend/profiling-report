@@ -1666,7 +1666,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-226: the pane-bar pick survives placeholders and hides on a load error', async () => {
+  it('PR-DIFF-226: the pane-bar pick hides for a placeholder and a load error', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
     const placeholder: SourceFileModel = {
       ...metrics,
@@ -1689,7 +1689,7 @@ describe('SourceDiffPane', () => {
       workspaceAvailable: true,
       workspaceTitle: 'Pick baseline source workspace',
     });
-    // The pick lives in the bar, so nothing covers or blocks the canvas.
+    // The placeholder pick lives in the code-plane card; the bar control is hidden.
     expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     expect(
@@ -2041,6 +2041,8 @@ describe('SourceDiffPane', () => {
     const wrapper = await mountPane(rows, 'right', placeholder, { currentViewRow: 1 });
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
+    // The card covers the editor host, so the click must pass through it.
+    expect(wrapper.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(true);
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 5;
@@ -2048,6 +2050,12 @@ describe('SourceDiffPane', () => {
     // The blanked map pairs by index, so document line 6 is view row 6.
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: the no-content card is transparent to the pointer', () => {
+    // jsdom cannot hit-test; pin the two declarations that keep the card transparent.
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__no-content\s*\{[^}]*pointer-events:\s*none/s);
+    expect(paneSrc).toMatch(/\.pr-src-diff__empty-btn\s*\{[^}]*pointer-events:\s*auto/s);
   });
 
   it('PR-DIFF-227: current row 6 writes caret line 5 on both panes', async () => {

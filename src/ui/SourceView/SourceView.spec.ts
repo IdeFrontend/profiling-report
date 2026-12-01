@@ -513,7 +513,7 @@ describe('SourceView', () => {
     await flushPromises();
     const card = wrapper.get('[data-testid="source-view-no-content"]');
     expect(card.classes()).toContain('pr-sudu-pane__no-content');
-    // The card covers the canvas, so the editor cannot paint text under it.
+    // The placeholder has no editor host; the card holds the code plane.
     expect(card.element.closest('.pr-sudu-pane__code')).not.toBeNull();
     expect(card.text()).toBe(t('sourceDiffNoContent', 'en'));
     // The bar pick is hidden while the card stands in for the blank canvas.
@@ -528,6 +528,9 @@ describe('SourceView', () => {
     const src = (await import('./SuduCodePane.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*position:\s*absolute/);
     expect(src).toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*inset:\s*0/);
+    // jsdom cannot hit-test; pin the declarations that keep the card transparent.
+    expect(src).toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*pointer-events:\s*none/s);
+    expect(src).toMatch(/\.pr-sudu-pane__empty-btn\s*\{[^}]*pointer-events:\s*auto/s);
   });
 
   it('PR-SOURCE-036: a real file keeps the bar pick and shows no card', async () => {

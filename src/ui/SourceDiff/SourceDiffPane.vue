@@ -292,9 +292,9 @@ const props = withDefaults(
     focused?: boolean;
     /** Paints case-insensitive matches on this side's source text. */
     searchQuery?: string;
-    /** Show this side's workspace pick chip over the code canvas. */
+    /** Show this side's workspace pick in the pane bar or the no-content card. */
     workspaceAvailable?: boolean;
-    /** Accessible name / tooltip for the workspace pick chip. */
+    /** Accessible name / tooltip for the workspace pick control. */
     workspaceTitle?: string;
   }>(),
   {
@@ -1438,9 +1438,12 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   position: absolute;
   inset: 0;
   z-index: 1;
+  /* The card overlays the canvas; only its pick may take the pointer. */
+  pointer-events: none;
 }
 
 .pr-src-diff__empty-btn {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

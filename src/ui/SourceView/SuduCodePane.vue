@@ -1386,9 +1386,12 @@ defineExpose({
   position: absolute;
   inset: 0;
   z-index: 1;
+  /* The card overlays the code plane; only its pick may take the pointer. */
+  pointer-events: none;
 }
 
 .pr-sudu-pane__empty-btn {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
