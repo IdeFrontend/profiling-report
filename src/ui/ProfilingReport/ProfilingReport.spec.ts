@@ -3735,6 +3735,45 @@ describe('ProfilingReport scaffold', () => {
     expect(css).not.toMatch(/\.pr-root\[data-theme=['"]light['"]\]/);
   });
 
+  it('PR-DIFF-230: compare-nav-highest reaches SourceDiffView.navHighest', async () => {
+    const navHighest = vi.fn();
+    const SourceDiffStub = defineComponent({
+      name: 'SourceDiffView',
+      setup(_props, { expose }) {
+        expose({ navHighest });
+        return () => h('div', { 'data-testid': 'source-diff-stub' });
+      },
+    });
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-compare-nav',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+      global: { stubs: { SourceDiffView: SourceDiffStub } },
+    });
+    await nextTick();
+
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-stub"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="compare-nav-highest"]').trigger('click');
+    expect(navHighest).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-204: compare mode pairs the open report with the checked saved baseline and resets on tab change', async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const baselineCorrelation = { ...correlation };

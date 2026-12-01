@@ -535,7 +535,17 @@ describe('SourceView', () => {
     // press must bubble to the pane and select it.
     expect(src).not.toMatch(/\.pr-sudu-pane__no-content\s*\{[^}]*pointer-events/s);
     expect(src).not.toMatch(/\.pr-sudu-pane__empty-btn\s*\{[^}]*pointer-events/s);
+    // Start from the other pane so the card press must flip the selection.
+    await wrapper.get('[data-testid="source-pane-asm"]').trigger('pointerdown');
+    await wrapper.vm.$nextTick();
+    expect(
+      wrapper.get('[data-testid="source-pane-asm"]').classes(),
+    ).toContain('pr-source-view__pane--selected');
+    expect(
+      wrapper.get('[data-testid="source-pane-source"]').classes(),
+    ).not.toContain('pr-source-view__pane--selected');
     await card.trigger('pointerdown');
+    await wrapper.vm.$nextTick();
     expect(
       wrapper.get('[data-testid="source-pane-source"]').classes(),
     ).toContain('pr-source-view__pane--selected');
