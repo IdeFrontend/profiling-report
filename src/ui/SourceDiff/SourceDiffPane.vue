@@ -232,6 +232,7 @@ import {
 } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 import {
@@ -313,6 +314,13 @@ const rowH = ref(18);
 const scrollCss = ref(0);
 /** True once SideDiff exists; the accent must not outlive it or cover the error. */
 const viewReady = ref(false);
+/** A placeholder file has no code to paint, so the picker replaces the canvas. */
+const showWorkspacePick = computed(
+  () =>
+    props.workspaceAvailable &&
+    loadError.value == null &&
+    isMissingSourceEmbed(props.metrics.text),
+);
 /**
  * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
  * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
@@ -1101,6 +1109,21 @@ defineExpose({ setScrollCss, scrollToRow });
           @keydown.capture="onEditorKeyDown"
         />
         <div
+          v-if="showWorkspacePick"
+          class="pr-src-diff-pane__workspace"
+          :data-testid="`source-diff-workspace-overlay-${side}`"
+        >
+          <button
+            type="button"
+            class="pr-src-diff-pane__workspace-pick"
+            :data-testid="`source-diff-workspace-pick-${side}`"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-workspace')"
+          >
+            {{ t('sourceWorkspacePick', locale) }}
+          </button>
+        </div>
+        <div
           v-if="currentAccentTop !== null"
           class="pr-src-diff-pane__current-accent"
           :style="{ top: `${currentAccentTop}px`, height: `${rowH}px` }"
@@ -1361,6 +1384,33 @@ defineExpose({ setScrollCss, scrollToRow });
   flex: 0 0 55.5%;
   min-width: 0;
   overflow: hidden;
+}
+
+/* Opaque cover over the 55.5% code plane only, so the metrics table stays. */
+.pr-src-diff-pane__workspace {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 55.5%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a1a1a;
+}
+
+.pr-src-diff-pane__workspace-pick {
+  padding: 5px 12px;
+  border: 1px solid #43454a;
+  border-radius: 3px;
+  background: #2b2d30;
+  color: #dfe1e5;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pr-src-diff-pane__workspace-pick:hover {
+  background: #393b40;
 }
 
 .pr-src-diff-pane__error {

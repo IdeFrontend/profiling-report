@@ -146,21 +146,15 @@ const fontSizeCss = ref(12);
 const fontFamily = ref<string | null>(null);
 const ready = ref(false);
 const loadError = ref<string | null>(null);
-/** Editor vscroll in CSS px, so the banner hint follows row 1 while scrolling. */
-const editorScrollCss = ref(0);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
-/**
- * Row 1 is the missing-source banner. Show the workspace hint on it only after
- * boot, and move it with the editor scroll so it stays on that row.
- */
-const missingSourceHintTop = computed<number | null>(() =>
-  ready.value &&
-  loadError.value == null &&
-  props.workspaceAvailable &&
-  isMissingSourceEmbed(props.file.text)
-    ? -editorScrollCss.value
-    : null,
+/** A placeholder file has no code to paint, so the picker replaces the canvas. */
+const showWorkspacePick = computed(
+  () =>
+    ready.value &&
+    loadError.value == null &&
+    props.workspaceAvailable &&
+    isMissingSourceEmbed(props.file.text),
 );
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
@@ -515,8 +509,6 @@ function waitForGeom() {
   if (readGeom()) {
     bindTableScroll();
     syncTableToCaret();
-    // A boot that scrolled before geometry existed never reached the listener; seed it.
-    if (editor) editorScrollCss.value = cssScrollFromDevice(editor.getVScrollPos(), geom.value.dpr);
     ready.value = true;
     return;
   }
@@ -527,9 +519,6 @@ function wireSync() {
   if (!editor) return;
   // Match standalone-sample/editorAndTable.js: device-px vscroll ↔ CSS table scroll.
   editor.setVScrollListener((vScrollPos: number) => {
-    if (geom.value.dpr > 0) {
-      editorScrollCss.value = cssScrollFromDevice(vScrollPos, geom.value.dpr);
-    }
     if (vScrollPos === pendingEcho) return;
     if (props.followScroll === false) return;
     const scroll = tableScrollEl.value;
@@ -842,7 +831,6 @@ watch(
       editor.setModel(model);
       prev.dispose();
       readGeom();
-      editorScrollCss.value = 0;
       applySearchHighlights();
       if (props.currentLine != null) setLine(props.currentLine);
       else clearLine();
@@ -1038,17 +1026,22 @@ defineExpose({
             class="pr-sudu-pane__fallback"
             data-testid="sudu-fallback"
           >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
-          <button
-            v-if="missingSourceHintTop !== null"
-            type="button"
-            class="pr-sudu-pane__workspace-hint"
-            data-testid="source-workspace-hint"
-            :style="{ top: `${missingSourceHintTop}px`, height: `${rowH}px` }"
+          <div
+            v-if="showWorkspacePick"
+            class="pr-sudu-pane__workspace-overlay"
+            data-testid="source-workspace-overlay"
             @pointerdown.stop
-            @click.stop="emit('pick-workspace')"
+            @click.stop
           >
-            {{ t('sourceWorkspacePick', locale) }}
-          </button>
+            <button
+              type="button"
+              class="pr-sudu-pane__workspace-pick"
+              data-testid="source-workspace-hint"
+              @click.stop="emit('pick-workspace')"
+            >
+              {{ t('sourceWorkspacePick', locale) }}
+            </button>
+          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1357,24 +1350,28 @@ defineExpose({
   white-space: pre;
 }
 
-.pr-sudu-pane__workspace-hint {
+.pr-sudu-pane__workspace-overlay {
   position: absolute;
-  right: 8px;
+  inset: 0;
   z-index: 3;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  box-sizing: border-box;
-  padding: 0 8px;
+  justify-content: center;
+  background: #1e1f22;
+}
+
+.pr-sudu-pane__workspace-pick {
+  padding: 5px 12px;
   border: 1px solid #43454a;
   border-radius: 3px;
   background: #2b2d30;
   color: #dfe1e5;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
-.pr-sudu-pane__workspace-hint:hover {
+.pr-sudu-pane__workspace-pick:hover {
   background: #393b40;
 }
 

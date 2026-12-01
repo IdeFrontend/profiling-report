@@ -1527,6 +1527,44 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-226: a placeholder pane centers a workspace pick over the canvas and keeps metrics', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+
+    const bare = await mountPane(rows, 'left', placeholder);
+    expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    bare.unmount();
+
+    const real = await mountPane(rows, 'left', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick source workspace',
+    });
+    expect(real.find('[data-testid="source-diff-workspace-overlay-left"]').exists()).toBe(false);
+    real.unmount();
+
+    const wrapper = await mountPane(rows, 'right', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    const overlay = wrapper.get('[data-testid="source-diff-workspace-overlay-right"]');
+    expect(overlay.classes()).toContain('pr-src-diff-pane__workspace');
+    const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
+    expect(pick.text()).toBe('Pick source workspace');
+    expect(pick.attributes('aria-label')).toBe('Pick source workspace');
+    // The metrics table stays beside the replaced code plane.
+    expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+
+    expect(paneSrc).toMatch(
+      /\.pr-src-diff-pane__workspace\s*\{[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
+    );
+  });
+
   it('PR-DIFF-115: the SideDiff code-map palette is cleared after setModel', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');

@@ -66,7 +66,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 34. **PR-SOURCE-034** — Empty metric columns hide in Source and SASS; zero is data. A column holding only zeros stays visible but is not listed in Navigate By, because navigation has no row to step through.
 35. **PR-SOURCE-035** — Metrics body rows show a 1px separator on every plane; tinted rows draw it and blank rows do not. The current row keeps its line on both planes and adds a 2px left accent, because the toned plane's tone fill alone is low contrast. The toned plane uses its tone fill, not a select ring.
-36. **PR-SOURCE-036** — When the selected file is a missing-source placeholder and `workspaceAvailable` is true, the editor shows the `source-workspace-hint` button with the `sourceWorkspacePick` label on the banner row. The hint is hidden before boot, on a load error, and for real source text. A click emits `pick-workspace`, and its `top` follows the editor scroll so it stays on row 1.
+36. **PR-SOURCE-036** — When the selected file is a missing-source placeholder and `workspaceAvailable` is true, an opaque overlay replaces the editor canvas with a centered `source-workspace-hint` button carrying the `sourceWorkspacePick` label. The metrics table stays visible. The overlay is hidden before boot, on a load error, and for real source text, and a click emits `pick-workspace`.
 
 ## Design sketches
 

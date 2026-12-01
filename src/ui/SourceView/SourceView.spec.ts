@@ -446,7 +446,7 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-036: missing-source banner offers a workspace hint', async () => {
+  it('PR-SOURCE-036: a missing-source file centers a workspace pick over the canvas', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
@@ -477,43 +477,24 @@ describe('SourceView', () => {
     const hint = wrapper.find('[data-testid="source-workspace-hint"]');
     expect(hint.exists()).toBe(true);
     expect(hint.text()).toBe('Pick source workspace');
-    expect(hint.attributes('style')).toContain('top: 0px');
+    expect(hint.classes()).toContain('pr-sudu-pane__workspace-pick');
+    const overlay = wrapper.get('[data-testid="source-workspace-overlay"]');
+    expect(overlay.classes()).toContain('pr-sudu-pane__workspace-overlay');
+    // The metrics table stays beside the replaced code plane.
+    expect(
+      wrapper.find('[data-testid="source-pane-source"] [data-testid="source-metrics"]').exists(),
+    ).toBe(true);
     await hint.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
-
-    const ed = await latestSuduEditor();
-    const vScrollCb = ed.setVScrollListener.mock.calls.at(-1)?.[0] as
-      | ((pos: number) => void)
-      | undefined;
-    expect(vScrollCb).toBeTypeOf('function');
-    vScrollCb!(36);
-    await wrapper.vm.$nextTick();
-    expect(wrapper.get('[data-testid="source-workspace-hint"]').attributes('style')).toContain(
-      'top: -36px',
-    );
     wrapper.unmount();
 
-    // A boot that already scrolled seeds the hint offset from the editor.
-    const { newEditor } = await import('@sudu-ide/code-review');
-    const original = vi.mocked(newEditor).getMockImplementation();
-    vi.mocked(newEditor).mockImplementationOnce((args) => {
-      const ed = (original?.(args) ?? {}) as unknown as Record<string, unknown>;
-      return { ...ed, getVScrollPos: () => 72 } as unknown as ReturnType<typeof newEditor>;
-    });
-    try {
-      const scrolled = mount(SourceView, {
-        props: { model: missing, workspaceAvailable: true, locale: 'en' },
-      });
-      await flushPromises();
-      expect(scrolled.get('[data-testid="source-workspace-hint"]').attributes('style')).toContain(
-        'top: -72px',
-      );
-      scrolled.unmount();
-    } finally {
-      if (original) vi.mocked(newEditor).mockImplementation(original);
-    }
+    const src = (await import('./SuduCodePane.vue?raw')).default as string;
+    expect(src).toMatch(
+      /\.pr-sudu-pane__workspace-overlay\s*\{[^}]*align-items:\s*center[^}]*justify-content:\s*center/,
+    );
 
-    // A boot error hides the hint and keeps the fallback document.
+    // A boot error hides the picker and keeps the fallback document.
+    const { newEditor } = await import('@sudu-ide/code-review');
     vi.mocked(newEditor).mockImplementationOnce(() => {
       throw new Error('boot failed');
     });
