@@ -22,7 +22,7 @@
 | `LineId` | `INTEGER` | Identifier for `Line`. *inferred* |
 | `LineNum` | `INTEGER` | Source line number or id. *inferred* |
 | `Pipe` | `VARCHAR(20)` | Queue or pipe related field. *inferred* |
-| `RelTime` | `(unspecified)` | Time stamp or duration (ticks unless noted). *inferred* |
+| `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; [DATA-53](../../context/decisions/DATA.md)). |
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `InstrParams` | `VARCHAR(100)` | Instruction or DMA / matmul parameter. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |

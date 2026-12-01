@@ -44,7 +44,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 **Real path — emulate ELF CSVs.** When payloads include non-empty `SourceInstructions.csv` **or** `AsmMetrics.csv` with `PC` + instruction text, `adaptSourceCorrelation` builds a real model via `adaptEmulateSourceCorrelation` (`mock: false`, [DATA-53](../../docs/context/decisions/DATA.md)):
 
 - Asm rows from `SourceInstructions` (prefer) or `AsmMetrics` fallback; Address = hex report PC; Assembly = `SourceInstrText` / `InstrName`.
-- MVP metrics from `AsmMetrics` / `SourceLineMetrics`: ExecutionCount, TickCount, RelTime, WarpOccupancy, VectorUtilization (producer 0–100 stored as 0–1 for percent display). NULL → unavailable; numeric 0 stays 0.
+- MVP metrics from `AsmMetrics` / `SourceLineMetrics`: ExecutionCount, TickCount, RelTime (bar, producer 0–1), WarpOccupancy (bar, producer 0–1), VectorUtilization (producer 0–100 stored as 0–1 for percent display). NULL → unavailable; numeric 0 stays 0.
 - Text from `SourceLines` `(SourceFileId, SourceLineNum) → SourceLine` (current 4-column layout, indentation preserved). A contiguous `1..N` range is a complete file and renders as a normal full document with sparse metric rows (`sparse: false`); the source view shows every line and unreported metric cells stay blank.
 - Instruction → line join: `SourceInstructions.DebugInfoId` → `DebugInfo`; when `DebugInfo.csv` is absent, fall back to `SourceLineMetrics.DebugInfoId`, then to `AsmMetrics` `(FileId, LineNum)` by `PC`. `LineNum > 0` only. Unmapped clears correlation.
 - `SourceFiles` / `SourceLines` optional — assembly-only (`files: []`) or missing-embed placeholder (shared UX with compute).

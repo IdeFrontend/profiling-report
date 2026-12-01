@@ -485,8 +485,9 @@ function cellText(row: SourceLineMetrics | null, colId: string): string {
   if (typeof v === 'number') {
     const col = props.file.metricsColumns.find((c) => c.id === colId);
     // `bar` (0..1) and `percent` show `%`; countBar / number keep the absolute value.
+    // Clamp so an out-of-contract pack (e.g. RelTime ticks) cannot paint `20000%`.
     if (col?.kind === 'percent' || col?.kind === 'bar') {
-      return `${Math.round(v * 100)}%`;
+      return `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
     }
     return String(Math.round(v * 100) / 100);
   }
@@ -505,7 +506,7 @@ function barWidth(row: SourceLineMetrics | null, colId: string): number {
   const v = row?.values[colId];
   if (typeof v !== 'number' || v <= 0) return 0;
   const col = props.file.metricsColumns.find((c) => c.id === colId);
-  if (col?.kind === 'bar') return Math.min(100, v * 100);
+  if (col?.kind === 'bar') return Math.min(100, Math.max(0, v) * 100);
   if (col?.kind === 'countBar') {
     const max = barMaxByCol.value[colId] ?? 1;
     return Math.min(100, (v / max) * 100);

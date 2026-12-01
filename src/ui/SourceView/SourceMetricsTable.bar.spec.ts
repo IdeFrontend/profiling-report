@@ -87,7 +87,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
-  it('renders RelTime as a 0..1 bar (%) , not a max-relative count', () => {
+  it('renders RelTime as a 0..1 bar (%), not a max-relative count', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {
         file: file({
@@ -120,6 +120,30 @@ describe('SourceMetricsTable countBar / bar cells', () => {
       'width: 50%',
     );
     expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('50%');
+
+    wrapper.unmount();
+  });
+
+  it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'relTime', label: 'Relative Time', kind: 'bar' }],
+          lines: [{ line: 1, values: { relTime: 200 } }],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: false,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"]');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('100%');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
+      'width: 100%',
+    );
 
     wrapper.unmount();
   });
