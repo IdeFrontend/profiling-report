@@ -514,7 +514,36 @@ describe('SourceView', () => {
     await flushPromises();
     expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
     expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    // No canvas chip on a boot error: the pane bar button is the pick control.
+    expect(failed.find('[data-testid="source-workspace-pick"]').exists()).toBe(true);
+    expect(
+      failed.findAll('[data-testid="source-workspace-pick"], [data-testid="source-workspace-hint"]'),
+    ).toHaveLength(1);
     failed.unmount();
+  });
+
+  it('PR-SOURCE-035: search ignores the missing-source banner', async () => {
+    const base = mockSourceCorrelation();
+    const missing: SourceCorrelationModel = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          text: '// missing source embed: /home/build/k.asc\n',
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    await wrapper.find('[data-testid="source-search"]').setValue('missing source embed');
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    const ed = await latestSuduEditor();
+    expect(ed.highlightRanges.mock.calls.at(-1)?.[0] ?? null).toBeNull();
+    wrapper.unmount();
   });
 
   it('PR-SOURCE-008: both panes paint search; Enter and prev/next use selected pane', async () => {
@@ -2037,7 +2066,8 @@ describe('SourceView', () => {
     const bannerHit = ed.highlightRanges.mock.calls.at(-1)?.[0] as
       | { startLineNumber: number }[]
       | null;
-    expect(bannerHit?.[0]?.startLineNumber).toBe(1);
+    // The placeholder banner is chrome, not source: search must not paint it.
+    expect(bannerHit ?? null).toBeNull();
 
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     await sourceTable.find('tr[data-line="17"]').trigger('click');

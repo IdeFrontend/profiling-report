@@ -73,6 +73,8 @@ type PaneApi = {
 };
 
 const selectedFileId = ref(props.model.files[0]?.id ?? '');
+/** True while SuduCodePane shows its pick chip; the bar button covers the rest. */
+const workspacePickVisible = ref(false);
 const sourceNavigateBy = ref(
   firstListedNavigate(
     props.model.navigateBy,
@@ -854,6 +856,17 @@ onBeforeUnmount(() => {
               test-id="source-file-select"
               @update:model-value="onSourceFileChange"
             />
+            <button
+              v-if="workspaceAvailable && !workspacePickVisible"
+              type="button"
+              class="pr-source-view__icon-btn pr-icon-tip"
+              data-testid="source-workspace-pick"
+              :aria-label="t('sourceWorkspacePick', locale)"
+              :title="t('sourceWorkspacePick', locale)"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
           <div class="pr-source-view__pane-bar-nav">
@@ -882,6 +895,7 @@ onBeforeUnmount(() => {
           :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
+          @update:workspace-pick-visible="workspacePickVisible = $event"
           @pick-workspace="emit('pick-workspace')"
         />
       </div>

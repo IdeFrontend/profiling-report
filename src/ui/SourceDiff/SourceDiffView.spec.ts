@@ -5,6 +5,7 @@ import type { SourceCorrelationModel, SourceFileModel, SourceMetricsColumn } fro
 import { t } from '../../i18n';
 import SourceDiffPane from './SourceDiffPane.vue';
 import SourceDiffView from './SourceDiffView.vue';
+import type { DiffRow } from './diffAlign';
 
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
@@ -26,11 +27,14 @@ const sudu = vi.hoisted(() => ({
     $w4: { $rootView0: { $editor3: { $model: { $caretLine0: number } } } };
   }[],
   args: [] as Record<string, unknown>[],
+  /** Left/right canvas text handed to the diff model. */
+  texts: [] as [string, string][],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => sudu.pool),
-  newDiffModel: vi.fn(() => {
+  newDiffModel: vi.fn((_pool: unknown, leftText: string, rightText: string) => {
+    sudu.texts.push([leftText, rightText]);
     const model = {
       dispose: vi.fn(),
       getLinesInfo: () => Promise.resolve({}),
@@ -110,6 +114,7 @@ describe('SourceDiffView', () => {
     sudu.sides.length = 0;
     sudu.views.length = 0;
     sudu.args.length = 0;
+    sudu.texts.length = 0;
   });
 
   it('rows follow the library ranges once the worker diff lands', async () => {
@@ -131,6 +136,22 @@ describe('SourceDiffView', () => {
     // The LCS would pair 'b' with nothing and keep 'c' same; the library hunks win.
     // Edition excess on the longer side is changed (yellow), not onlyLeft (red).
     expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'changed']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-105: multi-line placeholders keep canvas and metrics rows aligned', async () => {
+    // Four padded rows: banner plus three blank lines.
+    const placeholder = '// missing source embed: /p/cur.asc\n\n\n\n';
+    const wrapper = await mountView(placeholder, placeholder);
+    const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.leftLine !== null && row.rightLine !== null)).toBe(true);
+    // The canvas gets blank text with the same row count; an empty string made
+    // every canvas row vanish while the metrics rows stayed padded.
+    const [leftText, rightText] = sudu.texts.at(-1)!;
+    expect(leftText).not.toContain('missing source embed');
+    expect(leftText.split('\n')).toHaveLength(4);
+    expect(rightText.split('\n')).toHaveLength(4);
     wrapper.unmount();
   });
 

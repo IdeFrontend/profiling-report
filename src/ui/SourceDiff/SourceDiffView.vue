@@ -154,9 +154,11 @@ const diffModel = shallowRef<DiffModel | null>(null);
 let modelGeneration = 0;
 let disposed = false;
 
-/** SideDiff text; a missing-source placeholder paints nothing. */
+/** SideDiff text; a placeholder keeps its row count but drops the banner. */
 function canvasText(file: SourceFileModel): string {
-  return isMissingSourceEmbed(file.text) ? '' : textForSideDiff(file.text);
+  const text = textForSideDiff(file.text);
+  // Padded placeholder rows must stay aligned with the metrics rows.
+  return isMissingSourceEmbed(file.text) ? text.replace(/[^\n]/g, '') : text;
 }
 
 function buildDiffModel(api: SuduApi, pool: SuduWorkerPool): DiffModel {

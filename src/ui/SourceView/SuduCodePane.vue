@@ -117,6 +117,8 @@ const emit = defineEmits<{
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
   'pick-workspace': [];
+  /** Mirrors the chip's visibility so the pane bar hides its fallback button. */
+  'update:workspacePickVisible': [visible: boolean];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -155,6 +157,10 @@ const showWorkspacePick = computed(
     loadError.value == null &&
     props.workspaceAvailable,
 );
+// Boot error has no canvas chip, so the pane bar shows its button instead.
+watch(showWorkspacePick, (visible) => emit('update:workspacePickVisible', visible), {
+  immediate: true,
+});
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -216,6 +222,14 @@ function toSourceLine(row: number): number | null {
   if (!doc) return row;
   const line = doc.sourceLineOfDoc[row - 1] ?? 0;
   return line > 0 ? line : null;
+}
+
+/**
+ * Text search runs over; the placeholder banner is chrome, never a match.
+ * The rest of a placeholder document stays searchable.
+ */
+function searchableText(file: SourceFileModel, text: string): string {
+  return isMissingSourceEmbed(file.text) ? text.replace(/^[^\n]*/, '') : text;
 }
 
 /**
@@ -653,7 +667,7 @@ watch(
 /** Paint (or clear) Sudu search segment highlights for the current query. */
 function applySearchHighlights() {
   if (!editor) return;
-  const ranges = matchRanges(doc?.text ?? props.file.text, props.searchQuery ?? '');
+  const ranges = matchRanges(searchableText(props.file, doc?.text ?? props.file.text), props.searchQuery ?? '');
   paintedSearchRanges = ranges;
   editor.highlightRanges(ranges.length ? ranges : null);
 }
@@ -1036,8 +1050,6 @@ defineExpose({
             v-if="showWorkspacePick"
             class="pr-sudu-pane__workspace-overlay"
             data-testid="source-workspace-overlay"
-            @pointerdown.stop
-            @click.stop
           >
             <button
               type="button"
