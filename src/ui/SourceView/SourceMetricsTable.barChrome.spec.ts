@@ -45,11 +45,18 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(tip).toContain('--table-bg: #1e1e1e');
   });
 
-  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap rows)', () => {
-    expect(src).toContain(
-      'tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap)\n  td.pr-src-metrics__bar-cell',
-    );
-    expect(src).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap / tinted / blank rows)', () => {
+    const selector =
+      '  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap):not(\n' +
+      '      .pr-src-metrics__row--removed\n' +
+      '    ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(\n' +
+      '      .pr-src-metrics__row--blank\n' +
+      '    )\n' +
+      '  td.pr-src-metrics__bar-cell';
+    expect(src).toContain(selector);
+    expect(ruleBody(selector)).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    // A later `box-shadow: none` declaration is less specific than this setter.
+    expect(src).not.toContain('box-shadow: none;');
   });
 
   it('spaces value metrics 12px apart with 16px from the group edges', () => {

@@ -1086,24 +1086,19 @@ tr:hover td {
 /*
  * 1130 row rule: border-bottom 1px solid rgba(255,255,255,0.05) on metric bars
  * only (# / Address / Assembly stay clear). Inset box-shadow so Sudu row height
- * is unchanged.
+ * is unchanged. Tinted and blank diff rows are excluded on this selector
+ * so they stay unbroken (PR-DIFF-107 / PR-DIFF-111). A later
+ * `box-shadow: none` is less specific than this rule and would not clear them.
  */
 .pr-src-metrics__table
   tbody
-  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap)
+  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap):not(
+      .pr-src-metrics__row--removed
+    ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
+      .pr-src-metrics__row--blank
+    )
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-}
-
-/* Diff plane: tinted and blank spacer rows stay unbroken (PR-DIFF-107). */
-.pr-src-metrics--toned
-  tbody
-  tr.pr-src-metrics__row--removed
-  td.pr-src-metrics__bar-cell,
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--added td.pr-src-metrics__bar-cell,
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--modified td.pr-src-metrics__bar-cell,
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--blank td.pr-src-metrics__bar-cell {
-  box-shadow: none;
 }
 
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */

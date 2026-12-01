@@ -323,11 +323,14 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: #4a3924;/,
     );
-    // Inset line on bar cells only; tinted/blank clear it (PR-DIFF-107).
+    // Inset line on bar cells only. Tinted/blank rows are excluded on the setter
+    // (a later box-shadow: none is less specific and does not clear them).
     expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
-    expect(tableSrc).toContain(
-      'tr.pr-src-metrics__row--blank td.pr-src-metrics__bar-cell',
-    );
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--removed)');
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--added)');
+    expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
+    expect(tableSrc).toContain('.pr-src-metrics__row--blank');
+    expect(tableSrc).not.toContain('box-shadow: none;');
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
       /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
