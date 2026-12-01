@@ -522,7 +522,7 @@ describe('SourceView', () => {
     failed.unmount();
   });
 
-  it('PR-SOURCE-035: search ignores the missing-source banner', async () => {
+  it('PR-SOURCE-008: search ignores the missing-source banner', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
