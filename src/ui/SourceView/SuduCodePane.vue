@@ -370,12 +370,16 @@ const paneStyle = computed(() => ({
   '--pr-src-font-family': fontFamily.value || SOURCE_TAB_MONO_FAMILY,
 }));
 
+let booting = false;
+
 async function boot() {
   loadError.value = null;
-  if (editor) return;
+  if (editor || booting) return;
+  booting = true;
   // A placeholder has no canvas to boot: its card is the whole plane.
   if (missingSource.value) {
     ready.value = true;
+    booting = false;
     return;
   }
   try {
@@ -443,6 +447,8 @@ async function boot() {
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
+  } finally {
+    booting = false;
   }
 }
 
@@ -830,7 +836,9 @@ watch(
   async (file) => {
     if (!editor || !pool || !model) {
       // A placeholder booted no canvas; real text (host resolve) boots it now.
-      if (!showLoading.value) void boot();
+      // Reset first so the loading overlay covers the blank plane until geometry.
+      if (!missingSource.value) ready.value = false;
+      void boot();
       return;
     }
     // Before the await, so a currentLine watch cannot move the old document.
@@ -1386,12 +1394,9 @@ defineExpose({
   position: absolute;
   inset: 0;
   z-index: 1;
-  /* The card overlays the code plane; only its pick may take the pointer. */
-  pointer-events: none;
 }
 
 .pr-sudu-pane__empty-btn {
-  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;

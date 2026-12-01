@@ -45,18 +45,22 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(tip).toContain('--table-bg: #1e1e1e');
   });
 
-  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap / tinted / blank rows)', () => {
+  it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap / tinted / blank / current rows)', () => {
     const selector =
       '  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap):not(\n' +
       '      .pr-src-metrics__row--removed\n' +
       '    ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(\n' +
       '      .pr-src-metrics__row--blank\n' +
-      '    )\n' +
+      '    ):not(.pr-src-metrics__row--current)\n' +
       '  td.pr-src-metrics__bar-cell';
     expect(src).toContain(selector);
     expect(ruleBody(selector)).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
     // A later `box-shadow: none` declaration is less specific than this setter.
     expect(src).not.toContain('box-shadow: none;');
+    // The current row's own #353535 line must survive the bar paint (both planes).
+    expect(ruleBody('.pr-src-metrics__row--current td')).toContain(
+      'box-shadow: inset 0 -1px 0 #353535',
+    );
   });
 
   it('spaces value metrics 12px apart with 16px from the group edges', () => {

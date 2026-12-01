@@ -63,6 +63,22 @@ describe('resolveSourceFile helpers', () => {
     expect(padded.split(/\r?\n/).length - 1).toBe(39);
   });
 
+  it('a real file that quotes the marker is not a placeholder', () => {
+    // Only the generated marker-only text is a placeholder; real text after the
+    // first line (a comment or string that quotes it) means a real file.
+    expect(
+      isMissingSourceEmbed(`${MISSING_SOURCE_EMBED_PREFIX} see below\nvoid kernel() {}\n`),
+    ).toBe(false);
+    expect(isMissingSourceEmbed(`${MISSING_SOURCE_EMBED_PREFIX}x.asc\nint main() {}\n`)).toBe(false);
+    expect(
+      fileNeedsSourceResolve(
+        placeholderFile({
+          text: `${MISSING_SOURCE_EMBED_PREFIX}/home/build/gather_2d.asc\nint main() {}\n`,
+        }),
+      ),
+    ).toBe(false);
+  });
+
   it('applyResolvedSourceText replaces text and preserves stall metrics', () => {
     const text = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n');
     const next = applyResolvedSourceText(

@@ -389,9 +389,9 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
     expect(tableSrc).toContain('.pr-src-metrics__row--blank');
     expect(tableSrc).not.toContain('box-shadow: none;');
-    // Inset line does not add a pixel to the measured row height, draws on tinted rows, and skips blank spacer rows.
+    // Inset line does not add a pixel to the measured row height, draws on tinted rows only, and skips blank/current rows.
     expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\);/,
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\);/,
     );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
@@ -1067,14 +1067,16 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
   });
 
-  it('PR-SOURCE-035: every metrics body plane draws the row separator, blank rows skip it', () => {
+  it('PR-SOURCE-035: tinted metrics rows draw the 0.08 line, untinted text cells stay clear', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/,
+      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/,
     );
-    // The current row keeps its line on both planes; the left accent is the
-    // non-colour cue over the tone fill.
+    // The current row keeps its line on both planes; the bar paint excludes it.
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current\)\s*td\.pr-src-metrics__bar-cell/,
     );
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:\s*inset 2px 0 0 #c8c8c8/,
@@ -1923,9 +1925,8 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-221: the placeholder banner is not searchable in compare', async () => {
-    // Padding is blank, so append a real line to prove only the banner is stripped.
-    const text = `${missingSourceEmbedText('/home/build/gather_2d.asc', 2)}alpha`;
+  it('PR-DIFF-221: only the generated placeholder banner is chrome, not marker text in a real file', async () => {
+    const text = missingSourceEmbedText('/home/build/gather_2d.asc', 3);
     const rows = Array.from({ length: 3 }, (_, i) =>
       row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: '' }),
     );
@@ -1941,13 +1942,19 @@ describe('SourceDiffPane', () => {
     // The embedded path also sits on the banner line, so it is chrome as well.
     await wrapper.setProps({ searchQuery: 'gather_2d' });
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
-
-    // Text outside the banner still paints, so only line 1 is stripped.
-    await wrapper.setProps({ searchQuery: 'alpha' });
-    expect(view.highlightRanges).toHaveBeenLastCalledWith([
-      { startLineNumber: 3, startColumn: 1, endLineNumber: 3, endColumn: 6 },
-    ]);
     wrapper.unmount();
+
+    // A real file that quotes the marker is not the placeholder: its first line paints.
+    const quoted = await mountPane(
+      rows,
+      'left',
+      { ...metrics, text: `// missing source embed: x\nalpha\nbeta\n` },
+      { searchQuery: 'missing source embed' },
+    );
+    expect(sudu.views.at(-1)!.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 1, startColumn: 4, endLineNumber: 1, endColumn: 24 },
+    ]);
+    quoted.unmount();
   });
 
   it('PR-DIFF-221: search paints this side through highlightRanges and clears when empty', async () => {

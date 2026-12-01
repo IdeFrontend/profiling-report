@@ -1114,19 +1114,24 @@ tr:hover td {
       .pr-src-metrics__row--removed
     ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
       .pr-src-metrics__row--blank
-    )
+    ):not(.pr-src-metrics__row--current)
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /*
- * PR-SOURCE-035: 1px row line on every metrics row, tinted rows included. Blank
- * spacer rows skip it. The current row draws its own line and left accent. The
- * line is inset so it does not add a pixel to the measured row height.
+ * PR-SOURCE-035: 1px row line on tinted metrics rows only. Untinted text cells stay clear
+ * (PR-DIFF-111); their bar cells keep the 1130 chrome line above. Blank spacer
+ * rows skip it. The current row draws its own line and left accent. The line is
+ * inset so it does not add a pixel to the measured row height.
  */
 .pr-src-metrics
   tbody
-  tr[data-line]:not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current)
+  tr[data-line]:not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current):is(
+    .pr-src-metrics__row--removed,
+    .pr-src-metrics__row--added,
+    .pr-src-metrics__row--modified
+  )
   td {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }

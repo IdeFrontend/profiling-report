@@ -8,12 +8,17 @@ import type {
 export const MISSING_SOURCE_EMBED_PREFIX = '// missing source embed:';
 
 export function isMissingSourceEmbed(text: string): boolean {
-  return text.startsWith(MISSING_SOURCE_EMBED_PREFIX);
+  // A real file may quote the marker in its first line (a comment or string).
+  // Only the generated placeholder is marker-only: every following line blank.
+  return (
+    text.startsWith(MISSING_SOURCE_EMBED_PREFIX) &&
+    text.replace(/^[^\n]*/, '').trim() === ''
+  );
 }
 
 /**
- * Text search paints over: the placeholder banner is chrome and never a match.
- * The rest of a placeholder document stays searchable.
+ * Text search paints over for the generated placeholder: its banner line is
+ * chrome, never a match. A real file that quotes the marker keeps every line.
  */
 export function withoutMissingSourceBanner(text: string): string {
   return isMissingSourceEmbed(text) ? text.replace(/^[^\n]*/, '') : text;
