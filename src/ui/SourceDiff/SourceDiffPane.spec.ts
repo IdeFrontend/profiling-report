@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -1119,10 +1119,9 @@ describe('SourceDiffPane', () => {
   });
 
   it('PR-DIFF-223: caret-static click on the marked row marks without scrolling', async () => {
-    const rows = [
-      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
-      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
-    ];
+    const rows = [1, 2, 3, 4].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
     const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
       props: {
@@ -1132,7 +1131,7 @@ describe('SourceDiffPane', () => {
         locale: 'en-US',
         diffModel: sudu.diffModel,
         workers: sudu.pool,
-        currentViewRow: 2,
+        currentViewRow: 4,
         scrollListener: listener,
       },
       attachTo: document.body,
@@ -1147,18 +1146,22 @@ describe('SourceDiffPane', () => {
       Object.defineProperty(event, 'offsetY', { value: y });
       host.element.dispatchEvent(event);
     };
-    // Two visible rows hold row 2, so a static click must not move the table.
-    Object.defineProperty(table, 'clientHeight', { value: 2 * 18, configurable: true });
+    // Three visible rows, scrolled by two: row 4 sits at y 18 under the pointer.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    Object.defineProperty(table, 'scrollHeight', { value: 4 * 18, configurable: true });
+    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(2 * 18);
+    expect(table.scrollTop).toBe(2 * 18);
+    view.setVScrollPos.mockClear();
+    listener.mockClear();
     // The click lands on the line the caret already sits on: the mark stays put.
-    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 3;
     await host.trigger('pointerdown', { button: 0 });
-    const scrollCalls = view.setVScrollPos.mock.calls.length;
     clickAt(1 * 18 + 2);
-    expect(table.scrollTop).toBe(0);
-    expect(view.setVScrollPos.mock.calls.length).toBe(scrollCalls);
+    expect(table.scrollTop).toBe(2 * 18);
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
     expect(listener).not.toHaveBeenCalled();
-    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
-    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([4]);
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
     wrapper.unmount();
   });
 
@@ -1187,15 +1190,22 @@ describe('SourceDiffPane', () => {
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    Object.defineProperty(table, 'scrollHeight', { value: 5 * 18, configurable: true });
+    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(1 * 18);
+    expect(table.scrollTop).toBe(1 * 18);
+    view.setVScrollPos.mockClear();
+    listener.mockClear();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    // Row 2 is filler on this side, so the caret stays on row 1.
+    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret stays on row 1.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
-    Object.defineProperty(event, 'offsetY', { value: 1 * 18 + 2 });
+    Object.defineProperty(event, 'offsetY', { value: 2 });
     host.element.dispatchEvent(event);
     expect(wrapper.emitted('select-view-row')).toBeUndefined();
     expect(listener).not.toHaveBeenCalled();
-    expect(table.scrollTop).toBe(0);
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    expect(table.scrollTop).toBe(1 * 18);
     wrapper.unmount();
   });
 
@@ -1332,21 +1342,21 @@ describe('SourceDiffPane', () => {
     const raf = vi
       .spyOn(globalThis, 'requestAnimationFrame')
       .mockImplementation((cb) => frames.push(cb));
+    onTestFinished(() => raf.mockRestore());
     const frame = (): void => {
       frames.shift()?.call(globalThis, 0);
     };
     // Non-bubbling: only the pane's capture-phase listener can see this key.
     const pressKey = async (key: string, caret0: number, ctrl = false): Promise<void> => {
       canvas.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: ctrl, bubbles: false }));
-      // SideDiff moves the caret after its own keydown handling; the next frame marks it.
+      // The test writes the caret the way SideDiff's synchronous key handler would.
       view.$w4.$rootView0.$editor3.$model.$caretLine0 = caret0;
       frame();
       await flushPromises();
     };
-    // A keydown alone must not mark: the editor has not moved the caret yet.
+    // The mock SideDiff never moves its own caret; only the test writes it. So a
+    // keydown alone must not mark: no caret move has been simulated yet.
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
-    // The editor writes the caret only after the microtask queue drains, so a
-    // single microtask read would still see the line the caret left.
     await flushPromises();
     expect(wrapper.emitted('select-view-row')).toBeUndefined();
     // The next animation frame sees the new line and marks row 2.
@@ -1385,7 +1395,49 @@ describe('SourceDiffPane', () => {
     await pressKey('ArrowDown', 0, true);
     expect(wrapper.emitted('select-view-row')).toHaveLength(5);
     wrapper.unmount();
-    raf.mockRestore();
+  });
+
+  it('PR-DIFF-224: a key that does not move the caret keeps an older pending mark', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb) => frames.push(cb));
+    onTestFinished(() => raf.mockRestore());
+    const press = (): void => {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    };
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    press();
+    // SideDiff moves the caret synchronously; the first poll has not run yet.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 1;
+    // A second caret key finds the caret already there and must not cancel that poll.
+    press();
+    frames.shift()?.call(globalThis, 0);
+    frames.shift()?.call(globalThis, 0);
+    await flushPromises();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
+    wrapper.unmount();
   });
 
   it('PR-DIFF-223: caret uses the document line after a filler above', async () => {

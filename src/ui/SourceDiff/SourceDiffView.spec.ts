@@ -569,6 +569,9 @@ describe('SourceDiffView', () => {
     expect(panes[0]!.props('currentViewRow')).toBe(2);
     expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
 
+    // A metrics click marks both panes but scrolls neither code plane.
+    sudu.views[0]!.setVScrollPos.mockClear();
+    sudu.views[1]!.setVScrollPos.mockClear();
     await panes[0]!.get('tr[data-line="3"]').trigger('click');
     await nextTick();
     expect(panes[0]!.props('currentViewRow')).toBe(3);
@@ -576,6 +579,8 @@ describe('SourceDiffView', () => {
     expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
     expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[0]!.setVScrollPos).not.toHaveBeenCalled();
+    expect(sudu.views[1]!.setVScrollPos).not.toHaveBeenCalled();
 
     // Canvas click marks the post-mousedown caret row and scrolls it to the top.
     const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')

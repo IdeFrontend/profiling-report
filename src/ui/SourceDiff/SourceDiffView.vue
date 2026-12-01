@@ -362,8 +362,9 @@ function jumpToViewRow(index: number): void {
 const currentViewRow = computed(() => (navCursor.value >= 0 ? navCursor.value + 1 : null));
 
 /**
- * Metrics or canvas click: mark both panes. The click already scrolled its own
- * pane (+ sibling via scrollListener).
+ * Metrics or canvas click: mirror the row mark in both panes. A canvas click
+ * may have scrolled its own pane at the viewport edge; a metrics click never
+ * scrolls either plane.
  */
 function onSelectViewRow(line1: number): void {
   markViewRow(Math.max(0, line1 - 1));
