@@ -515,7 +515,8 @@ function waitForGeom() {
   if (readGeom()) {
     bindTableScroll();
     syncTableToCaret();
-    editorScrollCss.value = 0;
+    // A boot that scrolled before geometry existed never reached the listener; seed it.
+    if (editor) editorScrollCss.value = cssScrollFromDevice(editor.getVScrollPos(), geom.value.dpr);
     ready.value = true;
     return;
   }
@@ -1362,6 +1363,7 @@ defineExpose({
   z-index: 3;
   display: inline-flex;
   align-items: center;
+  box-sizing: border-box;
   padding: 0 8px;
   border: 1px solid #43454a;
   border-radius: 3px;

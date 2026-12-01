@@ -492,6 +492,38 @@ describe('SourceView', () => {
       'top: -36px',
     );
     wrapper.unmount();
+
+    // A boot that already scrolled seeds the hint offset from the editor.
+    const { newEditor } = await import('@sudu-ide/code-review');
+    const original = vi.mocked(newEditor).getMockImplementation();
+    vi.mocked(newEditor).mockImplementationOnce((args) => {
+      const ed = (original?.(args) ?? {}) as unknown as Record<string, unknown>;
+      return { ...ed, getVScrollPos: () => 72 } as unknown as ReturnType<typeof newEditor>;
+    });
+    try {
+      const scrolled = mount(SourceView, {
+        props: { model: missing, workspaceAvailable: true, locale: 'en' },
+      });
+      await flushPromises();
+      expect(scrolled.get('[data-testid="source-workspace-hint"]').attributes('style')).toContain(
+        'top: -72px',
+      );
+      scrolled.unmount();
+    } finally {
+      if (original) vi.mocked(newEditor).mockImplementation(original);
+    }
+
+    // A boot error hides the hint and keeps the fallback document.
+    vi.mocked(newEditor).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const failed = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
+    expect(failed.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    failed.unmount();
   });
 
   it('PR-SOURCE-008: both panes paint search; Enter and prev/next use selected pane', async () => {
