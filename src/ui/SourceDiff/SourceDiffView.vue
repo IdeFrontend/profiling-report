@@ -9,8 +9,10 @@ import {
   bindFlattenDiffOverlays,
   diffRowsFromModel,
   splitSourceLines,
+  kindForRangeCell,
   textForSideDiff,
   type DiffRow,
+  type DiffRangeLike,
 } from './diffAlign';
 import SourceDiffPane from './SourceDiffPane.vue';
 import PrIcon from '../PrIcon.vue';
@@ -135,6 +137,7 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
 }
 
 /** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
+const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
 function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'): DiffRow[] {
   const count = Math.max(left.length, right.length);
   return Array.from({ length: count }, (_, index) => {
@@ -142,14 +145,9 @@ function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'
     const hasRight = index < right.length;
     const leftText = side === 'left' ? '' : left[index] ?? '';
     const rightText = side === 'right' ? '' : right[index] ?? '';
-    // The canvas diffs the blanked side against the real one, so the kind must follow it.
-    const kind: DiffRow['kind'] = !hasLeft
-      ? 'onlyRight'
-      : !hasRight
-        ? 'onlyLeft'
-        : leftText === rightText
-          ? 'same'
-          : 'changed';
+    // Same mapping as library ranges; $type 1 is not an edition hunk, so only
+    // presence and text decide the kind, matching the canvas.
+    const kind = kindForRangeCell(PLAIN_ROW_RANGE, hasLeft, hasRight, leftText, rightText);
     return {
       kind,
       leftLine: hasLeft ? index + 1 : null,

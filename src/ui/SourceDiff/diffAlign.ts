@@ -65,7 +65,11 @@ function isEditionRange(range: DiffRangeLike): boolean {
   return range.$lenL > 0 && range.$lenR > 0
 }
 
-function kindForRangeCell(
+/**
+ * Shared row kind for one diff range cell, so range rows and blanked
+ * placeholder rows cannot drift apart.
+ */
+export function kindForRangeCell(
   range: DiffRangeLike,
   hasLeft: boolean,
   hasRight: boolean,

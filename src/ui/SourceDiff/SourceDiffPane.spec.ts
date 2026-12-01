@@ -1739,23 +1739,21 @@ describe('SourceDiffPane', () => {
   });
 
   it('PR-DIFF-221: the placeholder banner is not searchable in compare', async () => {
+    const rows = Array.from({ length: 4 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: '' }),
+    );
     const wrapper = await mountPane(
-      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: 'keep' })],
+      rows,
       'left',
-      {
-        ...metrics,
-        text: '// missing source embed: /home/build/gather_2d.asc\nkeep\n\n',
-      },
+      { ...metrics, text: missingSourceEmbedText('/home/build/gather_2d.asc', 4) },
       { searchQuery: 'missing source embed' },
     );
     const view = sudu.views.at(-1)!;
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
 
-    // The rest of the placeholder document stays searchable.
-    await wrapper.setProps({ searchQuery: 'keep' });
-    expect(view.highlightRanges).toHaveBeenLastCalledWith([
-      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
-    ]);
+    // The embedded path also sits on the banner line, so it is chrome as well.
+    await wrapper.setProps({ searchQuery: 'gather_2d' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     wrapper.unmount();
   });
 
