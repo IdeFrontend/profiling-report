@@ -5,21 +5,22 @@ alwaysApply: true
 
 # Board workflow (Profiling Report Board)
 
-Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). Shared text: [`AGENTS.md`](../../AGENTS.md) § Board workflow; process note: [`DEVELOPMENT.md`](../../docs/process/DEVELOPMENT.md) § Board workflow; decision [PROC-10](../../docs/context/decisions/PROC.md).
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). Shared text: [`AGENTS.md`](AGENTS.md) § Board workflow; process note: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Board workflow; decision [PROC-10](docs/context/decisions/PROC.md).
 
 Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
 
-## A — PR-bound chat without a board issue
+## A — PR-bound chat work
 
-When the chat is clearly headed to a PR and there is **no** GitHub issue already on this board for that work:
+When the chat is clearly headed to a PR:
 
-1. Create a repo issue (`IdeFrontend/profiling-report`) with a clear title/body for the work.
-2. Add it to project `#1` and set Status **`In progress`**.
-3. Keep Status in sync with the PR:
+1. Resolve the board issue for this work (existing GitHub issue already on project `#1`, or create one — see below).
+2. Keep Status in sync with the PR:
    - coding / branch exists → **In progress**
    - PR opened / awaiting review → **In review**
    - PR merged, or work abandoned/closed → **Done** (close the issue when Done)
-4. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
+3. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
+
+**If there is no board issue yet:** create a repo issue (`IdeFrontend/profiling-report`) with a clear title/body, add it to project `#1`, set Status **`In progress`**, then follow the Status map above.
 
 Skip for pure Q&A, local-only experiments, or when the user said not to open a PR / issue.
 
@@ -27,25 +28,41 @@ Skip for pure Q&A, local-only experiments, or when the user said not to open a P
 
 During board work, if Product/user must decide and the agent cannot choose safely:
 
-1. Create a **sub-issue** of the parent (`gh issue create --parent <N>`), body = question + context + options.
-2. Label it **`needs-decision`**, add it to project `#1`, set Status **`Ready`** (waiting on Product).
+1. Create a **sub-issue** of the parent (`gh issue create --parent <N> --label needs-decision`), body = question + context + options.
+2. Add it to project `#1`, set Status **`Ready`** (waiting on Product).
 3. Pause only the blocked slice; do not invent product truth.
 4. Do **not** poll. Resume when the user says the answer landed (or equivalent).
 5. On resume: read the sub-issue comments (and Status). If Status is **`Done`** or a clear answer is in comments, implement on the parent task. For lasting product rules, also run the resolve-open-questions checklist (specs + `docs/context/decisions/` + remove from `questions/`).
-6. Parent stays **In progress** while waiting unless the whole task is blocked.
+6. After implementing: set the sub-issue Status to **`Done`**, close it, and leave or remove the `needs-decision` label (either is fine). Parent stays **In progress** while waiting unless the whole task is blocked.
 
-## Project IDs (for `gh`)
+## Project IDs + working `gh` recipes
 
 - Project id: `PVT_kwDODdk5As4Bp9es`
 - Status field id: `PVTSSF_lADODdk5As4Bp9eszhoWrkg`
 - Status options: Backlog `f75ad846` · Ready `61e4505c` · In progress `47fc9ee4` · In review `df73e18b` · Done `98236657`
 
-Prefer `gh project item-add` / `gh project item-edit` (or GraphQL) with these ids when name-based flags fail.
+```bash
+# Add issue/PR to the board
+gh project item-add 1 --owner IdeFrontend --url https://github.com/IdeFrontend/profiling-report/issues/<N>
+
+# Set Status by issue URL (name-based)
+gh project item-edit 1 --owner IdeFrontend \
+  --url https://github.com/IdeFrontend/profiling-report/issues/<N> \
+  --field Status --value "In progress"
+
+# Set Status by node IDs when name-based flags fail
+gh project item-edit --id <item-node-id> \
+  --project-id PVT_kwDODdk5As4Bp9es \
+  --field-id PVTSSF_lADODdk5As4Bp9eszhoWrkg \
+  --single-select-option-id 47fc9ee4
+```
+
+Resolve `<item-node-id>` via the issue's `projectItems` GraphQL field when needed.
 
 ## Do not
 
 - Create board issues for every chat by default
-- Leave PR-bound work invisible on the board
+- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists
 - Guess Product answers instead of filing a `needs-decision` sub-issue
 - Poll / `/loop` waiting for question answers
 - Skip the in-repo decision log when a board answer is product-normative

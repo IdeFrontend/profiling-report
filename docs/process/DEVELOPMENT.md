@@ -101,10 +101,10 @@ Do **not** leave a `resolved` row parked on the open-questions list. Agents: see
 
 Agents keep [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` project **#1**) in sync for PR-bound chat work and for Product decisions that block a slice:
 
-- **No board issue yet** for PR-bound work → create a repo issue, add it to the board, Status **`In progress`**, then advance **`In review`** → **`Done`** with the PR.
-- **Undecidable open question** during that work → create a **sub-issue** labeled **`needs-decision`**, Status **`Ready`**, and wait until the user says the answer landed (no polling). Then implement from the sub-issue comments; if the answer is product-normative, also run § Resolving open questions above.
+- **PR-bound work** → resolve the board issue (create one if missing), keep Status **`In progress`** → **`In review`** → **`Done`** with the PR, and link the PR to the issue.
+- **Undecidable open question** during that work → create a **sub-issue** labeled **`needs-decision`**, Status **`Ready`**, and wait until the user says the answer landed (no polling). Then implement from the sub-issue comments; set the sub-issue to **`Done`** and close it; if the answer is product-normative, also run § Resolving open questions above.
 
-Normative agent text: [`AGENTS.md`](../../AGENTS.md) § Board workflow; Cursor rule `.cursor/rules/board-workflow.mdc`; decision [PROC-10](../context/decisions/PROC.md).
+Normative agent text: [`AGENTS.md`](../../AGENTS.md) § Board workflow; Cursor rule `.cursor/rules/board-workflow.mdc` (includes working `gh` recipes); decision [PROC-10](../context/decisions/PROC.md).
 
 ## Copy-paste policy
 
