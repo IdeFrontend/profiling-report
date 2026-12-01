@@ -249,7 +249,7 @@ import {
 } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
-import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import { isMissingSourceEmbed, withoutMissingSourceBanner } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import {
   ensureSourceColWidths,
@@ -260,7 +260,6 @@ import {
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
-import { withoutMissingSourceBanner } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
 import { textForSideDiff, type DiffRow } from './diffAlign';

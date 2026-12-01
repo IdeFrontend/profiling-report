@@ -543,6 +543,25 @@ describe('SourceView', () => {
     await flushPromises();
     const ed = await latestSuduEditor();
     expect(ed.highlightRanges.mock.calls.at(-1)?.[0] ?? null).toBeNull();
+
+    // Text outside the banner still matches.
+    await wrapper.setProps({
+      model: {
+        ...missing,
+        files: [
+          {
+            ...base.files[0]!,
+            text: '// missing source embed: /home/build/k.asc\nalpha\n',
+          },
+        ],
+      },
+    });
+    await wrapper.find('[data-testid="source-search"]').setValue('alpha');
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    expect(ed.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 6 },
+    ]);
     wrapper.unmount();
   });
 

@@ -949,6 +949,14 @@ describe('SourceDiffPane', () => {
     expect(blankedTheme[19]).toBe('#1a1a1a');
     expect(blankedTheme[20]).toBe('#1a1a1a');
     expect(blankedTheme[21]).toBe('#1a1a1a');
+
+    // A workspace fill swaps the placeholder for real text and restores numbers.
+    await blanked.setProps({ metrics: { ...metrics, text: 'int main() { return 0; }\n' } });
+    await nextTick();
+    const filledView = sudu.views.at(-1)!;
+    expect(filledView.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 19: '#575757', 20: '#575757', 21: '#575757' }),
+    );
     blanked.unmount();
 
     const real = mount(SourceDiffPane, {
