@@ -259,6 +259,7 @@ import {
 } from '../SourceView/sourceColumnResize';
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
+import PrIcon from '../PrIcon.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
 import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
@@ -337,6 +338,8 @@ const rowH = ref(18);
 const scrollCss = ref(0);
 /** True once SideDiff exists; the accent must not outlive it or cover the error. */
 const viewReady = ref(false);
+/** Placeholder side with no canvas text: the code plane shows a card instead. */
+const noContentCard = computed(() => blankedGutter.value && loadError.value == null);
 /**
  * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
  * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
@@ -1060,7 +1063,7 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
         @update:model-value="emit('select-file', $event)"
       />
       <button
-        v-if="workspaceAvailable && loadError == null"
+        v-if="workspaceAvailable && loadError == null && !noContentCard"
         type="button"
         class="pr-src-diff-pane__workspace-pick"
         :data-testid="`source-diff-workspace-pick-${side}`"
@@ -1144,13 +1147,33 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
         </div>
       </div>
       <div class="pr-src-diff-pane__body">
-        <div
-          ref="editorHost"
-          class="pr-src-diff-pane__editor"
-          @pointerdown.capture="onEditorPointerDownCapture"
-          @mousedown="onEditorMouseDown"
-          @keydown.capture="onEditorKeyDown"
-        />
+        <div class="pr-src-diff-pane__code">
+          <div
+            ref="editorHost"
+            class="pr-src-diff-pane__editor"
+            @pointerdown.capture="onEditorPointerDownCapture"
+            @mousedown="onEditorMouseDown"
+            @keydown.capture="onEditorKeyDown"
+          />
+          <div
+            v-if="noContentCard"
+            class="pr-src-diff__empty pr-src-diff-pane__no-content"
+            :data-testid="`source-diff-no-content-${side}`"
+          >
+            <span class="pr-src-diff__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <button
+              v-if="workspaceAvailable"
+              type="button"
+              class="pr-src-diff__empty-btn"
+              :data-testid="`source-diff-workspace-pick-${side}`"
+              :title="workspaceTitle"
+              :aria-label="workspaceTitle"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
+          </div>
+        </div>
         <div
           v-if="currentAccentTop !== null"
           class="pr-src-diff-pane__current-accent"
@@ -1382,11 +1405,58 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   border-left: 1px solid #2a2a2a;
 }
 
-.pr-src-diff-pane__editor {
+.pr-src-diff-pane__code {
   position: relative;
+  display: flex;
   flex: 0 0 55.5%;
   min-width: 0;
   overflow: hidden;
+}
+
+.pr-src-diff-pane__editor {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Same card as the absent-baseline pane; it replaces the blank canvas text. */
+.pr-src-diff__empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.pr-src-diff-pane__no-content {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pr-src-diff__empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  color: #999999;
+  cursor: pointer;
+}
+
+.pr-src-diff__empty-btn:hover {
+  color: #e5e5e5;
+  border-color: #555555;
 }
 
 /* Pane-bar control: same 28px box and flat #2a2a2a pill as the Source select. */

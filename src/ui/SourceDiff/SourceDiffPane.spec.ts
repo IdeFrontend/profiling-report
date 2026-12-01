@@ -7,6 +7,7 @@ import type { ITextDiffModel } from '@sudu-ide/code-review';
 import { newSideDiff } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
 import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import { t } from '../../i18n';
 import SourceDiffPane from './SourceDiffPane.vue';
 import type { DiffRow } from './diffAlign';
 
@@ -1697,7 +1698,8 @@ describe('SourceDiffPane', () => {
       ),
     ).toHaveLength(1);
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
-    expect(pick.text()).toBe('Pick baseline source workspace');
+    expect(pick.text()).toBe('');
+    expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
     expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
     expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
     // The metrics table stays beside the code plane.
@@ -1726,6 +1728,44 @@ describe('SourceDiffPane', () => {
     expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
     expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-231: a placeholder pane shows the code-plane card and moves the pick into it', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+    const wrapper = await mountPane(rows, 'right', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    const card = wrapper.get('[data-testid="source-diff-no-content-right"]');
+    expect(card.classes()).toContain('pr-src-diff__empty');
+    expect(card.element.closest('.pr-src-diff-pane__code')).not.toBeNull();
+    expect(card.text()).toBe(t('sourceDiffNoContent', 'en-US'));
+    // The bar pick is hidden while the card stands in for the blank canvas.
+    expect(
+      wrapper
+        .find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]')
+        .exists(),
+    ).toBe(false);
+    const pick = card.get('[data-testid="source-diff-workspace-pick-right"]');
+    expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
+    expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+
+    const real = await mountPane(rows, 'right', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    expect(real.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(false);
+    expect(
+      real.find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]').exists(),
+    ).toBe(true);
+    real.unmount();
   });
 
   it('PR-DIFF-115: the SideDiff code-map palette is cleared after setModel', async () => {
