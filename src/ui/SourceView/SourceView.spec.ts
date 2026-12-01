@@ -428,7 +428,7 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
   });
 
-  it('PR-SOURCE-031: the workspace pick sits in the pane bar after the source selector', async () => {
+  it('PR-SOURCE-031: the workspace pick is the last control in the pane bar, at the right edge', async () => {
     const hidden = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await flushPromises();
     expect(hidden.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
@@ -439,9 +439,12 @@ describe('SourceView', () => {
     });
     await flushPromises();
     const button = wrapper.get('[data-testid="source-workspace-hint"]');
+    const bar = wrapper.get('[data-testid="source-pane-bar"]');
     expect(button.element.closest('[data-testid="source-pane-bar"]')).not.toBeNull();
+    // Last control in the bar: the pick follows Navigate By.
+    expect(bar.element.lastElementChild).toBe(button.element);
     expect(
-      button.element.previousElementSibling?.querySelector('[data-testid="source-file-select"]'),
+      button.element.previousElementSibling?.querySelector('[data-testid="source-navigate-by"]'),
     ).not.toBeNull();
     // The canvas carries no overlay any more.
     expect(wrapper.find('[data-testid="source-workspace-overlay"]').exists()).toBe(false);
@@ -479,6 +482,7 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/pr-sudu-pane__workspace-overlay/);
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*height:\s*var\(--pr-src-control-h, 28px\)/);
+    expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
 
     // A boot error hides the picker and keeps the fallback document.
     const { newEditor } = await import('@sudu-ide/code-review');

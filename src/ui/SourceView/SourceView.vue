@@ -861,17 +861,6 @@ onBeforeUnmount(() => {
               test-id="source-file-select"
               @update:model-value="onSourceFileChange"
             />
-            <button
-              v-if="workspaceAvailable && suduLoadError == null && !sourceNoContentCard"
-              type="button"
-              class="pr-source-view__workspace-pick"
-              data-testid="source-workspace-hint"
-              :aria-label="t('sourceWorkspacePick', locale)"
-              :title="t('sourceWorkspacePick', locale)"
-              @click="emit('pick-workspace')"
-            >
-              {{ t('sourceWorkspacePick', locale) }}
-            </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
           <div class="pr-source-view__pane-bar-nav">
@@ -883,6 +872,17 @@ onBeforeUnmount(() => {
               @update:model-value="setSourceNavigateBy"
             />
           </div>
+          <button
+            v-if="workspaceAvailable && suduLoadError == null && !sourceNoContentCard"
+            type="button"
+            class="pr-source-view__workspace-pick"
+            data-testid="source-workspace-hint"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            :title="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-workspace')"
+          >
+            {{ t('sourceWorkspacePick', locale) }}
+          </button>
         </div>
         <!-- v930-source: # + Source ≈ 63% of the left pane; metrics strip takes the rest. -->
         <SuduCodePane
@@ -1064,10 +1064,11 @@ onBeforeUnmount(() => {
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
 
-/* Pane-bar workspace pick: same 28px box and border as the Source select beside it. */
+/* Pane-bar workspace pick: right edge, same 28px box and border as the Source select. */
 .pr-source-view__workspace-pick {
   box-sizing: border-box;
   flex: 0 0 auto;
+  margin-left: auto;
   height: var(--pr-src-control-h, 28px);
   padding: 0 10px;
   border: 1px solid var(--pr-divider, #3a3a3a);

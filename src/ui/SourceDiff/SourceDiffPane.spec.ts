@@ -1632,7 +1632,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-112: the pane-bar pick follows the source selector and emits', async () => {
+  it('PR-DIFF-112: the pick is the last pane-bar control, after Navigate By, and emits', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1 })];
     const bare = await mountPane(rows, 'left');
     expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
@@ -1653,10 +1653,12 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     const button = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
+    const bar = wrapper.get('.pr-src-diff-pane__bar');
     expect(button.element.closest('.pr-src-diff-pane__bar')).not.toBeNull();
-    expect(
-      button.element.previousElementSibling?.querySelector('[data-testid="source-diff-file-right"]'),
-    ).not.toBeNull();
+    expect(bar.element.lastElementChild).toBe(button.element);
+    expect(button.element.previousElementSibling?.classList.contains('pr-src-diff-pane__nav')).toBe(
+      true,
+    );
     // No canvas overlay: the pick is a header control only.
     expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     expect(button.attributes('aria-label')).toBe('Pick baseline source workspace');
@@ -1709,6 +1711,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
 
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*height:\s*28px/);
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
     expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__workspace\s*\{/);
   });
 

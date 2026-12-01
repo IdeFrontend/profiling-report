@@ -1062,6 +1062,14 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
         :test-id="`source-diff-file-${side}`"
         @update:model-value="emit('select-file', $event)"
       />
+      <SourcePillSelect
+        class="pr-src-diff-pane__nav"
+        :caption="t('sourceNavigateBy', locale)"
+        :model-value="navigateValue"
+        :options="navigateOptions"
+        :test-id="`source-diff-navigate-${side}`"
+        @update:model-value="emit('update:navigateBy', $event)"
+      />
       <button
         v-if="workspaceAvailable && loadError == null && !noContentCard"
         type="button"
@@ -1072,14 +1080,6 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
       >
         {{ workspaceTitle }}
       </button>
-      <SourcePillSelect
-        class="pr-src-diff-pane__nav"
-        :caption="t('sourceNavigateBy', locale)"
-        :model-value="navigateValue"
-        :options="navigateOptions"
-        :test-id="`source-diff-navigate-${side}`"
-        @update:model-value="emit('update:navigateBy', $event)"
-      />
     </div>
     <div
       class="pr-src-diff-pane__surface"
@@ -1462,10 +1462,11 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   border-color: #555555;
 }
 
-/* Pane-bar control: same 28px box and flat #2a2a2a pill as the Source select. */
+/* Pane-bar control: right edge, same 28px box and flat #2a2a2a pill as the select. */
 .pr-src-diff-pane__workspace-pick {
   box-sizing: border-box;
   flex: 0 1 auto;
+  margin-left: auto;
   max-width: 200px;
   height: 28px;
   min-width: 0;
