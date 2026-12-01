@@ -486,7 +486,7 @@ describe('SourceView', () => {
       throw new Error('boot failed');
     });
     const failed = mount(SourceView, {
-      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true, locale: 'en' },
     });
     await flushPromises();
     expect(failed.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
@@ -540,7 +540,7 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-008: search ignores the missing-source banner', async () => {
+  it('PR-SOURCE-038: a placeholder boots no editor host; real text boots one', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
       ...base,
@@ -552,33 +552,76 @@ describe('SourceView', () => {
         },
       ],
     };
+    const { newEditor, newTextModel, newTextModelFromLines } = await import(
+      '@sudu-ide/code-review'
+    );
     const wrapper = mount(SourceView, {
       props: { model: missing, workspaceAvailable: true, locale: 'en' },
     });
     await flushPromises();
-    await wrapper.find('[data-testid="source-search"]').setValue('missing source embed');
-    await wrapper.vm.$nextTick();
-    await flushPromises();
-    const ed = await latestSuduEditor();
-    expect(ed.highlightRanges.mock.calls.at(-1)?.[0] ?? null).toBeNull();
+    // The card is the whole code plane: no host, no editor, no model.
+    expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(false);
+    expect(vi.mocked(newEditor)).not.toHaveBeenCalled();
+    expect(vi.mocked(newTextModel)).not.toHaveBeenCalled();
+    expect(vi.mocked(newTextModelFromLines)).not.toHaveBeenCalled();
+    // Metrics and the card pick still run for the placeholder.
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    expect(sourceTable.findAll('tr[data-line]').length).toBeGreaterThan(0);
+    const card = wrapper.get('[data-testid="source-view-no-content"]');
+    await card.get('[data-testid="source-view-workspace-pick"]').trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
 
-    // Text outside the banner still matches.
+    // A host resolve swaps in real text: the canvas boots and the card goes.
     await wrapper.setProps({
       model: {
         ...missing,
-        files: [
-          {
-            ...base.files[0]!,
-            text: '// missing source embed: /home/build/k.asc\nalpha\n',
-          },
-        ],
+        files: [{ ...base.files[0]!, text: 'extern "C" void gather_2d() {}\n' }],
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(true);
+    expect(vi.mocked(newEditor)).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-008: a placeholder Source pane paints no canvas; real text matches', async () => {
+    const base = mockSourceCorrelation();
+    const missing: SourceCorrelationModel = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          text: '// missing source embed: /home/build/k.asc\n',
+        },
+      ],
+    };
+    const { newEditor } = await import('@sudu-ide/code-review');
+    const wrapper = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    // No canvas exists, so a banner search has nothing to paint.
+    expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="source-search"]').setValue('missing source embed');
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    expect(vi.mocked(newEditor)).not.toHaveBeenCalled();
+
+    // Real text paints its matches (the banner line was the only chrome).
+    await wrapper.setProps({
+      model: {
+        ...missing,
+        files: [{ ...base.files[0]!, text: 'alpha\nbeta\n' }],
       },
     });
     await wrapper.find('[data-testid="source-search"]').setValue('alpha');
     await wrapper.vm.$nextTick();
     await flushPromises();
+    const ed = await latestSuduEditor();
     expect(ed.highlightRanges).toHaveBeenLastCalledWith([
-      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 6 },
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
     ]);
     wrapper.unmount();
   });
@@ -2071,9 +2114,8 @@ describe('SourceView', () => {
   it('PR-SRC-018g: search uses document rows, and a gap click restores that row', async () => {
     const base = mockSourceCorrelation();
     const dense = base.files[0]!;
-    const banner = `// missing source embed:${dense.path}`;
     const rows = Array.from({ length: 128 }, () => '');
-    rows[0] = banner;
+    rows[0] = 'line one';
     rows[45] = 'UNIQUE_SPARSE_TOKEN';
     const model: SourceCorrelationModel = {
       ...base,
@@ -2100,14 +2142,6 @@ describe('SourceView', () => {
       | null;
     // Line 46 is document row 4 (17, gap, gap, 46), not source line 46.
     expect(tokenHit?.map((range) => range.startLineNumber)).toEqual([4]);
-
-    await wrapper.get('[data-testid="source-search"]').setValue('missing source embed');
-    await flushPromises();
-    const bannerHit = ed.highlightRanges.mock.calls.at(-1)?.[0] as
-      | { startLineNumber: number }[]
-      | null;
-    // The placeholder banner is chrome, not source: search must not paint it.
-    expect(bannerHit ?? null).toBeNull();
 
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     await sourceTable.find('tr[data-line="17"]').trigger('click');

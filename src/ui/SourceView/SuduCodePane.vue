@@ -155,10 +155,9 @@ const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
 watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
-/** Placeholder file with no canvas text: the code plane shows a card instead. */
-const noContentCard = computed(
-  () => isMissingSourceEmbed(props.file.text) && loadError.value == null,
-);
+/** Missing-source placeholder: the code plane shows a card, not a canvas. */
+const missingSource = computed(() => isMissingSourceEmbed(props.file.text));
+const noContentCard = computed(() => missingSource.value && loadError.value == null);
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -373,6 +372,12 @@ const paneStyle = computed(() => ({
 
 async function boot() {
   loadError.value = null;
+  if (editor) return;
+  // A placeholder has no canvas to boot: its card is the whole plane.
+  if (missingSource.value) {
+    ready.value = true;
+    return;
+  }
   try {
     const api = await loadSuduApi();
     if (disposed) return;
@@ -823,7 +828,11 @@ watch(
 watch(
   () => props.file,
   async (file) => {
-    if (!editor || !pool || !model) return;
+    if (!editor || !pool || !model) {
+      // A placeholder booted no canvas; real text (host resolve) boots it now.
+      if (!showLoading.value) void boot();
+      return;
+    }
     // Before the await, so a currentLine watch cannot move the old document.
     ignoreCaret = true;
     caretDocRow.value = null;
@@ -1026,6 +1035,7 @@ defineExpose({
       <div class="pr-sudu-pane__body">
         <div class="pr-sudu-pane__code">
           <div
+            v-if="!missingSource"
             ref="editorHost"
             class="pr-sudu-pane__editor"
             data-testid="sudu-editor-host"
