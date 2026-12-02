@@ -102,10 +102,36 @@ function onEscape(e: KeyboardEvent) {
   void close({ restoreFocus: true });
 }
 
+function focusableInPanel(): HTMLElement[] {
+  const panel = panelRef.value;
+  if (!panel) return [];
+  return [...panel.querySelectorAll<HTMLElement>('button, input, a[href]')].filter(
+    (el) => !el.hasAttribute('disabled'),
+  );
+}
+
+function onPanelTab(e: KeyboardEvent) {
+  if (e.key !== 'Tab') return;
+  const items = focusableInPanel();
+  if (items.length === 0) return;
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !panelRef.value?.contains(active))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 watch(open, async (isOpen) => {
   if (isOpen) {
     await nextTick();
     positionPanel();
+    const firstCheck = panelRef.value?.querySelector<HTMLElement>('input[type="checkbox"]');
+    (firstCheck ?? panelRef.value)?.focus();
     document.addEventListener('pointerdown', onOutsidePointerDown);
     document.addEventListener('keydown', onEscape);
     window.addEventListener('resize', positionPanel);
@@ -214,7 +240,10 @@ function onAllChange(checked: boolean) {
         :style="panelStyle"
         data-testid="card-filter"
         role="dialog"
+        aria-modal="true"
+        tabindex="-1"
         :aria-label="t('filter', locale)"
+        @keydown="onPanelTab"
       >
         <div class="pr-filter__head">
           <span class="pr-filter__title">{{ t('filter', locale) }}</span>

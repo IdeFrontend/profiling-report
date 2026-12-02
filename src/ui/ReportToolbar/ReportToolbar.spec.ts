@@ -151,8 +151,16 @@ describe('ReportToolbar', () => {
     expect(btn.attributes('aria-pressed')).toBe('false');
 
     await btn.trigger('click');
+    await flushPromises();
     const panel = document.querySelector('[data-testid="card-filter"]');
     expect(panel).not.toBeNull();
+    expect(panel?.getAttribute('aria-modal')).toBe('true');
+    expect(panel?.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="card-filter-all"]'));
+    const boxes = [...panel!.querySelectorAll('input')];
+    boxes[boxes.length - 1]!.focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(panel!.querySelector('button'));
     expect(btn.attributes('aria-pressed')).toBe('true');
     const cards = () =>
       [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter-card"]')];
