@@ -148,7 +148,9 @@ describe('ReportToolbar', () => {
     const btn = wrapper.get('[data-testid="toggle-filter"]');
     expect(btn.find('[data-testid="filter-icon"]').exists()).toBe(true);
     expect(btn.attributes('aria-label')).toBe(t('filter'));
-    expect(btn.attributes('aria-pressed')).toBe('false');
+    expect(btn.attributes('aria-pressed')).toBeUndefined();
+    expect(btn.attributes('aria-haspopup')).toBe('dialog');
+    expect(btn.attributes('aria-expanded')).toBe('false');
 
     await btn.trigger('click');
     await flushPromises();
@@ -161,7 +163,8 @@ describe('ReportToolbar', () => {
     boxes[boxes.length - 1]!.focus();
     panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     expect(document.activeElement).toBe(panel!.querySelector('button'));
-    expect(btn.attributes('aria-pressed')).toBe('true');
+    expect(btn.attributes('aria-expanded')).toBe('true');
+    expect(panel?.id).toBe('card-filter-dialog');
     const box = (top: number, bottom: number, left = 0, right = 200) =>
       ({
         x: left,
