@@ -45,6 +45,16 @@
   --pr-color-card-bar-primary: #5ec8d8;
   --pr-color-card-bar-secondary: #5ed8a8;
   --pr-color-default: #606060;
+  /*
+   * Assembly (SASS) syntax inks — #299. The sketch has no asm palette, so these
+   * are the editor's dark syntax colours; docs/ui/COLOR_TOKENS.md § Assembly syntax.
+   */
+  --pr-asm-mnemonic: #4ec9b0;
+  --pr-asm-type: #c586c0;
+  --pr-asm-register: #9cdcfe;
+  --pr-asm-number: #b5cea8;
+  --pr-asm-operand: #d4d4d4;
+  --pr-asm-punct: #808080;
 }
 
 /**

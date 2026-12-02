@@ -324,3 +324,13 @@ Format and statuses: [README.md](README.md).
   7. **Late packs.** A pair seeded automatically upgrades when a matching baseline pack arrives later. It stops upgrading after the user picks a different report or an operator.
 - **Specs:** [ProfilingReport.spec.md](../../../src/ui/ProfilingReport/ProfilingReport.spec.md) (PR-ROOT-071..071h, PR-DIFF-204), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md) (PR-TOOLBAR-040, PR-TOOLBAR-042), [SourceDiffView.spec.md](../../../src/ui/SourceDiff/SourceDiffView.spec.md) (PR-DIFF-216, PR-DIFF-217), [MSTT_INTEGRATION](../../architecture/MSTT_INTEGRATION.md), [source](../../views/source.md).
 - **Source:** Product answers 2026-11-26.
+
+---
+
+## UI-66
+
+- **Resolved:** 2026-12-02
+- **Question:** How should the Assembly view make instruction names, instruction types, and operands easier to scan ([#299](https://github.com/IdeFrontend/profiling-report/issues/299))?
+- **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other. A search hit paints the UI-43 chip over its syntax run. Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax).
+- **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-034`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
+- **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).
