@@ -14,6 +14,8 @@ import type {
   TimelineTraceOption,
 } from '../../domain/types';
 import CannworkAnalyseIcon from '../CannworkAnalyseIcon.vue';
+import CardFilterPicker from './CardFilterPicker.vue';
+import type { CardCoreGroup } from '../../domain/cardCoreFilter';
 import Chevron from '../Chevron.vue';
 import {
   MAX_DEPENDENCY_DEPTH,
@@ -89,6 +91,10 @@ const props = withDefaults(
     recentBaselines?: Baseline[];
     /** Comparison rows exist — the picker swaps 基线对比 for 取消对比. */
     comparing?: boolean;
+    /** Timeline filter: core id → cards that contain that core. */
+    cardCoreGroups?: CardCoreGroup[];
+    /** Hidden `processId\\0coreId` pairs. Empty means every card is shown. */
+    hiddenCardCores?: readonly string[];
   }>(),
   {
     userGuideUrl: DEFAULT_USER_GUIDE_URL,
@@ -113,6 +119,8 @@ const props = withDefaults(
     pickBaselineFile: undefined,
     recentBaselines: undefined,
     comparing: false,
+    cardCoreGroups: () => [],
+    hiddenCardCores: () => [],
   },
 );
 
@@ -135,6 +143,7 @@ const emit = defineEmits<{
   'compare-baselines': [baselines: Baseline[]];
   'cancel-comparison': [];
   'open-cannwork': [];
+  'update:hiddenCardCores': [hidden: string[]];
   'update:primaryBaselineId': [id: string];
   'update:compareOperatorId': [id: string];
   'compare-enter': [];
@@ -1047,6 +1056,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
           />
         </svg>
       </button>
+
+      <CardFilterPicker
+        data-toolbar-clip
+        :groups="cardCoreGroups"
+        :hidden-card-cores="hiddenCardCores"
+        :locale="locale"
+        @update:hidden-card-cores="emit('update:hiddenCardCores', $event)"
+      />
 
       <!-- 1130: 流水视图显示 sits immediately before measure (bars+eye glyph). -->
       <div

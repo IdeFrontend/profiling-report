@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cardCoreGroups,
+  cardCoreKey,
+  coreCheckState,
+  filterSwimlaneCardCores,
+} from '../../src/domain/cardCoreFilter';
+import type { SwimlaneModel, SwimProcess, SwimThread } from '../../src/domain/types';
+
+function core(id: string, name: string): SwimThread {
+  return {
+    id,
+    name,
+    events: [],
+    children: [
+      {
+        id: `${id}/pipe`,
+        name: 'SCALAR',
+        events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 4 }],
+      },
+    ],
+  };
+}
+
+function card(id: string, name: string, threads: SwimThread[]): SwimProcess {
+  return { id, name, threads };
+}
+
+function model(): SwimlaneModel {
+  return {
+    minTime: 0,
+    maxTime: 100,
+    processes: [
+      card('card0', 'Card0', [
+        { id: 'card0/comm', name: '通信', events: [] },
+        {
+          id: 'card0/compute',
+          name: '计算',
+          events: [],
+          children: [core('card0/c0', 'Core0.Cube'), core('card0/c1', 'Core1.Cube')],
+        },
+        { id: 'card0/flat', name: 'Core2.Vec0/SCALAR', events: [{ id: 'flat-e', name: 'f', startTime: 0, duration: 1 }] },
+      ]),
+      card('card1', 'Card1', [
+        {
+          id: 'card1/compute',
+          name: '计算',
+          events: [],
+          children: [core('card1/c0', 'Core0.Vec0'), core('card1/c1', 'Core1.Vec0')],
+        },
+      ]),
+      card('other', 'Other', [
+        { id: 'other/lane', name: 'HBM', events: [{ id: 'other-e', name: 'x', startTime: 0, duration: 1 }] },
+      ]),
+    ],
+  };
+}
+
+describe('cardCoreFilter', () => {
+  it('groups cards under each core they contain, numeric cores, model order', () => {
+    const groups = cardCoreGroups(model());
+    expect(groups.map((group) => group.coreId)).toEqual(['0', '1', '2']);
+    expect(groups[0]!.cards.map((card) => card.name)).toEqual(['Card0', 'Card1']);
+    expect(groups[1]!.cards.map((card) => card.id)).toEqual(['card0', 'card1']);
+    expect(groups[2]!.cards.map((card) => card.id)).toEqual(['card0']);
+    expect(groups.some((group) => group.cards.some((card) => card.id === 'other'))).toBe(false);
+  });
+
+  it('core check state is all, some, or none from the hidden set', () => {
+    const group = cardCoreGroups(model())[0]!;
+    const hidden = new Set<string>();
+    expect(coreCheckState(group, hidden)).toBe('all');
+    hidden.add(cardCoreKey('card0', '0'));
+    expect(coreCheckState(group, hidden)).toBe('some');
+    hidden.add(cardCoreKey('card1', '0'));
+    expect(coreCheckState(group, hidden)).toBe('none');
+  });
+
+  it('hides one card under one core and drops a card only when nothing paintable remains', () => {
+    const source = model();
+    expect(filterSwimlaneCardCores(source, new Set())).toBe(source);
+
+    const hiddenOne = filterSwimlaneCardCores(source, new Set([cardCoreKey('card0', '1')]));
+    const card0 = hiddenOne.processes.find((proc) => proc.id === 'card0')!;
+    const compute = card0.threads.find((thread) => thread.id === 'card0/compute')!;
+    expect(compute.children?.map((thread) => thread.name)).toEqual(['Core0.Cube']);
+    expect(hiddenOne.processes.find((proc) => proc.id === 'card1')!.threads[0]!.children).toHaveLength(2);
+    expect(hiddenOne.processes.find((proc) => proc.id === 'other')).toBe(source.processes[2]);
+
+    const hiddenAll = filterSwimlaneCardCores(
+      source,
+      new Set([cardCoreKey('card0', '0'), cardCoreKey('card0', '1'), cardCoreKey('card0', '2')]),
+    );
+    expect(hiddenAll.processes.map((proc) => proc.id)).toEqual(['card1', 'other']);
+
+    const withEvent = model();
+    withEvent.processes[0]!.threads.push({
+      id: 'card0/real',
+      name: 'trace',
+      events: [{ id: 'real-e', name: 'keep', startTime: 0, duration: 2 }],
+    });
+    const kept = filterSwimlaneCardCores(
+      withEvent,
+      new Set([cardCoreKey('card0', '0'), cardCoreKey('card0', '1'), cardCoreKey('card0', '2')]),
+    );
+    const keptCard = kept.processes.find((proc) => proc.id === 'card0')!;
+    expect(keptCard.threads.map((thread) => thread.id)).toEqual(['card0/comm', 'card0/real']);
+  });
+});

@@ -124,6 +124,53 @@ describe('ReportToolbar', () => {
     expect(wrapper.emitted('zoom-to-fit')).toBeTruthy();
   });
 
+  it('PR-TOOLBAR-044: filter popup groups cards under cores and emits hidden pairs', async () => {
+    const groups = [
+      {
+        coreId: '0',
+        cards: [
+          { id: 'card0', name: 'Card0' },
+          { id: 'card1', name: 'Card1' },
+        ],
+      },
+    ];
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, cardCoreGroups: groups },
+      attachTo: document.body,
+    });
+    const ids = wrapper.findAll('[data-toolbar-clip]').map((n) => n.attributes('data-testid'));
+    expect(ids.indexOf('toggle-filter')).toBe(ids.indexOf('zoom-to-fit') + 1);
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    expect(btn.find('[data-testid="filter-icon"]').exists()).toBe(true);
+    expect(btn.attributes('aria-label')).toBe(t('filter'));
+    expect(btn.attributes('aria-pressed')).toBe('false');
+
+    await btn.trigger('click');
+    const panel = document.querySelector('[data-testid="card-filter"]');
+    expect(panel).not.toBeNull();
+    expect(btn.attributes('aria-pressed')).toBe('true');
+    const cards = () =>
+      [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter-card"]')];
+    const core = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="card-filter-core"]')!;
+    expect(cards()).toHaveLength(2);
+    expect(cards().every((input) => input.checked)).toBe(true);
+    expect(core().checked).toBe(true);
+    expect(core().indeterminate).toBe(false);
+
+    cards()[0]!.click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['card0\0' + '0']]);
+    await wrapper.setProps({ hiddenCardCores: ['card0\u00000'] });
+    expect(core().indeterminate).toBe(true);
+    expect(core().getAttribute('aria-checked')).toBe('mixed');
+
+    core().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-005: layers opens display control with time mode select', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     expect(wrapper.find('[data-testid="time-display-mode"]').exists()).toBe(false);

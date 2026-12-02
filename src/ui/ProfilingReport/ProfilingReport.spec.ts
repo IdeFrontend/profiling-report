@@ -5550,4 +5550,76 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="compare-enter"]').exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it('PR-ROOT-072: unchecking a card under one core hides that core folder only', async () => {
+    const coreLane = (id: string, name: string) => ({
+      id,
+      name,
+      events: [] as { id: string; name: string; startTime: number; duration: number }[],
+      children: [
+        {
+          id: `${id}/pipe`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 4 }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [coreLane('card0-c0', 'Core0.Cube'), coreLane('card0-c1', 'Core1.Cube')],
+            },
+          ],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [
+            {
+              id: 'card1/compute',
+              name: '计算',
+              events: [],
+              children: [coreLane('card1-c0', 'Core0.Cube'), coreLane('card1-c1', 'Core1.Cube')],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card1-c1"]').exists()).toBe(true);
+
+    (wrapper.vm as { selectEventById: (id: string) => void }).selectEventById('card0-c1-e');
+    await nextTick();
+    expect(wrapper.emitted('select')?.at(-1)).toEqual([
+      expect.objectContaining({ id: 'card0-c1-e' }),
+    ]);
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const card = document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="1"][data-card-id="card0"]',
+    );
+    expect(card).not.toBeNull();
+    card!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card1-c1"]').exists()).toBe(true);
+    expect(wrapper.emitted('select')?.at(-1)).toEqual([null]);
+    wrapper.unmount();
+  });
 });

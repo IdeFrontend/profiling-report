@@ -85,6 +85,10 @@ import {
   findThreadById,
   isFolderNode,
 } from '../../domain/swimTree';
+import {
+  cardCoreGroups as buildCardCoreGroups,
+  filterSwimlaneCardCores,
+} from '../../domain/cardCoreFilter';
 import { t, archMetricModeLabel } from '../../i18n';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
@@ -443,6 +447,8 @@ const archMetricModes = ARCH_DIAGRAM_METRIC_MODES;
 let layoutResizeObserver: ResizeObserver | null = null;
 /** Process / group ids with child lanes collapsed in gutter + canvas. */
 const collapsedGroupIds = ref<string[]>([]);
+/** Hidden timeline card/core pairs (`processId\\0coreId`). Empty shows every card. */
+const hiddenCardCores = ref<string[]>([]);
 const contextMenuContext = ref<ContextMenuContext | null>(null);
 /** Lane currently under the canvas/gutter pointer — target for the global Shift+P pin shortcut. */
 const hoveredLaneId = ref<string | null>(null);
@@ -984,15 +990,16 @@ const gutterMetricOptionsByCard = computed(() => {
 });
 
 const laneGroups = computed((): GutterGroup[] => {
-  const m = swim.value;
-  if (!m) return [];
+  const full = swim.value;
+  const shown = displaySwim.value;
+  if (!full || !shown) return [];
   const rows = pipeUtilRows.value;
-  return m.processes.map((p) => {
+  return shown.processes.map((p) => {
     const options = gutterMetricOptionsByCard.value[p.id] ?? [];
     const stored = gutterMetricByCard.value[p.id];
     const metric =
       stored != null && options.includes(stored) ? stored : defaultGutterMetric(options);
-    const bars = metric != null ? gutterBarsForCard(m, rows, metric, p.id) : new Map();
+    const bars = metric != null ? gutterBarsForCard(full, rows, metric, p.id) : new Map();
     return {
       id: p.id,
       name: p.name,
@@ -1010,8 +1017,26 @@ const visualCollapsedIds = computed(() =>
     : collapsedGroupIds.value,
 );
 
-/** Unfiltered swim identity — collapse is paint-only on the canvas (PR-UI-013). */
-const displaySwim = computed((): SwimlaneModel | null => swim.value);
+/** Card-filter view of the swim. Collapse stays paint-only (PR-UI-013). */
+const displaySwim = computed((): SwimlaneModel | null => {
+  const m = swim.value;
+  if (!m || hiddenCardCores.value.length === 0) return m;
+  return filterSwimlaneCardCores(m, new Set(hiddenCardCores.value));
+});
+
+const cardCoreGroupList = computed(() => (swim.value ? buildCardCoreGroups(swim.value) : []));
+
+watch(displaySwim, (model) => {
+  if (!model) return;
+  if (selectedEvent.value && !findEventInModel(model, selectedEvent.value.id)) {
+    onSelect(null);
+    return;
+  }
+  const kept = multiSelected.value.filter((ev) => findEventInModel(model, ev.id));
+  if (kept.length === multiSelected.value.length) return;
+  multiSelected.value = kept;
+  if (kept.length === 0) multiSelectSpan.value = null;
+});
 
 /** Recompute preview height from wrap slack below lane content while live from closed. */
 watchEffect(() => {
@@ -1110,6 +1135,7 @@ function resetViewFromModel(
   viewState.value = next;
   selected.value = null;
   selectedEvent.value = null;
+  hiddenCardCores.value = [];
   // Same reset as selection: a leftover frame caret reopens the previous line
   // when SourceView's model changes (file ids are basenames).
   sourceFocus.value = null;
@@ -2601,6 +2627,9 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       :pick-baseline-file="pickBaselineFile"
       :recent-baselines="recentBaselines"
       :comparing="baselineComparing"
+      :card-core-groups="cardCoreGroupList"
+      :hidden-card-cores="hiddenCardCores"
+      @update:hidden-card-cores="hiddenCardCores = $event"
       @update:search-query="onSearch"
       @update:selected-operator-id="onOperatorChange"
       @update:selected-timeline-trace-id="onTimelineTraceChange"
@@ -2671,6 +2700,9 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :pick-baseline-file="pickBaselineFile"
           :recent-baselines="recentBaselines"
           :comparing="baselineComparing"
+          :card-core-groups="cardCoreGroupList"
+          :hidden-card-cores="hiddenCardCores"
+          @update:hidden-card-cores="hiddenCardCores = $event"
           @update:search-query="onSearch"
           @update:selected-operator-id="onOperatorChange"
           @update:selected-timeline-trace-id="onTimelineTraceChange"
@@ -2751,7 +2783,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :pinned-lane-ids="viewState.pinnedLaneIds"
           :pinned-overview-ids="viewState.pinnedOverviewIds"
           :display-swim="displaySwim"
-          :pin-source-model="swim"
+          :pin-source-model="displaySwim"
           :collapse-anim="collapseAnim"
           :cursor="cursor"
           :multi-select-span="multiSelectSpan"
