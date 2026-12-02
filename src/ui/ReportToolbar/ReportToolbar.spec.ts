@@ -294,6 +294,70 @@ describe('ReportToolbar', () => {
     single.unmount();
   });
 
+  it('PR-TOOLBAR-044: filter closes from the X and restores focus', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'only', name: 'Only' } }],
+      },
+      attachTo: document.body,
+    });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    expect(btn.attributes('aria-controls')).toBe('card-filter-dialog');
+    await btn.trigger('click');
+    await flushPromises();
+    expect(document.getElementById('card-filter-dialog')).not.toBeNull();
+    (document.querySelector('[data-testid="card-filter-close"]') as HTMLButtonElement).click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    expect(document.activeElement).toBe(btn.element);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on a second press of the trigger', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    await btn.trigger('click');
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    await btn.trigger('click');
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on an outside pointerdown and stays open on an inside one', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const panel = document.querySelector('[data-testid="card-filter"]') as HTMLElement;
+    panel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on Escape and restores focus', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    await btn.trigger('click');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    expect(document.activeElement).toBe(btn.element);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: an empty filter list shows filterNoCards', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, cardFilterEntries: [] },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    expect(document.querySelector('[data-testid="card-filter-empty"]')?.textContent).toBe(t('filterNoCards'));
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-005: layers opens display control with time mode select', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     expect(wrapper.find('[data-testid="time-display-mode"]').exists()).toBe(false);
