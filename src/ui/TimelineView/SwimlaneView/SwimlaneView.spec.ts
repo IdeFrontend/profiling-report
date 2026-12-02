@@ -154,6 +154,10 @@ describe('SwimlaneView', () => {
     });
     const hide = wrapper.get('[data-testid="card-strip-hide"]');
     expect(hide.attributes('aria-label')).toBe('隐藏 Card0');
+    expect(hide.element.closest('[role="button"]')).toBeNull();
+    expect(wrapper.get('[data-testid="card-strip-card0"] [role="button"]').attributes('aria-label')).toBe(
+      'Card0',
+    );
     await hide.trigger('click');
     expect(wrapper.emitted('hide-card')).toEqual([['card0']]);
     expect(wrapper.emitted('toggle-group')).toBeUndefined();

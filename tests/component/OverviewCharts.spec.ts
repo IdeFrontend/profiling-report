@@ -86,6 +86,8 @@ describe('OverviewCharts', () => {
     });
     const hide = wrap.get('[data-testid="overview-header-hide"]');
     expect(hide.attributes('aria-label')).toBe('隐藏 统计分析');
+    expect(hide.element.closest('[role="button"]')).toBeNull();
+    expect(wrap.get('[data-testid="overview-header-toggle"]').attributes('aria-label')).toBe('统计分析');
     await hide.trigger('click');
     expect(wrap.emitted('hide')).toHaveLength(1);
     expect(wrap.emitted('update:collapsed')).toBeUndefined();

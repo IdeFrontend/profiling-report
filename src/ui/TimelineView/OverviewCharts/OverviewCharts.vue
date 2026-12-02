@@ -512,16 +512,22 @@ const markerSets = computed((): OverviewMarkerSet[] => {
       v-if="!isStrip"
       class="pr-overview-header"
       data-testid="overview-header"
-      role="button"
-      tabindex="0"
       :aria-expanded="!isCollapsed"
-      :aria-label="sectionTitle"
       @pointerdown="onHeaderPointerDown"
       @pointermove="onHeaderPointerMove"
       @click="onHeaderClick"
-      @keydown.enter.prevent="toggleCollapsed"
-      @keydown.space.prevent="toggleCollapsed"
     >
+      <div
+        class="pr-overview-header-hit"
+        role="button"
+        tabindex="0"
+        data-testid="overview-header-toggle"
+        :aria-expanded="!isCollapsed"
+        :aria-label="sectionTitle"
+        @click.stop="onHeaderClick"
+        @keydown.enter.prevent="toggleCollapsed"
+        @keydown.space.prevent="toggleCollapsed"
+      />
       <div class="pr-overview-gutter-cell pr-overview-gutter-cell--header">
         <Chevron
           class="pr-overview-chevron"
@@ -751,6 +757,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 }
 
 .pr-overview-header {
+  position: relative;
   height: var(--pr-overview-header-h, 40px);
   min-height: var(--pr-overview-header-h, 40px);
   background: var(--pr-overview-header-fill, #2a2a2a);
@@ -867,6 +874,12 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   text-overflow: ellipsis;
 }
 
+.pr-overview-header-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
 .pr-overview-header-track {
   grid-column: 2;
   grid-row: 1;
@@ -883,6 +896,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   align-self: center;
   margin-right: 16px;
   z-index: 1;
+  position: relative;
   color: #b3b3b3;
 }
 

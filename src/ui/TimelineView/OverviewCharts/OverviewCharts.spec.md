@@ -44,7 +44,7 @@ Renders `ReportViewModel.overviewSeries` as the **统计分析** block **inside*
 11. **PR-OV-011** — Ending a chart drag (pointerup / cancel) while the pointer is outside a chart column clears the value tip/dot and emits `cursor: null` (leave is ignored while dragging).
 12. **PR-OV-012** — Chart drag-pan uses the same **4px** click-vs-drag threshold as `SwimlaneCanvas`; moves ≤4px do not emit `pan`.
 13. **PR-OV-013** — Section expand/collapse animates like Card/folder gutter collapse: `SwimlaneView` drives a **200ms** `animateProgress` tween (`collapseVisible` 0→1 / 1→0). Track list sits in a height+opacity wrapper (`height = hiddenHeight × visible`, `opacity = visible`, `overflow: hidden`); tracks stay mounted while `visible > 0`. Body `overviewContentPad` interpolates with the same factor so swim content does not jump. A mid-tween re-click reverses from the current progress; under `prefers-reduced-motion: reduce` the change is instant. Strip variant does not section-collapse.
-14. **PR-OV-014** — The section header has `overview-header-hide` at the right of the chart column (same grey close glyph as the filter popup). Clicking it emits `hide` and does not toggle collapse. The sticky strip variant has no header and no close control.
+14. **PR-OV-014** — The section header has `overview-header-hide` at the right of the chart column (same grey close glyph as the filter popup). Clicking it emits `hide` and does not toggle collapse. The close control is not inside the header's `role="button"` (`overview-header-toggle`). The sticky strip variant has no header and no close control.
 
 ## Visual
 

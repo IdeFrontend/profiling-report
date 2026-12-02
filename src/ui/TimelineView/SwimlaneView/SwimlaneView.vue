@@ -1356,20 +1356,25 @@ defineExpose({
         <div
           v-for="strip in cardStrips"
           :key="strip.id"
-          role="button"
-          tabindex="0"
           class="pr-card-strip"
           :data-card-id="strip.id"
           :data-testid="`card-strip-${strip.id}`"
           :aria-expanded="strip.expanded"
-          :aria-label="strip.name"
           :style="{ top: `${strip.top}px`, height: `${LANE_GROUP_HEADER_HEIGHT}px` }"
           @pointerenter="clearCursor"
           @click="onCardStripActivate(strip.id, $event)"
-          @keydown.enter.prevent="onCardStripActivate(strip.id, $event)"
-          @keydown.space.prevent="onCardStripActivate(strip.id, $event)"
           @wheel="onStripWheel"
         >
+          <div
+            class="pr-card-strip__hit"
+            role="button"
+            tabindex="0"
+            :aria-expanded="strip.expanded"
+            :aria-label="strip.name"
+            @click.stop="onCardStripActivate(strip.id, $event)"
+            @keydown.enter.prevent="onCardStripActivate(strip.id, $event)"
+            @keydown.space.prevent="onCardStripActivate(strip.id, $event)"
+          />
           <span class="pr-card-strip__label">
             <Chevron
               class="pr-card-strip__chevron"
@@ -1748,7 +1753,15 @@ defineExpose({
   padding: 0 8px;
 }
 
+.pr-card-strip__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
 .pr-card-strip > .pr-card-strip__hide {
+  position: relative;
+  z-index: 1;
   grid-column: 2;
   justify-self: end;
   align-self: center;
