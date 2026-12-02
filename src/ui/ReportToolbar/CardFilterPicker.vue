@@ -188,7 +188,10 @@ function onCoreChange(group: CardCoreGroup, checked: boolean) {
   const next = new Set(hidden.value);
   for (const card of group.cards) {
     if (checked) revealCard(next, card.id, group.coreId);
-    else next.add(cardCoreKey(card.id, group.coreId));
+    else {
+      next.add(cardCoreKey(card.id, group.coreId));
+      next.add(wholeCardKey(card.id));
+    }
   }
   publish(next);
 }
@@ -229,10 +232,11 @@ function onAllChange(checked: boolean) {
     if (checked) next.delete(key);
     else next.add(key);
   }
-  if (checked) {
-    for (const entry of props.entries) {
-      if (entry.kind === 'card') next.delete(wholeCardKey(entry.card.id));
-      else for (const card of entry.cards) next.delete(wholeCardKey(card.id));
+  for (const entry of props.entries) {
+    const cards = entry.kind === 'card' ? [entry.card] : entry.cards;
+    for (const card of cards) {
+      if (checked) next.delete(wholeCardKey(card.id));
+      else next.add(wholeCardKey(card.id));
     }
   }
   publish(next);
