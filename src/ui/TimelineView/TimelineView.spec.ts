@@ -120,6 +120,7 @@ describe('TimelineView', () => {
     const src = (await import('./TimelineView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-collapse-all\s*\{[^}]*width:\s*auto/s);
     expect(src).not.toMatch(/\.pr-collapse-all\s*\{[^}]*bottom:\s*0/s);
+    expect(src).not.toMatch(/\.pr-collapse-all:hover/);
 
     await wrapper.setProps({ collapsedIds: ['card-a', 'card-b', 'folder-1'] });
     const unfolded = wrapper.get('[data-testid="collapse-all-cards"]');

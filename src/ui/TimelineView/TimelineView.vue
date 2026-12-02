@@ -838,10 +838,6 @@ defineExpose({
   letter-spacing: 0;
 }
 
-.pr-collapse-all:hover {
-  background: var(--pr-card-header-hover, #323232);
-}
-
 .pr-swim-row {
   display: grid;
   /*
