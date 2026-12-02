@@ -68,6 +68,15 @@ When the user starts a **new chat** for new work and asks for a worktree (or imp
 
 Do not ask the user to restate “from fresh remote master” every time; treat that as the default unless they name another base (PR branch, tag, etc.).
 
+## Board workflow
+
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). **Ops SSOT** (prerequisites, `gh` recipes, ids, fallbacks): [`docs/process/BOARD.md`](docs/process/BOARD.md). Cursor checklist: `.cursor/rules/board-workflow.mdc`. Decision: [PROC-10](docs/context/decisions/PROC.md).
+
+Status: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+
+- **PR-bound chat:** resolve a board issue (create + add to project `#1` if missing); keep Status in sync with the PR (`In progress` → `In review` → `Done`); link the PR (`Fixes #N`). Skip for Q&A / local-only / “no PR” chats.
+- **Blocked product question:** create a `needs-decision` sub-issue at Status **`Ready`**; do **not** poll; **resume when the user says the answer landed** ([#302 clarification](https://github.com/IdeFrontend/profiling-report/issues/302#issuecomment-7322559202) — user ping is the observe channel). Implement from comments; then Done/close and **remove** `needs-decision`. Product-normative answers also go through the resolve-open-questions checklist below.
+
 ## Resolving open questions
 
 When Product answers a question: write it into the owning specs, file it in [`docs/context/decisions/`](docs/context/decisions/), and **remove** it from [`docs/context/questions/`](docs/context/questions/) in the same change. Do not leave a `resolved` row on the open list. Process: [`docs/process/DEVELOPMENT.md`](docs/process/DEVELOPMENT.md) § Resolving open questions; Cursor rule `.cursor/rules/resolve-open-questions.mdc`.

@@ -1,0 +1,24 @@
+---
+description: Keep Profiling Report Board in sync for PR-bound chat work and needs-decision sub-issues
+alwaysApply: true
+---
+
+# Board workflow (Profiling Report Board)
+
+**Ops SSOT:** [`docs/process/BOARD.md`](docs/process/BOARD.md) (prerequisites, `gh` recipes, ids, fallbacks — shared by all agents). Behavior summary: [`AGENTS.md`](AGENTS.md) § Board workflow. Decision: [PROC-10](docs/context/decisions/PROC.md).
+
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` project **#1**). Status: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+
+## Same-turn checklist
+
+1. **PR-bound work** — resolve a board issue (create + add to project `#1` if missing); Status `In progress` → `In review` → `Done` with the PR; link `Fixes #N`.
+2. **Blocked product question** — `needs-decision` sub-issue at Status **Ready**; do not poll; resume only when the user says the answer landed ([#302 clarification](https://github.com/IdeFrontend/profiling-report/issues/302#issuecomment-7322559202)); implement from comments; then Done/close and **remove** `needs-decision`.
+3. **Tooling** — `gh auth refresh -s project` if needed; `--parent` needs `gh` ≥ 2.94.0; name-based `item-edit --url/--field/--value` needs `gh` ≥ 2.97.0 (else use node-id `item-edit`). Full recipes in [`BOARD.md`](docs/process/BOARD.md).
+
+## Do not
+
+- Create board issues for every chat by default.
+- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists.
+- Guess Product answers instead of filing a `needs-decision` sub-issue.
+- Poll / `/loop` waiting for question answers.
+- Skip the in-repo decision log when a board answer is product-normative.
