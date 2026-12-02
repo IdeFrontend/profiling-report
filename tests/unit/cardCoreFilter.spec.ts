@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cardCoreGroups,
   cardCoreKey,
+  cardFilterEntries,
   coreCheckState,
   filterSwimlaneCardCores,
   ungroupedCards,
@@ -58,14 +59,23 @@ function model(): SwimlaneModel {
 }
 
 describe('cardCoreFilter', () => {
-  it('groups cards under each core they contain, numeric cores, model order', () => {
+  it('lists filter rows in gutter order: cores at first card, ungrouped cards in place', () => {
     const groups = cardCoreGroups(model());
     expect(groups.map((group) => group.coreId)).toEqual(['0', '1', '2']);
     expect(groups[0]!.cards.map((card) => card.name)).toEqual(['Card0', 'Card1']);
     expect(groups[1]!.cards.map((card) => card.id)).toEqual(['card0', 'card1']);
     expect(groups[2]!.cards.map((card) => card.id)).toEqual(['card0']);
-    expect(groups.some((group) => group.cards.some((card) => card.id === 'other'))).toBe(false);
     expect(ungroupedCards(model())).toEqual([{ id: 'other', name: 'Other' }]);
+
+    const source = model();
+    source.processes = [source.processes[2]!, source.processes[0]!];
+    source.processes[1]!.threads[1]!.children = [
+      core('card0/c2', 'Core2.Cube'),
+      core('card0/c0', 'Core0.Cube'),
+    ];
+    expect(cardFilterEntries(source).map((entry) => (
+      entry.kind === 'card' ? entry.card.id : `core:${entry.coreId}`
+    ))).toEqual(['other', 'core:2', 'core:0']);
   });
 
   it('core check state is all, some, or none from the hidden set', () => {

@@ -11,6 +11,7 @@ import ReportToolbar from '../ReportToolbar/ReportToolbar.vue';
 import * as adapters from '../../adapters';
 import { t } from '../../i18n';
 import { emptyReportViewModel } from '../../adapters/adaptRep';
+import { OVERVIEW_CHARTS_CARD_ID } from '../../domain/cardCoreFilter';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import { MISSING_SOURCE_EMBED_PREFIX } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { resolveMissingSourceFiles, workspaceSourceResolver } from '../../adapters';
@@ -5620,6 +5621,51 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="gutter-folder-card0-c0"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="gutter-folder-card1-c1"]').exists()).toBe(true);
     expect(wrapper.emitted('select')?.at(-1)).toEqual([null]);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: the overview-chart card is a flat filter row and hides the charts', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const row = document.querySelector<HTMLInputElement>(
+      `[data-testid="card-filter-ungrouped"][data-card-id="${OVERVIEW_CHARTS_CARD_ID}"]`,
+    );
+    expect(row?.checked).toBe(true);
+    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter"] input')].map(
+      (input) => input.getAttribute('data-card-id') ?? input.getAttribute('data-testid'),
+    );
+    expect(rowOrder[0]).toBe(OVERVIEW_CHARTS_CARD_ID);
+    row!.click();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="gutter-lane-card0/c0"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

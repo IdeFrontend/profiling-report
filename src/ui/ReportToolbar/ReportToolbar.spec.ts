@@ -125,8 +125,10 @@ describe('ReportToolbar', () => {
   });
 
   it('PR-TOOLBAR-044: filter popup groups cards under cores and emits hidden pairs', async () => {
-    const groups = [
+    const entries = [
+      { kind: 'card' as const, card: { id: 'other', name: 'Other' } },
       {
+        kind: 'core' as const,
         coreId: '0',
         cards: [
           { id: 'card0', name: 'Card0' },
@@ -137,8 +139,7 @@ describe('ReportToolbar', () => {
     const wrapper = mount(ReportToolbar, {
       props: {
         ...defaultProps,
-        cardCoreGroups: groups,
-        ungroupedCards: [{ id: 'other', name: 'Other' }],
+        cardFilterEntries: entries,
       },
       attachTo: document.body,
     });
@@ -158,7 +159,11 @@ describe('ReportToolbar', () => {
     const core = () =>
       document.querySelector<HTMLInputElement>('[data-testid="card-filter-core"]')!;
     expect(cards()).toHaveLength(2);
-    expect(document.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(1);
+    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('#app [data-testid="card-filter"] input, [data-testid="card-filter"] input')].map(
+      (input) => input.getAttribute('data-testid'),
+    );
+    expect(rowOrder[0]).toBe('card-filter-ungrouped');
+    expect(rowOrder[1]).toBe('card-filter-core');
     expect(cards().every((input) => input.checked)).toBe(true);
     expect(core().checked).toBe(true);
     expect(core().indeterminate).toBe(false);

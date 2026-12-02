@@ -15,7 +15,7 @@ import type {
 } from '../../domain/types';
 import CannworkAnalyseIcon from '../CannworkAnalyseIcon.vue';
 import CardFilterPicker from './CardFilterPicker.vue';
-import type { CardCoreCard, CardCoreGroup } from '../../domain/cardCoreFilter';
+import type { CardFilterEntry } from '../../domain/cardCoreFilter';
 import Chevron from '../Chevron.vue';
 import {
   MAX_DEPENDENCY_DEPTH,
@@ -91,10 +91,8 @@ const props = withDefaults(
     recentBaselines?: Baseline[];
     /** Comparison rows exist — the picker swaps 基线对比 for 取消对比. */
     comparing?: boolean;
-    /** Timeline filter: core id → cards that contain that core. */
-    cardCoreGroups?: CardCoreGroup[];
-    /** Timeline filter: cards with no core lane, listed flat. */
-    ungroupedCards?: CardCoreCard[];
+    /** Timeline filter rows in gutter order. */
+    cardFilterEntries?: CardFilterEntry[];
     /** Hidden `processId\\0coreId` pairs. Empty means every card is shown. */
     hiddenCardCores?: readonly string[];
   }>(),
@@ -121,8 +119,7 @@ const props = withDefaults(
     pickBaselineFile: undefined,
     recentBaselines: undefined,
     comparing: false,
-    cardCoreGroups: () => [],
-    ungroupedCards: () => [],
+    cardFilterEntries: () => [],
     hiddenCardCores: () => [],
   },
 );
@@ -1062,8 +1059,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 
       <CardFilterPicker
         data-toolbar-clip
-        :groups="cardCoreGroups"
-        :ungrouped="ungroupedCards"
+        :entries="cardFilterEntries"
         :hidden-card-cores="hiddenCardCores"
         :locale="locale"
         @update:hidden-card-cores="emit('update:hiddenCardCores', $event)"

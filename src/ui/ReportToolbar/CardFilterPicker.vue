@@ -6,8 +6,8 @@ import { t } from '../../i18n';
 import {
   cardCoreKey,
   coreCheckState,
-  type CardCoreCard,
   type CardCoreGroup,
+  type CardFilterEntry,
 } from '../../domain/cardCoreFilter';
 
 /**
@@ -18,17 +18,14 @@ defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
-    /** Core → cards that contain that core. */
-    groups?: CardCoreGroup[];
-    /** Cards with no core lane. Shown flat, not under a core checkbox. */
-    ungrouped?: CardCoreCard[];
+    /** Rows in timeline-gutter order. */
+    entries?: CardFilterEntry[];
     /** Hidden `processId\\0coreId` pairs. An empty core id hides the whole card. */
     hiddenCardCores?: readonly string[];
     locale?: string;
   }>(),
   {
-    groups: () => [],
-    ungrouped: () => [],
+    entries: () => [],
     hiddenCardCores: () => [],
     locale: undefined,
   },
@@ -52,6 +49,10 @@ const PANEL_GAP_PX = 6;
 const PANEL_MARGIN_PX = 8;
 
 const hidden = computed(() => new Set(props.hiddenCardCores));
+
+function asGroup(entry: CardFilterEntry): CardCoreGroup {
+  return entry as CardCoreGroup;
+}
 
 function positionPanel() {
   const trigger = triggerRef.value;
@@ -191,38 +192,39 @@ function cardChecked(processId: string, coreId: string): boolean {
           data-testid="card-filter-list"
         >
           <p
-            v-if="groups.length === 0 && ungrouped.length === 0"
+            v-if="entries.length === 0"
             class="pr-filter__empty"
             data-testid="card-filter-empty"
           >
             {{ t('filterNoCards', locale) }}
           </p>
           <template
-            v-for="group in groups"
-            :key="group.coreId"
+            v-for="entry in entries"
+            :key="entry.kind === 'core' ? `core:${entry.coreId}` : entry.card.id"
           >
+            <template v-if="entry.kind === 'core'">
             <label class="pr-filter__item pr-filter__item--core">
               <span class="pr-filter__check">
                 <input
                   type="checkbox"
                   class="pr-filter__check-input"
                   data-testid="card-filter-core"
-                  :data-core-id="group.coreId"
-                  :checked="coreCheckState(group, hidden) === 'all'"
-                  :indeterminate="coreCheckState(group, hidden) === 'some'"
-                  :aria-checked="coreCheckState(group, hidden) === 'all' ? 'true' : coreCheckState(group, hidden) === 'some' ? 'mixed' : 'false'"
-                  @change="onCoreChange(group, ($event.target as HTMLInputElement).checked)"
+                  :data-core-id="entry.coreId"
+                  :checked="coreCheckState(asGroup(entry), hidden) === 'all'"
+                  :indeterminate="coreCheckState(asGroup(entry), hidden) === 'some'"
+                  :aria-checked="coreCheckState(asGroup(entry), hidden) === 'all' ? 'true' : coreCheckState(asGroup(entry), hidden) === 'some' ? 'mixed' : 'false'"
+                  @change="onCoreChange(asGroup(entry), ($event.target as HTMLInputElement).checked)"
                 >
                 <span
                   class="pr-filter__check-dot"
                   aria-hidden="true"
                 />
               </span>
-              <span class="pr-filter__name">Core {{ group.coreId }}</span>
+              <span class="pr-filter__name">Core {{ entry.coreId }}</span>
             </label>
             <label
-              v-for="card in group.cards"
-              :key="`${group.coreId}:${card.id}`"
+              v-for="card in entry.cards"
+              :key="`${entry.coreId}:${card.id}`"
               class="pr-filter__item pr-filter__item--card"
             >
               <span class="pr-filter__check">
@@ -230,10 +232,10 @@ function cardChecked(processId: string, coreId: string): boolean {
                   type="checkbox"
                   class="pr-filter__check-input"
                   data-testid="card-filter-card"
-                  :data-core-id="group.coreId"
+                  :data-core-id="entry.coreId"
                   :data-card-id="card.id"
-                  :checked="cardChecked(card.id, group.coreId)"
-                  @change="onCardChange(card.id, group.coreId, ($event.target as HTMLInputElement).checked)"
+                  :checked="cardChecked(card.id, entry.coreId)"
+                  @change="onCardChange(card.id, entry.coreId, ($event.target as HTMLInputElement).checked)"
                 >
                 <span
                   class="pr-filter__check-dot"
@@ -242,28 +244,28 @@ function cardChecked(processId: string, coreId: string): boolean {
               </span>
               <span class="pr-filter__name">{{ card.name }}</span>
             </label>
+            </template>
+            <label
+              v-else
+              class="pr-filter__item"
+            >
+              <span class="pr-filter__check">
+                <input
+                  type="checkbox"
+                  class="pr-filter__check-input"
+                  data-testid="card-filter-ungrouped"
+                  :data-card-id="entry.card.id"
+                  :checked="cardChecked(entry.card.id, '')"
+                  @change="onCardChange(entry.card.id, '', ($event.target as HTMLInputElement).checked)"
+                >
+                <span
+                  class="pr-filter__check-dot"
+                  aria-hidden="true"
+                />
+              </span>
+              <span class="pr-filter__name">{{ entry.card.name }}</span>
+            </label>
           </template>
-          <label
-            v-for="card in ungrouped"
-            :key="card.id"
-            class="pr-filter__item"
-          >
-            <span class="pr-filter__check">
-              <input
-                type="checkbox"
-                class="pr-filter__check-input"
-                data-testid="card-filter-ungrouped"
-                :data-card-id="card.id"
-                :checked="cardChecked(card.id, '')"
-                @change="onCardChange(card.id, '', ($event.target as HTMLInputElement).checked)"
-              >
-              <span
-                class="pr-filter__check-dot"
-                aria-hidden="true"
-              />
-            </span>
-            <span class="pr-filter__name">{{ card.name }}</span>
-          </label>
         </div>
       </div>
     </Teleport>

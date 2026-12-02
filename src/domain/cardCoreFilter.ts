@@ -12,10 +12,21 @@ export interface CardCoreGroup {
   cards: CardCoreCard[];
 }
 
+/**
+ * One filter row, in timeline-gutter order.
+ * `core` is a core header plus the cards under it. `card` is a card with no core lane.
+ */
+export type CardFilterEntry =
+  | { kind: 'core'; coreId: string; cards: CardCoreCard[] }
+  | { kind: 'card'; card: CardCoreCard };
+
 /** `all` every card shown, `none` every card hidden, `some` mixed. */
 export type CoreCheckState = 'all' | 'some' | 'none';
 
 const CORE_LANE = /^Core(\d+)\./;
+
+/** Filter id for the 统计分析 overview-chart block. Not a swim process. */
+export const OVERVIEW_CHARTS_CARD_ID = 'overview-charts';
 
 /** Hidden-pair key. Process ids never contain NUL. */
 export function cardCoreKey(processId: string, coreId: string): string {
@@ -28,33 +39,62 @@ export function coreIdFromLaneName(name: string): string | null {
   return CORE_LANE.exec(head)?.[1] ?? null;
 }
 
-function collectCoreIds(nodes: readonly SwimThread[], into: Set<string>): void {
-  for (const node of nodes) {
-    const coreId = coreIdFromLaneName(node.name);
-    if (coreId != null) into.add(coreId);
-    if (node.children) collectCoreIds(node.children, into);
-  }
+/** Core ids in the order their lanes appear in the card tree (gutter order). */
+function coresInGutterOrder(proc: SwimProcess): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const walk = (nodes: readonly SwimThread[]) => {
+    for (const node of nodes) {
+      const coreId = coreIdFromLaneName(node.name);
+      if (coreId != null && !seen.has(coreId)) {
+        seen.add(coreId);
+        ids.push(coreId);
+      }
+      if (node.children) walk(node.children);
+    }
+  };
+  walk(proc.threads);
+  return ids;
 }
 
-function coreIdsOf(proc: SwimProcess): string[] {
-  const ids = new Set<string>();
-  collectCoreIds(proc.threads, ids);
-  return [...ids].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-}
-
-/** Cards grouped by the core ids they contain. Cores numeric; cards in model order. */
-export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
-  const byCore = new Map<string, CardCoreCard[]>();
+/**
+ * Filter rows in gutter order: a core group opens at the first card that
+ * contains that core (tree order, not a numeric sort). A card with no core
+ * lane stays where that card sits among the processes. Cards under a core
+ * stay in process order.
+ */
+export function cardFilterEntries(model: SwimlaneModel): CardFilterEntry[] {
+  const cardsByCore = new Map<string, CardCoreCard[]>();
   for (const proc of model.processes) {
-    for (const coreId of coreIdsOf(proc)) {
-      const list = byCore.get(coreId) ?? [];
-      list.push({ id: proc.id, name: proc.name });
-      byCore.set(coreId, list);
+    const card = { id: proc.id, name: proc.name };
+    for (const coreId of coresInGutterOrder(proc)) {
+      const list = cardsByCore.get(coreId) ?? [];
+      list.push(card);
+      cardsByCore.set(coreId, list);
     }
   }
-  return [...byCore.keys()]
-    .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
-    .map((coreId) => ({ coreId, cards: byCore.get(coreId)! }));
+  const emitted = new Set<string>();
+  const entries: CardFilterEntry[] = [];
+  for (const proc of model.processes) {
+    const cores = coresInGutterOrder(proc);
+    if (cores.length === 0) {
+      entries.push({ kind: 'card', card: { id: proc.id, name: proc.name } });
+      continue;
+    }
+    for (const coreId of cores) {
+      if (emitted.has(coreId)) continue;
+      emitted.add(coreId);
+      entries.push({ kind: 'core', coreId, cards: cardsByCore.get(coreId)! });
+    }
+  }
+  return entries;
+}
+
+/** Cards grouped by the core ids they contain, in gutter order. */
+export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
+  return cardFilterEntries(model)
+    .filter((entry): entry is Extract<CardFilterEntry, { kind: 'core' }> => entry.kind === 'core')
+    .map((entry) => ({ coreId: entry.coreId, cards: entry.cards }));
 }
 
 /**
@@ -62,9 +102,9 @@ export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
  * which drops the whole card.
  */
 export function ungroupedCards(model: SwimlaneModel): CardCoreCard[] {
-  return model.processes
-    .filter((proc) => coreIdsOf(proc).length === 0)
-    .map((proc) => ({ id: proc.id, name: proc.name }));
+  return cardFilterEntries(model)
+    .filter((entry): entry is Extract<CardFilterEntry, { kind: 'card' }> => entry.kind === 'card')
+    .map((entry) => entry.card);
 }
 
 export function coreCheckState(

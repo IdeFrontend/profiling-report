@@ -86,9 +86,11 @@ import {
   isFolderNode,
 } from '../../domain/swimTree';
 import {
-  cardCoreGroups as buildCardCoreGroups,
+  cardCoreKey,
+  cardFilterEntries,
   filterSwimlaneCardCores,
-  ungroupedCards as listUngroupedCards,
+  OVERVIEW_CHARTS_CARD_ID,
+  type CardFilterEntry,
 } from '../../domain/cardCoreFilter';
 import { t, archMetricModeLabel } from '../../i18n';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
@@ -572,11 +574,17 @@ const clockFreqMHz = computed(() => resolveClockFreqMHz(report.value?.summary));
  * classic `trace.json` when the §11.14 catalog is absent). Hide when the
  * catalog selector is on communication / warpOccupy ([DATA-56]).
  */
-const showOverview = computed(() => {
+/** Series exist and the active trace is allowed to show them (DATA-56). */
+const overviewChartsOffered = computed(() => {
   if ((report.value?.overviewSeries?.length ?? 0) === 0) return false;
   const selected = selectedTimelineTraceId.value;
   return selected == null || selected === 'pipeTrace';
 });
+const showOverview = computed(
+  () =>
+    overviewChartsOffered.value &&
+    !hiddenCardCores.value.includes(cardCoreKey(OVERVIEW_CHARTS_CARD_ID, '')),
+);
 /** M4 performance-hints rows (adapter join); empty when absent (DATA-30). */
 const performanceHints = computed(() => report.value?.performanceHints ?? []);
 const hasPerformanceHints = computed(
@@ -1025,8 +1033,15 @@ const displaySwim = computed((): SwimlaneModel | null => {
   return filterSwimlaneCardCores(m, new Set(hiddenCardCores.value));
 });
 
-const cardCoreGroupList = computed(() => (swim.value ? buildCardCoreGroups(swim.value) : []));
-const ungroupedCardList = computed(() => (swim.value ? listUngroupedCards(swim.value) : []));
+const cardFilterEntryList = computed((): CardFilterEntry[] => {
+  const entries = swim.value ? cardFilterEntries(swim.value) : [];
+  if (!overviewChartsOffered.value) return entries;
+  // Gutter paints 统计分析 above every card.
+  return [
+    { kind: 'card', card: { id: OVERVIEW_CHARTS_CARD_ID, name: t('overviewStats', props.locale) } },
+    ...entries,
+  ];
+});
 
 watch(displaySwim, (model) => {
   if (!model) return;
@@ -2629,8 +2644,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       :pick-baseline-file="pickBaselineFile"
       :recent-baselines="recentBaselines"
       :comparing="baselineComparing"
-      :card-core-groups="cardCoreGroupList"
-      :ungrouped-cards="ungroupedCardList"
+      :card-filter-entries="cardFilterEntryList"
       :hidden-card-cores="hiddenCardCores"
       @update:hidden-card-cores="hiddenCardCores = $event"
       @update:search-query="onSearch"
@@ -2703,8 +2717,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :pick-baseline-file="pickBaselineFile"
           :recent-baselines="recentBaselines"
           :comparing="baselineComparing"
-          :card-core-groups="cardCoreGroupList"
-          :ungrouped-cards="ungroupedCardList"
+          :card-filter-entries="cardFilterEntryList"
           :hidden-card-cores="hiddenCardCores"
           @update:hidden-card-cores="hiddenCardCores = $event"
           @update:search-query="onSearch"
