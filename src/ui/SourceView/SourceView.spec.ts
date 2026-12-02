@@ -745,6 +745,130 @@ describe('SourceView', () => {
     expect(row1.find('[data-col="assembly"]').text().length).toBeGreaterThan(0);
   });
 
+  it('PR-SOURCE-034: empty metric columns are hidden in Source and SASS; zero stays data', async () => {
+    const base = mockSourceCorrelation();
+    const sourceFile = base.files[0]!;
+    const asmFile = base.assembly;
+    const model = {
+      ...base,
+      files: [
+        {
+          ...sourceFile,
+          lines: sourceFile.lines.map((row) => ({
+            ...row,
+            values: {
+              ...row.values,
+              // Every row empty → hidden.
+              warpOccupancy: null,
+              // Recorded zero across every row → still a numeric column.
+              instructionsExecuted: 0,
+            },
+          })),
+        },
+      ],
+      assembly: {
+        ...asmFile,
+        lines: asmFile.lines.map((row) => ({
+          ...row,
+          values: { ...row.values, samplingStall: null },
+        })),
+      },
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+
+    const sourceLabels = wrapper
+      .findAll('[data-testid="sudu-metrics-header-cols"] th.pr-sudu-pane__metric-th')
+      .map((th) => th.text());
+    expect(sourceLabels).toEqual(['Instructions Executed', 'Sampling Stall']);
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    expect(sourceTable.find('tr[data-line="1"] [data-col="warpOccupancy"]').exists()).toBe(false);
+    expect(sourceTable.find('tr[data-line="1"] [data-col="instructionsExecuted"]').exists()).toBe(true);
+
+    const asm = wrapper.find('[data-testid="asm-table-pane"]');
+    const asmLabels = asm.findAll('[data-testid="source-metrics-head"] th').map((th) => th.text());
+    expect(asmLabels).toEqual([
+      '#',
+      'Address',
+      'Assembly',
+      'Instructions Executed',
+      'Warp Occupancy',
+    ]);
+    expect(asm.find('tr[data-line="1"] [data-col="samplingStall"]').exists()).toBe(false);
+
+    // The hidden column is not offered by Navigate By either.
+    await wrapper.get('[data-testid="source-navigate-by"]').trigger('click');
+    const sourceNav = [...document.querySelectorAll('[data-testid="source-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    // A column of zeros stays visible but has no row to step through.
+    expect(sourceNav).not.toContain('warpOccupancy');
+    expect(sourceNav).not.toContain('instructionsExecuted');
+    expect(sourceNav).toEqual(['samplingStall']);
+    await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
+    const asmNav = [...document.querySelectorAll('[data-testid="source-asm-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    expect(asmNav).not.toContain('samplingStall');
+    expect(asmNav).toContain('warpOccupancy');
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-034: file switch falls back to the first visible Navigate By column', async () => {
+    const base = mockSourceCorrelation();
+    const first = base.files[0]!;
+    const second = {
+      ...first,
+      id: 'other.cpp',
+      path: 'other.cpp',
+      // No row to step through for Warp Occupancy here; Instructions still have data.
+      lines: first.lines.map((row) => ({
+        ...row,
+        values: { ...row.values, warpOccupancy: null },
+      })),
+    };
+    const model = { ...base, files: [first, second] };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+
+    await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
+
+    await pickNavigate(wrapper, 'source-file-select', 'other.cpp');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.cpp');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain(
+      'Instructions Executed',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-034: model change falls back to the first navigable SASS column', async () => {
+    const base = mockSourceCorrelation();
+    const wrapper = mount(SourceView, { props: { model: base } });
+    await flushPromises();
+
+    await pickNavigate(wrapper, 'source-asm-navigate-by', 'warpOccupancy');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
+      'Warp Occupancy',
+    );
+
+    // Same file ids keep the current SASS pick. Only all-zero occupancy makes it stale.
+    const next = {
+      ...base,
+      assembly: {
+        ...base.assembly,
+        lines: base.assembly.lines.map((row) => ({
+          ...row,
+          values: { ...row.values, warpOccupancy: 0 },
+        })),
+      },
+    };
+    await wrapper.setProps({ model: next });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
+      'Instructions Executed',
+    );
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-014f: focused caret ownership + scroll-origin mirror', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model } });
