@@ -477,7 +477,10 @@ function syncToolbarClipInert() {
   for (const el of bar.querySelectorAll<HTMLElement>('[data-toolbar-clip]')) {
     const r = el.getBoundingClientRect();
     const clipped = r.width > 0 && r.right > barRight + 0.5;
-    if (clipped) el.setAttribute('inert', '');
+    // The filter is the only way to show a hidden card again, so a clipped
+    // toolbar must still leave it focusable.
+    const keep = el.dataset.testid === 'toggle-filter';
+    if (clipped && !keep) el.setAttribute('inert', '');
     else el.removeAttribute('inert');
   }
 }

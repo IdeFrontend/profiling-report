@@ -645,6 +645,7 @@ describe('ReportToolbar', () => {
     const aside = wrapper.find('[data-testid="toggle-aside"]').element as HTMLElement;
     const guide = wrapper.find('[data-testid="open-user-guide"]').element as HTMLElement;
     const search = wrapper.find('.pr-toolbar__search').element as HTMLElement;
+    const filter = wrapper.find('[data-testid="toggle-filter"]').element as HTMLElement;
 
     expect(fit.hasAttribute('data-toolbar-clip')).toBe(true);
     expect(measure.hasAttribute('data-toolbar-clip')).toBe(true);
@@ -674,9 +675,11 @@ describe('ReportToolbar', () => {
     vi.spyOn(layers, 'getBoundingClientRect').mockReturnValue(rect(120, 148));
     vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect(150, 178));
     vi.spyOn(guide, 'getBoundingClientRect').mockReturnValue(rect(180, 208));
+    vi.spyOn(filter, 'getBoundingClientRect').mockReturnValue(rect(70, 98));
 
     (wrapper.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
     expect(fit.hasAttribute('inert')).toBe(false);
+    expect(filter.hasAttribute('inert')).toBe(false);
     expect(measure.hasAttribute('inert')).toBe(true);
     expect(layers.hasAttribute('inert')).toBe(true);
     expect(aside.hasAttribute('inert')).toBe(true);
