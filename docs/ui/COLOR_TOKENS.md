@@ -38,6 +38,23 @@ Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MST
 
 Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
+<a id="assembly-syntax"></a>
+
+## Assembly syntax (#299)
+
+The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-034`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.5:1 on the `#1E1E1E` metrics plane.
+
+| Token | Hex | Role |
+|-------|-----|------|
+| `--pr-asm-mnemonic` | `#4EC9B0` | Instruction name (`LDG`, `ADD`, `MOV`) |
+| `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a SASS guard (`@!P0`) |
+| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `X29`, `PT`, `SR_CTAID.X`) |
+| `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`) |
+| `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
+| `--pr-asm-punct` | `#808080` | Brackets, commas, backtick, negation |
+
+Source-pane text is **not** covered: it stays the Sudu editor's own rendering.
+
 ## PIPE occupancy + category keys
 
 Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLoadAnalysis/screenshot.png) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar.
@@ -131,6 +148,12 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-axis-tick: #313131;
   --pr-axis-tick-muted: #313131;
   --pr-axis-band-muted: #1b1b1b;
+  --pr-asm-mnemonic: #4ec9b0;
+  --pr-asm-type: #c586c0;
+  --pr-asm-register: #9cdcfe;
+  --pr-asm-number: #b5cea8;
+  --pr-asm-operand: #d4d4d4;
+  --pr-asm-punct: #808080;
 }
 ```
 

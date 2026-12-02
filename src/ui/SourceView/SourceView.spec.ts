@@ -869,6 +869,39 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-036: SASS Assembly paints instruction, type and operand runs', async () => {
+    const model = mockSourceCorrelation();
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+    const asm = wrapper.find('[data-testid="asm-table-pane"]');
+
+    const row1 = asm.find('tr[data-line="1"] [data-col="assembly"]');
+    expect(row1.find('.pr-src-asm__tok--mnemonic').text()).toBe('IMAD');
+    expect(row1.text().trim()).toBe(model.assembly.lines[0]!.values.assembly);
+    expect(row1.findAll('.pr-src-asm__tok--register').map((n) => n.text())).toEqual([
+      'R0',
+      'R1',
+      'R2',
+    ]);
+    expect(row1.findAll('.pr-src-asm__tok--number').map((n) => n.text())).toEqual([
+      '0x0',
+      '0x4',
+    ]);
+
+    // Dotted modifiers are their own run: `LDG.E` → name + type.
+    const row2 = asm.find('tr[data-line="2"] [data-col="assembly"]');
+    expect(row2.find('.pr-src-asm__tok--type').text()).toBe('.E');
+
+    // Search chip still marks the hit and keeps the syntax kind.
+    await wrapper.find('[data-testid="source-search"]').setValue('FFMA');
+    await wrapper.vm.$nextTick();
+    const hit = asm.find('[data-testid="source-asm-match"]');
+    expect(hit.exists()).toBe(true);
+    expect(hit.classes()).toContain('pr-field-match');
+    expect(hit.classes()).toContain('pr-src-asm__tok--mnemonic');
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-014f: focused caret ownership + scroll-origin mirror', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model } });
