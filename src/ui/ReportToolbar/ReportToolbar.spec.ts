@@ -198,6 +198,7 @@ describe('ReportToolbar', () => {
     expect(rowOrder[0]).toBe('card-filter-all');
     expect(rowOrder[1]).toBe('card-filter-ungrouped');
     expect(rowOrder[2]).toBe('card-filter-core');
+    expect(core().closest('label')?.querySelector('.pr-filter__name')?.textContent).toBe('核心 0');
     const all = () =>
       document.querySelector<HTMLInputElement>('[data-testid="card-filter-all"]')!;
     expect(all().checked).toBe(true);

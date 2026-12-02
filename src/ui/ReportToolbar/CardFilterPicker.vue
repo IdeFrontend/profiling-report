@@ -325,7 +325,7 @@ function onAllChange(checked: boolean) {
                   aria-hidden="true"
                 />
               </span>
-              <span class="pr-filter__name">Core {{ entry.coreId }}</span>
+              <span class="pr-filter__name">{{ t('cardFilterCore', locale).replace('{id}', entry.coreId) }}</span>
             </label>
             <label
               v-for="card in entry.cards"
