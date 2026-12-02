@@ -733,7 +733,7 @@ describe('ReportToolbar', () => {
     vi.spyOn(layers, 'getBoundingClientRect').mockReturnValue(rect(120, 148));
     vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect(150, 178));
     vi.spyOn(guide, 'getBoundingClientRect').mockReturnValue(rect(180, 208));
-    vi.spyOn(filter, 'getBoundingClientRect').mockReturnValue(rect(70, 98));
+    vi.spyOn(filter, 'getBoundingClientRect').mockReturnValue(rect(110, 138));
 
     (wrapper.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
     expect(fit.hasAttribute('inert')).toBe(false);
