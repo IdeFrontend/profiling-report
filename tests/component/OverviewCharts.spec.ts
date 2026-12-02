@@ -493,6 +493,8 @@ describe('OverviewCharts', () => {
     await band.trigger('click');
     expect(wrap.emitted('update:collapsed')).toBeUndefined();
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);
+    const src = (await import('../../src/ui/TimelineView/OverviewCharts/OverviewCharts.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-overview-header-hit\s*\{[^}]*pointer-events:\s*none/);
   });
 
   it('PR-OV-008: overview header gutter has no vertical splitter', async () => {

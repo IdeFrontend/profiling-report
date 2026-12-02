@@ -878,6 +878,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   position: absolute;
   inset: 0;
   z-index: 0;
+  pointer-events: none;
 }
 
 .pr-overview-header-track {
