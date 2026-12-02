@@ -831,13 +831,18 @@ watch(
   },
 );
 
+// Drop the canvas before v-if unmounts its host; the next real file reboots.
+watch(missingSource, (missing) => {
+  if (!missing) return;
+  disposeEditor();
+});
+
 watch(
   () => props.file,
   async (file) => {
     if (!editor || !pool || !model) {
-      // A placeholder booted no canvas; real text (host resolve) boots it now.
-      // Reset first so the loading overlay covers the blank plane until geometry.
-      if (!missingSource.value) ready.value = false;
+      // A placeholder shows its card; real text hides the plane until geometry.
+      ready.value = missingSource.value;
       void boot();
       return;
     }
@@ -913,9 +918,7 @@ onMounted(() => {
   });
 });
 
-onBeforeUnmount(() => {
-  disposed = true;
-  window.removeEventListener('resize', scheduleGeomRefresh);
+function disposeEditor() {
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
   ignoreCaret = false;
@@ -924,6 +927,7 @@ onBeforeUnmount(() => {
   detachCopyMenuListeners();
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
+  tableScrollEl.value = null;
   editor?.setVScrollListener(null);
   editor?.setCaretListener(null);
   editor?.highlightRanges?.(null);
@@ -932,6 +936,12 @@ onBeforeUnmount(() => {
   editor = null;
   model = null;
   doc = null;
+}
+
+onBeforeUnmount(() => {
+  disposed = true;
+  window.removeEventListener('resize', scheduleGeomRefresh);
+  disposeEditor();
 });
 
 defineExpose({

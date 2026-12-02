@@ -439,7 +439,8 @@ function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
     return false;
   }
   const model = sideDiffEditor(sideDiff)?.$model;
-  if (model) model.$caretLine0 = docLine - 1;
+  if (!model) return false;
+  model.$caretLine0 = docLine - 1;
   paintCanvasRanges();
   return true;
 }
@@ -967,7 +968,7 @@ watch(
   (model) => {
     // setModel replaces the document the ranges were written on.
     bindDiffModel(model);
-    paintCanvasRanges();
+    applyCurrentViewRow(props.currentViewRow ?? null);
   },
 );
 

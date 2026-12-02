@@ -576,7 +576,6 @@ const messages = {
 export type MessageKey = keyof (typeof messages)['en'];
 
 /** Resolve locale; default zh-CN per packaging interim PKG-2. */
-// Test marker from review comment.
 export function resolveLocale(locale?: string): LocaleCode {
   if (!locale) return 'zh-CN';
   const lower = locale.toLowerCase();
