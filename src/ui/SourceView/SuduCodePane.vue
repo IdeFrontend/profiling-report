@@ -843,6 +843,8 @@ watch(
   () => props.file,
   async (file) => {
     if (!editor || !pool || !model) {
+      // PR-SOURCE-015: drop the stale caret row when a sparse file replaces the document.
+      if (file.sparse) caretDocRow.value = null;
       // A placeholder shows its card; real text hides the plane until geometry.
       ready.value = missingSource.value;
       void boot();

@@ -305,6 +305,8 @@ function scrollToRow(index: number): void {
 
 /** Navigate By and search follow the focused pane, the way the Source tab does. */
 const navCursor = ref(-1);
+/** Row marked for the current view; survives a pane switch while navCursor follows focus. */
+const markCursor = ref(-1);
 
 function hasNavigateData(value: number | string | null | undefined): boolean {
   return typeof value === 'number' ? value !== 0 : value != null && value !== '';
@@ -355,6 +357,10 @@ watch([displayRows, navigateBy, activeSide], () => {
   searchCursor.value = -1;
 });
 
+watch([displayRows, navigateBy], () => {
+  markCursor.value = -1;
+});
+
 /** View rows with Navigate By data in document order, on the focused pane. */
 const dataRows = computed<number[]>(() => {
   const byLine = activeByLine();
@@ -389,6 +395,7 @@ function revealViewRow(index: number): void {
 /** Mark the Navigate By / click current row without scrolling. */
 function markViewRow(index: number): void {
   navCursor.value = index;
+  markCursor.value = index;
 }
 
 /** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */
@@ -404,7 +411,7 @@ function jumpToViewRow(index: number): void {
 }
 
 /** 1-based view row for metrics current + SideDiff caret; null until Navigate By / click. */
-const currentViewRow = computed(() => (navCursor.value >= 0 ? navCursor.value + 1 : null));
+const currentViewRow = computed(() => (markCursor.value >= 0 ? markCursor.value + 1 : null));
 
 /**
  * Metrics or canvas click: mirror the row mark in both panes. A canvas click
