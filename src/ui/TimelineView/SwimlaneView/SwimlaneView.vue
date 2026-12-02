@@ -48,6 +48,7 @@ import {
   counterMarkerSizePx,
 } from '../../counterHoverMarkers';
 import Chevron from '../../Chevron.vue';
+import { OVERVIEW_CHARTS_CARD_ID } from '../../../domain/cardCoreFilter';
 import type { GutterMetric } from '../../../domain/gutterMetrics';
 import OverviewCharts from '../OverviewCharts/OverviewCharts.vue';
 import {
@@ -62,6 +63,7 @@ import type { CounterHoverPayload } from './SwimlaneCanvas/SwimlaneCanvas.vue';
 import CounterHoverTip from './CounterHoverTip.vue';
 import { animateProgress, prefersReducedMotion } from '../animateViewWindow';
 import { gutterMetricLabel, t } from '../../../i18n';
+import CloseButton from '../../CloseButton.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -148,6 +150,7 @@ const emit = defineEmits<{
   'update:measure-range': [range: MeasureRange | null];
   'suppress-measure-dt': [suppress: boolean];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
+  'hide-card': [cardId: string];
 }>();
 
 const gutterRef = ref<{ root: HTMLElement | null } | null>(null);
@@ -1264,6 +1267,7 @@ defineExpose({
         @wheel="onOverviewWheel"
         @pan="emit('pan', $event)"
         @update:collapsed="onOverviewCollapsedUpdate"
+        @hide="emit('hide-card', OVERVIEW_CHARTS_CARD_ID)"
       />
 
       <button
@@ -1385,6 +1389,14 @@ defineExpose({
               @update:model-value="onMetricChange(strip.id, $event as GutterMetric)"
             />
           </span>
+          <CloseButton
+            class="pr-card-strip__hide"
+            data-testid="card-strip-hide"
+            :label="t('hideCard', locale).replace('{name}', strip.name)"
+            @click.stop="emit('hide-card', strip.id)"
+            @keydown.enter.stop
+            @keydown.space.stop
+          />
         </div>
       </div>
 
@@ -1733,6 +1745,18 @@ defineExpose({
   align-items: center;
   gap: 6px;
   padding: 0 8px;
+}
+
+.pr-card-strip > .pr-card-strip__hide {
+  grid-column: 2;
+  justify-self: end;
+  align-self: center;
+  margin-right: 16px;
+  color: #b3b3b3;
+}
+
+.pr-card-strip > .pr-card-strip__hide:hover {
+  color: #ffffff;
 }
 
 .pr-card-strip__name {

@@ -119,6 +119,46 @@ describe('SwimlaneView', () => {
     expect(wrapper.emitted('toggle-group')).toEqual([['card0']]);
   });
 
+  it('PR-SWIMVIEW-052: card strip close emits hide-card and does not toggle', async () => {
+    const view = createViewState({
+      minTime: 0,
+      maxTime: 1000,
+      processes: [],
+    });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          {
+            id: 'card0',
+            name: 'Card0',
+            lanes: [{ id: 'l1', name: 'Lane', color: '#f00', utilization: 0.5 }],
+          },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [
+            {
+              id: 'card0',
+              name: 'Card0',
+              threads: [{ id: 'l1', name: 'Lane', events: [] }],
+            },
+          ],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    const hide = wrapper.get('[data-testid="card-strip-hide"]');
+    expect(hide.attributes('aria-label')).toBe('隐藏 Card0');
+    await hide.trigger('click');
+    expect(wrapper.emitted('hide-card')).toEqual([['card0']]);
+    expect(wrapper.emitted('toggle-group')).toBeUndefined();
+  });
+
   it('PR-SWIMVIEW-047: card strip name title only while truncated', async () => {
     const longName = 'AIC_SCALAR_LDST (very_long_card_header_name_for_ellipsis)';
     const roHandles: { el: Element | null; fire: () => void }[] = [];

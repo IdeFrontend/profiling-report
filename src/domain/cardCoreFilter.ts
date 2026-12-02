@@ -97,6 +97,16 @@ export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
     .map((entry) => ({ coreId: entry.coreId, cards: entry.cards }));
 }
 
+/** Keys that hide this card: each core it contains, or the whole card when it has none. */
+export function hiddenKeysForCard(model: SwimlaneModel, processId: string): string[] {
+  if (processId === OVERVIEW_CHARTS_CARD_ID) return [cardCoreKey(processId, '')];
+  const proc = model.processes.find((item) => item.id === processId);
+  if (!proc) return [];
+  const cores = coresInGutterOrder(proc);
+  if (cores.length === 0) return [cardCoreKey(processId, '')];
+  return cores.map((coreId) => cardCoreKey(processId, coreId));
+}
+
 /**
  * Cards with no `CoreN.*` lane. Hidden with an empty core id (`processId\\0`),
  * which drops the whole card.

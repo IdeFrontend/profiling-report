@@ -3,8 +3,10 @@ import {
   cardCoreGroups,
   cardCoreKey,
   cardFilterEntries,
+  OVERVIEW_CHARTS_CARD_ID,
   coreCheckState,
   filterSwimlaneCardCores,
+  hiddenKeysForCard,
   ungroupedCards,
 } from '../../src/domain/cardCoreFilter';
 import type { SwimlaneModel, SwimProcess, SwimThread } from '../../src/domain/types';
@@ -76,6 +78,15 @@ describe('cardCoreFilter', () => {
     expect(cardFilterEntries(source).map((entry) => (
       entry.kind === 'card' ? entry.card.id : `core:${entry.coreId}`
     ))).toEqual(['other', 'core:2', 'core:0']);
+    expect(hiddenKeysForCard(model(), OVERVIEW_CHARTS_CARD_ID)).toEqual([
+      cardCoreKey(OVERVIEW_CHARTS_CARD_ID, ''),
+    ]);
+    expect(hiddenKeysForCard(model(), 'other')).toEqual([cardCoreKey('other', '')]);
+    expect(hiddenKeysForCard(model(), 'card0')).toEqual([
+      cardCoreKey('card0', '0'),
+      cardCoreKey('card0', '1'),
+      cardCoreKey('card0', '2'),
+    ]);
   });
 
   it('core check state is all, some, or none from the hidden set', () => {

@@ -89,6 +89,7 @@ import {
   cardCoreKey,
   cardFilterEntries,
   filterSwimlaneCardCores,
+  hiddenKeysForCard,
   OVERVIEW_CHARTS_CARD_ID,
   type CardFilterEntry,
 } from '../../domain/cardCoreFilter';
@@ -1032,6 +1033,16 @@ const displaySwim = computed((): SwimlaneModel | null => {
   if (!m || hiddenCardCores.value.length === 0) return m;
   return filterSwimlaneCardCores(m, new Set(hiddenCardCores.value));
 });
+
+function onHideCard(cardId: string) {
+  const model = swim.value;
+  if (!model) return;
+  const keys = hiddenKeysForCard(model, cardId);
+  if (keys.length === 0) return;
+  const next = new Set(hiddenCardCores.value);
+  for (const key of keys) next.add(key);
+  hiddenCardCores.value = [...next].sort();
+}
 
 const cardFilterEntryList = computed((): CardFilterEntry[] => {
   const entries = swim.value ? cardFilterEntries(swim.value) : [];
@@ -2815,6 +2826,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           @update:scroll-y="onScrollY"
           @update:window="onOverviewWindow"
           @toggle-group="onToggleGroup"
+          @hide-card="onHideCard"
           @pin-lane="onPinLane"
           @unpin-lane="onUnpinLane"
           @pin-overview="onPinOverview"

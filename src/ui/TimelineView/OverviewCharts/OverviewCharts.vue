@@ -5,6 +5,7 @@ import type { OverviewSeries } from '../../../domain/types';
 import { formatDisplayTimeAuto, nsPerPxForTrack } from '../../../domain/formatTime';
 import { t } from '../../../i18n';
 import Chevron from '../../Chevron.vue';
+import CloseButton from '../../CloseButton.vue';
 import PinIcon from '../../PinIcon.vue';
 import {
   LANE_GROUP_HEADER_FILL,
@@ -84,6 +85,7 @@ const emit = defineEmits<{
   /** Horizontal drag-pan (same sign as swimlane canvas). */
   pan: [deltaTime: number];
   'update:collapsed': [collapsed: boolean];
+  hide: [];
 }>();
 
 const VIEW_W = 1000;
@@ -534,6 +536,15 @@ const markerSets = computed((): OverviewMarkerSet[] => {
         @pointermove="onHeaderTrackPointerMove"
         @pointerleave="onHeaderTrackPointerLeave"
       />
+      <CloseButton
+        class="pr-overview-header-hide"
+        data-testid="overview-header-hide"
+        :label="t('hideCard', locale).replace('{name}', sectionTitle)"
+        @pointerdown.stop
+        @click.stop="emit('hide')"
+        @keydown.enter.stop
+        @keydown.space.stop
+      />
     </div>
 
     <div
@@ -857,10 +868,26 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 }
 
 .pr-overview-header-track {
+  grid-column: 2;
+  grid-row: 1;
   height: 100%;
   touch-action: none;
   /* Inherit the header's hand cursor — full strip is the collapse hit target. */
   cursor: pointer;
+}
+
+.pr-overview-header > .pr-overview-header-hide {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  margin-right: 16px;
+  z-index: 1;
+  color: #b3b3b3;
+}
+
+.pr-overview-header > .pr-overview-header-hide:hover {
+  color: #ffffff;
 }
 
 .pr-overview-chart-col {

@@ -108,6 +108,7 @@ const emit = defineEmits<{
   'update:measure-range': [range: MeasureRange | null];
   'focus-measure': [range: MeasureRange];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
+  'hide-card': [cardId: string];
 }>();
 
 const timeAxisRef = ref<HTMLElement | null>(null);
@@ -703,6 +704,7 @@ defineExpose({
       @pin-overview="emit('pin-overview', $event)"
       @unpin-overview="emit('unpin-overview', $event)"
       @update:gutter-metric="emit('update:gutter-metric', $event)"
+      @hide-card="emit('hide-card', $event)"
       @select="emit('select', $event)"
       @multi-select="emit('multi-select', $event)"
       @multi-select-preview="emit('multi-select-preview', $event)"
