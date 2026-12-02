@@ -88,6 +88,7 @@ import {
 import {
   cardCoreGroups as buildCardCoreGroups,
   filterSwimlaneCardCores,
+  ungroupedCards as listUngroupedCards,
 } from '../../domain/cardCoreFilter';
 import { t, archMetricModeLabel } from '../../i18n';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
@@ -1025,6 +1026,7 @@ const displaySwim = computed((): SwimlaneModel | null => {
 });
 
 const cardCoreGroupList = computed(() => (swim.value ? buildCardCoreGroups(swim.value) : []));
+const ungroupedCardList = computed(() => (swim.value ? listUngroupedCards(swim.value) : []));
 
 watch(displaySwim, (model) => {
   if (!model) return;
@@ -2628,6 +2630,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       :recent-baselines="recentBaselines"
       :comparing="baselineComparing"
       :card-core-groups="cardCoreGroupList"
+      :ungrouped-cards="ungroupedCardList"
       :hidden-card-cores="hiddenCardCores"
       @update:hidden-card-cores="hiddenCardCores = $event"
       @update:search-query="onSearch"
@@ -2701,6 +2704,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :recent-baselines="recentBaselines"
           :comparing="baselineComparing"
           :card-core-groups="cardCoreGroupList"
+          :ungrouped-cards="ungroupedCardList"
           :hidden-card-cores="hiddenCardCores"
           @update:hidden-card-cores="hiddenCardCores = $event"
           @update:search-query="onSearch"

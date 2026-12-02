@@ -36,14 +36,17 @@ function collectCoreIds(nodes: readonly SwimThread[], into: Set<string>): void {
   }
 }
 
+function coreIdsOf(proc: SwimProcess): string[] {
+  const ids = new Set<string>();
+  collectCoreIds(proc.threads, ids);
+  return [...ids].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+}
+
 /** Cards grouped by the core ids they contain. Cores numeric; cards in model order. */
 export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
   const byCore = new Map<string, CardCoreCard[]>();
   for (const proc of model.processes) {
-    const ids = new Set<string>();
-    collectCoreIds(proc.threads, ids);
-    const ordered = [...ids].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-    for (const coreId of ordered) {
+    for (const coreId of coreIdsOf(proc)) {
       const list = byCore.get(coreId) ?? [];
       list.push({ id: proc.id, name: proc.name });
       byCore.set(coreId, list);
@@ -52,6 +55,16 @@ export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
   return [...byCore.keys()]
     .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
     .map((coreId) => ({ coreId, cards: byCore.get(coreId)! }));
+}
+
+/**
+ * Cards with no `CoreN.*` lane. Hidden with an empty core id (`processId\\0`),
+ * which drops the whole card.
+ */
+export function ungroupedCards(model: SwimlaneModel): CardCoreCard[] {
+  return model.processes
+    .filter((proc) => coreIdsOf(proc).length === 0)
+    .map((proc) => ({ id: proc.id, name: proc.name }));
 }
 
 export function coreCheckState(
@@ -114,6 +127,7 @@ function processPaintable(nodes: readonly SwimThread[]): boolean {
 
 /**
  * Drop `Core{id}.*` lanes for each hidden `processId\\0coreId` pair.
+ * An empty core id drops the whole card.
  * Returns `model` unchanged when nothing is removed.
  */
 export function filterSwimlaneCardCores(
@@ -124,6 +138,10 @@ export function filterSwimlaneCardCores(
   let changed = false;
   const processes: SwimProcess[] = [];
   for (const proc of model.processes) {
+    if (hidden.has(cardCoreKey(proc.id, ''))) {
+      changed = true;
+      continue;
+    }
     const threads = pruneThreads(proc.threads, proc.id, hidden);
     const same =
       threads.length === proc.threads.length &&

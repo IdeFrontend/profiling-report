@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import {
   cardCoreKey,
   coreCheckState,
+  type CardCoreCard,
   type CardCoreGroup,
 } from '../../domain/cardCoreFilter';
 
@@ -17,14 +18,17 @@ defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
-    /** Core → cards that contain that core. Empty when the model has no CoreN lanes. */
+    /** Core → cards that contain that core. */
     groups?: CardCoreGroup[];
-    /** Hidden `processId\\0coreId` pairs. Absent entries are checked (default: all shown). */
+    /** Cards with no core lane. Shown flat, not under a core checkbox. */
+    ungrouped?: CardCoreCard[];
+    /** Hidden `processId\\0coreId` pairs. An empty core id hides the whole card. */
     hiddenCardCores?: readonly string[];
     locale?: string;
   }>(),
   {
     groups: () => [],
+    ungrouped: () => [],
     hiddenCardCores: () => [],
     locale: undefined,
   },
@@ -187,7 +191,7 @@ function cardChecked(processId: string, coreId: string): boolean {
           data-testid="card-filter-list"
         >
           <p
-            v-if="groups.length === 0"
+            v-if="groups.length === 0 && ungrouped.length === 0"
             class="pr-filter__empty"
             data-testid="card-filter-empty"
           >
@@ -239,6 +243,27 @@ function cardChecked(processId: string, coreId: string): boolean {
               <span class="pr-filter__name">{{ card.name }}</span>
             </label>
           </template>
+          <label
+            v-for="card in ungrouped"
+            :key="card.id"
+            class="pr-filter__item"
+          >
+            <span class="pr-filter__check">
+              <input
+                type="checkbox"
+                class="pr-filter__check-input"
+                data-testid="card-filter-ungrouped"
+                :data-card-id="card.id"
+                :checked="cardChecked(card.id, '')"
+                @change="onCardChange(card.id, '', ($event.target as HTMLInputElement).checked)"
+              >
+              <span
+                class="pr-filter__check-dot"
+                aria-hidden="true"
+              />
+            </span>
+            <span class="pr-filter__name">{{ card.name }}</span>
+          </label>
         </div>
       </div>
     </Teleport>

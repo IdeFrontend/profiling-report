@@ -135,7 +135,11 @@ describe('ReportToolbar', () => {
       },
     ];
     const wrapper = mount(ReportToolbar, {
-      props: { ...defaultProps, cardCoreGroups: groups },
+      props: {
+        ...defaultProps,
+        cardCoreGroups: groups,
+        ungroupedCards: [{ id: 'other', name: 'Other' }],
+      },
       attachTo: document.body,
     });
     const ids = wrapper.findAll('[data-toolbar-clip]').map((n) => n.attributes('data-testid'));
@@ -154,6 +158,7 @@ describe('ReportToolbar', () => {
     const core = () =>
       document.querySelector<HTMLInputElement>('[data-testid="card-filter-core"]')!;
     expect(cards()).toHaveLength(2);
+    expect(document.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(1);
     expect(cards().every((input) => input.checked)).toBe(true);
     expect(core().checked).toBe(true);
     expect(core().indeterminate).toBe(false);
