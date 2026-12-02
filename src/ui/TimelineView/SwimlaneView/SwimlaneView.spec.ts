@@ -2320,6 +2320,34 @@ describe('SwimlaneView', () => {
     expect(collapsed.find('[data-testid="card-metric-select"]').exists()).toBe(false);
   });
 
+  it('PR-SWIMVIEW-010: metric select falls back when the stored metric is not offered', () => {
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          {
+            id: 'card0',
+            name: 'Card0',
+            lanes: [{ id: 'l1', name: 'Lane', color: '#f00' }],
+          },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [{ id: 'card0', name: 'Card0', threads: [{ id: 'l1', name: 'Lane', events: [] }] }],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+        gutterMetricOptionsByCard: { card0: ['utilization'] as GutterMetric[] },
+        gutterMetricByCard: { card0: 'clockCycle' as GutterMetric },
+      },
+    });
+    expect(wrapper.get('[data-testid="card-metric-select"]').attributes('data-value')).toBe('utilization');
+  });
+
   it('PR-SWIMVIEW-011: metric select emits update:gutter-metric without toggle-group', async () => {
     const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
     const wrapper = mount(SwimlaneView, {

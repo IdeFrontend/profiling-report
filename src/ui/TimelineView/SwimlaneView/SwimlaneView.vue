@@ -1052,7 +1052,9 @@ function metricOptionsForCard(cardId: string): GutterMetric[] {
 }
 
 function selectedMetricForCard(cardId: string): GutterMetric | undefined {
-  return props.gutterMetricByCard?.[cardId];
+  const options = metricOptionsForCard(cardId);
+  const stored = props.gutterMetricByCard?.[cardId];
+  return stored != null && options.includes(stored) ? stored : options[0];
 }
 
 function onMetricChange(cardId: string, metric: GutterMetric) {

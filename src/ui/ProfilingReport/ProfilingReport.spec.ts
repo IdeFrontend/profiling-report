@@ -5747,6 +5747,7 @@ describe('ProfilingReport scaffold', () => {
 
     expect(wrapper.find('[data-testid="gutter-lane-card0-c0/pipe"]').exists()).toBe(false);
     expect(leafLabel('card0-c1/pipe')).toBe('40%');
+    expect(wrapper.get('[data-testid="card-metric-select"]').attributes('data-value')).toBe('utilization');
     wrapper.unmount();
   });
 
