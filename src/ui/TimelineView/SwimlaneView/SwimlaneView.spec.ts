@@ -161,6 +161,8 @@ describe('SwimlaneView', () => {
     await hide.trigger('click');
     expect(wrapper.emitted('hide-card')).toEqual([['card0']]);
     expect(wrapper.emitted('toggle-group')).toBeUndefined();
+    const src = (await import('./SwimlaneView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-card-strip__hit\s*\{[^}]*pointer-events:\s*none/);
   });
 
   it('PR-SWIMVIEW-047: card strip name title only while truncated', async () => {

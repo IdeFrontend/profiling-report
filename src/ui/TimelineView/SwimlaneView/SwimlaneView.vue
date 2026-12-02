@@ -1757,6 +1757,7 @@ defineExpose({
   position: absolute;
   inset: 0;
   z-index: 0;
+  pointer-events: none;
 }
 
 .pr-card-strip > .pr-card-strip__hide {

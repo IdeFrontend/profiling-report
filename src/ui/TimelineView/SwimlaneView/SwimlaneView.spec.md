@@ -107,7 +107,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 49. **PR-SWIMVIEW-049** — An in-flight lane scroll (`scroll-y` with `settled === false`) covers gutter row hits (gutter `::after`) and sets `pointer-events: none` on Card strips so sliding rows do not emit `lane-hover`. The gutter host still forwards wheel to `handleWheel`. Settle removes the cover and emits `hover-lane` for the gutter row under the pointer.
 50. **PR-SWIMVIEW-050** — Card strips mount only when their band intersects the body viewport plus 240px overscan, or the strip holds keyboard focus. A 0-height body keeps every strip. A body resize re-windows without another scroll. Visible strips still bake scroll into `top`.
 51. **PR-SWIMVIEW-051** — Gutter window scroll is content Y under the overview pad.
-52. **PR-SWIMVIEW-052** — Each Card strip has `card-strip-hide` at the right of the chart column. Clicking it emits `hide-card` with that card id and does not emit `toggle-group`. The close control sits outside the strip's `role="button"`.
+52. **PR-SWIMVIEW-052** — Each Card strip has `card-strip-hide` at the right of the chart column. Clicking it emits `hide-card` with that card id and does not emit `toggle-group`. The close control sits outside the strip's `role="button"`. The toggle hit ignores pointer events so the card name still receives hover.
 
 
 ## Visual
