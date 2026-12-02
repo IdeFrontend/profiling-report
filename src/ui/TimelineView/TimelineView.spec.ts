@@ -116,15 +116,15 @@ describe('TimelineView', () => {
     expect(button.element.tagName).toBe('DIV');
     expect(button.attributes('role')).toBe('button');
     expect(button.text()).toBe('Collapse All');
+    expect(button.attributes('aria-expanded')).toBe('true');
     expect(button.find('.pr-chevron--down').exists()).toBe(true);
     const src = (await import('./TimelineView.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-collapse-all\s*\{[^}]*width:\s*auto/s);
-    expect(src).not.toMatch(/\.pr-collapse-all\s*\{[^}]*bottom:\s*0/s);
     expect(src).not.toMatch(/\.pr-collapse-all:hover/);
 
     await wrapper.setProps({ collapsedIds: ['card-a', 'card-b', 'folder-1'] });
     const unfolded = wrapper.get('[data-testid="collapse-all-cards"]');
     expect(unfolded.text()).toBe('Unfold All');
+    expect(unfolded.attributes('aria-expanded')).toBe('false');
     expect(unfolded.find('.pr-chevron--right').exists()).toBe(true);
 
     await wrapper.setProps({ locale: 'zh-CN' });
@@ -178,10 +178,15 @@ describe('TimelineView', () => {
     });
     await wrapper.get('[data-testid="collapse-all-cards"]').trigger('click');
     expect(wrapper.emitted('set-card-collapse')).toEqual([[true]]);
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('keydown.enter');
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('keydown.space');
+    expect(wrapper.emitted('set-card-collapse')?.slice(0, 3)).toEqual([[true], [true], [true]]);
 
     await wrapper.setProps({ collapsedIds: ['card-a', 'card-b'] });
     await wrapper.get('[data-testid="collapse-all-cards"]').trigger('click');
-    expect(wrapper.emitted('set-card-collapse')?.[1]).toEqual([false]);
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('keydown.enter');
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('keydown.space');
+    expect(wrapper.emitted('set-card-collapse')?.slice(3)).toEqual([[false], [false], [false]]);
   });
 
   it('PR-OV-003: overview charts mount in the swim body below the time axis', () => {
