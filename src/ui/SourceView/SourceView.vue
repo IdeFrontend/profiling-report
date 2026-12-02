@@ -10,7 +10,7 @@ import AsmTablePane from './AsmTablePane.vue';
 import { paneBarsUseTwoLines } from './paneBarLayout';
 import SourcePillSelect from './SourcePillSelect.vue';
 import { sparseLayout } from './sourceDocument';
-import { visibleMetricsColumns } from './sourceColumns';
+import { hasNavigateData, navigableMetricsColumns, visibleMetricsColumns } from './sourceColumns';
 import SuduCodePane from './SuduCodePane.vue';
 
 /** ReportToolbar mounts `[data-testid=source-chrome-host]` on the tab row. */
@@ -288,11 +288,6 @@ function metricValue(file: SourceFileModel, line: number, colId: string): number
   const row = file.lines.find((l) => l.line === line);
   const v = row?.values[colId];
   return typeof v === 'number' ? v : 0;
-}
-
-/** Navigate By cell counts as data. A numeric 0 does not; a missing cell does not. */
-function hasNavigateData(v: number | string | null | undefined): boolean {
-  return typeof v === 'number' ? v !== 0 : v != null && v !== '';
 }
 
 /**
@@ -574,12 +569,12 @@ const asmFileOptions = computed(() => [
 const sourceNavigateOptions = computed(() =>
   navigateOptions(
     props.model.navigateBy,
-    sourceFile.value ? visibleMetricsColumns(sourceFile.value) : [],
+    sourceFile.value ? navigableMetricsColumns(sourceFile.value) : [],
   ),
 );
 
 const asmNavigateOptions = computed(() =>
-  navigateOptions(props.model.navigateBy, visibleMetricsColumns(props.model.assembly)),
+  navigateOptions(props.model.navigateBy, navigableMetricsColumns(props.model.assembly)),
 );
 
 /**
@@ -589,9 +584,9 @@ const asmNavigateOptions = computed(() =>
 watch(
   sourceNavigateOptions,
   (options) => {
-    if (!options.some((option) => option.id === sourceNavigateBy.value)) {
-      sourceNavigateBy.value = options[0]?.id ?? '';
-    }
+    if (options.some((option) => option.id === sourceNavigateBy.value)) return;
+    const first = options[0];
+    if (first) sourceNavigateBy.value = first.id;
   },
   { immediate: true },
 );
@@ -599,9 +594,9 @@ watch(
 watch(
   asmNavigateOptions,
   (options) => {
-    if (!options.some((option) => option.id === asmNavigateBy.value)) {
-      asmNavigateBy.value = options[0]?.id ?? '';
-    }
+    if (options.some((option) => option.id === asmNavigateBy.value)) return;
+    const first = options[0];
+    if (first) asmNavigateBy.value = first.id;
   },
   { immediate: true },
 );

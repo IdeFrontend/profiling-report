@@ -22,3 +22,17 @@ export function visibleMetricsColumns(
 ): SourceMetricsColumn[] {
   return file.metricsColumns.filter((column) => columnHasData(file, column.id));
 }
+
+/** Navigate By cell counts as data. A numeric 0 does not; a missing cell does not. */
+export function hasNavigateData(v: number | string | null | undefined): boolean {
+  return typeof v === 'number' ? v !== 0 : v != null && v !== '';
+}
+
+/** Visible columns with at least one row Navigate By can step through. */
+export function navigableMetricsColumns(
+  file: Pick<SourceFileModel, 'lines' | 'metricsColumns'>,
+): SourceMetricsColumn[] {
+  return visibleMetricsColumns(file).filter((column) =>
+    file.lines.some((row) => hasNavigateData(row.values[column.id])),
+  );
+}
