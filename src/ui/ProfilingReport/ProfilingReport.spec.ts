@@ -5678,6 +5678,78 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: hiding the only cycle core drops that gutter metric', async () => {
+    const leaf = (id: string, name: string) => ({
+      id,
+      name,
+      events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 40 }],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [
+                {
+                  id: 'card0-c0',
+                  name: 'Core0.Cube',
+                  events: [],
+                  children: [leaf('card0-c0/pipe', 'Core0.Cube/SCALAR')],
+                },
+                {
+                  id: 'card0-c1',
+                  name: 'Core1.Cube',
+                  events: [],
+                  children: [leaf('card0-c1/pipe', 'Core1.Cube/ICACHE_READ')],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          computeTables: [{
+            fileName: 'PipeUtilization.csv',
+            headers: ['aic_scalar_total_cycles'],
+            rows: [{ aic_scalar_total_cycles: '1000' }],
+            blockIds: [],
+          }],
+        },
+      },
+    });
+    const leafLabel = (id: string) =>
+      wrapper.get(`[data-testid="gutter-lane-${id}"]`).get('[data-testid="lane-util"]').attributes('aria-label');
+    await wrapper.get('[data-testid="card-metric-select"] .pr-metric-select__trigger').trigger('click');
+    const cycle = document.querySelector('[data-testid="card-metric-option-clockCycle"]') as HTMLElement | null;
+    expect(cycle).not.toBeNull();
+    cycle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(leafLabel('card0-c0/pipe')).toBe('1 000');
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="0"][data-card-id="card0"]',
+    )!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-lane-card0-c0/pipe"]').exists()).toBe(false);
+    expect(leafLabel('card0-c1/pipe')).toBe('40%');
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: the card header close hides that card', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,

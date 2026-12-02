@@ -989,7 +989,7 @@ function initGutterMetrics(model: SwimlaneModel | null): void {
 }
 
 const gutterMetricOptionsByCard = computed(() => {
-  const m = swim.value;
+  const m = displaySwim.value;
   if (!m) return {} as Record<string, GutterMetric[]>;
   const rows = pipeUtilRows.value;
   const out: Record<string, GutterMetric[]> = {};
