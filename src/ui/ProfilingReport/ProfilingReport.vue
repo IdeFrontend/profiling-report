@@ -1000,16 +1000,15 @@ const gutterMetricOptionsByCard = computed(() => {
 });
 
 const laneGroups = computed((): GutterGroup[] => {
-  const full = swim.value;
   const shown = displaySwim.value;
-  if (!full || !shown) return [];
+  if (!shown) return [];
   const rows = pipeUtilRows.value;
   return shown.processes.map((p) => {
     const options = gutterMetricOptionsByCard.value[p.id] ?? [];
     const stored = gutterMetricByCard.value[p.id];
     const metric =
       stored != null && options.includes(stored) ? stored : defaultGutterMetric(options);
-    const bars = metric != null ? gutterBarsForCard(full, rows, metric, p.id) : new Map();
+    const bars = metric != null ? gutterBarsForCard(shown, rows, metric, p.id) : new Map();
     return {
       id: p.id,
       name: p.name,

@@ -5624,6 +5624,60 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: a hidden core drops out of the parent folder utilization', async () => {
+    const coreLane = (id: string, name: string, duration: number) => ({
+      id,
+      name,
+      events: [] as { id: string; name: string; startTime: number; duration: number }[],
+      children: [
+        {
+          id: `${id}/pipe`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [
+                coreLane('card0-c0', 'Core0.Cube', 80),
+                coreLane('card0-c1', 'Core1.Cube', 20),
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const folder = () => wrapper.get('[data-testid="gutter-folder-card0/compute"]');
+    expect(folder().get('.pr-gutter__util-pct').text()).toBe('50%');
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const card = document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="1"][data-card-id="card0"]',
+    );
+    expect(card).not.toBeNull();
+    card!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(false);
+    expect(folder().get('.pr-gutter__util-pct').text()).toBe('80%');
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: the card header close hides that card', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,
