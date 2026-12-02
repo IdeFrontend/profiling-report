@@ -156,7 +156,8 @@ describe('ReportToolbar', () => {
     await flushPromises();
     const panel = document.querySelector('[data-testid="card-filter"]');
     expect(panel).not.toBeNull();
-    expect(panel?.getAttribute('aria-modal')).toBe('true');
+    expect(panel?.getAttribute('aria-modal')).toBeNull();
+    expect(panel?.getAttribute('role')).toBe('dialog');
     expect(panel?.getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement).toBe(document.querySelector('[data-testid="card-filter-all"]'));
     const boxes = [...panel!.querySelectorAll('input')];

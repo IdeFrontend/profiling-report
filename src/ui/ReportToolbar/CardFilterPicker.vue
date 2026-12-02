@@ -257,7 +257,6 @@ function onAllChange(checked: boolean) {
         id="card-filter-dialog"
         data-testid="card-filter"
         role="dialog"
-        aria-modal="true"
         tabindex="-1"
         :aria-label="t('filter', locale)"
         @keydown="onPanelTab"
