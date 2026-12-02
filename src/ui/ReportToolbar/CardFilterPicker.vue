@@ -141,6 +141,15 @@ function onPanelTab(e: KeyboardEvent) {
   }
 }
 
+watch(
+  () => props.entries,
+  async () => {
+    if (!open.value) return;
+    await nextTick();
+    positionPanel();
+  },
+);
+
 watch(open, async (isOpen) => {
   if (isOpen) {
     await nextTick();
