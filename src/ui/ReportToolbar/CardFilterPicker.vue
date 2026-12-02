@@ -120,12 +120,19 @@ function focusableInPanel(): HTMLElement[] {
 
 function onPanelTab(e: KeyboardEvent) {
   if (e.key !== 'Tab') return;
+  const panel = panelRef.value;
   const items = focusableInPanel();
-  if (items.length === 0) return;
+  if (!panel || items.length === 0) return;
   const first = items[0]!;
   const last = items[items.length - 1]!;
   const active = document.activeElement;
-  if (e.shiftKey && (active === first || !panelRef.value?.contains(active))) {
+  const inBody = active != null && panel.contains(active) && active !== panel;
+  if (!inBody) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (e.shiftKey && active === first) {
     e.preventDefault();
     last.focus();
   } else if (!e.shiftKey && active === last) {

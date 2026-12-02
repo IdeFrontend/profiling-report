@@ -163,6 +163,12 @@ describe('ReportToolbar', () => {
     boxes[boxes.length - 1]!.focus();
     panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     expect(document.activeElement).toBe(panel!.querySelector('button'));
+    (panel as HTMLElement).focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(panel!.querySelector('button'));
+    (panel as HTMLElement).focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(boxes[boxes.length - 1]);
     expect(btn.attributes('aria-expanded')).toBe('true');
     expect(panel?.id).toBe('card-filter-dialog');
     const box = (top: number, bottom: number, left = 0, right = 200) =>
