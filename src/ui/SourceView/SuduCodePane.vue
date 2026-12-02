@@ -32,6 +32,7 @@ import {
   sparseSourceDocument,
   type SparseSourceDocument,
 } from './sourceDocument';
+import { visibleMetricsColumns } from './sourceColumns';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -230,7 +231,7 @@ function restoreThemeIfOverridden() {
   editor.setTheme(suduEditorTheme());
 }
 
-const metricColumns = computed(() => props.file.metricsColumns);
+const metricColumns = computed(() => visibleMetricsColumns(props.file));
 const metricColIds = computed(() => metricColumns.value.map((c) => c.id));
 
 /** Same value-metric set as SourceMetricsTable — 16px outer / 12px between. */

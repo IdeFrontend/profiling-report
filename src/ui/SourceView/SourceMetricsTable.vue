@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { highlightParts } from '../searchHighlight';
 import { SOURCE_TAB_MONO_FAMILY } from './sourceFonts';
 import { sparseLayout } from './sourceDocument';
+import { visibleMetricsColumns } from './sourceColumns';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -64,6 +65,11 @@ const props = withDefaults(
      */
     rowTones?: Record<number, string>;
     /**
+     * Drop metric columns whose every row is empty (default). Source diff keeps
+     * the full set so the two sides stay column-aligned.
+     */
+    hideEmptyColumns?: boolean;
+    /**
      * Controlled column widths (px). When omitted the table keeps its own map
      * (Asm pane). Sudu pane passes a shared map so the external header stays aligned.
      */
@@ -81,6 +87,7 @@ const props = withDefaults(
     fontSizeCss: undefined,
     showHeader: true,
     showLineNumbers: false,
+    hideEmptyColumns: true,
     columnWidths: null,
     rowTones: undefined,
     locale: undefined,
@@ -136,8 +143,11 @@ const matchSet = computed(() => new Set(props.matchLines ?? []));
  * Metrics / listing columns. Source pane: Sudu owns `#` + source text, so this
  * table is metrics-only. SASS pane: full table including Address + Assembly
  * (no Sudu); optional leading `#` via `showLineNumbers`.
+ * Columns whose every row is empty are not rendered (a numeric 0 is data).
  */
-const columns = computed(() => props.file.metricsColumns);
+const columns = computed(() =>
+  props.hideEmptyColumns ? visibleMetricsColumns(props.file) : props.file.metricsColumns,
+);
 
 const widthKeys = computed(() => {
   const ids = columns.value.map((c) => c.id);

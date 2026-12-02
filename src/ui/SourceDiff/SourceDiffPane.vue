@@ -896,6 +896,7 @@ defineExpose({ setScrollCss, scrollToRow });
       <SourceMetricsTable
         v-model:column-widths="metricColWidths"
         :file="viewMetrics"
+        :hide-empty-columns="false"
         :row-tones="rowTones"
         :current-line="null"
         :row-height-css="rowH"

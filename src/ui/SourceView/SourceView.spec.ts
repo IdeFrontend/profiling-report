@@ -745,6 +745,70 @@ describe('SourceView', () => {
     expect(row1.find('[data-col="assembly"]').text().length).toBeGreaterThan(0);
   });
 
+  it('PR-SOURCE-034: empty metric columns are hidden in Source and SASS; zero stays data', async () => {
+    const base = mockSourceCorrelation();
+    const sourceFile = base.files[0]!;
+    const asmFile = base.assembly;
+    const model = {
+      ...base,
+      files: [
+        {
+          ...sourceFile,
+          lines: sourceFile.lines.map((row) => ({
+            ...row,
+            values: {
+              ...row.values,
+              // Every row empty → hidden.
+              warpOccupancy: null,
+              // Recorded zero across every row → still a numeric column.
+              instructionsExecuted: 0,
+            },
+          })),
+        },
+      ],
+      assembly: {
+        ...asmFile,
+        lines: asmFile.lines.map((row) => ({
+          ...row,
+          values: { ...row.values, samplingStall: null },
+        })),
+      },
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+
+    const sourceLabels = wrapper
+      .findAll('[data-testid="sudu-metrics-header-cols"] th.pr-sudu-pane__metric-th')
+      .map((th) => th.text());
+    expect(sourceLabels).toEqual(['Instructions Executed', 'Sampling Stall']);
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    expect(sourceTable.find('tr[data-line="1"] [data-col="warpOccupancy"]').exists()).toBe(false);
+    expect(sourceTable.find('tr[data-line="1"] [data-col="instructionsExecuted"]').exists()).toBe(true);
+
+    const asm = wrapper.find('[data-testid="asm-table-pane"]');
+    const asmLabels = asm.findAll('[data-testid="source-metrics-head"] th').map((th) => th.text());
+    expect(asmLabels).toEqual([
+      '#',
+      'Address',
+      'Assembly',
+      'Instructions Executed',
+      'Warp Occupancy',
+    ]);
+    expect(asm.find('tr[data-line="1"] [data-col="samplingStall"]').exists()).toBe(false);
+
+    // The hidden column is not offered by Navigate By either.
+    await wrapper.get('[data-testid="source-navigate-by"]').trigger('click');
+    const sourceNav = [...document.querySelectorAll('[data-testid="source-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    expect(sourceNav).not.toContain('warpOccupancy');
+    expect(sourceNav).toContain('instructionsExecuted');
+    await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
+    const asmNav = [...document.querySelectorAll('[data-testid="source-asm-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    expect(asmNav).not.toContain('samplingStall');
+    expect(asmNav).toContain('warpOccupancy');
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-014f: focused caret ownership + scroll-origin mirror', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model } });
