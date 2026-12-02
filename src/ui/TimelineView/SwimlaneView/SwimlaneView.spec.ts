@@ -113,7 +113,8 @@ describe('SwimlaneView', () => {
     });
 
     const strip = wrapper.get('[data-testid="card-strip-card0"]');
-    expect(strip.attributes('aria-expanded')).toBe('true');
+    expect(strip.attributes('aria-expanded')).toBeUndefined();
+    expect(strip.get('[role="button"]').attributes('aria-expanded')).toBe('true');
     expect(strip.text()).toContain('Card0');
     await strip.trigger('click');
     expect(wrapper.emitted('toggle-group')).toEqual([['card0']]);

@@ -461,11 +461,13 @@ describe('OverviewCharts', () => {
     });
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);
     const header = wrap.get('[data-testid="overview-header"]');
-    expect(header.attributes('aria-expanded')).toBe('true');
+    const toggle = wrap.get('[data-testid="overview-header-toggle"]');
+    expect(header.attributes('aria-expanded')).toBeUndefined();
+    expect(toggle.attributes('aria-expanded')).toBe('true');
     await header.trigger('click');
     expect(wrap.emitted('update:collapsed')?.[0]).toEqual([true]);
     expect(wrap.findAll('[data-series-id]')).toHaveLength(0);
-    expect(header.attributes('aria-expanded')).toBe('false');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
     await header.trigger('click');
     expect(wrap.emitted('update:collapsed')?.[1]).toEqual([false]);
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);

@@ -512,7 +512,6 @@ const markerSets = computed((): OverviewMarkerSet[] => {
       v-if="!isStrip"
       class="pr-overview-header"
       data-testid="overview-header"
-      :aria-expanded="!isCollapsed"
       @pointerdown="onHeaderPointerDown"
       @pointermove="onHeaderPointerMove"
       @click="onHeaderClick"

@@ -1359,7 +1359,6 @@ defineExpose({
           class="pr-card-strip"
           :data-card-id="strip.id"
           :data-testid="`card-strip-${strip.id}`"
-          :aria-expanded="strip.expanded"
           :style="{ top: `${strip.top}px`, height: `${LANE_GROUP_HEADER_HEIGHT}px` }"
           @pointerenter="clearCursor"
           @click="onCardStripActivate(strip.id, $event)"

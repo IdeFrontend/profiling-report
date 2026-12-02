@@ -57,7 +57,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 ## Acceptance Criteria
 
 1. **PR-SWIMVIEW-001** — Renders gutter and canvas side by side.
-2. **PR-SWIMVIEW-002** — Full-width Card strip at header Y; click emits `toggle-group`.
+2. **PR-SWIMVIEW-002** — Full-width Card strip at header Y; click emits `toggle-group`. `aria-expanded` is on the strip's `role="button"`, not the strip itself.
 3. **PR-SWIMVIEW-003** — Body hosts `gutter-resize-handle` under Card strips; body row uses `overflow: hidden` for scroll containment.
 4. **PR-SWIMVIEW-004** — Stacking: measure borders below Card strips (`z-index: 8`); swim cursor, Alt-measure chrome, and overlay scrollbar (`z-index: 9`) above Card strips; blue edge marks (`z-index: 10–11`) above the cursor / scrollbar band; pin↔body Alt-measure bridge also at `z-index: 9`.
 5. **PR-SWIMVIEW-005** — `pointerenter` on a Card strip clears the swim cursor and emits `cursor` `null` immediately.
