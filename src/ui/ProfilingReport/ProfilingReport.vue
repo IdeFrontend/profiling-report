@@ -1060,10 +1060,19 @@ watch(displaySwim, (model) => {
     onSelect(null);
     return;
   }
+  if (multiSelected.value.length === 0) return;
   const kept = multiSelected.value.filter((ev) => findEventInModel(model, ev.id));
   if (kept.length === multiSelected.value.length) return;
+  // One leftover is a single selection; none left clears the canvas dimming too.
+  if (kept.length <= 1) {
+    onSelect(kept[0] ?? null);
+    return;
+  }
   multiSelected.value = kept;
-  if (kept.length === 0) multiSelectSpan.value = null;
+  viewState.value = setMultiSelection(
+    viewState.value,
+    kept.map((ev) => ev.id),
+  );
 });
 
 /** Recompute preview height from wrap slack below lane content while live from closed. */

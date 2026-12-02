@@ -5746,4 +5746,54 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="gutter-lane-card0/c0"]').exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it('PR-ROOT-072: hiding cards trims multi-select and promotes a single leftover', async () => {
+    const card = (id: string) => ({
+      id,
+      name: id,
+      threads: [
+        {
+          id: `${id}/lane`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: id, startTime: 0, duration: 4 }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [card('card0'), card('card1'), card('card2')],
+    };
+    const events = swimlaneModel.processes.map((proc) => proc.threads[0]!.events[0]!);
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const vm = wrapper.vm as unknown as {
+      viewState: { selectedEventId: string | null; multiSelectedIds: string[] };
+    };
+    wrapper.findComponent({ name: 'TimelineView' }).vm.$emit('multi-select', events);
+    await nextTick();
+    expect(vm.viewState.multiSelectedIds).toEqual(['card0-e', 'card1-e', 'card2-e']);
+
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual(['card1-e', 'card2-e']);
+    expect(vm.viewState.selectedEventId).toBeNull();
+    expect(wrapper.find('[data-testid="multi-select-summary"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="card-strip-card1"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual([]);
+    expect(vm.viewState.selectedEventId).toBe('card2-e');
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="multi-select-summary"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="card-strip-card2"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual([]);
+    expect(vm.viewState.selectedEventId).toBeNull();
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });
