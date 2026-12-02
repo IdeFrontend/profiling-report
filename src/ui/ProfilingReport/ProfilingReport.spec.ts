@@ -99,6 +99,45 @@ function depsModel(): SwimlaneModel {
   };
 }
 
+/** Two Cards; the first has a nested folder so Collapse All must not clear that id. */
+function twoCardsWithFolder(): SwimlaneModel {
+  return {
+    processes: [
+      {
+        id: 'card-a',
+        name: 'PipeTrace',
+        threads: [
+          {
+            id: 'folder-0',
+            name: 'Compute',
+            events: [],
+            children: [
+              {
+                id: 'leaf-0',
+                name: 'Core0.Vec0',
+                events: [{ id: 'e0', name: 'op', startTime: 0, duration: 10 }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'card-b',
+        name: 'Other',
+        threads: [
+          {
+            id: 'leaf-b',
+            name: 'Core1',
+            events: [{ id: 'e1', name: 'op', startTime: 0, duration: 10 }],
+          },
+        ],
+      },
+    ],
+    minTime: 0,
+    maxTime: 1000,
+  };
+}
+
 function markedCorrelation(marker: string): SourceCorrelationModel {
   const base = { ...mockSourceCorrelation(), mock: false };
   return { ...base, files: [{ ...base.files[0]!, text: marker }] };
@@ -190,6 +229,39 @@ describe('ProfilingReport scaffold', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it('PR-ROOT-072: collapse-all keeps a nested folder id', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: { swimlaneModel: twoCardsWithFolder(), reportModel: emptyReportViewModel() },
+    });
+    const timeline = wrapper.findComponent(TimelineView);
+
+    timeline.vm.$emit('toggle-group', 'folder-0');
+    now = 250;
+    while (frames.length > 0) frames.shift()!(now);
+    await nextTick();
+    expect(timeline.props('collapsedIds')).toContain('folder-0');
+
+    timeline.vm.$emit('set-card-collapse', true);
+    await nextTick();
+    const collapsed = timeline.props('collapsedIds') as string[];
+    expect(collapsed).toEqual(expect.arrayContaining(['folder-0', 'card-a', 'card-b']));
+
+    timeline.vm.$emit('set-card-collapse', false);
+    await nextTick();
+    const unfolded = timeline.props('collapsedIds') as string[];
+    expect(unfolded).toContain('folder-0');
+    expect(unfolded).not.toContain('card-a');
+    expect(unfolded).not.toContain('card-b');
+    wrapper.unmount();
   });
 
   it('PR-CTXMENU-011: leaf-gutter context menu reaches the report root', async () => {
