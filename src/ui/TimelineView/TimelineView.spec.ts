@@ -94,6 +94,67 @@ describe('TimelineView', () => {
     );
   });
 
+  const twoCards = () => [
+    { id: 'card-a', name: 'PipeTrace', lanes: [] },
+    { id: 'card-b', name: 'Other', lanes: [] },
+  ];
+
+  it('PR-TIMELINE-020: collapse-all label is Unfold all only when every Card is collapsed', async () => {
+    const wrapper = mount(TimelineView, {
+      props: {
+        ...baseProps(),
+        locale: 'en',
+        groups: twoCards(),
+        collapsedIds: ['card-a', 'folder-1'],
+      },
+    });
+    const button = wrapper.get('[data-testid="collapse-all-cards"]');
+    const chrome = wrapper.get('[data-testid="timeline-chrome"]');
+    expect(chrome.element.contains(button.element)).toBe(true);
+    expect(wrapper.get('[data-testid="time-axis"]').element.contains(button.element)).toBe(false);
+    expect(wrapper.get('[data-testid="time-overview"]').element.contains(button.element)).toBe(false);
+    expect(button.element.tagName).toBe('DIV');
+    expect(button.attributes('role')).toBe('button');
+    expect(button.text()).toBe('Collapse All');
+    expect(button.find('.pr-chevron--down').exists()).toBe(true);
+    const src = (await import('./TimelineView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-collapse-all\s*\{[^}]*width:\s*auto/s);
+    expect(src).not.toMatch(/\.pr-collapse-all\s*\{[^}]*bottom:\s*0/s);
+
+    await wrapper.setProps({ collapsedIds: ['card-a', 'card-b', 'folder-1'] });
+    const unfolded = wrapper.get('[data-testid="collapse-all-cards"]');
+    expect(unfolded.text()).toBe('Unfold All');
+    expect(unfolded.find('.pr-chevron--right').exists()).toBe(true);
+
+    await wrapper.setProps({ locale: 'zh-CN' });
+    expect(wrapper.get('[data-testid="collapse-all-cards"]').text()).toBe('全部展开');
+
+    const empty = mount(TimelineView, { props: baseProps() });
+    expect(empty.find('[data-testid="collapse-all-cards"]').exists()).toBe(false);
+
+    const one = mount(TimelineView, {
+      props: { ...baseProps(), groups: [{ id: 'card-a', name: 'PipeTrace', lanes: [] }] },
+    });
+    expect(one.find('[data-testid="collapse-all-cards"]').exists()).toBe(false);
+  });
+
+  it('PR-TIMELINE-021: collapse-all click emits set-card-collapse', async () => {
+    const wrapper = mount(TimelineView, {
+      props: {
+        ...baseProps(),
+        locale: 'en',
+        groups: twoCards(),
+        collapsedIds: [],
+      },
+    });
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('click');
+    expect(wrapper.emitted('set-card-collapse')).toEqual([[true]]);
+
+    await wrapper.setProps({ collapsedIds: ['card-a', 'card-b'] });
+    await wrapper.get('[data-testid="collapse-all-cards"]').trigger('click');
+    expect(wrapper.emitted('set-card-collapse')?.[1]).toEqual([false]);
+  });
+
   it('PR-OV-003: overview charts mount in the swim body below the time axis', () => {
     const wrapper = mount(TimelineView, {
       props: {

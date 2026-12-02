@@ -12,6 +12,8 @@ import {
   type SwimlaneViewState,
   type TimeScaleUnit,
 } from '../../domain/types';
+import { t } from '../../i18n';
+import Chevron from '../Chevron.vue';
 import { GUTTER_WIDTH_DEFAULT } from '../panelResize';
 import { normalizeMeasureRange } from '../../domain/viewState';
 import TimeOverviewBar from './TimeOverviewBar/TimeOverviewBar.vue';
@@ -108,6 +110,8 @@ const emit = defineEmits<{
   'update:measure-range': [range: MeasureRange | null];
   'focus-measure': [range: MeasureRange];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
+  /** true = collapse every Card; false = unfold every Card. Nested folder ids stay. */
+  'set-card-collapse': [collapse: boolean];
 }>();
 
 const timeAxisRef = ref<HTMLElement | null>(null);
@@ -151,6 +155,21 @@ watch(
 function onGutterWidth(w: number) {
   localGutterWidth.value = w;
   emit('update:gutterWidth', w);
+}
+
+/** Unfold all only when every Card id is already collapsed. Nested folder ids do not count. */
+const allCardsCollapsed = computed(() => {
+  if (props.groups.length === 0) return false;
+  const collapsed = new Set(props.collapsedIds);
+  return props.groups.every((group) => collapsed.has(group.id));
+});
+
+const collapseAllLabel = computed(() =>
+  t(allCardsCollapsed.value ? 'unfoldAll' : 'collapseAll', props.locale),
+);
+
+function onCollapseAllClick() {
+  emit('set-card-collapse', !allCardsCollapsed.value);
 }
 
 /** ns per CSS px of the time track — drives playhead / measure fraction digits. */
@@ -586,84 +605,105 @@ defineExpose({
     data-testid="timeline-view"
     :style="{ '--pr-gutter-width': `${localGutterWidth}px` }"
   >
-    <div class="pr-swim-row pr-swim-row--overview">
+    <div
+      class="pr-swim-chrome"
+      data-testid="timeline-chrome"
+    >
       <div
-        class="pr-gutter pr-gutter--axis-spacer"
-        aria-hidden="true"
-      />
-      <TimeOverviewBar
-        :min-time="bounds.minTime"
-        :max-time="bounds.maxTime"
-        :start-time="view.startTime"
-        :end-time="view.endTime"
-        :locale="locale"
-        @update:window="emit('update:window', $event)"
-      />
-    </div>
-
-    <div class="pr-swim-row pr-swim-row--head">
-      <div
-        class="pr-gutter pr-gutter--axis-spacer"
-        aria-hidden="true"
-      />
-      <div
-        ref="timeAxisRef"
-        class="pr-time-axis"
-        data-testid="time-axis"
-        :class="{ 'pr-time-axis--measure': view.measureMode }"
-        @pointerenter="onAxisPointerEnter"
-        @pointerleave="onAxisPointerLeave"
-        @pointerdown="onAxisPointerDown"
-        @pointermove="onAxisPointerMove"
-        @pointerup="onAxisPointerUp"
-        @pointercancel="onAxisPointerUp"
+        v-if="groups.length > 1"
+        role="button"
+        tabindex="0"
+        class="pr-collapse-all"
+        data-testid="collapse-all-cards"
+        :aria-expanded="!allCardsCollapsed"
+        @click="onCollapseAllClick"
+        @keydown.enter.prevent="onCollapseAllClick"
+        @keydown.space.prevent="onCollapseAllClick"
       >
-        <AxisRuler
-          :majors="viewportRuler.majors"
-          :minors="viewportRuler.minors"
-          :base-label="viewportRuler.baseLabel"
+        <span class="pr-collapse-all__label">
+          <Chevron :direction="allCardsCollapsed ? 'right' : 'down'" />
+          <span class="pr-collapse-all__name">{{ collapseAllLabel }}</span>
+        </span>
+      </div>
+      <div class="pr-swim-row pr-swim-row--overview">
+        <div
+          class="pr-gutter pr-gutter--axis-spacer"
+          aria-hidden="true"
         />
-        <CursorTimestamp
-          v-if="cursor"
-          :x-ratio="cursor.xRatio"
-          :label="cursorLabel"
-          :label-above="cursorLabelAbove"
-          :snapped="cursor.snapped ?? false"
+        <TimeOverviewBar
+          :min-time="bounds.minTime"
+          :max-time="bounds.maxTime"
+          :start-time="view.startTime"
+          :end-time="view.endTime"
+          :locale="locale"
+          @update:window="emit('update:window', $event)"
         />
-        <template v-if="measureAxis">
-          <div
-            v-if="measureAxis.showLeft"
-            class="pr-measure-axis-bar pr-measure-axis-bar--left"
-            :class="{ 'pr-measure-axis-bar--static': !view.measureMode }"
-            data-testid="measure-axis-bar-left"
-            :style="{ left: `${measureAxis.left}%` }"
-            @pointerdown="onMeasureBarPointerDown($event, 'left')"
-            @pointerenter="onMeasureBarPointerEnter($event, 'left')"
-            @pointerleave="onMeasureBarPointerLeave"
+      </div>
+
+      <div class="pr-swim-row pr-swim-row--head">
+        <div
+          class="pr-gutter pr-gutter--axis-spacer"
+          aria-hidden="true"
+        />
+        <div
+          ref="timeAxisRef"
+          class="pr-time-axis"
+          data-testid="time-axis"
+          :class="{ 'pr-time-axis--measure': view.measureMode }"
+          @pointerenter="onAxisPointerEnter"
+          @pointerleave="onAxisPointerLeave"
+          @pointerdown="onAxisPointerDown"
+          @pointermove="onAxisPointerMove"
+          @pointerup="onAxisPointerUp"
+          @pointercancel="onAxisPointerUp"
+        >
+          <AxisRuler
+            :majors="viewportRuler.majors"
+            :minors="viewportRuler.minors"
+            :base-label="viewportRuler.baseLabel"
           />
-          <div
-            v-if="measureAxis.showRight"
-            class="pr-measure-axis-bar pr-measure-axis-bar--right"
-            :class="{ 'pr-measure-axis-bar--static': !view.measureMode }"
-            data-testid="measure-axis-bar-right"
-            :style="{ left: `${measureAxis.right}%` }"
-            @pointerdown="onMeasureBarPointerDown($event, 'right')"
-            @pointerenter="onMeasureBarPointerEnter($event, 'right')"
-            @pointerleave="onMeasureBarPointerLeave"
+          <CursorTimestamp
+            v-if="cursor"
+            :x-ratio="cursor.xRatio"
+            :label="cursorLabel"
+            :label-above="cursorLabelAbove"
+            :snapped="cursor.snapped ?? false"
           />
-          <MeasureDtArrow
-            v-if="measureArrowLayout"
-            :label="measureAxis.label"
-            :style="measureArrowLayout.style"
-            :mode="measureArrowLayout.mode"
-            :side="measureArrowLayout.side"
-            :show-left-head="measureAxis.showLeft"
-            :show-right-head="measureAxis.showRight"
-            :locale="locale"
-            interactive
-            @activate="onMeasureLabelActivate"
-          />
-        </template>
+          <template v-if="measureAxis">
+            <div
+              v-if="measureAxis.showLeft"
+              class="pr-measure-axis-bar pr-measure-axis-bar--left"
+              :class="{ 'pr-measure-axis-bar--static': !view.measureMode }"
+              data-testid="measure-axis-bar-left"
+              :style="{ left: `${measureAxis.left}%` }"
+              @pointerdown="onMeasureBarPointerDown($event, 'left')"
+              @pointerenter="onMeasureBarPointerEnter($event, 'left')"
+              @pointerleave="onMeasureBarPointerLeave"
+            />
+            <div
+              v-if="measureAxis.showRight"
+              class="pr-measure-axis-bar pr-measure-axis-bar--right"
+              :class="{ 'pr-measure-axis-bar--static': !view.measureMode }"
+              data-testid="measure-axis-bar-right"
+              :style="{ left: `${measureAxis.right}%` }"
+              @pointerdown="onMeasureBarPointerDown($event, 'right')"
+              @pointerenter="onMeasureBarPointerEnter($event, 'right')"
+              @pointerleave="onMeasureBarPointerLeave"
+            />
+            <MeasureDtArrow
+              v-if="measureArrowLayout"
+              :label="measureAxis.label"
+              :style="measureArrowLayout.style"
+              :mode="measureArrowLayout.mode"
+              :side="measureArrowLayout.side"
+              :show-left-head="measureAxis.showLeft"
+              :show-right-head="measureAxis.showRight"
+              :locale="locale"
+              interactive
+              @activate="onMeasureLabelActivate"
+            />
+          </template>
+        </div>
       </div>
     </div>
 
@@ -727,6 +767,59 @@ defineExpose({
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
+}
+
+.pr-swim-chrome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  z-index: 7;
+  min-width: 0;
+}
+
+.pr-collapse-all {
+  position: absolute;
+  z-index: 8;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  /* Hug the arrow and label, same as a Card-strip gutter label. The rest of the cell is not a hit target. */
+  width: auto;
+  max-width: min(var(--pr-gutter-width, 280px), max(0px, calc(100% - 80px)));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e6e6e6;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pr-collapse-all__label {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.pr-collapse-all__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0;
+}
+
+.pr-collapse-all:hover {
+  background: var(--pr-card-header-hover, #323232);
 }
 
 .pr-swim-row {
