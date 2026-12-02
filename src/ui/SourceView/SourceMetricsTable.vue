@@ -1081,12 +1081,12 @@ const styleVars = computed(() => {
 }
 
 .pr-src-asm__tok--punct {
-  color: var(--pr-asm-punct, #808080);
+  color: var(--pr-asm-punct, #8a8a8a);
 }
 
 /* A search hit reads as the UI-43 chip first, syntax colour second. */
 .pr-src-metrics__asm .pr-field-match {
-  color: #688aec;
+  color: var(--pr-field-match-ink, #688aec);
 }
 
 /*
