@@ -255,6 +255,19 @@ describe('ReportToolbar', () => {
       'card1\u00000',
       'other\u0000',
     ]]);
+    await wrapper.setProps({
+      cardFilterEntries: [
+        { kind: 'core', coreId: '0', cards: [{ id: 'card0', name: 'Card0' }] },
+        { kind: 'core', coreId: '1', cards: [{ id: 'card0', name: 'Card0' }] },
+      ],
+      hiddenCardCores: ['card0\u0000'],
+    });
+    await flushPromises();
+    document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="0"][data-card-id="card0"]',
+    )!.click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['card0\u00001']]);
     const grownHeight = window.innerHeight;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 220 });
     vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(160, 190, 400, 428));

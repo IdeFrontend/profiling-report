@@ -180,8 +180,15 @@ function publish(next: Set<string>) {
 }
 
 function revealCard(next: Set<string>, processId: string, coreId: string) {
+  const hadWhole = next.delete(wholeCardKey(processId));
   next.delete(cardCoreKey(processId, coreId));
-  next.delete(wholeCardKey(processId));
+  if (!hadWhole) return;
+  for (const entry of props.entries) {
+    if (entry.kind !== 'core' || entry.coreId === coreId) continue;
+    if (entry.cards.some((card) => card.id === processId)) {
+      next.add(cardCoreKey(processId, entry.coreId));
+    }
+  }
 }
 
 function onCoreChange(group: CardCoreGroup, checked: boolean) {
