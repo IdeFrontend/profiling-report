@@ -1014,6 +1014,34 @@ describe('SwimlaneView', () => {
     expect(wrap.style.getPropertyValue('--pr-pinned-overview-h').trim()).toBe('48px');
   });
 
+  it('PR-SWIMVIEW-028: showOverviewCharts false hides the pinned overview strip', async () => {
+    const view = createViewState({
+      minTime: 0,
+      maxTime: 1000,
+      processes: [],
+    });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [],
+        collapsedIds: [],
+        pinnedOverviewIds: ['CUBE'],
+        showOverviewCharts: true,
+        overviewSeries: [{ id: 'CUBE', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        model: { minTime: 0, maxTime: 1000, processes: [] },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+    await wrapper.setProps({ showOverviewCharts: false });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="overview-charts"]').exists()).toBe(false);
+    await wrapper.setProps({ showOverviewCharts: true });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+  });
+
   it('PR-SWIMVIEW-029: pinned overview strip appears/disappears with a 200ms height transition', async () => {
     const src = (await import('./SwimlaneView.vue?raw')).default as string;
     expect(src).toMatch(

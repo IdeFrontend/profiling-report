@@ -5747,6 +5747,46 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: hiding the overview block also hides its pinned tracks', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    const vm = wrapper.vm as unknown as { viewState: { pinnedOverviewIds: string[] } };
+    wrapper.findComponent({ name: 'TimelineView' }).vm.$emit('pin-overview', 'cube');
+    await nextTick();
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="overview-header-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(false);
+    expect(vm.viewState.pinnedOverviewIds).toEqual(['cube']);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: hiding cards trims multi-select and promotes a single leftover', async () => {
     const card = (id: string) => ({
       id,

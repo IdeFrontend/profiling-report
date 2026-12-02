@@ -278,8 +278,9 @@ const pinnedRows = computed(() => resolvePinnedGutterLanes(props.groups, pinnedL
 const pinnedModel = computed(() =>
   buildPinnedSwimModel(props.pinSourceModel ?? props.model, pinnedLaneIds.value),
 );
-/** Sticky overview tracks in pin order (skip ids missing from current series). */
+/** Sticky overview tracks in pin order. Hidden with the scrolling block. */
 const pinnedOverviewSeries = computed(() => {
+  if (props.showOverviewCharts === false) return [];
   const byId = new Map((props.overviewSeries ?? []).map((s) => [s.id, s]));
   return pinnedOverviewIds.value
     .map((id) => byId.get(id))
