@@ -61,13 +61,21 @@ function positionPanel() {
   const panel = panelRef.value;
   if (!trigger || !panel) return;
   const rect = trigger.getBoundingClientRect();
-  const width = panel.getBoundingClientRect().width;
+  const box = panel.getBoundingClientRect();
+  const width = box.width;
+  const height = box.height;
   let left = rect.right - width;
   const maxLeft = Math.max(PANEL_MARGIN_PX, window.innerWidth - width - PANEL_MARGIN_PX);
   left = Math.min(Math.max(left, PANEL_MARGIN_PX), maxLeft);
+  let top = rect.bottom + PANEL_GAP_PX;
+  const maxTop = window.innerHeight - height - PANEL_MARGIN_PX;
+  if (top > maxTop) {
+    const above = rect.top - PANEL_GAP_PX - height;
+    top = above >= PANEL_MARGIN_PX ? above : Math.max(PANEL_MARGIN_PX, maxTop);
+  }
   panelStyle.value = {
     position: 'fixed',
-    top: `${rect.bottom + PANEL_GAP_PX}px`,
+    top: `${top}px`,
     left: `${left}px`,
     right: 'auto',
     zIndex: '1000',

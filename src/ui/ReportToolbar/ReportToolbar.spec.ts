@@ -162,6 +162,28 @@ describe('ReportToolbar', () => {
     panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     expect(document.activeElement).toBe(panel!.querySelector('button'));
     expect(btn.attributes('aria-pressed')).toBe('true');
+    const box = (top: number, bottom: number, left = 0, right = 200) =>
+      ({
+        x: left,
+        y: top,
+        left,
+        right,
+        top,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        toJSON() {
+          return this;
+        },
+      }) as DOMRect;
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 220 });
+    vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(160, 190, 400, 428));
+    vi.spyOn(panel as HTMLElement, 'getBoundingClientRect').mockReturnValue(box(0, 120));
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect((panel as HTMLElement).style.top).toBe('34px');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
     const cards = () =>
       [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter-card"]')];
     const core = () =>
