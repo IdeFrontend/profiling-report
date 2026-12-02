@@ -510,6 +510,8 @@ function syncTableToCaret() {
  * Read after that handler: rAF runs once every resize listener has returned.
  */
 let geomFrame = 0;
+/** Pending `waitForGeom` frame; cancelled with the canvas so a placeholder stops polling. */
+let geomWaitFrame = 0;
 
 function scheduleGeomRefresh() {
   if (geomFrame) return;
@@ -533,7 +535,7 @@ function waitForGeom() {
     ready.value = true;
     return;
   }
-  requestAnimationFrame(waitForGeom);
+  geomWaitFrame = requestAnimationFrame(waitForGeom);
 }
 
 function wireSync() {
@@ -921,6 +923,8 @@ onMounted(() => {
 function disposeEditor() {
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
+  if (geomWaitFrame) cancelAnimationFrame(geomWaitFrame);
+  geomWaitFrame = 0;
   ignoreCaret = false;
   paintedSearchRanges = [];
   closeCopyMenu();
