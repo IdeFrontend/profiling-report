@@ -41,7 +41,7 @@ Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
 ## Assembly syntax (#299)
 
-The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-034`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.8:1 on the `#1E1E1E` metrics plane (lowest: punctuation at 4.83:1).
+The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-035`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.8:1 on the `#1E1E1E` metrics plane (lowest: punctuation at 4.83:1).
 
 | Token | Hex | Role |
 |-------|-----|------|

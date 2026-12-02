@@ -17,7 +17,7 @@ Component crop: [`src/ui/SourceView/visual/source-correlation.png`](../../src/ui
 
 ## Purpose
 
-Dual-pane **Source | SASS** correlation: source text with per-line metrics beside a shared disassembly listing with per-instruction metrics, linked by PC↔file/line maps. Compute fills from objdump/symbolizer/summary.db; emulate fills from ELF-gated aggregate CSVs. Assembly rows paint instruction / type / operand syntax colours (`PR-SOURCE-034`, [#299](https://github.com/IdeFrontend/profiling-report/issues/299), palette in [COLOR_TOKENS](../ui/COLOR_TOKENS.md#assembly-syntax)).
+Dual-pane **Source | SASS** correlation: source text with per-line metrics beside a shared disassembly listing with per-instruction metrics, linked by PC↔file/line maps. Compute fills from objdump/symbolizer/summary.db; emulate fills from ELF-gated aggregate CSVs. A metric column is hidden in a pane when every row shown there has an empty value; a recorded numeric zero counts as data. Assembly rows paint instruction / type / operand syntax colours (`PR-SOURCE-035`, [#299](https://github.com/IdeFrontend/profiling-report/issues/299), palette in [COLOR_TOKENS](../ui/COLOR_TOKENS.md#assembly-syntax)).
 
 ## View-model
 

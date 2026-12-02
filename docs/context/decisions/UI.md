@@ -332,5 +332,5 @@ Format and statuses: [README.md](README.md).
 - **Resolved:** 2026-12-02
 - **Question:** How should the Assembly view make instruction names, instruction types, and operands easier to scan ([#299](https://github.com/IdeFrontend/profiling-report/issues/299))?
 - **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a bare `!` negation paints as punctuation. A search hit paints the UI-43 chip over its syntax run (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.8:1 on the metrics plane.
-- **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-034`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
+- **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-035`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
 - **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).
