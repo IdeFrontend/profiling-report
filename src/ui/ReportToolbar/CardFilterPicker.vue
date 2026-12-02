@@ -67,18 +67,21 @@ function positionPanel() {
   let left = rect.right - width;
   const maxLeft = Math.max(PANEL_MARGIN_PX, window.innerWidth - width - PANEL_MARGIN_PX);
   left = Math.min(Math.max(left, PANEL_MARGIN_PX), maxLeft);
-  let top = rect.bottom + PANEL_GAP_PX;
-  const maxTop = window.innerHeight - height - PANEL_MARGIN_PX;
-  if (top > maxTop) {
-    const above = rect.top - PANEL_GAP_PX - height;
-    top = above >= PANEL_MARGIN_PX ? above : Math.max(PANEL_MARGIN_PX, maxTop);
-  }
+  const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - PANEL_GAP_PX - PANEL_MARGIN_PX);
+  const spaceAbove = Math.max(0, rect.top - PANEL_GAP_PX - PANEL_MARGIN_PX);
+  const placeAbove = height > spaceBelow && spaceAbove > spaceBelow;
+  const cap = Math.min(window.innerHeight - 2 * PANEL_MARGIN_PX, placeAbove ? spaceAbove : spaceBelow);
+  const used = Math.min(height, Math.max(0, cap));
+  const top = placeAbove
+    ? Math.max(PANEL_MARGIN_PX, rect.top - PANEL_GAP_PX - used)
+    : rect.bottom + PANEL_GAP_PX;
   panelStyle.value = {
     position: 'fixed',
     top: `${top}px`,
     left: `${left}px`,
     right: 'auto',
     zIndex: '1000',
+    maxHeight: `${Math.max(0, cap)}px`,
   };
 }
 
@@ -406,9 +409,13 @@ function onAllChange(checked: boolean) {
 
 .pr-filter {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   width: max-content;
   min-width: 240px;
   max-width: 480px;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
   padding: 16px;
   background: var(--pr-surface-raised, #363636);
   border: 1px solid #5e5e5e;
@@ -453,6 +460,8 @@ function onAllChange(checked: boolean) {
   flex-direction: column;
   gap: 2px;
   max-height: 260px;
+  min-height: 0;
+  flex: 1 1 auto;
   overflow-y: auto;
   scrollbar-width: auto;
   scrollbar-color: auto;

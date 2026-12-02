@@ -193,6 +193,13 @@ describe('ReportToolbar', () => {
     window.dispatchEvent(new Event('resize'));
     await nextTick();
     expect((panel as HTMLElement).style.top).toBe('34px');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 200 });
+    vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(100, 130));
+    vi.spyOn(panel as HTMLElement, 'getBoundingClientRect').mockReturnValue(box(0, 300));
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect((panel as HTMLElement).style.top).toBe('8px');
+    expect((panel as HTMLElement).style.maxHeight).toBe('86px');
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
     const cards = () =>
       [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter-card"]')];
