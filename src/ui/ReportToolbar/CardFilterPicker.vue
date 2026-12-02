@@ -188,10 +188,7 @@ function onCoreChange(group: CardCoreGroup, checked: boolean) {
   const next = new Set(hidden.value);
   for (const card of group.cards) {
     if (checked) revealCard(next, card.id, group.coreId);
-    else {
-      next.add(cardCoreKey(card.id, group.coreId));
-      next.add(wholeCardKey(card.id));
-    }
+    else next.add(cardCoreKey(card.id, group.coreId));
   }
   publish(next);
 }

@@ -242,9 +242,7 @@ describe('ReportToolbar', () => {
     core().click();
     await flushPromises();
     expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[
-      'card0\u0000',
       'card0\u00000',
-      'card1\u0000',
       'card1\u00000',
     ]]);
     await wrapper.setProps({ hiddenCardCores: [] });
