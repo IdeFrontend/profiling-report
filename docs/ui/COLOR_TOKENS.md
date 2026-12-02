@@ -41,7 +41,7 @@ Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
 ## Assembly syntax (#299)
 
-The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-034`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.5:1 on the `#1E1E1E` metrics plane.
+The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-034`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.8:1 on the `#1E1E1E` metrics plane (lowest: punctuation at 4.83:1).
 
 | Token | Hex | Role |
 |-------|-----|------|
@@ -50,7 +50,9 @@ The sketches have no disassembly palette, so these are the dark editor inks used
 | `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `X29`, `PT`, `SR_CTAID.X`) |
 | `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`) |
 | `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
-| `--pr-asm-punct` | `#808080` | Brackets, commas, backtick, negation |
+| `--pr-asm-punct` | `#8A8A8A` | Brackets, commas, backtick, negation |
+
+The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` (`#688AEC`; 5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill). The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
 
 Source-pane text is **not** covered: it stays the Sudu editor's own rendering.
 
@@ -149,7 +151,8 @@ The five are applied directly in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/
   --pr-asm-register: #9cdcfe;
   --pr-asm-number: #b5cea8;
   --pr-asm-operand: #d4d4d4;
-  --pr-asm-punct: #808080;
+  --pr-asm-punct: #8a8a8a;
+  --pr-field-match-ink: #688aec;
 }
 ```
 

@@ -81,11 +81,16 @@ export function highlightAsm(text: string): AsmToken[] {
       push(part, part.trim() ? 'punct' : 'plain');
       continue;
     }
-    // `!PT` is one operand for scanning; only the negation reads as punctuation.
-    const core = part.replace(/^!/, '');
-    if (REGISTER_RE.test(core)) push(part, 'register');
-    else if (NUMBER_RE.test(core)) push(part, 'number');
-    else push(part, 'operand');
+    // `!PT` / `!RZ`: the negation paints as punctuation, the operand keeps its kind.
+    let word = part;
+    if (word.startsWith('!')) {
+      push('!', 'punct');
+      word = word.slice(1);
+      if (!word) continue;
+    }
+    if (REGISTER_RE.test(word)) push(word, 'register');
+    else if (NUMBER_RE.test(word)) push(word, 'number');
+    else push(word, 'operand');
   }
 
   return tokens;

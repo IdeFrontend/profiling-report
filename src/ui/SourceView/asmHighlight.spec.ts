@@ -70,6 +70,24 @@ describe('highlightAsm (#299)', () => {
     ]);
   });
 
+  it('paints a bare negation as punctuation and keeps the operand kind', () => {
+    expect(kinds('FFMA R8, R4, !PT, R8')).toEqual([
+      ['mnemonic', 'FFMA'],
+      ['plain', ' '],
+      ['register', 'R8'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['register', 'R4'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['punct', '!'],
+      ['register', 'PT'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['register', 'R8'],
+    ]);
+  });
+
   it('leaves empty text alone', () => {
     expect(highlightAsm('')).toEqual([]);
     expect(highlightAsm('   ')).toEqual([{ text: '   ', kind: 'plain' }]);
