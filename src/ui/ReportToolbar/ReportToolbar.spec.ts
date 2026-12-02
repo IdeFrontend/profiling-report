@@ -162,8 +162,14 @@ describe('ReportToolbar', () => {
     const rowOrder = [...document.querySelectorAll<HTMLInputElement>('#app [data-testid="card-filter"] input, [data-testid="card-filter"] input')].map(
       (input) => input.getAttribute('data-testid'),
     );
-    expect(rowOrder[0]).toBe('card-filter-ungrouped');
-    expect(rowOrder[1]).toBe('card-filter-core');
+    expect(rowOrder[0]).toBe('card-filter-all');
+    expect(rowOrder[1]).toBe('card-filter-ungrouped');
+    expect(rowOrder[2]).toBe('card-filter-core');
+    const all = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="card-filter-all"]')!;
+    expect(all().checked).toBe(true);
+    expect(all().indeterminate).toBe(false);
+    expect(all().closest('label')?.nextElementSibling?.getAttribute('data-testid')).toBe('card-filter-all-rule');
     expect(cards().every((input) => input.checked)).toBe(true);
     expect(core().checked).toBe(true);
     expect(core().indeterminate).toBe(false);
@@ -174,11 +180,38 @@ describe('ReportToolbar', () => {
     await wrapper.setProps({ hiddenCardCores: ['card0\u00000'] });
     expect(core().indeterminate).toBe(true);
     expect(core().getAttribute('aria-checked')).toBe('mixed');
+    expect(all().indeterminate).toBe(true);
+    expect(all().getAttribute('aria-checked')).toBe('mixed');
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    await wrapper.setProps({ hiddenCardCores: ['card0\u00000'] });
 
     core().click();
     await flushPromises();
     expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    await wrapper.setProps({ hiddenCardCores: [] });
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[
+      'card0\u00000',
+      'card1\u00000',
+      'other\u0000',
+    ]]);
     wrapper.unmount();
+
+    const single = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'only', name: 'Only' } }],
+      },
+      attachTo: document.body,
+    });
+    await single.get('[data-testid="toggle-filter"]').trigger('click');
+    expect(document.querySelector('[data-testid="card-filter-all"]')).toBeNull();
+    expect(document.querySelector('[data-testid="card-filter-all-rule"]')).toBeNull();
+    expect(document.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(1);
+    single.unmount();
   });
 
   it('PR-TOOLBAR-005: layers opens display control with time mode select', async () => {

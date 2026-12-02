@@ -145,6 +145,31 @@ function onCardChange(processId: string, coreId: string, checked: boolean) {
 function cardChecked(processId: string, coreId: string): boolean {
   return !hidden.value.has(cardCoreKey(processId, coreId));
 }
+
+function entryKeys(entry: CardFilterEntry): string[] {
+  if (entry.kind === 'card') return [cardCoreKey(entry.card.id, '')];
+  return entry.cards.map((card) => cardCoreKey(card.id, entry.coreId));
+}
+
+const allKeys = computed(() => props.entries.flatMap(entryKeys));
+
+const allState = computed((): 'all' | 'some' | 'none' => {
+  const keys = allKeys.value;
+  let shown = 0;
+  for (const key of keys) if (!hidden.value.has(key)) shown += 1;
+  if (shown === 0) return 'none';
+  if (shown === keys.length) return 'all';
+  return 'some';
+});
+
+function onAllChange(checked: boolean) {
+  const next = new Set(hidden.value);
+  for (const key of allKeys.value) {
+    if (checked) next.delete(key);
+    else next.add(key);
+  }
+  publish(next);
+}
 </script>
 
 <template>
@@ -198,6 +223,33 @@ function cardChecked(processId: string, coreId: string): boolean {
           >
             {{ t('filterNoCards', locale) }}
           </p>
+          <template v-if="entries.length > 1">
+          <label
+            class="pr-filter__item pr-filter__item--core"
+          >
+            <span class="pr-filter__check">
+              <input
+                type="checkbox"
+                class="pr-filter__check-input"
+                data-testid="card-filter-all"
+                :checked="allState === 'all'"
+                :indeterminate="allState === 'some'"
+                :aria-checked="allState === 'all' ? 'true' : allState === 'some' ? 'mixed' : 'false'"
+                @change="onAllChange(($event.target as HTMLInputElement).checked)"
+              >
+              <span
+                class="pr-filter__check-dot"
+                aria-hidden="true"
+              />
+            </span>
+            <span class="pr-filter__name">{{ t('filterAll', locale) }}</span>
+          </label>
+          <div
+            class="pr-filter__rule"
+            role="separator"
+            data-testid="card-filter-all-rule"
+          />
+          </template>
           <template
             v-for="entry in entries"
             :key="entry.kind === 'core' ? `core:${entry.coreId}` : entry.card.id"
@@ -366,6 +418,13 @@ function cardChecked(processId: string, coreId: string): boolean {
   color: #808080;
   font-size: 12px;
   line-height: 1.4;
+}
+
+.pr-filter__rule {
+  height: 1px;
+  margin: 6px 0;
+  background: #5e5e5e;
+  flex: 0 0 auto;
 }
 
 .pr-filter__item {
