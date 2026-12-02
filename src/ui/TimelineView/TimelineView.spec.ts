@@ -136,6 +136,34 @@ describe('TimelineView', () => {
       props: { ...baseProps(), groups: [{ id: 'card-a', name: 'PipeTrace', lanes: [] }] },
     });
     expect(one.find('[data-testid="collapse-all-cards"]').exists()).toBe(false);
+
+    const graphics = [{ id: 'CUBE', label: 'CUBE', points: [{ t: 0, v: 1 }] }];
+    const onePlusGraphics = mount(TimelineView, {
+      props: {
+        ...baseProps(),
+        groups: [{ id: 'card-a', name: 'PipeTrace', lanes: [] }],
+        overviewSeries: graphics,
+        showOverviewCharts: true,
+        locale: 'en',
+      },
+    });
+    expect(onePlusGraphics.find('[data-testid="collapse-all-cards"]').exists()).toBe(true);
+    expect(onePlusGraphics.get('[data-testid="overview-header"]').attributes('aria-expanded')).toBe(
+      'true',
+    );
+    await onePlusGraphics.get('[data-testid="collapse-all-cards"]').trigger('click');
+    expect(onePlusGraphics.emitted('set-card-collapse')?.[0]).toEqual([true]);
+    expect(onePlusGraphics.get('[data-testid="overview-header"]').attributes('aria-expanded')).toBe(
+      'false',
+    );
+    expect(onePlusGraphics.get('[data-testid="collapse-all-cards"]').text()).toBe('Collapse All');
+    await onePlusGraphics.setProps({ collapsedIds: ['card-a'] });
+    expect(onePlusGraphics.get('[data-testid="collapse-all-cards"]').text()).toBe('Unfold All');
+
+    const graphicsOnly = mount(TimelineView, {
+      props: { ...baseProps(), overviewSeries: graphics, showOverviewCharts: true },
+    });
+    expect(graphicsOnly.find('[data-testid="collapse-all-cards"]').exists()).toBe(false);
   });
 
   it('PR-TIMELINE-021: collapse-all click emits set-card-collapse', async () => {

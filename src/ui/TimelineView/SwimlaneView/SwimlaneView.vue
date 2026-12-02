@@ -148,6 +148,8 @@ const emit = defineEmits<{
   'update:measure-range': [range: MeasureRange | null];
   'suppress-measure-dt': [suppress: boolean];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
+  /** 统计分析 section collapsed (a graphics Card). */
+  'overview-collapsed': [collapsed: boolean];
 }>();
 
 const gutterRef = ref<{ root: HTMLElement | null } | null>(null);
@@ -321,6 +323,7 @@ function onOverviewCollapsedUpdate(nextCollapsed: boolean): void {
   const from = overviewAnimVisible.value;
   const to = nextCollapsed ? 0 : 1;
   overviewCollapsed.value = nextCollapsed;
+  emit('overview-collapsed', nextCollapsed);
 
   const finish = (v: number) => {
     overviewAnimVisible.value = v;
@@ -1124,6 +1127,11 @@ defineExpose({
         scrollY,
       ) ?? currentPreviewPx
     );
+  },
+  setOverviewCollapsed(collapsed: boolean) {
+    if (scrollOverviewSeries.value.length === 0) return;
+    if (overviewCollapsed.value === collapsed) return;
+    onOverviewCollapsedUpdate(collapsed);
   },
 });
 </script>

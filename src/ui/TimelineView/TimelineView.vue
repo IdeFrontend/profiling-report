@@ -126,6 +126,7 @@ const swimlaneRef = ref<{
   clearEdgeSnapHighlight?: () => void;
   wrapLayoutEpoch?: number;
   swimlaneWrapHeight?: number;
+  setOverviewCollapsed?: (collapsed: boolean) => void;
   computeMarqueePreviewDockHeight?: (
     currentPreviewPx: number,
     targetPx: number,
@@ -157,19 +158,37 @@ function onGutterWidth(w: number) {
   emit('update:gutterWidth', w);
 }
 
-/** Unfold all only when every Card id is already collapsed. Nested folder ids do not count. */
+/** 统计分析 charts count as a Card when that block is on screen. */
+const overviewCardVisible = computed(
+  () => props.showOverviewCharts === true && (props.overviewSeries?.length ?? 0) > 0,
+);
+const overviewCollapsed = ref(false);
+
+const collapsibleCardCount = computed(
+  () => props.groups.length + (overviewCardVisible.value ? 1 : 0),
+);
+
+/** Unfold All only when every Card is collapsed, including the graphics block. */
 const allCardsCollapsed = computed(() => {
-  if (props.groups.length === 0) return false;
+  if (collapsibleCardCount.value === 0) return false;
   const collapsed = new Set(props.collapsedIds);
-  return props.groups.every((group) => collapsed.has(group.id));
+  const groupsCollapsed = props.groups.every((group) => collapsed.has(group.id));
+  const overviewDone = !overviewCardVisible.value || overviewCollapsed.value;
+  return groupsCollapsed && overviewDone;
 });
 
 const collapseAllLabel = computed(() =>
   t(allCardsCollapsed.value ? 'unfoldAll' : 'collapseAll', props.locale),
 );
 
+function onOverviewCollapsed(collapsed: boolean) {
+  overviewCollapsed.value = collapsed;
+}
+
 function onCollapseAllClick() {
-  emit('set-card-collapse', !allCardsCollapsed.value);
+  const collapse = !allCardsCollapsed.value;
+  emit('set-card-collapse', collapse);
+  if (overviewCardVisible.value) swimlaneRef.value?.setOverviewCollapsed?.(collapse);
 }
 
 /** ns per CSS px of the time track — drives playhead / measure fraction digits. */
@@ -610,7 +629,7 @@ defineExpose({
       data-testid="timeline-chrome"
     >
       <div
-        v-if="groups.length > 1"
+        v-if="collapsibleCardCount > 1"
         role="button"
         tabindex="0"
         class="pr-collapse-all"
@@ -755,6 +774,7 @@ defineExpose({
       @update:measure-range="emit('update:measure-range', $event)"
       @suppress-measure-dt="suppressMeasureDt = $event"
       @context-menu="emit('context-menu', $event)"
+      @overview-collapsed="onOverviewCollapsed"
     />
   </div>
 </template>
