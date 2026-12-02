@@ -70,7 +70,9 @@ describe('CsvFieldListPanel', () => {
     const src = readFileSync(resolve(__dirname, '../../tokens.css'), 'utf8');
     const rule = src.match(/\.pr-field-match\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/background:\s*#1d283c/);
-    expect(rule).toMatch(/color:\s*#688aec/);
+    // One source of truth: the chip ink is a token, pinned once in the token sheet.
+    expect(rule).toMatch(/color:\s*var\(--pr-field-match-ink,\s*#688aec\)/);
+    expect(src).toMatch(/--pr-field-match-ink:\s*#688aec/);
     expect(rule).toMatch(/font-weight:\s*600/);
     expect(rule).toMatch(/padding:\s*0;/);
     expect(rule).not.toMatch(/display:\s*inline-block/);
