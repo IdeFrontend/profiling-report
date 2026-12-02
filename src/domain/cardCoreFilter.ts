@@ -33,6 +33,20 @@ export function cardCoreKey(processId: string, coreId: string): string {
   return `${processId}\0${coreId}`;
 }
 
+/** Empty core id. `filterSwimlaneCardCores` drops the whole card for this key. */
+export function wholeCardKey(processId: string): string {
+  return cardCoreKey(processId, '');
+}
+
+/** A core row is shown only when neither its pair nor the whole-card key is hidden. */
+export function cardCoreShown(
+  hidden: ReadonlySet<string>,
+  processId: string,
+  coreId: string,
+): boolean {
+  return !hidden.has(wholeCardKey(processId)) && !hidden.has(cardCoreKey(processId, coreId));
+}
+
 /** `Core0.Cube` and flat `Core0.Cube/SCALAR` → `"0"`. Other names → null. */
 export function coreIdFromLaneName(name: string): string | null {
   const head = name.split('/')[0] ?? name;
@@ -97,14 +111,11 @@ export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
     .map((entry) => ({ coreId: entry.coreId, cards: entry.cards }));
 }
 
-/** Keys that hide this card: each core it contains, or the whole card when it has none. */
+/** Key that drops this whole card, including painted lanes that are not core folders. */
 export function hiddenKeysForCard(model: SwimlaneModel, processId: string): string[] {
-  if (processId === OVERVIEW_CHARTS_CARD_ID) return [cardCoreKey(processId, '')];
-  const proc = model.processes.find((item) => item.id === processId);
-  if (!proc) return [];
-  const cores = coresInGutterOrder(proc);
-  if (cores.length === 0) return [cardCoreKey(processId, '')];
-  return cores.map((coreId) => cardCoreKey(processId, coreId));
+  if (processId === OVERVIEW_CHARTS_CARD_ID) return [wholeCardKey(processId)];
+  if (!model.processes.some((item) => item.id === processId)) return [];
+  return [wholeCardKey(processId)];
 }
 
 /**
@@ -123,7 +134,7 @@ export function coreCheckState(
 ): CoreCheckState {
   let shown = 0;
   for (const card of group.cards) {
-    if (!hidden.has(cardCoreKey(card.id, group.coreId))) shown += 1;
+    if (cardCoreShown(hidden, card.id, group.coreId)) shown += 1;
   }
   if (shown === 0) return 'none';
   if (shown === group.cards.length) return 'all';
@@ -188,7 +199,7 @@ export function filterSwimlaneCardCores(
   let changed = false;
   const processes: SwimProcess[] = [];
   for (const proc of model.processes) {
-    if (hidden.has(cardCoreKey(proc.id, ''))) {
+    if (hidden.has(wholeCardKey(proc.id))) {
       changed = true;
       continue;
     }

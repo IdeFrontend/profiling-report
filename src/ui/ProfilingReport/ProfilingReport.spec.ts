@@ -5719,6 +5719,39 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: the card header close drops a card that also has a non-core lane', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'core-e', name: 'op', startTime: 0, duration: 4 }],
+            },
+            {
+              id: 'card0/trace',
+              name: 'trace',
+              events: [{ id: 'trace-e', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: the overview-chart card is a flat filter row and hides the charts', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,

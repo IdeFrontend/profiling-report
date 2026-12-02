@@ -5,7 +5,9 @@ import CloseButton from '../CloseButton.vue';
 import { t } from '../../i18n';
 import {
   cardCoreKey,
+  cardCoreShown,
   coreCheckState,
+  wholeCardKey,
   type CardCoreGroup,
   type CardFilterEntry,
 } from '../../domain/cardCoreFilter';
@@ -124,26 +126,29 @@ function publish(next: Set<string>) {
   emit('update:hiddenCardCores', [...next].sort());
 }
 
+function revealCard(next: Set<string>, processId: string, coreId: string) {
+  next.delete(cardCoreKey(processId, coreId));
+  next.delete(wholeCardKey(processId));
+}
+
 function onCoreChange(group: CardCoreGroup, checked: boolean) {
   const next = new Set(hidden.value);
   for (const card of group.cards) {
-    const key = cardCoreKey(card.id, group.coreId);
-    if (checked) next.delete(key);
-    else next.add(key);
+    if (checked) revealCard(next, card.id, group.coreId);
+    else next.add(cardCoreKey(card.id, group.coreId));
   }
   publish(next);
 }
 
 function onCardChange(processId: string, coreId: string, checked: boolean) {
   const next = new Set(hidden.value);
-  const key = cardCoreKey(processId, coreId);
-  if (checked) next.delete(key);
-  else next.add(key);
+  if (checked) revealCard(next, processId, coreId);
+  else next.add(cardCoreKey(processId, coreId));
   publish(next);
 }
 
 function cardChecked(processId: string, coreId: string): boolean {
-  return !hidden.value.has(cardCoreKey(processId, coreId));
+  return cardCoreShown(hidden.value, processId, coreId);
 }
 
 function entryKeys(entry: CardFilterEntry): string[] {
@@ -156,7 +161,10 @@ const allKeys = computed(() => props.entries.flatMap(entryKeys));
 const allState = computed((): 'all' | 'some' | 'none' => {
   const keys = allKeys.value;
   let shown = 0;
-  for (const key of keys) if (!hidden.value.has(key)) shown += 1;
+  for (const key of keys) {
+    const split = key.indexOf('\0');
+    if (cardCoreShown(hidden.value, key.slice(0, split), key.slice(split + 1))) shown += 1;
+  }
   if (shown === 0) return 'none';
   if (shown === keys.length) return 'all';
   return 'some';
@@ -167,6 +175,12 @@ function onAllChange(checked: boolean) {
   for (const key of allKeys.value) {
     if (checked) next.delete(key);
     else next.add(key);
+  }
+  if (checked) {
+    for (const entry of props.entries) {
+      if (entry.kind === 'card') next.delete(wholeCardKey(entry.card.id));
+      else for (const card of entry.cards) next.delete(wholeCardKey(card.id));
+    }
   }
   publish(next);
 }
