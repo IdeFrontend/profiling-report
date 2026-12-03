@@ -1041,6 +1041,7 @@ function onHideCard(cardId: string) {
   const next = new Set(hiddenCardCores.value);
   for (const key of keys) next.add(key);
   hiddenCardCores.value = [...next].sort();
+  void nextTick(() => document.querySelector<HTMLElement>('[data-testid="toggle-filter"]')?.focus());
 }
 
 const cardFilterEntryList = computed((): CardFilterEntry[] => {

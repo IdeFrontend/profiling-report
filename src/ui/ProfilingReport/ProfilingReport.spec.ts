@@ -5792,6 +5792,38 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: keyboard hide moves focus to the filter trigger', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const hide = wrapper.get('[data-testid="card-strip-hide"]').element as HTMLButtonElement;
+    hide.focus();
+    hide.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    hide.click();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="toggle-filter"]').element);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: the card header close drops a card that also has a non-core lane', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,
