@@ -49,7 +49,7 @@ export function cardCoreShown(
 
 /** `Core0.Cube` and flat `Core0.Cube/SCALAR` → `"0"`. Other names → null. */
 export function coreIdFromLaneName(name: string): string | null {
-  const head = name.split('/')[0] ?? name;
+  const head = name.split('/')[0]!;
   return CORE_LANE.exec(head)?.[1] ?? null;
 }
 
