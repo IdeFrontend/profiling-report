@@ -738,7 +738,7 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-229: a keyboard caret move marks the current row in both panes', async () => {
+  it('PR-DIFF-233: a keyboard caret move marks the current row in both panes', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
     const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);
     left.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line } }));
