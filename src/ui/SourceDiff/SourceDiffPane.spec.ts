@@ -954,6 +954,22 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-233: a filler metrics row is not clickable and never current', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left');
+    await flushPromises();
+    await nextTick();
+    const filler = wrapper.get('tr[data-line="2"]');
+    await filler.trigger('click');
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(filler.classes()).not.toContain('pr-src-metrics__row--current');
+    expect(wrapper.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-223: currentViewRow paints metrics current and a silent SideDiff caret', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
@@ -2170,6 +2186,9 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(leftView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
     expect(rightView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
+    // The placeholder card covers the code plane, so its accent must not paint over it.
+    expect(left.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
+    expect(right.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     left.unmount();
     right.unmount();
   });

@@ -352,7 +352,9 @@ const noContentCard = computed(() => blankedGutter.value && loadError.value == n
  * tracks the same offset and hides on a row this side lacks.
  */
 const currentAccentTop = computed<number | null>(() => {
-  if (!props.rowsFromModel || !viewReady.value || loadError.value) return null;
+  if (!props.rowsFromModel || !viewReady.value || loadError.value || noContentCard.value) {
+    return null;
+  }
   const row1 = props.currentViewRow;
   if (row1 == null) return null;
   const row = props.rows[row1 - 1];
@@ -733,8 +735,13 @@ function focusCurrentRow(row1: number): void {
   applyCurrentViewRow(row1);
 }
 
-/** Metrics row click marks both panes; it never scrolls either plane. */
+/**
+ * Metrics row click marks both panes; it never scrolls either plane. A filler row
+ * has no source line on this side, so the code plane cannot show the mark.
+ */
 function onRowClick(line: number): void {
+  const row = props.rows[line - 1];
+  if (!row || sideLine(row) == null) return;
   emit('select-view-row', line);
 }
 
