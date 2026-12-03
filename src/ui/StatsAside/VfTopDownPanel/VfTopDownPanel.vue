@@ -76,9 +76,6 @@ const TOTAL_NODE: VfTopDownNode = {
   level: 0,
   ratio: 1,
 };
-/** Default-expand every node with children at or above this share (10%). */
-const EXPAND_RATIO_MIN = 0.1;
-
 /** Expanded node ids in the overlay tree. */
 const expanded = ref<Set<string>>(new Set());
 
@@ -134,7 +131,12 @@ function resetExpanded(side: VfTopDownSide | undefined) {
     return;
   }
   const kidsOf = buildDisplayChildren(side);
-  // Hottest path: expand each ancestor down to the leaf.
+  next.add(TOTAL_ID);
+  // All L1 under total (so every L1's children are visible).
+  for (const n of kidsOf.get(TOTAL_ID) ?? []) {
+    if ((kidsOf.get(n.id)?.length ?? 0) > 0) next.add(n.id);
+  }
+  // Hottest path: expand each ancestor down to the leaf (deeper than L1).
   let cur: VfTopDownNode | undefined = TOTAL_NODE;
   while (cur) {
     const kids = kidsOf.get(cur.id) ?? [];
@@ -142,15 +144,6 @@ function resetExpanded(side: VfTopDownSide | undefined) {
     next.add(cur.id);
     cur = hottestChild(kids);
   }
-  // Also expand every node with children at ≥ 10% (incl. L1 under total).
-  for (const [, kids] of kidsOf) {
-    for (const n of kids) {
-      if ((kidsOf.get(n.id)?.length ?? 0) > 0 && n.ratio >= EXPAND_RATIO_MIN) {
-        next.add(n.id);
-      }
-    }
-  }
-  next.add(TOTAL_ID);
   expanded.value = next;
 }
 

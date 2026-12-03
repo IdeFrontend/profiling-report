@@ -33,11 +33,12 @@ const model: VfTopDownModel = {
       ],
       nodes: [
         { id: '1', label: 'retired', parentId: null, level: 1, ratio: 0.343 },
+        { id: '2', label: 'rvecex', parentId: '1', level: 2, ratio: 0.16 },
         { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.128 },
         { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0.53 },
         { id: '28', label: 'phy_vreg_stall', parentId: '25', level: 2, ratio: 0.392 },
         { id: '43', label: 'ex_stall_by_ld', parentId: '28', level: 3, ratio: 0.024 },
-        // <10% off hot path — stays collapsed by default.
+        // Off hot path under L1 — visible (L1 expanded) but itself collapsed.
         { id: '99', label: 'tiny_stall', parentId: '25', level: 2, ratio: 0.05 },
         { id: '100', label: 'tinier', parentId: '99', level: 3, ratio: 0.01 },
       ],
@@ -107,15 +108,15 @@ describe('VfTopDownPanel', () => {
     );
   });
 
-  it('PR-VFTD-003: default-expands hot path + ≥10%; keeps tiny off-path collapsed', async () => {
+  it('PR-VFTD-003: default-expands all L1 + hot path; keeps off-path deeper collapsed', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
-    // Hot path + ≥10%: total → 25 → 28 open; 43 (child of ≥10% 28) visible.
     expect(w.find(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`).exists()).toBe(true);
-    expect(w.find('[data-testid="vf-topdown-node-25"]').exists()).toBe(true);
+    // All L1 expanded → L2 under retired and backend_vec visible.
+    expect(w.find('[data-testid="vf-topdown-node-2"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-node-28"]').exists()).toBe(true);
-    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
-    // 99 is 5% with a child — visible as sibling under 25, but collapsed (100 hidden).
     expect(w.find('[data-testid="vf-topdown-node-99"]').exists()).toBe(true);
+    // Hot path expands 28 → 43 visible; 99 off-path stays collapsed.
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-node-100"]').exists()).toBe(false);
     await w.get('[data-testid="vf-topdown-toggle-99"]').trigger('click');
     expect(w.find('[data-testid="vf-topdown-node-100"]').exists()).toBe(true);
@@ -196,7 +197,7 @@ describe('VfTopDownPanel', () => {
     );
 
     const tree = w.get('[data-testid="vf-topdown-waterfall"]');
-    // 43 is already visible (≥10% parent). Collapse 28, then → re-expands.
+    // 43 is already visible (hot path). Collapse 28, then → re-expands.
     await tree.trigger('keydown', { key: 'ArrowLeft' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
     await tree.trigger('keydown', { key: 'ArrowRight' });

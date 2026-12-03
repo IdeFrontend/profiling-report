@@ -10,7 +10,7 @@ Emulate AIV Top-down panel: stacked summary (L1 composition bar + dominant line)
 
 1. **PR-VFTD-001** — Summary L1 bar + dominant.
 2. **PR-VFTD-002** — Vector side toggle / label (PIPE-style segmented well in summary and tree).
-3. **PR-VFTD-003** — Tree default-expands synthetic `total` + hottest path + nodes with `% ≥ 10%`; below-threshold off-path parents stay collapsed.
+3. **PR-VFTD-003** — Tree default-expands synthetic `total` + all L1 under it + the hottest path; off-path deeper parents stay collapsed.
 4. **PR-VFTD-004** — Tree row is `%` then Synth name (dotTrace-style; no right % column).
 5. **PR-VFTD-005** — Tree siblings sort by `%` descending (under `total`).
 6. **PR-VFTD-006** — `%` color heats white → red with ratio (dotTrace timeline-style).
