@@ -5824,6 +5824,54 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: hiding a card clears a hover tooltip for its event', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [
+            {
+              id: 'card1/lane',
+              name: 'MTE2',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    wrapper.findComponent(TimelineView).vm.$emit(
+      'hover',
+      { id: 'e0', name: 'op', startTime: 0, duration: 4 },
+      12,
+      24,
+    );
+    await nextTick();
+    expect(wrapper.find('[data-testid="event-tooltip"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="event-tooltip"]').exists()).toBe(false);
+    expect(wrapper.vm.viewState.hoveredEventId).toBeNull();
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: the card header close drops a card that also has a non-core lane', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,

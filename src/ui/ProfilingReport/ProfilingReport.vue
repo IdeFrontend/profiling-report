@@ -1056,6 +1056,9 @@ const cardFilterEntryList = computed((): CardFilterEntry[] => {
 
 watch(displaySwim, (model) => {
   if (!model) return;
+  if (hovered.value && !findEventInModel(model, hovered.value.id)) {
+    clearHoverAfterCollapse();
+  }
   if (selectedEvent.value && !findEventInModel(model, selectedEvent.value.id)) {
     onSelect(null);
     return;
