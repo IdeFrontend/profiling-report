@@ -10,12 +10,15 @@ withDefaults(
     inputTestId?: string;
     clearTestId?: string;
     iconTestId?: string;
+    /** Fill the parent instead of the fixed 190px toolbar pill. */
+    fluid?: boolean;
   }>(),
   {
     locale: undefined,
     inputTestId: 'search-input',
     clearTestId: 'search-clear',
     iconTestId: 'search-magnifier',
+    fluid: false,
   },
 );
 
@@ -44,7 +47,10 @@ function onEnter(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="pr-toolbar__search">
+  <div
+    class="pr-toolbar__search"
+    :class="{ 'pr-toolbar__search--fluid': fluid }"
+  >
     <label class="pr-toolbar__search-field">
       <span class="pr-toolbar__sr">{{ t('searchLabel', locale) }}</span>
       <PrIcon
@@ -121,6 +127,13 @@ function onEnter(event: KeyboardEvent) {
 /* Room for the clear × when a query is present. Padding stays inside the 190px box. */
 .pr-toolbar__search:has(.pr-toolbar__search-clear) input {
   padding-right: 28px;
+}
+
+.pr-toolbar__search--fluid,
+.pr-toolbar__search--fluid input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .pr-toolbar__search input::placeholder {

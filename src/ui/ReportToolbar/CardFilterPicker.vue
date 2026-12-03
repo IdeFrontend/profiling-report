@@ -2,6 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import FilterIcon from '../FilterIcon.vue';
 import CloseButton from '../CloseButton.vue';
+import ToolbarSearch from './ToolbarSearch.vue';
 import { t } from '../../i18n';
 import {
   cardCoreKey,
@@ -345,14 +346,16 @@ function onAllChange(checked: boolean) {
           />
         </div>
 
-        <input
-          v-model="query"
-          type="search"
+        <ToolbarSearch
           class="pr-filter__search"
-          data-testid="card-filter-search"
-          :placeholder="t('searchPlaceholder', locale)"
-          :aria-label="t('searchLabel', locale)"
-        >
+          fluid
+          :model-value="query"
+          :locale="locale"
+          input-test-id="card-filter-search"
+          clear-test-id="card-filter-search-clear"
+          icon-test-id="card-filter-search-icon"
+          @update:model-value="query = $event"
+        />
         <div
           class="pr-filter__list"
           data-testid="card-filter-list"
@@ -528,30 +531,8 @@ function onAllChange(checked: boolean) {
 }
 
 .pr-filter__search {
-  box-sizing: border-box;
   width: 100%;
   margin: 0 0 8px;
-  padding: 6px 8px;
-  border: 1px solid #5e5e5e;
-  border-radius: 4px;
-  background: #2a2a2a;
-  color: #ffffff;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.pr-filter__search::placeholder {
-  color: #808080;
-}
-
-.pr-filter__search:focus {
-  outline: none;
-}
-
-.pr-filter__search:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--pr-playhead, #3078f0);
 }
 
 .pr-filter__list {

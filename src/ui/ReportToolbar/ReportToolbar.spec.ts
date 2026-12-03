@@ -378,6 +378,8 @@ describe('ReportToolbar', () => {
     });
     await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
     const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    expect(search.closest('.pr-toolbar__search')?.classList.contains('pr-toolbar__search--fluid')).toBe(true);
+    expect(document.querySelector('[data-testid="card-filter-search-icon"]')).not.toBeNull();
     const all = () => document.querySelector<HTMLInputElement>('[data-testid="card-filter-all"]')!;
     const allLabel = () => all().closest('label')?.querySelector('.pr-filter__name')?.textContent;
     expect(search.compareDocumentPosition(all()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
