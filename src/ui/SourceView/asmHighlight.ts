@@ -32,14 +32,17 @@ export interface AsmRun extends AsmToken {
   match: boolean;
 }
 
-/** `R4`, `X29`, `UR4`, `P0`, `UP0`, `PT`, `RZ`, `SR_CTAID.X`, `R42.64` (memory operand). */
+/**
+ * `R4`, `X29`, `UR4`, `P0`, `UP0`, `PT`, `RZ`, `SR_CTAID.X`, `R42.64` (memory operand),
+ * barrier / scoreboard registers (`B0`, `SB1`, `SRZ`).
+ */
 const REGISTER_RE =
-  /^(?:(?:U?R|U?P|V|W|X)\d+(?:\.\d+)?|RZ|URZ|UPT|PT|SP|LR|PC|SR_[A-Za-z0-9_.]+)$/i;
+  /^(?:(?:U?R|U?P|V|W|X|B|SB)\d+(?:\.\d+)?|RZ|URZ|SRZ|UPT|PT|SP|LR|PC|SR_[A-Za-z0-9_.]+)$/i;
 
 /** `0x4`, `#0`, `#-24`, `-24`, `65184`. */
 const NUMBER_RE = /^#?[+-]?(?:0x[0-9a-f]+|\d+)$/i;
 
-const PUNCT_RE = /^\s+$|^[,.[\](){}`]$/;
+const PUNCT_RE = /^\s+$|^[,.[\](){}`|]$/;
 
 /**
  * Split one disassembly line into instruction name, type/modifier suffix, and
@@ -75,17 +78,23 @@ export function highlightAsm(text: string): AsmToken[] {
     rest = rest.slice(head[0]!.length);
   }
 
-  for (const part of rest.split(/(\s+|[,[\](){}`])/)) {
+  for (const part of rest.split(/(\s+|[,[\](){}`|])/)) {
     if (!part) continue;
     if (PUNCT_RE.test(part)) {
       push(part, part.trim() ? 'punct' : 'plain');
       continue;
     }
-    // `!PT` / `!RZ`: the negation paints as punctuation, the operand keeps its kind.
+    // `-24` / `#-24` are one immediate; anything else that starts with a sign or
+    // negation paints that prefix as punctuation and keeps the operand kind.
+    if (NUMBER_RE.test(part)) {
+      push(part, 'number');
+      continue;
+    }
     let word = part;
-    if (word.startsWith('!')) {
-      push('!', 'punct');
-      word = word.slice(1);
+    const prefix = /^[!+-]+/.exec(word)?.[0] ?? '';
+    if (prefix) {
+      push(prefix, 'punct');
+      word = word.slice(prefix.length);
       if (!word) continue;
     }
     if (REGISTER_RE.test(word)) push(word, 'register');
@@ -117,9 +126,12 @@ export function asmRuns(text: string, query = ''): AsmRun[] {
   for (const tok of tokens) {
     for (let i = 0; i < tok.text.length; i += 1) {
       const match = flags[pos + i] === true;
+      // A hit paints the chip ink, so its syntax kind no longer shows: one run
+      // per hit keeps a match that crosses a token boundary one continuous pill.
+      const kind = match ? 'plain' : tok.kind;
       const last = runs[runs.length - 1];
-      if (last && last.kind === tok.kind && last.match === match) last.text += tok.text[i]!;
-      else runs.push({ text: tok.text[i]!, kind: tok.kind, match });
+      if (last && last.kind === kind && last.match === match) last.text += tok.text[i]!;
+      else runs.push({ text: tok.text[i]!, kind, match });
     }
     pos += tok.text.length;
   }
