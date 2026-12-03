@@ -1186,7 +1186,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-229: a mousedown on the hidden code-map strip never reaches SideDiff', async () => {
+  it('PR-DIFF-232: a mousedown on the hidden code-map strip never reaches SideDiff', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
