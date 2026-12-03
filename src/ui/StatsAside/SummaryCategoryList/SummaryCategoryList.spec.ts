@@ -55,7 +55,10 @@ describe('SummaryCategoryList', () => {
     expect(rule).toMatch(/background:\s*#1d283c/);
     // One source of truth: the rule reads the token, the value is pinned once.
     expect(rule).toMatch(/color:\s*var\(--pr-field-match-ink\);/);
-    expect(src).toMatch(/--pr-field-match-ink:\s*#688aec;/);
+    // The value has to live on the sheet the chip inherits (`:root, .pr-root`),
+    // not anywhere in the file.
+    const root = src.match(/:root,\s*\.pr-root\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(root).toMatch(/--pr-field-match-ink:\s*#688aec;/);
     expect(rule).toMatch(/font-weight:\s*600/);
     expect(rule).toMatch(/padding:\s*0;/);
     expect(wrapper.find('[data-testid="summary-search-clear"]').exists()).toBe(true);

@@ -110,6 +110,50 @@ describe('highlightAsm (#299)', () => {
     expect(abs.filter(([kind, text]) => kind === 'punct' && text.includes('|'))).toHaveLength(2);
   });
 
+  it('splits an offset address into the register, the plus, and the immediate', () => {
+    expect(kinds('LDG.E R4, [R2+0x8]')).toEqual([
+      ['mnemonic', 'LDG'],
+      ['type', '.E'],
+      ['plain', ' '],
+      ['register', 'R4'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['punct', '['],
+      ['register', 'R2'],
+      ['punct', '+'],
+      ['number', '0x8'],
+      ['punct', ']'],
+    ]);
+    const indexed = kinds('LDG.E R4, [R2+UR4]');
+    expect(indexed.map(([, text]) => text).join('')).toBe('LDG.E R4, [R2+UR4]');
+    expect(indexed).toContainEqual(['register', 'R2']);
+    expect(indexed).toContainEqual(['register', 'UR4']);
+    expect(indexed).toContainEqual(['punct', '+']);
+    const ascend = kinds('LDP.b32 X10, [X0+8]');
+    expect(ascend.map(([, text]) => text).join('')).toBe('LDP.b32 X10, [X0+8]');
+    expect(ascend).toContainEqual(['register', 'X0']);
+    expect(ascend).toContainEqual(['number', '8']);
+    // nvdisasm prints a branch target as `<label+0xOFF>`; the offset is an immediate.
+    const branch = kinds('BRANCH 248, !P0 <entry+0x148>');
+    expect(branch.map(([, text]) => text).join('')).toBe('BRANCH 248, !P0 <entry+0x148>');
+    expect(branch).toContainEqual(['punct', '<']);
+    expect(branch).toContainEqual(['operand', 'entry']);
+    expect(branch).toContainEqual(['punct', '+']);
+    expect(branch).toContainEqual(['number', '0x148']);
+    expect(branch).toContainEqual(['punct', '>']);
+  });
+
+  it('keeps half-register and reuse suffixes on the register', () => {
+    expect(kinds('MOV R4.H0, R4.reuse')).toEqual([
+      ['mnemonic', 'MOV'],
+      ['plain', ' '],
+      ['register', 'R4.H0'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['register', 'R4.reuse'],
+    ]);
+  });
+
   it('paints scalar registers and a trailing nvdisasm guard', () => {
     expect(kinds('MOV R6, S10')).toEqual([
       ['mnemonic', 'MOV'],
