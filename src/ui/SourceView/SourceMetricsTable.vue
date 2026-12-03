@@ -1089,7 +1089,7 @@ tr:hover td {
   tbody
   tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
-  ):hover
+  ):not(.pr-src-metrics__row--current):hover
   td {
   background: transparent;
 }
@@ -1185,6 +1185,22 @@ tr:hover td {
   tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
   td {
   background: #5c4a30;
+}
+
+/* Toned current band keeps the 1px row line the PR-SOURCE-035 rule skips for current rows. */
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__filler,

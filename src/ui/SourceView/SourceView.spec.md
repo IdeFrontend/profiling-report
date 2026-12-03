@@ -71,7 +71,6 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 38. **PR-SOURCE-038** — A placeholder Source file renders no editor host (`sudu-editor-host` absent) and boots no Sudu editor or text model; the pane is ready at once, so the card is not hidden by the loading overlay. The metrics table still renders its rows. A host that resolves the text in place boots the editor on the same pane; `ready` resets for that transition so the loading overlay shows until the new geometry lands. A file that only quotes the marker in its first line, with real text after it, is real text and keeps its canvas.
 
 ## Design sketches
-## Design sketches
 
 - [`visual/source-correlation.png`](./visual/source-correlation.png) ← [`v930-source/source-correlation`](../../../docs/ui/source/930-legacy/v930-source/source-correlation.jpeg)
 
@@ -81,8 +80,6 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 - **2026-12-01** — `bar` is 0..1 only (RelTime / Warp Occupancy); tick-style max-relative fills stay on `countBar`. Out-of-range `bar` labels clamp to 100%.
 - **2026-12-01** — A placeholder Source file boots no Sudu editor and renders no editor host; the card is the whole code plane and real text boots the canvas (`PR-SOURCE-038`).
 - **2026-12-01** — A missing-source placeholder shows the no-content card with its icon pick, and the pane-bar pick hides (`PR-SOURCE-037`).
-- **2026-12-01** — A missing-source banner offers the `Pick source workspace` action in place, not only in the pane bar (`PR-SOURCE-037`).
-- **2026-12-01** — The code canvas carries the `Pick source workspace` chip (`PR-SOURCE-031`), and a missing-embed placeholder paints no canvas text (`PR-SOURCE-037`).
 - **2026-11-28** — The metrics scroller disables edge rubber-banding so a touchpad fling stays aligned with the editor in source view and source diff (`PR-SOURCE-033`).
 - **2026-11-26** — A sparse gap caret is restored when Source is shown again. An unmapped asm row clears it even while Source is unmounted (`PR-SRC-018`).
 - **2026-11-26** — The View caption stays visible beside the picker. An asm row chosen while Source is unmounted does not arm the echo gate, and bringing SASS back scrolls to the stored asm line or the file-match row (`PR-SOURCE-030`).

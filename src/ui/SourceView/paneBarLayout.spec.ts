@@ -30,6 +30,13 @@ describe('paneBarsUseTwoLines', () => {
     ], 10)).toBe(false);
   });
 
+  it('stays one line when a bar has no pick (pick 0)', () => {
+    expect(paneBarsUseTwoLines([
+      { lead: 200, nav: 180, pick: 0, available: 395 },
+      { lead: 100, nav: 100, pick: 0, available: 395 },
+    ], 10)).toBe(false);
+  });
+
   it('ignores bars that have not been laid out', () => {
     expect(paneBarsUseTwoLines([
       { lead: 0, nav: 0, available: 0 },

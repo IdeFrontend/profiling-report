@@ -82,7 +82,7 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(ruleBody('.pr-src-metrics__bar-label')).toContain('right: 8px');
   });
 
-  it('PR-SOURCE-034: current, plain and tinted bar cells cascade to their own row lines', () => {
+  it('PR-SOURCE-035: current, plain and tinted bar cells cascade to their own row lines', () => {
     const style = document.createElement('style');
     // happy-dom drops functional pseudo-classes that span lines, so flatten
     // whitespace before injecting the real rule text.

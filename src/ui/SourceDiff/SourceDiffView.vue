@@ -172,6 +172,8 @@ const rows = computed<DiffRow[]>(() => {
   return modelRows.value ?? alignSourceLines(leftLines.value, rightLines.value);
 });
 
+const rowsFromModel = computed(() => modelRows.value != null);
+
 /** Unchanged rows stay: the compare chrome has no collapse control (Source has none). */
 const displayRows = computed<DiffRow[]>(() => rows.value);
 
@@ -186,9 +188,9 @@ let disposed = false;
 
 /** SideDiff text; a placeholder keeps its row count but drops the banner. */
 function canvasText(file: SourceFileModel): string {
-  const text = textForSideDiff(file.text);
-  // Padded placeholder rows must stay aligned with the metrics rows.
-  return isMissingSourceEmbed(file.text) ? text.replace(/[^\n]/g, '') : text;
+  // A placeholder is not code: keep its row count but paint no text.
+  if (isMissingSourceEmbed(file.text)) return splitSourceLines(file.text).map(() => '').join('\n');
+  return textForSideDiff(file.text);
 }
 
 function buildDiffModel(api: SuduApi, pool: SuduWorkerPool): DiffModel {
@@ -528,6 +530,7 @@ defineExpose({
           :search-query="searchQuery"
           :highlight-column="navigateBy"
           :current-view-row="currentViewRow"
+          :rows-from-model="rowsFromModel"
           :workspace-available="currentWorkspaceAvailable"
           :workspace-title="t('sourceWorkspacePick', locale)"
           @pick-workspace="emit('pick-current-workspace')"
@@ -563,6 +566,7 @@ defineExpose({
           :search-query="searchQuery"
           :highlight-column="navigateBy"
           :current-view-row="currentViewRow"
+          :rows-from-model="rowsFromModel"
           :workspace-available="baselineWorkspaceAvailable"
           :workspace-title="t('sourceWorkspaceBaselinePick', locale)"
           @pick-workspace="emit('pick-baseline-workspace')"

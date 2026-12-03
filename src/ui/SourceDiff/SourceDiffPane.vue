@@ -288,6 +288,8 @@ const props = withDefaults(
      * Null until Navigate By or a row/canvas click.
      */
     currentViewRow?: number | null;
+    /** When false, the rows are not the model's aligned rows; skip caret/accent. */
+    rowsFromModel?: boolean;
     /** Whether this pane owns the focus ring. */
     focused?: boolean;
     /** Paints case-insensitive matches on this side's source text. */
@@ -306,6 +308,7 @@ const props = withDefaults(
     scrollListener: undefined,
     highlightColumn: null,
     currentViewRow: null,
+    rowsFromModel: true,
     focused: false,
     searchQuery: '',
     workspaceAvailable: false,
@@ -346,7 +349,7 @@ const noContentCard = computed(() => blankedGutter.value && loadError.value == n
  * tracks the same offset and hides on a row this side lacks.
  */
 const currentAccentTop = computed<number | null>(() => {
-  if (!viewReady.value || loadError.value) return null;
+  if (!props.rowsFromModel || !viewReady.value || loadError.value) return null;
   const row1 = props.currentViewRow;
   if (row1 == null) return null;
   const row = props.rows[row1 - 1];
@@ -438,6 +441,10 @@ function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
     paintCanvasRanges();
     return false;
   }
+  if (!props.rowsFromModel) {
+    paintCanvasRanges();
+    return false;
+  }
   const model = sideDiffEditor(sideDiff)?.$model;
   if (!model) return false;
   model.$caretLine0 = docLine - 1;
@@ -456,8 +463,6 @@ let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
 let resizeEpoch = 0;
-/** Suppress canvas mousedown→emit while we write the caret ourselves. */
-let ignoreCaret = false;
 /** Document caret at pointerdown (capture); mousedown skips emit if unchanged. */
 let caretAtPointerDown: number | null = null;
 /** Device px applied by the parent; its own scroll echo must not bounce back. */
@@ -701,20 +706,15 @@ function paintCanvasRanges(): void {
 /** Apply native caret + theme for the shared current view row (or hide when null). */
 function applyCurrentViewRow(row1: number | null): void {
   if (!view) return;
-  ignoreCaret = true;
-  try {
-    if (row1 == null) {
-      paintCanvasRanges();
-      applyTheme(view, idleTheme.value);
-      return;
-    }
-    const painted = setCaretViewRow(view, row1);
-    // A filler row owns no line on this side, so keep the idle theme: the caret
-    // theme would light the line the caret was left on.
-    applyTheme(view, painted ? caretTheme.value : idleTheme.value);
-  } finally {
-    ignoreCaret = false;
+  if (row1 == null) {
+    paintCanvasRanges();
+    applyTheme(view, idleTheme.value);
+    return;
   }
+  const painted = setCaretViewRow(view, row1);
+  // A filler row owns no line on this side, so keep the idle theme: the caret
+  // theme would light the line the caret was left on.
+  applyTheme(view, painted ? caretTheme.value : idleTheme.value);
 }
 
 /**
@@ -757,8 +757,8 @@ function markDocLine(docLine: number): void {
   emit('select-view-row', viewIndex + 1);
 }
 
-/** Frames to wait for the editor caret to land; SideDiff commits the move after its own microtask. */
-const CARET_SETTLE_FRAMES = 3;
+/** Wait four frames for the editor caret to land; SideDiff commits the move after its own microtask. */
+const CARET_SETTLE_FRAMES = 4;
 let caretReadFrame: number | null = null;
 let caretReadBefore: number | null = null;
 let caretReadFrames = 0;
@@ -778,7 +778,7 @@ function readCaretAfterFrame(): void {
     return;
   }
   // A caret at the document edge keeps its line; the retries stop at the frame cap.
-  if (caretReadFrames++ < CARET_SETTLE_FRAMES) {
+  if (++caretReadFrames < CARET_SETTLE_FRAMES) {
     caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
   }
 }
@@ -821,7 +821,7 @@ function viewRowAtPointer(event: MouseEvent): number | null {
  * that row sits outside the visible table area.
  */
 function onEditorMouseDown(event: MouseEvent): void {
-  if (event.button !== 0 || !view || ignoreCaret) return;
+  if (event.button !== 0 || !view) return;
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
   const docLine = line0 + 1;

@@ -418,7 +418,7 @@ describe('SourceDiffPane', () => {
     );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
-      /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
+      /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\)(?::not\(\.pr-src-metrics__row--current\))?:hover[\s\S]*?background: transparent;/,
     );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
@@ -1505,7 +1505,7 @@ describe('SourceDiffPane', () => {
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
     expect(listener).toHaveBeenLastCalledWith(0);
     // Ctrl with an arrow only scrolls the canvas, so the mark stays.
-    await pressKey('ArrowDown', 0, true);
+    await pressKey('ArrowDown', 1, true);
     expect(wrapper.emitted('select-view-row')).toHaveLength(5);
     wrapper.unmount();
   });

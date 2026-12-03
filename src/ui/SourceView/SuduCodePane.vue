@@ -229,19 +229,17 @@ function toSourceLine(row: number): number | null {
 function createModel(api: SuduApi, file: SourceFileModel): TextModel {
   if (!pool) throw new Error('Sudu worker pool is not ready');
   doc = sparseSourceDocument(file);
-  // A missing-source placeholder is not code: keep its row map, paint no text.
-  const blank = isMissingSourceEmbed(file.text);
   if (doc) {
     return api.newTextModelFromLines(
       pool,
-      blank ? doc.rows.map((row) => ({ ...row, tokens: [] })) : doc.rows,
+      doc.rows,
       file.language,
       {
         path: file.path,
       },
     );
   }
-  return api.newTextModel(pool, blank ? '' : file.text, file.language, { path: file.path });
+  return api.newTextModel(pool, file.text, file.language, { path: file.path });
 }
 
 /** True when Sudu reports focus — covers click, tab, and other focus paths. */
