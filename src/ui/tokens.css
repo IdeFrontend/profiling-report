@@ -44,6 +44,11 @@
   --pr-color-duration-comm: #8e81f4;
   --pr-color-card-bar-primary: #5ec8d8;
   --pr-color-card-bar-secondary: #5ed8a8;
+  /* VF Top-down L1 composition (not PIPE colorKeys — COLOR_TOKENS.md). */
+  --pr-color-td-retired: #32be8c;
+  --pr-color-td-frontend: #4c8dff;
+  --pr-color-td-backend-vec: #e7434a;
+  --pr-color-td-backend-asu: #f0a020;
   --pr-color-default: #606060;
 }
 

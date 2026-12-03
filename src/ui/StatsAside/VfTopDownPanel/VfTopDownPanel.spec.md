@@ -1,0 +1,13 @@
+# VfTopDownPanel
+
+| spec-id-prefix |
+|----------------|
+| PR-VFTD-*      |
+
+Emulate AIV Top-down panel: stacked summary (L1 composition bar + dominant line) and detail-overlay waterfall. Parent `StatsAside` gates on capability `vfTopDown`. Packet: [vf-topdown](../../../../docs/views/vf-topdown.md).
+
+## Acceptance Criteria
+
+1. **PR-VFTD-001** — Summary L1 bar + dominant.
+2. **PR-VFTD-002** — Vector side toggle / label.
+3. **PR-VFTD-003** — Tree expands L1+L2 only.

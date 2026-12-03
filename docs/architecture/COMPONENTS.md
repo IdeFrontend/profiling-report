@@ -29,6 +29,7 @@ ProfilingReport
 │  └─ StatsAside
 │     ├─ StatsSummaryPanel
 │     ├─ PipeOccupancyPanel (+ Cube|Vector toggle M1)
+│     ├─ VfTopDownPanel (P2, capability `vfTopDown`)
 │     ├─ CsvFieldListPanel (compute + memory detail tabs M1)
 │     ├─ SummaryCategoryList (All-scope summary.jsonl detail M1)
 │     ├─ RooflinePanel (M2)
@@ -305,6 +306,12 @@ Searchable `summary.jsonl` category tabs + field list for **All** block scope in
 Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
 
 **Why:** FEATURE_MATRIX / sketches; interim math unblocks M2 while DATA-37 open.
+
+### `VfTopDownPanel` (P2)
+
+Emulate AIV Top-down (PMU Synth): duration-style L1 composition bar + dominant line in the stacked aside; title+chevron overlay with expandable waterfall. Capability `vfTopDown`; Vector sides only (`aiv0`/`aiv1`). Hide when Synth L1 roots absent ([DATA-30](../context/decisions/DATA.md)).
+
+**Why:** Phase 2 SIMD PMU analysis; complements PIPE occupancy ([vf-topdown](../views/vf-topdown.md)).
 
 ### `MemoryTopologyPanel` (M2)
 

@@ -1,0 +1,383 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { t } from '../../../i18n';
+import type { VfTopDownModel, VfTopDownNode, VfTopDownSide } from '../../../domain/types';
+import { formatAsidePct } from '../asideValueFormat';
+
+const props = defineProps<{
+  model: VfTopDownModel;
+  locale?: string;
+  /** `summary` = stacked aside body; `tree` = detail overlay waterfall. */
+  mode?: 'summary' | 'tree';
+}>();
+
+const mode = computed(() => props.mode ?? 'summary');
+
+const sideId = ref<'aiv0' | 'aiv1'>('aiv0');
+
+watch(
+  () => props.model.sides.map((s) => s.side).join(','),
+  () => {
+    const first = props.model.sides[0]?.side;
+    if (first && !props.model.sides.some((s) => s.side === sideId.value)) {
+      sideId.value = first;
+    }
+  },
+  { immediate: true },
+);
+
+const activeSide = computed<VfTopDownSide | undefined>(() => {
+  return (
+    props.model.sides.find((s) => s.side === sideId.value) ?? props.model.sides[0]
+  );
+});
+
+const showSideToggle = computed(() => props.model.sides.length > 1);
+const singleSideLabel = computed(() =>
+  props.model.sides.length === 1 ? props.model.sides[0].label : '',
+);
+
+const COLOR: Record<string, string> = {
+  retired: 'var(--pr-color-td-retired)',
+  frontend_bound: 'var(--pr-color-td-frontend)',
+  backend_vec_bound: 'var(--pr-color-td-backend-vec)',
+  backend_asu_bound: 'var(--pr-color-td-backend-asu)',
+};
+
+/** Expanded node ids in the overlay tree. Default: L1 + L2 open. */
+const expanded = ref<Set<string>>(new Set());
+
+function resetExpanded(side: VfTopDownSide | undefined) {
+  const next = new Set<string>();
+  if (!side) {
+    expanded.value = next;
+    return;
+  }
+  // Expand L1 only so L2 rows show; deeper levels stay collapsed until toggled.
+  for (const n of side.nodes) {
+    if (n.level === 1 || n.parentId == null) next.add(n.id);
+  }
+  expanded.value = next;
+}
+
+watch(
+  () => activeSide.value?.side,
+  () => resetExpanded(activeSide.value),
+  { immediate: true },
+);
+
+const childrenOf = computed(() => {
+  const map = new Map<string | null, VfTopDownNode[]>();
+  for (const n of activeSide.value?.nodes ?? []) {
+    const key = n.parentId;
+    const list = map.get(key) ?? [];
+    list.push(n);
+    map.set(key, list);
+  }
+  return map;
+});
+
+type TreeRow = { node: VfTopDownNode; depth: number; hasChildren: boolean };
+
+const visibleTreeRows = computed<TreeRow[]>(() => {
+  const side = activeSide.value;
+  if (!side) return [];
+  const roots = (childrenOf.value.get(null) ?? []).slice().sort((a, b) => a.level - b.level);
+  // Also treat level-1 with missing parent link as roots
+  const rootIds = new Set(roots.map((r) => r.id));
+  for (const n of side.nodes) {
+    if ((n.parentId == null || n.level === 1) && !rootIds.has(n.id)) {
+      roots.push(n);
+      rootIds.add(n.id);
+    }
+  }
+  const rows: TreeRow[] = [];
+  const walk = (node: VfTopDownNode, depth: number) => {
+    const kids = childrenOf.value.get(node.id) ?? [];
+    rows.push({ node, depth, hasChildren: kids.length > 0 });
+    if (!expanded.value.has(node.id)) return;
+    for (const c of kids) walk(c, depth + 1);
+  };
+  for (const r of roots) walk(r, 0);
+  return rows;
+});
+
+function toggleNode(id: string) {
+  const next = new Set(expanded.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expanded.value = next;
+}
+
+function segWidth(ratio: number): string {
+  const pct = Math.min(100, Math.max(0, ratio * 100));
+  return `${Number(pct.toFixed(4))}%`;
+}
+</script>
+
+<template>
+  <div
+    class="pr-vftd"
+    :data-testid="mode === 'tree' ? 'vf-topdown-tree' : 'vf-topdown-panel'"
+    :data-mode="mode"
+  >
+    <div
+      v-if="showSideToggle"
+      class="pr-vftd__toggle"
+      data-testid="vf-topdown-side-toggle"
+      role="group"
+      :aria-label="t('vfTopDownSide', locale)"
+    >
+      <button
+        v-for="s in model.sides"
+        :key="s.side"
+        type="button"
+        class="pr-vftd__toggle-btn"
+        :class="{ 'pr-vftd__toggle-btn--active': activeSide?.side === s.side }"
+        :data-testid="`vf-topdown-side-${s.side}`"
+        @click="sideId = s.side"
+      >
+        {{ s.label }}
+      </button>
+    </div>
+    <span
+      v-else-if="singleSideLabel"
+      class="pr-vftd__side-label"
+      data-testid="vf-topdown-side-label"
+    >{{ singleSideLabel }}</span>
+
+    <template v-if="mode === 'summary' && activeSide">
+      <div
+        class="pr-vftd__bar-track"
+        data-testid="vf-topdown-l1-bar"
+      >
+        <span
+          v-for="seg in activeSide.l1"
+          :key="seg.id"
+          class="pr-vftd__bar-seg"
+          :style="{ width: segWidth(seg.ratio), background: COLOR[seg.colorKey] }"
+          :data-testid="`vf-topdown-l1-${seg.id}`"
+          :title="`${seg.label} ${formatAsidePct(seg.ratio * 100)}`"
+        />
+      </div>
+      <div
+        class="pr-vftd__legend"
+        data-testid="vf-topdown-legend"
+      >
+        <span
+          v-for="seg in activeSide.l1"
+          :key="seg.id"
+          class="pr-vftd__legend-item"
+        >
+          <span
+            class="pr-vftd__swatch"
+            :style="{ background: COLOR[seg.colorKey] }"
+            aria-hidden="true"
+          />
+          {{ seg.label }} {{ formatAsidePct(seg.ratio * 100) }}
+        </span>
+      </div>
+      <p
+        v-if="activeSide.dominantBound"
+        class="pr-vftd__dominant"
+        data-testid="vf-topdown-dominant"
+      >
+        <span class="pr-vftd__dominant-label">{{ t('vfTopDownDominant', locale) }}</span>
+        {{ activeSide.dominantBound.label }}
+        {{ formatAsidePct(activeSide.dominantBound.ratio * 100) }}
+        <template v-if="activeSide.dominantResource">
+          · {{ activeSide.dominantResource.label }}
+          {{ formatAsidePct(activeSide.dominantResource.ratio * 100) }}
+        </template>
+      </p>
+    </template>
+
+    <ul
+      v-else-if="mode === 'tree' && activeSide"
+      class="pr-vftd__tree"
+      data-testid="vf-topdown-waterfall"
+    >
+      <li
+        v-for="row in visibleTreeRows"
+        :key="row.node.id"
+        class="pr-vftd__tree-row"
+        :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+        :data-testid="`vf-topdown-node-${row.node.id}`"
+        :data-level="row.node.level"
+      >
+        <button
+          v-if="row.hasChildren"
+          type="button"
+          class="pr-vftd__tree-chevron"
+          :aria-expanded="expanded.has(row.node.id)"
+          :aria-label="expanded.has(row.node.id) ? t('vfTopDownCollapse', locale) : t('vfTopDownExpand', locale)"
+          :data-testid="`vf-topdown-toggle-${row.node.id}`"
+          @click="toggleNode(row.node.id)"
+        >
+          <span
+            class="pr-vftd__tree-chevron-icon"
+            :class="{ 'pr-vftd__tree-chevron-icon--open': expanded.has(row.node.id) }"
+            aria-hidden="true"
+          >▸</span>
+        </button>
+        <span
+          v-else
+          class="pr-vftd__tree-spacer"
+          aria-hidden="true"
+        />
+        <span class="pr-vftd__tree-label">{{ row.node.label }}</span>
+        <span class="pr-vftd__tree-pct">{{ formatAsidePct(row.node.ratio * 100) }}</span>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.pr-vftd {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-vftd__toggle {
+  display: inline-flex;
+  gap: 4px;
+  align-self: flex-start;
+}
+
+.pr-vftd__toggle-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #8a8a8a;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.pr-vftd__toggle-btn--active {
+  background: #303030;
+  color: #ffffff;
+}
+
+.pr-vftd__side-label {
+  font-size: 12px;
+  color: #8a8a8a;
+}
+
+.pr-vftd__bar-track {
+  display: flex;
+  height: 10px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #202020;
+}
+
+.pr-vftd__bar-seg {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.pr-vftd__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 11px;
+  color: #8a8a8a;
+}
+
+.pr-vftd__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pr-vftd__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  flex-shrink: 0;
+}
+
+.pr-vftd__dominant {
+  margin: 0;
+  font-size: 12px;
+  color: #c4c4c4;
+  line-height: 1.4;
+}
+
+.pr-vftd__dominant-label {
+  color: #8a8a8a;
+  margin-right: 6px;
+}
+
+.pr-vftd__tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pr-vftd__tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  font-size: 12px;
+  color: #e6e6e6;
+}
+
+.pr-vftd__tree-chevron,
+.pr-vftd__tree-spacer {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pr-vftd__tree-chevron {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #8a8a8a;
+  padding: 0;
+  cursor: pointer;
+}
+
+.pr-vftd__tree-chevron:hover {
+  color: #ffffff;
+}
+
+.pr-vftd__tree-chevron-icon {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.15s ease;
+}
+
+.pr-vftd__tree-chevron-icon--open {
+  transform: rotate(90deg);
+}
+
+.pr-vftd__tree-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  font-size: 11px;
+}
+
+.pr-vftd__tree-pct {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: #c4c4c4;
+  font-size: 11px;
+}
+</style>

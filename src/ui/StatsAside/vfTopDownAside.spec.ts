@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import StatsAside from './StatsAside.vue';
+import { emptyReportViewModel } from '../../adapters/adaptRep';
+import type { ReportViewModel } from '../../domain/types';
+
+function reportWithVf(): ReportViewModel {
+  return {
+    ...emptyReportViewModel(),
+    profile: 'emulate',
+    pipeOccupancy: [
+      { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'aiv0' },
+    ],
+    vfTopDown: {
+      sides: [
+        {
+          side: 'aiv0',
+          label: 'Vector 0',
+          l1: [
+            { id: 'retired', label: 'retired', ratio: 0.343, colorKey: 'retired' },
+            {
+              id: 'backend_vec_bound',
+              label: 'backend_vec_bound',
+              ratio: 0.53,
+              colorKey: 'backend_vec_bound',
+            },
+          ],
+          nodes: [
+            { id: '1', label: 'retired', parentId: null, level: 1, ratio: 0.343 },
+            { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0.53 },
+          ],
+          dominantBound: { id: '25', label: 'backend_vec_bound', ratio: 0.53 },
+        },
+      ],
+    },
+  };
+}
+
+describe('StatsAside VF Top-down', () => {
+  it('mounts the stacked section when capability + model are present', () => {
+    const w = mount(StatsAside, {
+      props: {
+        report: reportWithVf(),
+        capabilities: ['vfTopDown'],
+        locale: 'zh-CN',
+      },
+    });
+    expect(w.find('[data-testid="vf-topdown"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-panel"]').exists()).toBe(true);
+    expect(w.get('[data-testid="vf-topdown"]').text()).toContain('向量 Top-down');
+  });
+
+  it('hides the section without the capability (DATA-30)', () => {
+    const w = mount(StatsAside, {
+      props: {
+        report: reportWithVf(),
+        capabilities: [],
+        locale: 'en',
+      },
+    });
+    expect(w.find('[data-testid="vf-topdown"]').exists()).toBe(false);
+  });
+
+  it('title+chevron opens the overlay waterfall', async () => {
+    const w = mount(StatsAside, {
+      props: {
+        report: reportWithVf(),
+        capabilities: ['vfTopDown'],
+        locale: 'en',
+      },
+    });
+    await w.get('[data-testid="vf-topdown-details"]').trigger('click');
+    expect(w.find('[data-testid="stats-vf-topdown"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-tree"]').exists()).toBe(true);
+  });
+});

@@ -501,6 +501,11 @@ export interface ReportViewModel {
   memoryHeatmap?: MemoryHeatmapModel;
   /** M4 性能提示 dock; omit when no joined hint rows (DATA-30). */
   performanceHints?: PerformanceHintItem[];
+  /**
+   * P2 VF Top-down (PMU Synth waterfall). Emulate Vector sides only; omit when
+   * no Synth L1 roots (DATA-30).
+   */
+  vfTopDown?: VfTopDownModel;
   /** Product (NPU-Compute): summary.jsonl metric categories (block-mean) for the detail surface. */
   summaryCategories?: SummaryCategory[];
   /**
@@ -604,9 +609,51 @@ export type ReportCapability =
   | 'memoryHeatmap'
   | 'hardwareDetails'
   | 'performanceHints'
+  | 'vfTopDown'
   | 'sourceTab'
   | 'cacheTab'
   | 'aicpu';
+
+/** L1 composition segment colorKey → `--pr-color-td-*` (COLOR_TOKENS). */
+export type VfTopDownL1Key =
+  | 'retired'
+  | 'frontend_bound'
+  | 'backend_vec_bound'
+  | 'backend_asu_bound';
+
+export interface VfTopDownL1Segment {
+  id: VfTopDownL1Key;
+  /** Producer SynthName (pass-through). */
+  label: string;
+  /** Fraction of busy cycles (0..1). */
+  ratio: number;
+  colorKey: VfTopDownL1Key;
+}
+
+export interface VfTopDownNode {
+  id: string;
+  label: string;
+  parentId: string | null;
+  level: number;
+  /** Fraction of busy cycles (0..1). */
+  ratio: number;
+}
+
+/** One AIV side's Top-down tree (never Cube / AIC). */
+export interface VfTopDownSide {
+  /** Emulate side id matching PIPE: `aiv0` | `aiv1`. */
+  side: 'aiv0' | 'aiv1';
+  /** Display label (Vector 0 / Vector 1). */
+  label: string;
+  nodes: VfTopDownNode[];
+  l1: VfTopDownL1Segment[];
+  dominantBound?: { id: string; label: string; ratio: number };
+  dominantResource?: { id: string; label: string; ratio: number };
+}
+
+export interface VfTopDownModel {
+  sides: VfTopDownSide[];
+}
 
 export interface RepEmbeddedFile {
   name: string;

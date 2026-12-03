@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import VfTopDownPanel from './VfTopDownPanel.vue';
+import type { VfTopDownModel } from '../../../domain/types';
+
+const model: VfTopDownModel = {
+  sides: [
+    {
+      side: 'aiv0',
+      label: 'Vector 0',
+      l1: [
+        { id: 'retired', label: 'retired', ratio: 0.343, colorKey: 'retired' },
+        {
+          id: 'frontend_bound',
+          label: 'frontend_bound',
+          ratio: 0.128,
+          colorKey: 'frontend_bound',
+        },
+        {
+          id: 'backend_vec_bound',
+          label: 'backend_vec_bound',
+          ratio: 0.53,
+          colorKey: 'backend_vec_bound',
+        },
+        {
+          id: 'backend_asu_bound',
+          label: 'backend_asu_bound',
+          ratio: 0,
+          colorKey: 'backend_asu_bound',
+        },
+      ],
+      nodes: [
+        { id: '1', label: 'retired', parentId: null, level: 1, ratio: 0.343 },
+        { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.128 },
+        { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0.53 },
+        { id: '28', label: 'phy_vreg_stall', parentId: '25', level: 2, ratio: 0.392 },
+        { id: '43', label: 'ex_stall_by_ld', parentId: '28', level: 3, ratio: 0.024 },
+      ],
+      dominantBound: { id: '25', label: 'backend_vec_bound', ratio: 0.53 },
+      dominantResource: { id: '28', label: 'phy_vreg_stall', ratio: 0.392 },
+    },
+    {
+      side: 'aiv1',
+      label: 'Vector 1',
+      l1: [
+        { id: 'retired', label: 'retired', ratio: 0.4, colorKey: 'retired' },
+        {
+          id: 'frontend_bound',
+          label: 'frontend_bound',
+          ratio: 0.28,
+          colorKey: 'frontend_bound',
+        },
+        {
+          id: 'backend_vec_bound',
+          label: 'backend_vec_bound',
+          ratio: 0.32,
+          colorKey: 'backend_vec_bound',
+        },
+      ],
+      nodes: [
+        { id: '1', label: 'retired', parentId: null, level: 1, ratio: 0.4 },
+        { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.28 },
+        { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0.32 },
+      ],
+      dominantBound: { id: '25', label: 'backend_vec_bound', ratio: 0.32 },
+    },
+  ],
+};
+
+describe('VfTopDownPanel', () => {
+  it('PR-VFTD-001: summary shows L1 bar, legend, and dominant line', () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
+    expect(w.find('[data-testid="vf-topdown-l1-bar"]').exists()).toBe(true);
+    expect(w.get('[data-testid="vf-topdown-l1-retired"]').attributes('style')).toContain(
+      'width: 34.3%',
+    );
+    expect(w.get('[data-testid="vf-topdown-legend"]').text()).toContain('34.30%');
+    expect(w.get('[data-testid="vf-topdown-dominant"]').text()).toMatch(
+      /Dominant bottleneck.*backend_vec_bound.*53\.00%.*phy_vreg_stall/i,
+    );
+  });
+
+  it('PR-VFTD-002: two sides render a Vector toggle', async () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
+    expect(w.find('[data-testid="vf-topdown-side-toggle"]').exists()).toBe(true);
+    await w.get('[data-testid="vf-topdown-side-aiv1"]').trigger('click');
+    expect(w.get('[data-testid="vf-topdown-l1-retired"]').attributes('style')).toContain(
+      'width: 40%',
+    );
+  });
+
+  it('PR-VFTD-003: tree expands L1+L2 by default and toggles deeper nodes', async () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    expect(w.find('[data-testid="vf-topdown-node-28"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
+    await w.get('[data-testid="vf-topdown-toggle-28"]').trigger('click');
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
+  });
+});

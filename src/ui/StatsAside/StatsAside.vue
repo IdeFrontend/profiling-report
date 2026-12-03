@@ -48,6 +48,7 @@ import SummaryCategoryList from './SummaryCategoryList/SummaryCategoryList.vue';
 import HardwareDetailsPanel from './HardwareDetailsPanel/HardwareDetailsPanel.vue';
 import RooflinePanel from './RooflinePanel/RooflinePanel.vue';
 import MemoryTopologyPanel from './MemoryTopologyPanel/MemoryTopologyPanel.vue';
+import VfTopDownPanel from './VfTopDownPanel/VfTopDownPanel.vue';
 import CannbotActions from './CannbotActions.vue';
 import CloseButton from '../CloseButton.vue';
 import SummaryDiffIndicator from './StatsSummaryPanel/SummaryDiffIndicator.vue';
@@ -120,7 +121,7 @@ const emit = defineEmits<{
 }>();
 
 type PipeSide = PipeOccupancySide;
-type AsideSurface = 'report' | 'compute' | 'memory' | 'hardware';
+type AsideSurface = 'report' | 'compute' | 'memory' | 'hardware' | 'vfTopDown';
 
 const PIPE_SIDE_ORDER: PipeSide[] = ['cube', 'vector', 'aic', 'aiv0', 'aiv1'];
 const EMULATE_PIPE_SIDES: PipeSide[] = ['aic', 'aiv0', 'aiv1'];
@@ -949,6 +950,12 @@ const hasPerformanceHints = computed(
     (props.capabilities ?? []).includes('performanceHints') &&
     (props.report?.performanceHints?.length ?? 0) > 0,
 );
+/** P2 VF Top-down: capability + Synth L1 sides (DATA-30). */
+const showVfTopDown = computed(
+  () =>
+    (props.capabilities ?? []).includes('vfTopDown') &&
+    (props.report?.vfTopDown?.sides.length ?? 0) > 0,
+);
 
 const asideSurface = ref<AsideSurface>('report');
 
@@ -1015,10 +1022,11 @@ const memoryCsvScope = computed(
 );
 
 watch(
-  () => [showCompute.value, showMemory.value] as const,
-  ([compute, memory]) => {
+  () => [showCompute.value, showMemory.value, showVfTopDown.value] as const,
+  ([compute, memory, vfTopDown]) => {
     if (asideSurface.value === 'compute' && !compute) asideSurface.value = 'report';
     else if (asideSurface.value === 'memory' && !memory) asideSurface.value = 'report';
+    else if (asideSurface.value === 'vfTopDown' && !vfTopDown) asideSurface.value = 'report';
   },
 );
 
@@ -1719,6 +1727,7 @@ const detailTitle = computed(() => {
   if (asideSurface.value === 'hardware') return t('hardwareDetails', props.locale);
   if (asideSurface.value === 'compute') return t('computeAnalysis', props.locale);
   if (asideSurface.value === 'memory') return t('memoryAnalysis', props.locale);
+  if (asideSurface.value === 'vfTopDown') return t('vfTopDown', props.locale);
   return reportTitle.value;
 });
 
@@ -1729,6 +1738,10 @@ function openHardware() {
 
 /** 防连点（R9）：点击后 1 秒冷却期内忽略重复点击，只放行第一次。 */
 const DETAILS_COOLDOWN_MS = 1000;
+const openVfTopDownDetails = cooldown(() => {
+  if (showVfTopDown.value) asideSurface.value = 'vfTopDown';
+}, DETAILS_COOLDOWN_MS);
+
 const openPipeDetails = cooldown(() => {
   if (showCompute.value) asideSurface.value = 'compute';
   emit('open-pipe-details');
@@ -1778,6 +1791,7 @@ const detailTestId = computed(() => {
   if (asideSurface.value === 'hardware') return 'stats-hardware-details';
   if (asideSurface.value === 'compute') return 'stats-compute';
   if (asideSurface.value === 'memory') return 'stats-memory';
+  if (asideSurface.value === 'vfTopDown') return 'stats-vf-topdown';
   return undefined;
 });
 
@@ -2420,6 +2434,31 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
         </div>
 
         <div
+          v-if="showVfTopDown && report?.vfTopDown"
+          class="pr-stack-section"
+          data-testid="vf-topdown"
+        >
+          <div class="pr-stack-section__head">
+            <button
+              type="button"
+              class="pr-stack-section__title-btn"
+              data-testid="vf-topdown-details"
+              @click="openVfTopDownDetails"
+            >
+              <span class="pr-stack-section__title">{{ t('vfTopDown', locale) }}</span>
+              <DetailChevron class="pr-stack-section__title-chevron" />
+            </button>
+          </div>
+          <div class="pr-panel pr-panel--vftd">
+            <VfTopDownPanel
+              :model="report.vfTopDown"
+              :locale="locale"
+              mode="summary"
+            />
+          </div>
+        </div>
+
+        <div
           v-if="showTopology || isArchDiagram || (showMemory && !csvOnly)"
           class="pr-stack-section"
           :data-testid="showTopology ? 'stats-topology' : 'stats-memory-entry'"
@@ -2668,6 +2707,13 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
               :locale="locale"
               @update:selected-block-id="blockId = $event"
               @view-full-csv="emit('view-full-csv', $event)"
+            />
+          </template>
+          <template v-else-if="asideSurface === 'vfTopDown' && showVfTopDown && report?.vfTopDown">
+            <VfTopDownPanel
+              :model="report.vfTopDown"
+              :locale="locale"
+              mode="tree"
             />
           </template>
         </div>
@@ -3597,13 +3643,18 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-panel--pipe,
-.pr-panel--topo {
+.pr-panel--topo,
+.pr-panel--vftd {
   background: var(--pr-bg-panel);
   border-radius: 4px;
   padding: 10px;
 }
 
 .pr-panel--pipe {
+  padding: 12px 10px 10px;
+}
+
+.pr-panel--vftd {
   padding: 12px 10px 10px;
 }
 

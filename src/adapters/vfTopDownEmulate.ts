@@ -1,0 +1,273 @@
+/**
+ * Emulate VF Top-down mapper — VfPMUSynth* → VfTopDownModel.
+ * @see docs/views/vf-topdown.md
+ */
+
+import type {
+  VfTopDownL1Key,
+  VfTopDownL1Segment,
+  VfTopDownModel,
+  VfTopDownNode,
+  VfTopDownSide,
+} from '../domain/types';
+import { parseCsv } from './parseCsv';
+import { coreNameToPipeSide } from './pipeOccupancyEmulate';
+
+const L1_ORDER: VfTopDownL1Key[] = [
+  'retired',
+  'frontend_bound',
+  'backend_vec_bound',
+  'backend_asu_bound',
+];
+
+const L1_SET = new Set<string>(L1_ORDER);
+
+const BOUND_IDS = new Set<string>([
+  'frontend_bound',
+  'backend_vec_bound',
+  'backend_asu_bound',
+]);
+
+type SynthRow = {
+  coreTypeId: number;
+  synthId: string;
+  name: string;
+  parentId: string | null;
+  parentName: string;
+  level: number;
+  value: number;
+};
+
+function parseNum(raw: string | undefined): number | null {
+  if (raw == null || raw.trim() === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseIntId(raw: string | undefined): number | null {
+  const n = parseNum(raw);
+  if (n == null || !Number.isInteger(n) || n < 0) return null;
+  return n;
+}
+
+/** Accept 0..1 or 0..100 (%). Prefer % when any value in the pack exceeds 1.5. */
+function normalizeRatios(values: number[]): number[] {
+  const max = values.reduce((m, v) => (v > m ? v : m), 0);
+  if (max > 1.5) return values.map((v) => Math.max(0, v / 100));
+  return values.map((v) => Math.max(0, v));
+}
+
+function coreTypeMap(coreTypesText: string | undefined): Map<number, string> {
+  const map = new Map<number, string>();
+  if (!coreTypesText) return map;
+  const { rows } = parseCsv(coreTypesText);
+  for (const row of rows) {
+    const id = parseIntId(row.CoreTypeId);
+    const name = (row.CoreTypeName ?? '').trim();
+    if (id != null && name) map.set(id, name);
+  }
+  return map;
+}
+
+function sideFromCoreType(
+  coreTypeId: number,
+  names: Map<number, string>,
+): 'aiv0' | 'aiv1' | null {
+  const label = names.get(coreTypeId) ?? '';
+  const side = coreNameToPipeSide(label) ?? coreNameToPipeSide(String(coreTypeId));
+  if (side === 'aiv0' || side === 'aiv1') return side;
+  // Numeric FK without CoreTypes: gelu uses 2=AIV0, 3=AIV1.
+  if (!label) {
+    if (coreTypeId === 2) return 'aiv0';
+    if (coreTypeId === 3) return 'aiv1';
+  }
+  return null;
+}
+
+function sideLabel(side: 'aiv0' | 'aiv1'): string {
+  return side === 'aiv0' ? 'Vector 0' : 'Vector 1';
+}
+
+function rowsFromView(text: string): SynthRow[] {
+  const { rows } = parseCsv(text);
+  const out: SynthRow[] = [];
+  for (const row of rows) {
+    const coreTypeId = parseIntId(row.CoreTypeId);
+    const synthId = (row.SynthId ?? '').trim();
+    const name = (row.SynthName ?? '').trim();
+    const value = parseNum(row.SynthValue);
+    if (coreTypeId == null || !synthId || !name || value == null) continue;
+    const parentRaw = (row.SynthParentId ?? '').trim();
+    const parentId = parentRaw === '' ? null : parentRaw;
+    const level = parseIntId(row.SynthLevel) ?? (parentId == null ? 1 : 2);
+    out.push({
+      coreTypeId,
+      synthId,
+      name,
+      parentId,
+      parentName: (row.SynthParentName ?? '').trim(),
+      level,
+      value,
+    });
+  }
+  return out;
+}
+
+function rowsFromJoin(typesText: string, valuesText: string): SynthRow[] {
+  const types = parseCsv(typesText).rows;
+  const typeById = new Map<
+    string,
+    { name: string; parentId: string | null; level: number }
+  >();
+  for (const row of types) {
+    const id = (row.SynthId ?? '').trim();
+    const name = (row.SynthName ?? '').trim();
+    if (!id || !name) continue;
+    const parentRaw = (row.SynthParentId ?? '').trim();
+    typeById.set(id, {
+      name,
+      parentId: parentRaw === '' ? null : parentRaw,
+      level: parseIntId(row.SynthLevel) ?? (parentRaw === '' ? 1 : 2),
+    });
+  }
+  const out: SynthRow[] = [];
+  for (const row of parseCsv(valuesText).rows) {
+    const coreTypeId = parseIntId(row.CoreTypeId);
+    const synthId = (row.SynthId ?? '').trim();
+    const value = parseNum(row.SynthValue);
+    const t = typeById.get(synthId);
+    if (coreTypeId == null || !synthId || !t || value == null) continue;
+    const parentName =
+      t.parentId != null ? (typeById.get(t.parentId)?.name ?? '') : '';
+    out.push({
+      coreTypeId,
+      synthId,
+      name: t.name,
+      parentId: t.parentId,
+      parentName,
+      level: t.level,
+      value,
+    });
+  }
+  return out;
+}
+
+function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | null {
+  if (rows.length === 0) return null;
+  const ratios = normalizeRatios(rows.map((r) => r.value));
+  const nodes: VfTopDownNode[] = rows.map((r, i) => ({
+    id: r.synthId,
+    label: r.name,
+    parentId: r.parentId,
+    level: r.level,
+    ratio: ratios[i],
+  }));
+
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const children = new Map<string, VfTopDownNode[]>();
+  for (const n of nodes) {
+    if (n.parentId == null) continue;
+    const list = children.get(n.parentId) ?? [];
+    list.push(n);
+    children.set(n.parentId, list);
+  }
+
+  const l1Nodes = nodes.filter(
+    (n) =>
+      (n.parentId == null || n.level === 1) &&
+      L1_SET.has(n.label.toLowerCase()),
+  );
+  if (l1Nodes.length === 0) return null;
+
+  const l1ByKey = new Map<string, VfTopDownNode>();
+  for (const n of l1Nodes) l1ByKey.set(n.label.toLowerCase(), n);
+
+  const l1: VfTopDownL1Segment[] = [];
+  for (const key of L1_ORDER) {
+    const n = l1ByKey.get(key);
+    if (!n) continue;
+    l1.push({
+      id: key,
+      label: n.label,
+      ratio: n.ratio,
+      colorKey: key,
+    });
+  }
+  if (l1.length === 0) return null;
+
+  let dominantBound: VfTopDownSide['dominantBound'];
+  for (const n of l1Nodes) {
+    const key = n.label.toLowerCase();
+    if (!BOUND_IDS.has(key)) continue;
+    if (!dominantBound || n.ratio > dominantBound.ratio) {
+      dominantBound = { id: n.id, label: n.label, ratio: n.ratio };
+    }
+  }
+
+  let dominantResource: VfTopDownSide['dominantResource'];
+  if (dominantBound) {
+    const under: VfTopDownNode[] = [];
+    const stack = [...(children.get(dominantBound.id) ?? [])];
+    while (stack.length) {
+      const n = stack.pop()!;
+      under.push(n);
+      for (const c of children.get(n.id) ?? []) stack.push(c);
+    }
+    const leaves = under.filter((n) => !children.has(n.id) || (children.get(n.id)?.length ?? 0) === 0);
+    const pool = leaves.length > 0 ? leaves : under;
+    for (const n of pool) {
+      if (!dominantResource || n.ratio > dominantResource.ratio) {
+        dominantResource = { id: n.id, label: n.label, ratio: n.ratio };
+      }
+    }
+  }
+
+  // Silence unused byId for tree integrity check
+  void byId;
+
+  return {
+    side,
+    label: sideLabel(side),
+    nodes,
+    l1,
+    ...(dominantBound ? { dominantBound } : {}),
+    ...(dominantResource ? { dominantResource } : {}),
+  };
+}
+
+/**
+ * Build VF Top-down from emulate Synth embeds. Prefer the denormalized view CSV;
+ * else join Types + ValuesPerSubcore. Vector sides only.
+ */
+export function vfTopDownFromEmulateTexts(input: {
+  viewPerSubcore?: string;
+  types?: string;
+  valuesPerSubcore?: string;
+  coreTypes?: string;
+}): VfTopDownModel | undefined {
+  let rows: SynthRow[] = [];
+  if (input.viewPerSubcore?.trim()) {
+    rows = rowsFromView(input.viewPerSubcore);
+  } else if (input.types?.trim() && input.valuesPerSubcore?.trim()) {
+    rows = rowsFromJoin(input.types, input.valuesPerSubcore);
+  }
+  if (rows.length === 0) return undefined;
+
+  const names = coreTypeMap(input.coreTypes);
+  const bySide = new Map<'aiv0' | 'aiv1', SynthRow[]>();
+  for (const row of rows) {
+    const side = sideFromCoreType(row.coreTypeId, names);
+    if (!side) continue;
+    const list = bySide.get(side) ?? [];
+    list.push(row);
+    bySide.set(side, list);
+  }
+
+  const sides: VfTopDownSide[] = [];
+  for (const side of ['aiv0', 'aiv1'] as const) {
+    const built = buildSide(side, bySide.get(side) ?? []);
+    if (built) sides.push(built);
+  }
+  if (sides.length === 0) return undefined;
+  return { sides };
+}
