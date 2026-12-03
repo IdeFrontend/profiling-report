@@ -11,8 +11,8 @@ export interface PaneBarMeasure {
 /**
  * Both pane bars share one wrap. If the single row (Source + link + Navigate
  * By + pick) does not fit, both bars use two lines. The wrapped row is nav +
- * gap + pick, which is the single row minus lead and one gap, so it never
- * exceeds the single row.
+ * gap + pick; it fits because the pick shrinks under the two-line class and
+ * shows an ellipsis when its natural width still overflows.
  */
 export function paneBarsUseTwoLines(bars: readonly PaneBarMeasure[], gap: number): boolean {
   const laidOut = bars.some((b) => b.available > 0 && b.lead + b.nav > 0);

@@ -1760,9 +1760,23 @@ describe('SourceView', () => {
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
 
     box(pick!, 80, 'offset');
+    // A shrunk pick keeps its natural width: scrollWidth wins over offsetWidth.
+    Object.defineProperty(pick!, 'scrollWidth', { configurable: true, value: 240 });
+    window.dispatchEvent(new Event('resize'));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+
+    Object.defineProperty(pick!, 'scrollWidth', { configurable: true, value: 0 });
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
+
+    // Only the two-line mode shrinks the pick, so the wrapped row fits.
+    const viewSrc = (await import('./SourceView.vue?raw')).default as string;
+    const twoLinePick = /\.pr-source-view--pane-bars-two \.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
+    expect(twoLinePick?.[1]).toMatch(/flex:\s*0 1 auto/);
+    expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
+    expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
     wrapper.unmount();
   });
 

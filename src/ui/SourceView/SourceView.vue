@@ -640,7 +640,8 @@ function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number
   return {
     lead: lead.offsetWidth,
     nav: nav.offsetWidth,
-    pick: pick?.offsetWidth ?? 0,
+    // Natural width: a shrunk pick must not flip the mode back to one line.
+    pick: pick ? pick.scrollWidth || pick.offsetWidth : 0,
     available: Math.max(0, bar.clientWidth - pad),
   };
 }
@@ -1062,6 +1063,14 @@ onBeforeUnmount(() => {
 /* One 8px row gap. A zero-height flex break would add row-gap on both sides. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
+}
+
+/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row. */
+.pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
