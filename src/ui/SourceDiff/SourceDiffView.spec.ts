@@ -170,6 +170,43 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('rebuilds the rows when the token pass replaces the line-only diff', async () => {
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
+      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1 },
+    );
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', 'a\nb\nc')]),
+        baseline: correlation([file('cur', 'a\nc')]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const kinds = () =>
+      (wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[]).map(
+        (row) => row.kind,
+      );
+    expect(kinds()).toEqual(['same', 'changed', 'changed']);
+
+    // The post-lex token diff lands after getLinesInfo and replaces $diffModel0.
+    const model = sudu.diffModels.at(-1)!;
+    (model.$javaModel0 as { $diffModel0: unknown }).$diffModel0 = {
+      $ranges: {
+        data: [
+          { $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 2 },
+          { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 0 },
+        ],
+      },
+    };
+    await nextTick();
+    // Rows follow the token pass, not the line-only kinds held from getLinesInfo.
+    expect(kinds()).toEqual(['same', 'changed', 'onlyLeft']);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-105: multi-line placeholders keep canvas and metrics rows aligned', async () => {
     // Four padded rows: banner plus three blank lines.
     const placeholder = '// missing source embed: /p/cur.asc\n\n\n\n';

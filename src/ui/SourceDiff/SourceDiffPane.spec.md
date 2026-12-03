@@ -47,14 +47,15 @@ source-line metrics table for that side.
   silent SideDiff caret (`$caretLine0`) on this side's document line (`sideLine(row)`),
   skipping fillers. On an unchanged row, the current line is marked by the Sudu caret
   band, not a range: theme 13/14 are `#2a2a2a` on a source row and the idle `#1a1a1a`
-  otherwise, so no current-line range reaches `highlightRanges`. The code plane also
-  draws a 2px `#c8c8c8` left accent on that row, DOM-positioned from the scroll offset,
-  so the mark survives diff-coloured rows that keep their diff fill. The caret band
-  cannot reach 4.5:1 on the per-token glyph background there; a full-row DOM overlay
-  stays forbidden. On that row the metrics
-  current row, its 2px left accent, and the code-plane accent mark the line, while
-  search matches still paint through `highlightRanges`. A filler on this side has no
-  accent. Metrics clicks emit `select-view-row` without scrolling either plane;
+  otherwise, so no current-line range reaches `highlightRanges`. The pane also draws a
+  full-row current highlight layer on that row, DOM-positioned from the scroll offset: a
+  2px `#c8c8c8` left bar plus a low-alpha `rgba(200, 200, 200, 0.12)` tint with
+  `pointer-events: none`, so the mark survives diff-coloured rows that keep their library
+  band. The caret band cannot reach 4.5:1 on the per-token glyph background there. On
+  that row the metrics current row and the pane highlight mark the line; the toned
+  metrics table draws no 2px accent of its own, so each pane shows one cursor marker,
+  while search matches still paint through `highlightRanges`. A filler on this side has
+  no highlight. Metrics clicks emit `select-view-row` without scrolling either plane;
   canvas `mousedown` (primary) maps the post-click
   document caret back to the view row and marks it, and both planes scroll only
   when that row sits outside the visible table area. A caret-static click on the
@@ -74,12 +75,12 @@ source-line metrics table for that side.
 - **PR-DIFF-102** An `onlyLeft` row stays with the left pane; both panes receive the shared model, and the right pane shows the native spacer without an overlay.
 - **PR-DIFF-103** Aligned rows drive the metrics table, and the native editor owns gutter numbers and filler spacers. A source `lineCount` shorter than the view-row list does not drop the tail rows.
 - **PR-DIFF-104** The pane header labels the gutter `#`, the source column `Source`, and every metric column with its model label.
-- **PR-DIFF-105** No tint overlay renders in the pane; the native `SideDiff` view paints row backgrounds inside the code plane. The only overlays are the 2px current-line accent and the missing-source workspace picker.
+- **PR-DIFF-105** No diff tint overlay renders in the pane; the native `SideDiff` view paints row backgrounds inside the code plane. The only overlays are the full-row current highlight layer and the missing-source workspace picker.
 - **PR-DIFF-106** Each pane is a `region` whose accessible name states its side.
 - **PR-DIFF-107** A row this side lacks paints no overlay, and its metrics row stays blank: no capsule, no divider, no separator.
 - **PR-DIFF-108** Every element inside the code plane has a computed `background-image` without `repeating-linear-gradient`; the metric hatch belongs only to rows that carry values.
 - **PR-DIFF-110** A browser-zoom change (device pixel ratio) re-measures the row height and keeps the top visible source row; a second resize at the same ratio does not re-measure or re-scroll. A zoom whose first line-height read is 0 applies the new row height and scroll on a later frame. A second zoom while that read is still 0 keeps the later row. A zoom back to a ratio whose in-flight probe was replaced measures again, and the replaced probe does not apply.
-- **PR-DIFF-111** The code plane sends theme index `15` (`#224332`, muted green) for rows only the left (current) file has, index `17` (`#432224`, red) for rows only the right (baseline) file has, and index `23` (`#463520`) for a changed row both files have. Index `24` (edited-token overlay) matches `23` so word bands cannot keep the default blue. Each worker DiffInfo, including the token diff that replaces the line-only one, has per-token `$elementTypes` cleared before the code plane paints, so the code plane is line bands only. The library paints those hexes verbatim. The design has three band states: the metrics table repeats the band per row kind — **added** `#284728` (`onlyLeft`), **removed** `#472628` (`onlyRight`), **modified** `#4a3924` (`changed`) — and a row this side lacks carries no tint. Untinted rows do not highlight on hover. A 1 px `#2a2a2a` divider sits on the metrics plane's left edge. Untinted rows draw the 1130 chrome line `rgba(255, 255, 255, 0.05)` on metric bar cells only; their `#` / Address / Assembly text cells stay clear. Tinted rows draw a 1 px `rgba(255, 255, 255, 0.08)` bottom line across every cell with an inset box-shadow so the line does not add a pixel to the measured row height, blank rows draw none, and the current row draws its own `#353535` line and 2px accent instead. The header keeps `#2a2a2a` with a 1 px `#353535` bottom edge.
+- **PR-DIFF-111** The code plane sends theme index `15` (`#224332`, muted green) for rows only the left (current) file has, index `17` (`#432224`, red) for rows only the right (baseline) file has, and index `23` (`#463520`) for a changed row both files have. Index `24` (edited-token overlay) matches `23` so word bands cannot keep the default blue. Each worker DiffInfo, including the token diff that replaces the line-only one, has per-token `$elementTypes` cleared before the code plane paints, so the code plane is line bands only. The library paints those hexes verbatim. The design has three band states: the metrics table repeats the band per row kind — **added** `#284728` (`onlyLeft`), **removed** `#472628` (`onlyRight`), **modified** `#4a3924` (`changed`) — and a row this side lacks carries no tint. Untinted rows do not highlight on hover. A 1 px `#2a2a2a` divider sits on the metrics plane's left edge. Untinted rows draw the 1130 chrome line `rgba(255, 255, 255, 0.05)` on metric bar cells only; their `#` / Address / Assembly text cells stay clear. Tinted rows draw a 1 px `rgba(255, 255, 255, 0.08)` bottom line across every cell with an inset box-shadow so the line does not add a pixel to the measured row height, blank rows draw none, and the current row draws its own `#353535` line, while the pane's full-row highlight supplies the single 2px bar and the toned metrics table adds no accent of its own. The header keeps `#2a2a2a` with a 1 px `#353535` bottom edge.
 - **PR-DIFF-118** Current-only lines (`onlyLeft`) tint metrics **added** green; baseline-only lines (`onlyRight`) tint metrics **removed** red.
 - **PR-DIFF-112** Whenever `workspaceAvailable` is true, the pane has no load error, and the plane shows real source text, the pane bar carries one pick button as its last control, after Navigate By and pushed to the right edge by `margin-left: auto` (`source-diff-workspace-pick-${side}`). No canvas overlay renders. The button uses the `workspaceTitle` label, and a click emits `pick-workspace` with no payload.
 - **PR-DIFF-226** The pick is a compact pane-bar control at the right edge, matching the Source select's 28px height and border colours. It shows for real source text and hides for a load error or without `workspaceAvailable`. The metrics table stays visible. A click emits `pick-workspace` with no payload. A missing-source placeholder instead shows the icon pick inside the code-plane card (PR-DIFF-231), so only one pick control renders at a time.

@@ -216,8 +216,13 @@ async function rebuildDiffModel(): Promise<void> {
     workers.value = pool;
     const next = buildDiffModel(api, pool);
     // Line-only diff lands first; the post-lex token diff replaces $diffModel0.
-    // The setter clears word overlays before setDiffModel paints the panes.
-    bindFlattenDiffOverlays(next);
+    // The setter clears word overlays and reports that replacement, whose kinds
+    // differ from the line-only pass. The callback only reads, so it cannot
+    // re-enter the setter.
+    bindFlattenDiffOverlays(next, () => {
+      if (disposed || generation !== modelGeneration) return;
+      modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
+    });
     const previous = diffModel.value;
     diffModel.value = next;
     // Panes apply the new model on the next flush; dispose the old one after that.

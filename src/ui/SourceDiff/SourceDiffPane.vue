@@ -1388,13 +1388,16 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   overflow: hidden;
 }
 
-/* 2px current-line cue over the canvas, which paints no DOM rows. */
+/* Current-row cue over the canvas, which paints no DOM rows: the 2px left bar
+   and a low-alpha tint that stays visible over a library diff band. */
 .pr-src-diff-pane__current-accent {
   position: absolute;
+  box-sizing: border-box;
   left: 0;
-  width: 2px;
+  right: 0;
   z-index: 2;
-  background: #c8c8c8;
+  border-left: 2px solid #c8c8c8;
+  background: rgba(200, 200, 200, 0.12);
   pointer-events: none;
 }
 

@@ -407,6 +407,17 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('padding-left: 16px');
     expect(paneSrc).toContain('padding-right: 16px');
     expect(paneSrc).toContain('deviceFont / (dpr || 1)');
+    // The current-row layer is the only 2px bar in a diff pane, and it tints the row.
+    expect(paneSrc).toMatch(
+      /\.pr-src-diff-pane__current-accent \{[^}]*left: 0;[^}]*right: 0;[^}]*border-left: 2px solid #c8c8c8;[^}]*background: rgba\(200, 200, 200, 0\.12\);[^}]*pointer-events: none;/,
+    );
+    // The toned metrics table drops its own accent so each pane shows one marker.
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow: inset 0 -1px 0 #353535/,
+    );
+    expect(tableSrc).not.toMatch(
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td:first-child \{[^}]*#c8c8c8/,
+    );
   });
 
   it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {

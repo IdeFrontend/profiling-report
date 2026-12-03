@@ -176,8 +176,10 @@ export function flattenDiffElementTypes(model: unknown): void {
  * assigns `$diffModel0` again, and `setDiffModel` does that before views paint.
  * ponytail: setter on `$javaModel0.$diffModel0`. In-place `$lineDiffs*` edits
  * (sync-edit) are not seen; a rename makes this a one-shot flatten.
+ * `onReplace` runs after each assignment so callers can rebuild rows from the
+ * new DiffInfo. It must only read the model, otherwise the setter re-enters.
  */
-export function bindFlattenDiffOverlays(model: unknown): void {
+export function bindFlattenDiffOverlays(model: unknown, onReplace?: () => void): void {
   const java = (
     model as { $javaModel0?: { $diffModel0?: DiffInfoLike } } | null
   )?.$javaModel0
@@ -198,6 +200,7 @@ export function bindFlattenDiffOverlays(model: unknown): void {
       set(next: DiffInfoLike | null | undefined) {
         current = next
         lineDiffsOf(next)
+        onReplace?.()
       },
     })
   } catch {

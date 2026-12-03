@@ -125,6 +125,29 @@ describe('SourceMetricsTable 1130 metric bars', () => {
       expect(getComputedStyle(barCell(3)).boxShadow).toContain('rgba(255, 255, 255, 0.05)');
       // A tinted diff row overrides the bar line with its stronger 0.08 line.
       expect(getComputedStyle(barCell(2)).boxShadow).toContain('rgba(255, 255, 255, 0.08)');
+      // One cursor marker per pane: the toned table keeps its line but drops the
+      // 2px accent, which the pane's full-row highlight layer supplies.
+      const firstCell = wrapper.get('tr[data-line="1"] td').element;
+      expect(getComputedStyle(firstCell).boxShadow).toContain('#353535');
+      expect(getComputedStyle(firstCell).boxShadow).not.toContain('#c8c8c8');
+
+      // The plain Source tab keeps its own accent.
+      const plain = mount(SourceMetricsTable, {
+        props: {
+          file,
+          currentLine: 1,
+          rowHeightCss: 18,
+          showHeader: false,
+          showLineNumbers: false,
+        },
+        attachTo: document.body,
+      });
+      try {
+        const accent = plain.get('tr[data-line="1"] td').element;
+        expect(getComputedStyle(accent).boxShadow).toContain('#c8c8c8');
+      } finally {
+        plain.unmount();
+      }
     } finally {
       wrapper.unmount();
       style.remove();

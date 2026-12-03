@@ -1047,10 +1047,15 @@ const styleVars = computed(() => {
   box-shadow: inset 0 -1px 0 #353535;
 }
 
-/* Non-colour cue for the current row: the 2px left accent stays visible over
-   the tone fill and the low-contrast band tints on both planes. */
+/* Non-colour cue for the current row on the plain Source tab. The diff panes
+   draw their own full-row cue, so the toned table drops this bar below. */
 .pr-src-metrics__row--current td:first-child {
   box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
+}
+
+/* One cursor marker per pane: the diff pane's overlay owns the 2px bar. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 0 -1px 0 #353535;
 }
 
 .pr-src-metrics__row--correlated td {
