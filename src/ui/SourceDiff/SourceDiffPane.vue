@@ -1174,12 +1174,12 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
               <PrIcon name="add-baseline" />
             </button>
           </div>
+          <div
+            v-if="currentAccentTop !== null"
+            class="pr-src-diff-pane__current-accent"
+            :style="{ top: `${currentAccentTop}px`, height: `${rowH}px` }"
+          />
         </div>
-        <div
-          v-if="currentAccentTop !== null"
-          class="pr-src-diff-pane__current-accent"
-          :style="{ top: `${currentAccentTop}px`, height: `${rowH}px` }"
-        />
         <p
           v-if="loadError"
           class="pr-src-diff-pane__error"
@@ -1389,7 +1389,8 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
 }
 
 /* Current-row cue over the canvas, which paints no DOM rows: the 2px left bar
-   and a low-alpha tint that stays visible over a library diff band. */
+   and a low-alpha tint. The layer is a child of the code plane, so `left/right`
+   track that plane and never touch the metrics strip. */
 .pr-src-diff-pane__current-accent {
   position: absolute;
   box-sizing: border-box;

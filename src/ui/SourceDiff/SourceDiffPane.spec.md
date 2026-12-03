@@ -48,10 +48,10 @@ source-line metrics table for that side.
   skipping fillers. On an unchanged row, the current line is marked by the Sudu caret
   band, not a range: theme 13/14 are `#2a2a2a` on a source row and the idle `#1a1a1a`
   otherwise, so no current-line range reaches `highlightRanges`. The pane also draws a
-  full-row current highlight layer on that row, DOM-positioned from the scroll offset: a
-  2px `#c8c8c8` left bar plus a low-alpha `rgba(200, 200, 200, 0.12)` tint with
-  `pointer-events: none`, so the mark survives diff-coloured rows that keep their library
-  band. The caret band cannot reach 4.5:1 on the per-token glyph background there. On
+  current highlight layer across the code plane on that row, DOM-positioned from the
+  scroll offset: a 2px `#c8c8c8` left bar plus a low-alpha `rgba(200, 200, 200, 0.12)`
+  tint with `pointer-events: none`, so the mark survives diff-coloured rows that keep
+  their library band and never covers the metrics strip. The caret band cannot reach 4.5:1 on the per-token glyph background there. On
   that row the metrics current row and the pane highlight mark the line; the toned
   metrics table draws no 2px accent of its own, so each pane shows one cursor marker,
   while search matches still paint through `highlightRanges`. A filler on this side has

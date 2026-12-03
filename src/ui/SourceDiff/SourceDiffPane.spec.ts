@@ -411,6 +411,8 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toMatch(
       /\.pr-src-diff-pane__current-accent \{[^}]*left: 0;[^}]*right: 0;[^}]*border-left: 2px solid #c8c8c8;[^}]*background: rgba\(200, 200, 200, 0\.12\);[^}]*pointer-events: none;/,
     );
+    // Width comes from the code-plane wrapper, never a hardcoded pane width.
+    expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__current-accent \{[^}]*width:/);
     // The toned metrics table drops its own accent so each pane shows one marker.
     expect(tableSrc).toMatch(
       /\.pr-src-metrics--toned \.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow: inset 0 -1px 0 #353535/,
@@ -948,6 +950,9 @@ describe('SourceDiffPane', () => {
     expect(markCalls.length).toBeGreaterThan(0);
     for (const call of markCalls) expect(call[0]).toBeNull();
     const accent = wrapper.get('.pr-src-diff-pane__current-accent');
+    // The layer is sized by the code plane, so it cannot tint the metrics strip.
+    expect(accent.element.parentElement?.classList.contains('pr-src-diff-pane__code')).toBe(true);
+    expect(accent.element.closest('.pr-src-metrics')).toBeNull();
     expect(accent.attributes('style')).toContain('top: 18px');
     expect(accent.attributes('style')).toContain('height: 18px');
     (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
