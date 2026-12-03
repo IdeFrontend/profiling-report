@@ -96,4 +96,19 @@ describe('VfTopDownPanel', () => {
     await w.get('[data-testid="vf-topdown-toggle-28"]').trigger('click');
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
   });
+
+  it('PR-VFTD-004: tree row shows percent before the Synth name', () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    const row = w.get('[data-testid="vf-topdown-node-25"]');
+    const pct = row.get('.pr-vftd__tree-pct');
+    const label = row.get('.pr-vftd__tree-label');
+    expect(pct.text()).toBe('53.00%');
+    expect(label.text()).toBe('backend_vec_bound');
+    // DOM order: chevron, then %, then name (dotTrace-style).
+    const kids = [...row.element.children] as HTMLElement[];
+    const pctIdx = kids.indexOf(pct.element as HTMLElement);
+    const labelIdx = kids.indexOf(label.element as HTMLElement);
+    expect(pctIdx).toBeGreaterThanOrEqual(0);
+    expect(labelIdx).toBeGreaterThan(pctIdx);
+  });
 });

@@ -225,8 +225,9 @@ function segWidth(ratio: number): string {
           class="pr-vftd__tree-spacer"
           aria-hidden="true"
         />
-        <span class="pr-vftd__tree-label">{{ row.node.label }}</span>
+        <!-- dotTrace-style Call Tree row: % before name (no right-hand column). -->
         <span class="pr-vftd__tree-pct">{{ formatAsidePct(row.node.ratio * 100) }}</span>
+        <span class="pr-vftd__tree-label">{{ row.node.label }}</span>
       </li>
     </ul>
   </div>
@@ -364,6 +365,15 @@ function segWidth(ratio: number): string {
   transform: rotate(90deg);
 }
 
+.pr-vftd__tree-pct {
+  flex: 0 0 4.5em;
+  font-variant-numeric: tabular-nums;
+  color: #c4c4c4;
+  font-size: 11px;
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  text-align: right;
+}
+
 .pr-vftd__tree-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -371,13 +381,6 @@ function segWidth(ratio: number): string {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
-  font-size: 11px;
-}
-
-.pr-vftd__tree-pct {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  color: #c4c4c4;
   font-size: 11px;
 }
 </style>
