@@ -88,6 +88,28 @@ describe('highlightAsm (#299)', () => {
     ]);
   });
 
+  it('handles barrier registers and signed or absolute operands', () => {
+    // Barrier / scoreboard registers are registers, not symbols.
+    expect(kinds('BAR.SYNC B0')).toEqual([
+      ['mnemonic', 'BAR'],
+      ['type', '.SYNC'],
+      ['plain', ' '],
+      ['register', 'B0'],
+    ]);
+    // A sign paints as punctuation, the operand keeps its kind.
+    expect(kinds('IADD3 R1, R2, -R3, RZ')).toContainEqual(['punct', '-']);
+    expect(kinds('IADD3 R1, R2, -R3, RZ')).toContainEqual(['register', 'R3']);
+    // Absolute operands: `|…|` borders paint as punctuation, the register keeps its kind.
+    const abs = kinds('FADD R1, |R2|, R3');
+    expect(abs.map(([, text]) => text).join('')).toBe('FADD R1, |R2|, R3');
+    expect(abs.filter(([kind]) => kind === 'register').map(([, text]) => text)).toEqual([
+      'R1',
+      'R2',
+      'R3',
+    ]);
+    expect(abs.filter(([kind, text]) => kind === 'punct' && text.includes('|'))).toHaveLength(2);
+  });
+
   it('leaves empty text alone', () => {
     expect(highlightAsm('')).toEqual([]);
     expect(highlightAsm('   ')).toEqual([{ text: '   ', kind: 'plain' }]);
@@ -95,20 +117,16 @@ describe('highlightAsm (#299)', () => {
 });
 
 describe('asmRuns (#299)', () => {
-  it('marks the query without losing token kinds, even across a modifier', () => {
-    const runs = asmRuns('LDG.E R4, [R6]', 'dg.e');
-    expect(runs.map((r) => [r.kind, r.text, r.match])).toEqual([
-      ['mnemonic', 'L', false],
-      ['mnemonic', 'DG', true],
-      ['type', '.E', true],
-      ['plain', ' ', false],
-      ['register', 'R4', false],
-      ['punct', ',', false],
-      ['plain', ' ', false],
-      ['punct', '[', false],
-      ['register', 'R6', false],
-      ['punct', ']', false],
-    ]);
+  it('marks the query across a modifier and keeps the unmarked token kinds', () => {
+    const text = 'LDG.E R4, [R6]';
+    const runs = asmRuns(text, 'dg.e');
+    // Lossless: the runs rebuild the cell text exactly.
+    expect(runs.map((r) => r.text).join('')).toBe(text);
+    // One hit run even though the query spans the name and its modifier.
+    expect(runs.filter((r) => r.match).map((r) => r.text)).toEqual(['DG.E']);
+    expect(runs.filter((r) => !r.match).map((r) => r.text).join('')).toBe('L R4, [R6]');
+    expect(runs.find((r) => r.text === 'R4')?.kind).toBe('register');
+    expect(runs.find((r) => r.text === 'L')?.kind).toBe('mnemonic');
   });
 
   it('keeps every token unmarked when the query is empty', () => {

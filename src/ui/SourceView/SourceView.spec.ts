@@ -892,13 +892,21 @@ describe('SourceView', () => {
     const row2 = asm.find('tr[data-line="2"] [data-col="assembly"]');
     expect(row2.find('.pr-src-asm__tok--type').text()).toBe('.E');
 
-    // Search chip still marks the hit and keeps the syntax kind.
+    // A search hit paints the chip over its run, and a hit that spans tokens
+    // (name + modifier) stays one pill instead of two notched ones.
     await wrapper.find('[data-testid="source-search"]').setValue('FFMA');
     await wrapper.vm.$nextTick();
     const hit = asm.find('[data-testid="source-asm-match"]');
     expect(hit.exists()).toBe(true);
     expect(hit.classes()).toContain('pr-field-match');
-    expect(hit.classes()).toContain('pr-src-asm__tok--mnemonic');
+    expect(hit.classes()).not.toContain('pr-src-asm__tok--mnemonic');
+
+    await wrapper.find('[data-testid="source-search"]').setValue('IMAD R0');
+    await wrapper.vm.$nextTick();
+    const crossing = asm.find('tr[data-line="1"] [data-col="assembly"]')
+      .findAll('[data-testid="source-asm-match"]');
+    expect(crossing).toHaveLength(1);
+    expect(crossing[0]!.text()).toBe('IMAD R0');
     wrapper.unmount();
   });
 
