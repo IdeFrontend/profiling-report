@@ -9,7 +9,7 @@ import type { SourceFileModel } from '../../domain/types';
 import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import SourceDiffPane from './SourceDiffPane.vue';
-import type { DiffRow } from './diffAlign';
+import { rowsFromRanges, type DiffRow } from './diffAlign';
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
 const paneSrc = readFileSync(resolve(__dirname, 'SourceDiffPane.vue'), 'utf8');
@@ -369,6 +369,29 @@ describe('SourceDiffPane', () => {
     expect(left.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--added');
     expect(left.get('tr[data-line="4"]').classes()).not.toContain('pr-src-metrics__row--removed');
     left.unmount();
+  });
+
+  it('PR-DIFF-117: an edition range tints its identical line like the canvas band', async () => {
+    // Sudu paints every cell of a type-3 range, even a paired line whose text matches.
+    const text = ['a', '  // shared line', 'c'];
+    const rows = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 3, $fromR: 0, $lenR: 3, $type: 3 }],
+      text,
+      text,
+    )!;
+    expect(rows.map((r) => r.kind)).toEqual(['changed', 'changed', 'changed']);
+    const file: SourceFileModel = {
+      ...metrics,
+      lines: [1, 2, 3].map((line) => ({ line, values: { cycles: line } })),
+    };
+
+    const left = await mountPane(rows, 'left', file);
+    expect(left.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
+    left.unmount();
+
+    const right = await mountPane(rows, 'right', file);
+    expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
+    right.unmount();
   });
 
   it('PR-DIFF-111: plane divider and inset row separators match the design CSS', () => {

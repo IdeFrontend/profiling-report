@@ -76,11 +76,10 @@ export function kindForRangeCell(
   leftText: string,
   rightText: string,
 ): DiffRowKind {
-  // Edition: Sudu paints every line yellow, including unpaired excess on the longer side.
-  if (isEditionRange(range)) {
-    if (hasLeft && hasRight && leftText === rightText) return 'same'
-    return 'changed'
-  }
+  // Edition: Sudu paints every cell of the range yellow, including a paired line
+  // whose text matches. Reporting it as 'same' left that metrics row untinted
+  // while its code line carried the band.
+  if (isEditionRange(range)) return 'changed'
   if (hasLeft && hasRight) return leftText === rightText ? 'same' : 'changed'
   return hasLeft ? 'onlyLeft' : 'onlyRight'
 }

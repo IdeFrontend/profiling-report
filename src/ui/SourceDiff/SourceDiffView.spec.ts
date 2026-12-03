@@ -15,7 +15,7 @@ const sudu = vi.hoisted(() => ({
     getLinesInfo: () => Promise<unknown>;
     $javaModel0: { $diffModel0: { $ranges: { data: unknown[] } } };
   }[],
-  ranges: [] as { $fromL: number; $lenL: number; $fromR: number; $lenR: number }[],
+  ranges: [] as { $fromL: number; $lenL: number; $fromR: number; $lenR: number; $type?: number }[],
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
@@ -150,8 +150,8 @@ describe('SourceDiffView', () => {
 
   it('rows follow the library ranges once the worker diff lands', async () => {
     sudu.ranges.push(
-      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
-      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1 },
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1, $type: 3 },
     );
     const wrapper = mount(SourceDiffView, {
       props: {
@@ -172,8 +172,8 @@ describe('SourceDiffView', () => {
 
   it('rebuilds the rows when the token pass replaces the line-only diff', async () => {
     sudu.ranges.push(
-      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
-      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1 },
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1, $type: 3 },
     );
     const wrapper = mount(SourceDiffView, {
       props: {
@@ -196,8 +196,8 @@ describe('SourceDiffView', () => {
     (model.$javaModel0 as { $diffModel0: unknown }).$diffModel0 = {
       $ranges: {
         data: [
-          { $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 2 },
-          { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 0 },
+          { $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 2, $type: 0 },
+          { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 0, $type: 1 },
         ],
       },
     };
