@@ -874,6 +874,29 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('keeps the pane scroll when a baseline rebuilds the model', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    scroll.scrollTop = 240;
+    scroll.dispatchEvent(new Event('scroll'));
+    expect(scroll.scrollTop).toBe(240);
+
+    // Real SideDiff.setModel resets vScrollPos and echoes 0 to its listener.
+    const echo = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    view.setModel.mockImplementationOnce(() => echo(0));
+    await wrapper.setProps({ diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel });
+    await nextTick();
+
+    expect(scroll.scrollTop).toBe(240);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    wrapper.unmount();
+  });
+
   it('a table scroll before boot is applied once SideDiff boots', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const listener = vi.fn();

@@ -688,8 +688,11 @@ function onTableScroll(): void {
 /** Bind the canvas document and remember the text those lines were built from. */
 function bindDiffModel(model: ITextDiffModel | null | undefined): void {
   if (!view || !model) return;
+  // setModel resets the document scroll and echoes 0; keep the pane's offset.
+  const keep = getScrollCss();
   applyModel(view, model);
   canvasText = textForSideDiff(props.metrics.text);
+  if (keep) setScrollCss(keep);
 }
 
 /**
