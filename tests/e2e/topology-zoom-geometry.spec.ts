@@ -519,6 +519,9 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
 
   const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   await expect(aside).toBeVisible({ timeout: 60_000 });
+  // gelu now also mounts VF Top-down above topology — scroll the diagram into the
+  // aside scrollport before coordinate-clicking (otherwise the hit lands off-screen).
+  await aside.scrollIntoViewIfNeeded();
   // Clicking a heat unit on the stacked diagram opens the overlay already on that unit.
   // The click lands inside the AIV Scalar unit control (chrome 280,315), whose opaque cover
   // sits over the UB hit box: the control must stay click-through (PR-MEMTOP-021).
