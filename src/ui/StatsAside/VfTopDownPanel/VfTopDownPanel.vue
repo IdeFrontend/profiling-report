@@ -278,25 +278,28 @@ function pctHeatColor(ratio: number): string {
   gap: 8px;
 }
 
+/* Same segmented well as PIPE / Compute load analysis (`.pr-pipe-toggle`). */
 .pr-vftd__toggle {
   display: inline-flex;
-  gap: 4px;
   align-self: flex-start;
+  background: #111111;
+  border-radius: 4px;
+  padding: 2px;
 }
 
 .pr-vftd__toggle-btn {
   appearance: none;
   border: 0;
   background: transparent;
-  color: #8a8a8a;
+  color: #b3b3b3;
   font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 3px;
+  padding: 5px 14px;
+  border-radius: 4px;
   cursor: pointer;
 }
 
 .pr-vftd__toggle-btn--active {
-  background: #303030;
+  background: #343434;
   color: #ffffff;
 }
 

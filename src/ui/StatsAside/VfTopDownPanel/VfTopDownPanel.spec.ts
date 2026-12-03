@@ -83,7 +83,14 @@ describe('VfTopDownPanel', () => {
   it('PR-VFTD-002: two sides render a Vector toggle', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
     expect(w.find('[data-testid="vf-topdown-side-toggle"]').exists()).toBe(true);
+    // PIPE / Compute-load segmented well (#111 track, #343 active pill).
+    const src = (await import('./VfTopDownPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-vftd__toggle\s*\{[^}]*background:\s*#111111/s);
+    expect(src).toMatch(/\.pr-vftd__toggle-btn--active\s*\{[^}]*background:\s*#343434/s);
     await w.get('[data-testid="vf-topdown-side-aiv1"]').trigger('click');
+    expect(w.get('[data-testid="vf-topdown-side-aiv1"]').classes()).toContain(
+      'pr-vftd__toggle-btn--active',
+    );
     expect(w.get('[data-testid="vf-topdown-l1-retired"]').attributes('style')).toContain(
       'width: 40%',
     );

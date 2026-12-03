@@ -9,7 +9,7 @@ Emulate AIV Top-down panel: stacked summary (L1 composition bar + dominant line)
 ## Acceptance Criteria
 
 1. **PR-VFTD-001** — Summary L1 bar + dominant.
-2. **PR-VFTD-002** — Vector side toggle / label.
+2. **PR-VFTD-002** — Vector side toggle / label (PIPE-style segmented well).
 3. **PR-VFTD-003** — Tree expands L1+L2 only.
 4. **PR-VFTD-004** — Tree row is `%` then Synth name (dotTrace-style; no right % column).
 5. **PR-VFTD-005** — Tree siblings sort by `%` descending.
