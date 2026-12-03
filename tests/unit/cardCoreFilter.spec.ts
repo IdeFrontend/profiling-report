@@ -101,6 +101,7 @@ describe('cardCoreFilter', () => {
   it('hides one card under one core and drops a card only when nothing paintable remains', () => {
     const source = model();
     expect(filterSwimlaneCardCores(source, new Set())).toBe(source);
+    expect(filterSwimlaneCardCores(source, new Set([cardCoreKey('card0', '9')]))).toBe(source);
 
     const hiddenOne = filterSwimlaneCardCores(source, new Set([cardCoreKey('card0', '1')]));
     const card0 = hiddenOne.processes.find((proc) => proc.id === 'card0')!;
