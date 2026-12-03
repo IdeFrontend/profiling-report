@@ -94,6 +94,12 @@ describe('VfTopDownPanel', () => {
     expect(w.get('[data-testid="vf-topdown-l1-retired"]').attributes('style')).toContain(
       'width: 40%',
     );
+    // Same toggle chrome in tree/overlay mode (shared template above the mode split).
+    const tree = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    expect(tree.get('[data-testid="vf-topdown-side-toggle"]').classes()).toContain('pr-vftd__toggle');
+    expect(tree.get('[data-testid="vf-topdown-side-aiv0"]').classes()).toContain(
+      'pr-vftd__toggle-btn--active',
+    );
   });
 
   it('PR-VFTD-003: tree expands L1+L2 by default and toggles deeper nodes', async () => {

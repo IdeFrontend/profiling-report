@@ -2710,11 +2710,14 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
             />
           </template>
           <template v-else-if="asideSurface === 'vfTopDown' && showVfTopDown && report?.vfTopDown">
-            <VfTopDownPanel
-              :model="report.vfTopDown"
-              :locale="locale"
-              mode="tree"
-            />
+            <!-- Same island as stacked summary so the PIPE-style Vector well (#111 on #262626) reads. -->
+            <div class="pr-panel pr-panel--vftd">
+              <VfTopDownPanel
+                :model="report.vfTopDown"
+                :locale="locale"
+                mode="tree"
+              />
+            </div>
           </template>
         </div>
       </div>

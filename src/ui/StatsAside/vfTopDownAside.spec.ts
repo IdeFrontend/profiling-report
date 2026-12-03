@@ -72,5 +72,8 @@ describe('StatsAside VF Top-down', () => {
     await w.get('[data-testid="vf-topdown-details"]').trigger('click');
     expect(w.find('[data-testid="stats-vf-topdown"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-tree"]').exists()).toBe(true);
+    // Tree mode sits in the same panel island as summary (PIPE-style toggle contrast).
+    const tree = w.get('[data-testid="vf-topdown-tree"]');
+    expect(tree.element.closest('.pr-panel--vftd')).toBeTruthy();
   });
 });
