@@ -56,16 +56,6 @@ import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint, glLin
 import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx, tickAlphaMax, tickBand } from './shaders';
 import { TextAtlas, EVENT_LABEL_FONT_CSS_PX } from './textAtlas';
 
-/**
- * [debug] Log the visual time window on every zoom / pan (dev switch; set to false to silence).
- * One line per changed window, raw doubles so the console keeps full precision:
- *   [swimlane:view] zoom 1.15 | startNs .. endNs spanNs .. | nsPerDevicePx .. | dpr .. devW ..
- *   | busiest <lane> ticksInView .. spacingDevicePx ..
- * `spacingDevicePx` is the mean distance between the busiest lane's duration-0 events in device
- * px: below 1 means several ticks per pixel (dense band), above 1 means individual columns.
- */
-const debugSwimlaneWindow = true;
-
 interface GlProgram {
   program: WebGLProgram;
   aPos: number;
@@ -492,23 +482,6 @@ function drawChunkQuads(
  * Draws uniform lane backgrounds, row dividers, rounded coverage-AA interval fills, and instanced
  * dependency polylines. Labels/selection use overlay.
  */
-/** [debug] Per-lane duration-0 timestamps, used by the view logging above. */
-function collectLaneTickStats(layout: SwimlaneLayout): { name: string; times: number[] }[] {
-  const byLane = new Map<number, number[]>();
-  for (const ev of layout.events) {
-    if (ev.event.duration !== 0 || ev.summary) continue;
-    const list = byLane.get(ev.laneIndex) ?? [];
-    list.push(ev.event.startTime);
-    byLane.set(ev.laneIndex, list);
-  }
-  const out: { name: string; times: number[] }[] = [];
-  for (const [laneIndex, times] of byLane) {
-    const lane = layout.lanes[laneIndex];
-    out.push({ name: lane ? lane.thread.name : String(laneIndex), times });
-  }
-  return out;
-}
-
 export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
@@ -660,61 +633,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   }
 
   setView(view: SwimlaneViewWindow): void {
-    const prev = this.view;
     this.view = { ...view };
-    // Guard at the call site: with the flag off this is one branch and no call.
-    if (debugSwimlaneWindow) this.debugLogView(prev, view);
-  }
-
-  /**
-   * [debug] Visual window on every zoom / pan, so a problematic zoom can be described exactly.
-   * Units: ns (model time), ms (relative to minTime = what the tooltip shows), device px.
-   * Suppresses identical windows (render() calls setView again with the same object).
-   */
-  private debugLogView(prev: SwimlaneViewWindow, next: SwimlaneViewWindow): void {
-    // No usable viewport yet (first setView can precede the resize) - nothing to interpret.
-    if (!(this.width > 0) || !(next.endTime > next.startTime)) return;
-    // Exact compare: an unchanged window is passed as the same numbers; any real zoom/pan moves.
-    if (prev.startTime === next.startTime && prev.endTime === next.endTime) return;
-    const span = next.endTime - next.startTime;
-    const prevSpan = prev.endTime - prev.startTime;
-    const devW = Math.max(1, this.width);
-    const nsPerDevicePx = span / devW;
-    const zoom = prevSpan > 0 && span > 0 ? prevSpan / span : 1;
-    const ticks = collectLaneTickStats(this.layout);
-    // Busiest duration-0 lane in view: tick count and mean spacing in device px.
-    // spacing < 1 -> several ticks per pixel (ladder regime), > 1 -> individual columns.
-    let busiest = { name: '', inView: 0, spacingPx: NaN };
-    for (const lane of ticks) {
-      let inView = 0;
-      for (const t of lane.times) if (t >= next.startTime && t <= next.endTime) inView++;
-      if (inView > busiest.inView) {
-        busiest = { name: lane.name, inView, spacingPx: inView > 1 ? devW / inView : NaN };
-      }
-    }
-    // Raw numbers, several args -> console keeps full double precision (no toFixed rounding).
-    console.log(
-      '[swimlane:view] zoom',
-      zoom,
-      '| startNs',
-      next.startTime,
-      'endNs',
-      next.endTime,
-      'spanNs',
-      span,
-      '| nsPerDevicePx',
-      nsPerDevicePx,
-      '| dpr',
-      this.dpr,
-      'devW',
-      devW,
-      '| busiest',
-      busiest.name || '-',
-      'ticksInView',
-      busiest.inView,
-      'spacingDevicePx',
-      busiest.spacingPx,
-    );
   }
 
   /** Overlay owns hover lift; keep the arg so hover-only calls no-op on `selectedId`. */
