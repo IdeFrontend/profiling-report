@@ -5939,7 +5939,7 @@ describe('ProfilingReport scaffold', () => {
       `[data-testid="card-filter-ungrouped"][data-card-id="${OVERVIEW_CHARTS_CARD_ID}"]`,
     );
     expect(row?.checked).toBe(true);
-    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter"] input')].map(
+    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter"] input[type="checkbox"]')].map(
       (input) => input.getAttribute('data-card-id') ?? input.getAttribute('data-testid'),
     );
     expect(rowOrder[0]).toBe('card-filter-all');

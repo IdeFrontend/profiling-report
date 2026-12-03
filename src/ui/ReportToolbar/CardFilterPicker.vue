@@ -49,8 +49,36 @@ const panelStyle = ref<Record<string, string>>({
 });
 const PANEL_GAP_PX = 6;
 const PANEL_MARGIN_PX = 8;
+/** Width captured on open. Search must not resize the panel. */
+const openedWidth = ref<number | null>(null);
 
 const hidden = computed(() => new Set(props.hiddenCardCores));
+const query = ref('');
+const queryText = computed(() => query.value.trim().toLowerCase());
+
+function matchesQuery(label: string): boolean {
+  return label.toLowerCase().includes(queryText.value);
+}
+
+/** Rows the search leaves listed. An empty query is the full list. */
+const visibleEntries = computed((): CardFilterEntry[] => {
+  if (!queryText.value) return props.entries;
+  const out: CardFilterEntry[] = [];
+  for (const entry of props.entries) {
+    if (entry.kind === 'card') {
+      if (matchesQuery(entry.card.name)) out.push(entry);
+      continue;
+    }
+    const coreMatches = matchesQuery(
+      t('cardFilterCore', props.locale).replace('{id}', entry.coreId),
+    );
+    const cards = coreMatches
+      ? entry.cards
+      : entry.cards.filter((card) => matchesQuery(card.name));
+    if (cards.length > 0) out.push({ kind: 'core', coreId: entry.coreId, cards });
+  }
+  return out;
+});
 
 function asGroup(entry: CardFilterEntry): CardCoreGroup {
   return entry as CardCoreGroup;
@@ -62,7 +90,8 @@ function positionPanel() {
   if (!trigger || !panel) return;
   const rect = trigger.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
-  const width = box.width;
+  if (openedWidth.value == null && box.width > 0) openedWidth.value = box.width;
+  const width = openedWidth.value ?? box.width;
   const height = box.height;
   let left = rect.right - width;
   const maxLeft = Math.max(PANEL_MARGIN_PX, window.innerWidth - width - PANEL_MARGIN_PX);
@@ -82,11 +111,13 @@ function positionPanel() {
     right: 'auto',
     zIndex: '1000',
     maxHeight: `${Math.max(0, cap)}px`,
+    ...(openedWidth.value != null ? { width: `${openedWidth.value}px` } : {}),
   };
 }
 
 function toggle() {
   if (!open.value) {
+    openedWidth.value = null;
     panelStyle.value = { position: 'fixed', top: '-9999px', left: '-9999px', zIndex: '1000' };
   }
   open.value = !open.value;
@@ -153,6 +184,12 @@ watch(
   },
 );
 
+watch(queryText, async () => {
+  if (!open.value) return;
+  await nextTick();
+  positionPanel();
+});
+
 watch(open, async (isOpen) => {
   if (isOpen) {
     await nextTick();
@@ -163,6 +200,7 @@ watch(open, async (isOpen) => {
     document.addEventListener('keydown', onEscape);
     window.addEventListener('resize', positionPanel);
   } else {
+    query.value = '';
     document.removeEventListener('pointerdown', onOutsidePointerDown);
     document.removeEventListener('keydown', onEscape);
     window.removeEventListener('resize', positionPanel);
@@ -216,7 +254,7 @@ function entryKeys(entry: CardFilterEntry): string[] {
   return entry.cards.map((card) => cardCoreKey(card.id, entry.coreId));
 }
 
-const allKeys = computed(() => props.entries.flatMap(entryKeys));
+const allKeys = computed(() => visibleEntries.value.flatMap(entryKeys));
 
 const allState = computed((): 'all' | 'some' | 'none' => {
   const keys = allKeys.value;
@@ -232,6 +270,22 @@ const allState = computed((): 'all' | 'some' | 'none' => {
 
 function onAllChange(checked: boolean) {
   const next = new Set(hidden.value);
+  if (queryText.value) {
+    for (const entry of visibleEntries.value) {
+      if (entry.kind === 'card') {
+        const key = cardCoreKey(entry.card.id, '');
+        if (checked) next.delete(key);
+        else next.add(key);
+        continue;
+      }
+      for (const card of entry.cards) {
+        if (checked) revealCard(next, card.id, entry.coreId);
+        else next.add(cardCoreKey(card.id, entry.coreId));
+      }
+    }
+    publish(next);
+    return;
+  }
   for (const key of allKeys.value) {
     if (checked) next.delete(key);
     else next.add(key);
@@ -291,6 +345,14 @@ function onAllChange(checked: boolean) {
           />
         </div>
 
+        <input
+          v-model="query"
+          type="search"
+          class="pr-filter__search"
+          data-testid="card-filter-search"
+          :placeholder="t('searchPlaceholder', locale)"
+          :aria-label="t('searchLabel', locale)"
+        >
         <div
           class="pr-filter__list"
           data-testid="card-filter-list"
@@ -302,7 +364,7 @@ function onAllChange(checked: boolean) {
           >
             {{ t('filterNoCards', locale) }}
           </p>
-          <template v-if="entries.length > 1">
+          <template v-if="visibleEntries.length > 1">
             <label
               class="pr-filter__item pr-filter__item--core"
             >
@@ -321,7 +383,7 @@ function onAllChange(checked: boolean) {
                   aria-hidden="true"
                 />
               </span>
-              <span class="pr-filter__name">{{ t('filterAll', locale) }}</span>
+              <span class="pr-filter__name">{{ queryText ? t('filterAllMatching', locale) : t('filterAll', locale) }}</span>
             </label>
             <div
               class="pr-filter__rule"
@@ -330,7 +392,7 @@ function onAllChange(checked: boolean) {
             />
           </template>
           <template
-            v-for="entry in entries"
+            v-for="entry in visibleEntries"
             :key="entry.kind === 'core' ? `core:${entry.coreId}` : entry.card.id"
           >
             <template v-if="entry.kind === 'core'">
@@ -463,6 +525,33 @@ function onAllChange(checked: boolean) {
 
 .pr-filter__close:hover {
   color: #ffffff;
+}
+
+.pr-filter__search {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #5e5e5e;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pr-filter__search::placeholder {
+  color: #808080;
+}
+
+.pr-filter__search:focus {
+  outline: none;
+}
+
+.pr-filter__search:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--pr-playhead, #3078f0);
 }
 
 .pr-filter__list {
