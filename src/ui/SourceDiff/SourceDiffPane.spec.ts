@@ -1186,6 +1186,31 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-229: a mousedown on the hidden code-map strip never reaches SideDiff', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
+      right: 200,
+      left: 0,
+      top: 0,
+      bottom: 100,
+      width: 200,
+      height: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    // Last 15px hold the hidden code map; a press there must be cancelled.
+    const inside = new MouseEvent('mousedown', { button: 0, clientX: 190, bubbles: true, cancelable: true });
+    host.dispatchEvent(inside);
+    expect(inside.defaultPrevented).toBe(true);
+    const outside = new MouseEvent('mousedown', { button: 0, clientX: 180, bubbles: true, cancelable: true });
+    host.dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-223: canvas click marks the row and scrolls only at the viewport edge', async () => {
     const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((t, i) =>
       row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: t, rightText: t }),

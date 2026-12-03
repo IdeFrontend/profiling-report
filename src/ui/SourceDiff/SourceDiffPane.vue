@@ -85,6 +85,9 @@ const inflightByTheme = new WeakMap<object, { dpr: number; promise: Promise<Diff
 /** ResizeObserver delivers the font on a later frame. A few frames is enough. */
 const PROBE_FRAMES = 8;
 
+/** Sudu paints its hidden code map over the last 15px of the editor host. */
+const CODE_MAP_STRIP_PX = 15;
+
 type ProbeEditor = ReturnType<SuduApi['newEditor']>;
 
 function isMeasurementPromise(
@@ -805,6 +808,19 @@ function onEditorKeyDown(event: KeyboardEvent): void {
   caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
 }
 
+/**
+ * SideDiff treats a press on its hidden code map as a scrollbar click and
+ * jumps the pane to the top. Capture phase blocks it before the canvas sees it.
+ */
+function onEditorMouseDownCapture(event: MouseEvent): void {
+  const host = editorHost.value;
+  // A zero width means no layout yet; nothing can sit in the strip.
+  const right = host?.getBoundingClientRect().right ?? 0;
+  if (!right || event.clientX < right - CODE_MAP_STRIP_PX) return;
+  event.stopPropagation();
+  event.preventDefault();
+}
+
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
 function onEditorPointerDownCapture(): void {
   if (!view) return;
@@ -1156,6 +1172,7 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
             ref="editorHost"
             class="pr-src-diff-pane__editor"
             @pointerdown.capture="onEditorPointerDownCapture"
+            @mousedown.capture="onEditorMouseDownCapture"
             @mousedown="onEditorMouseDown"
             @keydown.capture="onEditorKeyDown"
           />
