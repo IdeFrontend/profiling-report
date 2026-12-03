@@ -10,11 +10,11 @@ Log-log roofline bottleneck chart (npu-compute §11.8). `StatsAside` mounts it w
 
 **Data SSOT:** [docs/views/roofline.md](../../../../docs/views/roofline.md).
 
-**model** is a `RooflineViewModel` (`points`, `mixLabels`, `series`). Optional **locale** for the svg `aria-label` / legend text (the visible section title lives in `StatsAside`'s section head, not here).
+**model** is a `RooflineViewModel` (`points`, `mixLabels`, `series`). Optional **locale** for the svg `aria-label` (the visible section title lives in `StatsAside`'s section head, not here).
 
 ## Behavior
 
-Renders a log-log SVG: X = Ops/Byte, Y = TOps/s. Draws per-series theoretical roofs (`min(peakCompute, peakBW_GBs * intensity / 1000)`), measured points as circles (off the roofs), filled rounded-square knees on each ridge, and op-mix labels. Hover on a **point** or **knee** opens a teleported floating tooltip (EventTooltip / StatsAside card-tip chrome). Legend ↔ roof/knee hover is bidirectional (shared series emphasis). Parent hides the panel when there are no points — empty `points` renders an empty root (no chart chrome).
+Renders a log-log SVG: X = Ops/Byte, Y = TOps/s. Draws per-series theoretical roofs (`min(peakCompute, peakBW_GBs * intensity / 1000)`), measured points as circles (off the roofs), filled rounded-square knees on each ridge, and op-mix labels. Hover on a **point** or **knee** opens a teleported floating tooltip (EventTooltip / StatsAside card-tip chrome). Legend ↔ roof/knee hover is bidirectional (shared series emphasis). **AIV:** / **AIC:** legend heads independently toggle that group's roofs (knees + under-roof wash); measured points stay drawn. Parent hides the panel when there are no points — empty `points` renders an empty root (no chart chrome).
 
 Tabs (内存单元 / 通路 / 搬运) are omitted (DATA-37f).
 
@@ -31,8 +31,9 @@ Emulate packs may pass many dtype×bandwidth series ([DATA-57a](../../../../docs
 7. **PR-ROOF-005** — Interim host shape (root `peakComputeTops` / `peakBandwidthGBs`, no `series`) still draws a roof without throwing.
 8. **PR-ROOF-006** — Legend at the top of the raised card (**no** in-card **Roofline** chart title — the section title is `StatsAside`'s section-head `h4`); shared CSS grid columns so the nth AIV / AIC swatches align; heads (`AIV:` / `AIC:`) `#c4c4c4` lighter than series labels `#8a8a8a`. Horizontal overflow scrolls on a **wrapper** (`overflow-x: auto` + `overflow-y: hidden`); the grid itself does not own overflow. The grid reserves `padding-bottom: 8px`, equal to the webkit scrollbar. `scrollbar-width` is not set on that element (Chromium would drop the webkit bar); Firefox gets `scrollbar-width: thin` only under `@supports not selector(::-webkit-scrollbar)`. When `scrollWidth > clientWidth`, wheel over the legend maps `deltaY` (or `deltaX`) into `scrollLeft` and `preventDefault`s so the aside does not scroll instead.
 9. **PR-ROOF-007** — Log domains are data-driven decade floors/ceils with **no** hard X/Y cap (including no `1e-3` / `1e-4` floor once samples exist); chip-scale peaks and ridges beyond the product crop (`100K` Ops/Byte / `1e5` TOps/s) still fit on-axis. When floor===ceil (lone power-of-ten), open **one decade** of span so SVG coordinates stay finite (**PR-ROOF-007b**).
-10. **PR-ROOF-008** — Bidirectional series emphasis: hovering a legend item **or** that series' roof / knee thickens the matching roof (slope + plateau), dims the other roofs / knees, and lights the matching legend label; leaving clears the highlight. Roof hit-testing uses a transparent **12px** stroke (paint stays 2 / lit 3.5); knees keep an **8×8** paint square inside a **16×16** transparent hit pad.
+10. **PR-ROOF-008** — Bidirectional series emphasis: hovering a legend item **or** that series' roof / knee thickens the matching roof (slope + plateau), dims the other roofs / knees, and lights the matching legend label; leaving clears the highlight. Roof hit-testing uses a transparent **12px** stroke (paint stays 2 / lit 3.5); knees keep an **8×8** paint square inside a **16×16** transparent hit pad. Hover does nothing while that series' group is hidden (**PR-ROOF-010**).
 11. **PR-ROOF-009** — Hovering a ridge **knee** (not the roof stroke) opens the same teleported tip chrome with series `label`, ridge intensity `p_peak×1000/b_peak` (`Ops/Byte`), `peakComputeTops` (`TOps/s`), and `peakBandwidthGBs` (`GB/s`). The knee that owns the tip grows from **8×8** to **10×10** (still centered on the ridge) and returns to 8×8 on leave. Legend or roof emphasis does not change the paint size. Roof-path hover still emphasizes the series (**PR-ROOF-008**) without opening the tip.
+12. **PR-ROOF-010** — Legend group heads (`AIV:` / `AIC:`) are buttons that **independently** toggle that group's roofs on/off (roofs, knees, under-roof wash). Log domains stay from **all** series + points — toggles do **not** rescale the axes. Both may be off. Visibility shows on the head via `aria-pressed` and a muted/struck `--off` style; series items in a hidden group dim. Measured points stay drawn.
 
 ## Visual
 
@@ -45,7 +46,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 | Chart title | **Omitted** inside the card (section-head title only) |
 | Plot well | `#262626` (same as card) |
 | Insets | Card pad **8px 8px 6px**; legend, TOps/s, and SVG share the left edge |
-| Legend | Top of raised card; scrollport wraps the grid (`overflow-x: auto` + `overflow-y: hidden`, webkit H-scrollbar **8px**; Firefox `scrollbar-width: thin` only when `::-webkit-scrollbar` is unsupported) so the classic bar cannot clip rows; wheel over an overflowing scrollport maps to `scrollLeft`; grid is `28px + repeat(n, max-content)` with `padding-bottom: 8px` across AIV then AIC so nth swatches align; heads `#c4c4c4`, labels `#8a8a8a`, `12px`; 8×8 swatches with **2px** radius + full series labels; bidirectional series highlight with roofs/knees (**PR-ROOF-008**) |
+| Legend | Top of raised card; scrollport wraps the grid (`overflow-x: auto` + `overflow-y: hidden`, webkit H-scrollbar **8px**; Firefox `scrollbar-width: thin` only when `::-webkit-scrollbar` is unsupported) so the classic bar cannot clip rows; wheel over an overflowing scrollport maps to `scrollLeft`; grid is `28px + repeat(n, max-content)` with `padding-bottom: 8px` across AIV then AIC so nth swatches align; heads `#c4c4c4` (off `#6a6a6a` + strikethrough), labels `#8a8a8a`, `12px`; 8×8 swatches with **2px** radius + full series labels; head click toggles that group's roofs (**PR-ROOF-010**); bidirectional series highlight with roofs/knees when the group is on (**PR-ROOF-008**) |
 | Roof | Per-series stroke color (AIV/AIC legend palette); stroke **`2px`** (lit **`3.5px`** on series hover); **AIV** dashed / **AIC** solid on **both** slope and plateau (`4 3`). Dashed roofs use **butt** caps so the 3px gap stays open at 3.5px (round caps would close it). |
 | Area wash | Vertical `#3078f0` under the topmost ridge: 16% → 10% @40% → 5% @75% → 0% at floor |
 | Mix annotation | Two-tone on the **TOps/s** row (**same** alphabetic baseline `PAD.t − TOPS_GAP`, centered): names `#999999`, percents `#ffffff`, `12px`; `label (percent.toFixed(6)%)`, comma-separated. **Locked:** must not sit inside the plot under the top grid |
@@ -63,6 +64,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 [view-models](../../../../specs/core/view-models.spec.md), DATA-37a–f, [roofline](../../../../docs/views/roofline.md#tabs-fields).
 
 ## Changelog
+- **2026-12-03** — AIV/AIC legend heads independently toggle that group's roofs (issue #293 / PR-ROOF-010).
 - **2026-11-30** — Tip flip height estimate raised to cover knee value lines + wrapped emulate names; after paint, clamp the far edge inside the viewport pad so tooltip labels are not cropped (PR-ROOF-004). Emulate point tip titles keep the full `FunctionName` (DATA-57a; no 45-char truncate).
 - **2026-11-19** — Product review: the mix labels read through the panel's ONE two-decimal format (PR-STATS-060): `84.100000%` becomes `84.10%`.
 
