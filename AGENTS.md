@@ -58,15 +58,20 @@ Rules:
 
 Not lazy about: understanding the problem (read it fully and trace the real flow before picking a rung, a small diff you don't understand is just laziness dressed up as efficiency), input validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs (the platform is never the spec ideal, a clock drifts, a sensor reads off), anything explicitly requested. Lazy code without its check is unfinished: non-trivial logic leaves ONE runnable check behind, the smallest thing that fails if the logic breaks (an assert-based demo/self-check or one small test file; no frameworks, no fixtures). Trivial one-liners need no test.
 
-## New worktrees / new chats
+## New work / new chats (fresh master)
 
-When the user starts a **new chat** for new work and asks for a worktree (or implies a clean base for that work):
+When the user starts a **new chat** for **new work** (plan, implement, fix, issue/PR slice — not “continue this branch”), **before** planning or coding:
 
 1. **Fetch first** — `git fetch origin master` (or `git fetch origin`) so remote refs are current.
-2. **Base on remote master** — create the branch/worktree from **`origin/master`**, not local `master`. Local `master` is often stale and is the wrong default.
-3. Example: `git worktree add -b <branch> <path> origin/master`.
+2. **Base on `origin/master`** — not local `master`, and **not** an already-checked-out stale worktree tip unless the user **named** that branch/PR/worktree as the base.
+3. If they ask for a worktree (or need an isolated tree): `git worktree add -b <branch> <path> origin/master`.
+4. If already inside a worktree for other work: still fetch; **do not** implement the new slice on that tip. Create/switch to a branch from **`origin/master`** (or the base they named).
 
-Do not ask the user to restate “from fresh remote master” every time; treat that as the default unless they name another base (PR branch, tag, etc.).
+**Do not** treat “chat opened in an existing worktree” as permission to skip the fetch or to reuse that tip.
+
+Do not ask the user to restate “from fresh remote master” every time; that is the default unless they name another base (PR branch, tag, etc.).
+
+Cursor: always-on rule [`.cursor/rules/fresh-master-new-work.mdc`](.cursor/rules/fresh-master-new-work.mdc).
 
 ## Board workflow
 
