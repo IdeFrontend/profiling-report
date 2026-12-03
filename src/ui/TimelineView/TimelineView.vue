@@ -47,8 +47,8 @@ const props = withDefaults(
     collapsedIds: string[];
     displaySwim: SwimlaneModel | null;
     /**
-     * Full (unfiltered) swim model for pinned-strip events. When omitted, pins use
-     * `displaySwim` and disappear if an ancestor Card/folder is collapsed.
+     * Swim for pinned-strip events. The report passes the card-filtered `displaySwim`,
+     * so a hidden card's pins leave with it. When omitted, pins use `displaySwim`.
      */
     pinSourceModel?: SwimlaneModel | null;
     /** In-flight lane collapse/expand tween (see layout.CollapseAnimState). */
