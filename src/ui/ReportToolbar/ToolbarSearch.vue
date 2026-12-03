@@ -29,6 +29,8 @@ const emit = defineEmits<{
 }>();
 
 const searchInputRef = ref<HTMLInputElement | null>(null);
+/** True between compositionstart and compositionend, so intermediate IME text is not the query. */
+let composing = false;
 
 /** Clear query and keep focus on the input (button unmounts when empty). */
 function clearSearch() {
@@ -36,7 +38,18 @@ function clearSearch() {
   void nextTick(() => searchInputRef.value?.focus());
 }
 
+function onCompositionStart() {
+  composing = true;
+}
+
+function onCompositionEnd(event: CompositionEvent) {
+  if (!composing) return;
+  composing = false;
+  emit('update:modelValue', (event.target as HTMLInputElement).value);
+}
+
 function onInput(event: Event) {
+  if (composing || (event as InputEvent).isComposing) return;
   emit('update:modelValue', (event.target as HTMLInputElement).value);
 }
 
@@ -65,6 +78,8 @@ function onEnter(event: KeyboardEvent) {
         :value="modelValue"
         :placeholder="t('searchPlaceholder', locale)"
         @input="onInput"
+        @compositionstart="onCompositionStart"
+        @compositionend="onCompositionEnd"
         @keydown.enter="onEnter"
       >
     </label>

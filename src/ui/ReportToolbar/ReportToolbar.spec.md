@@ -210,7 +210,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 
 ## Acceptance Criteria
 
-1. **PR-TOOLBAR-001** — Emits update:searchQuery on text input.
+1. **PR-TOOLBAR-001** — Emits update:searchQuery on text input. An IME composition does not emit until it ends.
 2. **PR-TOOLBAR-002** — Emits zoom-in on button click.
 3. **PR-TOOLBAR-003** — Emits `zoom-out` on button click.
 4. **PR-TOOLBAR-004** — Emits `zoom-to-fit` on button click.
@@ -276,6 +276,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
+- **2026-12-03** — Search query updates when an IME composition ends, not on the intermediate text (`PR-TOOLBAR-001`).
 - **2026-12-03** — A filter query that matches nothing shows `filterNoCards` (`PR-TOOLBAR-044`).
 - **2026-12-03** — Filter popup search sits above All and uses the timeline search pill, stretched to the panel width. A non-empty query renames All to All Matching and toggles only the listed rows. The panel width stays at the width it has when it opens. A card named `AIC_` / `AIV{n}_` with no `Core{id}.*` lane joins that core group (`PR-TOOLBAR-044`).
 - **2026-12-02** — Timeline filter popup lists cards under each core id; hidden pairs emit `update:hiddenCardCores` (`PR-TOOLBAR-044`).

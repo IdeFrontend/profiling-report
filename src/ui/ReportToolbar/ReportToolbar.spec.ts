@@ -25,6 +25,20 @@ describe('ReportToolbar', () => {
     expect(wrapper.emitted('update:searchQuery')).toEqual([['test query']]);
   });
 
+  it('PR-TOOLBAR-001: an IME composition updates the query only when it ends', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps });
+    const input = wrapper.get('[data-testid="search-input"]').element as HTMLInputElement;
+    input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    input.value = 'hexin';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update:searchQuery')).toBeUndefined();
+    input.value = '核心';
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update:searchQuery')).toEqual([['核心']]);
+  });
+
   it('PR-TOOLBAR-026: 概览 first, 时间线 default, 源码 gated; 详情 / 缓存 absent', async () => {
     const wrapper = mount(ReportToolbar, {
       props: { ...defaultProps, overviewTabEnabled: true },
