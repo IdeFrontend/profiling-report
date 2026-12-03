@@ -169,4 +169,47 @@ describe('VfTopDownPanel', () => {
     );
     expect(leg.classes()).toContain('pr-vftd__legend-item--lit');
   });
+
+  it('PR-VFTD-008: tree selection + arrow expand/collapse', async () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    await w.vm.$nextTick();
+    // Default selection is the first visible row (highest %).
+    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    expect(w.get('[data-testid="vf-topdown-node-25"]').attributes('aria-selected')).toBe('true');
+
+    await w.get('[data-testid="vf-topdown-node-28"]').trigger('click');
+    expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+
+    const tree = w.get('[data-testid="vf-topdown-waterfall"]');
+    // → expands collapsed parent (28 has child 43 collapsed by default).
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
+    await tree.trigger('keydown', { key: 'ArrowRight' });
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
+    // → again moves into the first child.
+    await tree.trigger('keydown', { key: 'ArrowRight' });
+    expect(w.get('[data-testid="vf-topdown-node-43"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    // ← from leaf moves to parent.
+    await tree.trigger('keydown', { key: 'ArrowLeft' });
+    expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    // ← collapses.
+    await tree.trigger('keydown', { key: 'ArrowLeft' });
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
+
+    await tree.trigger('keydown', { key: 'ArrowDown' });
+    expect(w.get('[data-testid="vf-topdown-node-1"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    await tree.trigger('keydown', { key: 'ArrowUp' });
+    expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+  });
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { t } from '../../../i18n';
 import type { VfTopDownModel, VfTopDownNode, VfTopDownSide } from '../../../domain/types';
 import { formatAsidePct } from '../asideValueFormat';
@@ -67,11 +67,16 @@ function resetExpanded(side: VfTopDownSide | undefined) {
   expanded.value = next;
 }
 
+/** Selected waterfall row id (keyboard + click; PR-VFTD-008). */
+const selectedId = ref<string | null>(null);
+const treeEl = ref<HTMLElement | null>(null);
+
 watch(
   () => activeSide.value?.side,
   () => {
     l1HoverId.value = null;
     resetExpanded(activeSide.value);
+    selectedId.value = null;
   },
   { immediate: true },
 );
@@ -122,6 +127,111 @@ function toggleNode(id: string) {
   if (next.has(id)) next.delete(id);
   else next.add(id);
   expanded.value = next;
+}
+
+function expandNode(id: string) {
+  if (expanded.value.has(id)) return;
+  const next = new Set(expanded.value);
+  next.add(id);
+  expanded.value = next;
+}
+
+function collapseNode(id: string) {
+  if (!expanded.value.has(id)) return;
+  const next = new Set(expanded.value);
+  next.delete(id);
+  expanded.value = next;
+}
+
+watch(
+  visibleTreeRows,
+  (rows) => {
+    if (mode.value !== 'tree') return;
+    if (rows.length === 0) {
+      selectedId.value = null;
+      return;
+    }
+    if (!selectedId.value || !rows.some((r) => r.node.id === selectedId.value)) {
+      selectedId.value = rows[0].node.id;
+    }
+  },
+  { immediate: true },
+);
+
+async function selectNode(id: string, focusTree = true) {
+  selectedId.value = id;
+  if (focusTree) treeEl.value?.focus({ preventScroll: true });
+  await nextTick();
+  treeEl.value
+    ?.querySelector<HTMLElement>('.pr-vftd__tree-row--selected')
+    ?.scrollIntoView({ block: 'nearest' });
+}
+
+function onRowClick(id: string) {
+  void selectNode(id);
+}
+
+function onChevronClick(id: string, e: MouseEvent) {
+  e.stopPropagation();
+  toggleNode(id);
+  void selectNode(id);
+}
+
+function onTreeKeydown(e: KeyboardEvent) {
+  if (mode.value !== 'tree') return;
+  const rows = visibleTreeRows.value;
+  if (rows.length === 0) return;
+  const idx = Math.max(
+    0,
+    rows.findIndex((r) => r.node.id === selectedId.value),
+  );
+  const cur = rows[idx];
+  if (!cur) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    const next = rows[Math.min(rows.length - 1, idx + 1)];
+    if (next) void selectNode(next.node.id);
+    return;
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    const prev = rows[Math.max(0, idx - 1)];
+    if (prev) void selectNode(prev.node.id);
+    return;
+  }
+  if (e.key === 'Home') {
+    e.preventDefault();
+    void selectNode(rows[0].node.id);
+    return;
+  }
+  if (e.key === 'End') {
+    e.preventDefault();
+    void selectNode(rows[rows.length - 1].node.id);
+    return;
+  }
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    if (!cur.hasChildren) return;
+    if (!expanded.value.has(cur.node.id)) {
+      expandNode(cur.node.id);
+      return;
+    }
+    const child = rows[idx + 1];
+    if (child && child.depth === cur.depth + 1) void selectNode(child.node.id);
+    return;
+  }
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    if (cur.hasChildren && expanded.value.has(cur.node.id)) {
+      collapseNode(cur.node.id);
+      return;
+    }
+    if (cur.node.parentId != null) {
+      const parent = rows.find((r) => r.node.id === cur.node.parentId);
+      if (parent) void selectNode(parent.node.id);
+    }
+  }
 }
 
 function segWidth(ratio: number): string {
@@ -229,25 +339,38 @@ function pctHeatColor(ratio: number): string {
 
     <ul
       v-else-if="mode === 'tree' && activeSide"
+      ref="treeEl"
       class="pr-vftd__tree"
       data-testid="vf-topdown-waterfall"
+      role="tree"
+      tabindex="0"
+      :aria-activedescendant="selectedId ? `vf-topdown-opt-${selectedId}` : undefined"
+      @keydown="onTreeKeydown"
     >
       <li
         v-for="row in visibleTreeRows"
+        :id="`vf-topdown-opt-${row.node.id}`"
         :key="row.node.id"
         class="pr-vftd__tree-row"
-        :style="{ paddingLeft: `${8 + row.depth * 14}px` }"
+        :class="{ 'pr-vftd__tree-row--selected': selectedId === row.node.id }"
+        :style="{ paddingLeft: `${18 + row.depth * 14}px` }"
+        role="treeitem"
+        :aria-selected="selectedId === row.node.id"
+        :aria-expanded="row.hasChildren ? expanded.has(row.node.id) : undefined"
+        :aria-level="row.depth + 1"
         :data-testid="`vf-topdown-node-${row.node.id}`"
         :data-level="row.node.level"
+        @click="onRowClick(row.node.id)"
       >
         <button
           v-if="row.hasChildren"
           type="button"
           class="pr-vftd__tree-chevron"
+          tabindex="-1"
           :aria-expanded="expanded.has(row.node.id)"
           :aria-label="expanded.has(row.node.id) ? t('vfTopDownCollapse', locale) : t('vfTopDownExpand', locale)"
           :data-testid="`vf-topdown-toggle-${row.node.id}`"
-          @click="toggleNode(row.node.id)"
+          @click="onChevronClick(row.node.id, $event)"
         >
           <span
             class="pr-vftd__tree-chevron-icon"
@@ -379,10 +502,19 @@ function pctHeatColor(ratio: number): string {
 .pr-vftd__tree {
   list-style: none;
   margin: 0;
+  /* Bleed selection into panel pad so the highlight is edge-to-edge (dotTrace line). */
+  margin-inline: -10px;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
+  outline: none;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.pr-vftd__tree:focus-visible {
+  box-shadow: inset 0 0 0 1px #5a5a5a;
 }
 
 .pr-vftd__tree-row {
@@ -390,8 +522,15 @@ function pctHeatColor(ratio: number): string {
   align-items: center;
   gap: 2px;
   min-height: 22px;
+  padding-right: 10px;
   font-size: 12px;
   color: #e6e6e6;
+  cursor: default;
+  box-sizing: border-box;
+}
+
+.pr-vftd__tree-row--selected {
+  background: #264f78;
 }
 
 .pr-vftd__tree-chevron,
