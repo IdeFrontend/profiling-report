@@ -49,7 +49,7 @@ import {
 } from '../../counterHoverMarkers';
 import Chevron from '../../Chevron.vue';
 import { OVERVIEW_CHARTS_CARD_ID } from '../../../domain/cardCoreFilter';
-import type { GutterMetric } from '../../../domain/gutterMetrics';
+import { defaultGutterMetric, type GutterMetric } from '../../../domain/gutterMetrics';
 import OverviewCharts from '../OverviewCharts/OverviewCharts.vue';
 import {
   OVERVIEW_HEADER_H,
@@ -1054,7 +1054,8 @@ function metricOptionsForCard(cardId: string): GutterMetric[] {
 function selectedMetricForCard(cardId: string): GutterMetric | undefined {
   const options = metricOptionsForCard(cardId);
   const stored = props.gutterMetricByCard?.[cardId];
-  return stored != null && options.includes(stored) ? stored : options[0];
+  if (stored != null && options.includes(stored)) return stored;
+  return defaultGutterMetric(options) ?? undefined;
 }
 
 function onMetricChange(cardId: string, metric: GutterMetric) {
