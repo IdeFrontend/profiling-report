@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import type { SourceCorrelationModel } from '../../domain/types';
 import { t } from '../../i18n';
@@ -141,6 +141,13 @@ async function latestSuduEditor() {
   };
   return last;
 }
+
+// Module-scope spies retain every component tree, so each test leaks one without teardown.
+enableAutoUnmount(afterEach);
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('SourceView', () => {
   beforeEach(async () => {
