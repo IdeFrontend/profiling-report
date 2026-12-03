@@ -85,6 +85,7 @@ describe('cardCoreFilter', () => {
     ]);
     expect(hiddenKeysForCard(model(), 'other')).toEqual([cardCoreKey('other', '')]);
     expect(hiddenKeysForCard(model(), 'card0')).toEqual([wholeCardKey('card0')]);
+    expect(hiddenKeysForCard(model(), 'missing')).toEqual([]);
   });
 
   it('core check state is all, some, or none from the hidden set', () => {

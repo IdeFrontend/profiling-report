@@ -113,9 +113,10 @@ export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
 
 /** Key that drops this whole card, including painted lanes that are not core folders. */
 export function hiddenKeysForCard(model: SwimlaneModel, processId: string): string[] {
-  if (processId === OVERVIEW_CHARTS_CARD_ID) return [wholeCardKey(processId)];
-  if (!model.processes.some((item) => item.id === processId)) return [];
-  return [wholeCardKey(processId)];
+  return processId === OVERVIEW_CHARTS_CARD_ID ||
+    model.processes.some((item) => item.id === processId)
+    ? [wholeCardKey(processId)]
+    : [];
 }
 
 /**
