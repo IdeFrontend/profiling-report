@@ -51,8 +51,65 @@ function setL1Hover(id: string | null) {
   l1HoverId.value = id;
 }
 
-/** Expanded node ids in the overlay tree. Default: L1 + L2 open. */
+/** Synthetic 100% root — busy-cycle partition frame for the selected Vector side. */
+const TOTAL_ID = '__vftd_total__';
+const TOTAL_NODE: VfTopDownNode = {
+  id: TOTAL_ID,
+  label: 'total',
+  parentId: null,
+  level: 0,
+  ratio: 1,
+};
+/** Default-expand every node with children at or above this share (10%). */
+const EXPAND_RATIO_MIN = 0.1;
+
+/** Expanded node ids in the overlay tree. */
 const expanded = ref<Set<string>>(new Set());
+
+/** Selected waterfall row id (keyboard + click; PR-VFTD-008). */
+const selectedId = ref<string | null>(null);
+const treeEl = ref<HTMLElement | null>(null);
+
+function sortByRatioDesc(a: VfTopDownNode, b: VfTopDownNode): number {
+  return b.ratio - a.ratio || a.id.localeCompare(b.id);
+}
+
+/** Producer child map + synthetic `total` as sole display root (L1 as its kids). */
+function buildDisplayChildren(
+  side: VfTopDownSide,
+): Map<string | null, VfTopDownNode[]> {
+  const map = new Map<string | null, VfTopDownNode[]>();
+  for (const n of side.nodes) {
+    if (n.parentId == null || n.level === 1) continue; // re-parent under total
+    const list = map.get(n.parentId) ?? [];
+    list.push(n);
+    map.set(n.parentId, list);
+  }
+  const l1: VfTopDownNode[] = [];
+  const seen = new Set<string>();
+  for (const n of side.nodes) {
+    if ((n.parentId == null || n.level === 1) && !seen.has(n.id)) {
+      // Display parent is total (keep keyboard ← → total).
+      l1.push({ ...n, parentId: TOTAL_ID });
+      seen.add(n.id);
+    }
+  }
+  l1.sort(sortByRatioDesc);
+  map.set(TOTAL_ID, l1);
+  map.set(null, [TOTAL_NODE]);
+  for (const [, list] of map) {
+    if (list === l1 || list[0]?.id === TOTAL_ID) continue;
+    list.sort(sortByRatioDesc);
+  }
+  return map;
+}
+
+function hottestChild(
+  kids: VfTopDownNode[],
+): VfTopDownNode | undefined {
+  if (kids.length === 0) return undefined;
+  return [...kids].sort(sortByRatioDesc)[0];
+}
 
 function resetExpanded(side: VfTopDownSide | undefined) {
   const next = new Set<string>();
@@ -60,16 +117,26 @@ function resetExpanded(side: VfTopDownSide | undefined) {
     expanded.value = next;
     return;
   }
-  // Expand L1 only so L2 rows show; deeper levels stay collapsed until toggled.
-  for (const n of side.nodes) {
-    if (n.level === 1 || n.parentId == null) next.add(n.id);
+  const kidsOf = buildDisplayChildren(side);
+  // Hottest path: expand each ancestor down to the leaf.
+  let cur: VfTopDownNode | undefined = TOTAL_NODE;
+  while (cur) {
+    const kids = kidsOf.get(cur.id) ?? [];
+    if (kids.length === 0) break;
+    next.add(cur.id);
+    cur = hottestChild(kids);
   }
+  // Also expand every node with children at ≥ 10% (incl. L1 under total).
+  for (const [, kids] of kidsOf) {
+    for (const n of kids) {
+      if ((kidsOf.get(n.id)?.length ?? 0) > 0 && n.ratio >= EXPAND_RATIO_MIN) {
+        next.add(n.id);
+      }
+    }
+  }
+  next.add(TOTAL_ID);
   expanded.value = next;
 }
-
-/** Selected waterfall row id (keyboard + click; PR-VFTD-008). */
-const selectedId = ref<string | null>(null);
-const treeEl = ref<HTMLElement | null>(null);
 
 watch(
   () => activeSide.value?.side,
@@ -82,18 +149,9 @@ watch(
 );
 
 const childrenOf = computed(() => {
-  const map = new Map<string | null, VfTopDownNode[]>();
-  for (const n of activeSide.value?.nodes ?? []) {
-    const key = n.parentId;
-    const list = map.get(key) ?? [];
-    list.push(n);
-    map.set(key, list);
-  }
-  // Sibling order: percent descending (dotTrace Call Tree scan).
-  for (const [, list] of map) {
-    list.sort((a, b) => b.ratio - a.ratio || a.id.localeCompare(b.id));
-  }
-  return map;
+  const side = activeSide.value;
+  if (!side) return new Map<string | null, VfTopDownNode[]>();
+  return buildDisplayChildren(side);
 });
 
 type TreeRow = { node: VfTopDownNode; depth: number; hasChildren: boolean };
@@ -101,19 +159,11 @@ type TreeRow = { node: VfTopDownNode; depth: number; hasChildren: boolean };
 const visibleTreeRows = computed<TreeRow[]>(() => {
   const side = activeSide.value;
   if (!side) return [];
-  const roots = (childrenOf.value.get(null) ?? []).slice();
-  // Also treat level-1 with missing parent link as roots
-  const rootIds = new Set(roots.map((r) => r.id));
-  for (const n of side.nodes) {
-    if ((n.parentId == null || n.level === 1) && !rootIds.has(n.id)) {
-      roots.push(n);
-      rootIds.add(n.id);
-    }
-  }
-  roots.sort((a, b) => b.ratio - a.ratio || a.id.localeCompare(b.id));
+  const map = childrenOf.value;
+  const roots = map.get(null) ?? [];
   const rows: TreeRow[] = [];
   const walk = (node: VfTopDownNode, depth: number) => {
-    const kids = childrenOf.value.get(node.id) ?? [];
+    const kids = map.get(node.id) ?? [];
     rows.push({ node, depth, hasChildren: kids.length > 0 });
     if (!expanded.value.has(node.id)) return;
     for (const c of kids) walk(c, depth + 1);

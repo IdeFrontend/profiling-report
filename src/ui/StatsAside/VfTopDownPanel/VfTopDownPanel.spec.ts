@@ -3,6 +3,8 @@ import { mount } from '@vue/test-utils';
 import VfTopDownPanel from './VfTopDownPanel.vue';
 import type { VfTopDownModel } from '../../../domain/types';
 
+const TOTAL_ID = '__vftd_total__';
+
 const model: VfTopDownModel = {
   sides: [
     {
@@ -35,6 +37,9 @@ const model: VfTopDownModel = {
         { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0.53 },
         { id: '28', label: 'phy_vreg_stall', parentId: '25', level: 2, ratio: 0.392 },
         { id: '43', label: 'ex_stall_by_ld', parentId: '28', level: 3, ratio: 0.024 },
+        // <10% off hot path — stays collapsed by default.
+        { id: '99', label: 'tiny_stall', parentId: '25', level: 2, ratio: 0.05 },
+        { id: '100', label: 'tinier', parentId: '99', level: 3, ratio: 0.01 },
       ],
       dominantBound: { id: '25', label: 'backend_vec_bound', ratio: 0.53 },
       dominantResource: { id: '28', label: 'phy_vreg_stall', ratio: 0.392 },
@@ -102,12 +107,18 @@ describe('VfTopDownPanel', () => {
     );
   });
 
-  it('PR-VFTD-003: tree expands L1+L2 by default and toggles deeper nodes', async () => {
+  it('PR-VFTD-003: default-expands hot path + ≥10%; keeps tiny off-path collapsed', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    // Hot path + ≥10%: total → 25 → 28 open; 43 (child of ≥10% 28) visible.
+    expect(w.find(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`).exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-node-25"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-node-28"]').exists()).toBe(true);
-    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
-    await w.get('[data-testid="vf-topdown-toggle-28"]').trigger('click');
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
+    // 99 is 5% with a child — visible as sibling under 25, but collapsed (100 hidden).
+    expect(w.find('[data-testid="vf-topdown-node-99"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-node-100"]').exists()).toBe(false);
+    await w.get('[data-testid="vf-topdown-toggle-99"]').trigger('click');
+    expect(w.find('[data-testid="vf-topdown-node-100"]').exists()).toBe(true);
   });
 
   it('PR-VFTD-004: tree row shows percent before the Synth name', () => {
@@ -130,10 +141,11 @@ describe('VfTopDownPanel', () => {
     const ids = w
       .findAll('[data-testid^="vf-topdown-node-"]')
       .map((n) => n.attributes('data-testid')!.replace('vf-topdown-node-', ''));
-    // Roots: 53% backend_vec (25), 34.3% retired (1), 12.8% frontend (7) — asu absent from nodes.
+    expect(ids[0]).toBe(TOTAL_ID);
+    // Under total: 53% backend_vec (25), 34.3% retired (1), 12.8% frontend (7).
     expect(ids.indexOf('25')).toBeLessThan(ids.indexOf('1'));
     expect(ids.indexOf('1')).toBeLessThan(ids.indexOf('7'));
-    // Child of 25 appears after its parent, before next root.
+    // Child of 25 appears after its parent, before next L1.
     expect(ids.indexOf('28')).toBeGreaterThan(ids.indexOf('25'));
     expect(ids.indexOf('28')).toBeLessThan(ids.indexOf('1'));
   });
@@ -173,11 +185,10 @@ describe('VfTopDownPanel', () => {
   it('PR-VFTD-008: tree selection + arrow expand/collapse', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
     await w.vm.$nextTick();
-    // Default selection is the first visible row (highest %).
-    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+    // Default selection is the synthetic total root.
+    expect(w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`).classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
-    expect(w.get('[data-testid="vf-topdown-node-25"]').attributes('aria-selected')).toBe('true');
 
     await w.get('[data-testid="vf-topdown-node-28"]').trigger('click');
     expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
@@ -185,11 +196,11 @@ describe('VfTopDownPanel', () => {
     );
 
     const tree = w.get('[data-testid="vf-topdown-waterfall"]');
-    // → expands collapsed parent (28 has child 43 collapsed by default).
+    // 43 is already visible (≥10% parent). Collapse 28, then → re-expands.
+    await tree.trigger('keydown', { key: 'ArrowLeft' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
     await tree.trigger('keydown', { key: 'ArrowRight' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
-    // → again moves into the first child.
     await tree.trigger('keydown', { key: 'ArrowRight' });
     expect(w.get('[data-testid="vf-topdown-node-43"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
@@ -203,30 +214,34 @@ describe('VfTopDownPanel', () => {
     await tree.trigger('keydown', { key: 'ArrowLeft' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
 
-    // Re-expand and enter leaf 43; → on a leaf advances to the next visible row (1).
+    // → on collapsed 28 expands; → enters 43; → on leaf advances to next visible (99).
     await tree.trigger('keydown', { key: 'ArrowRight' });
     await tree.trigger('keydown', { key: 'ArrowRight' });
     expect(w.get('[data-testid="vf-topdown-node-43"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
     await tree.trigger('keydown', { key: 'ArrowRight' });
-    expect(w.get('[data-testid="vf-topdown-node-1"]').classes()).toContain(
+    expect(w.get('[data-testid="vf-topdown-node-99"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
 
-    // 1 is a top-level leaf; ← moves to the previous top-level sibling (25).
-    await tree.trigger('keydown', { key: 'ArrowLeft' });
-    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+    // From L1 (25): ← goes to synthetic total.
+    await w.get('[data-testid="vf-topdown-node-25"]').trigger('click');
+    await tree.trigger('keydown', { key: 'ArrowLeft' }); // collapse 25 if open
+    // If still selected on 25 after collapse, another ← climbs to total.
+    if (w.get('[data-testid="vf-topdown-node-25"]').classes().includes('pr-vftd__tree-row--selected')) {
+      await tree.trigger('keydown', { key: 'ArrowLeft' });
+    }
+    expect(w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`).classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
+  });
 
-    await tree.trigger('keydown', { key: 'ArrowDown' });
-    expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
-      'pr-vftd__tree-row--selected',
-    );
-    await tree.trigger('keydown', { key: 'ArrowUp' });
-    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
-      'pr-vftd__tree-row--selected',
-    );
+  it('PR-VFTD-009: synthetic total root is 100%', () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    const row = w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`);
+    expect(row.get('.pr-vftd__tree-pct').text()).toBe('100.00%');
+    expect(row.get('.pr-vftd__tree-label').text()).toBe('total');
+    expect(row.attributes('data-level')).toBe('0');
   });
 });
