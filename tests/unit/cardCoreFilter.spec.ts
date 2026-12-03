@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cardCoreGroups,
   cardCoreKey,
   cardCoreShown,
   cardFilterEntries,
@@ -8,8 +7,8 @@ import {
   coreCheckState,
   filterSwimlaneCardCores,
   hiddenKeysForCard,
-  ungroupedCards,
   wholeCardKey,
+  type CardCoreGroup,
 } from '../../src/domain/cardCoreFilter';
 import type { SwimlaneModel, SwimProcess, SwimThread } from '../../src/domain/types';
 
@@ -30,6 +29,10 @@ function core(id: string, name: string): SwimThread {
 
 function card(id: string, name: string, threads: SwimThread[]): SwimProcess {
   return { id, name, threads };
+}
+
+function coreGroups(source: SwimlaneModel): CardCoreGroup[] {
+  return cardFilterEntries(source).flatMap((entry) => (entry.kind === 'core' ? [entry] : []));
 }
 
 function model(): SwimlaneModel {
@@ -64,12 +67,14 @@ function model(): SwimlaneModel {
 
 describe('cardCoreFilter', () => {
   it('lists filter rows in gutter order: cores at first card, ungrouped cards in place', () => {
-    const groups = cardCoreGroups(model());
+    const groups = coreGroups(model());
     expect(groups.map((group) => group.coreId)).toEqual(['0', '1', '2']);
     expect(groups[0]!.cards.map((card) => card.name)).toEqual(['Card0', 'Card1']);
     expect(groups[1]!.cards.map((card) => card.id)).toEqual(['card0', 'card1']);
     expect(groups[2]!.cards.map((card) => card.id)).toEqual(['card0']);
-    expect(ungroupedCards(model())).toEqual([{ id: 'other', name: 'Other' }]);
+    expect(
+      cardFilterEntries(model()).flatMap((entry) => (entry.kind === 'card' ? [entry.card] : [])),
+    ).toEqual([{ id: 'other', name: 'Other' }]);
 
     const source = model();
     source.processes = [source.processes[2]!, source.processes[0]!];
@@ -89,7 +94,7 @@ describe('cardCoreFilter', () => {
   });
 
   it('core check state is all, some, or none from the hidden set', () => {
-    const group = cardCoreGroups(model())[0]!;
+    const group = coreGroups(model())[0]!;
     const hidden = new Set<string>();
     expect(coreCheckState(group, hidden)).toBe('all');
     hidden.add(cardCoreKey('card0', '0'));
@@ -122,7 +127,7 @@ describe('cardCoreFilter', () => {
     const hiddenWhole = filterSwimlaneCardCores(mixed, new Set(hiddenKeysForCard(mixed, 'card0')));
     expect(hiddenWhole.processes.map((proc) => proc.id)).toEqual(['card1', 'other']);
     expect(cardCoreShown(new Set([wholeCardKey('card0')]), 'card0', '0')).toBe(false);
-    expect(coreCheckState(cardCoreGroups(model())[0]!, new Set([wholeCardKey('card0')]))).toBe('some');
+    expect(coreCheckState(coreGroups(model())[0]!, new Set([wholeCardKey('card0')]))).toBe('some');
 
     const hiddenAll = filterSwimlaneCardCores(
       source,

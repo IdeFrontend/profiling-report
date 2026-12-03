@@ -104,29 +104,12 @@ export function cardFilterEntries(model: SwimlaneModel): CardFilterEntry[] {
   return entries;
 }
 
-/** Cards grouped by the core ids they contain, in gutter order. */
-export function cardCoreGroups(model: SwimlaneModel): CardCoreGroup[] {
-  return cardFilterEntries(model)
-    .filter((entry): entry is Extract<CardFilterEntry, { kind: 'core' }> => entry.kind === 'core')
-    .map((entry) => ({ coreId: entry.coreId, cards: entry.cards }));
-}
-
 /** Key that drops this whole card, including painted lanes that are not core folders. */
 export function hiddenKeysForCard(model: SwimlaneModel, processId: string): string[] {
   return processId === OVERVIEW_CHARTS_CARD_ID ||
     model.processes.some((item) => item.id === processId)
     ? [wholeCardKey(processId)]
     : [];
-}
-
-/**
- * Cards with no `CoreN.*` lane. Hidden with an empty core id (`processId\\0`),
- * which drops the whole card.
- */
-export function ungroupedCards(model: SwimlaneModel): CardCoreCard[] {
-  return cardFilterEntries(model)
-    .filter((entry): entry is Extract<CardFilterEntry, { kind: 'card' }> => entry.kind === 'card')
-    .map((entry) => entry.card);
 }
 
 export function coreCheckState(
