@@ -562,6 +562,45 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-037: a missing-source placeholder draws the card, its pick, and hides the bar pick', async () => {
+    const base = mockSourceCorrelation();
+    const missing: SourceCorrelationModel = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          text: '// missing source embed: /home/build/k.asc\n',
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, {
+      props: { model: missing, workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    // No Sudu load error, so the card stands in the code plane.
+    expect(wrapper.find('[data-testid="sudu-fallback"]').exists()).toBe(false);
+    const card = wrapper.get('[data-testid="source-view-no-content"]');
+    expect(card.classes()).toContain('pr-sudu-pane__no-content');
+    expect(card.text()).toBe(t('sourceDiffNoContent', 'en'));
+    // The card carries exactly one pick that emits pick-workspace.
+    const pick = card.get('[data-testid="source-view-workspace-pick"]');
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    // The pane-bar pick hides while the card shows.
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    // A file with real text shows no card and keeps the bar pick.
+    const real = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true, locale: 'en' },
+    });
+    await flushPromises();
+    expect(real.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
+    expect(real.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    real.unmount();
+  });
+
   it('PR-SOURCE-038: a file that quotes the marker is real text, not a placeholder', async () => {
     const base = mockSourceCorrelation();
     const quoting: SourceCorrelationModel = {
