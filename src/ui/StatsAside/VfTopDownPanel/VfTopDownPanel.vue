@@ -212,13 +212,20 @@ function onTreeKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'ArrowRight') {
     e.preventDefault();
-    if (!cur.hasChildren) return;
-    if (!expanded.value.has(cur.node.id)) {
-      expandNode(cur.node.id);
-      return;
+    if (cur.hasChildren) {
+      if (!expanded.value.has(cur.node.id)) {
+        expandNode(cur.node.id);
+        return;
+      }
+      const child = rows[idx + 1];
+      if (child && child.depth === cur.depth + 1) {
+        void selectNode(child.node.id);
+        return;
+      }
     }
-    const child = rows[idx + 1];
-    if (child && child.depth === cur.depth + 1) void selectNode(child.node.id);
+    // Leaf (or no visible child): advance to the next visible row.
+    const next = rows[idx + 1];
+    if (next) void selectNode(next.node.id);
     return;
   }
   if (e.key === 'ArrowLeft') {
@@ -227,9 +234,17 @@ function onTreeKeydown(e: KeyboardEvent) {
       collapseNode(cur.node.id);
       return;
     }
-    if (cur.node.parentId != null) {
+    if (cur.depth > 0 && cur.node.parentId != null) {
       const parent = rows.find((r) => r.node.id === cur.node.parentId);
       if (parent) void selectNode(parent.node.id);
+      return;
+    }
+    // Top-level already collapsed: previous top-level sibling.
+    for (let i = idx - 1; i >= 0; i--) {
+      if (rows[i].depth === 0) {
+        void selectNode(rows[i].node.id);
+        return;
+      }
     }
   }
 }

@@ -203,12 +203,29 @@ describe('VfTopDownPanel', () => {
     await tree.trigger('keydown', { key: 'ArrowLeft' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);
 
-    await tree.trigger('keydown', { key: 'ArrowDown' });
+    // Re-expand and enter leaf 43; → on a leaf advances to the next visible row (1).
+    await tree.trigger('keydown', { key: 'ArrowRight' });
+    await tree.trigger('keydown', { key: 'ArrowRight' });
+    expect(w.get('[data-testid="vf-topdown-node-43"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    await tree.trigger('keydown', { key: 'ArrowRight' });
     expect(w.get('[data-testid="vf-topdown-node-1"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
-    await tree.trigger('keydown', { key: 'ArrowUp' });
+
+    // 1 is a top-level leaf; ← moves to the previous top-level sibling (25).
+    await tree.trigger('keydown', { key: 'ArrowLeft' });
+    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+
+    await tree.trigger('keydown', { key: 'ArrowDown' });
     expect(w.get('[data-testid="vf-topdown-node-28"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+    await tree.trigger('keydown', { key: 'ArrowUp' });
+    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
   });
