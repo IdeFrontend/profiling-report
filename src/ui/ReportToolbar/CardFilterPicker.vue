@@ -423,7 +423,9 @@ function onAllChange(checked: boolean) {
   min-width: 240px;
   max-width: 480px;
   max-height: calc(100vh - 16px);
-  overflow: hidden;
+  /* clip, not hidden: hidden is still a scrollport, so focusing a row scrolls
+     the panel itself and the list slides out of view. */
+  overflow: clip;
   padding: 16px;
   background: var(--pr-surface-raised, #363636);
   border: 1px solid #5e5e5e;
@@ -535,6 +537,7 @@ function onAllChange(checked: boolean) {
 }
 
 .pr-filter__check {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;

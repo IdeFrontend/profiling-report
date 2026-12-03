@@ -363,6 +363,32 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: a scrolled filter list stays in view after a row toggle', async () => {
+    const src = (await import('./CardFilterPicker.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-filter__check\s*\{[^}]*position:\s*relative/);
+    expect(src).toMatch(/\.pr-filter\s*\{[^}]*overflow:\s*clip/);
+
+    const entries = Array.from({ length: 40 }, (_, index) => ({
+      kind: 'card' as const,
+      card: { id: `card${index}`, name: `Card ${index}` },
+    }));
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, cardFilterEntries: entries },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const panel = document.querySelector<HTMLElement>('[data-testid="card-filter"]')!;
+    const list = document.querySelector<HTMLElement>('[data-testid="card-filter-list"]')!;
+    list.scrollTop = 400;
+    const row = [...list.querySelectorAll<HTMLElement>('[data-testid="card-filter-ungrouped"]')].at(-1)!;
+    row.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushPromises();
+    expect(list.scrollTop).toBe(400);
+    expect(panel.scrollTop).toBe(0);
+    expect(list.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(40);
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-005: layers opens display control with time mode select', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     expect(wrapper.find('[data-testid="time-display-mode"]').exists()).toBe(false);
