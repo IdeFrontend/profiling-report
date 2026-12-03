@@ -271,10 +271,10 @@ function onAllChange(checked: boolean) {
     <Teleport to="body">
       <div
         v-if="open"
+        id="card-filter-dialog"
         ref="panelRef"
         class="pr-filter"
         :style="panelStyle"
-        id="card-filter-dialog"
         data-testid="card-filter"
         role="dialog"
         tabindex="-1"
@@ -303,78 +303,78 @@ function onAllChange(checked: boolean) {
             {{ t('filterNoCards', locale) }}
           </p>
           <template v-if="entries.length > 1">
-          <label
-            class="pr-filter__item pr-filter__item--core"
-          >
-            <span class="pr-filter__check">
-              <input
-                type="checkbox"
-                class="pr-filter__check-input"
-                data-testid="card-filter-all"
-                :checked="allState === 'all'"
-                :indeterminate="allState === 'some'"
-                :aria-checked="allState === 'all' ? 'true' : allState === 'some' ? 'mixed' : 'false'"
-                @change="onAllChange(($event.target as HTMLInputElement).checked)"
-              >
-              <span
-                class="pr-filter__check-dot"
-                aria-hidden="true"
-              />
-            </span>
-            <span class="pr-filter__name">{{ t('filterAll', locale) }}</span>
-          </label>
-          <div
-            class="pr-filter__rule"
-            role="separator"
-            data-testid="card-filter-all-rule"
-          />
+            <label
+              class="pr-filter__item pr-filter__item--core"
+            >
+              <span class="pr-filter__check">
+                <input
+                  type="checkbox"
+                  class="pr-filter__check-input"
+                  data-testid="card-filter-all"
+                  :checked="allState === 'all'"
+                  :indeterminate="allState === 'some'"
+                  :aria-checked="allState === 'all' ? 'true' : allState === 'some' ? 'mixed' : 'false'"
+                  @change="onAllChange(($event.target as HTMLInputElement).checked)"
+                >
+                <span
+                  class="pr-filter__check-dot"
+                  aria-hidden="true"
+                />
+              </span>
+              <span class="pr-filter__name">{{ t('filterAll', locale) }}</span>
+            </label>
+            <div
+              class="pr-filter__rule"
+              role="separator"
+              data-testid="card-filter-all-rule"
+            />
           </template>
           <template
             v-for="entry in entries"
             :key="entry.kind === 'core' ? `core:${entry.coreId}` : entry.card.id"
           >
             <template v-if="entry.kind === 'core'">
-            <label class="pr-filter__item pr-filter__item--core">
-              <span class="pr-filter__check">
-                <input
-                  type="checkbox"
-                  class="pr-filter__check-input"
-                  data-testid="card-filter-core"
-                  :data-core-id="entry.coreId"
-                  :checked="coreCheckState(asGroup(entry), hidden) === 'all'"
-                  :indeterminate="coreCheckState(asGroup(entry), hidden) === 'some'"
-                  :aria-checked="coreCheckState(asGroup(entry), hidden) === 'all' ? 'true' : coreCheckState(asGroup(entry), hidden) === 'some' ? 'mixed' : 'false'"
-                  @change="onCoreChange(asGroup(entry), ($event.target as HTMLInputElement).checked)"
-                >
-                <span
-                  class="pr-filter__check-dot"
-                  aria-hidden="true"
-                />
-              </span>
-              <span class="pr-filter__name">{{ t('cardFilterCore', locale).replace('{id}', entry.coreId) }}</span>
-            </label>
-            <label
-              v-for="card in entry.cards"
-              :key="`${entry.coreId}:${card.id}`"
-              class="pr-filter__item pr-filter__item--card"
-            >
-              <span class="pr-filter__check">
-                <input
-                  type="checkbox"
-                  class="pr-filter__check-input"
-                  data-testid="card-filter-card"
-                  :data-core-id="entry.coreId"
-                  :data-card-id="card.id"
-                  :checked="cardChecked(card.id, entry.coreId)"
-                  @change="onCardChange(card.id, entry.coreId, ($event.target as HTMLInputElement).checked)"
-                >
-                <span
-                  class="pr-filter__check-dot"
-                  aria-hidden="true"
-                />
-              </span>
-              <span class="pr-filter__name">{{ card.name }}</span>
-            </label>
+              <label class="pr-filter__item pr-filter__item--core">
+                <span class="pr-filter__check">
+                  <input
+                    type="checkbox"
+                    class="pr-filter__check-input"
+                    data-testid="card-filter-core"
+                    :data-core-id="entry.coreId"
+                    :checked="coreCheckState(asGroup(entry), hidden) === 'all'"
+                    :indeterminate="coreCheckState(asGroup(entry), hidden) === 'some'"
+                    :aria-checked="coreCheckState(asGroup(entry), hidden) === 'all' ? 'true' : coreCheckState(asGroup(entry), hidden) === 'some' ? 'mixed' : 'false'"
+                    @change="onCoreChange(asGroup(entry), ($event.target as HTMLInputElement).checked)"
+                  >
+                  <span
+                    class="pr-filter__check-dot"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span class="pr-filter__name">{{ t('cardFilterCore', locale).replace('{id}', entry.coreId) }}</span>
+              </label>
+              <label
+                v-for="card in entry.cards"
+                :key="`${entry.coreId}:${card.id}`"
+                class="pr-filter__item pr-filter__item--card"
+              >
+                <span class="pr-filter__check">
+                  <input
+                    type="checkbox"
+                    class="pr-filter__check-input"
+                    data-testid="card-filter-card"
+                    :data-core-id="entry.coreId"
+                    :data-card-id="card.id"
+                    :checked="cardChecked(card.id, entry.coreId)"
+                    @change="onCardChange(card.id, entry.coreId, ($event.target as HTMLInputElement).checked)"
+                  >
+                  <span
+                    class="pr-filter__check-dot"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span class="pr-filter__name">{{ card.name }}</span>
+              </label>
             </template>
             <label
               v-else
