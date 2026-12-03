@@ -53,6 +53,21 @@ export function coreIdFromLaneName(name: string): string | null {
   return CORE_LANE.exec(head)?.[1] ?? null;
 }
 
+/** Machine-view card `AIV0_SCALAR` / `AIC_CUBE` → `AIV0` / `AIC`. */
+const NAME_CORE = /^(AIC|AIV\d+)_/;
+
+export function coreIdFromProcessName(name: string): string | null {
+  return NAME_CORE.exec(name)?.[1] ?? null;
+}
+
+/** Lane cores win. A card with none uses the `AIC_` / `AIV{n}_` prefix. */
+function coreIdsForProcess(proc: SwimProcess): string[] {
+  const lanes = coresInGutterOrder(proc);
+  if (lanes.length > 0) return lanes;
+  const named = coreIdFromProcessName(proc.name);
+  return named ? [named] : [];
+}
+
 /** Core ids in the order their lanes appear in the card tree (gutter order). */
 function coresInGutterOrder(proc: SwimProcess): string[] {
   const ids: string[] = [];
@@ -74,14 +89,15 @@ function coresInGutterOrder(proc: SwimProcess): string[] {
 /**
  * Filter rows in gutter order: a core group opens at the first card that
  * contains that core (tree order, not a numeric sort). A card with no core
- * lane stays where that card sits among the processes. Cards under a core
- * stay in process order.
+ * lane and an `AIC_` / `AIV{n}_` name joins that prefix. Anything else stays
+ * where that card sits among the processes. Cards under a core stay in
+ * process order.
  */
 export function cardFilterEntries(model: SwimlaneModel): CardFilterEntry[] {
   const cardsByCore = new Map<string, CardCoreCard[]>();
   for (const proc of model.processes) {
     const card = { id: proc.id, name: proc.name };
-    for (const coreId of coresInGutterOrder(proc)) {
+    for (const coreId of coreIdsForProcess(proc)) {
       const list = cardsByCore.get(coreId) ?? [];
       list.push(card);
       cardsByCore.set(coreId, list);
@@ -90,7 +106,7 @@ export function cardFilterEntries(model: SwimlaneModel): CardFilterEntry[] {
   const emitted = new Set<string>();
   const entries: CardFilterEntry[] = [];
   for (const proc of model.processes) {
-    const cores = coresInGutterOrder(proc);
+    const cores = coreIdsForProcess(proc);
     if (cores.length === 0) {
       entries.push({ kind: 'card', card: { id: proc.id, name: proc.name } });
       continue;
@@ -184,6 +200,15 @@ export function filterSwimlaneCardCores(
   const processes: SwimProcess[] = [];
   for (const proc of model.processes) {
     if (hidden.has(wholeCardKey(proc.id))) {
+      changed = true;
+      continue;
+    }
+    const named = coreIdFromProcessName(proc.name);
+    if (
+      named &&
+      coresInGutterOrder(proc).length === 0 &&
+      hidden.has(cardCoreKey(proc.id, named))
+    ) {
       changed = true;
       continue;
     }

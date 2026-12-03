@@ -175,4 +175,33 @@ describe('cardCoreFilter', () => {
       expect(kept).toBe(lane);
     }
   });
+
+  it('groups AIC_ and AIV{n}_ cards by that prefix and drops only the hidden card', () => {
+    const lane = (id: string): SwimThread => ({
+      id,
+      name: 'pipe',
+      events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 1 }],
+    });
+    const source: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        card('a0', 'AIV0_SCALAR (simd_instr)', [lane('a0')]),
+        card('a1', 'AIV1_SCALAR (simd_instr)', [lane('a1')]),
+        card('a0b', 'AIV0_MTE2 (mte2_instr)', [lane('a0b')]),
+        card('aic', 'AIC_CUBE (cube_instr)', [lane('aic')]),
+        card('plain', 'Other', [lane('plain')]),
+        card('lane', 'AIV0_WITH_LANE', [core('lane/c0', 'Core3.Cube')]),
+      ],
+    };
+    expect(cardFilterEntries(source).map((entry) => (
+      entry.kind === 'card'
+        ? entry.card.id
+        : `${entry.coreId}:${entry.cards.map((item) => item.id).join(',')}`
+    ))).toEqual(['AIV0:a0,a0b', 'AIV1:a1', 'AIC:aic', 'plain', '3:lane']);
+
+    const hidden = filterSwimlaneCardCores(source, new Set([cardCoreKey('a0', 'AIV0')]));
+    expect(hidden.processes.map((proc) => proc.id)).toEqual(['a1', 'a0b', 'aic', 'plain', 'lane']);
+    expect(filterSwimlaneCardCores(source, new Set([cardCoreKey('lane', 'AIV0')]))).toBe(source);
+  });
 });
