@@ -47,10 +47,10 @@ The sketches have no disassembly palette, so these are the dark editor inks used
 |-------|-----|------|
 | `--pr-asm-mnemonic` | `#4EC9B0` | Instruction name (`LDG`, `ADD`, `MOV`) |
 | `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
-| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`) |
-| `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`) |
+| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
+| `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
 | `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
-| `--pr-asm-punct` | `#A0A0A0` | Brackets, commas, backtick, guard/sign prefix (`!`, `-`, `\|`) |
+| `--pr-asm-punct` | `#A0A0A0` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
 
 The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` (`#688AEC`; 5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill). It is declared once in `tokens.css` and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
 
