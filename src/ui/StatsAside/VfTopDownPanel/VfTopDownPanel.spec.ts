@@ -244,4 +244,27 @@ describe('VfTopDownPanel', () => {
     expect(row.get('.pr-vftd__tree-label').text()).toBe('total');
     expect(row.attributes('data-level')).toBe('0');
   });
+
+  it('PR-VFTD-010: bar segment click emits open-tree; tree focuses L1', async () => {
+    const summary = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
+    await summary.get('[data-testid="vf-topdown-l1-backend_vec_bound"]').trigger('click');
+    expect(summary.emitted('open-tree')?.[0]).toEqual([
+      { side: 'aiv0', l1Key: 'backend_vec_bound' },
+    ]);
+
+    const tree = mount(VfTopDownPanel, {
+      props: {
+        model,
+        mode: 'tree',
+        locale: 'en',
+        initialSide: 'aiv0',
+        focusL1Key: 'backend_vec_bound',
+      },
+    });
+    await tree.vm.$nextTick();
+    await tree.vm.$nextTick();
+    expect(tree.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+  });
 });

@@ -76,4 +76,21 @@ describe('StatsAside VF Top-down', () => {
     const tree = w.get('[data-testid="vf-topdown-tree"]');
     expect(tree.element.closest('.pr-panel--vftd')).toBeTruthy();
   });
+
+  it('L1 bar click opens the tree and selects that segment', async () => {
+    const w = mount(StatsAside, {
+      props: {
+        report: reportWithVf(),
+        capabilities: ['vfTopDown'],
+        locale: 'en',
+      },
+    });
+    await w.get('[data-testid="vf-topdown-l1-backend_vec_bound"]').trigger('click');
+    expect(w.find('[data-testid="stats-vf-topdown"]').exists()).toBe(true);
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+  });
 });

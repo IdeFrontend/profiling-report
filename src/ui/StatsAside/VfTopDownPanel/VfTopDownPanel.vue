@@ -9,6 +9,14 @@ const props = defineProps<{
   locale?: string;
   /** `summary` = stacked aside body; `tree` = detail overlay waterfall. */
   mode?: 'summary' | 'tree';
+  /** Tree: Vector side to show when opened from the summary bar. */
+  initialSide?: 'aiv0' | 'aiv1';
+  /** Tree: L1 key (`retired`, …) to select after open (PR-VFTD-010). */
+  focusL1Key?: string | null;
+}>();
+
+const emit = defineEmits<{
+  'open-tree': [payload: { side: 'aiv0' | 'aiv1'; l1Key: string }];
 }>();
 
 const mode = computed(() => props.mode ?? 'summary');
@@ -22,6 +30,14 @@ watch(
     if (first && !props.model.sides.some((s) => s.side === sideId.value)) {
       sideId.value = first;
     }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => props.initialSide,
+  (side) => {
+    if (side && props.model.sides.some((s) => s.side === side)) sideId.value = side;
   },
   { immediate: true },
 );
@@ -227,6 +243,32 @@ function onChevronClick(id: string, e: MouseEvent) {
   void selectNode(id);
 }
 
+function onBarSegClick(l1Key: string) {
+  emit('open-tree', { side: sideId.value, l1Key });
+}
+
+function findL1NodeId(side: VfTopDownSide, l1Key: string): string | null {
+  const key = l1Key.toLowerCase();
+  const hit = side.nodes.find(
+    (n) =>
+      (n.parentId == null || n.level === 1) && n.label.toLowerCase() === key,
+  );
+  return hit?.id ?? null;
+}
+
+watch(
+  () => [mode.value, props.focusL1Key, props.initialSide, activeSide.value?.side] as const,
+  async () => {
+    if (mode.value !== 'tree' || !props.focusL1Key) return;
+    await nextTick();
+    const side = activeSide.value;
+    if (!side) return;
+    const id = findL1NodeId(side, props.focusL1Key);
+    if (id) void selectNode(id);
+  },
+  { immediate: true },
+);
+
 function onTreeKeydown(e: KeyboardEvent) {
   if (mode.value !== 'tree') return;
   const rows = visibleTreeRows.value;
@@ -362,8 +404,13 @@ function pctHeatColor(ratio: number): string {
           :style="{ width: segWidth(seg.ratio), background: COLOR[seg.colorKey] }"
           :data-testid="`vf-topdown-l1-${seg.id}`"
           :title="`${seg.label} ${formatAsidePct(seg.ratio * 100)}`"
+          role="button"
+          tabindex="0"
           @pointerenter="setL1Hover(seg.id)"
           @pointerleave="setL1Hover(null)"
+          @click="onBarSegClick(seg.id)"
+          @keydown.enter.prevent="onBarSegClick(seg.id)"
+          @keydown.space.prevent="onBarSegClick(seg.id)"
         />
       </div>
       <div

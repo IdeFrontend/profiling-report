@@ -1738,9 +1738,19 @@ function openHardware() {
 
 /** 防连点（R9）：点击后 1 秒冷却期内忽略重复点击，只放行第一次。 */
 const DETAILS_COOLDOWN_MS = 1000;
+/** When set, the tree overlay selects this L1 after open (bar-segment drill-in). */
+const vfTreeFocus = ref<{ side: 'aiv0' | 'aiv1'; l1Key: string } | null>(null);
+
 const openVfTopDownDetails = cooldown(() => {
+  vfTreeFocus.value = null;
   if (showVfTopDown.value) asideSurface.value = 'vfTopDown';
 }, DETAILS_COOLDOWN_MS);
+
+function openVfTopDownFromBar(payload: { side: 'aiv0' | 'aiv1'; l1Key: string }) {
+  if (!showVfTopDown.value) return;
+  vfTreeFocus.value = payload;
+  asideSurface.value = 'vfTopDown';
+}
 
 const openPipeDetails = cooldown(() => {
   if (showCompute.value) asideSurface.value = 'compute';
@@ -1784,6 +1794,7 @@ const hasMemoryHeatmap = computed(
 
 function backToReport() {
   asideSurface.value = 'report';
+  vfTreeFocus.value = null;
 }
 
 /** data-testid for the drill-in overlay root (compute / memory / hardware). */
@@ -2454,6 +2465,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
               :model="report.vfTopDown"
               :locale="locale"
               mode="summary"
+              @open-tree="openVfTopDownFromBar"
             />
           </div>
         </div>
@@ -2716,6 +2728,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
                 :model="report.vfTopDown"
                 :locale="locale"
                 mode="tree"
+                :initial-side="vfTreeFocus?.side"
+                :focus-l1-key="vfTreeFocus?.l1Key ?? null"
               />
             </div>
           </template>
