@@ -5,15 +5,15 @@ alwaysApply: true
 
 # Fresh master for new work
 
-When this chat is **new work** (plan / implement / fix / issue slice) and the user did **not** name another base (PR branch, tag, existing feature branch):
+**When this applies (observable):** run the steps below unless the user **named** another base (PR branch, tag, existing feature branch/worktree). Treat the chat as **new work** when the first request is not already present on the current branch (plan / implement / fix / issue slice for something this tip does not already contain). Skip only for clear “continue this branch” / already-on-base work.
 
 1. Run `git fetch origin master` (or `git fetch origin`) **before** planning or coding.
 2. Base the slice on **`origin/master`** — not local `master`, not the currently checked-out worktree tip if that tip is behind or for other work.
-3. New worktree: `git worktree add -b <branch> <path> origin/master`.
-4. Already in a worktree: still fetch; create/switch to a branch from `origin/master` rather than implementing on a stale tip.
+3. New worktree: `git worktree add -b <branch> <path> origin/master`. Prefer this when already inside a worktree for other work.
+4. In-place switch only if `git status` is **clean**: still fetch; create/switch to a branch from `origin/master` rather than implementing on a stale tip. If the worktree is dirty, use step 3 instead.
 
 **Wrong:** skip fetch because the IDE opened an existing worktree, or because the user did not say “new worktree”.
 
 **Right:** new chat + new work ⇒ fetch + `origin/master` unless another base was named.
 
-Canonical text: [AGENTS.md](../../AGENTS.md) § New work / new chats.
+Canonical text: [AGENTS.md](../../AGENTS.md#new-work--new-chats-fresh-master) § New work / new chats (fresh master).

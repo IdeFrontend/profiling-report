@@ -60,12 +60,14 @@ Not lazy about: understanding the problem (read it fully and trace the real flow
 
 ## New work / new chats (fresh master)
 
-When the user starts a **new chat** for **new work** (plan, implement, fix, issue/PR slice — not “continue this branch”), **before** planning or coding:
+When the user starts a **new chat** for **new work**, **before** planning or coding:
+
+**When this applies (observable):** run the steps below unless the user **named** another base (PR branch, tag, existing feature branch/worktree). Treat the chat as **new work** when the first request is not already present on the current branch (plan / implement / fix / issue slice for something this tip does not already contain). Skip only for clear “continue this branch” / already-on-base work.
 
 1. **Fetch first** — `git fetch origin master` (or `git fetch origin`) so remote refs are current.
 2. **Base on `origin/master`** — not local `master`, and **not** an already-checked-out stale worktree tip unless the user **named** that branch/PR/worktree as the base.
-3. If they ask for a worktree (or need an isolated tree): `git worktree add -b <branch> <path> origin/master`.
-4. If already inside a worktree for other work: still fetch; **do not** implement the new slice on that tip. Create/switch to a branch from **`origin/master`** (or the base they named).
+3. If they ask for a worktree (or need an isolated tree — including when already inside a worktree for other work): `git worktree add -b <branch> <path> origin/master`. Prefer a new worktree over an in-place switch when other work is already checked out here.
+4. In-place switch only when `git status` is **clean**: still fetch; create/switch to a branch from **`origin/master`** (or the base they named). If the worktree is dirty, use step 3 instead. **Do not** implement the new slice on a stale tip.
 
 **Do not** treat “chat opened in an existing worktree” as permission to skip the fetch or to reuse that tip.
 
