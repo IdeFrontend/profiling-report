@@ -42,13 +42,6 @@ describe('paneBarsUseTwoLines', () => {
     ], 10)).toBe(false);
   });
 
-  it('wraps both when only the wrapped row overflows', () => {
-    // The wrapped row alone (320 + 10 + 90) exceeds the box.
-    expect(paneBarsUseTwoLines([
-      { lead: 30, nav: 320, pick: 90, available: 400 },
-    ], 10)).toBe(true);
-  });
-
   it('stays one line when a bar has no pick (pick 0)', () => {
     expect(paneBarsUseTwoLines([
       { lead: 200, nav: 180, pick: 0, available: 395 },

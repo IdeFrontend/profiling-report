@@ -9,16 +9,14 @@ export interface PaneBarMeasure {
 }
 
 /**
- * Both pane bars share one wrap. If either the single row (Source + link +
- * Navigate By + pick) or the wrapped row (Navigate By + pick, lead dropped)
- * does not fit, both bars use two lines.
+ * Both pane bars share one wrap. If the single row (Source + link + Navigate
+ * By + pick) does not fit, both bars use two lines. The wrapped row is nav +
+ * gap + pick, which is the single row minus lead and one gap, so it never
+ * exceeds the single row.
  */
 export function paneBarsUseTwoLines(bars: readonly PaneBarMeasure[], gap: number): boolean {
   const laidOut = bars.some((b) => b.available > 0 && b.lead + b.nav > 0);
   if (!laidOut) return false;
   const singleRow = (b: PaneBarMeasure) => b.lead + gap + b.nav + (b.pick ? gap + b.pick : 0);
-  const wrappedRow = (b: PaneBarMeasure) => (b.pick ? b.nav + gap + b.pick : 0);
-  return bars.some(
-    (b) => b.available > 0 && (singleRow(b) > b.available + 1 || wrappedRow(b) > b.available + 1),
-  );
+  return bars.some((b) => b.available > 0 && singleRow(b) > b.available + 1);
 }
