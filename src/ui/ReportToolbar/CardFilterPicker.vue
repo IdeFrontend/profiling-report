@@ -438,7 +438,10 @@ function onAllChange(checked: boolean) {
                     aria-hidden="true"
                   />
                 </span>
-                <span class="pr-filter__name">{{ card.name }}</span>
+                <span
+                  class="pr-filter__name"
+                  :title="card.name"
+                >{{ card.name }}</span>
               </label>
             </template>
             <label
@@ -459,7 +462,10 @@ function onAllChange(checked: boolean) {
                   aria-hidden="true"
                 />
               </span>
-              <span class="pr-filter__name">{{ entry.card.name }}</span>
+              <span
+                class="pr-filter__name"
+                :title="entry.card.name"
+              >{{ entry.card.name }}</span>
             </label>
           </template>
         </div>

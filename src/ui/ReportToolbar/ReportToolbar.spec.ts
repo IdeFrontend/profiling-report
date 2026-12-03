@@ -170,6 +170,8 @@ describe('ReportToolbar', () => {
     await flushPromises();
     const panel = document.querySelector('[data-testid="card-filter"]');
     expect(panel).not.toBeNull();
+    expect(document.querySelector('[data-card-id="other"]')?.closest('label')?.querySelector('.pr-filter__name')?.getAttribute('title')).toBe('Other');
+    expect(document.querySelector('[data-card-id="card0"]')?.closest('label')?.querySelector('.pr-filter__name')?.getAttribute('title')).toBe('Card0');
     expect(panel?.getAttribute('aria-modal')).toBeNull();
     expect(panel?.getAttribute('role')).toBe('dialog');
     expect(panel?.getAttribute('tabindex')).toBe('-1');
