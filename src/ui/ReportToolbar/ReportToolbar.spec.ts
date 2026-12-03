@@ -271,7 +271,12 @@ describe('ReportToolbar', () => {
     const grownHeight = window.innerHeight;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 220 });
     vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(160, 190, 400, 428));
-    vi.spyOn(panel as HTMLElement, 'getBoundingClientRect').mockReturnValue(box(0, 120));
+    const panelBox = vi.spyOn(panel as HTMLElement, 'getBoundingClientRect');
+    panelBox.mockReturnValue(box(0, 20));
+    await wrapper.setProps({ cardFilterEntries: entries });
+    await flushPromises();
+    expect((panel as HTMLElement).style.top).toBe('134px');
+    panelBox.mockReturnValue(box(0, 120));
     await wrapper.setProps({
       cardFilterEntries: [...entries, { kind: 'card', card: { id: 'extra', name: 'Extra' } }],
     });
