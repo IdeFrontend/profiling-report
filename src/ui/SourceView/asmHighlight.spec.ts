@@ -110,6 +110,27 @@ describe('highlightAsm (#299)', () => {
     expect(abs.filter(([kind, text]) => kind === 'punct' && text.includes('|'))).toHaveLength(2);
   });
 
+  it('paints scalar registers and a trailing nvdisasm guard', () => {
+    expect(kinds('MOV R6, S10')).toEqual([
+      ['mnemonic', 'MOV'],
+      ['plain', ' '],
+      ['register', 'R6'],
+      ['punct', ','],
+      ['plain', ' '],
+      ['register', 'S10'],
+    ]);
+
+    // Real pack form: the guard is printed at the end of the line, not the start.
+    const line = 'LDG.NC.NACN.u8 R32, [S32] ws:0 rs:2 wait:0b0000000 stall:0 @P0';
+    const tokens = kinds(line);
+    expect(tokens.map(([, text]) => text).join('')).toBe(line);
+    expect(tokens).toContainEqual(['register', 'R32']);
+    expect(tokens).toContainEqual(['register', 'S32']);
+    expect(tokens).toContainEqual(['punct', '[']);
+    expect(tokens.at(-2)).toEqual(['plain', ' ']);
+    expect(tokens.at(-1)).toEqual(['type', '@P0']);
+  });
+
   it('leaves empty text alone', () => {
     expect(highlightAsm('')).toEqual([]);
     expect(highlightAsm('   ')).toEqual([{ text: '   ', kind: 'plain' }]);
