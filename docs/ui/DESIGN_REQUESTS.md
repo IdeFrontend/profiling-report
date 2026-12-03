@@ -11,7 +11,7 @@ Inventory snapshot (this doc’s baseline):
 | Batch | What it covers |
 |-------|----------------|
 | [`source/930/`](./source/930/) | Timeline chrome, stats aside, PIPE, memory details, heat zoom, tooltips/menus, CANNBot, … |
-| [`source/1130/`](./source/1130/) | Baselines flows, source **compare**, 流水视图显示 radio, PerformanceOverview, RooflineThroughput, analysis/CANNWork |
+| [`source/1130/`](./source/1130/) | Baselines flows, source **compare**, 流水视图显示 (pipeline view display) radio, PerformanceOverview, RooflineThroughput, analysis/CANNWork |
 | Legacy gaps | Source dual-pane jpeg only; roofline card PNG only; memory fullscreen overlay jpeg only |
 
 Already labeled `design needed` on GitHub: [#217](https://github.com/IdeFrontend/profiling-report/issues/217), [#193](https://github.com/IdeFrontend/profiling-report/issues/193), [#192](https://github.com/IdeFrontend/profiling-report/issues/192).
@@ -33,7 +33,7 @@ Already labeled `design needed` on GitHub: [#217](https://github.com/IdeFrontend
 |---|---------|----------|------------------|--------------|
 | 3 | **AI Core utilization visualization** | [#217](https://github.com/IdeFrontend/profiling-report/issues/217), [#180](https://github.com/IdeFrontend/profiling-report/issues/180) | None for occupancy overlay / dedicated panel. Data: `aicore_utilization.json` / `AiCoreOccupancy` | Occupancy overlay or panel frames; coordinate with out-of-scope call for §11.2.3.3 |
 | 4 | **Architecture diagram — remove non-simulatable blocks** | [#193](https://github.com/IdeFrontend/profiling-report/issues/193) | Current chrome: [`memory-topology.svg`](../../src/ui/StatsAside/MemoryTopologyPanel/memory-topology.svg) + 930 memory screens | Revised simulator-only topology chrome (blocks without sim stats removed) |
-| 5 | **Pipe add/remove (checkbox filter)** | [#192](https://github.com/IdeFrontend/profiling-report/issues/192) | **Not** [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) — that screen is 流水视图显示 radio (Communication / PipeTrace / Warp) | Checkbox filter UI + empty / all-hidden states |
+| 5 | **Pipe add/remove (checkbox filter)** | [#192](https://github.com/IdeFrontend/profiling-report/issues/192) | **Not** [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) — that screen is 流水视图显示 (pipeline view display) radio (Communication / PipeTrace / Warp) | Checkbox filter UI + empty / all-hidden states |
 | 6 | **SIMT/SIMD/Vector redesign** | [#195](https://github.com/IdeFrontend/profiling-report/issues/195) | Current topology chrome (SIMT/SIMD unequal, not grouped) | Equal visual weight; SIMT+SIMD grouped inside Vector (e.g. dotted region); update topology frames |
 | 7 | **Unit utilization % on diagram nodes** | [#203](https://github.com/IdeFrontend/profiling-report/issues/203) | Topology plates exist; no dedicated % treatment for SIMD/Scalar/etc. | Percentages on unit nodes; coexist with baseline delta badges |
 | 8 | **SIMT label rename** | [#202](https://github.com/IdeFrontend/profiling-report/issues/202) | Current “SIMT” label on topology | Label treatment: “SIMT data cache” / “SIMT cache” |
@@ -65,7 +65,7 @@ For each row: propose surface type (timeline overlay / table / aside) and ship a
 | 18 | **Assembly / Source syntax highlighting palette** | [#299](https://github.com/IdeFrontend/profiling-report/issues/299) | Legacy source jpeg only (no highlight tokens) | Color tokens for instruction names, types, operands (+ optional Source) |
 | 19 | **Source metric ranked navigation / sort** | [#298](https://github.com/IdeFrontend/profiling-report/issues/298) | Source compare in 1130; no ranked-nav chrome | Asc/desc navigation by numeric metrics (or Navigate By ranked mode) |
 | 20 | **Folder / group pin** | [#325](https://github.com/IdeFrontend/profiling-report/issues/325) (UI-44, deferred) | Leaf pin crop: [`930/ReportStatisticsMoreHardwareInfo`](./source/930/ReportStatisticsMoreHardwareInfo/) | Folder/Card pin hover + pinned states |
-| 21 | **流水视图显示 always visible (single-trace)** | [#335](https://github.com/IdeFrontend/profiling-report/issues/335) | [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) (multi-trace) | Toolbar state when only one trace: always visible (enabled or disabled) vs current hide-when-&lt;2 |
+| 21 | **流水视图显示 (pipeline view display) always visible (single-trace)** | [#335](https://github.com/IdeFrontend/profiling-report/issues/335) | [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) (multi-trace) | Toolbar state when only one trace: always visible (enabled or disabled) vs current hide-when-&lt;2 |
 
 ---
 
@@ -80,7 +80,7 @@ Request these even when there is no matching open feature issue. Behavior specs 
 | 24 | **Roofline card refresh** | Fold [#292](https://github.com/IdeFrontend/profiling-report/issues/292) label rename + #16/#17 | Legacy PNG + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Updated card with “Roofline performance model” + selection/toggle states |
 | 25 | **Memory topology fullscreen + heatmap panel** | [`memory-topology`](../views/memory-topology.md), UI-60 | Legacy: [`930-legacy/.../memory-topology-fullscreen.jpeg`](./source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg). Zoom in-aside: 930 `MemoryLoadAnalysisZoomFullscreen*` | Octo export of fullscreen overlay + heat panel (tabs, legend, grid) |
 | 26 | **Gap measure + Alt event measure** | [`INTERACTIONS.md`](./INTERACTIONS.md) (implemented) | No dedicated frames | Default-mode gap Δt overlay; Alt+click anchor + Alt+hover measure |
-| 27 | **Keyboard shortcut help popover** | [`FEATURE_MATRIX.md`](./FEATURE_MATRIX.md) M3 | None | `keyboard` glyph + 快捷键说明 popover (mouse / keyboard / combined) |
+| 27 | **Keyboard shortcut help popover** | [`FEATURE_MATRIX.md`](./FEATURE_MATRIX.md) M3 | None | `keyboard` glyph + 快捷键说明 (keyboard shortcut help) popover (mouse / keyboard / combined) |
 | 28 | **HTML export toolbar control** | FEATURE_MATRIX optional (`allowHtmlExport`) | None | Opt-in download-HTML control in toolbar |
 
 ---
@@ -89,7 +89,7 @@ Request these even when there is no matching open feature issue. Behavior specs 
 
 Not designer requests (keep out of Octo backlog until Product reopens them as UI work):
 
-- All `needs-decision` issues (e.g. #305–#324 PKG / DATA / PROC / UI product questions)
+- The open `needs-decision` issues (#305, #306, #307, #309, #311–#314, #321–#324) and PKG / DATA / PROC / UI product questions (closed #308, #310, #315–#320 are already decided)
 - [#338](https://github.com/IdeFrontend/profiling-report/issues/338) docs process (“fresh origin/master”)
 - [#334](https://github.com/IdeFrontend/profiling-report/issues/334) playground project-root button
 - [#304](https://github.com/IdeFrontend/profiling-report/issues/304) open-questions hygiene

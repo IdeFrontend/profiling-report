@@ -21,13 +21,21 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
 When the chat is clearly headed to a PR:
 
 1. Resolve the board issue for this work (existing GitHub issue already on project `#1`, or create one — see below).
-2. Keep Status in sync with the PR:
+2. **Add both the issue and the PR** to project `#1`. Verify before treating the PR as submitted:
+   ```bash
+   gh issue view <N> --repo IdeFrontend/profiling-report --json projectItems --jq '.projectItems'
+   gh pr view <N> --repo IdeFrontend/profiling-report --json projectItems --jq '.projectItems'
+   ```
+   Both must be non-empty. Add with `gh project item-add 1 --owner IdeFrontend --url <issue-or-pr-url>`.
+3. Keep Status in sync with the PR:
    - coding / branch exists → **In progress**
    - PR opened / awaiting review → **In review**
    - PR merged, or work abandoned/closed → **Done** (close the issue when Done)
-3. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
+4. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
 
 **If there is no board issue yet:** create a repo issue (`IdeFrontend/profiling-report`) with a clear title/body, add it to project `#1`, set Status **`In progress`**, then follow the Status map above.
+
+**If board write fails** (missing `project` scope, org OAuth App restriction on third-party tokens, `Resource not accessible by integration` / `Could not resolve to a ProjectV2`): do **not** leave the work off the board. Post a short comment on the PR/issue with the URLs and ask someone with board access to run `item-add` for the issue **and** the PR and set Status **In review**. Retry when credentials allow (`gh auth refresh -s project` when interactive).
 
 Skip for pure Q&A, local-only experiments, or when the user said not to open a PR / issue.
 
@@ -96,7 +104,7 @@ gh project item-edit --id <item-node-id> \
 ## Do not
 
 - Create board issues for every chat by default.
-- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists.
+- Open or leave a PR-bound chat with the issue or PR missing from project `#1`, or skip Status updates when an item already exists.
 - Guess Product answers instead of filing a `needs-decision` sub-issue.
 - Poll / `/loop` waiting for question answers.
 - Skip the in-repo decision log when a board answer is product-normative.
