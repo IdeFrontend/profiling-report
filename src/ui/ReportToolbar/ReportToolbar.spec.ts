@@ -363,6 +363,24 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: a filter query that matches nothing shows filterNoCards', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'foo', name: 'Foo' } }],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = 'zzz';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter-empty"]')?.textContent).toBe(t('filterNoCards'));
+    expect(document.querySelector('[data-testid="card-filter-ungrouped"]')).toBeNull();
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-044: a filter search renames All and toggles only matches', async () => {
     const wrapper = mount(ReportToolbar, {
       props: {

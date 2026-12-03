@@ -361,7 +361,7 @@ function onAllChange(checked: boolean) {
           data-testid="card-filter-list"
         >
           <p
-            v-if="entries.length === 0"
+            v-if="visibleEntries.length === 0"
             class="pr-filter__empty"
             data-testid="card-filter-empty"
           >
