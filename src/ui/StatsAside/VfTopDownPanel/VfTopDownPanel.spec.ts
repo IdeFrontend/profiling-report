@@ -134,4 +134,26 @@ describe('VfTopDownPanel', () => {
     expect(green(hot)).toBeLessThan(green(mid));
     expect(green(hot)).toBeLessThan(200);
   });
+
+  it('PR-VFTD-007: L1 bar and legend share hover highlight', async () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
+    const seg = w.get('[data-testid="vf-topdown-l1-backend_vec_bound"]');
+    await seg.trigger('pointerenter');
+    expect(seg.classes()).toContain('pr-vftd__bar-seg--lit');
+    expect(w.get('[data-testid="vf-topdown-l1-retired"]').classes()).toContain(
+      'pr-vftd__bar-seg--dim',
+    );
+    expect(w.get('[data-testid="vf-topdown-legend-backend_vec_bound"]').classes()).toContain(
+      'pr-vftd__legend-item--lit',
+    );
+    await seg.trigger('pointerleave');
+    expect(seg.classes()).not.toContain('pr-vftd__bar-seg--lit');
+
+    const leg = w.get('[data-testid="vf-topdown-legend-retired"]');
+    await leg.trigger('pointerenter');
+    expect(w.get('[data-testid="vf-topdown-l1-retired"]').classes()).toContain(
+      'pr-vftd__bar-seg--lit',
+    );
+    expect(leg.classes()).toContain('pr-vftd__legend-item--lit');
+  });
 });

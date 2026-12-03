@@ -44,6 +44,13 @@ const COLOR: Record<string, string> = {
   backend_asu_bound: 'var(--pr-color-td-backend-asu)',
 };
 
+/** Shared L1 emphasis id: bar segment ↔ legend item (PR-VFTD-007). */
+const l1HoverId = ref<string | null>(null);
+
+function setL1Hover(id: string | null) {
+  l1HoverId.value = id;
+}
+
 /** Expanded node ids in the overlay tree. Default: L1 + L2 open. */
 const expanded = ref<Set<string>>(new Set());
 
@@ -62,7 +69,10 @@ function resetExpanded(side: VfTopDownSide | undefined) {
 
 watch(
   () => activeSide.value?.side,
-  () => resetExpanded(activeSide.value),
+  () => {
+    l1HoverId.value = null;
+    resetExpanded(activeSide.value);
+  },
   { immediate: true },
 );
 
@@ -170,9 +180,15 @@ function pctHeatColor(ratio: number): string {
           v-for="seg in activeSide.l1"
           :key="seg.id"
           class="pr-vftd__bar-seg"
+          :class="{
+            'pr-vftd__bar-seg--lit': l1HoverId === seg.id,
+            'pr-vftd__bar-seg--dim': l1HoverId != null && l1HoverId !== seg.id,
+          }"
           :style="{ width: segWidth(seg.ratio), background: COLOR[seg.colorKey] }"
           :data-testid="`vf-topdown-l1-${seg.id}`"
           :title="`${seg.label} ${formatAsidePct(seg.ratio * 100)}`"
+          @pointerenter="setL1Hover(seg.id)"
+          @pointerleave="setL1Hover(null)"
         />
       </div>
       <div
@@ -183,6 +199,10 @@ function pctHeatColor(ratio: number): string {
           v-for="seg in activeSide.l1"
           :key="seg.id"
           class="pr-vftd__legend-item"
+          :class="{ 'pr-vftd__legend-item--lit': l1HoverId === seg.id }"
+          :data-testid="`vf-topdown-legend-${seg.id}`"
+          @pointerenter="setL1Hover(seg.id)"
+          @pointerleave="setL1Hover(null)"
         >
           <span
             class="pr-vftd__swatch"
@@ -297,6 +317,17 @@ function pctHeatColor(ratio: number): string {
   display: block;
   height: 100%;
   min-width: 0;
+  cursor: pointer;
+  transition: opacity 80ms ease, filter 80ms ease;
+}
+
+.pr-vftd__bar-seg--dim {
+  opacity: 0.35;
+}
+
+.pr-vftd__bar-seg--lit {
+  filter: brightness(1.25);
+  opacity: 1;
 }
 
 .pr-vftd__legend {
@@ -311,6 +342,16 @@ function pctHeatColor(ratio: number): string {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  cursor: pointer;
+  border-radius: 2px;
+  padding: 1px 2px;
+  margin: -1px -2px;
+  transition: color 80ms ease, background 80ms ease;
+}
+
+.pr-vftd__legend-item--lit {
+  color: #ffffff;
+  background: #303030;
 }
 
 .pr-vftd__swatch {

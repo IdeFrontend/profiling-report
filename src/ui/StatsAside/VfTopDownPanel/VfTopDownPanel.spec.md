@@ -14,3 +14,4 @@ Emulate AIV Top-down panel: stacked summary (L1 composition bar + dominant line)
 4. **PR-VFTD-004** — Tree row is `%` then Synth name (dotTrace-style; no right % column).
 5. **PR-VFTD-005** — Tree siblings sort by `%` descending.
 6. **PR-VFTD-006** — `%` color heats white → red with ratio (dotTrace timeline-style).
+7. **PR-VFTD-007** — L1 bar segment ↔ legend item share hover highlight (and dim siblings).
