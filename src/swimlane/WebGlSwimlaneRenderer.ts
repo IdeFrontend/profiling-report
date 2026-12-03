@@ -300,8 +300,8 @@ function createChunk(
       i * floatsPerVert * 4,
       pairs[gi * 2]!,
       pairs[gi * 2 + 1]!,
-      eventGapPrev(pairs, gi),
-      eventGapNext(pairs, gi),
+      encodedGapPrev(pairs, gi),
+      encodedGapNext(pairs, gi),
       vb,
     );
     const n = i * 4;
@@ -370,6 +370,37 @@ export function eventGapPrev(pairs: number[], gi: number): number {
  */
 export function eventGapNext(pairs: number[], gi: number): number {
   return gi * 2 + 2 >= pairs.length ? EDGE_GAP : pairs[gi * 2 + 2]! - pairs[gi * 2 + 1]!;
+}
+
+/** True when event `gi` is a duration-0 sample at the same encoded x as the previous event. */
+function isDuplicateTick(pairs: number[], gi: number): boolean {
+  if (gi <= 0) return false;
+  const start = pairs[gi * 2]!;
+  if (start !== pairs[gi * 2 + 1]) return false;
+  return pairs[(gi - 1) * 2] === start && pairs[(gi - 1) * 2 + 1] === start;
+}
+
+/**
+ * Gap uploaded as `aData.x`. A duplicate coincident tick is `-1` so the vertex shader emits
+ * alpha 0; the first sample of that stack carries the spacing (see `encodedGapNext`).
+ */
+export function encodedGapPrev(pairs: number[], gi: number): number {
+  return isDuplicateTick(pairs, gi) ? -1 : eventGapPrev(pairs, gi);
+}
+
+/**
+ * Gap uploaded as `aData.y`. The representative of a coincident stack measures to the next
+ * distinct time, skipping following duplicate duration-0 pairs. Other events keep `eventGapNext`.
+ */
+export function encodedGapNext(pairs: number[], gi: number): number {
+  if (isDuplicateTick(pairs, gi)) return 0;
+  let j = gi + 1;
+  const start = pairs[gi * 2]!;
+  if (start === pairs[gi * 2 + 1]) {
+    while (j * 2 + 1 < pairs.length && pairs[j * 2] === start && pairs[j * 2 + 1] === start) j += 1;
+  }
+  if (j * 2 + 1 >= pairs.length) return EDGE_GAP;
+  return pairs[j * 2]! - pairs[gi * 2 + 1]!;
 }
 
 /**
@@ -1279,12 +1310,18 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       for (const [rowIndex, events] of byRow) {
         const row = meshes.rows[rowIndex];
         if (!row) continue;
+        // Full sub-row pairs so tick gaps (and coincident-stack detection) see every
+        // neighbor, not just the events that share this emphasis key.
+        const pairs: number[] = [];
         const byKey = new Map<
           string,
-          { rgb: [number, number, number]; dim: number; pairs: number[] }
+          { rgb: [number, number, number]; dim: number; indices: number[] }
         >();
         for (const item of events) {
           if (item.summary) continue;
+          const gi = pairs.length / 2;
+          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
+          pairs.push(a, b);
           const matches = !hasSearch || item.event.name.toLowerCase().includes(q);
           const keepBright = isKeepBright(item.id, bright, null, multi);
           const { alpha, muted } = eventEmphasis(
@@ -1302,11 +1339,10 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}`;
           let entry = byKey.get(key);
           if (!entry) {
-            entry = { rgb: hexToRgb(fill), dim: alpha, pairs: [] };
+            entry = { rgb: hexToRgb(fill), dim: alpha, indices: [] };
             byKey.set(key, entry);
           }
-          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
-          entry.pairs.push(a, b);
+          entry.indices.push(gi);
         }
         // Dimmer layers first so full-bright selection/matches paint on top. Rows with only
         // summary bars keep the base mesh full-bright.
@@ -1315,11 +1351,11 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
             ? null
             : [...byKey.values()]
                 .sort((a, b) => a.dim - b.dim)
-                .map(({ rgb, dim, pairs }) => {
+                .map(({ rgb, dim, indices }) => {
                   return {
                     rgb,
                     dim,
-                    chunks: createChunksFromPairs(gl, pairs),
+                    chunks: createChunksFromIndices(gl, pairs, indices),
                   };
                 });
       }

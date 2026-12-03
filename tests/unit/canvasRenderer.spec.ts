@@ -50,6 +50,9 @@ import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../src/swimla
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint } from '../../src/swimlane/dependencyLinks';
 import {
   compositeLabelBackdrop,
+  EDGE_GAP,
+  encodedGapNext,
+  encodedGapPrev,
   WebGlSwimlaneRenderer,
 } from '../../src/swimlane/WebGlSwimlaneRenderer';
 import {
@@ -1411,6 +1414,9 @@ describe('PR-RENDER: lane chrome color', () => {
     const overlay = classMethodBody(webglSrc, 'rebuildBrightOverlay');
     expect(overlay).toMatch(/createChunksFromIndices/);
     expect(overlay).not.toMatch(/createChunksFromPairs/);
+    const split = classMethodBody(webglSrc, 'rebuildEmphasisSplit');
+    expect(split).toMatch(/createChunksFromIndices/);
+    expect(split).not.toMatch(/createChunksFromPairs/);
     expect(webglSrc).toMatch(
       /createChunk\(gl, pairs, off, count, \(i\) => indices\[off \+ i\]!\)/,
     );
@@ -1453,8 +1459,35 @@ describe('PR-RENDER: lane chrome color', () => {
     // derives coverage from the exact span, so sub-pixel position is visible.
     expect(shaderSrc).toMatch(/vLrScreen = vec2\(exactL, exactR\);/);
     expect(shaderSrc).not.toMatch(/screenL = tickL;/);
-    // A covered column converges to uTickBand for any density: 1 - (1 - band)^(bars per px).
+    // A covered column converges to uTickBand for any density: 1 - (1 - band)^(gap / width).
+    // No overlap floor — a floor lets N grow while alpha stays put, and the column goes solid.
     expect(shaderSrc).toMatch(/1\.0 - pow\(1\.0 - uTickBand, overlap\)/);
+    expect(shaderSrc).toMatch(/min\(gapPrevPx, gapNextPx\)/);
+    expect(shaderSrc).toMatch(/gapPrevPx < 0\.0 \? 0\.0/);
+    expect(shaderSrc).not.toMatch(/max\(gapAvgPx \/ tickWpx, 0\.05\)/);
+    expect(shaderSrc).not.toMatch(/2 > 1, 3 > 2/);
+    // Mirror of the VS alpha. Equal spacing of N bars composites to band, including N past
+    // the old 1/20 floor. An open side must not pull a short burst up to alphaMax.
+    const tickAlpha = (gapPrev: number, gapNext: number, width: number) => {
+      if (gapPrev < 0) return 0;
+      const near = Math.min(gapPrev, gapNext);
+      const far = Math.max(gapPrev, gapNext);
+      const gap = near > 0 ? near : far;
+      const overlap = gap > 0 ? gap / width : 1e6;
+      return Math.min(0.8, Math.max(0, 1 - Math.pow(1 - 0.6, overlap)));
+    };
+    const sourceOver = (alphas: readonly number[]) =>
+      1 - alphas.reduce((acc, a) => acc * (1 - a), 1);
+    for (const n of [1, 2, 3, 4, 20, 80]) {
+      const gap = 1 / n;
+      const a = tickAlpha(gap, gap, 1);
+      expect(sourceOver(Array.from({ length: n }, () => a))).toBeCloseTo(0.6, 5);
+    }
+    const pair = tickAlpha(1e12, 1.65 / 4, 1.65);
+    expect(pair).toBeLessThan(0.3);
+    expect(sourceOver([pair, pair])).toBeLessThan(0.5);
+    expect(tickAlpha(-1, 0, 1.65)).toBe(0);
+    expect(tickAlpha(1e12, 1e12, 1.65)).toBeCloseTo(0.8, 5);
     // Premultiplied output; durables carry alpha 0 in the shared pass.
     // Always-extended tick span (unconditional), then analytical coverage - not a snapped quad.
     expect(shaderSrc).toMatch(/tickC - tickWpx \* 0\.5/);
@@ -1509,6 +1542,21 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(shaderSrc).not.toMatch(/aHit/);
     // Canvas keeps the stipple constant; the WebGL shader must not read it.
     expect(thinEventAlternateFactor).toBe(TICK_ALTERNATE_FACTOR);
+  });
+
+  it('PR-RENDER-064: a coincident tick stack is one spacing sample', () => {
+    // Three copies at t=0, then one tick at t=10. Duplicates upload gapPrev -1.
+    // The representative skips them and measures 10, not 0.
+    const pairs = [0, 0, 0, 0, 0, 0, 10, 10];
+    expect(encodedGapPrev(pairs, 0)).toBe(EDGE_GAP);
+    expect(encodedGapPrev(pairs, 1)).toBe(-1);
+    expect(encodedGapPrev(pairs, 2)).toBe(-1);
+    expect(encodedGapNext(pairs, 0)).toBe(10);
+    expect(encodedGapNext(pairs, 3)).toBe(EDGE_GAP);
+    // A durable that ends where the tick starts is a touch, not a duplicate stack.
+    const touch = [0, 5, 5, 5];
+    expect(encodedGapPrev(touch, 1)).toBe(0);
+    expect(encodedGapNext(touch, 1)).toBe(EDGE_GAP);
   });
 
   it('PR-RENDER-065: duration-0 encodes a degenerate pair; durables keep a width (#205)', () => {

@@ -115,23 +115,27 @@ void main() {
   float extendedL = lPx - extend;
   float extendedR = rPx + extend;
 
-  // Zero-duration ticks: alpha scales with the local inter-tick gap (no lower clamp at 0).
-  // A uniformly covered column converges to 1 - e^(-1/g0) at any zoom (no overflow); ticks that
-  // separate brighten toward full, so mid-zoom does not fall into a dim band. At equal spacing
-  // N ticks in one pixel still accumulate 1-(1-alpha)^N (2 > 1, 3 > 2, smaller step).
+  // Zero-duration ticks. alpha = 1 - (1 - band)^(gap / width), so source-over of
+  // N = width/gap equal bars is exactly uTickBand at every zoom. Equal spacing of 1, 2, 3,
+  // or 4 events per bar width is the same color on purpose (no staircase). A separated tick
+  // clamps to uTickAlphaMax. Gap is the nearer neighbor: averaging an open side (EDGE_GAP)
+  // clamped both ends of a burst to alphaMax and composited a brick. A non-positive side is
+  // a touching neighbor — use the other side. A duplicate coincident tick uploads gapPrev
+  // as -1 and emits no alpha; the first sample carries the spacing to the next distinct time.
+  // There is no gap floor: a floor freezes per-tick alpha while N keeps growing, and the
+  // column climbs past band into a solid slab.
   // Encoder contract (layout.ts encodeIntervalPair): a duration-0 tick is the only event that
   // encodes a degenerate pair; durables always have end > start. No extra vertex attribute needed.
   // Accepted edge case: a durable whose two endpoints round to the same float32 (about 1 ns at
   // timestamps near 1 s) is indistinguishable from a tick and paints as one - such an event is
   // sub-pixel at every zoom, so the mis-paint is invisible.
   vTick = (lX == rX) ? 1.0 : 0.0;
-  float gapAvgPx = (gapPrevPx + gapNextPx) * 0.5;
-  // Pre-divide by the expected bar overlap: N bars hit one pixel = width / gap, so
-  // alpha = 1 - (1 - band)^(gap / width) keeps a covered column at band for any density.
-  // The 0.05 floor = "at least one twentieth of a bar apart" so coincident ticks stay faintly
-  // visible instead of collapsing to alpha 0.
+  float gapNearPx = min(gapPrevPx, gapNextPx);
+  float gapFarPx = max(gapPrevPx, gapNextPx);
+  float gapUsePx = gapNearPx > 0.0 ? gapNearPx : gapFarPx;
   float tickWpx = max(1.0, uTickWidthPx);
-  float overlap = max(gapAvgPx / tickWpx, 0.05);
+  // gapPrev < 0: duplicate duration-0 sample. Both sides non-positive: isolated, clamp to alphaMax.
+  float overlap = gapPrevPx < 0.0 ? 0.0 : (gapUsePx > 0.0 ? gapUsePx / tickWpx : 1e6);
   vTickA = clamp(1.0 - pow(1.0 - uTickBand, overlap), 0.0, uTickAlphaMax);
 
   float screenY = glToPixelY(pos.y);
