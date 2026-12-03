@@ -142,4 +142,31 @@ describe('cardCoreFilter', () => {
     const keptCard = kept.processes.find((proc) => proc.id === 'card0')!;
     expect(keptCard.threads.map((thread) => thread.id)).toEqual(['card0/comm', 'card0/real']);
   });
+
+  it('keeps a card when the only surviving lane is a counter, a summary, or a core', () => {
+    const counter = { points: [{ t: 0, v: 1 }], yMax: 1 };
+    const summary = [{ id: 's', name: 's', startTime: 0, duration: 1 }];
+    const lanes: SwimThread[] = [
+      { id: 'keep-counter', name: 'trace', events: [], counter },
+      { id: 'keep-series', name: 'trace', events: [], counterSeries: [counter] },
+      { id: 'keep-summary', name: 'trace', events: [], summaryEvents: summary },
+      { id: 'keep-core', name: 'Core0.Cube', events: [] },
+    ];
+    for (const lane of lanes) {
+      const source: SwimlaneModel = {
+        minTime: 0,
+        maxTime: 100,
+        processes: [
+          card('card0', 'Card0', [
+            core('card0/c1', 'Core1.Cube'),
+            lane,
+          ]),
+        ],
+      };
+      const filtered = filterSwimlaneCardCores(source, new Set([cardCoreKey('card0', '1')]));
+      expect(filtered.processes.map((proc) => proc.id)).toEqual(['card0']);
+      const kept = filtered.processes[0]!.threads.find((thread) => thread.id === lane.id);
+      expect(kept).toBe(lane);
+    }
+  });
 });
