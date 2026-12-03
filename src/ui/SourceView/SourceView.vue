@@ -637,11 +637,24 @@ function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number
   const pick = bar.querySelector<HTMLElement>('.pr-source-view__workspace-pick');
   const style = getComputedStyle(bar);
   const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  const width = (el: HTMLElement) => el.getBoundingClientRect().width;
+  // Natural width: a grown or shrunk pick must keep the single-row decision.
+  // scrollWidth only helps while shrunk, so measure the text itself when possible.
+  const pickNatural = (() => {
+    if (!pick) return 0;
+    const range = document.createRange();
+    range.selectNodeContents(pick);
+    const text = range.getBoundingClientRect().width;
+    if (!(text > 0)) return width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth);
+    const pickStyle = getComputedStyle(pick);
+    const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
+      + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
+    return text + chrome;
+  })();
   return {
-    lead: lead.offsetWidth,
-    nav: nav.offsetWidth,
-    // Natural width: a shrunk pick must not flip the mode back to one line.
-    pick: pick ? pick.scrollWidth || pick.offsetWidth : 0,
+    lead: width(lead),
+    nav: width(nav),
+    pick: pickNatural,
     available: Math.max(0, bar.clientWidth - pad),
   };
 }
@@ -1060,14 +1073,16 @@ onBeforeUnmount(() => {
   display: block;
 }
 
-/* One 8px row gap. A zero-height flex break would add row-gap on both sides. */
+/* One 8px row gap. A zero-height flex break would add row-gap on both sides.
+   Cap nav so the 10px gap and a visible pick still fit the wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
+  max-width: calc(100% - 48px);
 }
 
 /* The wrapped row must fit: shrink the pick to an ellipsis, never a third row. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

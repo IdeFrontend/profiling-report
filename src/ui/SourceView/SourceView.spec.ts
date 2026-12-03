@@ -1725,28 +1725,32 @@ describe('SourceView', () => {
     const bars = wrapper.findAll('[data-testid="source-pane-bar"]');
     expect(bars).toHaveLength(2);
 
-    function box(el: Element, width: number, which: 'client' | 'offset') {
-      Object.defineProperty(el, which === 'client' ? 'clientWidth' : 'offsetWidth', {
+    function box(el: Element, width: number, which: 'client' | 'rect') {
+      if (which === 'client') {
+        Object.defineProperty(el, 'clientWidth', { configurable: true, value: width });
+        return;
+      }
+      Object.defineProperty(el, 'getBoundingClientRect', {
         configurable: true,
-        value: width,
+        value: () => ({ width } as DOMRect),
       });
     }
 
     const [left, right] = bars.map((b) => b.element);
-    // Left fits; right Source + Navigate By does not.
+    // Left fits; right Source + Navigate By overflows by half a pixel.
     box(left!, 600, 'client');
-    box(left!.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'offset');
-    box(left!.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'offset');
+    box(left!.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'rect');
+    box(left!.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'rect');
     box(right!, 600, 'client');
-    box(right!.querySelector('.pr-source-view__pane-bar-lead')!, 450, 'offset');
-    box(right!.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'offset');
+    box(right!.querySelector('.pr-source-view__pane-bar-lead')!, 600.5, 'rect');
+    box(right!.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'rect');
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
     expect(wrapper.get('[data-testid="source-view"]').classes()).toContain('pr-source-view--pane-bars-two');
     expect(wrapper.findAll('.pr-source-view__pane-bar-break')).toHaveLength(2);
 
-    box(right!.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'offset');
+    box(right!.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'rect');
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
@@ -1754,13 +1758,14 @@ describe('SourceView', () => {
     // The pick sits outside the lead now: its width must still reach the measure.
     const pick = left!.querySelector('.pr-source-view__workspace-pick');
     expect(pick).not.toBeNull();
-    box(pick!, 240, 'offset');
+    box(pick!, 240, 'rect');
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
 
-    box(pick!, 80, 'offset');
-    // A shrunk pick keeps its natural width: scrollWidth wins over offsetWidth.
+    box(pick!, 80, 'rect');
+    box(pick!, 80, 'client');
+    // A shrunk pick keeps its natural width: scrollWidth beats the shrunk box.
     Object.defineProperty(pick!, 'scrollWidth', { configurable: true, value: 240 });
     window.dispatchEvent(new Event('resize'));
     await wrapper.vm.$nextTick();
@@ -1774,9 +1779,12 @@ describe('SourceView', () => {
     // Only the two-line mode shrinks the pick, so the wrapped row fits.
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     const twoLinePick = /\.pr-source-view--pane-bars-two \.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
-    expect(twoLinePick?.[1]).toMatch(/flex:\s*0 1 auto/);
+    expect(twoLinePick?.[1]).toMatch(/flex:\s*1 1 0/);
     expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
+    // Nav reserves the gap and a visible pick, so the row cannot wrap again.
+    const twoLineNav = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
+    expect(twoLineNav?.[1]).toMatch(/max-width:\s*calc\(100% - 48px\)/);
     wrapper.unmount();
   });
 
