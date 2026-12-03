@@ -15,7 +15,7 @@ _Sketch gap: no 930/1130 mockup yet. Interaction chrome follows PIPE / duration-
 
 ## Purpose
 
-Emulate AIV **Top-down** cycle attribution: L1 mix (Retired | Frontend Bound | Backend Vec Bound | Backend Asu Bound) plus a dominant-bottleneck line in the stacked aside; title+chevron opens a detail overlay with the expandable Synth waterfall. Overlay rows are **dotTrace-style** — `%` then Synth name (no two-column name/% table). Complements PIPE occupancy (`aiv_vec_ratio`) — PIPE is busy ratio; Top-down explains *why* cycles did not retire.
+Emulate AIV **Top-down** cycle attribution: L1 mix (Retired | Frontend Bound | Backend Vec Bound | Backend Asu Bound) plus a dominant-bottleneck line in the stacked aside; title+chevron opens a detail overlay with the expandable Synth waterfall. Overlay rows are **dotTrace-style** — `%` then Synth name (no two-column name/% table), siblings sorted by `%` desc, `%` heats white→red with ratio. Complements PIPE occupancy (`aiv_vec_ratio`) — PIPE is busy ratio; Top-down explains *why* cycles did not retire.
 
 ## View-model
 

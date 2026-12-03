@@ -111,4 +111,27 @@ describe('VfTopDownPanel', () => {
     expect(pctIdx).toBeGreaterThanOrEqual(0);
     expect(labelIdx).toBeGreaterThan(pctIdx);
   });
+
+  it('PR-VFTD-005: tree siblings sort by percent descending', () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    const ids = w
+      .findAll('[data-testid^="vf-topdown-node-"]')
+      .map((n) => n.attributes('data-testid')!.replace('vf-topdown-node-', ''));
+    // Roots: 53% backend_vec (25), 34.3% retired (1), 12.8% frontend (7) — asu absent from nodes.
+    expect(ids.indexOf('25')).toBeLessThan(ids.indexOf('1'));
+    expect(ids.indexOf('1')).toBeLessThan(ids.indexOf('7'));
+    // Child of 25 appears after its parent, before next root.
+    expect(ids.indexOf('28')).toBeGreaterThan(ids.indexOf('25'));
+    expect(ids.indexOf('28')).toBeLessThan(ids.indexOf('1'));
+  });
+
+  it('PR-VFTD-006: percent color heats toward red as ratio rises', () => {
+    const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    const hot = w.get('[data-testid="vf-topdown-node-25"] .pr-vftd__tree-pct').attributes('style')!;
+    const mid = w.get('[data-testid="vf-topdown-node-1"] .pr-vftd__tree-pct').attributes('style')!;
+    // Parse rgb(r, g, b) — hotter → lower green channel.
+    const green = (s: string) => Number(/rgb\(\s*\d+\s*,\s*(\d+)/.exec(s)?.[1]);
+    expect(green(hot)).toBeLessThan(green(mid));
+    expect(green(hot)).toBeLessThan(200);
+  });
 });

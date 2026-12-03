@@ -74,6 +74,10 @@ const childrenOf = computed(() => {
     list.push(n);
     map.set(key, list);
   }
+  // Sibling order: percent descending (dotTrace Call Tree scan).
+  for (const [, list] of map) {
+    list.sort((a, b) => b.ratio - a.ratio || a.id.localeCompare(b.id));
+  }
   return map;
 });
 
@@ -82,7 +86,7 @@ type TreeRow = { node: VfTopDownNode; depth: number; hasChildren: boolean };
 const visibleTreeRows = computed<TreeRow[]>(() => {
   const side = activeSide.value;
   if (!side) return [];
-  const roots = (childrenOf.value.get(null) ?? []).slice().sort((a, b) => a.level - b.level);
+  const roots = (childrenOf.value.get(null) ?? []).slice();
   // Also treat level-1 with missing parent link as roots
   const rootIds = new Set(roots.map((r) => r.id));
   for (const n of side.nodes) {
@@ -91,6 +95,7 @@ const visibleTreeRows = computed<TreeRow[]>(() => {
       rootIds.add(n.id);
     }
   }
+  roots.sort((a, b) => b.ratio - a.ratio || a.id.localeCompare(b.id));
   const rows: TreeRow[] = [];
   const walk = (node: VfTopDownNode, depth: number) => {
     const kids = childrenOf.value.get(node.id) ?? [];
@@ -112,6 +117,16 @@ function toggleNode(id: string) {
 function segWidth(ratio: number): string {
   const pct = Math.min(100, Math.max(0, ratio * 100));
   return `${Number(pct.toFixed(4))}%`;
+}
+
+/** White → red heat for % (dotTrace timeline-style intensity). */
+function pctHeatColor(ratio: number): string {
+  const t = Math.min(1, Math.max(0, ratio));
+  // Default text #e6e6e6 → hot red #e81123
+  const r = Math.round(0xe6 + (0xe8 - 0xe6) * t);
+  const g = Math.round(0xe6 + (0x11 - 0xe6) * t);
+  const b = Math.round(0xe6 + (0x23 - 0xe6) * t);
+  return `rgb(${r}, ${g}, ${b})`;
 }
 </script>
 
@@ -226,7 +241,10 @@ function segWidth(ratio: number): string {
           aria-hidden="true"
         />
         <!-- dotTrace-style Call Tree row: % before name (no right-hand column). -->
-        <span class="pr-vftd__tree-pct">{{ formatAsidePct(row.node.ratio * 100) }}</span>
+        <span
+          class="pr-vftd__tree-pct"
+          :style="{ color: pctHeatColor(row.node.ratio) }"
+        >{{ formatAsidePct(row.node.ratio * 100) }}</span>
         <span class="pr-vftd__tree-label">{{ row.node.label }}</span>
       </li>
     </ul>
@@ -326,7 +344,7 @@ function segWidth(ratio: number): string {
 .pr-vftd__tree-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-height: 22px;
   font-size: 12px;
   color: #e6e6e6;
@@ -334,8 +352,8 @@ function segWidth(ratio: number): string {
 
 .pr-vftd__tree-chevron,
 .pr-vftd__tree-spacer {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -357,7 +375,8 @@ function segWidth(ratio: number): string {
 
 .pr-vftd__tree-chevron-icon {
   display: inline-block;
-  font-size: 10px;
+  font-size: 14px;
+  line-height: 1;
   transition: transform 0.15s ease;
 }
 
@@ -368,10 +387,11 @@ function segWidth(ratio: number): string {
 .pr-vftd__tree-pct {
   flex: 0 0 4.5em;
   font-variant-numeric: tabular-nums;
-  color: #c4c4c4;
+  color: #e6e6e6;
   font-size: 11px;
   font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
-  text-align: right;
+  /* Left-align so % sits tight after the chevron; fixed width still lines up names. */
+  text-align: left;
 }
 
 .pr-vftd__tree-label {
