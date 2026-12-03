@@ -438,10 +438,10 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__current-accent \{[^}]*width:/);
     // The toned metrics table drops its own accent so each pane shows one marker.
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow: inset 0 -1px 0 #353535/,
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\)/,
     );
     expect(tableSrc).not.toMatch(
-      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td:first-child \{[^}]*#c8c8c8/,
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*#c8c8c8/,
     );
   });
 

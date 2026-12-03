@@ -118,17 +118,17 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     try {
       const barCell = (line: number) =>
         wrapper.get(`tr[data-line="${line}"] td.pr-src-metrics__bar-cell`).element;
-      // The current row keeps its own #353535 line; the 1130 bar paint excludes it.
-      expect(getComputedStyle(barCell(1)).boxShadow).toContain('#353535');
+      // The toned current row paints the 0.08 line; the 1130 bar paint excludes it.
+      expect(getComputedStyle(barCell(1)).boxShadow).toContain('rgba(255, 255, 255, 0.08)');
       expect(getComputedStyle(barCell(1)).boxShadow).not.toContain('0.05');
       // An untinted row gets the faint 1130 bar line.
       expect(getComputedStyle(barCell(3)).boxShadow).toContain('rgba(255, 255, 255, 0.05)');
       // A tinted diff row overrides the bar line with its stronger 0.08 line.
       expect(getComputedStyle(barCell(2)).boxShadow).toContain('rgba(255, 255, 255, 0.08)');
-      // One cursor marker per pane: the toned table keeps its line but drops the
-      // 2px accent, which the pane's full-row highlight layer supplies.
+      // One cursor marker per pane: the toned table keeps its 0.08 line but drops
+      // the 2px accent, which the pane's full-row highlight layer supplies.
       const firstCell = wrapper.get('tr[data-line="1"] td').element;
-      expect(getComputedStyle(firstCell).boxShadow).toContain('#353535');
+      expect(getComputedStyle(firstCell).boxShadow).toContain('rgba(255, 255, 255, 0.08)');
       expect(getComputedStyle(firstCell).boxShadow).not.toContain('#c8c8c8');
 
       // The plain Source tab keeps its own accent.

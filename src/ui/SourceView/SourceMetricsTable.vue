@@ -1053,16 +1053,11 @@ const styleVars = computed(() => {
   box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
 }
 
-/* One cursor marker per pane: the diff pane's overlay owns the 2px bar. */
-.pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
-  box-shadow: inset 0 -1px 0 #353535;
-}
-
-/* Every toned current cell paints the visible 0.08 row line; #353535 stays as
-   its underlay so the toned-current contract above keeps its declared value. */
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
-.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td:first-child {
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 #353535;
+/* One cursor marker per pane: the diff pane's overlay owns the 2px bar. Every
+   toned current cell paints the visible 0.08 line; the plain plane keeps
+   #353535. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__row--correlated td {
