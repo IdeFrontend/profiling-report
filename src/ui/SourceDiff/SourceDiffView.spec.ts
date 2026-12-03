@@ -37,10 +37,17 @@ vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => sudu.pool),
   newDiffModel: vi.fn((_pool: unknown, leftText: string, rightText: string) => {
     sudu.texts.push([leftText, rightText]);
+    // A real model returns ranges that partition both texts; an empty list makes
+    // diffRowsFromModel fall back to LCS rows. Tests that need custom hunks push
+    // them first and keep the shared array.
+    const lineCount = (text: string) => (text === '' ? 0 : text.split('\n').length);
+    const data = sudu.ranges.length
+      ? sudu.ranges
+      : [{ $fromL: 0, $lenL: lineCount(leftText), $fromR: 0, $lenR: lineCount(rightText), $type: 0 }];
     const model = {
       dispose: vi.fn(),
       getLinesInfo: () => Promise.resolve({}),
-      $javaModel0: { $diffModel0: { $ranges: { data: sudu.ranges } } },
+      $javaModel0: { $diffModel0: { $ranges: { data } } },
     };
     sudu.diffModels.push(model);
     return model;
