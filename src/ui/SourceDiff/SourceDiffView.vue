@@ -139,13 +139,18 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
 /** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
 const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
 /** One row per padded line, with the kind the canvas diff gives that cell. */
-function blankedSideRows(left: string[], right: string[], side: 'left' | 'right'): DiffRow[] {
+function blankedSideRows(
+  left: string[],
+  right: string[],
+  blankLeft: boolean,
+  blankRight: boolean,
+): DiffRow[] {
   const count = Math.max(left.length, right.length);
   return Array.from({ length: count }, (_, index) => {
     const hasLeft = index < left.length;
     const hasRight = index < right.length;
-    const leftText = side === 'left' ? '' : left[index] ?? '';
-    const rightText = side === 'right' ? '' : right[index] ?? '';
+    const leftText = blankLeft ? '' : left[index] ?? '';
+    const rightText = blankRight ? '' : right[index] ?? '';
     // Same mapping as library ranges; $type 1 is not an edition hunk, so only
     // presence and text decide the kind, matching the canvas.
     const kind = kindForRangeCell(PLAIN_ROW_RANGE, hasLeft, hasRight, leftText, rightText);
@@ -164,11 +169,12 @@ const modelRows = shallowRef<DiffRow[] | null>(null);
 
 const rows = computed<DiffRow[]>(() => {
   if (baselineEmpty.value) return leftOnlyRows(leftLines.value);
-  // A blanked placeholder side must stay on the same grid as the canvas.
-  if (isMissingSourceEmbed(leftFile.value.text))
-    return blankedSideRows(leftLines.value, rightLines.value, 'left');
-  if (isMissingSourceEmbed(rightFile.value.text))
-    return blankedSideRows(leftLines.value, rightLines.value, 'right');
+  // A blanked placeholder side must stay on the same grid as the canvas; each
+  // side blanks from its own placeholder, so two placeholders stay 'same'.
+  const blankLeft = isMissingSourceEmbed(leftFile.value.text);
+  const blankRight = isMissingSourceEmbed(rightFile.value.text);
+  if (blankLeft || blankRight)
+    return blankedSideRows(leftLines.value, rightLines.value, blankLeft, blankRight);
   return modelRows.value ?? alignSourceLines(leftLines.value, rightLines.value);
 });
 

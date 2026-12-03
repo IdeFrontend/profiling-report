@@ -371,8 +371,8 @@ const paneStyle = computed(() => ({
 let booting = false;
 
 async function boot() {
-  loadError.value = null;
   if (editor || booting) return;
+  loadError.value = null;
   booting = true;
   // A placeholder has no canvas to boot: its card is the whole plane.
   if (missingSource.value) {
@@ -443,6 +443,8 @@ async function boot() {
     }
     waitForGeom();
   } catch (e) {
+    // A throw after the editor exists must release it so a later boot retries.
+    disposeEditor();
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
   } finally {

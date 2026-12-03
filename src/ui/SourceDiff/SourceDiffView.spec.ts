@@ -221,6 +221,8 @@ describe('SourceDiffView', () => {
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
     expect(rows).toHaveLength(4);
     expect(rows.every((row) => row.leftLine !== null && row.rightLine !== null)).toBe(true);
+    // Two placeholders blank both sides, so the first padded row reads as 'same'.
+    expect(rows[0]!.kind).toBe('same');
     // The canvas gets blank text with the same row count; an empty string made
     // every canvas row vanish while the metrics rows stayed padded.
     const [leftText, rightText] = sudu.texts.at(-1)!;
