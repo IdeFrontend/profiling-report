@@ -33,11 +33,11 @@ export interface AsmRun extends AsmToken {
 }
 
 /**
- * `R4`, `X29`, `UR4`, `P0`, `UP0`, `PT`, `RZ`, `SR_CTAID.X`, `R42.64` (memory operand),
- * barrier / scoreboard registers (`B0`, `SB1`, `SRZ`).
+ * `R4`, `S10`, `X29`, `UR4`, `P0`, `UP0`, `PT`, `RZ`, `SR_CTAID.X`, `R42.64` (memory
+ * operand), barrier / scoreboard registers (`B0`, `SB1`, `SRZ`).
  */
 const REGISTER_RE =
-  /^(?:(?:U?R|U?P|V|W|X|B|SB)\d+(?:\.\d+)?|RZ|URZ|SRZ|UPT|PT|SP|LR|PC|SR_[A-Za-z0-9_.]+)$/i;
+  /^(?:(?:U?R|U?P|V|W|X|SB|S|B)\d+(?:\.\d+)?|RZ|URZ|SRZ|UPT|PT|SP|LR|PC|SR_[A-Za-z0-9_.]+)$/i;
 
 /** `0x4`, `#0`, `#-24`, `-24`, `65184`. */
 const NUMBER_RE = /^#?[+-]?(?:0x[0-9a-f]+|\d+)$/i;
@@ -70,6 +70,11 @@ export function highlightAsm(text: string): AsmToken[] {
     rest = rest.slice(pred[0]!.length);
   }
 
+  // nvdisasm also prints the guard at the end of the line:
+  // `… stall:0 @P0`. Hold it back so the operand loop cannot paint it.
+  const tail = /(\s+)(@!?U?P(?:T|\d+))$/.exec(rest);
+  if (tail) rest = rest.slice(0, tail.index);
+
   // `LDG.E.64` → `LDG` + `.E.64`; `ADD.s64` → `ADD` + `.s64`.
   const head = /^([^.,\s[\]()]+)((?:\.[^.,\s[\]()]+)*)/.exec(rest);
   if (head) {
@@ -100,6 +105,11 @@ export function highlightAsm(text: string): AsmToken[] {
     if (REGISTER_RE.test(word)) push(word, 'register');
     else if (NUMBER_RE.test(word)) push(word, 'number');
     else push(word, 'operand');
+  }
+
+  if (tail) {
+    push(tail[1]!, 'plain');
+    push(tail[2]!, 'type');
   }
 
   return tokens;

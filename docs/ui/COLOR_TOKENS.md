@@ -46,8 +46,8 @@ The sketches have no disassembly palette, so these are the dark editor inks used
 | Token | Hex | Role |
 |-------|-----|------|
 | `--pr-asm-mnemonic` | `#4EC9B0` | Instruction name (`LDG`, `ADD`, `MOV`) |
-| `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a SASS guard (`@!P0`) |
-| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `X29`, `PT`, `SR_CTAID.X`, `B0`) |
+| `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
+| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`) |
 | `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`) |
 | `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
 | `--pr-asm-punct` | `#A0A0A0` | Brackets, commas, backtick, guard/sign prefix (`!`, `-`, `\|`) |

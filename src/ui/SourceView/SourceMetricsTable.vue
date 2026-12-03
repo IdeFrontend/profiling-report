@@ -1022,11 +1022,6 @@ const styleVars = computed(() => {
   color: var(--pr-asm-punct, #a0a0a0);
 }
 
-/* A search hit reads as the UI-43 chip first, syntax colour second. */
-.pr-src-metrics__asm .pr-field-match {
-  color: var(--pr-field-match-ink);
-}
-
 /*
  * 1130 value-metric spacing (beats `.pr-src-metrics__table th, td { padding: 0 8px }`):
  * 16px from group edge to first/last, 12px between (6px + 6px). Includes percent/number.
