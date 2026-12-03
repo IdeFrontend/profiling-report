@@ -442,11 +442,20 @@ function onCanvasHover(ev: SwimEvent | null, x: number, y: number): void {
 
 const counterTipStyle = computed(() => {
   const p = counterHover.value;
-  if (!p) return { position: 'fixed' as const, left: '0px', top: '0px' };
+  if (!p) {
+    return {
+      position: 'fixed' as const,
+      left: '0px',
+      top: '0px',
+      right: 'auto',
+      bottom: 'auto',
+    };
+  }
   // Flip / clamp inside the iframe viewport so a bottom-lane tip is not cropped
   // (memory util CounterTrack sits near the panel edge). Inline fixed chrome so
   // Teleport→body still paints if CSS is late/absent.
-  const { left, top } = placeFixedTip({
+  // Flipped axes use right/bottom (near-edge anchor); clear unused sides to `auto`.
+  const pos = placeFixedTip({
     x: p.clientX,
     y: p.clientY,
     tipW: COUNTER_HOVER_TIP_EST_W,
@@ -457,8 +466,10 @@ const counterTipStyle = computed(() => {
   return {
     position: 'fixed' as const,
     zIndex: 1000,
-    left: `${left}px`,
-    top: `${top}px`,
+    left: pos.left == null ? 'auto' : `${pos.left}px`,
+    right: pos.right == null ? 'auto' : `${pos.right}px`,
+    top: pos.top == null ? 'auto' : `${pos.top}px`,
+    bottom: pos.bottom == null ? 'auto' : `${pos.bottom}px`,
   };
 });
 

@@ -3385,6 +3385,8 @@ describe('SwimlaneView', () => {
       expect(link!.style.borderTop).toMatch(/#fff|rgb\(255,\s*255,\s*255\)/i);
 
       // Same lane hit, but a short iframe: tip must flip above/left instead of cropping.
+      // Horizontal flip anchors via CSS `right`; vertical pin uses `top` (tip taller than
+      // room above the pointer in this fixture — placeFixedTip pins to pad).
       Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true });
       Object.defineProperty(window, 'innerHeight', { value: y + 30, configurable: true });
       await canvas.trigger('pointermove', { clientX: 380, clientY: y, pointerId: 1 });
@@ -3393,12 +3395,10 @@ describe('SwimlaneView', () => {
         '[data-testid="counter-hover-tooltip"]',
       ) as HTMLElement | null;
       expect(clipped).not.toBeNull();
-      const left = Number.parseFloat(clipped!.style.left);
-      const top = Number.parseFloat(clipped!.style.top);
-      expect(left).toBeLessThan(380);
-      expect(top).toBeLessThan(y);
-      expect(left).toBeGreaterThanOrEqual(4);
-      expect(top).toBeGreaterThanOrEqual(4);
+      expect(clipped!.style.left).toBe('auto');
+      expect(clipped!.style.bottom).toBe('auto');
+      expect(Number.parseFloat(clipped!.style.right)).toBe(400 - (380 - 12));
+      expect(Number.parseFloat(clipped!.style.top)).toBe(4);
 
       await canvas.trigger('pointerleave', { clientX: 0, clientY: 0 });
       await nextTick();
