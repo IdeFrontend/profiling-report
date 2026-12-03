@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Fresh master for new work
 
-1. Run `git fetch origin master` (or `git fetch origin`) **always**, before planning or coding and before deciding whether steps 2–4 apply.
+1. Run `git fetch origin master` (or `git fetch origin`) **always**, before planning or coding and before deciding whether steps 2–4 apply. When the user named another base, also fetch that ref (`git fetch origin <ref>`, or prefer `git fetch origin`) — `git fetch origin master` alone does not refresh a PR branch or tag.
 2. Base the slice on **`origin/master`** — or `origin/<named-base>` when the user named another base (PR branch, tag, existing feature branch/worktree). Not local `master`, not a stale worktree tip they did not name.
 3. New worktree: `git worktree add -b <branch> <path> origin/master` (or `origin/<named-base>`). Prefer this when already inside a worktree for other work.
 4. In-place switch only if `git status` is **clean**: create/switch to a branch from `origin/master` (or the named base). If dirty, use step 3 instead.

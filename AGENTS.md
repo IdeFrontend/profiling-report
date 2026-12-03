@@ -62,7 +62,7 @@ Not lazy about: understanding the problem (read it fully and trace the real flow
 
 When the user starts a **new chat** for **new work**, **before** planning or coding:
 
-1. **Fetch first (always)** — `git fetch origin master` (or `git fetch origin`) so remote refs are current. Run this before planning or coding, and before deciding whether steps 2–4 apply; a stale local tip cannot settle that question.
+1. **Fetch first (always)** — `git fetch origin master` (or `git fetch origin`) so remote refs are current. When the user named another base, also fetch that ref (`git fetch origin <ref>`, or prefer `git fetch origin`) — `git fetch origin master` alone does not refresh a PR branch or tag. Run this before planning or coding, and before deciding whether steps 2–4 apply; a stale local tip cannot settle that question.
 2. **Base on `origin/master`** — or `origin/<named-base>` when the user named another base (PR branch, tag, existing feature branch/worktree). Not local `master`, and **not** an already-checked-out stale worktree tip unless they named that tip as the base.
 3. If they ask for a worktree (or need an isolated tree — including when already inside a worktree for other work): `git worktree add -b <branch> <path> origin/master` (or `origin/<named-base>`). Prefer a new worktree over an in-place switch when other work is already checked out here.
 4. In-place switch only when `git status` is **clean**: create/switch to a branch from **`origin/master`** (or the base they named). If the worktree is dirty, use step 3 instead. **Do not** implement the new slice on a stale tip.
