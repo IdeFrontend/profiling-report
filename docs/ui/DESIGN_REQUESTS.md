@@ -11,8 +11,8 @@ Inventory snapshot (this doc’s baseline):
 | Batch | What it covers |
 |-------|----------------|
 | [`source/930/`](./source/930/) | Timeline chrome, stats aside, PIPE, memory details, heat zoom, tooltips/menus, CANNBot, … |
-| [`source/1130/`](./source/1130/) | Baselines flows, source **compare**, 流水视图显示 (pipeline view display) radio, PerformanceOverview, RooflineThroughput, analysis/CANNWork |
-| Legacy gaps | Source dual-pane jpeg only; roofline card PNG only; memory fullscreen overlay jpeg only |
+| [`source/1130/`](./source/1130/) | Baselines flows, source **compare**, 流水视图显示 (pipeline view display) radio, PerformanceOverview, RooflineThroughput, `CannWorkButtonIdle` / `CannWorkInvokedLoggedIn` / `CannWorkInvokedLoggedOut` |
+| Legacy gaps | Source dual-pane jpeg only; roofline card PNG only; memory fullscreen overlay jpeg only; chrome SVG only (authoritative: [`930-legacy/v930-chrome/memory-topology.svg`](./source/930-legacy/v930-chrome/memory-topology.svg)) |
 
 Already labeled `design needed` on GitHub: [#217](https://github.com/IdeFrontend/profiling-report/issues/217), [#193](https://github.com/IdeFrontend/profiling-report/issues/193), [#192](https://github.com/IdeFrontend/profiling-report/issues/192).
 
