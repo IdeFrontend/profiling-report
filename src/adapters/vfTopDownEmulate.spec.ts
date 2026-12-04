@@ -271,6 +271,24 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(orphan?.parentId).toBeNull();
   });
 
+  it('includes dangling-parent L1 rows in the percent-scale vote', () => {
+    // Three fraction-looking L1 values + one percent L1 that starts with a
+    // missing parent — without pre-clearing, the vote misses the last root.
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,2
+0,2,7,frontend_bound,,,1,1
+0,2,25,backend_vec_bound,,,1,1
+0,2,21,backend_asu_bound,999,missing,1,2
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.02);
+    expect(model!.sides[0].l1.find((s) => s.id === 'backend_asu_bound')?.ratio).toBeCloseTo(
+      0.02,
+    );
+  });
+
   it('derives dominantBound from the same L1 map as the bar (last-wins)', () => {
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue

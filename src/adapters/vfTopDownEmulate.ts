@@ -227,9 +227,21 @@ function breakParentCycles(nodes: VfTopDownNode[], byId: Map<string, VfTopDownNo
   }
 }
 
+/** Drop self / unknown parents before the L1 percent vote sees the roots. */
+function clearDanglingParents(rows: SynthRow[]): void {
+  const ids = new Set(rows.map((r) => r.synthId));
+  for (const r of rows) {
+    if (r.parentId != null && (r.parentId === r.synthId || !ids.has(r.parentId))) {
+      r.parentId = null;
+    }
+  }
+}
+
 function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | null {
   const aggregated = aggregateBySynthId(rows);
   if (aggregated.length === 0) return null;
+  // Resolve L1 membership before normalizeRatios votes on non-zero roots.
+  clearDanglingParents(aggregated);
   const ratios = normalizeRatios(aggregated);
   const nodes: VfTopDownNode[] = aggregated.map((r, i) => ({
     id: r.synthId,
@@ -240,13 +252,6 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   }));
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  // Clear dangling / self parents so the panel does not file the node under
-  // an unreachable display key.
-  for (const n of nodes) {
-    if (n.parentId != null && (n.parentId === n.id || !byId.has(n.parentId))) {
-      n.parentId = null;
-    }
-  }
   breakParentCycles(nodes, byId);
   const children = new Map<string, VfTopDownNode[]>();
   for (const n of nodes) {
