@@ -369,6 +369,34 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: a composing Escape leaves the filter open', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'foo', name: 'Foo' } }],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = '核心';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const composing = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(composing, 'isComposing', { value: true });
+    document.dispatchEvent(composing);
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    expect(search.value).toBe('核心');
+    const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(ime, 'keyCode', { value: 229 });
+    document.dispatchEvent(ime);
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    expect((document.querySelector('[data-testid="card-filter-search"]') as HTMLInputElement).value).toBe('核心');
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-044: an empty filter list shows filterNoCards', async () => {
     const wrapper = mount(ReportToolbar, {
       props: { ...defaultProps, cardFilterEntries: [] },

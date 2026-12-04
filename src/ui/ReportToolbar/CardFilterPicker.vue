@@ -140,7 +140,8 @@ function onOutsidePointerDown(e: PointerEvent) {
 }
 
 function onEscape(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return;
+  // An Escape that only cancels an IME composition must not close the panel.
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
   e.preventDefault();
   void close({ restoreFocus: true });
 }
