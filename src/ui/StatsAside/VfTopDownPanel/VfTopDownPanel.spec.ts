@@ -334,6 +334,8 @@ describe('VfTopDownPanel', () => {
           nodes: [
             { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.7 },
             { id: '70', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.4 },
+            // Child of the dropped first root — must re-parent onto 70.
+            { id: '71', label: 'stall_child', parentId: '7', level: 2, ratio: 0.35 },
           ],
         },
       ],
@@ -352,6 +354,7 @@ describe('VfTopDownPanel', () => {
     expect(w.get('[data-testid="vf-topdown-node-70"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
+    expect(w.find('[data-testid="vf-topdown-node-71"]').exists()).toBe(true);
   });
 
   it('PR-VFTD-010c: side toggle keeps focus when re-applying focusL1Key', async () => {

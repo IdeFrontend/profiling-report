@@ -100,6 +100,8 @@ function buildDisplayChildren(
     map.set(n.parentId, list);
   }
   // One L1 row per label (last-wins), matching bar / dominant / side.l1.
+  // Re-parent the overwritten root's children onto the survivor so their
+  // subtrees stay reachable from `total`.
   const l1ByLabel = new Map<string, VfTopDownNode>();
   const extras: VfTopDownNode[] = [];
   const seen = new Set<string>();
@@ -107,8 +109,21 @@ function buildDisplayChildren(
     if (!(n.parentId == null || n.level === 1) || seen.has(n.id)) continue;
     seen.add(n.id);
     const key = n.label.toLowerCase();
-    if (L1_SET.has(key)) l1ByLabel.set(key, { ...n, parentId: TOTAL_ID });
-    else extras.push({ ...n, parentId: TOTAL_ID });
+    if (L1_SET.has(key)) {
+      const prev = l1ByLabel.get(key);
+      if (prev && prev.id !== n.id) {
+        const orphans = map.get(prev.id);
+        if (orphans?.length) {
+          const dest = map.get(n.id) ?? [];
+          for (const child of orphans) dest.push({ ...child, parentId: n.id });
+          map.set(n.id, dest);
+          map.delete(prev.id);
+        }
+      }
+      l1ByLabel.set(key, { ...n, parentId: TOTAL_ID });
+    } else {
+      extras.push({ ...n, parentId: TOTAL_ID });
+    }
   }
   const l1 = [...l1ByLabel.values(), ...extras];
   l1.sort(sortByRatioDesc);
@@ -569,6 +584,11 @@ function pctHeatColor(ratio: number, selected: boolean): string {
   min-width: 0;
   cursor: pointer;
   transition: opacity 80ms ease, filter 80ms ease;
+}
+
+/* Track bg #202020 as a 1px edge so adjacent L1 colours clear WCAG 1.4.11. */
+.pr-vftd__bar-seg + .pr-vftd__bar-seg {
+  box-shadow: inset 1px 0 0 #202020;
 }
 
 .pr-vftd__bar-seg--dim {

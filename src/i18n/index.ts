@@ -124,7 +124,7 @@ const messages = {
     vfTopDownDominant: '主要瓶颈',
     vfTopDownSide: 'Vector 侧',
     vfTopDownTree: '自上而下',
-    vfTopDownTotal: 'total',
+    vfTopDownTotal: '总计',
     more: '更多',
     process: '进程',
     opTypeLabel: '算子类型',
