@@ -738,6 +738,58 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-223: a rows change keeps the mark on the same side line', async () => {
+    const columns: SourceMetricsColumn[] = [
+      { id: 'cycles', label: 'Cycles', kind: 'number' },
+      { id: 'time', label: 'Time', kind: 'number' },
+    ];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line, time: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 2, time: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+
+    // The worker model lands with one more line: row 3 moves up but keeps its line.
+    const grown = file('cur', 'a\nb\nc\nd', columns);
+    grown.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line, time: line } }));
+    await wrapper.setProps({ current: correlation([grown]) });
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+
+    // A line that leaves the row set clears the mark instead of pointing at a stranger.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb', columns)]),
+      baseline: correlation([file('cur', 'a\nb', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    await panes[0]!.get('tr[data-line="2"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
+
+    // Navigate By still drops the mark.
+    panes[0]!.vm.$emit('update:navigateBy', 'time');
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-233: a keyboard caret move marks the current row in both panes', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
     const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);
@@ -924,8 +976,8 @@ describe('SourceDiffView', () => {
     await row.trigger('click');
     await nextTick();
 
-    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
-    expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+    expect(panes[0]!.props('focused')).toBe(true);
+    expect(panes[1]!.props('focused')).toBe(false);
     expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
     wrapper.unmount();

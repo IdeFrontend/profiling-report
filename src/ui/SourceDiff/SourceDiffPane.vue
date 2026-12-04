@@ -851,16 +851,17 @@ function onEditorMouseDown(event: MouseEvent): void {
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
   const docLine = line0 + 1;
-  // Code-map / gutter: caret unchanged. Only a click on the marked row's own
-  // band marks it and scrolls at the edge; a filler click must not jump the mark.
+  // Code-map / gutter: caret unchanged, so the click still targets the caret line.
+  // A click on the marked row's own band marks it and scrolls at the edge; any
+  // other row falls through to markDocLine.
   // Boot / unmarked still emits so a first click on line 1 marks.
   if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
     const clicked = viewRowAtPointer(event);
     if (clicked != null && clicked === props.currentViewRow) {
       revealViewRowIfOutside(clicked);
       emit('select-view-row', clicked);
+      return;
     }
-    return;
   }
   markDocLine(docLine);
 }

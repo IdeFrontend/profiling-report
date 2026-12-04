@@ -370,8 +370,16 @@ watch([displayRows, navigateBy, activeSide], () => {
   searchCursor.value = -1;
 });
 
-watch([displayRows, navigateBy], () => {
+watch(navigateBy, () => {
   markCursor.value = -1;
+});
+
+/** Keep the mark on the same side line; a line that left the row set clears it. */
+watch(displayRows, (rows, previous) => {
+  const marked = previous[markCursor.value];
+  const line = marked?.leftLine ?? marked?.rightLine ?? null;
+  markCursor.value =
+    line == null ? -1 : rows.findIndex((row) => row.leftLine === line || row.rightLine === line);
 });
 
 /** View rows with Navigate By data in document order, on the focused pane. */

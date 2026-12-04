@@ -1134,6 +1134,9 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
     expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td,[\s\S]*?background:\s*#3a3a3a/,
+    );
+    expect(tableSrc).toMatch(
       /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#5a3236/,
     );
     expect(tableSrc).toMatch(
@@ -1359,7 +1362,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: a filler-row click does not scroll back to the marked row', async () => {
+  it('PR-DIFF-223: a filler-row click re-marks the caret line and reveals it', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1394,14 +1397,15 @@ describe('SourceDiffPane', () => {
     listener.mockClear();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret stays on row 1.
+    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret
+    // stays on row 1 and the click marks that line again.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
     Object.defineProperty(event, 'offsetY', { value: 2 });
     host.element.dispatchEvent(event);
-    expect(wrapper.emitted('select-view-row')).toBeUndefined();
-    expect(listener).not.toHaveBeenCalled();
-    expect(view.setVScrollPos).not.toHaveBeenCalled();
-    expect(table.scrollTop).toBe(1 * 18);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
+    expect(listener).toHaveBeenLastCalledWith(0);
+    expect(table.scrollTop).toBe(0);
     wrapper.unmount();
   });
 
@@ -1421,7 +1425,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: caret-static click does not jump the mark off a filler current', async () => {
+  it('PR-DIFF-223: caret-static click marks the caret line over a filler current', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1447,7 +1451,7 @@ describe('SourceDiffPane', () => {
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
     await host.trigger('mousedown', { button: 0 });
-    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
     wrapper.unmount();
   });
 
