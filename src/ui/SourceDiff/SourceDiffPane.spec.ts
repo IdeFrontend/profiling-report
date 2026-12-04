@@ -32,6 +32,7 @@ const sudu = vi.hoisted(() => ({
     $w4: {
       $rootView0: {
         $editor3: {
+          $size6: { $y: number };
           $colors: {
             $codeMapBg: {
               $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
@@ -64,6 +65,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       $w4: {
         $rootView0: {
           $editor3: {
+            $size6: { $y: 360 },
             $colors: {
               $codeMapBg: {
                 $deletedColor: { ...opaque },
@@ -1037,5 +1039,131 @@ describe('SourceDiffPane', () => {
       { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
     ]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: the pane mirror crosses the boundary in device pixels', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    table.scrollTop = 120;
+    table.dispatchEvent(new Event('scroll'));
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    expect(listener).toHaveBeenLastCalledWith(240);
+
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(300);
+    expect(table.scrollTop).toBe(150);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(300);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror is applied once the ratio is measured', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(80);
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    expect(table.scrollTop).toBe(40);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(80);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-236: a notification before the editor has height is dropped', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$size6.$y = 0;
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(246);
+
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
+    pane.unmount();
+  });
+
+  it('PR-DIFF-236: a notification at normal editor height moves the table', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$size6.$y = 360;
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(120);
+
+    expect(table.scrollTop).toBe(120);
+    expect(listener).toHaveBeenLastCalledWith(120);
+    pane.unmount();
   });
 });

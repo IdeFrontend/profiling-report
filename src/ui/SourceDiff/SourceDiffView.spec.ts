@@ -209,11 +209,11 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-link-left"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-link-right"]').exists()).toBe(false);
 
-    type ScrollPane = { setScrollCss: (css: number) => void };
-    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
-    const rightListener = panes[1]!.props('scrollListener') as (css: number) => void;
+    type ScrollPane = { setScrollDevice: (devicePos: number) => void };
+    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftListener = panes[0]!.props('scrollListener') as (devicePos: number) => void;
+    const rightListener = panes[1]!.props('scrollListener') as (devicePos: number) => void;
     leftListener(126);
     expect(rightSetScroll).toHaveBeenLastCalledWith(126);
     rightListener(54);
