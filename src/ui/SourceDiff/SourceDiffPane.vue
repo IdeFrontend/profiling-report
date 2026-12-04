@@ -862,6 +862,9 @@ function onEditorMouseDown(event: MouseEvent): void {
       emit('select-view-row', clicked);
       return;
     }
+    // A filler row has no line on this side: never scroll back to the marked row.
+    const row = clicked == null ? undefined : props.rows[clicked - 1];
+    if (!row || sideLine(row) == null) return;
   }
   markDocLine(docLine);
 }

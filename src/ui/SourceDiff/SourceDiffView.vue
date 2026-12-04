@@ -320,6 +320,9 @@ function scrollToRow(index: number): void {
 const navCursor = ref(-1);
 /** Row marked for the current view; survives a pane switch while navCursor follows focus. */
 const markCursor = ref(-1);
+/** Side line carried by the marked row, so the mark survives a row rebuild. */
+const markLine = ref<number | null>(null);
+const markSide = ref<PaneSide>('left');
 
 function hasNavigateData(value: number | string | null | undefined): boolean {
   return typeof value === 'number' ? value !== 0 : value != null && value !== '';
@@ -372,14 +375,21 @@ watch([displayRows, navigateBy, activeSide], () => {
 
 watch(navigateBy, () => {
   markCursor.value = -1;
+  markLine.value = null;
 });
 
 /** Keep the mark on the same side line; a line that left the row set clears it. */
-watch(displayRows, (rows, previous) => {
-  const marked = previous[markCursor.value];
-  const line = marked?.leftLine ?? marked?.rightLine ?? null;
-  markCursor.value =
-    line == null ? -1 : rows.findIndex((row) => row.leftLine === line || row.rightLine === line);
+watch(displayRows, (rows) => {
+  const line = markLine.value;
+  const key = markSide.value === 'left' ? 'leftLine' : 'rightLine';
+  markCursor.value = line == null ? -1 : rows.findIndex((row) => row[key] === line);
+  if (markCursor.value < 0) markLine.value = null;
+});
+
+/** A switch to another file must not carry the mark across. */
+watch([leftFileId, rightFileId], () => {
+  markCursor.value = -1;
+  markLine.value = null;
 });
 
 /** View rows with Navigate By data in document order, on the focused pane. */
@@ -417,6 +427,9 @@ function revealViewRow(index: number): void {
 function markViewRow(index: number): void {
   navCursor.value = index;
   markCursor.value = index;
+  const row = displayRows.value[index];
+  markLine.value = row?.leftLine ?? row?.rightLine ?? null;
+  markSide.value = row?.leftLine != null ? 'left' : 'right';
 }
 
 /** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */

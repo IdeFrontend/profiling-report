@@ -762,13 +762,22 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
 
-    // The worker model lands with one more line: row 3 moves up but keeps its line.
-    const grown = file('cur', 'a\nb\nc\nd', columns);
+    // The worker model lands with a baseline line inserted above row 3: that row
+    // moves down one index, so the mark must follow the line and not the index.
+    const grown = file('cur', 'a\ny\nb\nc', columns);
     grown.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line, time: line } }));
-    await wrapper.setProps({ current: correlation([grown]) });
+    // The library aligns on content, so the inserted baseline line gets its own
+    // filler row above row 3 instead of pairing every line by index.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 2, $fromR: 2, $lenR: 2, $type: 0 },
+    );
+    await wrapper.setProps({ baseline: correlation([grown]) });
     await flushPromises();
     await nextTick();
-    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(panes[0]!.props('currentViewRow')).toBe(4);
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
 
     // A line that leaves the row set clears the mark instead of pointing at a stranger.
     await wrapper.setProps({
@@ -777,6 +786,7 @@ describe('SourceDiffView', () => {
     });
     await flushPromises();
     await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
 
     await panes[0]!.get('tr[data-line="2"]').trigger('click');
@@ -786,7 +796,37 @@ describe('SourceDiffView', () => {
     // Navigate By still drops the mark.
     panes[0]!.vm.$emit('update:navigateBy', 'time');
     await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a file switch drops the mark', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const first = file('one', 'a\nb\nc', columns);
+    first.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const second = file('two', 'a\nb\nc', columns);
+    second.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 5 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([first, second]),
+        baseline: correlation([file('one', 'a\nb\nc', columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+
+    // Same text and line count, so only the file identity tells the mark to drop.
+    panes[0]!.vm.$emit('select-file', 'two');
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
     wrapper.unmount();
   });
 

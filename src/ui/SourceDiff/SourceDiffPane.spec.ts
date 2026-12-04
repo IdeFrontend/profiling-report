@@ -1362,7 +1362,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: a filler-row click re-marks the caret line and reveals it', async () => {
+  it('PR-DIFF-223: a filler-row click does not scroll back to the marked row', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
@@ -1397,15 +1397,14 @@ describe('SourceDiffPane', () => {
     listener.mockClear();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret
-    // stays on row 1 and the click marks that line again.
+    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret stays on row 1.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
     Object.defineProperty(event, 'offsetY', { value: 2 });
     host.element.dispatchEvent(event);
-    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1]);
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
-    expect(listener).toHaveBeenLastCalledWith(0);
-    expect(table.scrollTop).toBe(0);
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    expect(table.scrollTop).toBe(1 * 18);
     wrapper.unmount();
   });
 
