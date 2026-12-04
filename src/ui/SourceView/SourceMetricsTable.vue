@@ -6,7 +6,7 @@ import type {
   SourceStallBreakdown,
 } from '../../domain/types';
 import { t } from '../../i18n';
-import { highlightParts } from '../searchHighlight';
+import { asmRuns, type AsmRun } from './asmHighlight';
 import { SOURCE_TAB_MONO_FAMILY } from './sourceFonts';
 import { sparseLayout } from './sourceDocument';
 import { visibleMetricsColumns } from './sourceColumns';
@@ -138,6 +138,11 @@ const tipStyle = computed(() => {
 
 const correlatedSet = computed(() => new Set(props.correlatedLines ?? []));
 const matchSet = computed(() => new Set(props.matchLines ?? []));
+/**
+ * Tokenized Assembly cells, memoized by (query, text) so scrolling the virtual
+ * window does not re-scan the listing. Cleared on file switch.
+ */
+const asmRunCache = new Map<string, AsmRun[]>();
 
 /**
  * Metrics / listing columns. Source pane: Sudu owns `#` + source text, so this
@@ -425,6 +430,7 @@ watch(
   () => props.file.id,
   () => {
     scrollTop.value = 0;
+    asmRunCache.clear();
     if (scrollEl.value) scrollEl.value.scrollTop = 0;
   },
 );
@@ -504,12 +510,22 @@ function cellText(row: SourceLineMetrics | null, colId: string): string {
   return String(v);
 }
 
-/** Assembly search chips (same tokens as Compute Load CSV field list). */
-function assemblyHighlightParts(row: SourceLineMetrics | null, line: number | null) {
+/**
+ * Assembly cell runs: instruction / type / operand colours (#299), plus the
+ * UI-43 search chip when this row is a search hit.
+ */
+function assemblyRuns(row: SourceLineMetrics | null, line: number | null): AsmRun[] {
   const text = cellText(row, 'assembly');
-  const q = props.searchQuery?.trim() ?? '';
-  if (!q || line == null || !matchSet.value.has(line)) return [{ text, match: false as const }];
-  return highlightParts(text, q);
+  // Rows the line-level match set dropped (e.g. Address-only needles) stay plain.
+  const query = line != null && matchSet.value.has(line) ? (props.searchQuery ?? '').trim() : '';
+  const key = `${query}\u0000${text}`;
+  let runs = asmRunCache.get(key);
+  if (!runs) {
+    if (asmRunCache.size >= 4000) asmRunCache.clear();
+    runs = asmRuns(text, query);
+    asmRunCache.set(key, runs);
+  }
+  return runs;
 }
 
 function barWidth(row: SourceLineMetrics | null, colId: string): number {
@@ -720,11 +736,11 @@ const styleVars = computed(() => {
                   <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
                 </span>
               </template>
-              <template v-else-if="col.id === 'assembly' && searchQuery.trim()">
+              <template v-else-if="col.id === 'assembly'">
                 <span
-                  v-for="(part, i) in assemblyHighlightParts(row.metrics, row.line)"
+                  v-for="(part, i) in assemblyRuns(row.metrics, row.line)"
                   :key="i"
-                  :class="{ 'pr-field-match': part.match }"
+                  :class="[`pr-src-asm__tok--${part.kind}`, { 'pr-field-match': part.match }]"
                   :data-testid="part.match ? 'source-asm-match' : undefined"
                 >{{ part.text }}</span>
               </template>
@@ -975,6 +991,35 @@ const styleVars = computed(() => {
 
 .pr-src-metrics__asm {
   color: #d4d4d4;
+}
+
+/*
+ * Assembly syntax colours (#299). Sketch has no asm palette, so these are the
+ * editor's dark syntax inks — registered in docs/ui/COLOR_TOKENS.md
+ * § Assembly syntax. A search hit paints the UI-43 chip on top (see below).
+ */
+.pr-src-asm__tok--mnemonic {
+  color: var(--pr-asm-mnemonic, #4ec9b0);
+}
+
+.pr-src-asm__tok--type {
+  color: var(--pr-asm-type, #c586c0);
+}
+
+.pr-src-asm__tok--register {
+  color: var(--pr-asm-register, #9cdcfe);
+}
+
+.pr-src-asm__tok--number {
+  color: var(--pr-asm-number, #b5cea8);
+}
+
+.pr-src-asm__tok--operand {
+  color: var(--pr-asm-operand, #d4d4d4);
+}
+
+.pr-src-asm__tok--punct {
+  color: var(--pr-asm-punct, #a0a0a0);
 }
 
 /*
