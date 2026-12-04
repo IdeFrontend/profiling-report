@@ -186,10 +186,36 @@ describe('vfTopDownFromEmulateTexts', () => {
     }).not.toThrow();
     const nodes = model!.sides[0].nodes;
     const roots = nodes.filter((n) => n.parentId == null);
-    expect(roots.length).toBeGreaterThanOrEqual(1);
-    // Back-edge cut: one node is root, the other keeps it as parent (not both orphaned).
-    expect(nodes.filter((n) => n.parentId != null).length).toBeGreaterThanOrEqual(1);
+    // Back-edge cut promotes 29; 28 stays under it. frontend_bound stays a root.
+    expect(roots.map((n) => n.id)).toEqual(['29', '7']);
+    expect(nodes.find((n) => n.id === '28')?.parentId).toBe('29');
     expect(model!.sides[0].dominantBound?.id).toBe('28');
+  });
+
+  it('pins the 1.5 percent-scale threshold on each side', () => {
+    const above = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,2.0
+0,2,7,frontend_bound,,,1,0.4
+`,
+      coreTypes: CORE_TYPES,
+    });
+    // Non-zero pool [2.0, 0.4] → half are > 1.5 → percent.
+    expect(above!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.02);
+    expect(above!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(
+      0.004,
+    );
+
+    const at = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,1.5
+0,2,7,frontend_bound,,,1,0.4
+`,
+      coreTypes: CORE_TYPES,
+    });
+    // 1.5 is not > 1.5 → fraction path; clamp 1.5 → 1.
+    expect(at!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBe(1);
+    expect(at!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.4);
   });
 
   it('treats a 2-of-4 percent L1 split as percent scale', () => {

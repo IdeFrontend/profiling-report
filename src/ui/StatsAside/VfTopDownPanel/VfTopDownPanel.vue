@@ -394,7 +394,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
     <template v-if="mode === 'summary' && activeSide">
       <div
         class="pr-vftd__bar-track"
-        data-testid="vf-topdown-l1-bar"
+        data-testid="vf-topdown-l1-track"
       >
         <span
           v-for="seg in activeSide.l1.filter((s) => s.ratio > 0)"
