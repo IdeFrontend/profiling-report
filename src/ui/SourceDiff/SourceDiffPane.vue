@@ -401,7 +401,7 @@ function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
  * document line when fillers sit above the row — map via sideLine.
  * ponytail: `$model.$caretLine0` is SideDiff's only caret channel. The pane
  * writes it here and reads it back after Sudu moves the caret on a keypress or
- * hover.
+ * click.
  * Upgrade when SideDiffView grows getCaretLine/setCaretLine and setCaretListener;
  * the Java EditorComponent.setCaretLineObserver bridge already exists.
  */
