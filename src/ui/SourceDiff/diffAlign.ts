@@ -65,18 +65,21 @@ function isEditionRange(range: DiffRangeLike): boolean {
   return range.$lenL > 0 && range.$lenR > 0
 }
 
-function kindForRangeCell(
+/**
+ * Shared row kind for one diff range cell, so range rows and blanked
+ * placeholder rows cannot drift apart.
+ */
+export function kindForRangeCell(
   range: DiffRangeLike,
   hasLeft: boolean,
   hasRight: boolean,
   leftText: string,
   rightText: string,
 ): DiffRowKind {
-  // Edition: Sudu paints every line yellow, including unpaired excess on the longer side.
-  if (isEditionRange(range)) {
-    if (hasLeft && hasRight && leftText === rightText) return 'same'
-    return 'changed'
-  }
+  // Edition: Sudu paints every cell of the range yellow, including a paired line
+  // whose text matches. Reporting it as 'same' left that metrics row untinted
+  // while its code line carried the band.
+  if (isEditionRange(range)) return 'changed'
   if (hasLeft && hasRight) return leftText === rightText ? 'same' : 'changed'
   return hasLeft ? 'onlyLeft' : 'onlyRight'
 }
@@ -172,8 +175,10 @@ export function flattenDiffElementTypes(model: unknown): void {
  * assigns `$diffModel0` again, and `setDiffModel` does that before views paint.
  * ponytail: setter on `$javaModel0.$diffModel0`. In-place `$lineDiffs*` edits
  * (sync-edit) are not seen; a rename makes this a one-shot flatten.
+ * `onReplace` runs after each assignment so callers can rebuild rows from the
+ * new DiffInfo. It must only read the model, otherwise the setter re-enters.
  */
-export function bindFlattenDiffOverlays(model: unknown): void {
+export function bindFlattenDiffOverlays(model: unknown, onReplace?: () => void): void {
   const java = (
     model as { $javaModel0?: { $diffModel0?: DiffInfoLike } } | null
   )?.$javaModel0
@@ -194,6 +199,7 @@ export function bindFlattenDiffOverlays(model: unknown): void {
       set(next: DiffInfoLike | null | undefined) {
         current = next
         lineDiffsOf(next)
+        onReplace?.()
       },
     })
   } catch {

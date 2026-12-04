@@ -8,7 +8,20 @@ import type {
 export const MISSING_SOURCE_EMBED_PREFIX = '// missing source embed:';
 
 export function isMissingSourceEmbed(text: string): boolean {
-  return text.startsWith(MISSING_SOURCE_EMBED_PREFIX);
+  // A real file may quote the marker in its first line (a comment or string).
+  // Only the generated placeholder is marker-only: every following line blank.
+  return (
+    text.startsWith(MISSING_SOURCE_EMBED_PREFIX) &&
+    text.replace(/^[^\n]*/, '').trim() === ''
+  );
+}
+
+/**
+ * Text search paints over for the generated placeholder: its banner line is
+ * chrome, never a match. A real file that quotes the marker keeps every line.
+ */
+export function withoutMissingSourceBanner(text: string): string {
+  return isMissingSourceEmbed(text) ? text.replace(/^[^\n]*/, '') : text;
 }
 
 /**
@@ -56,7 +69,8 @@ export type SourceWorkspacePick = {
 
 /**
  * Optional host hook: let the operator pick a source workspace (directory).
- * Requests describe the missing files. Return `null` when the operator cancels.
+ * Requests cover every source file with a path, packed text included. Return
+ * `null` when the operator cancels.
  */
 export type PickSourceWorkspace = (
   request: ResolveSourceFileRequest[],
@@ -162,14 +176,14 @@ export function modelNeedsSourceResolve(
   return model.files.some(fileNeedsSourceResolve);
 }
 
-/** Deduped picker requests for the placeholder files in `model`. */
+/** Deduped picker requests for every file with a path, packed text included. */
 export function sourceResolveRequests(
   model: SourceCorrelationModel,
 ): ResolveSourceFileRequest[] {
   const seen = new Set<string>();
   const requests: ResolveSourceFileRequest[] = [];
   for (const file of model.files) {
-    if (!fileNeedsSourceResolve(file)) continue;
+    if (file.path === '') continue;
     const key = slashPath(file.path);
     if (seen.has(key)) continue;
     seen.add(key);

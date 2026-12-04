@@ -3,8 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { SourceCorrelationModel, SourceFileModel, SourceMetricsColumn } from '../../domain/types';
 import { t } from '../../i18n';
+import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import SourceDiffPane from './SourceDiffPane.vue';
 import SourceDiffView from './SourceDiffView.vue';
+import type { DiffRow } from './diffAlign';
 
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
@@ -13,26 +15,46 @@ const sudu = vi.hoisted(() => ({
     getLinesInfo: () => Promise<unknown>;
     $javaModel0: { $diffModel0: { $ranges: { data: unknown[] } } };
   }[],
-  ranges: [] as { $fromL: number; $lenL: number; $fromR: number; $lenR: number }[],
+  ranges: [] as { $fromL: number; $lenL: number; $fromR: number; $lenR: number; $type?: number }[],
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
+    setVScrollVisible: ReturnType<typeof vi.fn>;
+    setVScrollListener: ReturnType<typeof vi.fn>;
+    setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
+    setTheme: ReturnType<typeof vi.fn>;
+    setCodeMapVisible: ReturnType<typeof vi.fn>;
+    dispose: ReturnType<typeof vi.fn>;
+    focus: ReturnType<typeof vi.fn>;
+    $w4: { $rootView0: { $editor3: { $model: { $caretLine0: number } } } };
   }[],
+  args: [] as Record<string, unknown>[],
+  /** Left/right canvas text handed to the diff model. */
+  texts: [] as [string, string][],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => sudu.pool),
-  newDiffModel: vi.fn(() => {
+  newDiffModel: vi.fn((_pool: unknown, leftText: string, rightText: string) => {
+    sudu.texts.push([leftText, rightText]);
+    // A real model returns ranges that partition both texts; an empty list makes
+    // diffRowsFromModel fall back to LCS rows. Tests that need custom hunks push
+    // them first and keep the shared array.
+    const lineCount = (text: string) => (text === '' ? 0 : text.split('\n').length);
+    const data = sudu.ranges.length
+      ? sudu.ranges
+      : [{ $fromL: 0, $lenL: lineCount(leftText), $fromR: 0, $lenR: lineCount(rightText), $type: 0 }];
     const model = {
       dispose: vi.fn(),
       getLinesInfo: () => Promise.resolve({}),
-      $javaModel0: { $diffModel0: { $ranges: { data: sudu.ranges } } },
+      $javaModel0: { $diffModel0: { $ranges: { data } } },
     };
     sudu.diffModels.push(model);
     return model;
   }),
-  newSideDiff: vi.fn((_args: unknown, left: boolean) => {
+  newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
+    sudu.args.push(args);
     sudu.sides.push(left);
     const view = {
       setModel: vi.fn(),
@@ -40,7 +62,11 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
       dispose: vi.fn(),
+      focus: vi.fn(),
+      $w4: { $rootView0: { $editor3: { $model: { $caretLine0: 0 } } } },
     };
     sudu.views.push(view);
     return view;
@@ -93,18 +119,48 @@ async function mountView(leftText = LEFT_LINES.join('\n'), rightText = RIGHT_LIN
   return wrapper;
 }
 
+/** Three rows with Navigate By data on both sides, for the navigation-jump focus tests. */
+async function mountJumpView() {
+  const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+  const left = file('cur', 'a\nb\nc', columns);
+  left.lines = [
+    { line: 1, values: { cycles: 1 } },
+    { line: 2, values: { cycles: 9 } },
+    { line: 3, values: { cycles: 3 } },
+  ];
+  const right = file('cur', 'a\nb\nc', columns);
+  right.lines = [
+    { line: 1, values: { cycles: 2 } },
+    { line: 2, values: { cycles: 4 } },
+    { line: 3, values: { cycles: 8 } },
+  ];
+  const wrapper = mount(SourceDiffView, {
+    props: {
+      current: correlation([left]),
+      baseline: correlation([right]),
+      locale: 'en-US',
+    },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  await nextTick();
+  return wrapper;
+}
+
 describe('SourceDiffView', () => {
   beforeEach(() => {
     sudu.diffModels.length = 0;
     sudu.ranges.length = 0;
     sudu.sides.length = 0;
     sudu.views.length = 0;
+    sudu.args.length = 0;
+    sudu.texts.length = 0;
   });
 
   it('rows follow the library ranges once the worker diff lands', async () => {
     sudu.ranges.push(
-      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
-      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1 },
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1, $type: 3 },
     );
     const wrapper = mount(SourceDiffView, {
       props: {
@@ -120,6 +176,61 @@ describe('SourceDiffView', () => {
     // The LCS would pair 'b' with nothing and keep 'c' same; the library hunks win.
     // Edition excess on the longer side is changed (yellow), not onlyLeft (red).
     expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'changed']);
+    wrapper.unmount();
+  });
+
+  it('rebuilds the rows when the token pass replaces the line-only diff', async () => {
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1, $type: 3 },
+    );
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', 'a\nb\nc')]),
+        baseline: correlation([file('cur', 'a\nc')]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const kinds = () =>
+      (wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[]).map(
+        (row) => row.kind,
+      );
+    expect(kinds()).toEqual(['same', 'changed', 'changed']);
+
+    // The post-lex token diff lands after getLinesInfo and replaces $diffModel0.
+    const model = sudu.diffModels.at(-1)!;
+    (model.$javaModel0 as { $diffModel0: unknown }).$diffModel0 = {
+      $ranges: {
+        data: [
+          { $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 2, $type: 0 },
+          { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 0, $type: 1 },
+        ],
+      },
+    };
+    await nextTick();
+    // Rows follow the token pass, not the line-only kinds held from getLinesInfo.
+    expect(kinds()).toEqual(['same', 'changed', 'onlyLeft']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-105: multi-line placeholders keep canvas and metrics rows aligned', async () => {
+    // Four padded rows: banner plus three blank lines.
+    const placeholder = '// missing source embed: /p/cur.asc\n\n\n\n';
+    const wrapper = await mountView(placeholder, placeholder);
+    const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
+    expect(rows).toHaveLength(4);
+    expect(rows.every((row) => row.leftLine !== null && row.rightLine !== null)).toBe(true);
+    // Two placeholders blank both sides, so the first padded row reads as 'same'.
+    expect(rows[0]!.kind).toBe('same');
+    // The canvas gets blank text with the same row count; an empty string made
+    // every canvas row vanish while the metrics rows stayed padded.
+    const [leftText, rightText] = sudu.texts.at(-1)!;
+    expect(leftText).not.toContain('missing source embed');
+    expect(leftText.split('\n')).toHaveLength(4);
+    expect(rightText.split('\n')).toHaveLength(4);
     wrapper.unmount();
   });
 
@@ -209,11 +320,11 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-link-left"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-link-right"]').exists()).toBe(false);
 
-    type ScrollPane = { setScrollCss: (css: number) => void };
-    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
-    const rightListener = panes[1]!.props('scrollListener') as (css: number) => void;
+    type ScrollPane = { setScrollDevice: (devicePos: number) => void };
+    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftListener = panes[0]!.props('scrollListener') as (devicePos: number) => void;
+    const rightListener = panes[1]!.props('scrollListener') as (devicePos: number) => void;
     leftListener(126);
     expect(rightSetScroll).toHaveBeenLastCalledWith(126);
     rightListener(54);
@@ -501,6 +612,527 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes()[0]!.props('highlightColumn')).toBe('relTime');
     expect(panes()[1]!.props('highlightColumn')).toBe('relTime');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: Navigate By marks the current view row on both panes', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 2, values: { cycles: 9 } },
+      { line: 3, values: { cycles: 3 } },
+    ];
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [
+      { line: 1, values: { cycles: 2 } },
+      { line: 2, values: { cycles: 4 } },
+      { line: 3, values: { cycles: 8 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const bootTheme = sudu.args[0]!.theme as Record<number | string, unknown>;
+    expect(bootTheme[13]).toBe('#1a1a1a');
+    expect(bootTheme[14]).toBe('#1a1a1a');
+    expect(wrapper.find('.source-diff-current-line').exists()).toBe(false);
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    expect(panes[0]!.props('currentViewRow')).toBe(2);
+    expect(panes[1]!.props('currentViewRow')).toBe(2);
+    expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
+    for (const view of sudu.views) {
+      expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+      // The current line is the caret band, so no range is painted here.
+      expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+      const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
+      expect(theme[13]).toBe('#2a2a2a');
+      expect(theme[14]).toBe('#2a2a2a');
+    }
+
+    await wrapper.setProps({ searchQuery: 'a' });
+    (wrapper.vm as unknown as { findSearch: (dir: 1 | -1) => void }).findSearch(1);
+    await nextTick();
+    // Search scrolls but keeps the Navigate By cursor / current mark.
+    expect(panes[0]!.props('currentViewRow')).toBe(2);
+    expect(wrapper.findAll('tr[data-line="2"].pr-src-metrics__row--current')).toHaveLength(2);
+
+    // A metrics click marks both panes but scrolls neither code plane.
+    sudu.views[0]!.setVScrollPos.mockClear();
+    sudu.views[1]!.setVScrollPos.mockClear();
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[0]!.setVScrollPos).not.toHaveBeenCalled();
+    expect(sudu.views[1]!.setVScrollPos).not.toHaveBeenCalled();
+
+    // Canvas click marks the post-mousedown caret row and scrolls it to the top.
+    const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    const rightScroll = panes[1]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    leftScroll.scrollTop = 54;
+    sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
+    await panes[0]!.get('.pr-src-diff-pane__editor').trigger('mousedown', { button: 0 });
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(1);
+    expect(panes[1]!.props('currentViewRow')).toBe(1);
+    expect(leftScroll.scrollTop).toBe(0);
+    expect(rightScroll.scrollTop).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-225: a metrics row click marks the caret without scrolling or moving focus', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd', columns);
+    left.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc\nd', columns);
+    right.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const leftScroll = panes[0]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    const rightScroll = panes[1]!.get('[data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    leftScroll.scrollTop = 36;
+    rightScroll.scrollTop = 36;
+
+    // The right pane is not focused: its metrics row must not take the focus.
+    const row = panes[1]!.get('tr[data-line="4"]');
+    await row.trigger('pointerdown');
+    await row.trigger('click');
+    await nextTick();
+
+    expect(panes[0]!.props('focused')).toBe(true);
+    expect(panes[1]!.props('focused')).toBe(false);
+    expect(panes[0]!.props('currentViewRow')).toBe(4);
+    expect(panes[1]!.props('currentViewRow')).toBe(4);
+    expect(wrapper.findAll('tr[data-line="4"].pr-src-metrics__row--current')).toHaveLength(2);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(3);
+    expect(leftScroll.scrollTop).toBe(36);
+    expect(rightScroll.scrollTop).toBe(36);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a rows change keeps the mark on the same side line', async () => {
+    const columns: SourceMetricsColumn[] = [
+      { id: 'cycles', label: 'Cycles', kind: 'number' },
+      { id: 'time', label: 'Time', kind: 'number' },
+    ];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line, time: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 2, time: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+
+    // The worker model lands with a baseline line inserted above row 3: that row
+    // moves down one index, so the mark must follow the line and not the index.
+    const grown = file('cur', 'a\ny\nb\nc', columns);
+    grown.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line, time: line } }));
+    // The library aligns on content, so the inserted baseline line gets its own
+    // filler row above row 3 instead of pairing every line by index.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 2, $fromR: 2, $lenR: 2, $type: 0 },
+    );
+    await wrapper.setProps({ baseline: correlation([grown]) });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(4);
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
+
+    // A line that leaves the row set clears the mark instead of pointing at a stranger.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb', columns)]),
+      baseline: correlation([file('cur', 'a\nb', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    // The line came back, but the dropped mark must not come back with it.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb\nc', columns)]),
+      baseline: correlation([file('cur', 'a\nb\nc', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+
+    await panes[0]!.get('tr[data-line="2"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
+
+    // Navigate By still drops the mark.
+    panes[0]!.vm.$emit('update:navigateBy', 'time');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    // A rows change after Navigate By must not revive the mark either.
+    await wrapper.setProps({ baseline: correlation([file('cur', 'a\nb\nc\nd', columns)]) });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a right-pane mark remaps by the right line', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 3 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[1]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+
+    // A baseline line lands above, so left line 3 and right line 3 split rows.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 2, $fromR: 2, $lenR: 2, $type: 0 },
+    );
+    await wrapper.setProps({ baseline: correlation([file('cur', 'a\ny\nb\nc', columns)]) });
+    await flushPromises();
+    await nextTick();
+    const markedIndex = (panes[1]!.props('currentViewRow') as number) - 1;
+    expect(panes[1]!.props('rows')[markedIndex].rightLine).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a right-only marked row keeps its right line', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb', columns);
+    left.lines = [1, 2].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nx\nb', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 4 } }));
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 1, $fromR: 2, $lenR: 1, $type: 0 },
+    );
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[1]!.get('tr[data-line="2"]').trigger('click');
+    await nextTick();
+    expect(panes[1]!.props('rows')[1].rightLine).toBe(2);
+    expect(panes[1]!.props('rows')[1].leftLine).toBeNull();
+
+    // Same right line 2, now paired with a left line: the mark must survive.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb', columns)]),
+      baseline: correlation([file('cur', 'a\nb', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(panes[1]!.props('currentViewRow')).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a file switch drops the mark', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const first = file('one', 'a\nb\nc', columns);
+    first.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const second = file('two', 'a\nb\nc', columns);
+    second.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 5 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([first, second]),
+        baseline: correlation([file('one', 'a\nb\nc', columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+
+    // Same text and line count, so only the file identity tells the mark to drop.
+    panes[0]!.vm.$emit('select-file', 'two');
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-233: a keyboard caret move marks the current row in both panes', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);
+    left.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc\nd\ne\nf', columns);
+    right.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    for (const pane of panes) {
+      const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+      // Every row is visible, so a caret step moves the mark without scrolling.
+      Object.defineProperty(table, 'clientHeight', { value: 6 * 18, configurable: true });
+    }
+    const host = panes[0]!.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    // Only the pane's capture-phase listener sees a non-bubbling canvas key.
+    const canvas = document.createElement('canvas');
+    host.append(canvas);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    // SideDiff commits the caret after the dispatch, in its own microtask.
+    queueMicrotask(() => {
+      sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0 = 2;
+    });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await flushPromises();
+    await nextTick();
+
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
+    // The pane maps the settled caret to view row 3 and emits it; the parent re-marks both panes.
+    expect(panes[0]!.emitted('select-view-row')?.at(-1)).toEqual([3]);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+
+    // The metrics click path still marks the same row in both panes.
+    await panes[1]!.get('tr[data-line="5"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(5);
+    expect(panes[1]!.props('currentViewRow')).toBe(5);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a navigation jump focuses the active pane canvas at the new row', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 2, values: { cycles: 9 } },
+      { line: 3, values: { cycles: 3 } },
+    ];
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [
+      { line: 1, values: { cycles: 2 } },
+      { line: 2, values: { cycles: 4 } },
+      { line: 3, values: { cycles: 8 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    expect(sudu.views).toHaveLength(2);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+
+    // The left pane is active: its canvas takes focus, the sibling does not.
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+
+    // After a pointerdown marks the right pane active, the next jump focuses it.
+    await wrapper.find('[data-testid="source-diff-pane-host-right"]').trigger('pointerdown');
+    await nextTick();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[1]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a jump after Tab into the right canvas keeps focus in the right pane', async () => {
+    const wrapper = await mountJumpView();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const rightCanvas = document.createElement('canvas');
+    rightCanvas.tabIndex = 0;
+    panes[1]!.get('.pr-src-diff-pane__editor').element.append(rightCanvas);
+    // The real canvas takes focus on view.focus(); the mock stands in for it.
+    sudu.views[1]!.focus.mockImplementation(() => rightCanvas.focus());
+
+    // Tab into the right canvas: focusin bubbles to the pane host.
+    rightCanvas.focus();
+    await nextTick();
+    expect(document.activeElement).toBe(rightCanvas);
+    expect(panes[1]!.props('focused')).toBe(true);
+    expect(panes[0]!.props('focused')).toBe(false);
+
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+    expect(sudu.views[1]!.focus).toHaveBeenCalledTimes(1);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(rightCanvas);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: navHighest moves focus from a focused button to the active canvas', async () => {
+    const wrapper = await mountJumpView();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    const leftCanvas = document.createElement('canvas');
+    leftCanvas.tabIndex = 0;
+    panes[0]!.get('.pr-src-diff-pane__editor').element.append(leftCanvas);
+    sudu.views[0]!.focus.mockImplementation(() => leftCanvas.focus());
+
+    // The toolbar wiring is outside this view; call the exposed method directly.
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    await nextTick();
+
+    expect(document.activeElement).toBe(leftCanvas);
+    expect(button).not.toBe(document.activeElement);
+    button.remove();
+    wrapper.unmount();
+  });
+
+  it.each(['findNext', 'findPrev', 'navHighest', 'navLowest', 'sortAsc', 'sortDesc'])(
+    'PR-DIFF-230: %s focuses the active canvas at the row it jumps to',
+    async (method) => {
+      const wrapper = await mountJumpView();
+      const panes = wrapper.findAllComponents(SourceDiffPane);
+      (wrapper.vm as unknown as Record<string, () => void>)[method]!();
+      await nextTick();
+
+      expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
+      expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
+      const row = panes[0]!.props('currentViewRow') as number;
+      expect(row).not.toBeNull();
+      expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(row - 1);
+      wrapper.unmount();
+    },
+  );
+
+  it('PR-DIFF-230: a metrics row click never focuses a canvas', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 2 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+
+    const row = panes[1]!.get('tr[data-line="3"]');
+    await row.trigger('pointerdown');
+    await row.trigger('click');
+    await nextTick();
+
+    expect(panes[0]!.props('focused')).toBe(true);
+    expect(panes[1]!.props('focused')).toBe(false);
+    expect(sudu.views[0]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: a missing-source placeholder keeps its line count and pairs rows by index', async () => {
+    const real = Array.from({ length: 310 }, (_, i) => (i === 5 ? '' : `line ${i + 1}`));
+    const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 310));
+    placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    placeholder.lines = real.map((_, i) => ({ line: i + 1, values: { cycles: i } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([placeholder]),
+        baseline: correlation([file('cur', real.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
+    // Pairing by index, not LCS: the metrics grid keeps every placeholder line.
+    expect(rows).toHaveLength(placeholder.lines.length);
+    expect(rows[5]).toMatchObject({ leftLine: 6, rightLine: 6, leftText: '' });
+    expect(rows.at(-1)!.rightLine).toBe(310);
+    // Blank against real text is changed; blank against the real empty line 6 is same.
+    expect(rows[0]!.kind).toBe('changed');
+    expect(rows[5]!.kind).toBe('same');
+    expect(wrapper.findAll('tr.pr-src-metrics__row--modified').length).toBeGreaterThan(0);
     wrapper.unmount();
   });
 });

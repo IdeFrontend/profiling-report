@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
@@ -73,6 +74,8 @@ type PaneApi = {
 };
 
 const selectedFileId = ref(props.model.files[0]?.id ?? '');
+/** Sudu boot error; the pane bar hides its workspace pick while it is set. */
+const suduLoadError = ref<string | null>(null);
 const sourceNavigateBy = ref(
   firstListedNavigate(
     props.model.navigateBy,
@@ -234,6 +237,10 @@ function onSourceFileChange(fileId: string) {
 const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
+/** Placeholder file with no canvas text: the pane shows a card instead of the bar pick. */
+const sourceNoContentCard = computed(
+  () => !!sourceFile.value && isMissingSourceEmbed(sourceFile.value.text),
+);
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -623,15 +630,31 @@ const panesEl = ref<HTMLElement | null>(null);
 const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
-function paneBarBox(bar: HTMLElement): { lead: number; nav: number; available: number } | null {
+function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number; available: number } | null {
   const lead = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-lead');
   const nav = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-nav');
   if (!lead || !nav) return null;
+  const pick = bar.querySelector<HTMLElement>('.pr-source-view__workspace-pick');
   const style = getComputedStyle(bar);
   const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  const width = (el: HTMLElement) => el.getBoundingClientRect().width;
+  // Natural width: a grown or shrunk pick must keep the single-row decision.
+  // scrollWidth only helps while shrunk, so measure the text itself when possible.
+  const pickNatural = (() => {
+    if (!pick) return 0;
+    const range = document.createRange();
+    range.selectNodeContents(pick);
+    const text = range.getBoundingClientRect().width;
+    if (!(text > 0)) return width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth);
+    const pickStyle = getComputedStyle(pick);
+    const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
+      + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
+    return text + chrome;
+  })();
   return {
-    lead: lead.offsetWidth,
-    nav: nav.offsetWidth,
+    lead: width(lead),
+    nav: width(nav),
+    pick: pickNatural,
     available: Math.max(0, bar.clientWidth - pad),
   };
 }
@@ -654,7 +677,7 @@ function bindPaneBarObserver() {
   if (!root || typeof ResizeObserver === 'undefined') return;
   paneBarObserver = new ResizeObserver(() => syncPaneBars());
   paneBarObserver.observe(root);
-  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav')
+  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav, .pr-source-view__workspace-pick')
     .forEach((el) => paneBarObserver?.observe(el));
 }
 
@@ -854,17 +877,6 @@ onBeforeUnmount(() => {
               test-id="source-file-select"
               @update:model-value="onSourceFileChange"
             />
-            <button
-              v-if="workspaceAvailable"
-              type="button"
-              class="pr-source-view__icon-btn pr-icon-tip"
-              data-testid="source-workspace-pick"
-              :aria-label="t('sourceWorkspacePick', locale)"
-              :title="t('sourceWorkspacePick', locale)"
-              @click="emit('pick-workspace')"
-            >
-              <PrIcon name="add-baseline" />
-            </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
           <div class="pr-source-view__pane-bar-nav">
@@ -876,6 +888,17 @@ onBeforeUnmount(() => {
               @update:model-value="setSourceNavigateBy"
             />
           </div>
+          <button
+            v-if="workspaceAvailable && suduLoadError == null && !sourceNoContentCard"
+            type="button"
+            class="pr-source-view__workspace-pick"
+            data-testid="source-workspace-hint"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            :title="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-workspace')"
+          >
+            {{ t('sourceWorkspacePick', locale) }}
+          </button>
         </div>
         <!-- v930-source: # + Source ≈ 63% of the left pane; metrics strip takes the rest. -->
         <SuduCodePane
@@ -889,8 +912,12 @@ onBeforeUnmount(() => {
           :correlated-lines="correlatedSource"
           :search-query="trimmedSearch"
           :editor-ratio="0.62"
+          :workspace-available="workspaceAvailable"
+          :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
+          @update:load-error="suduLoadError = $event"
+          @pick-workspace="emit('pick-workspace')"
         />
       </div>
       <div
@@ -1046,12 +1073,44 @@ onBeforeUnmount(() => {
   display: block;
 }
 
-/* One 8px row gap. A zero-height flex break would add row-gap on both sides. */
+/* One 8px row gap. A zero-height flex break would add row-gap on both sides.
+   Cap nav so the 10px gap and a visible pick still fit the wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
+  max-width: calc(100% - 48px);
+}
+
+/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row. */
+.pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
+
+/* Pane-bar workspace pick: right edge, same 28px box and border as the Source select. */
+.pr-source-view__workspace-pick {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: var(--pr-src-control-h, 28px);
+  padding: 0 10px;
+  border: 1px solid var(--pr-divider, #3a3a3a);
+  border-radius: var(--pr-src-control-radius, 6px);
+  background: var(--pr-src-bg-control, #363636);
+  color: var(--pr-src-text, #c8c8c8);
+  font-family: var(--pr-src-ui-font);
+  font-size: 12px;
+  line-height: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-source-view__workspace-pick:hover {
+  background: #404040;
+}
 
 .pr-source-view__actions {
   display: inline-flex;

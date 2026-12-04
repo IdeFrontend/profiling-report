@@ -9,6 +9,7 @@ import {
   watch,
 } from 'vue';
 import type { SourceFileModel } from '../../domain/types';
+import PrIcon from '../PrIcon.vue';
 import SourceMetricsTable from './SourceMetricsTable.vue';
 import {
   cssRowHeight,
@@ -33,6 +34,10 @@ import {
   type SparseSourceDocument,
 } from './sourceDocument';
 import { visibleMetricsColumns } from './sourceColumns';
+import {
+  isMissingSourceEmbed,
+  withoutMissingSourceBanner,
+} from '../../adapters/sourceCorrelation/resolveSourceFile';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -92,6 +97,9 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
+    /** Draw the workspace pick inside the no-content card. */
+    workspaceAvailable?: boolean;
+    locale?: string;
   }>(),
   {
     editorRatio: 0.62,
@@ -102,6 +110,8 @@ const props = withDefaults(
     searchQuery: '',
     dimZeroFor: null,
     followScroll: true,
+    workspaceAvailable: false,
+    locale: undefined,
   },
 );
 
@@ -110,6 +120,9 @@ const emit = defineEmits<{
   /** Document row of the caret, or null when the current-line band is cleared. */
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
+  /** Boot error, so the pane bar hides its workspace pick. Null once boot recovers. */
+  'update:loadError': [error: string | null];
+  'pick-workspace': [];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -141,6 +154,10 @@ const ready = ref(false);
 const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
 const showLoading = computed(() => !ready.value && loadError.value == null);
+watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
+/** Missing-source placeholder: the code plane shows a card, not a canvas. */
+const missingSource = computed(() => isMissingSourceEmbed(props.file.text));
+const noContentCard = computed(() => missingSource.value && loadError.value == null);
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -213,9 +230,14 @@ function createModel(api: SuduApi, file: SourceFileModel): TextModel {
   if (!pool) throw new Error('Sudu worker pool is not ready');
   doc = sparseSourceDocument(file);
   if (doc) {
-    return api.newTextModelFromLines(pool, doc.rows, file.language, {
-      path: file.path,
-    });
+    return api.newTextModelFromLines(
+      pool,
+      doc.rows,
+      file.language,
+      {
+        path: file.path,
+      },
+    );
   }
   return api.newTextModel(pool, file.text, file.language, { path: file.path });
 }
@@ -346,8 +368,18 @@ const paneStyle = computed(() => ({
   '--pr-src-font-family': fontFamily.value || SOURCE_TAB_MONO_FAMILY,
 }));
 
+let booting = false;
+
 async function boot() {
+  if (editor || booting) return;
   loadError.value = null;
+  booting = true;
+  // A placeholder has no canvas to boot: its card is the whole plane.
+  if (missingSource.value) {
+    ready.value = true;
+    booting = false;
+    return;
+  }
   try {
     const api = await loadSuduApi();
     if (disposed) return;
@@ -411,8 +443,12 @@ async function boot() {
     }
     waitForGeom();
   } catch (e) {
+    // A throw after the editor exists must release it so a later boot retries.
+    disposeEditor();
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
+  } finally {
+    booting = false;
   }
 }
 
@@ -474,6 +510,8 @@ function syncTableToCaret() {
  * Read after that handler: rAF runs once every resize listener has returned.
  */
 let geomFrame = 0;
+/** Pending `waitForGeom` frame; cancelled with the canvas so a placeholder stops polling. */
+let geomWaitFrame = 0;
 
 function scheduleGeomRefresh() {
   if (geomFrame) return;
@@ -497,7 +535,7 @@ function waitForGeom() {
     ready.value = true;
     return;
   }
-  requestAnimationFrame(waitForGeom);
+  geomWaitFrame = requestAnimationFrame(waitForGeom);
 }
 
 function wireSync() {
@@ -632,7 +670,7 @@ watch(
 /** Paint (or clear) Sudu search segment highlights for the current query. */
 function applySearchHighlights() {
   if (!editor) return;
-  const ranges = matchRanges(doc?.text ?? props.file.text, props.searchQuery ?? '');
+  const ranges = matchRanges(withoutMissingSourceBanner(doc?.text ?? props.file.text), props.searchQuery ?? '');
   paintedSearchRanges = ranges;
   editor.highlightRanges(ranges.length ? ranges : null);
 }
@@ -795,10 +833,23 @@ watch(
   },
 );
 
+// Drop the canvas before v-if unmounts its host; the next real file reboots.
+watch(missingSource, (missing) => {
+  if (!missing) return;
+  disposeEditor();
+});
+
 watch(
   () => props.file,
   async (file) => {
-    if (!editor || !pool || !model) return;
+    if (!editor || !pool || !model) {
+      // PR-SOURCE-015: drop the stale caret row when a sparse file replaces the document.
+      if (file.sparse) caretDocRow.value = null;
+      // A placeholder shows its card; real text hides the plane until geometry.
+      ready.value = missingSource.value;
+      void boot();
+      return;
+    }
     // Before the await, so a currentLine watch cannot move the old document.
     ignoreCaret = true;
     caretDocRow.value = null;
@@ -871,17 +922,18 @@ onMounted(() => {
   });
 });
 
-onBeforeUnmount(() => {
-  disposed = true;
-  window.removeEventListener('resize', scheduleGeomRefresh);
+function disposeEditor() {
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
+  if (geomWaitFrame) cancelAnimationFrame(geomWaitFrame);
+  geomWaitFrame = 0;
   ignoreCaret = false;
   paintedSearchRanges = [];
   closeCopyMenu();
   detachCopyMenuListeners();
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
+  tableScrollEl.value = null;
   editor?.setVScrollListener(null);
   editor?.setCaretListener(null);
   editor?.highlightRanges?.(null);
@@ -890,6 +942,12 @@ onBeforeUnmount(() => {
   editor = null;
   model = null;
   doc = null;
+}
+
+onBeforeUnmount(() => {
+  disposed = true;
+  window.removeEventListener('resize', scheduleGeomRefresh);
+  disposeEditor();
 });
 
 defineExpose({
@@ -999,18 +1057,39 @@ defineExpose({
       </div>
 
       <div class="pr-sudu-pane__body">
-        <div
-          ref="editorHost"
-          class="pr-sudu-pane__editor"
-          data-testid="sudu-editor-host"
-          @pointerdown="onEditorPointerDown"
-          @contextmenu.capture.prevent.stop="onEditorContextMenu"
-        >
-          <pre
-            v-if="loadError"
-            class="pr-sudu-pane__fallback"
-            data-testid="sudu-fallback"
-          >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+        <div class="pr-sudu-pane__code">
+          <div
+            v-if="!missingSource"
+            ref="editorHost"
+            class="pr-sudu-pane__editor"
+            data-testid="sudu-editor-host"
+            @pointerdown="onEditorPointerDown"
+            @contextmenu.capture.prevent.stop="onEditorContextMenu"
+          >
+            <pre
+              v-if="loadError"
+              class="pr-sudu-pane__fallback"
+              data-testid="sudu-fallback"
+            >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+          </div>
+          <div
+            v-if="noContentCard"
+            class="pr-sudu-pane__empty pr-sudu-pane__no-content"
+            data-testid="source-view-no-content"
+          >
+            <span class="pr-sudu-pane__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <button
+              v-if="workspaceAvailable"
+              type="button"
+              class="pr-sudu-pane__empty-btn"
+              data-testid="source-view-workspace-pick"
+              :title="t('sourceWorkspacePick', locale)"
+              :aria-label="t('sourceWorkspacePick', locale)"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
+          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1152,7 +1231,7 @@ defineExpose({
 }
 
 .pr-sudu-pane__hpad,
-.pr-sudu-pane__editor {
+.pr-sudu-pane__code {
   flex: 0 0 calc(var(--pr-editor-ratio) * 100%);
   min-width: 0;
 }
@@ -1298,11 +1377,58 @@ defineExpose({
   text-align: left !important;
 }
 
+.pr-sudu-pane__code {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+}
+
 .pr-sudu-pane__editor {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   background: #1e1f22;
   overflow: hidden;
+}
+
+/* Same card as the source diff pane; it replaces the blank canvas text. */
+.pr-sudu-pane__empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.pr-sudu-pane__no-content {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pr-sudu-pane__empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  color: #999999;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__empty-btn:hover {
+  color: #e5e5e5;
+  border-color: #555555;
 }
 
 .pr-sudu-pane__table {

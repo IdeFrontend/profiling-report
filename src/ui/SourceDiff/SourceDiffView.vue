@@ -2,14 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
+import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
 import {
   alignSourceLines,
   bindFlattenDiffOverlays,
   diffRowsFromModel,
   splitSourceLines,
+  kindForRangeCell,
   textForSideDiff,
   type DiffRow,
+  type DiffRangeLike,
 } from './diffAlign';
 import SourceDiffPane from './SourceDiffPane.vue';
 import PrIcon from '../PrIcon.vue';
@@ -133,13 +136,49 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
   }));
 }
 
+/** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
+const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
+/** One row per padded line, with the kind the canvas diff gives that cell. */
+function blankedSideRows(
+  left: string[],
+  right: string[],
+  blankLeft: boolean,
+  blankRight: boolean,
+): DiffRow[] {
+  const count = Math.max(left.length, right.length);
+  return Array.from({ length: count }, (_, index) => {
+    const hasLeft = index < left.length;
+    const hasRight = index < right.length;
+    const leftText = blankLeft ? '' : left[index] ?? '';
+    const rightText = blankRight ? '' : right[index] ?? '';
+    // Same mapping as library ranges; $type 1 is not an edition hunk, so only
+    // presence and text decide the kind, matching the canvas.
+    const kind = kindForRangeCell(PLAIN_ROW_RANGE, hasLeft, hasRight, leftText, rightText);
+    return {
+      kind,
+      leftLine: hasLeft ? index + 1 : null,
+      rightLine: hasRight ? index + 1 : null,
+      leftText,
+      rightText,
+    };
+  });
+}
+
 /** Rows from the library's own ranges once the worker diff lands. */
 const modelRows = shallowRef<DiffRow[] | null>(null);
 
 const rows = computed<DiffRow[]>(() => {
   if (baselineEmpty.value) return leftOnlyRows(leftLines.value);
+  // A blanked placeholder side must stay on the same grid as the canvas; each
+  // side blanks from its own placeholder, so two placeholders stay 'same'.
+  const blankLeft = isMissingSourceEmbed(leftFile.value.text);
+  const blankRight = isMissingSourceEmbed(rightFile.value.text);
+  if (blankLeft || blankRight)
+    return blankedSideRows(leftLines.value, rightLines.value, blankLeft, blankRight);
   return modelRows.value ?? alignSourceLines(leftLines.value, rightLines.value);
 });
+
+const rowsFromModel = computed(() => modelRows.value != null);
 
 /** Unchanged rows stay: the compare chrome has no collapse control (Source has none). */
 const displayRows = computed<DiffRow[]>(() => rows.value);
@@ -153,10 +192,17 @@ const diffModel = shallowRef<DiffModel | null>(null);
 let modelGeneration = 0;
 let disposed = false;
 
+/** SideDiff text; a placeholder keeps its row count but drops the banner. */
+function canvasText(file: SourceFileModel): string {
+  // A placeholder is not code: keep its row count but paint no text.
+  if (isMissingSourceEmbed(file.text)) return splitSourceLines(file.text).map(() => '').join('\n');
+  return textForSideDiff(file.text);
+}
+
 function buildDiffModel(api: SuduApi, pool: SuduWorkerPool): DiffModel {
-  const leftText = textForSideDiff(leftFile.value.text);
+  const leftText = canvasText(leftFile.value);
   // An empty baseline must not paint the whole file as removed.
-  const rightText = baselineEmpty.value ? leftText : textForSideDiff(rightFile.value.text);
+  const rightText = baselineEmpty.value ? leftText : canvasText(rightFile.value);
   return api.newDiffModel(
     pool,
     leftText,
@@ -178,8 +224,13 @@ async function rebuildDiffModel(): Promise<void> {
     workers.value = pool;
     const next = buildDiffModel(api, pool);
     // Line-only diff lands first; the post-lex token diff replaces $diffModel0.
-    // The setter clears word overlays before setDiffModel paints the panes.
-    bindFlattenDiffOverlays(next);
+    // The setter clears word overlays and reports that replacement, whose kinds
+    // differ from the line-only pass. The callback only reads, so it cannot
+    // re-enter the setter.
+    bindFlattenDiffOverlays(next, () => {
+      if (disposed || generation !== modelGeneration) return;
+      modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
+    });
     const previous = diffModel.value;
     diffModel.value = next;
     // Panes apply the new model on the next flush; dispose the old one after that.
@@ -245,16 +296,16 @@ const sharedScroll = ref(0);
 
 /** Mirror one pane's wheel into the other; the pane's own echo sentinel stops the bounce. */
 function syncScroll(side: 'left' | 'right') {
-  return (css: number): void => {
-    sharedScroll.value = css;
-    if (side === 'left') rightPane.value?.setScrollCss(css);
-    else leftPane.value?.setScrollCss(css);
+  return (devicePos: number): void => {
+    sharedScroll.value = devicePos;
+    if (side === 'left') rightPane.value?.setScrollDevice(devicePos);
+    else leftPane.value?.setScrollDevice(devicePos);
   };
 }
 
 watch(rightPane, (pane) => {
   // A zero seed is not a real offset: it would overwrite the pane's boot scroll.
-  if (sharedScroll.value) pane?.setScrollCss(sharedScroll.value);
+  if (sharedScroll.value) pane?.setScrollDevice(sharedScroll.value);
 });
 
 /** Move both panes to a view row. */
@@ -267,6 +318,11 @@ function scrollToRow(index: number): void {
 
 /** Navigate By and search follow the focused pane, the way the Source tab does. */
 const navCursor = ref(-1);
+/** Row marked for the current view; survives a pane switch while navCursor follows focus. */
+const markCursor = ref(-1);
+/** Side line carried by the marked row, so the mark survives a row rebuild. */
+const markLine = ref<number | null>(null);
+const markSide = ref<PaneSide>('left');
 
 function hasNavigateData(value: number | string | null | undefined): boolean {
   return typeof value === 'number' ? value !== 0 : value != null && value !== '';
@@ -281,7 +337,9 @@ function valuesByLine(file: SourceFileModel): Map<number, SourceFileModel['lines
 const leftByLine = computed(() => valuesByLine(leftFile.value));
 const rightByLine = computed(() => valuesByLine(rightFile.value));
 
-function focusPane(side: PaneSide): void {
+function focusPane(side: PaneSide, event?: Event): void {
+  // A metrics row click marks the shared current row; it must not move the focus.
+  if (event?.target instanceof Element && event.target.closest('tr[data-line]')) return;
   if (side === 'right' && baselineEmpty.value) {
     activeSide.value = 'left';
     return;
@@ -315,6 +373,25 @@ watch([displayRows, navigateBy, activeSide], () => {
   searchCursor.value = -1;
 });
 
+watch(navigateBy, () => {
+  markCursor.value = -1;
+  markLine.value = null;
+});
+
+/** Keep the mark on the same side line; a line that left the row set clears it. */
+watch(displayRows, (rows) => {
+  const line = markLine.value;
+  const key = markSide.value === 'left' ? 'leftLine' : 'rightLine';
+  markCursor.value = line == null ? -1 : rows.findIndex((row) => row[key] === line);
+  if (markCursor.value < 0) markLine.value = null;
+});
+
+/** A switch to another file must not carry the mark across. */
+watch([leftFileId, rightFileId], () => {
+  markCursor.value = -1;
+  markLine.value = null;
+});
+
 /** View rows with Navigate By data in document order, on the focused pane. */
 const dataRows = computed<number[]>(() => {
   const byLine = activeByLine();
@@ -346,9 +423,39 @@ function revealViewRow(index: number): void {
   scrollToRow(index);
 }
 
-function jumpToViewRow(index: number): void {
+/** Mark the Navigate By / click current row without scrolling. */
+function markViewRow(index: number, side: PaneSide = activeSide.value): void {
   navCursor.value = index;
+  markCursor.value = index;
+  const row = displayRows.value[index];
+  const left = row?.leftLine ?? null;
+  const right = row?.rightLine ?? null;
+  markSide.value = side === 'left' ? (left != null ? 'left' : 'right') : right != null ? 'right' : 'left';
+  markLine.value = markSide.value === 'left' ? left : right;
+}
+
+/** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */
+function focusActivePane(row1: number): void {
+  const pane = activeSide.value === 'right' ? rightPane.value : leftPane.value;
+  pane?.focusCurrentRow(row1);
+}
+
+function jumpToViewRow(index: number): void {
+  markViewRow(index);
   revealViewRow(index);
+  focusActivePane(index + 1);
+}
+
+/** 1-based view row for metrics current + SideDiff caret; null until Navigate By / click. */
+const currentViewRow = computed(() => (markCursor.value >= 0 ? markCursor.value + 1 : null));
+
+/**
+ * Metrics or canvas click: mirror the row mark in both panes. A canvas click
+ * may have scrolled its own pane at the viewport edge; a metrics click never
+ * scrolls either plane.
+ */
+function onSelectViewRow(line1: number, side: PaneSide): void {
+  markViewRow(Math.max(0, line1 - 1), side);
 }
 
 /** Next/previous data row in document order; does not wrap, the end stays. */
@@ -434,7 +541,8 @@ defineExpose({
       <div
         class="pr-src-diff__pane pr-src-diff__pane--left"
         data-testid="source-diff-pane-host-left"
-        @pointerdown="focusPane('left')"
+        @pointerdown="focusPane('left', $event)"
+        @focusin="focusPane('left', $event)"
       >
         <SourceDiffPane
           ref="leftPane"
@@ -450,10 +558,13 @@ defineExpose({
           :scroll-listener="syncScroll('left')"
           :search-query="searchQuery"
           :highlight-column="navigateBy"
+          :current-view-row="currentViewRow"
+          :rows-from-model="rowsFromModel"
           :workspace-available="currentWorkspaceAvailable"
           :workspace-title="t('sourceWorkspacePick', locale)"
           @pick-workspace="emit('pick-current-workspace')"
           @update:navigate-by="navigateBy = $event"
+          @select-view-row="(line1) => onSelectViewRow(line1, 'left')"
           @select-file="
             (id) => {
               leftFileId = id;
@@ -465,7 +576,8 @@ defineExpose({
       <div
         class="pr-src-diff__pane"
         data-testid="source-diff-pane-host-right"
-        @pointerdown="focusPane('right')"
+        @pointerdown="focusPane('right', $event)"
+        @focusin="focusPane('right', $event)"
       >
         <SourceDiffPane
           v-if="!baselineEmpty"
@@ -482,10 +594,13 @@ defineExpose({
           :scroll-listener="syncScroll('right')"
           :search-query="searchQuery"
           :highlight-column="navigateBy"
+          :current-view-row="currentViewRow"
+          :rows-from-model="rowsFromModel"
           :workspace-available="baselineWorkspaceAvailable"
           :workspace-title="t('sourceWorkspaceBaselinePick', locale)"
           @pick-workspace="emit('pick-baseline-workspace')"
           @update:navigate-by="navigateBy = $event"
+          @select-view-row="(line1) => onSelectViewRow(line1, 'right')"
           @select-file="
             (id) => {
               rightFileId = id;

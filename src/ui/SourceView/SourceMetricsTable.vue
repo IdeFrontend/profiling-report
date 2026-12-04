@@ -1043,6 +1043,21 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;
+  /* Keep the row line on both planes; the accent below adds the non-colour cue. */
+  box-shadow: inset 0 -1px 0 #353535;
+}
+
+/* Non-colour cue for the current row on the plain Source tab. The diff panes
+   draw their own full-row cue, so the toned table drops this bar below. */
+.pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
+}
+
+/* One cursor marker per pane: the diff pane's overlay owns the 2px bar. Every
+   toned current cell paints the visible 0.08 line; the plain plane keeps
+   #353535. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__row--correlated td {
@@ -1076,7 +1091,7 @@ tr:hover td {
   tbody
   tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
-  ):hover
+  ):not(.pr-src-metrics__row--current):hover
   td {
   background: transparent;
 }
@@ -1106,15 +1121,88 @@ tr:hover td {
       .pr-src-metrics__row--removed
     ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
       .pr-src-metrics__row--blank
-    )
+    ):not(.pr-src-metrics__row--current)
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/*
+ * PR-SOURCE-035: 1px row line on tinted metrics rows only. Untinted text cells stay clear
+ * (PR-DIFF-111); their bar cells keep the 1130 chrome line above. Blank spacer
+ * rows skip it. The current row draws its own line and left accent. The line is
+ * inset so it does not add a pixel to the measured row height.
+ */
+.pr-src-metrics
+  tbody
+  tr[data-line]:not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current):is(
+    .pr-src-metrics__row--removed,
+    .pr-src-metrics__row--added,
+    .pr-src-metrics__row--modified
+  )
+  td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */
 .pr-src-metrics__row--modified td,
 .pr-src-metrics__row--modified:hover td {
   background: #4a3924;
+}
+
+/* Diff plane: lighten the tint so Navigate By / click current stays visible over
+   band fills (band rules above would otherwise win). */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
+  background: #3a3a3a;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
+  td {
+  background: #5a3236;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
+  td {
+  background: #355a35;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
+  td {
+  background: #5c4a30;
+}
+
+/* Toned current band keeps the 1px row line the PR-SOURCE-035 rule skips for current rows. */
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__filler,

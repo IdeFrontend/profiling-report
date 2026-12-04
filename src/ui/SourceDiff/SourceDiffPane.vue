@@ -9,14 +9,14 @@ const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_
   .toString(16)
   .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
 
-/** One object for both panes, so the per-theme measurement cache hits. */
-const DIFF_EDITOR_THEME = {
+/** Neutral band for theme 13/14 while a row is current; not a diff tone. */
+const CURRENT_LINE_HEX = '#2a2a2a';
+
+/** Shared band colors; probe WeakMap keys the hide-caret object below. */
+const DIFF_EDITOR_THEME_BASE = {
   baseTheme: 'dark' as const,
   editorFont: { ...SOURCE_TAB_EDITOR_FONT, size: 12 },
   11: EDITOR_BG_HEX,
-  // Compare has no current-line band; matching EditorBackground keeps Sudu from painting it.
-  13: EDITOR_BG_HEX,
-  14: EDITOR_BG_HEX,
   // Left = current, right = baseline: left-only is added (green), right-only removed (red).
   // Muted greens mirror the red/#472628 lightness so bands stay in the dark palette.
   15: '#224332',
@@ -25,9 +25,50 @@ const DIFF_EDITOR_THEME = {
   23: '#463520',
   // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
   24: '#463520',
+  // 46-49 are the current-line variants of 15/17/23/24: the library maps them to
+  // $currentLineDeletedBg/$currentLineInsertedBg/$currentLineEditedBg/$currentLineEdited2Bg
+  // and sets their ...Explicit flags. The code map reads 25/26/27 ($codeMapBg) instead.
+  46: '#224332',
+  47: '#432224',
+  48: '#463520',
+  49: '#463520',
   19: '#575757',
   20: '#575757',
   21: '#575757',
+};
+
+/**
+ * Boot / idle: pin current-line indices to EditorBackground so Diff does not look
+ * like line 1 is selected. Also the probe measurement WeakMap key — do not mutate.
+ */
+const DIFF_EDITOR_THEME = {
+  ...DIFF_EDITOR_THEME_BASE,
+  13: EDITOR_BG_HEX,
+  14: EDITOR_BG_HEX,
+};
+
+/** After Navigate By / click: a neutral caret band marks the current line. */
+const DIFF_EDITOR_THEME_CARET = {
+  ...DIFF_EDITOR_THEME_BASE,
+  13: CURRENT_LINE_HEX,
+  14: CURRENT_LINE_HEX,
+};
+
+/**
+ * Blanked placeholder side: the canvas paints no text, so its gutter numbers
+ * would label rows that are not source. 19/20/21 are the LineNumber colours.
+ */
+const BLANKED_GUTTER_THEME = {
+  ...DIFF_EDITOR_THEME,
+  19: EDITOR_BG_HEX,
+  20: EDITOR_BG_HEX,
+  21: EDITOR_BG_HEX,
+};
+const BLANKED_GUTTER_CARET_THEME = {
+  ...DIFF_EDITOR_THEME_CARET,
+  19: EDITOR_BG_HEX,
+  20: EDITOR_BG_HEX,
+  21: EDITOR_BG_HEX,
 };
 
 interface DiffMeasurement {
@@ -215,8 +256,8 @@ import {
 } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
+import { isMissingSourceEmbed, withoutMissingSourceBanner } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
-import PrIcon from '../PrIcon.vue';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -225,6 +266,7 @@ import {
 } from '../SourceView/sourceColumnResize';
 import SourceMetricsTable from '../SourceView/SourceMetricsTable.vue';
 import SourcePillSelect, { type SourceSelectOption } from '../SourceView/SourcePillSelect.vue';
+import PrIcon from '../PrIcon.vue';
 import { cssScrollFromDevice, deviceScrollFromCss } from '../SourceView/editorTableSync';
 import { matchRanges } from '../searchHighlight';
 import { loadSuduApi } from '../SourceView/suduRuntime';
@@ -244,17 +286,24 @@ const props = withDefaults(
     /** Sibling files offered by the pane header; defaults to `metrics` alone. */
     files?: SourceFileModel[];
     activeFileId?: string;
-    /** Vertical scroll in CSS px (parent mirrors it into the other pane). */
-    scrollListener?: (cssScroll: number) => void;
+    /** Vertical scroll in device px (parent mirrors it into the other pane). */
+    scrollListener?: (devicePos: number) => void;
     /** Metric column emphasized by Navigate By. */
     highlightColumn?: string | null;
+    /**
+     * 1-based aligned view row for metrics current + SideDiff caret.
+     * Null until Navigate By or a row/canvas click.
+     */
+    currentViewRow?: number | null;
+    /** When false, the rows are not the model's aligned rows; skip caret/accent. */
+    rowsFromModel?: boolean;
     /** Whether this pane owns the focus ring. */
     focused?: boolean;
     /** Paints case-insensitive matches on this side's source text. */
     searchQuery?: string;
-    /** Show this side's workspace picker button (the file text is a placeholder). */
+    /** Show this side's workspace pick in the pane bar or the no-content card. */
     workspaceAvailable?: boolean;
-    /** Accessible name / tooltip for the workspace picker button. */
+    /** Accessible name / tooltip for the workspace pick control. */
     workspaceTitle?: string;
   }>(),
   {
@@ -265,6 +314,8 @@ const props = withDefaults(
     activeFileId: undefined,
     scrollListener: undefined,
     highlightColumn: null,
+    currentViewRow: null,
+    rowsFromModel: true,
     focused: false,
     searchQuery: '',
     workspaceAvailable: false,
@@ -272,10 +323,19 @@ const props = withDefaults(
   },
 );
 
+/** Blanked placeholder side: the gutter must not number rows the canvas hides. */
+const blankedGutter = computed(() => isMissingSourceEmbed(props.metrics.text));
+const idleTheme = computed(() => (blankedGutter.value ? BLANKED_GUTTER_THEME : DIFF_EDITOR_THEME));
+const caretTheme = computed(() =>
+  blankedGutter.value ? BLANKED_GUTTER_CARET_THEME : DIFF_EDITOR_THEME_CARET,
+);
+
 const emit = defineEmits<{
   'select-file': [id: string];
   'update:navigateBy': [id: string];
   'pick-workspace': [];
+  /** 1-based view row from a metrics or canvas click. */
+  'select-view-row': [line: number];
 }>();
 
 const domId = useId().replace(/:/g, '');
@@ -286,6 +346,8 @@ const tableScrollEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
 const scrollCss = ref(0);
+/** Placeholder side with no canvas text: the code plane shows a card instead. */
+const noContentCard = computed(() => blankedGutter.value && loadError.value == null);
 /** Font metrics measured once from a plain editor; SideDiff exposes no geometry. */
 const measurement = ref<DiffMeasurement | null>(null);
 
@@ -303,32 +365,64 @@ const gutterCss = computed(() => {
 
 type SideDiffView = ReturnType<SuduApi['newSideDiff']>;
 
-type CodeMapBg = {
-  $deletedColor?: { $a?: number };
-  $insertedColor?: { $a?: number };
-  $editedColor?: { $a?: number };
-  $editedColor2?: { $a?: number };
-  $excludedColor?: { $a?: number };
+/** Private EditorComponent fields on SideDiff (no public caret / geometry API). */
+type SideDiffEditor = {
+  $model?: { $caretLine0?: number };
+  $size6?: { $y?: number };
 };
 
 /**
- * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
- * is present. There is no public hide API; theme indices 25–29 are no-ops.
- * ponytail: private `$w4.$rootView0.$editor3` path (same as setVScrollVisible).
+ * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible).
+ * SideDiffView exposes no setPosition.
  */
-function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
-  const mapBg = (
-    sideDiff as {
-      $w4?: { $rootView0?: { $editor3?: { $colors?: { $codeMapBg?: CodeMapBg } } } };
-    }
-  ).$w4?.$rootView0?.$editor3?.$colors?.$codeMapBg;
-  if (!mapBg) return;
-  const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
-  mapBg.$deletedColor = clear;
-  mapBg.$insertedColor = clear;
-  mapBg.$editedColor = clear;
-  mapBg.$editedColor2 = clear;
-  mapBg.$excludedColor = clear;
+function sideDiffEditor(sideDiff: SideDiffView | null): SideDiffEditor | undefined {
+  return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
+    ?.$rootView0?.$editor3;
+}
+
+/**
+ * setTheme rebuilds the palette, so a hidden code map must be re-hidden after
+ * every theme write; setModel redraws the map the same way.
+ */
+function applyTheme(sideDiff: SideDiffView, theme: Parameters<SideDiffView['setTheme']>[0]): void {
+  sideDiff.setTheme(theme);
+  sideDiff.setCodeMapVisible(false);
+}
+
+function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
+  sideDiff.setModel(model);
+  sideDiff.setCodeMapVisible(false);
+}
+
+/**
+ * Silent caret for this side's document line for the aligned view row. Does not
+ * scroll (table / Navigate By own that). The caret band marks the current line on
+ * unchanged rows, and diff-coloured rows keep their diff fill. View index ≠
+ * document line when fillers sit above the row — map via sideLine.
+ * ponytail: `$model.$caretLine0` is SideDiff's only caret channel. The pane
+ * writes it here and reads it back after Sudu moves the caret on a keypress or
+ * click.
+ * Upgrade when SideDiffView grows getCaretLine/setCaretLine and setCaretListener;
+ * the Java EditorComponent.setCaretLineObserver bridge already exists.
+ */
+function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
+  const row = props.rows[viewRow1 - 1];
+  const docLine = row ? sideLine(row) : null;
+  // Filler on this side: no line is current here. Repaint the search matches so
+  // they stay, and leave the sibling caret alone.
+  if (docLine == null) {
+    paintCanvasRanges();
+    return false;
+  }
+  if (!props.rowsFromModel) {
+    paintCanvasRanges();
+    return false;
+  }
+  const model = sideDiffEditor(sideDiff)?.$model;
+  if (!model) return false;
+  model.$caretLine0 = docLine - 1;
+  paintCanvasRanges();
+  return true;
 }
 
 let view: SideDiffView | null = null;
@@ -342,6 +436,8 @@ let suduApi: SuduApi | null = null;
 let disposed = false;
 let booting = false;
 let resizeEpoch = 0;
+/** Document caret at pointerdown (capture); mousedown skips emit if unchanged. */
+let caretAtPointerDown: number | null = null;
 /** Device px applied by the parent; its own scroll echo must not bounce back. */
 let pendingEcho = -1;
 /** CSS scrollTop just written by the editor or by setScrollCss. The browser
@@ -349,6 +445,8 @@ let pendingEcho = -1;
 let mirroredScrollTop: number | null = null;
 /** Scroll requested before SideDiff has booted. Applied at the end of boot. */
 let pendingScrollCss: number | null = null;
+/** Device-px scroll requested before the ratio is known; boot converts it once. */
+let pendingScrollDevice: number | null = null;
 
 const fileOptions = computed<SourceSelectOption[]>(() => {
   const files = props.files?.length ? props.files : [props.metrics];
@@ -521,7 +619,32 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   e.stopPropagation();
 }
 
+/** Tell the sibling pane the same visual offset, in device px for its own ratio. */
+function emitScrollDevice(css: number): void {
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!(dpr > 0)) return;
+  props.scrollListener?.(deviceScrollFromCss(css, dpr));
+}
+
+/** Parent-driven scroll in device px: back to CSS for the table, or seed boot. */
+function setScrollDevice(devicePos: number): void {
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!view || !(dpr > 0)) {
+    pendingScrollDevice = devicePos;
+    pendingScrollCss = null;
+    return;
+  }
+  setScrollCss(cssScrollFromDevice(devicePos, dpr));
+}
+
 function onEditorScroll(vScrollPos: number): void {
+  // SideDiff reveals the caret before its own layout, so its internal height is still 0.
+  const editorHeight = sideDiffEditor(view)?.$size6?.$y;
+  // shortcut: private Sudu $size6.$y; a rename silently disables this guard and the boot offset returns.
+  if (editorHeight === 0) {
+    setScrollCss(getScrollCss());
+    return;
+  }
   const dpr = measurement.value?.dpr ?? 0;
   if (!(dpr > 0)) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
@@ -538,7 +661,7 @@ function onEditorScroll(vScrollPos: number): void {
   }
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
-  props.scrollListener?.(applied);
+  emitScrollDevice(applied);
 }
 
 function onTableScroll(): void {
@@ -559,32 +682,171 @@ function onTableScroll(): void {
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = scroll.scrollTop;
-  props.scrollListener?.(scroll.scrollTop);
+  emitScrollDevice(scroll.scrollTop);
 }
 
 /** Bind the canvas document and remember the text those lines were built from. */
 function bindDiffModel(model: ITextDiffModel | null | undefined): void {
   if (!view || !model) return;
-  view.setModel(model);
+  // setModel resets the document scroll and echoes 0; keep the pane's offset.
+  const keep = getScrollCss();
+  applyModel(view, model);
   canvasText = textForSideDiff(props.metrics.text);
+  if (keep) setScrollCss(keep);
 }
 
 /**
- * Paint matches on the document currently on the canvas. A newer `metrics.text`
- * is ignored until `bindDiffModel` runs. An empty query clears.
+ * Paint search matches on the document currently on the canvas. A newer
+ * `metrics.text` is ignored until `bindDiffModel` runs. An empty query clears
+ * the matches.
  */
-function applySearchHighlights(): void {
+function paintCanvasRanges(): void {
   if (!view || canvasText == null) return;
-  const ranges = matchRanges(canvasText, props.searchQuery ?? '');
+  const ranges = matchRanges(withoutMissingSourceBanner(canvasText), props.searchQuery ?? '');
   view.highlightRanges(ranges.length ? ranges : null);
 }
 
-/** Metrics row click scrolls the canvas to the same view row; SideDiff has no caret API. */
+/** Apply native caret + theme for the shared current view row (or hide when null). */
+function applyCurrentViewRow(row1: number | null): void {
+  if (!view) return;
+  if (row1 == null) {
+    paintCanvasRanges();
+    applyTheme(view, idleTheme.value);
+    return;
+  }
+  const painted = setCaretViewRow(view, row1);
+  // A filler row owns no line on this side, so keep the idle theme: the caret
+  // theme would light the line the caret was left on.
+  applyTheme(view, painted ? caretTheme.value : idleTheme.value);
+}
+
+/**
+ * Navigation jump: focus this canvas, then write the caret for the jumped row.
+ * Sudu paints the caret glyph only while the canvas has focus.
+ */
+function focusCurrentRow(row1: number): void {
+  if (!view) return;
+  view.focus();
+  applyCurrentViewRow(row1);
+}
+
+/**
+ * Metrics row click marks both panes; it never scrolls either plane. A filler row
+ * has no source line on this side, so the code plane cannot show the mark.
+ */
 function onRowClick(line: number): void {
-  const css = Math.max(0, (line - 1) * rowH.value);
+  const row = props.rows[line - 1];
+  if (!row || sideLine(row) == null) return;
+  emit('select-view-row', line);
+}
+
+/** Vertical caret keys; the caret lands after the editor's own keydown handling. */
+const CARET_MOVE_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);
+
+/** Scroll only when the row sits outside the visible table area, so one caret step never jumps. */
+function revealViewRowIfOutside(line: number): void {
+  const scroll = tableScrollEl.value;
+  if (!scroll) return;
+  const top = (line - 1) * rowH.value;
+  const viewTop = scroll.scrollTop;
+  // clientHeight is 0 until layout; then no row is visible and the scroll below applies.
+  if (top >= viewTop && top + rowH.value <= viewTop + scroll.clientHeight) return;
+  const css = top < viewTop ? top : Math.max(0, top + rowH.value - scroll.clientHeight);
   setScrollCss(css);
   // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
-  props.scrollListener?.(getScrollCss());
+  emitScrollDevice(getScrollCss());
+}
+
+/** Map a 1-based document line to its aligned view row, mark it, scroll only at the edge. */
+function markDocLine(docLine: number): void {
+  const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
+  if (viewIndex < 0) return;
+  revealViewRowIfOutside(viewIndex + 1);
+  emit('select-view-row', viewIndex + 1);
+}
+
+/** Wait four frames for the editor caret to land; SideDiff commits the move after its own microtask. */
+const CARET_SETTLE_FRAMES = 4;
+let caretReadFrame: number | null = null;
+let caretReadBefore: number | null = null;
+let caretReadFrames = 0;
+
+function clearCaretRead(): void {
+  if (caretReadFrame != null) cancelAnimationFrame(caretReadFrame);
+  caretReadFrame = null;
+}
+
+/** Read the settled caret line; SideDiff writes it after its keydown handler returns. */
+function readCaretAfterFrame(): void {
+  caretReadFrame = null;
+  if (disposed || !view) return;
+  const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+  if (line0 != null && line0 !== caretReadBefore) {
+    markDocLine(line0 + 1);
+    return;
+  }
+  // A caret at the document edge keeps its line; the retries stop at the frame cap.
+  if (++caretReadFrames < CARET_SETTLE_FRAMES) {
+    caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
+  }
+}
+
+/**
+ * Keyboard caret move in the canvas: mark the mapped view row in both panes.
+ * Capture phase runs before SideDiff's own keydown handler. That handler queues
+ * its caret write as a microtask, so a microtask queued here reads the old line;
+ * the frame after the dispatch reads the new one.
+ * A newer key replaces the pending read, and a lost view or disposal skips the mark.
+ */
+function onEditorKeyDown(event: KeyboardEvent): void {
+  if (!view || event.altKey || event.metaKey) return;
+  // Ctrl+PageUp/PageDown move the caret to the first/last visible line; Ctrl+arrows only scroll.
+  if (event.ctrlKey && event.key !== 'PageUp' && event.key !== 'PageDown') return;
+  if (!CARET_MOVE_KEYS.has(event.key)) return;
+  // Capture phase sees the pre-move caret; SideDiff writes the new line later in this dispatch.
+  clearCaretRead();
+  caretReadBefore = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
+  caretReadFrames = 0;
+  caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
+}
+
+/** Capture document caret before SideDiff's canvas mousedown moves it. */
+function onEditorPointerDownCapture(): void {
+  if (!view) return;
+  caretAtPointerDown = sideDiffEditor(view)?.$model?.$caretLine0 ?? null;
+}
+
+/** View row under the pointer. The canvas paints at `lineHeight * i - scroll`, so add the scroll. */
+function viewRowAtPointer(event: MouseEvent): number | null {
+  const row = Math.floor((event.offsetY + getScrollCss()) / rowH.value) + 1;
+  return row >= 1 && row <= props.rows.length ? row : null;
+}
+
+/**
+ * Canvas click. SideDiff moves the caret in its own canvas mousedown listener,
+ * which runs before this host listener on bubble, so a text-row click already
+ * reads the clicked document line. A click that leaves the caret unchanged (gutter,
+ * filler row, or the row the caret already sits on) marks the pointer's row instead.
+ * Scroll both planes only when the marked row sits outside the visible table area.
+ */
+function onEditorMouseDown(event: MouseEvent): void {
+  if (event.button !== 0 || !view) return;
+  const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
+  if (line0 == null || line0 < 0) return;
+  const docLine = line0 + 1;
+  // The caret did not move, so this click hit a gutter, a filler row, or the row
+  // the caret already sits on: mark the pointer's row, not the stale caret line.
+  // Boot / unmarked still emits so a first click on line 1 marks.
+  if (caretAtPointerDown != null && line0 === caretAtPointerDown) {
+    const clicked = viewRowAtPointer(event);
+    if (clicked == null) return;
+    // A filler row has no line on this side: mark it, but never scroll back.
+    const row = props.rows[clicked - 1];
+    if (row && sideLine(row) != null) revealViewRowIfOutside(clicked);
+    emit('select-view-row', clicked);
+    return;
+  }
+  markDocLine(docLine);
 }
 
 function bindTableScroll(): void {
@@ -630,27 +892,35 @@ async function boot(): Promise<void> {
       {
         containerId,
         workers: props.workers,
-        theme: DIFF_EDITOR_THEME,
+        theme: idleTheme.value,
         readonly: true,
         // Keep the language parser so both sides keep syntax colors.
         disableParser: false,
       },
       props.side === 'left',
     );
-    // Clear before setModel so drawCodeMap / applyDiffPalette paint a transparent map.
-    hideSideDiffCodeMap(view);
-    bindDiffModel(props.diffModel);
+    // Hide the code map through the public API; theme and model writes re-hide it.
+    view.setCodeMapVisible(false);
+    if (props.diffModel) bindDiffModel(props.diffModel);
     // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
-    const seeded = pendingScrollCss != null;
-    const initial = pendingScrollCss ?? (tableScrollEl.value ? getScrollCss() : null);
+    const dpr = measurement.value?.dpr ?? 0;
+    const seeded = pendingScrollCss != null || pendingScrollDevice != null;
+    const initial =
+      pendingScrollCss ??
+      (pendingScrollDevice != null && dpr > 0
+        ? cssScrollFromDevice(pendingScrollDevice, dpr)
+        : null) ??
+      (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
-    if (!seeded && initial) props.scrollListener?.(getScrollCss());
-    applySearchHighlights();
+    if (!seeded && initial) emitScrollDevice(getScrollCss());
+    paintCanvasRanges();
+    // A Navigate By that landed before boot still needs the caret / theme.
+    applyCurrentViewRow(props.currentViewRow ?? null);
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -713,14 +983,32 @@ watch(
   (model) => {
     // setModel replaces the document the ranges were written on.
     bindDiffModel(model);
-    applySearchHighlights();
+    applyCurrentViewRow(props.currentViewRow ?? null);
+  },
+);
+
+// A workspace fill swaps placeholder text for real text on one side.
+watch(blankedGutter, () => applyCurrentViewRow(props.currentViewRow ?? null));
+
+// A mark set before the model lands has no caret yet; re-apply it once rows exist.
+watch(
+  () => props.rowsFromModel,
+  (fromModel) => {
+    if (fromModel) applyCurrentViewRow(props.currentViewRow ?? null);
   },
 );
 
 watch(
   () => props.searchQuery,
   () => {
-    applySearchHighlights();
+    paintCanvasRanges();
+  },
+);
+
+watch(
+  () => props.currentViewRow,
+  (row) => {
+    applyCurrentViewRow(row ?? null);
   },
 );
 
@@ -731,6 +1019,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearCaretRead();
   window.removeEventListener('resize', onViewportResize);
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
@@ -743,6 +1032,7 @@ onBeforeUnmount(() => {
 /** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
 function setScrollCss(css: number): void {
   pendingScrollCss = css;
+  pendingScrollDevice = null;
   const dpr = measurement.value?.dpr ?? 0;
   if (!view || !(dpr > 0)) return;
   pendingScrollCss = null;
@@ -763,18 +1053,18 @@ function setScrollCss(css: number): void {
   scrollCss.value = applied;
 }
 
-/** Jump to a view row (change navigation). */
+/** Jump to a view row (change navigation); returns the device-px offset for the mirror. */
 function scrollToRow(index: number): number {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  return css;
+  return deviceScrollFromCss(css, measurement.value?.dpr ?? 1);
 }
 
 function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, scrollToRow });
+defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
 </script>
 
 <template>
@@ -796,17 +1086,6 @@ defineExpose({ setScrollCss, scrollToRow });
         :test-id="`source-diff-file-${side}`"
         @update:model-value="emit('select-file', $event)"
       />
-      <button
-        v-if="workspaceAvailable"
-        type="button"
-        class="pr-src-diff-pane__icon-btn"
-        :data-testid="`source-diff-workspace-${side}`"
-        :aria-label="workspaceTitle"
-        :title="workspaceTitle"
-        @click="emit('pick-workspace')"
-      >
-        <PrIcon name="add-baseline" />
-      </button>
       <SourcePillSelect
         class="pr-src-diff-pane__nav"
         :caption="t('sourceNavigateBy', locale)"
@@ -815,6 +1094,16 @@ defineExpose({ setScrollCss, scrollToRow });
         :test-id="`source-diff-navigate-${side}`"
         @update:model-value="emit('update:navigateBy', $event)"
       />
+      <button
+        v-if="workspaceAvailable && loadError == null && !noContentCard"
+        type="button"
+        class="pr-src-diff-pane__workspace-pick"
+        :data-testid="`source-diff-workspace-pick-${side}`"
+        :aria-label="workspaceTitle"
+        @click="emit('pick-workspace')"
+      >
+        {{ workspaceTitle }}
+      </button>
     </div>
     <div
       class="pr-src-diff-pane__surface"
@@ -825,87 +1114,110 @@ defineExpose({ setScrollCss, scrollToRow });
         data-testid="source-diff-head"
         :style="{ height: `${rowH}px`, lineHeight: `${rowH}px` }"
       >
-      <div class="pr-src-diff-pane__head-editor">
-        <table class="pr-src-diff-pane__head-table">
-          <colgroup>
-            <col class="pr-src-diff-pane__col-line">
-            <col>
-          </colgroup>
-          <thead>
-            <tr>
-              <th title="#">
-                #
-              </th>
-              <th :title="t('sourceDiffSourcePane', locale)">
-                {{ t('sourceDiffSourcePane', locale) }}
-              </th>
-            </tr>
-          </thead>
-        </table>
-      </div>
-      <div class="pr-src-diff-pane__head-metrics">
-        <table class="pr-src-diff-pane__head-table">
-          <colgroup>
-            <col
-              v-for="col in metricColumns"
-              :key="col.id"
-              :class="`pr-src-metrics__col--${col.id}`"
-              :style="metricColStyle(col.id)"
-            >
-          </colgroup>
-          <thead>
-            <tr>
-              <th
+        <div class="pr-src-diff-pane__head-editor">
+          <table class="pr-src-diff-pane__head-table">
+            <colgroup>
+              <col class="pr-src-diff-pane__col-line">
+              <col>
+            </colgroup>
+            <thead>
+              <tr>
+                <th title="#">
+                  #
+                </th>
+                <th :title="t('sourceDiffSourcePane', locale)">
+                  {{ t('sourceDiffSourcePane', locale) }}
+                </th>
+              </tr>
+            </thead>
+          </table>
+        </div>
+        <div class="pr-src-diff-pane__head-metrics">
+          <table class="pr-src-diff-pane__head-table">
+            <colgroup>
+              <col
                 v-for="col in metricColumns"
                 :key="col.id"
-                :title="col.label"
-                class="pr-src-diff-pane__metric-th"
-                :class="[
-                  { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
-                  isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
-                ]"
+                :class="`pr-src-metrics__col--${col.id}`"
+                :style="metricColStyle(col.id)"
               >
-                <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
-                <span
-                  v-if="sourceColCanResize(metricColIds, col.id)"
-                  class="pr-src-diff-pane__col-resize"
-                  data-testid="source-col-resize"
-                  :data-col="col.id"
-                  role="separator"
-                  :aria-label="t('sourceResizeColumn', locale)"
-                  @pointerdown="onMetricColResizeDown(col.id, $event)"
-                />
-              </th>
-            </tr>
-          </thead>
-        </table>
+            </colgroup>
+            <thead>
+              <tr>
+                <th
+                  v-for="col in metricColumns"
+                  :key="col.id"
+                  :title="col.label"
+                  class="pr-src-diff-pane__metric-th"
+                  :class="[
+                    { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
+                    isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+                  ]"
+                >
+                  <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
+                  <span
+                    v-if="sourceColCanResize(metricColIds, col.id)"
+                    class="pr-src-diff-pane__col-resize"
+                    data-testid="source-col-resize"
+                    :data-col="col.id"
+                    role="separator"
+                    :aria-label="t('sourceResizeColumn', locale)"
+                    @pointerdown="onMetricColResizeDown(col.id, $event)"
+                  />
+                </th>
+              </tr>
+            </thead>
+          </table>
+        </div>
       </div>
-    </div>
-    <div class="pr-src-diff-pane__body">
-      <div
-        ref="editorHost"
-        class="pr-src-diff-pane__editor"
-      />
-      <p
-        v-if="loadError"
-        class="pr-src-diff-pane__error"
-        :data-testid="`source-diff-error-${side}`"
-      >
-        {{ loadError }}
-      </p>
-      <SourceMetricsTable
-        v-model:column-widths="metricColWidths"
-        :file="viewMetrics"
-        :hide-empty-columns="false"
-        :row-tones="rowTones"
-        :current-line="null"
-        :row-height-css="rowH"
-        :show-header="false"
-        :show-line-numbers="false"
-        :locale="locale"
-        @row-click="onRowClick"
-      />
-    </div>
+      <div class="pr-src-diff-pane__body">
+        <div class="pr-src-diff-pane__code">
+          <div
+            ref="editorHost"
+            class="pr-src-diff-pane__editor"
+            @pointerdown.capture="onEditorPointerDownCapture"
+            @mousedown="onEditorMouseDown"
+            @keydown.capture="onEditorKeyDown"
+          />
+          <div
+            v-if="noContentCard"
+            class="pr-src-diff__empty pr-src-diff-pane__no-content"
+            :data-testid="`source-diff-no-content-${side}`"
+          >
+            <span class="pr-src-diff__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <button
+              v-if="workspaceAvailable"
+              type="button"
+              class="pr-src-diff__empty-btn"
+              :data-testid="`source-diff-workspace-pick-${side}`"
+              :title="workspaceTitle"
+              :aria-label="workspaceTitle"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
+          </div>
+        </div>
+        <p
+          v-if="loadError"
+          class="pr-src-diff-pane__error"
+          :data-testid="`source-diff-error-${side}`"
+        >
+          {{ loadError }}
+        </p>
+        <SourceMetricsTable
+          v-model:column-widths="metricColWidths"
+          :file="viewMetrics"
+          :hide-empty-columns="false"
+          :row-tones="rowTones"
+          :current-line="currentViewRow ?? null"
+          :row-height-css="rowH"
+          :show-header="false"
+          :show-line-numbers="false"
+          :locale="locale"
+          @row-click="onRowClick"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -945,31 +1257,6 @@ defineExpose({ setScrollCss, scrollToRow });
 .pr-src-diff-pane__nav :deep(.pr-source-view__select) {
   width: 174px;
   max-width: 174px;
-}
-
-.pr-src-diff-pane__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: #363636;
-  color: #b3b3b3;
-  cursor: pointer;
-}
-
-.pr-src-diff-pane__icon-btn:hover {
-  background: var(--pr-surface-hover, #424242);
-  color: #ffffff;
-}
-
-.pr-src-diff-pane__icon-btn:focus-visible {
-  outline: 2px solid var(--pr-playhead, #3078f0);
-  outline-offset: 1px;
 }
 
 .pr-src-diff-pane__surface {
@@ -1127,11 +1414,86 @@ defineExpose({ setScrollCss, scrollToRow });
   border-left: 1px solid #2a2a2a;
 }
 
-.pr-src-diff-pane__editor {
+.pr-src-diff-pane__code {
   position: relative;
+  display: flex;
   flex: 0 0 55.5%;
   min-width: 0;
   overflow: hidden;
+}
+
+.pr-src-diff-pane__editor {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Same card as the absent-baseline pane; it replaces the blank canvas text. */
+.pr-src-diff__empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.pr-src-diff-pane__no-content {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* The card overlays the canvas; only its pick may take the pointer. */
+  pointer-events: none;
+}
+
+.pr-src-diff__empty-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  color: #999999;
+  cursor: pointer;
+}
+
+.pr-src-diff__empty-btn:hover {
+  color: #e5e5e5;
+  border-color: #555555;
+}
+
+/* Pane-bar control: right edge, same 28px box and flat #2a2a2a pill as the select. */
+.pr-src-diff-pane__workspace-pick {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 200px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #999999;
+  font-family: inherit;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-src-diff-pane__workspace-pick:hover {
+  background: #393b40;
 }
 
 .pr-src-diff-pane__error {
