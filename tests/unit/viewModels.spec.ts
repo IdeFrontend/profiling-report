@@ -1524,6 +1524,45 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(bandwidthCardsFromRows([])).toEqual([]);
   });
 
+  it('PR-VM-020 (DATA-8): bandwidthCardsFromRows averages per-row aic + aiv sums', () => {
+    const rows = [
+      {
+        block_id: '0',
+        'aic_main_mem_read_bw(GB/s)': '100',
+        'aiv_main_mem_read_bw(GB/s)': 'NA',
+      },
+      {
+        block_id: '1',
+        'aic_main_mem_read_bw(GB/s)': 'NA',
+        'aiv_main_mem_read_bw(GB/s)': '100',
+      },
+    ];
+    // Per-row totals are 100 and 100 → mean 100, never the 200 sum of side means.
+    expect(bandwidthCardsFromRows(rows)).toEqual([
+      { id: 'input', sides: [{ side: 'aicore', measuredGBs: 100, peakGBs: 1600 }] },
+    ]);
+  });
+
+  it('PR-VM-020 (DATA-8): bandwidthCardsFromRows counts one spelling per side', () => {
+    const rows = [
+      {
+        block_id: '0',
+        'aic_main_mem_read_bw(GB/s)': '400',
+        aic_main_mem_read_bw: '400',
+        'aiv_main_mem_read_bw(GB/s)': '0',
+        aiv_main_mem_read_bw: '0',
+        'aic_main_mem_write_bw(GB/s)': '400',
+        aic_main_mem_write_bw: '400',
+        'aiv_main_mem_write_bw(GB/s)': '0',
+        aiv_main_mem_write_bw: '0',
+      },
+    ];
+    expect(bandwidthCardsFromRows(rows)).toEqual([
+      { id: 'input', sides: [{ side: 'aicore', measuredGBs: 400, peakGBs: 1600 }] },
+      { id: 'output', sides: [{ side: 'aicore', measuredGBs: 400, peakGBs: 1600 }] },
+    ]);
+  });
+
   it('PR-VM-021 (DATA-19): computeCardFromRows measures the block row, peaks stay chip-level', () => {
     const summary = { aicFlopsTheoretical: 20, aivFlopsTheoretical: 10 };
     const rows = [{ 'aic_cube_fops': '3e7', 'aic_time(us)': '1.5' }];

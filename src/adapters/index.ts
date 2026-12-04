@@ -27,6 +27,18 @@ export {
 /** Compute profile entry (alias of today's adaptPayloads). */
 export { adaptPayloads as adaptCompute } from './adaptRep';
 export {
+  speedOfLightFromPipeOccupancy,
+  speedOfLightFromRows,
+  speedOfLightMemoryFromComputeRows,
+  speedOfLightMemoryFromGm,
+  speedOfLightMemoryFromRooflineTexts,
+  speedOfLightModelFromBars,
+} from './speedOfLight';
+export type {
+  SpeedOfLightMemoryOptions,
+  SpeedOfLightRooflineTexts,
+} from './speedOfLight';
+export {
   adaptEmulate,
   isEmulateLeaf,
   readEmulateManifest,

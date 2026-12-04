@@ -160,7 +160,8 @@ export function emulateRooflineAnalysisPassed(analysisStateCsv?: string): boolea
   return passed === true;
 }
 
-function normalizeMemoryLevel(raw: string): MemoryLevel | undefined {
+/** Producer CSV / JSON memory level → canonical level (DATA-57a / DATA-60). */
+export function normalizeMemoryLevel(raw: string): MemoryLevel | undefined {
   const t = raw.trim();
   if ((MEMORY_LEVEL_ORDER as readonly string[]).includes(t)) return t as MemoryLevel;
   const upper = t.toUpperCase();

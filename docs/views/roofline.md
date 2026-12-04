@@ -13,13 +13,13 @@
 
 ![Product Roofline card](../ui/source/930-legacy/v930/roofline-card-2026-10-15.png)
 
-**1130 export (Roofline / Throughput tab states; tabs remain omitted in code, DATA-37f):** ![Roofline and Throughput](../ui/source/1130/RooflineThroughput/screenshot.png)
+**1130 export (Roofline / Throughput tab states; the panel ships both tabs per DATA-60 — 内存单元 / 通路 / 搬运 remain omitted, DATA-37f):** ![Roofline and Throughput](../ui/source/1130/RooflineThroughput/screenshot.png)
 
 **Component crop:** ![Roofline](../../src/ui/StatsAside/RooflinePanel/visual/roofline.png)
 
 ## Purpose
 
-Log-log intensity vs achieved performance chart with **multi-series** AIV/AIC theoretical roofs, colored measured points, and optional op-mix labels. Tabs 内存单元 / 通路 / 搬运 are **omitted**.
+Log-log intensity vs achieved performance chart with **multi-series** AIV/AIC theoretical roofs, colored measured points, and optional op-mix labels. Tabs: **Roofline | Throughput** (**Roofline | 吞吐量** in zh-CN; the new labels are localized per DATA-60); the Throughput tab shows the **Speed Of Light (SOL)** card. 内存单元 / 通路 / 搬运 remain **omitted** (DATA-37f).
 
 ## View-model
 
@@ -28,11 +28,12 @@ Log-log intensity vs achieved performance chart with **multi-series** AIV/AIC th
 | `reportModel.roofline.points[]` | Measured points (`color` matches series) | **Required to show** |
 | `roofline.series[]` | AIV/AIC dtype roofs (`p_peak`, `b_peak`) | Required when shown |
 | `roofline.mixLabels` | Op-mix annotation | Optional |
+| `reportModel.speedOfLight.bars[]` | Throughput-tab **Speed Of Light** rows (Cube / Vector / Memory; zh-CN 内存), raw unclamped ratio | Optional; the Throughput tab is hidden when empty |
 | capability `roofline` | Feature gate | **Derived** when points exist; host `capabilities` overrides wholesale |
 
 ## Hide rule
 
-No usable points → hide panel ([DATA-30](../context/decisions/DATA.md)). Adapter advertises `roofline` when points exist.
+No usable points → hide panel ([DATA-30](../context/decisions/DATA.md)). Adapter advertises `roofline` when points exist. The **Roofline | Throughput** tabs are chrome on that same panel and appear only when `speedOfLight` has at least one usable bar; without one the panel keeps the single-chart chrome (no tab strip) and the chart still mounts. The section mount stays roofline points + capability (PR-STATS-015).
 
 ## Axes and roof (npu-compute §11.8)
 
@@ -53,6 +54,20 @@ No usable points → hide panel ([DATA-30](../context/decisions/DATA.md)). Adapt
 | cube | int8/fp8 | `cube_num × 8192 × 2 × frequency / 1e6` |
 | vector | fp16/bf16 | `vector_num × 128 × 2 × frequency / 1e6` |
 | vector | fp32 / int32 | `vector_num × 64 × 2 × frequency / 1e6` |
+
+## Throughput / Speed Of Light (DATA-60)
+
+The **Throughput** tab (zh-CN **吞吐量**) renders the **Speed Of Light (SOL) [%]** card (zh-CN title **光速（SOL）[%]**) from [`1130/RooflineThroughput`](../ui/source/1130/RooflineThroughput/screenshot.png): **Cube**, **Vector**, and **Memory** (zh-CN **内存**) bars on a 0–100% track, with the remainder after each bar hatched. Cube / Vector keep their English unit names; the tooltip basis strings are Chinese-first with the English term in parentheses in zh-CN. The model stores the **raw unclamped ratio**; the view clamps the painted bar and the percent label to 0–100%. A row with no data is omitted (the compute peak defaults to 1600 when missing or non-positive; an emulate level without a positive peak is skipped); **no usable bar leaves `reportModel.speedOfLight` absent and the Throughput tab omitted** (the panel keeps its single-chart chrome, no tab strip) — the section still mounts when `roofline.points` exist and the `roofline` capability is passed (PR-STATS-015).
+
+| Row | Compute | Emulate |
+| --- | --- | --- |
+| **Cube** | `summary.jsonl` → `category: PipeUtilization` → `aic_cube_ratio` (**All**), or the picked block's `PipeUtilization.csv` row | **Cube** pipe of `PipeUtilizationHist` (falling back to `PipesUtilization` when hist is absent) |
+| **Vector** | `aiv_vec_ratio` from the same `PipeUtilization` source | **max of the AIV0 / AIV1 Vector pipes** of `PipeUtilizationHist` — never the average ([UI-54](../context/decisions/UI.md)); `PipesUtilization` is the fallback source |
+| **Memory** | max non-`NA` `*_bw_usage_rate(%)` path of the `Memory` category (**All**) / `Memory.csv` row (block), ÷ 100 (the columns are already peak-relative percent; when several rows carry one path key, that key is the mean of its non-`NA` cells — a negative cell is invalid telemetry and excluded from the mean — then the max over keys); else GM **(read + write)** ÷ `aicore_gm_bw_theoretical(GB/s)` (default **1600**) — GB/s | `RooflinePoints.ThroughputGBs` ÷ `RooflineBandwidthPeaks.PeakGBs`, joined by `Unit` + `MemoryLevel`, duration-weighted per level by `DurationTicks`, then max over levels — GiB/s for both fields |
+
+The aggregate `aicore_gm_bw_usage_rate(%)` is the producer's mean of the per-path rates, not a memory level, so it never wins the compute Memory row. Emulate Memory per level: achieved = `Σ(ThroughputGBs × DurationTicks) / Σ(DurationTicks)`, peak = that level's maximum positive `PeakGBs`, ratio = achieved ÷ peak; only rows with finite positive `DurationTicks` contribute, and a level whose total positive duration is zero is **skipped** (there is no unweighted-mean fallback). A level with no usable positive peak is skipped too — the divisor is never zero, and another level's peak is never substituted. The row takes the maximum ratio across levels. The Memory bar alone follows the packed-`AnalysisState` roofline gate ([DATA-57a](../context/decisions/interim/DATA.md#data-57a)); Cube and Vector stay independent of it.
+
+**Cube / Vector are pipe-active ratios** (the Nsight Compute analogue); **Memory is achieved ÷ peak bandwidth** with the max over memory levels (the Nsight Memory analogue). The stored ratio is raw and may exceed 1; only the painted width and percent label clamp to 0–100%. Bar and axis labels are **integer percents** (`50%`, `0%`, `100%`) per the 1130 design — an explicit [PR-STATS-060](../../src/ui/StatsAside/StatsAside.spec.md) exception — while tooltip raw values keep the aside's two-decimal format. Compute rows share the one block selector — **All** = the `summary.jsonl` category, a picked id = that block's CSV row ([DATA-19](../context/decisions/DATA.md) / [DATA-28](../context/decisions/DATA.md) / [DATA-29](../context/decisions/DATA.md)); emulate has **All only**. The model sits beside `roofline` and never alters the chart's points, series, or capability; no `speedOfLight` capability is added, so the section mount stays roofline points + capability.
 
 ## Compute fill
 
@@ -93,4 +108,5 @@ Memory-level map (CSV → debug / HTML bw key): `SIMD-UB`→SIMD/`peakBandwidthS
 ## Related
 
 - Spec: [RooflinePanel.spec.md](../../src/ui/StatsAside/RooflinePanel/RooflinePanel.spec.md)
+- Decision: [DATA-60](../context/decisions/DATA.md) — Roofline | Throughput tabs + Speed Of Light (SOL) card; [DATA-37f](../context/decisions/interim/DATA.md#data-37f) — 内存单元 / 通路 / 搬运 tabs stay omitted
 - Product: npu-compute §11.8 / docx §11.2.4; emulate [DATA-57a](../context/decisions/interim/DATA.md#data-57a)
