@@ -207,6 +207,19 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model!.sides[0].dominantBound?.ratio).toBeCloseTo(0.55);
   });
 
+  it('treats a lone non-zero percent L1 root as percent scale', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,34.3
+0,2,7,frontend_bound,,,1,0
+0,2,25,backend_vec_bound,,,1,0
+0,2,21,backend_asu_bound,,,1,0
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.343);
+  });
+
   it('skips zero-ratio bounds for dominantBound', () => {
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue

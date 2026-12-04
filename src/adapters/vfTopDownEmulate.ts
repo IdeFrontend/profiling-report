@@ -68,10 +68,14 @@ function normalizeRatios(rows: SynthRow[]): number[] {
         L1_SET.has(r.name.toLowerCase()),
     )
     .map((r) => r.value);
-  const voters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
-  const over = voters.filter((v) => v > 1.5).length;
+  const allVoters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
+  // Vote among non-zero L1 roots so a lone percent root (34.3 / 0 / 0 / 0)
+  // is not outvoted by zero fillers into a fraction clamp.
+  const voters = allVoters.filter((v) => v !== 0);
+  const pool = voters.length > 0 ? voters : allVoters;
+  const over = pool.filter((v) => v > 1.5).length;
   // At-least-half (≥): a 2-of-4 percent L1 split must not clamp 45 → 1.0.
-  const asPercent = over * 2 >= voters.length;
+  const asPercent = over * 2 >= pool.length;
   return rows.map((r) => clampRatio(asPercent ? r.value / 100 : r.value));
 }
 

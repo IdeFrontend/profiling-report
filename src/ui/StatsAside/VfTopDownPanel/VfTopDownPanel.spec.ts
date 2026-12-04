@@ -207,6 +207,9 @@ describe('VfTopDownPanel', () => {
     expect(w.get('[data-testid="vf-topdown-legend-backend_vec_bound"]').classes()).toContain(
       'pr-vftd__legend-item--lit',
     );
+    expect(w.get('[data-testid="vf-topdown-legend-retired"]').classes()).toContain(
+      'pr-vftd__legend-item--dim',
+    );
     await seg.trigger('pointerleave');
     expect(seg.classes()).not.toContain('pr-vftd__bar-seg--lit');
 
@@ -216,6 +219,9 @@ describe('VfTopDownPanel', () => {
       'pr-vftd__bar-seg--lit',
     );
     expect(leg.classes()).toContain('pr-vftd__legend-item--lit');
+    expect(w.get('[data-testid="vf-topdown-legend-backend_vec_bound"]').classes()).toContain(
+      'pr-vftd__legend-item--dim',
+    );
   });
 
   it('PR-VFTD-008: tree selection + arrow expand/collapse; side toggle aria-pressed', async () => {
@@ -306,7 +312,44 @@ describe('VfTopDownPanel', () => {
     );
   });
 
-  it('PR-VFTD-010b: side toggle keeps focus when re-applying focusL1Key', async () => {
+  it('PR-VFTD-010b: focusL1Key selects the last duplicate L1 label', async () => {
+    const dup: VfTopDownModel = {
+      sides: [
+        {
+          side: 'aiv0',
+          label: 'Vector 0',
+          l1: [
+            {
+              id: 'frontend_bound',
+              label: 'frontend_bound',
+              ratio: 0.4,
+              colorKey: 'frontend_bound',
+            },
+          ],
+          nodes: [
+            { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.7 },
+            { id: '70', label: 'frontend_bound', parentId: null, level: 1, ratio: 0.4 },
+          ],
+        },
+      ],
+    };
+    const w = mount(VfTopDownPanel, {
+      props: {
+        model: dup,
+        mode: 'tree',
+        locale: 'en',
+        focusL1Key: 'frontend_bound',
+      },
+    });
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="vf-topdown-node-7"]').exists()).toBe(false);
+    expect(w.get('[data-testid="vf-topdown-node-70"]').classes()).toContain(
+      'pr-vftd__tree-row--selected',
+    );
+  });
+
+  it('PR-VFTD-010c: side toggle keeps focus when re-applying focusL1Key', async () => {
     const w = mount(VfTopDownPanel, {
       props: {
         model,

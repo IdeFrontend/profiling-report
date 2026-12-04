@@ -246,10 +246,13 @@ function onBarSegClick(l1Key: string) {
 
 function findL1NodeId(side: VfTopDownSide, l1Key: string): string | null {
   const key = l1Key.toLowerCase();
-  const hit = side.nodes.find(
-    (n) =>
-      (n.parentId == null || n.level === 1) && n.label.toLowerCase() === key,
-  );
+  // Last-wins — same rule as buildDisplayChildren / bar l1ByKey.
+  let hit: VfTopDownNode | undefined;
+  for (const n of side.nodes) {
+    if ((n.parentId == null || n.level === 1) && n.label.toLowerCase() === key) {
+      hit = n;
+    }
+  }
   return hit?.id ?? null;
 }
 
@@ -330,15 +333,8 @@ function onTreeKeydown(e: KeyboardEvent) {
     if (cur.depth > 0 && cur.node.parentId != null) {
       const parent = rows.find((r) => r.node.id === cur.node.parentId);
       if (parent) void selectNode(parent.node.id);
-      return;
     }
-    // Top-level already collapsed: previous top-level sibling.
-    for (let i = idx - 1; i >= 0; i--) {
-      if (rows[i].depth === 0) {
-        void selectNode(rows[i].node.id);
-        return;
-      }
-    }
+    // Depth 0 is only the synthetic total — no previous top-level sibling.
   }
 }
 
@@ -428,7 +424,10 @@ function pctHeatColor(ratio: number, selected: boolean): string {
           v-for="seg in activeSide.l1"
           :key="seg.id"
           class="pr-vftd__legend-item"
-          :class="{ 'pr-vftd__legend-item--lit': l1HoverId === seg.id }"
+          :class="{
+            'pr-vftd__legend-item--lit': l1HoverId === seg.id,
+            'pr-vftd__legend-item--dim': l1HoverId != null && l1HoverId !== seg.id,
+          }"
           :data-testid="`vf-topdown-legend-${seg.id}`"
           @pointerenter="setL1Hover(seg.id)"
           @pointerleave="setL1Hover(null)"
@@ -604,6 +603,10 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 .pr-vftd__legend-item--lit {
   color: #ffffff;
   background: #303030;
+}
+
+.pr-vftd__legend-item--dim {
+  opacity: 0.35;
 }
 
 .pr-vftd__swatch {
