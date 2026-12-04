@@ -374,7 +374,7 @@ function onAllChange(checked: boolean) {
           >
             {{ entries.length === 0 ? t('filterNoCards', locale) : t('filterNoMatches', locale) }}
           </p>
-          <template v-if="visibleEntries.length > 1">
+          <template v-if="queryText ? visibleEntries.length > 0 : visibleEntries.length > 1">
             <label
               class="pr-filter__item pr-filter__item--core"
             >
