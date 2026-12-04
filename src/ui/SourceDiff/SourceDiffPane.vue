@@ -282,8 +282,8 @@ const props = withDefaults(
     /** Sibling files offered by the pane header; defaults to `metrics` alone. */
     files?: SourceFileModel[];
     activeFileId?: string;
-    /** Vertical scroll in CSS px (parent mirrors it into the other pane). */
-    scrollListener?: (cssScroll: number) => void;
+    /** Vertical scroll in device px (parent mirrors it into the other pane). */
+    scrollListener?: (devicePos: number) => void;
     /** Metric column emphasized by Navigate By. */
     highlightColumn?: string | null;
     /**
@@ -342,25 +342,8 @@ const tableScrollEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
 const scrollCss = ref(0);
-/** True once SideDiff exists; the accent must not outlive it or cover the error. */
-const viewReady = ref(false);
 /** Placeholder side with no canvas text: the code plane shows a card instead. */
 const noContentCard = computed(() => blankedGutter.value && loadError.value == null);
-/**
- * Top of the 2px current-line accent in the code plane, in CSS px. The canvas
- * has no DOM rows; it paints at `lineHeight * i - scrollPos`, so the accent
- * tracks the same offset and hides on a row this side lacks.
- */
-const currentAccentTop = computed<number | null>(() => {
-  if (!props.rowsFromModel || !viewReady.value || loadError.value || noContentCard.value) {
-    return null;
-  }
-  const row1 = props.currentViewRow;
-  if (row1 == null) return null;
-  const row = props.rows[row1 - 1];
-  if (!row || sideLine(row) == null) return null;
-  return (row1 - 1) * rowH.value - scrollCss.value;
-});
 /** Font metrics measured once from a plain editor; SideDiff exposes no geometry. */
 const measurement = ref<DiffMeasurement | null>(null);
 
@@ -390,13 +373,14 @@ type CodeMapBg = {
 type SideDiffEditor = {
   $model?: { $caretLine0?: number };
   $colors?: { $codeMapBg?: CodeMapBg };
+  $size6?: { $y?: number };
 };
 
 /**
  * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible /
  * code-map hide). SideDiffView exposes no setPosition.
  */
-function sideDiffEditor(sideDiff: SideDiffView): SideDiffEditor | undefined {
+function sideDiffEditor(sideDiff: SideDiffView | null): SideDiffEditor | undefined {
   return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
     ?.$rootView0?.$editor3;
 }
@@ -477,6 +461,8 @@ let pendingEcho = -1;
 let mirroredScrollTop: number | null = null;
 /** Scroll requested before SideDiff has booted. Applied at the end of boot. */
 let pendingScrollCss: number | null = null;
+/** Device-px scroll requested before the ratio is known; boot converts it once. */
+let pendingScrollDevice: number | null = null;
 
 const fileOptions = computed<SourceSelectOption[]>(() => {
   const files = props.files?.length ? props.files : [props.metrics];
@@ -649,7 +635,32 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   e.stopPropagation();
 }
 
+/** Tell the sibling pane the same visual offset, in device px for its own ratio. */
+function emitScrollDevice(css: number): void {
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!(dpr > 0)) return;
+  props.scrollListener?.(deviceScrollFromCss(css, dpr));
+}
+
+/** Parent-driven scroll in device px: back to CSS for the table, or seed boot. */
+function setScrollDevice(devicePos: number): void {
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!view || !(dpr > 0)) {
+    pendingScrollDevice = devicePos;
+    pendingScrollCss = null;
+    return;
+  }
+  setScrollCss(cssScrollFromDevice(devicePos, dpr));
+}
+
 function onEditorScroll(vScrollPos: number): void {
+  // SideDiff reveals the caret before its own layout, so its internal height is still 0.
+  const editorHeight = sideDiffEditor(view)?.$size6?.$y;
+  // shortcut: private Sudu $size6.$y; a rename silently disables this guard and the boot offset returns.
+  if (editorHeight === 0) {
+    setScrollCss(getScrollCss());
+    return;
+  }
   const dpr = measurement.value?.dpr ?? 0;
   if (!(dpr > 0)) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
@@ -666,7 +677,7 @@ function onEditorScroll(vScrollPos: number): void {
   }
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
-  props.scrollListener?.(applied);
+  emitScrollDevice(applied);
 }
 
 function onTableScroll(): void {
@@ -687,7 +698,7 @@ function onTableScroll(): void {
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = scroll.scrollTop;
-  props.scrollListener?.(scroll.scrollTop);
+  emitScrollDevice(scroll.scrollTop);
 }
 
 /** Bind the canvas document and remember the text those lines were built from. */
@@ -759,7 +770,7 @@ function revealViewRowIfOutside(line: number): void {
   const css = top < viewTop ? top : Math.max(0, top + rowH.value - scroll.clientHeight);
   setScrollCss(css);
   // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
-  props.scrollListener?.(getScrollCss());
+  emitScrollDevice(getScrollCss());
 }
 
 /** Map a 1-based document line to its aligned view row, mark it, scroll only at the edge. */
@@ -917,7 +928,6 @@ async function boot(): Promise<void> {
       },
       props.side === 'left',
     );
-    viewReady.value = true;
     // applyModel re-clears after setModel; a model-less boot still needs the hide.
     if (props.diffModel) bindDiffModel(props.diffModel);
     else hideSideDiffCodeMap(view);
@@ -926,11 +936,17 @@ async function boot(): Promise<void> {
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
-    const seeded = pendingScrollCss != null;
-    const initial = pendingScrollCss ?? (tableScrollEl.value ? getScrollCss() : null);
+    const dpr = measurement.value?.dpr ?? 0;
+    const seeded = pendingScrollCss != null || pendingScrollDevice != null;
+    const initial =
+      pendingScrollCss ??
+      (pendingScrollDevice != null && dpr > 0
+        ? cssScrollFromDevice(pendingScrollDevice, dpr)
+        : null) ??
+      (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
-    if (!seeded && initial) props.scrollListener?.(getScrollCss());
+    if (!seeded && initial) emitScrollDevice(getScrollCss());
     paintCanvasRanges();
     // A Navigate By that landed before boot still needs the caret / theme.
     applyCurrentViewRow(props.currentViewRow ?? null);
@@ -1025,7 +1041,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   clearCaretRead();
-  viewReady.value = false;
   window.removeEventListener('resize', onViewportResize);
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
@@ -1038,6 +1053,7 @@ onBeforeUnmount(() => {
 /** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
 function setScrollCss(css: number): void {
   pendingScrollCss = css;
+  pendingScrollDevice = null;
   const dpr = measurement.value?.dpr ?? 0;
   if (!view || !(dpr > 0)) return;
   pendingScrollCss = null;
@@ -1058,18 +1074,18 @@ function setScrollCss(css: number): void {
   scrollCss.value = applied;
 }
 
-/** Jump to a view row (change navigation). */
+/** Jump to a view row (change navigation); returns the device-px offset for the mirror. */
 function scrollToRow(index: number): number {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  return css;
+  return deviceScrollFromCss(css, measurement.value?.dpr ?? 1);
 }
 
 function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
+defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
 </script>
 
 <template>
@@ -1203,11 +1219,6 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
               <PrIcon name="add-baseline" />
             </button>
           </div>
-          <div
-            v-if="currentAccentTop !== null"
-            class="pr-src-diff-pane__current-accent"
-            :style="{ top: `${currentAccentTop}px`, height: `${rowH}px` }"
-          />
         </div>
         <p
           v-if="loadError"
@@ -1415,20 +1426,6 @@ defineExpose({ setScrollCss, scrollToRow, focusCurrentRow });
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-}
-
-/* Current-row cue over the canvas, which paints no DOM rows: the 2px left bar
-   and a low-alpha tint. The layer is a child of the code plane, so `left/right`
-   track that plane and never touch the metrics strip. */
-.pr-src-diff-pane__current-accent {
-  position: absolute;
-  box-sizing: border-box;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  border-left: 2px solid #c8c8c8;
-  background: rgba(200, 200, 200, 0.12);
-  pointer-events: none;
 }
 
 /* Metrics fill the remaining width so the head columns sit over their values. */

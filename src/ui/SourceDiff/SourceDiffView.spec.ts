@@ -318,11 +318,11 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-link-left"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-link-right"]').exists()).toBe(false);
 
-    type ScrollPane = { setScrollCss: (css: number) => void };
-    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
-    const rightListener = panes[1]!.props('scrollListener') as (css: number) => void;
+    type ScrollPane = { setScrollDevice: (devicePos: number) => void };
+    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftListener = panes[0]!.props('scrollListener') as (devicePos: number) => void;
+    const rightListener = panes[1]!.props('scrollListener') as (devicePos: number) => void;
     leftListener(126);
     expect(rightSetScroll).toHaveBeenLastCalledWith(126);
     rightListener(54);
@@ -960,11 +960,6 @@ describe('SourceDiffView', () => {
     // The pane maps the settled caret to view row 3 and emits it; the parent re-marks both panes.
     expect(panes[0]!.emitted('select-view-row')?.at(-1)).toEqual([3]);
     expect(sudu.views[1]!.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(2);
-    const accents = wrapper.findAll('.pr-src-diff-pane__current-accent');
-    expect(accents).toHaveLength(2);
-    for (const accent of accents) {
-      expect(accent.attributes('style')).toContain('top: 36px');
-    }
 
     // The metrics click path still marks the same row in both panes.
     await panes[1]!.get('tr[data-line="5"]').trigger('click');

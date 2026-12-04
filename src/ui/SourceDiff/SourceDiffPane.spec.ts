@@ -39,6 +39,7 @@ const sudu = vi.hoisted(() => ({
       $rootView0: {
         $editor3: {
           $model: { $caretLine0: number };
+          $size6: { $y: number };
           $colors: {
             $codeMapBg: {
               $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
@@ -84,6 +85,7 @@ vi.mock('@sudu-ide/code-review', () => ({
         $rootView0: {
           $editor3: {
             $model: { $caretLine0: 0 },
+            $size6: { $y: 360 },
             $colors: { $codeMapBg: opaqueMap() },
           },
         },
@@ -309,6 +311,13 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-105: the editor host carries no overlay element', async () => {
+    const wrapper = await mountPane([row({ kind: 'same', leftLine: 1, rightLine: 1 })], 'left');
+    const host = wrapper.get('.pr-src-diff-pane__editor').element;
+    expect(host.children).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-106: each pane is a region named for its side', async () => {
     const left = await mountPane([], 'left');
     expect(left.attributes('role')).toBe('region');
@@ -430,13 +439,8 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('padding-left: 16px');
     expect(paneSrc).toContain('padding-right: 16px');
     expect(paneSrc).toContain('deviceFont / (dpr || 1)');
-    // The current-row layer is the only 2px bar in a diff pane, and it tints the row.
-    expect(paneSrc).toMatch(
-      /\.pr-src-diff-pane__current-accent \{[^}]*left: 0;[^}]*right: 0;[^}]*border-left: 2px solid #c8c8c8;[^}]*background: rgba\(200, 200, 200, 0\.12\);[^}]*pointer-events: none;/,
-    );
-    // Width comes from the code-plane wrapper, never a hardcoded pane width.
-    expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__current-accent \{[^}]*width:/);
-    // The toned metrics table drops its own accent so each pane shows one marker.
+    // The pane draws no current-row layer; the metrics row is the only marker.
+    // The toned metrics table adds no accent of its own, so nothing doubles it.
     expect(tableSrc).toMatch(
       /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\)/,
     );
@@ -925,6 +929,91 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-235: the pane mirror crosses the boundary in device pixels', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    table.scrollTop = 120;
+    table.dispatchEvent(new Event('scroll'));
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    expect(listener).toHaveBeenLastCalledWith(240);
+
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(300);
+    expect(table.scrollTop).toBe(150);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(300);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror is applied once the ratio is measured', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(80);
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    expect(table.scrollTop).toBe(40);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(80);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
   it('PR-DIFF-225: a metrics row click marks both panes without scrolling either plane', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const listener = vi.fn();
@@ -966,7 +1055,6 @@ describe('SourceDiffPane', () => {
     await filler.trigger('click');
     expect(wrapper.emitted('select-view-row')).toBeUndefined();
     expect(filler.classes()).not.toContain('pr-src-metrics__row--current');
-    expect(wrapper.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -1011,17 +1099,6 @@ describe('SourceDiffPane', () => {
     const markCalls = view.highlightRanges.mock.calls.slice(rangeCalls);
     expect(markCalls.length).toBeGreaterThan(0);
     for (const call of markCalls) expect(call[0]).toBeNull();
-    const accent = wrapper.get('.pr-src-diff-pane__current-accent');
-    // The layer is sized by the code plane, so it cannot tint the metrics strip.
-    expect(accent.element.parentElement?.classList.contains('pr-src-diff-pane__code')).toBe(true);
-    expect(accent.element.closest('.pr-src-metrics')).toBeNull();
-    expect(accent.attributes('style')).toContain('top: 18px');
-    expect(accent.attributes('style')).toContain('height: 18px');
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
-    await nextTick();
-    expect(wrapper.get('.pr-src-diff-pane__current-accent').attributes('style')).toContain(
-      'top: -22px',
-    );
     const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
     expect(caretTheme[13]).toBe('#2a2a2a');
     expect(caretTheme[14]).toBe('#2a2a2a');
@@ -1088,28 +1165,11 @@ describe('SourceDiffPane', () => {
     real.unmount();
   });
 
-  it('PR-DIFF-223: the accent waits for boot and hides on a load error', async () => {
+  it('PR-DIFF-223: a boot failure keeps the error text and draws no overlay', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
       row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
     ];
-    // Before SideDiff exists there is no canvas to put the accent on.
-    const pending = mount(SourceDiffPane, {
-      props: {
-        rows,
-        side: 'left',
-        metrics,
-        locale: 'en-US',
-        diffModel: sudu.diffModel,
-        workers: null,
-        currentViewRow: 1,
-      },
-      attachTo: document.body,
-    });
-    expect(pending.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
-    pending.unmount();
-
-    // A boot failure keeps the error text and no accent.
     const broken = {
       setModel: vi.fn(),
       setVScrollVisible: () => {
@@ -1128,8 +1188,48 @@ describe('SourceDiffPane', () => {
 
     const failed = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
     expect(failed.get('.pr-src-diff-pane__error').text()).toContain('boom');
-    expect(failed.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     failed.unmount();
+  });
+
+  it('PR-DIFF-236: a notification before the editor has height is dropped', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$size6.$y = 0;
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(246);
+
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
+    pane.unmount();
+  });
+
+  it('PR-DIFF-236: a notification at normal editor height moves the table', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.$w4.$rootView0.$editor3.$size6.$y = 360;
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(120);
+
+    expect(table.scrollTop).toBe(120);
+    expect(listener).toHaveBeenLastCalledWith(120);
+    pane.unmount();
   });
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
@@ -1504,10 +1604,9 @@ describe('SourceDiffPane', () => {
     view.setTheme.mockClear();
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
-    // Filler has no left line: caret stays put, no range is painted, no accent.
+    // Filler has no left line: caret stays put, no range is painted.
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
     expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
-    expect(wrapper.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     expect(view.setTheme).toHaveBeenLastCalledWith(
       expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
     );
@@ -2212,9 +2311,6 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(leftView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
     expect(rightView.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(5);
-    // The placeholder card covers the code plane, so its accent must not paint over it.
-    expect(left.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
-    expect(right.find('.pr-src-diff-pane__current-accent').exists()).toBe(false);
     left.unmount();
     right.unmount();
   });
