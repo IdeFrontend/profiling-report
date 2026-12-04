@@ -245,16 +245,16 @@ const sharedScroll = ref(0);
 
 /** Mirror one pane's wheel into the other; the pane's own echo sentinel stops the bounce. */
 function syncScroll(side: 'left' | 'right') {
-  return (css: number): void => {
-    sharedScroll.value = css;
-    if (side === 'left') rightPane.value?.setScrollCss(css);
-    else leftPane.value?.setScrollCss(css);
+  return (devicePos: number): void => {
+    sharedScroll.value = devicePos;
+    if (side === 'left') rightPane.value?.setScrollDevice(devicePos);
+    else leftPane.value?.setScrollDevice(devicePos);
   };
 }
 
 watch(rightPane, (pane) => {
   // A zero seed is not a real offset: it would overwrite the pane's boot scroll.
-  if (sharedScroll.value) pane?.setScrollCss(sharedScroll.value);
+  if (sharedScroll.value) pane?.setScrollDevice(sharedScroll.value);
 });
 
 /** Move both panes to a view row. */
