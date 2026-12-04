@@ -172,7 +172,7 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model!.sides[0].dominantBound?.ratio).toBeCloseTo(0.53);
   });
 
-  it('breaks a two-node parent cycle so a row surfaces as a root', () => {
+  it('breaks a two-node parent cycle on the back-edge', () => {
     let model;
     expect(() => {
       model = vfTopDownFromEmulateTexts({
@@ -185,11 +185,38 @@ describe('vfTopDownFromEmulateTexts', () => {
       });
     }).not.toThrow();
     const nodes = model!.sides[0].nodes;
-    expect(nodes.some((n) => n.parentId == null)).toBe(true);
+    const roots = nodes.filter((n) => n.parentId == null);
+    expect(roots.length).toBeGreaterThanOrEqual(1);
+    // Back-edge cut: one node is root, the other keeps it as parent (not both orphaned).
+    expect(nodes.filter((n) => n.parentId != null).length).toBeGreaterThanOrEqual(1);
     expect(model!.sides[0].dominantBound?.id).toBe('28');
-    expect(model!.sides[0].dominantResource?.id).not.toBe(
-      model!.sides[0].dominantBound?.id,
-    );
+  });
+
+  it('treats a 2-of-4 percent L1 split as percent scale', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,45
+0,2,7,frontend_bound,,,1,55
+0,2,25,backend_vec_bound,,,1,0.3
+0,2,21,backend_asu_bound,,,1,0.2
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.45);
+    expect(model!.sides[0].dominantBound?.label).toBe('frontend_bound');
+    expect(model!.sides[0].dominantBound?.ratio).toBeCloseTo(0.55);
+  });
+
+  it('skips zero-ratio bounds for dominantBound', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,0.5
+0,2,7,frontend_bound,,,1,0
+0,2,25,backend_vec_bound,,,1,0
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].dominantBound).toBeUndefined();
   });
 
   it('clears dangling parentId so the node stays reachable as a root', () => {

@@ -7,7 +7,7 @@ Sole committed emulate fixture and playground sample. Real producer pack from np
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.8 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
 | SHA-256 | `0b17b32bacc0402ccd1cf8c089ff9bdfa888e9a72ac8813443b5d0e652d3c80c` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
-| Contract DB objects | 124 (101 tables + 23 views), 161314 rows total |
+| Contract DB objects | 124 (101 tables + 23 views), 161604 rows total |
 | Leaf embeds | `manifest.json` + **58** CSVs (incl. `VfPMUSynthTypes` / `VfPMUSynthValuesPerSubcore` / `VfPMUSynthViewPerSubcore` for VF Top-down smoke) + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)

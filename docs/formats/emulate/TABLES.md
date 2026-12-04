@@ -15,7 +15,7 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Source DB | `0000_gelu_npu_emulated.db` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 124 / 101 / 23 |
-| `total_rows` (all objects) | 161314 |
+| `total_rows` (all objects) | 161604 |
 | Leaf embeds | `manifest.json` + **58** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 

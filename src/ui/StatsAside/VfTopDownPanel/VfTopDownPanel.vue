@@ -59,6 +59,7 @@ const COLOR: Record<string, string> = {
   backend_vec_bound: 'var(--pr-color-td-backend-vec)',
   backend_asu_bound: 'var(--pr-color-td-backend-asu)',
 };
+const L1_SET = new Set(Object.keys(COLOR));
 
 /** Shared L1 emphasis id: bar segment ↔ legend item (PR-VFTD-007). */
 const l1HoverId = ref<string | null>(null);
@@ -98,15 +99,18 @@ function buildDisplayChildren(
     list.push(n);
     map.set(n.parentId, list);
   }
-  const l1: VfTopDownNode[] = [];
+  // One L1 row per label (last-wins), matching bar / dominant / side.l1.
+  const l1ByLabel = new Map<string, VfTopDownNode>();
+  const extras: VfTopDownNode[] = [];
   const seen = new Set<string>();
   for (const n of side.nodes) {
-    if ((n.parentId == null || n.level === 1) && !seen.has(n.id)) {
-      // Display parent is total (keep keyboard ← → total).
-      l1.push({ ...n, parentId: TOTAL_ID });
-      seen.add(n.id);
-    }
+    if (!(n.parentId == null || n.level === 1) || seen.has(n.id)) continue;
+    seen.add(n.id);
+    const key = n.label.toLowerCase();
+    if (L1_SET.has(key)) l1ByLabel.set(key, { ...n, parentId: TOTAL_ID });
+    else extras.push({ ...n, parentId: TOTAL_ID });
   }
+  const l1 = [...l1ByLabel.values(), ...extras];
   l1.sort(sortByRatioDesc);
   map.set(TOTAL_ID, l1);
   map.set(null, [totalNode.value]);
@@ -455,6 +459,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
       data-testid="vf-topdown-waterfall"
       role="tree"
       tabindex="0"
+      :aria-label="t('vfTopDownTree', locale)"
       :aria-activedescendant="selectedId ? `vf-topdown-opt-${selectedId}` : undefined"
       @keydown="onTreeKeydown"
     >
@@ -545,7 +550,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 
 .pr-vftd__side-label {
   font-size: 12px;
-  color: #8a8a8a;
+  color: #b3b3b3;
 }
 
 .pr-vftd__bar-track {
@@ -578,14 +583,14 @@ function pctHeatColor(ratio: number, selected: boolean): string {
   flex-wrap: wrap;
   gap: 6px 12px;
   font-size: 11px;
-  color: #8a8a8a;
+  color: #b3b3b3;
 }
 
 .pr-vftd__legend-item {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  cursor: pointer;
+  cursor: default;
   border-radius: 2px;
   padding: 1px 2px;
   margin: -1px -2px;
@@ -612,7 +617,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 }
 
 .pr-vftd__dominant-label {
-  color: #8a8a8a;
+  color: #b3b3b3;
   margin-right: 6px;
 }
 

@@ -70,7 +70,8 @@ function normalizeRatios(rows: SynthRow[]): number[] {
     .map((r) => r.value);
   const voters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
   const over = voters.filter((v) => v > 1.5).length;
-  const asPercent = over > voters.length / 2;
+  // At-least-half (≥): a 2-of-4 percent L1 split must not clamp 45 → 1.0.
+  const asPercent = over * 2 >= voters.length;
   return rows.map((r) => clampRatio(asPercent ? r.value / 100 : r.value));
 }
 
@@ -197,18 +198,26 @@ function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
   }));
 }
 
-/** Null one edge per parent cycle so the node surfaces as a display root. */
+/**
+ * Null the back-edge into a parent cycle (the predecessor's parentId), so a
+ * child is not promoted to a top-level root ahead of its ancestor.
+ */
 function breakParentCycles(nodes: VfTopDownNode[], byId: Map<string, VfTopDownNode>) {
-  for (const n of nodes) {
-    if (n.parentId == null) continue;
+  for (const start of nodes) {
+    if (start.parentId == null) continue;
     const seen = new Set<string>();
-    let cur: string | null = n.id;
+    let prev: string | null = null;
+    let cur: string | null = start.id;
     while (cur != null) {
       if (seen.has(cur)) {
-        n.parentId = null;
+        if (prev != null) {
+          const edge = byId.get(prev);
+          if (edge) edge.parentId = null;
+        }
         break;
       }
       seen.add(cur);
+      prev = cur;
       cur = byId.get(cur)?.parentId ?? null;
     }
   }
@@ -271,7 +280,8 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   for (const key of L1_ORDER) {
     if (!BOUND_IDS.has(key)) continue;
     const n = l1ByKey.get(key);
-    if (!n) continue;
+    // Skip zero bounds so a 0% stall does not win over a positive sibling.
+    if (!n || n.ratio <= 0) continue;
     if (!dominantBound || n.ratio > dominantBound.ratio) {
       dominantBound = { id: n.id, label: n.label, ratio: n.ratio };
     }
