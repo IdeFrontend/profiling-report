@@ -1421,8 +1421,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
-    // Back on canvas row 5: SideDiff writes its caret after this listener, so it
-    // still reads row 2 and must mark the clicked row, not the caret line.
+    // Back on canvas row 5: a code-map or scrollbar click leaves the caret on
+    // row 2, so the click must mark the pointer row, not the caret line.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
     Object.defineProperty(event, 'offsetY', { value: 4 * 18 + 1 });
     await host.trigger('pointerdown', { button: 0 });
