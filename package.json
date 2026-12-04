@@ -88,7 +88,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@sudu-ide/code-review": "0.0.134-ascendc5",
+    "@sudu-ide/code-review": "0.0.134-ascendc7",
     "sql.js": "^1.15.0"
   },
   "allowScripts": {

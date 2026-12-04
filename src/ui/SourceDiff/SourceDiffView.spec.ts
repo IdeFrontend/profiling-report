@@ -24,6 +24,7 @@ const sudu = vi.hoisted(() => ({
     setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
     setTheme: ReturnType<typeof vi.fn>;
+    setCodeMapVisible: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
     focus: ReturnType<typeof vi.fn>;
     $w4: { $rootView0: { $editor3: { $model: { $caretLine0: number } } } };
@@ -62,6 +63,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
       setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
       dispose: vi.fn(),
       focus: vi.fn(),
       $w4: { $rootView0: { $editor3: { $model: { $caretLine0: 0 } } } },

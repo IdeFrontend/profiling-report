@@ -25,8 +25,6 @@ const sudu = vi.hoisted(() => ({
     dispose: ReturnType<typeof vi.fn>;
   },
   sides: [] as boolean[],
-  /** Code-map alpha seen at each setTheme call, before that theme rebuilds it. */
-  themeAlpha: [] as number[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
     setVScrollVisible: ReturnType<typeof vi.fn>;
@@ -34,21 +32,14 @@ const sudu = vi.hoisted(() => ({
     setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
     setTheme: ReturnType<typeof vi.fn>;
+    setCodeMapVisible: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    calls: string[];
     $w4: {
       $rootView0: {
         $editor3: {
           $model: { $caretLine0: number };
           $size6: { $y: number };
-          $colors: {
-            $codeMapBg: {
-              $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $insertedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $editedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $editedColor2: { $r: number; $g1: number; $b: number; $a: number };
-              $excludedColor: { $r: number; $g1: number; $b: number; $a: number };
-            };
-          };
         };
       };
     };
@@ -61,18 +52,6 @@ vi.mock('@sudu-ide/code-review', () => ({
   newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
     sudu.args.push(args);
     sudu.sides.push(left);
-    // Real SideDiff rebuilds the palette on setTheme/setModel, which discards
-    // the code-map clear; the mock does the same so the regression is visible.
-    const opaqueMap = () => {
-      const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
-      return {
-        $deletedColor: { ...opaque },
-        $insertedColor: { ...opaque },
-        $editedColor: { ...opaque },
-        $editedColor2: { ...opaque },
-        $excludedColor: { ...opaque },
-      };
-    };
     const view = {
       setModel: vi.fn(),
       setVScrollVisible: vi.fn(),
@@ -80,25 +59,27 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
       setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
       dispose: vi.fn(),
+      calls: [] as string[],
       $w4: {
         $rootView0: {
           $editor3: {
             $model: { $caretLine0: 0 },
             $size6: { $y: 360 },
-            $colors: { $codeMapBg: opaqueMap() },
           },
         },
       },
     };
-    const rebuild = () => {
-      view.$w4.$rootView0.$editor3.$colors.$codeMapBg = opaqueMap();
-    };
     view.setTheme.mockImplementation(() => {
-      sudu.themeAlpha.push(view.$w4.$rootView0.$editor3.$colors.$codeMapBg.$deletedColor.$a);
-      rebuild();
+      view.calls.push('theme');
     });
-    view.setModel.mockImplementation(rebuild);
+    view.setModel.mockImplementation(() => {
+      view.calls.push('model');
+    });
+    view.setCodeMapVisible.mockImplementation(() => {
+      view.calls.push('codeMap');
+    });
     sudu.views.push(view);
     return view;
   }),
@@ -204,7 +185,6 @@ describe('SourceDiffPane', () => {
     sudu.args.length = 0;
     sudu.dpr = 1;
     sudu.editors = 0;
-    sudu.themeAlpha.length = 0;
     sudu.lineHeight = () => 18;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
@@ -359,6 +339,11 @@ describe('SourceDiffPane', () => {
     expect(theme[23]).toBe('#463520');
     // Index 24 is the edited-token overlay; match 23 so word bands stay yellow.
     expect(theme[24]).toBe('#463520');
+    // 46-49 mirror the band colours for the caret line.
+    expect(theme[46]).toBe('#224332');
+    expect(theme[47]).toBe('#432224');
+    expect(theme[48]).toBe('#463520');
+    expect(theme[49]).toBe('#463520');
     expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
     expect(right.get('tr[data-line="4"]').classes()).toContain('pr-src-metrics__row--removed');
     // onlyLeft is a spacer on this side, so its metrics row stays untinted.
@@ -1177,9 +1162,10 @@ describe('SourceDiffPane', () => {
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
       setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
       dispose: vi.fn(),
       $w4: {
-        $rootView0: { $editor3: { $model: { $caretLine0: 0 }, $colors: { $codeMapBg: {} } } },
+        $rootView0: { $editor3: { $model: { $caretLine0: 0 } } },
       },
     };
     vi.mocked(newSideDiff).mockImplementationOnce(() => broken as never);
@@ -1303,9 +1289,11 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-229: a mousedown on the hidden code-map strip never reaches SideDiff', async () => {
+  it('PR-DIFF-229: a hidden code map takes no mouse input, so a right-edge press is not cancelled', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    expect(view.setCodeMapVisible).toHaveBeenCalledWith(false);
     const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
     vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
       right: 200,
@@ -1318,10 +1306,10 @@ describe('SourceDiffPane', () => {
       y: 0,
       toJSON: () => ({}),
     } as DOMRect);
-    // Last 15px hold the hidden code map; a press there must be cancelled.
+    // No capture guard is installed; a hidden map takes no pointer input.
     const inside = new MouseEvent('mousedown', { button: 0, clientX: 190, bubbles: true, cancelable: true });
     host.dispatchEvent(inside);
-    expect(inside.defaultPrevented).toBe(true);
+    expect(inside.defaultPrevented).toBe(false);
     const outside = new MouseEvent('mousedown', { button: 0, clientX: 180, bubbles: true, cancelable: true });
     host.dispatchEvent(outside);
     expect(outside.defaultPrevented).toBe(false);
@@ -1999,21 +1987,15 @@ describe('SourceDiffPane', () => {
     real.unmount();
   });
 
-  it('PR-DIFF-115: the SideDiff code-map palette is cleared after setModel', async () => {
+  it('PR-DIFF-115: the pane hides the code map through the public API after setModel', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
-    const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
-    for (const key of [
-      '$deletedColor',
-      '$insertedColor',
-      '$editedColor',
-      '$editedColor2',
-      '$excludedColor',
-    ] as const) {
-      expect(mapBg[key].$a).toBe(0);
-    }
     expect(view.setModel).toHaveBeenCalledWith(sudu.diffModel);
+    expect(view.setCodeMapVisible).toHaveBeenCalledWith(false);
+    // The hide follows the model write, which redraws the map.
+    const modelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[modelAt + 1]).toBe('codeMap');
     wrapper.unmount();
   });
 
@@ -2021,28 +2003,21 @@ describe('SourceDiffPane', () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
-    const mapAlpha = () => {
-      const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
-      return [
-        mapBg.$deletedColor.$a,
-        mapBg.$insertedColor.$a,
-        mapBg.$editedColor.$a,
-        mapBg.$editedColor2.$a,
-        mapBg.$excludedColor.$a,
-      ];
-    };
-    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
-    // setTheme rebuilds $colors from the scheme; the clear must survive it.
+    const modelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[modelAt + 1]).toBe('codeMap');
+    // setTheme redraws the map, so the hide must follow it.
     await wrapper.setProps({ currentViewRow: 1 });
     await nextTick();
     expect(view.setTheme).toHaveBeenCalled();
-    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
-    // A later model swap redraws the palette too.
+    const themeAt = view.calls.lastIndexOf('theme');
+    expect(view.calls[themeAt + 1]).toBe('codeMap');
+    // A later model swap redraws the map too.
     const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
     await wrapper.setProps({ diffModel: nextModel });
     await nextTick();
     expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
-    expect(mapAlpha()).toEqual([0, 0, 0, 0, 0]);
+    const lastModelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[lastModelAt + 1]).toBe('codeMap');
     wrapper.unmount();
   });
 
@@ -2055,19 +2030,11 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
-    const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
-    for (const key of [
-      '$deletedColor',
-      '$insertedColor',
-      '$editedColor',
-      '$editedColor2',
-      '$excludedColor',
-    ] as const) {
-      expect(mapBg[key].$a).toBe(0);
-    }
-    // No setModel ran, so the boot hide is the only clear before the boot theme.
+    // No setModel ran, so the boot call and the boot theme are the only hides.
     expect(view.setModel).not.toHaveBeenCalled();
-    expect(sudu.themeAlpha[0]).toBe(0);
+    expect(view.calls[0]).toBe('codeMap');
+    const bootThemeAt = view.calls.lastIndexOf('theme');
+    expect(view.calls[bootThemeAt + 1]).toBe('codeMap');
     wrapper.unmount();
   });
 

@@ -25,6 +25,11 @@ const DIFF_EDITOR_THEME_BASE = {
   23: '#463520',
   // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
   24: '#463520',
+  // 46-49 are the code-map bands, paired with 15/17/23/24 so the caret line keeps its colours.
+  46: '#224332',
+  47: '#432224',
+  48: '#463520',
+  49: '#463520',
   19: '#575757',
   20: '#575757',
   21: '#575757',
@@ -84,9 +89,6 @@ const inflightByTheme = new WeakMap<object, { dpr: number; promise: Promise<Diff
 
 /** ResizeObserver delivers the font on a later frame. A few frames is enough. */
 const PROBE_FRAMES = 8;
-
-/** Sudu paints its hidden code map over the last 15px of the editor host. */
-const CODE_MAP_STRIP_PX = 15;
 
 type ProbeEditor = ReturnType<SuduApi['newEditor']>;
 
@@ -361,24 +363,15 @@ const gutterCss = computed(() => {
 
 type SideDiffView = ReturnType<SuduApi['newSideDiff']>;
 
-type CodeMapBg = {
-  $deletedColor?: { $a?: number };
-  $insertedColor?: { $a?: number };
-  $editedColor?: { $a?: number };
-  $editedColor2?: { $a?: number };
-  $excludedColor?: { $a?: number };
-};
-
 /** Private EditorComponent fields on SideDiff (no public caret / geometry API). */
 type SideDiffEditor = {
   $model?: { $caretLine0?: number };
-  $colors?: { $codeMapBg?: CodeMapBg };
   $size6?: { $y?: number };
 };
 
 /**
- * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible /
- * code-map hide). SideDiffView exposes no setPosition.
+ * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible).
+ * SideDiffView exposes no setPosition.
  */
 function sideDiffEditor(sideDiff: SideDiffView | null): SideDiffEditor | undefined {
   return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
@@ -386,32 +379,17 @@ function sideDiffEditor(sideDiff: SideDiffView | null): SideDiffEditor | undefin
 }
 
 /**
- * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
- * is present. There is no public hide API; theme indices 25–29 are no-ops.
- */
-function hideSideDiffCodeMap(sideDiff: SideDiffView): void {
-  const mapBg = sideDiffEditor(sideDiff)?.$colors?.$codeMapBg;
-  if (!mapBg) return;
-  const clear = { $r: 0, $g1: 0, $b: 0, $a: 0 };
-  mapBg.$deletedColor = clear;
-  mapBg.$insertedColor = clear;
-  mapBg.$editedColor = clear;
-  mapBg.$editedColor2 = clear;
-  mapBg.$excludedColor = clear;
-}
-
-/**
- * setTheme rebuilds `$colors` from the scheme, so the code-map clear is lost.
- * Re-clear after every theme write; setModel redraws the palette the same way.
+ * setTheme rebuilds the palette, so a hidden code map must be re-hidden after
+ * every theme write; setModel redraws the map the same way.
  */
 function applyTheme(sideDiff: SideDiffView, theme: Parameters<SideDiffView['setTheme']>[0]): void {
   sideDiff.setTheme(theme);
-  hideSideDiffCodeMap(sideDiff);
+  sideDiff.setCodeMapVisible(false);
 }
 
 function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
   sideDiff.setModel(model);
-  hideSideDiffCodeMap(sideDiff);
+  sideDiff.setCodeMapVisible(false);
 }
 
 /**
@@ -826,19 +804,6 @@ function onEditorKeyDown(event: KeyboardEvent): void {
   caretReadFrame = requestAnimationFrame(readCaretAfterFrame);
 }
 
-/**
- * SideDiff treats a press on its hidden code map as a scrollbar click and
- * jumps the pane to the top. Capture phase blocks it before the canvas sees it.
- */
-function onEditorMouseDownCapture(event: MouseEvent): void {
-  const host = editorHost.value;
-  // A zero width means no layout yet; nothing can sit in the strip.
-  const right = host?.getBoundingClientRect().right ?? 0;
-  if (!right || event.clientX < right - CODE_MAP_STRIP_PX) return;
-  event.stopPropagation();
-  event.preventDefault();
-}
-
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
 function onEditorPointerDownCapture(): void {
   if (!view) return;
@@ -928,9 +893,9 @@ async function boot(): Promise<void> {
       },
       props.side === 'left',
     );
-    // applyModel re-clears after setModel; a model-less boot still needs the hide.
+    // Hide the code map through the public API; theme and model writes re-hide it.
+    view.setCodeMapVisible(false);
     if (props.diffModel) bindDiffModel(props.diffModel);
-    else hideSideDiffCodeMap(view);
     // Match SuduCodePane: metrics table is the scroll chrome; hide the canvas bar.
     view.setVScrollVisible(false);
     view.setVScrollListener(onEditorScroll);
@@ -1205,7 +1170,6 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
             ref="editorHost"
             class="pr-src-diff-pane__editor"
             @pointerdown.capture="onEditorPointerDownCapture"
-            @mousedown.capture="onEditorMouseDownCapture"
             @mousedown="onEditorMouseDown"
             @keydown.capture="onEditorKeyDown"
           />

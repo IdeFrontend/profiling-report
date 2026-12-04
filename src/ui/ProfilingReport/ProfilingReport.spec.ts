@@ -65,6 +65,7 @@ vi.mock('@sudu-ide/code-review', () => ({
   newSideDiff: vi.fn(() => ({
     setModel: vi.fn(),
     setTheme: vi.fn(),
+    setCodeMapVisible: vi.fn(),
     setVScrollVisible: vi.fn(),
     setVScrollListener: vi.fn(),
     setVScrollPos: vi.fn(),
