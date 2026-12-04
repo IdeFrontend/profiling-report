@@ -324,13 +324,15 @@ describe('ReportToolbar', () => {
       attachTo: document.body,
     });
     const btn = wrapper.get('[data-testid="toggle-filter"]');
-    expect(btn.attributes('aria-controls')).toBe('card-filter-dialog');
+    expect(btn.attributes('aria-controls')).toBeUndefined();
     await btn.trigger('click');
     await flushPromises();
+    expect(btn.attributes('aria-controls')).toBe('card-filter-dialog');
     expect(document.getElementById('card-filter-dialog')).not.toBeNull();
     (document.querySelector('[data-testid="card-filter-close"]') as HTMLButtonElement).click();
     await flushPromises();
     expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    expect(btn.attributes('aria-controls')).toBeUndefined();
     expect(document.activeElement).toBe(btn.element);
     wrapper.unmount();
   });

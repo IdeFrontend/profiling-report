@@ -316,7 +316,7 @@ function onAllChange(checked: boolean) {
       data-testid="toggle-filter"
       :aria-expanded="open"
       aria-haspopup="dialog"
-      aria-controls="card-filter-dialog"
+      :aria-controls="open ? 'card-filter-dialog' : undefined"
       :class="{ 'pr-toolbar__icon-btn--on': open }"
       :aria-label="t('filter', locale)"
       @click="toggle"
