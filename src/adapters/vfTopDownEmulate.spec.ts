@@ -91,4 +91,61 @@ describe('vfTopDownFromEmulateTexts', () => {
     ).toBeUndefined();
     expect(vfTopDownFromEmulateTexts({})).toBeUndefined();
   });
+
+  it('falls back to Types+Values when the view has no data rows', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue\n`,
+      types: TYPES,
+      valuesPerSubcore: VALUES,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model?.sides.map((s) => s.side)).toEqual(['aiv0', 'aiv1']);
+  });
+
+  it('aggregates duplicate SynthId across CoreId on one side', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,0.2
+1,2,1,retired,,,1,0.4
+0,2,7,frontend_bound,,,1,0.3
+1,2,7,frontend_bound,,,1,0.5
+0,2,25,backend_vec_bound,,,1,0.5
+1,2,25,backend_vec_bound,,,1,0.1
+`,
+      coreTypes: CORE_TYPES,
+    });
+    const aiv0 = model!.sides[0];
+    expect(aiv0.nodes.filter((n) => n.id === '1')).toHaveLength(1);
+    expect(aiv0.l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.3);
+    // Averaged frontend 0.4 > backend_vec 0.3 → frontend wins dominant.
+    expect(aiv0.dominantBound?.id).toBe('7');
+  });
+
+  it('clamps ratios into 0..1', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,1.2
+0,2,7,frontend_bound,,,1,-0.1
+0,2,25,backend_vec_bound,,,1,0.5
+`,
+      coreTypes: CORE_TYPES,
+    });
+    const ratios = model!.sides[0].l1.map((s) => s.ratio);
+    expect(ratios.every((r) => r >= 0 && r <= 1)).toBe(true);
+    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBe(1);
+    expect(model!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBe(0);
+  });
+
+  it('does not throw when a SynthId parent cycle is present', () => {
+    expect(() =>
+      vfTopDownFromEmulateTexts({
+        viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,25,backend_vec_bound,,,1,0.5
+0,2,28,phy_vreg_stall,28,phy_vreg_stall,2,0.4
+0,2,7,frontend_bound,,,1,0.2
+`,
+        coreTypes: CORE_TYPES,
+      }),
+    ).not.toThrow();
+  });
 });

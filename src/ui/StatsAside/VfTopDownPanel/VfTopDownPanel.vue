@@ -69,13 +69,13 @@ function setL1Hover(id: string | null) {
 
 /** Synthetic 100% root — busy-cycle partition frame for the selected Vector side. */
 const TOTAL_ID = '__vftd_total__';
-const TOTAL_NODE: VfTopDownNode = {
+const totalNode = computed<VfTopDownNode>(() => ({
   id: TOTAL_ID,
-  label: 'total',
+  label: t('vfTopDownTotal', props.locale),
   parentId: null,
   level: 0,
   ratio: 1,
-};
+}));
 /** Expanded node ids in the overlay tree. */
 const expanded = ref<Set<string>>(new Set());
 
@@ -109,7 +109,7 @@ function buildDisplayChildren(
   }
   l1.sort(sortByRatioDesc);
   map.set(TOTAL_ID, l1);
-  map.set(null, [TOTAL_NODE]);
+  map.set(null, [totalNode.value]);
   for (const [, list] of map) {
     if (list === l1 || list[0]?.id === TOTAL_ID) continue;
     list.sort(sortByRatioDesc);
@@ -137,7 +137,7 @@ function resetExpanded(side: VfTopDownSide | undefined) {
     if ((kidsOf.get(n.id)?.length ?? 0) > 0) next.add(n.id);
   }
   // Hottest path: expand each ancestor down to the leaf (deeper than L1).
-  let cur: VfTopDownNode | undefined = TOTAL_NODE;
+  let cur: VfTopDownNode | undefined = totalNode.value;
   while (cur) {
     const kids = kidsOf.get(cur.id) ?? [];
     if (kids.length === 0) break;
@@ -339,8 +339,12 @@ function segWidth(ratio: number): string {
   return `${Number(pct.toFixed(4))}%`;
 }
 
-/** White → red heat for % (dotTrace timeline-style intensity). */
-function pctHeatColor(ratio: number): string {
+/**
+ * White → red heat for % (dotTrace timeline-style intensity).
+ * Selected rows use white so hot % stays WCAG AA on #264f78.
+ */
+function pctHeatColor(ratio: number, selected: boolean): string {
+  if (selected) return '#ffffff';
   const t = Math.min(1, Math.max(0, ratio));
   // Default text #e6e6e6 → hot red #e81123
   const r = Math.round(0xe6 + (0xe8 - 0xe6) * t);
@@ -369,6 +373,7 @@ function pctHeatColor(ratio: number): string {
         type="button"
         class="pr-vftd__toggle-btn"
         :class="{ 'pr-vftd__toggle-btn--active': activeSide?.side === s.side }"
+        :aria-pressed="activeSide?.side === s.side"
         :data-testid="`vf-topdown-side-${s.side}`"
         @click="sideId = s.side"
       >
@@ -387,7 +392,7 @@ function pctHeatColor(ratio: number): string {
         data-testid="vf-topdown-l1-bar"
       >
         <span
-          v-for="seg in activeSide.l1"
+          v-for="seg in activeSide.l1.filter((s) => s.ratio > 0)"
           :key="seg.id"
           class="pr-vftd__bar-seg"
           :class="{
@@ -491,7 +496,7 @@ function pctHeatColor(ratio: number): string {
         <!-- dotTrace-style Call Tree row: % before name (no right-hand column). -->
         <span
           class="pr-vftd__tree-pct"
-          :style="{ color: pctHeatColor(row.node.ratio) }"
+          :style="{ color: pctHeatColor(row.node.ratio, selectedId === row.node.id) }"
         >{{ formatAsidePct(row.node.ratio * 100) }}</span>
         <span class="pr-vftd__tree-label">{{ row.node.label }}</span>
       </li>

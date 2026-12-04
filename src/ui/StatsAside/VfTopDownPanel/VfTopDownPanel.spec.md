@@ -13,8 +13,8 @@ Emulate AIV Top-down panel: stacked summary (L1 composition bar + dominant line)
 3. **PR-VFTD-003** — Tree default-expands synthetic `total` + all L1 under it + the hottest path; off-path deeper parents stay collapsed.
 4. **PR-VFTD-004** — Tree row is `%` then Synth name (dotTrace-style; no right % column).
 5. **PR-VFTD-005** — Tree siblings sort by `%` descending (under `total`).
-6. **PR-VFTD-006** — `%` color heats white → red with ratio (dotTrace timeline-style).
-7. **PR-VFTD-007** — L1 bar segment ↔ legend item share hover highlight (and dim siblings).
-8. **PR-VFTD-008** — Tree rows are selectable (full-width highlight); ↑/↓ move; → expands / enters child / advances from a leaf; ← collapses / parent / previous top-level sibling.
-9. **PR-VFTD-009** — Synthetic root row is `100.00% total` (busy-cycle partition frame).
+6. **PR-VFTD-006** — `%` color heats white → red with ratio (dotTrace timeline-style); selected row uses white for contrast on the selection fill.
+7. **PR-VFTD-007** — L1 bar segment ↔ legend item share hover highlight (and dim siblings). Zero-ratio L1 segments are omitted from the bar (legend still lists them).
+8. **PR-VFTD-008** — Tree rows are selectable (full-width highlight); ↑/↓ move; → expands / enters child / advances from a leaf; ← collapses / parent / previous top-level sibling. Side toggle exposes `aria-pressed`.
+9. **PR-VFTD-009** — Synthetic root row is `100.00%` + localized `total` / `vfTopDownTotal` (busy-cycle partition frame).
 10. **PR-VFTD-010** — Clicking an L1 bar segment emits `open-tree` with the active side + L1 key; tree mode honors `focusL1Key` / `initialSide` by selecting that L1 node.

@@ -1716,7 +1716,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 58 |
 | CSV file | `VfPMUSynthTypes.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 
@@ -1733,7 +1733,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 116 |
 | CSV file | `VfPMUSynthValuesPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 
@@ -2240,7 +2240,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 116 |
 | CSV file | `VfPMUSynthViewPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

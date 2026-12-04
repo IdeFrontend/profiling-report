@@ -41,7 +41,7 @@ No usable Synth L1 roots on any AIV side → omit panel and capability ([DATA-30
 
 | VM field | Source embed(s) | Join key(s) | Derivation |
 |----------|-----------------|-------------|------------|
-| `vfTopDown.sides[]` | Prefer [`VfPMUSynthViewPerSubcore.csv`](../formats/emulate/SCHEMA.md); else join [`VfPMUSynthTypes.csv`](../formats/emulate/VfPMUSynthTypes.csv.md) + [`VfPMUSynthValuesPerSubcore.csv`](../formats/emulate/VfPMUSynthValuesPerSubcore.csv.md) (+ [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md)) | `SynthId`; side from `CoreTypeId` → `AIV0`/`AIV1` | Build parent tree; `SynthValue` as ratio 0..1 (if producer sent 0..100 and max &gt; 1.5, divide by 100). Keep AIV0 and AIV1 separate — never average |
+| `vfTopDown.sides[]` | Prefer [`VfPMUSynthViewPerSubcore.csv`](../formats/emulate/VfPMUSynthViewPerSubcore.csv.md); else join [`VfPMUSynthTypes.csv`](../formats/emulate/VfPMUSynthTypes.csv.md) + [`VfPMUSynthValuesPerSubcore.csv`](../formats/emulate/VfPMUSynthValuesPerSubcore.csv.md) (+ [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md)) | `SynthId`; side from `CoreTypeId` → `AIV0`/`AIV1` | Build parent tree; `SynthValue` as ratio 0..1 (clamp; if producer sent 0..100 and max &gt; 1.5, divide by 100). Average duplicate `SynthId` rows across `CoreId` within a side; keep AIV0 and AIV1 separate |
 | `sides[].l1` | Same | SynthLevel == 1 (or parent null) names in `{retired, frontend_bound, backend_vec_bound, backend_asu_bound}` | Fixed segment order; `colorKey` → `--pr-color-td-*` |
 | `dominantBound` | L1 | — | Max among `frontend_bound` / `backend_vec_bound` / `backend_asu_bound` |
 | `dominantResource` | Descendants of dominant bound | — | Max leaf (no children) under that bound; else max child |

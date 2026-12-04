@@ -50,11 +50,16 @@ function parseIntId(raw: string | undefined): number | null {
   return n;
 }
 
+/** Clamp to the 0..1 contract (domain VfTopDownNode.ratio). */
+function clampRatio(v: number): number {
+  return Math.min(1, Math.max(0, v));
+}
+
 /** Accept 0..1 or 0..100 (%). Prefer % when any value in the pack exceeds 1.5. */
 function normalizeRatios(values: number[]): number[] {
   const max = values.reduce((m, v) => (v > m ? v : m), 0);
-  if (max > 1.5) return values.map((v) => Math.max(0, v / 100));
-  return values.map((v) => Math.max(0, v));
+  if (max > 1.5) return values.map((v) => clampRatio(v / 100));
+  return values.map((v) => clampRatio(v));
 }
 
 function coreTypeMap(coreTypesText: string | undefined): Map<number, string> {
@@ -69,18 +74,24 @@ function coreTypeMap(coreTypesText: string | undefined): Map<number, string> {
   return map;
 }
 
+/**
+ * Resolve Vector side from CoreTypes name (preferred) or gelu-style numeric
+ * ids when CoreTypes is missing. Numeric string labels never go through
+ * `coreNameToPipeSide` — that helper only matches name tokens.
+ */
 function sideFromCoreType(
   coreTypeId: number,
   names: Map<number, string>,
 ): 'aiv0' | 'aiv1' | null {
   const label = names.get(coreTypeId) ?? '';
-  const side = coreNameToPipeSide(label) ?? coreNameToPipeSide(String(coreTypeId));
-  if (side === 'aiv0' || side === 'aiv1') return side;
-  // Numeric FK without CoreTypes: gelu uses 2=AIV0, 3=AIV1.
-  if (!label) {
-    if (coreTypeId === 2) return 'aiv0';
-    if (coreTypeId === 3) return 'aiv1';
+  if (label) {
+    const side = coreNameToPipeSide(label);
+    if (side === 'aiv0' || side === 'aiv1') return side;
+    return null;
   }
+  // Numeric FK without CoreTypes: gelu uses 2=AIV0, 3=AIV1.
+  if (coreTypeId === 2) return 'aiv0';
+  if (coreTypeId === 3) return 'aiv1';
   return null;
 }
 
@@ -152,10 +163,32 @@ function rowsFromJoin(typesText: string, valuesText: string): SynthRow[] {
   return out;
 }
 
+/**
+ * Collapse multi-subcore rows that share SynthId on one Vector side
+ * (ValuesPerSubcore / View can emit one row per CoreId).
+ */
+function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
+  const acc = new Map<string, { row: SynthRow; sum: number; n: number }>();
+  for (const r of rows) {
+    const prev = acc.get(r.synthId);
+    if (prev) {
+      prev.sum += r.value;
+      prev.n += 1;
+    } else {
+      acc.set(r.synthId, { row: { ...r }, sum: r.value, n: 1 });
+    }
+  }
+  return [...acc.values()].map(({ row, sum, n }) => ({
+    ...row,
+    value: sum / n,
+  }));
+}
+
 function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | null {
-  if (rows.length === 0) return null;
-  const ratios = normalizeRatios(rows.map((r) => r.value));
-  const nodes: VfTopDownNode[] = rows.map((r, i) => ({
+  const aggregated = aggregateBySynthId(rows);
+  if (aggregated.length === 0) return null;
+  const ratios = normalizeRatios(aggregated.map((r) => r.value));
+  const nodes: VfTopDownNode[] = aggregated.map((r, i) => ({
     id: r.synthId,
     label: r.name,
     parentId: r.parentId,
@@ -167,6 +200,8 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   const children = new Map<string, VfTopDownNode[]>();
   for (const n of nodes) {
     if (n.parentId == null) continue;
+    // Drop edges to unknown / self parents so cycles cannot form.
+    if (n.parentId === n.id || !byId.has(n.parentId)) continue;
     const list = children.get(n.parentId) ?? [];
     list.push(n);
     children.set(n.parentId, list);
@@ -208,12 +243,17 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   if (dominantBound) {
     const under: VfTopDownNode[] = [];
     const stack = [...(children.get(dominantBound.id) ?? [])];
+    const visited = new Set<string>();
     while (stack.length) {
       const n = stack.pop()!;
+      if (visited.has(n.id)) continue;
+      visited.add(n.id);
       under.push(n);
       for (const c of children.get(n.id) ?? []) stack.push(c);
     }
-    const leaves = under.filter((n) => !children.has(n.id) || (children.get(n.id)?.length ?? 0) === 0);
+    const leaves = under.filter(
+      (n) => !children.has(n.id) || (children.get(n.id)?.length ?? 0) === 0,
+    );
     const pool = leaves.length > 0 ? leaves : under;
     for (const n of pool) {
       if (!dominantResource || n.ratio > dominantResource.ratio) {
@@ -221,9 +261,6 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
       }
     }
   }
-
-  // Silence unused byId for tree integrity check
-  void byId;
 
   return {
     side,
@@ -248,7 +285,13 @@ export function vfTopDownFromEmulateTexts(input: {
   let rows: SynthRow[] = [];
   if (input.viewPerSubcore?.trim()) {
     rows = rowsFromView(input.viewPerSubcore);
-  } else if (input.types?.trim() && input.valuesPerSubcore?.trim()) {
+  }
+  // Header-only / empty view must not block the Types+Values join.
+  if (
+    rows.length === 0 &&
+    input.types?.trim() &&
+    input.valuesPerSubcore?.trim()
+  ) {
     rows = rowsFromJoin(input.types, input.valuesPerSubcore);
   }
   if (rows.length === 0) return undefined;

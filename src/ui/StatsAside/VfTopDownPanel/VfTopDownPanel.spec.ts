@@ -151,7 +151,7 @@ describe('VfTopDownPanel', () => {
     expect(ids.indexOf('28')).toBeLessThan(ids.indexOf('1'));
   });
 
-  it('PR-VFTD-006: percent color heats toward red as ratio rises', () => {
+  it('PR-VFTD-006: percent color heats toward red; selected uses white', () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
     const hot = w.get('[data-testid="vf-topdown-node-25"] .pr-vftd__tree-pct').attributes('style')!;
     const mid = w.get('[data-testid="vf-topdown-node-1"] .pr-vftd__tree-pct').attributes('style')!;
@@ -159,10 +159,16 @@ describe('VfTopDownPanel', () => {
     const green = (s: string) => Number(/rgb\(\s*\d+\s*,\s*(\d+)/.exec(s)?.[1]);
     expect(green(hot)).toBeLessThan(green(mid));
     expect(green(hot)).toBeLessThan(200);
+    // Default-selected total (100%) must not paint hot red on the selection fill.
+    expect(
+      w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"] .pr-vftd__tree-pct`).attributes('style'),
+    ).toMatch(/color:\s*(#fff(?:fff)?|white|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))/i);
   });
 
-  it('PR-VFTD-007: L1 bar and legend share hover highlight', async () => {
+  it('PR-VFTD-007: L1 bar and legend share hover highlight; zero-ratio bar omitted', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
+    expect(w.find('[data-testid="vf-topdown-l1-backend_asu_bound"]').exists()).toBe(false);
+    expect(w.get('[data-testid="vf-topdown-legend-backend_asu_bound"]').text()).toContain('0.00%');
     const seg = w.get('[data-testid="vf-topdown-l1-backend_vec_bound"]');
     await seg.trigger('pointerenter');
     expect(seg.classes()).toContain('pr-vftd__bar-seg--lit');
@@ -183,9 +189,11 @@ describe('VfTopDownPanel', () => {
     expect(leg.classes()).toContain('pr-vftd__legend-item--lit');
   });
 
-  it('PR-VFTD-008: tree selection + arrow expand/collapse', async () => {
+  it('PR-VFTD-008: tree selection + arrow expand/collapse; side toggle aria-pressed', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
     await w.vm.$nextTick();
+    expect(w.get('[data-testid="vf-topdown-side-aiv0"]').attributes('aria-pressed')).toBe('true');
+    expect(w.get('[data-testid="vf-topdown-side-aiv1"]').attributes('aria-pressed')).toBe('false');
     // Default selection is the synthetic total root.
     expect(w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"]`).classes()).toContain(
       'pr-vftd__tree-row--selected',

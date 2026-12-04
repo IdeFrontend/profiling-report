@@ -1727,7 +1727,7 @@ const detailTitle = computed(() => {
   if (asideSurface.value === 'hardware') return t('hardwareDetails', props.locale);
   if (asideSurface.value === 'compute') return t('computeAnalysis', props.locale);
   if (asideSurface.value === 'memory') return t('memoryAnalysis', props.locale);
-  if (asideSurface.value === 'vfTopDown') return t('vfTopDown', props.locale);
+  if (asideSurface.value === 'vfTopDown') return t('vfTopDownTree', props.locale);
   return reportTitle.value;
 });
 
