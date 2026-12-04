@@ -486,8 +486,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
           type="button"
           class="pr-vftd__tree-chevron"
           tabindex="-1"
-          :aria-expanded="expanded.has(row.node.id)"
-          :aria-label="expanded.has(row.node.id) ? t('vfTopDownCollapse', locale) : t('vfTopDownExpand', locale)"
+          aria-hidden="true"
           :data-testid="`vf-topdown-toggle-${row.node.id}`"
           @click="onChevronClick(row.node.id, $event)"
         >
