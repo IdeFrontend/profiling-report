@@ -409,6 +409,36 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: a core-label search lists every card in that core', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [
+          {
+            kind: 'core',
+            coreId: '0',
+            cards: [
+              { id: 'a', name: 'Alpha' },
+              { id: 'b', name: 'Beta' },
+            ],
+          },
+          { kind: 'card', card: { id: 'other', name: 'Other' } },
+        ],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = t('cardFilterCore').replace('{id}', '0');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(
+      [...document.querySelectorAll('[data-testid="card-filter-card"]')].map((el) => el.getAttribute('data-card-id')),
+    ).toEqual(['a', 'b']);
+    expect(document.querySelector('[data-testid="card-filter-ungrouped"]')).toBeNull();
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-044: a search that leaves one row keeps All Matching', async () => {
     const wrapper = mount(ReportToolbar, {
       props: {
