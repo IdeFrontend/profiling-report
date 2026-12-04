@@ -56,14 +56,22 @@ function clampRatio(v: number): number {
 }
 
 /**
- * Accept 0..1 or 0..100 (%). Use percent scale only when a majority of cells
- * are > 1.5 — a single out-of-contract outlier must not rescale the side.
+ * Accept 0..1 or 0..100 (%). Decide percent scale from L1 roots only so deep
+ * fraction children cannot outvote percent-scale L1 values.
  */
-function normalizeRatios(values: number[]): number[] {
-  if (values.length === 0) return values;
-  const over = values.filter((v) => v > 1.5).length;
-  const asPercent = over > values.length / 2;
-  return values.map((v) => clampRatio(asPercent ? v / 100 : v));
+function normalizeRatios(rows: SynthRow[]): number[] {
+  if (rows.length === 0) return [];
+  const l1Values = rows
+    .filter(
+      (r) =>
+        (r.parentId == null || r.level === 1) &&
+        L1_SET.has(r.name.toLowerCase()),
+    )
+    .map((r) => r.value);
+  const voters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
+  const over = voters.filter((v) => v > 1.5).length;
+  const asPercent = over > voters.length / 2;
+  return rows.map((r) => clampRatio(asPercent ? r.value / 100 : r.value));
 }
 
 function coreTypeMap(coreTypesText: string | undefined): Map<number, string> {
@@ -189,10 +197,27 @@ function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
   }));
 }
 
+/** Null one edge per parent cycle so the node surfaces as a display root. */
+function breakParentCycles(nodes: VfTopDownNode[], byId: Map<string, VfTopDownNode>) {
+  for (const n of nodes) {
+    if (n.parentId == null) continue;
+    const seen = new Set<string>();
+    let cur: string | null = n.id;
+    while (cur != null) {
+      if (seen.has(cur)) {
+        n.parentId = null;
+        break;
+      }
+      seen.add(cur);
+      cur = byId.get(cur)?.parentId ?? null;
+    }
+  }
+}
+
 function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | null {
   const aggregated = aggregateBySynthId(rows);
   if (aggregated.length === 0) return null;
-  const ratios = normalizeRatios(aggregated.map((r) => r.value));
+  const ratios = normalizeRatios(aggregated);
   const nodes: VfTopDownNode[] = aggregated.map((r, i) => ({
     id: r.synthId,
     label: r.name,
@@ -203,12 +228,13 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
   // Clear dangling / self parents so the panel does not file the node under
-  // an unreachable display key (and so cycles cannot form via bad edges).
+  // an unreachable display key.
   for (const n of nodes) {
     if (n.parentId != null && (n.parentId === n.id || !byId.has(n.parentId))) {
       n.parentId = null;
     }
   }
+  breakParentCycles(nodes, byId);
   const children = new Map<string, VfTopDownNode[]>();
   for (const n of nodes) {
     if (n.parentId == null) continue;
@@ -224,6 +250,7 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   );
   if (l1Nodes.length === 0) return null;
 
+  // Last-wins by label — bar, dominant, and drill-in all share this map.
   const l1ByKey = new Map<string, VfTopDownNode>();
   for (const n of l1Nodes) l1ByKey.set(n.label.toLowerCase(), n);
 
@@ -241,9 +268,10 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   if (l1.length === 0) return null;
 
   let dominantBound: VfTopDownSide['dominantBound'];
-  for (const n of l1Nodes) {
-    const key = n.label.toLowerCase();
+  for (const key of L1_ORDER) {
     if (!BOUND_IDS.has(key)) continue;
+    const n = l1ByKey.get(key);
+    if (!n) continue;
     if (!dominantBound || n.ratio > dominantBound.ratio) {
       dominantBound = { id: n.id, label: n.label, ratio: n.ratio };
     }

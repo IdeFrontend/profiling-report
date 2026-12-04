@@ -434,7 +434,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
         </span>
       </div>
       <p
-        v-if="activeSide.dominantBound"
+        v-if="activeSide.dominantBound && activeSide.l1.some((s) => s.ratio > 0)"
         class="pr-vftd__dominant"
         data-testid="vf-topdown-dominant"
       >
@@ -510,6 +510,12 @@ function pctHeatColor(ratio: number, selected: boolean): string {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+}
+
+.pr-vftd[data-mode='tree'] {
+  flex: 1 1 auto;
+  height: 100%;
 }
 
 /* Same segmented well as PIPE / Compute load analysis (`.pr-pipe-toggle`). */
@@ -620,7 +626,8 @@ function pctHeatColor(ratio: number, selected: boolean): string {
   flex-direction: column;
   gap: 0;
   outline: none;
-  max-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: auto;
 }
 

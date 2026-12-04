@@ -3700,6 +3700,20 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   padding: 12px 10px 10px;
 }
 
+/* Overlay: fill the detail body so the tree can scroll instead of clipping. */
+.pr-aside__detail-body > .pr-panel--vftd {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pr-aside__detail-body > .pr-panel--vftd :deep(.pr-vftd) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .pr-pipe-block {
   display: flex;
   align-items: center;

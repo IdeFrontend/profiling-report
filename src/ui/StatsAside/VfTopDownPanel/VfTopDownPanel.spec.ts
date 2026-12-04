@@ -86,6 +86,34 @@ describe('VfTopDownPanel', () => {
     );
   });
 
+  it('PR-VFTD-001b: hides dominant when every L1 ratio is zero', () => {
+    const zero: VfTopDownModel = {
+      sides: [
+        {
+          side: 'aiv0',
+          label: 'Vector 0',
+          l1: [
+            { id: 'frontend_bound', label: 'frontend_bound', ratio: 0, colorKey: 'frontend_bound' },
+            {
+              id: 'backend_vec_bound',
+              label: 'backend_vec_bound',
+              ratio: 0,
+              colorKey: 'backend_vec_bound',
+            },
+          ],
+          nodes: [
+            { id: '7', label: 'frontend_bound', parentId: null, level: 1, ratio: 0 },
+            { id: '25', label: 'backend_vec_bound', parentId: null, level: 1, ratio: 0 },
+          ],
+          dominantBound: { id: '7', label: 'frontend_bound', ratio: 0 },
+        },
+      ],
+    };
+    const w = mount(VfTopDownPanel, { props: { model: zero, mode: 'summary', locale: 'en' } });
+    expect(w.find('[data-testid="vf-topdown-l1-frontend_bound"]').exists()).toBe(false);
+    expect(w.find('[data-testid="vf-topdown-dominant"]').exists()).toBe(false);
+  });
+
   it('PR-VFTD-002: two sides render a Vector toggle', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
     expect(w.find('[data-testid="vf-topdown-side-toggle"]').exists()).toBe(true);

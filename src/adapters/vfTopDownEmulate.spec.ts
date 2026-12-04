@@ -151,11 +151,31 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBe(1);
   });
 
-  it('does not throw on a two-node parent cycle', () => {
+  it('decides percent scale from L1 roots only', () => {
+    // Percent L1 + many fraction children would lose a whole-side majority vote.
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,34.3
+0,2,7,frontend_bound,,,1,12.8
+0,2,25,backend_vec_bound,,,1,53.0
+0,2,21,backend_asu_bound,,,1,0
+0,2,28,phy_vreg_stall,25,backend_vec_bound,2,0.4
+0,2,29,a,25,backend_vec_bound,2,0.3
+0,2,30,b,25,backend_vec_bound,2,0.2
+0,2,31,c,25,backend_vec_bound,2,0.1
+0,2,32,d,25,backend_vec_bound,2,0.05
+0,2,33,e,25,backend_vec_bound,2,0.01
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].dominantBound?.label).toBe('backend_vec_bound');
+    expect(model!.sides[0].dominantBound?.ratio).toBeCloseTo(0.53);
+  });
+
+  it('breaks a two-node parent cycle so a row surfaces as a root', () => {
     let model;
     expect(() => {
       model = vfTopDownFromEmulateTexts({
-        // L1 bound 28 ↔ 29 forms a real 2-cycle the dominant walk must visit-set.
         viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
 0,2,28,backend_vec_bound,29,hot_stall,1,0.5
 0,2,29,hot_stall,28,backend_vec_bound,2,0.6
@@ -164,8 +184,9 @@ describe('vfTopDownFromEmulateTexts', () => {
         coreTypes: CORE_TYPES,
       });
     }).not.toThrow();
+    const nodes = model!.sides[0].nodes;
+    expect(nodes.some((n) => n.parentId == null)).toBe(true);
     expect(model!.sides[0].dominantBound?.id).toBe('28');
-    expect(model!.sides[0].dominantResource?.id).toBe('29');
     expect(model!.sides[0].dominantResource?.id).not.toBe(
       model!.sides[0].dominantBound?.id,
     );
@@ -182,5 +203,20 @@ describe('vfTopDownFromEmulateTexts', () => {
     });
     const orphan = model!.sides[0].nodes.find((n) => n.id === '28');
     expect(orphan?.parentId).toBeNull();
+  });
+
+  it('derives dominantBound from the same L1 map as the bar (last-wins)', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,7,frontend_bound,,,1,0.7
+0,2,70,frontend_bound,,,1,0.4
+0,2,25,backend_vec_bound,,,1,0.3
+`,
+      coreTypes: CORE_TYPES,
+    });
+    const aiv0 = model!.sides[0];
+    expect(aiv0.l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.4);
+    expect(aiv0.dominantBound?.id).toBe('70');
+    expect(aiv0.dominantBound?.ratio).toBeCloseTo(0.4);
   });
 });
