@@ -660,6 +660,8 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 
 .pr-vftd__tree-row--selected {
   background: #264f78;
+  /* 2px accent clears WCAG 1.4.11 3:1 against #262626 (fill alone is ~1.78:1). */
+  box-shadow: inset 2px 0 0 #79c0ff;
 }
 
 .pr-vftd__tree-chevron,
