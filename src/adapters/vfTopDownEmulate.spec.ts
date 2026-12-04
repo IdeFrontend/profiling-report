@@ -173,7 +173,7 @@ describe('vfTopDownFromEmulateTexts', () => {
   });
 
   it('breaks a two-node parent cycle on the back-edge', () => {
-    let model;
+    let model: ReturnType<typeof vfTopDownFromEmulateTexts>;
     expect(() => {
       model = vfTopDownFromEmulateTexts({
         viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
