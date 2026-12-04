@@ -204,14 +204,17 @@ function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
 
 /**
  * Null the back-edge into a parent cycle (the predecessor's parentId), so a
- * child is not promoted to a top-level root ahead of its ancestor.
+ * child is not promoted to a top-level root ahead of its ancestor. Runs on
+ * SynthRows before the percent vote so cycle-promoted L1 roots share the
+ * same scale as the bar.
  */
-function breakParentCycles(nodes: VfTopDownNode[], byId: Map<string, VfTopDownNode>) {
-  for (const start of nodes) {
+function breakParentCycles(rows: SynthRow[]): void {
+  const byId = new Map(rows.map((r) => [r.synthId, r]));
+  for (const start of rows) {
     if (start.parentId == null) continue;
     const seen = new Set<string>();
     let prev: string | null = null;
-    let cur: string | null = start.id;
+    let cur: string | null = start.synthId;
     while (cur != null) {
       if (seen.has(cur)) {
         if (prev != null) {
@@ -240,8 +243,9 @@ function clearDanglingParents(rows: SynthRow[]): void {
 function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | null {
   const aggregated = aggregateBySynthId(rows);
   if (aggregated.length === 0) return null;
-  // Resolve L1 membership before normalizeRatios votes on non-zero roots.
+  // Resolve L1 membership before normalizeRatios so vote and bar share roots.
   clearDanglingParents(aggregated);
+  breakParentCycles(aggregated);
   const ratios = normalizeRatios(aggregated);
   const nodes: VfTopDownNode[] = aggregated.map((r, i) => ({
     id: r.synthId,
@@ -251,8 +255,6 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
     ratio: ratios[i],
   }));
 
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  breakParentCycles(nodes, byId);
   const children = new Map<string, VfTopDownNode[]>();
   for (const n of nodes) {
     if (n.parentId == null) continue;

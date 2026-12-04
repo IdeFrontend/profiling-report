@@ -299,20 +299,39 @@ describe('vfTopDownFromEmulateTexts', () => {
   });
 
   it('includes dangling-parent L1 rows in the percent-scale vote', () => {
-    // Three fraction-looking L1 values + one percent L1 that starts with a
-    // missing parent — without pre-clearing, the vote misses the last root.
+    // Level 2 + missing parent: without clearDanglingParents the row stays
+    // out of the L1 vote (sum 1.2 → fraction); with the clear it joins and
+    // tips the sum over 1.5 into percent scale.
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
-0,2,1,retired,,,1,2
-0,2,7,frontend_bound,,,1,1
-0,2,25,backend_vec_bound,,,1,1
-0,2,21,backend_asu_bound,999,missing,1,2
+0,2,1,retired,,,1,0.5
+0,2,7,frontend_bound,,,1,0.4
+0,2,25,backend_vec_bound,,,1,0.3
+0,2,21,backend_asu_bound,999,missing,2,2
 `,
       coreTypes: CORE_TYPES,
     });
-    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.02);
+    expect(model!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.005);
     expect(model!.sides[0].l1.find((s) => s.id === 'backend_asu_bound')?.ratio).toBeCloseTo(
       0.02,
+    );
+  });
+
+  it('includes cycle-promoted L1 roots in the percent-scale vote', () => {
+    // 11 → 7 → 11 cycle: without a pre-vote cut only backend_vec (0.5) votes
+    // (fraction → clamp 2 → 1); walking 11 first nulls 7's parent so
+    // frontend_bound joins the vote and the side reads as percent (2.00%).
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,11,peer,7,frontend_bound,2,0.1
+0,2,7,frontend_bound,11,peer,2,2
+0,2,25,backend_vec_bound,,,1,0.5
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.02);
+    expect(model!.sides[0].l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBeCloseTo(
+      0.005,
     );
   });
 

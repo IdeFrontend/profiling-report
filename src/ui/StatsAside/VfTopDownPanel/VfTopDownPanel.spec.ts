@@ -304,12 +304,17 @@ describe('VfTopDownPanel', () => {
         initialSide: 'aiv0',
         focusL1Key: 'backend_vec_bound',
       },
+      attachTo: document.body,
     });
     await tree.vm.$nextTick();
     await tree.vm.$nextTick();
     expect(tree.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
+    expect(document.activeElement).toBe(
+      tree.get('[data-testid="vf-topdown-waterfall"]').element,
+    );
+    tree.unmount();
   });
 
   it('PR-VFTD-010b: focusL1Key selects the last duplicate L1 label', async () => {
