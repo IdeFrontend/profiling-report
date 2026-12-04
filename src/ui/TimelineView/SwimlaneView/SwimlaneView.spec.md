@@ -88,7 +88,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 30. **PR-SWIMVIEW-030** — A parent-driven change to `multiSelectedIds` (marquee commit) reaches the canvas: the local mirror stays in sync, so the dim survives the release.
 31. **PR-SWIMVIEW-031** — Wheel over the lane gutter is forwarded to the body canvas `handleWheel` (native gutter overflow does not scroll independently).
 32. **PR-SWIMVIEW-032** — Gutter `scrollTop` follows each canvas `scroll-y` emit in the same turn (eased wheel frames included). Parent `view.scrollY` updates after the ease settles so in-flight frames do not clone report view-state.
-33. **PR-SWIMVIEW-033** — A collapse tween that shrinks content while scrolled to the bottom clamps live `scrollY` / gutter `scrollTop` to the visual content height so Card strips and gutter stay aligned with the canvas. A native gutter `scrollTop` clamp emits a settled `update:scrollY` so the parent window is not left stale.
+33. **PR-SWIMVIEW-033** — A collapse tween that shrinks content while scrolled to the bottom clamps live `scrollY` / gutter `scrollTop` to the visual content height so Card strips and gutter stay aligned with the canvas. Replacing the model with a shorter one, such as hiding a card, clamps the same way. A native gutter `scrollTop` clamp emits a settled `update:scrollY` so the parent window is not left stale.
 34. **PR-SWIMVIEW-034** — Unchanged live marquee coverage does not replace `livePreviewIds` (no extra canvas `multiSelectedIds` sync).
 35. **PR-SWIMVIEW-035** — Body canvas `view` is `{ startTime, endTime, scrollY }` only.
 36. **PR-SWIMVIEW-036** — A canvas `scroll-y` emit updates gutter `scrollTop` synchronously and repositions card strips by baking the scroll offset into their `top` (a reactive binding) — both land before parent `view.scrollY` catches up, within the same frame, so gutter / cards / canvas do not chase each other.
@@ -134,6 +134,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 Design hierarchy: [`docs/ui/DESIGN_INDEX.md`](../../../../docs/ui/DESIGN_INDEX.md).
 
 ## Changelog
+- **2026-12-04** — A shorter model clamps live scroll the same way a collapse does (`PR-SWIMVIEW-033`).
 - **2026-12-03** — A stored gutter metric that is no longer offered falls back to `defaultGutterMetric`, preferring utilization (`PR-SWIMVIEW-010`).
 - **2026-12-02** — Card strip close control emits `hide-card` without toggling the strip (`PR-SWIMVIEW-052`).
 - **2026-11-25** — Review fix: picking a metric (or Escape) hides the select tip; refocusing the trigger after the menu closes no longer strands it on screen.

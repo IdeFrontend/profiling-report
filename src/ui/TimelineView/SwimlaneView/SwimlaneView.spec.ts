@@ -2873,6 +2873,36 @@ describe('SwimlaneView', () => {
     vi.unstubAllGlobals();
   });
 
+  it('PR-SWIMVIEW-033: a shorter model clamps liveScrollY', async () => {
+    const processes = Array.from({ length: 20 }, (_, i) => ({
+      id: `card${i}`,
+      name: `Card${i}`,
+      threads: [{ id: `l${i}`, name: 'Lane', events: [] as { id: string; name: string; startTime: number; duration: number }[] }],
+    }));
+    const model = { minTime: 0, maxTime: 100, processes };
+    const view = createViewState(model);
+    view.scrollY = 10_000;
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: processes.map((p) => ({ id: p.id, name: p.name, lanes: [{ id: p.threads[0]!.id, name: 'Lane', color: '#888' }] })),
+        collapsedIds: [],
+        model,
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+        preferRenderer: 'canvas',
+      },
+    });
+    await nextTick();
+    const gutter = wrapper.get('[data-testid="lane-gutter"]').element as HTMLElement;
+    expect(gutter.scrollTop).toBe(10_000);
+    await wrapper.setProps({ model: { ...model, processes: processes.slice(0, 1) } });
+    await nextTick();
+    expect(gutter.scrollTop).toBeLessThan(10_000);
+    wrapper.unmount();
+  });
+
   it('PR-SWIMVIEW-037: overlay scrollbar stays hidden until a body scroll-y starts', async () => {
     const tallLanes = Array.from({ length: 40 }, (_, i) => ({
       id: `l${i}`,

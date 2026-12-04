@@ -866,7 +866,7 @@ function clampLiveScrollToContent(): void {
 }
 
 watch(
-  () => [props.collapseAnim, props.collapsedIds, overviewContentPad.value, bodyViewportH.value] as const,
+  () => [props.model, props.collapseAnim, props.collapsedIds, overviewContentPad.value, bodyViewportH.value] as const,
   () => {
     clampLiveScrollToContent();
   },
