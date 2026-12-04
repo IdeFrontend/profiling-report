@@ -399,7 +399,11 @@ function applyModel(sideDiff: SideDiffView, model: ITextDiffModel): void {
  * scroll (table / Navigate By own that). The caret band marks the current line on
  * unchanged rows, and diff-coloured rows keep their diff fill. View index ≠
  * document line when fillers sit above the row — map via sideLine.
- * ponytail: `$model.$caretLine0`; upgrade if SideDiff grows setPosition.
+ * ponytail: `$model.$caretLine0` is SideDiff's only caret channel. The pane
+ * writes it here and reads it back after Sudu moves the caret on a keypress or
+ * hover.
+ * Upgrade when SideDiffView grows getCaretLine/setCaretLine and setCaretListener;
+ * the Java EditorComponent.setCaretLineObserver bridge already exists.
  */
 function setCaretViewRow(sideDiff: SideDiffView, viewRow1: number): boolean {
   const row = props.rows[viewRow1 - 1];
