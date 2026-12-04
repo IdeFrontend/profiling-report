@@ -5792,6 +5792,43 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: loading a new model shows a card that was hidden', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    await wrapper.setProps({
+      swimlaneModel: {
+        minTime: 0,
+        maxTime: 200,
+        processes: swimlaneModel.processes,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: keyboard hide moves focus to the filter trigger', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,
