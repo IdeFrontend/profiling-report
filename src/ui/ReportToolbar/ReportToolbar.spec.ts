@@ -469,7 +469,7 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
-  it('PR-TOOLBAR-044: a filter query that matches nothing shows filterNoCards', async () => {
+  it('PR-TOOLBAR-044: a filter query that matches nothing shows filterNoMatches', async () => {
     const wrapper = mount(ReportToolbar, {
       props: {
         ...defaultProps,
