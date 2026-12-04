@@ -422,7 +422,9 @@ describe('ReportToolbar', () => {
     search.value = 'zzz';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     await flushPromises();
-    expect(document.querySelector('[data-testid="card-filter-empty"]')?.textContent).toBe(t('filterNoCards'));
+    const empty = document.querySelector('[data-testid="card-filter-empty"]');
+    expect(empty?.textContent).toBe(t('filterNoMatches'));
+    expect(empty?.getAttribute('role')).toBe('status');
     expect(document.querySelector('[data-testid="card-filter-ungrouped"]')).toBeNull();
     wrapper.unmount();
   });

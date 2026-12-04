@@ -365,8 +365,9 @@ function onAllChange(checked: boolean) {
             v-if="visibleEntries.length === 0"
             class="pr-filter__empty"
             data-testid="card-filter-empty"
+            role="status"
           >
-            {{ t('filterNoCards', locale) }}
+            {{ entries.length === 0 ? t('filterNoCards', locale) : t('filterNoMatches', locale) }}
           </p>
           <template v-if="visibleEntries.length > 1">
             <label
