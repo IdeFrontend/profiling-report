@@ -56,7 +56,8 @@ jobs:
       - name: Feature unit/component tests
         run: npm run test:feature
         env:
-          # Vitest pool can OOM on the default ~2 GB heap under GHA load.
+          # Feature unit/component tests OOMed on GHA without a raised heap
+          # (runs 47131270499, 47132190451: JavaScript heap out of memory).
           NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Feature e2e

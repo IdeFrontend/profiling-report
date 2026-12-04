@@ -14,7 +14,7 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
    ```
    Confirm with `gh auth status` (look for `project` / `read:project`). **Caveats:**
    - `gh issue view` / `gh pr view --json projectItems` silently returns `[]` (exit 0) without `read:project` even when the item **is** on a board — do **not** gate on that JSON field.
-   - Repo-scoped GraphQL `projectItems { totalCount }` works **without** `project` scope, but counts cards on **any** project — it does **not** prove membership on org project `#1`. Use it only as a weak smoke check; the step-2 `item-list` filter is the real gate.
+   - Repo-scoped GraphQL `projectItems { totalCount }` works **without** `project` scope, but counts cards on **any** project — it does **not** prove membership on org project `#1`. Use it only as a weak smoke check; the § A step-2 `item-list` filter is the real gate.
 2. **`gh` version floors** (check with `gh --version`):
    - `gh issue create --parent`: **≥ 2.94.0** (Issues 2.0 / [cli/cli#13057](https://github.com/cli/cli/pull/13057)). Older: use the GraphQL `addSubIssue` fallback below.
    - Name-based `gh project item-edit … --url --field --value`: **≥ 2.97.0** ([cli/cli#13807](https://github.com/cli/cli/pull/13807)). On 2.46–2.96, use the **node-id** `item-edit` path below (no `--url` / `--field` / `--value`).
