@@ -67,6 +67,8 @@ const props = withDefaults(
     locale?: string;
     gutterMetricByCard?: Record<string, GutterMetric>;
     gutterMetricOptionsByCard?: Record<string, GutterMetric[]>;
+    /** The card filter hid every card. */
+    filterEmptied?: boolean;
   }>(),
   {
     dependencyMode: 'all',
@@ -82,6 +84,7 @@ const props = withDefaults(
     locale: undefined,
     gutterMetricByCard: undefined,
     gutterMetricOptionsByCard: undefined,
+    filterEmptied: false,
   },
 );
 
@@ -109,6 +112,7 @@ const emit = defineEmits<{
   'focus-measure': [range: MeasureRange];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
   'hide-card': [cardId: string];
+  'show-all-cards': [];
 }>();
 
 const timeAxisRef = ref<HTMLElement | null>(null);
@@ -695,6 +699,7 @@ defineExpose({
       :collapse-anim="collapseAnim"
       :gutter-metric-by-card="gutterMetricByCard"
       :gutter-metric-options-by-card="gutterMetricOptionsByCard"
+      :filter-emptied="filterEmptied"
       @update:scroll-y="emit('update:scrollY', $event)"
       @update:gutter-width="onGutterWidth"
       @toggle-group="emit('toggle-group', $event)"
@@ -705,6 +710,7 @@ defineExpose({
       @unpin-overview="emit('unpin-overview', $event)"
       @update:gutter-metric="emit('update:gutter-metric', $event)"
       @hide-card="emit('hide-card', $event)"
+      @show-all-cards="emit('show-all-cards')"
       @select="emit('select', $event)"
       @multi-select="emit('multi-select', $event)"
       @multi-select-preview="emit('multi-select-preview', $event)"

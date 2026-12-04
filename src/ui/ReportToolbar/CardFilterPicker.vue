@@ -322,7 +322,7 @@ function onAllChange(checked: boolean) {
       :aria-expanded="open"
       aria-haspopup="dialog"
       :aria-controls="open ? 'card-filter-dialog' : undefined"
-      :class="{ 'pr-toolbar__icon-btn--on': open }"
+      :class="{ 'pr-toolbar__icon-btn--on': open || hiddenCardCores.length > 0 }"
       :aria-label="t('filter', locale)"
       @click="toggle"
     >

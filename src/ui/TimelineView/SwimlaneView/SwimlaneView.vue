@@ -104,6 +104,8 @@ const props = withDefaults(
     /** True when the cursor is magnetized to an event edge (gray the swim vertical bar). */
     cursorSnapped?: boolean;
     locale?: string;
+    /** The card filter hid every card, so the body has nothing to draw. */
+    filterEmptied?: boolean;
     /** In-flight lane collapse/expand tween (see layout.CollapseAnimState). */
     collapseAnim?: CollapseAnimState | null;
   }>(),
@@ -116,6 +118,7 @@ const props = withDefaults(
     overviewSeries: () => [],
     pinnedOverviewIds: () => [],
     showOverviewCharts: true,
+    filterEmptied: false,
     multiSelectedIds: () => [],
     pinnedLaneIds: undefined,
     pinSourceModel: undefined,
@@ -151,6 +154,7 @@ const emit = defineEmits<{
   'suppress-measure-dt': [suppress: boolean];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
   'hide-card': [cardId: string];
+  'show-all-cards': [];
 }>();
 
 const gutterRef = ref<{ root: HTMLElement | null } | null>(null);
@@ -1250,6 +1254,22 @@ defineExpose({
       class="pr-swim-row pr-swim-row--body"
       data-testid="swim-body"
     >
+      <div
+        v-if="filterEmptied"
+        class="pr-swim-filter-empty"
+        data-testid="swim-filter-empty"
+        role="status"
+      >
+        <p class="pr-swim-filter-empty__text">{{ t('filterAllHidden', locale) }}</p>
+        <button
+          type="button"
+          class="pr-swim-filter-empty__action"
+          data-testid="swim-filter-show-all"
+          @click="emit('show-all-cards')"
+        >
+          {{ t('filterShowAll', locale) }}
+        </button>
+      </div>
       <OverviewCharts
         v-if="scrollOverviewSeries.length"
         ref="overviewElRef"
@@ -1622,6 +1642,40 @@ defineExpose({
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.pr-swim-filter-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #e0e0e0;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.pr-swim-filter-empty__text {
+  margin: 0;
+}
+
+.pr-swim-filter-empty__action {
+  pointer-events: auto;
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #e0e0e0;
+  font-size: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.pr-swim-filter-empty__action:hover {
+  color: #ffffff;
 }
 
 /* Overlay thumb on the chart column — above Card strips; hit-test only while visible. */

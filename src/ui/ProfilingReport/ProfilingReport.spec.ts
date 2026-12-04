@@ -5792,6 +5792,41 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-072: hiding every card offers a way to show them again', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [{ id: 'card0/lane', name: 'SCALAR', events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }] }],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [{ id: 'card1/lane', name: 'MTE2', events: [{ id: 'e1', name: 'op', startTime: 0, duration: 4 }] }],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await wrapper.get('[data-testid="card-strip-card1"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="swim-filter-empty"]').text()).toContain(t('filterAllHidden'));
+    expect(wrapper.get('[data-testid="toggle-filter"]').classes()).toContain('pr-toolbar__icon-btn--on');
+    await wrapper.get('[data-testid="swim-filter-show-all"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="swim-filter-empty"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="toggle-filter"]').classes()).not.toContain('pr-toolbar__icon-btn--on');
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-072: loading a new model shows a card that was hidden', async () => {
     const swimlaneModel: SwimlaneModel = {
       minTime: 0,
