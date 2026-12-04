@@ -151,17 +151,18 @@ describe('VfTopDownPanel', () => {
     expect(ids.indexOf('28')).toBeLessThan(ids.indexOf('1'));
   });
 
-  it('PR-VFTD-006: percent color heats toward red; selected uses white', () => {
+  it('PR-VFTD-006: percent color heats toward red; AA on unselected hot + selected white', async () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'tree', locale: 'en' } });
+    // Select a mid row so the hottest L1 stays unselected.
+    await w.get('[data-testid="vf-topdown-node-1"]').trigger('click');
     const hot = w.get('[data-testid="vf-topdown-node-25"] .pr-vftd__tree-pct').attributes('style')!;
-    const mid = w.get('[data-testid="vf-topdown-node-1"] .pr-vftd__tree-pct').attributes('style')!;
-    // Parse rgb(r, g, b) — hotter → lower green channel.
+    const mid = w.get('[data-testid="vf-topdown-node-7"] .pr-vftd__tree-pct').attributes('style')!;
+    // Parse rgb(r, g, b) — hotter → lower green, but floor ≥ 0x8a for AA on #262626.
     const green = (s: string) => Number(/rgb\(\s*\d+\s*,\s*(\d+)/.exec(s)?.[1]);
     expect(green(hot)).toBeLessThan(green(mid));
-    expect(green(hot)).toBeLessThan(200);
-    // Default-selected total (100%) must not paint hot red on the selection fill.
+    expect(green(hot)).toBeGreaterThanOrEqual(0x8a);
     expect(
-      w.get(`[data-testid="vf-topdown-node-${TOTAL_ID}"] .pr-vftd__tree-pct`).attributes('style'),
+      w.get('[data-testid="vf-topdown-node-1"] .pr-vftd__tree-pct').attributes('style'),
     ).toMatch(/color:\s*(#fff(?:fff)?|white|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))/i);
   });
 

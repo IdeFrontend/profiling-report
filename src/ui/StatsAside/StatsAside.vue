@@ -1740,16 +1740,35 @@ function openHardware() {
 const DETAILS_COOLDOWN_MS = 1000;
 /** When set, the tree overlay selects this L1 after open (bar-segment drill-in). */
 const vfTreeFocus = ref<{ side: 'aiv0' | 'aiv1'; l1Key: string } | null>(null);
+/** Element that opened the VF overlay — restored on back (stack title or L1 bar). */
+const vfOverlayReturnFocus = ref<HTMLElement | null>(null);
+const asideBackBtn = ref<HTMLButtonElement | null>(null);
+
+function captureVfReturnFocus() {
+  const el = document.activeElement;
+  vfOverlayReturnFocus.value = el instanceof HTMLElement ? el : null;
+}
+
+async function focusVfOverlayEntry() {
+  await nextTick();
+  // Title path: nothing else focuses. Bar path: panel also focuses the tree.
+  asideBackBtn.value?.focus({ preventScroll: true });
+}
 
 const openVfTopDownDetails = cooldown(() => {
+  captureVfReturnFocus();
   vfTreeFocus.value = null;
-  if (showVfTopDown.value) asideSurface.value = 'vfTopDown';
+  if (!showVfTopDown.value) return;
+  asideSurface.value = 'vfTopDown';
+  void focusVfOverlayEntry();
 }, DETAILS_COOLDOWN_MS);
 
 function openVfTopDownFromBar(payload: { side: 'aiv0' | 'aiv1'; l1Key: string }) {
   if (!showVfTopDown.value) return;
+  captureVfReturnFocus();
   vfTreeFocus.value = payload;
   asideSurface.value = 'vfTopDown';
+  void focusVfOverlayEntry();
 }
 
 const openPipeDetails = cooldown(() => {
@@ -1795,6 +1814,11 @@ const hasMemoryHeatmap = computed(
 function backToReport() {
   asideSurface.value = 'report';
   vfTreeFocus.value = null;
+  const el = vfOverlayReturnFocus.value;
+  vfOverlayReturnFocus.value = null;
+  void nextTick(() => {
+    el?.focus?.({ preventScroll: true });
+  });
 }
 
 /** data-testid for the drill-in overlay root (compute / memory / hardware). */
@@ -2629,6 +2653,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
         <header class="pr-aside__head">
           <div class="pr-aside__title-row">
             <button
+              ref="asideBackBtn"
               type="button"
               class="pr-aside__back"
               data-testid="stats-aside-back"

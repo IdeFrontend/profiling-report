@@ -340,15 +340,16 @@ function segWidth(ratio: number): string {
 }
 
 /**
- * White → red heat for % (dotTrace timeline-style intensity).
- * Selected rows use white so hot % stays WCAG AA on #264f78.
+ * White → warm red heat for % (dotTrace-style intensity).
+ * Selected rows use white on `#264f78`. Unselected ramp ends at green≥0x8a
+ * so even a 100% row stays ≥ AA 4.5:1 on `#262626`.
  */
 function pctHeatColor(ratio: number, selected: boolean): string {
   if (selected) return '#ffffff';
   const t = Math.min(1, Math.max(0, ratio));
-  // Default text #e6e6e6 → hot red #e81123
+  // Default text #e6e6e6 → capped hot #e88a23 (g floor 0x8a for contrast).
   const r = Math.round(0xe6 + (0xe8 - 0xe6) * t);
-  const g = Math.round(0xe6 + (0x11 - 0xe6) * t);
+  const g = Math.round(0xe6 + (0x8a - 0xe6) * t);
   const b = Math.round(0xe6 + (0x23 - 0xe6) * t);
   return `rgb(${r}, ${g}, ${b})`;
 }
@@ -624,7 +625,7 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 }
 
 .pr-vftd__tree:focus-visible {
-  box-shadow: inset 0 0 0 1px #5a5a5a;
+  box-shadow: inset 0 0 0 1px #e6e6e6;
 }
 
 .pr-vftd__tree-row {
@@ -657,7 +658,8 @@ function pctHeatColor(ratio: number, selected: boolean): string {
   appearance: none;
   border: 0;
   background: transparent;
-  color: #8a8a8a;
+  /* #e6e6e6 clears 3:1 on both #262626 and the #264f78 selection fill. */
+  color: #e6e6e6;
   padding: 0;
   cursor: pointer;
 }

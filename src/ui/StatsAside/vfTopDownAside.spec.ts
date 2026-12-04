@@ -61,20 +61,26 @@ describe('StatsAside VF Top-down', () => {
     expect(w.find('[data-testid="vf-topdown"]').exists()).toBe(false);
   });
 
-  it('title+chevron opens the overlay waterfall', async () => {
+  it('title+chevron opens the overlay waterfall and focuses the back control', async () => {
     const w = mount(StatsAside, {
       props: {
         report: reportWithVf(),
         capabilities: ['vfTopDown'],
         locale: 'en',
       },
+      attachTo: document.body,
     });
-    await w.get('[data-testid="vf-topdown-details"]').trigger('click');
+    const trigger = w.get('[data-testid="vf-topdown-details"]');
+    (trigger.element as HTMLButtonElement).focus();
+    await trigger.trigger('click');
     expect(w.find('[data-testid="stats-vf-topdown"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-tree"]').exists()).toBe(true);
     // Tree mode sits in the same panel island as summary (PIPE-style toggle contrast).
     const tree = w.get('[data-testid="vf-topdown-tree"]');
     expect(tree.element.closest('.pr-panel--vftd')).toBeTruthy();
+    await w.vm.$nextTick();
+    expect(document.activeElement).toBe(w.get('[data-testid="stats-aside-back"]').element);
+    w.unmount();
   });
 
   it('L1 bar click opens the tree and selects that segment', async () => {
@@ -92,5 +98,24 @@ describe('StatsAside VF Top-down', () => {
     expect(w.get('[data-testid="vf-topdown-node-25"]').classes()).toContain(
       'pr-vftd__tree-row--selected',
     );
+  });
+
+  it('back restores focus to the trigger that opened the overlay', async () => {
+    const w = mount(StatsAside, {
+      props: {
+        report: reportWithVf(),
+        capabilities: ['vfTopDown'],
+        locale: 'en',
+      },
+      attachTo: document.body,
+    });
+    const trigger = w.get('[data-testid="vf-topdown-details"]');
+    (trigger.element as HTMLButtonElement).focus();
+    await trigger.trigger('click');
+    await w.vm.$nextTick();
+    await w.get('[data-testid="stats-aside-back"]').trigger('click');
+    await w.vm.$nextTick();
+    expect(document.activeElement).toBe(trigger.element);
+    w.unmount();
   });
 });

@@ -136,16 +136,51 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBe(0);
   });
 
-  it('does not throw when a SynthId parent cycle is present', () => {
-    expect(() =>
-      vfTopDownFromEmulateTexts({
+  it('does not rescale the side for a single out-of-contract cell', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,1,retired,,,1,0.5
+0,2,7,frontend_bound,,,1,0.3
+0,2,25,backend_vec_bound,,,1,2.0
+`,
+      coreTypes: CORE_TYPES,
+    });
+    const l1 = model!.sides[0].l1;
+    expect(l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.5);
+    expect(l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.3);
+    expect(l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBe(1);
+  });
+
+  it('does not throw on a two-node parent cycle', () => {
+    let model;
+    expect(() => {
+      model = vfTopDownFromEmulateTexts({
+        // L1 bound 28 ↔ 29 forms a real 2-cycle the dominant walk must visit-set.
         viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
-0,2,25,backend_vec_bound,,,1,0.5
-0,2,28,phy_vreg_stall,28,phy_vreg_stall,2,0.4
+0,2,28,backend_vec_bound,29,hot_stall,1,0.5
+0,2,29,hot_stall,28,backend_vec_bound,2,0.6
 0,2,7,frontend_bound,,,1,0.2
 `,
         coreTypes: CORE_TYPES,
-      }),
-    ).not.toThrow();
+      });
+    }).not.toThrow();
+    expect(model!.sides[0].dominantBound?.id).toBe('28');
+    expect(model!.sides[0].dominantResource?.id).toBe('29');
+    expect(model!.sides[0].dominantResource?.id).not.toBe(
+      model!.sides[0].dominantBound?.id,
+    );
+  });
+
+  it('clears dangling parentId so the node stays reachable as a root', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,25,backend_vec_bound,,,1,0.5
+0,2,28,phy_vreg_stall,999,missing,2,0.4
+0,2,7,frontend_bound,,,1,0.2
+`,
+      coreTypes: CORE_TYPES,
+    });
+    const orphan = model!.sides[0].nodes.find((n) => n.id === '28');
+    expect(orphan?.parentId).toBeNull();
   });
 });

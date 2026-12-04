@@ -55,11 +55,15 @@ function clampRatio(v: number): number {
   return Math.min(1, Math.max(0, v));
 }
 
-/** Accept 0..1 or 0..100 (%). Prefer % when any value in the pack exceeds 1.5. */
+/**
+ * Accept 0..1 or 0..100 (%). Use percent scale only when a majority of cells
+ * are > 1.5 — a single out-of-contract outlier must not rescale the side.
+ */
 function normalizeRatios(values: number[]): number[] {
-  const max = values.reduce((m, v) => (v > m ? v : m), 0);
-  if (max > 1.5) return values.map((v) => clampRatio(v / 100));
-  return values.map((v) => clampRatio(v));
+  if (values.length === 0) return values;
+  const over = values.filter((v) => v > 1.5).length;
+  const asPercent = over > values.length / 2;
+  return values.map((v) => clampRatio(asPercent ? v / 100 : v));
 }
 
 function coreTypeMap(coreTypesText: string | undefined): Map<number, string> {
@@ -165,7 +169,8 @@ function rowsFromJoin(typesText: string, valuesText: string): SynthRow[] {
 
 /**
  * Collapse multi-subcore rows that share SynthId on one Vector side
- * (ValuesPerSubcore / View can emit one row per CoreId).
+ * (ValuesPerSubcore / View can emit one row per CoreId). Conflicting
+ * parentId/name/level keep the first-seen metadata (row order).
  */
 function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
   const acc = new Map<string, { row: SynthRow; sum: number; n: number }>();
@@ -197,11 +202,16 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
   }));
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  // Clear dangling / self parents so the panel does not file the node under
+  // an unreachable display key (and so cycles cannot form via bad edges).
+  for (const n of nodes) {
+    if (n.parentId != null && (n.parentId === n.id || !byId.has(n.parentId))) {
+      n.parentId = null;
+    }
+  }
   const children = new Map<string, VfTopDownNode[]>();
   for (const n of nodes) {
     if (n.parentId == null) continue;
-    // Drop edges to unknown / self parents so cycles cannot form.
-    if (n.parentId === n.id || !byId.has(n.parentId)) continue;
     const list = children.get(n.parentId) ?? [];
     list.push(n);
     children.set(n.parentId, list);
