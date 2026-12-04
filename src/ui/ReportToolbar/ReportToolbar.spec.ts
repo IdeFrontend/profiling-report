@@ -25,6 +25,20 @@ describe('ReportToolbar', () => {
     expect(wrapper.emitted('update:searchQuery')).toEqual([['test query']]);
   });
 
+  it('PR-TOOLBAR-001: an IME composition updates the query only when it ends', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps });
+    const input = wrapper.get('[data-testid="search-input"]').element as HTMLInputElement;
+    input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    input.value = 'hexin';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update:searchQuery')).toBeUndefined();
+    input.value = '核心';
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('update:searchQuery')).toEqual([['核心']]);
+  });
+
   it('PR-TOOLBAR-026: 概览 first, 时间线 default, 源码 gated; 详情 / 缓存 absent', async () => {
     const wrapper = mount(ReportToolbar, {
       props: { ...defaultProps, overviewTabEnabled: true },
@@ -122,6 +136,430 @@ describe('ReportToolbar', () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     await wrapper.find('[data-testid="zoom-to-fit"]').trigger('click');
     expect(wrapper.emitted('zoom-to-fit')).toBeTruthy();
+  });
+
+  it('PR-TOOLBAR-044: filter popup groups cards under cores and emits hidden pairs', async () => {
+    const entries = [
+      { kind: 'card' as const, card: { id: 'other', name: 'Other' } },
+      {
+        kind: 'core' as const,
+        coreId: '0',
+        cards: [
+          { id: 'card0', name: 'Card0' },
+          { id: 'card1', name: 'Card1' },
+        ],
+      },
+    ];
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: entries,
+      },
+      attachTo: document.body,
+    });
+    const ids = wrapper.findAll('[data-toolbar-clip]').map((n) => n.attributes('data-testid'));
+    expect(ids.indexOf('toggle-filter')).toBe(ids.indexOf('zoom-to-fit') + 1);
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    expect(btn.find('[data-testid="filter-icon"]').exists()).toBe(true);
+    expect(btn.attributes('aria-label')).toBe(t('filter'));
+    expect(btn.attributes('aria-pressed')).toBeUndefined();
+    expect(btn.attributes('aria-haspopup')).toBe('dialog');
+    expect(btn.attributes('aria-expanded')).toBe('false');
+
+    await btn.trigger('click');
+    await flushPromises();
+    const panel = document.querySelector('[data-testid="card-filter"]');
+    expect(panel).not.toBeNull();
+    expect(document.querySelector('[data-card-id="other"]')?.closest('label')?.querySelector('.pr-filter__name')?.getAttribute('title')).toBe('Other');
+    expect(document.querySelector('[data-card-id="card0"]')?.closest('label')?.querySelector('.pr-filter__name')?.getAttribute('title')).toBe('Card0');
+    expect(panel?.getAttribute('aria-modal')).toBeNull();
+    expect(panel?.getAttribute('role')).toBe('dialog');
+    expect(panel?.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="card-filter-all"]'));
+    const boxes = [...panel!.querySelectorAll('input')];
+    boxes[boxes.length - 1]!.focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(panel!.querySelector('button'));
+    (panel as HTMLElement).focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(panel!.querySelector('button'));
+    (panel as HTMLElement).focus();
+    panel!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(boxes[boxes.length - 1]);
+    expect(btn.attributes('aria-expanded')).toBe('true');
+    expect(panel?.id).toBe('card-filter-dialog');
+    const box = (top: number, bottom: number, left = 0, right = 200) =>
+      ({
+        x: left,
+        y: top,
+        left,
+        right,
+        top,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        toJSON() {
+          return this;
+        },
+      }) as DOMRect;
+    const innerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 220 });
+    vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(160, 190, 400, 428));
+    vi.spyOn(panel as HTMLElement, 'getBoundingClientRect').mockReturnValue(box(0, 120));
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect((panel as HTMLElement).style.top).toBe('34px');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 200 });
+    vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(100, 130));
+    vi.spyOn(panel as HTMLElement, 'getBoundingClientRect').mockReturnValue(box(0, 300));
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect((panel as HTMLElement).style.top).toBe('8px');
+    expect((panel as HTMLElement).style.maxHeight).toBe('86px');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
+    const cards = () =>
+      [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter-card"]')];
+    const core = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="card-filter-core"]')!;
+    expect(cards()).toHaveLength(2);
+    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('#app [data-testid="card-filter"] input[type="checkbox"], [data-testid="card-filter"] input[type="checkbox"]')].map(
+      (input) => input.getAttribute('data-testid'),
+    );
+    expect(rowOrder[0]).toBe('card-filter-all');
+    expect(rowOrder[1]).toBe('card-filter-ungrouped');
+    expect(rowOrder[2]).toBe('card-filter-core');
+    expect(core().closest('label')?.querySelector('.pr-filter__name')?.textContent).toBe('核心 0');
+    const all = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="card-filter-all"]')!;
+    expect(all().checked).toBe(true);
+    expect(all().indeterminate).toBe(false);
+    expect(all().closest('label')?.nextElementSibling?.getAttribute('data-testid')).toBe('card-filter-all-rule');
+    expect(cards().every((input) => input.checked)).toBe(true);
+    expect(core().checked).toBe(true);
+    expect(core().indeterminate).toBe(false);
+
+    cards()[0]!.click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['card0\0' + '0']]);
+    await wrapper.setProps({ hiddenCardCores: ['card0\u00000'] });
+    expect(core().indeterminate).toBe(true);
+    expect(core().getAttribute('aria-checked')).toBe('mixed');
+    expect(all().indeterminate).toBe(true);
+    expect(all().getAttribute('aria-checked')).toBe('mixed');
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    await wrapper.setProps({ hiddenCardCores: ['card0\u00000'] });
+
+    core().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    await wrapper.setProps({ hiddenCardCores: [] });
+    core().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[
+      'card0\u00000',
+      'card1\u00000',
+    ]]);
+    await wrapper.setProps({ hiddenCardCores: [] });
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[
+      'card0\u0000',
+      'card0\u00000',
+      'card1\u0000',
+      'card1\u00000',
+      'other\u0000',
+    ]]);
+    await wrapper.setProps({
+      cardFilterEntries: [
+        { kind: 'core', coreId: '0', cards: [{ id: 'card0', name: 'Card0' }] },
+        { kind: 'core', coreId: '1', cards: [{ id: 'card0', name: 'Card0' }] },
+      ],
+      hiddenCardCores: ['card0\u0000'],
+    });
+    await flushPromises();
+    document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="0"][data-card-id="card0"]',
+    )!.click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['card0\u00001']]);
+    const grownHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 220 });
+    vi.spyOn(btn.element, 'getBoundingClientRect').mockReturnValue(box(160, 190, 400, 428));
+    const panelBox = vi.spyOn(panel as HTMLElement, 'getBoundingClientRect');
+    panelBox.mockReturnValue(box(0, 20));
+    await wrapper.setProps({ cardFilterEntries: entries });
+    await flushPromises();
+    expect((panel as HTMLElement).style.top).toBe('134px');
+    panelBox.mockReturnValue(box(0, 120));
+    await wrapper.setProps({
+      cardFilterEntries: [...entries, { kind: 'card', card: { id: 'extra', name: 'Extra' } }],
+    });
+    await flushPromises();
+    expect((panel as HTMLElement).style.top).toBe('34px');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: grownHeight });
+    wrapper.unmount();
+
+    const single = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'only', name: 'Only' } }],
+      },
+      attachTo: document.body,
+    });
+    await single.get('[data-testid="toggle-filter"]').trigger('click');
+    expect(document.querySelector('[data-testid="card-filter-all"]')).toBeNull();
+    expect(document.querySelector('[data-testid="card-filter-all-rule"]')).toBeNull();
+    expect(document.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(1);
+    single.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes from the X and restores focus', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'only', name: 'Only' } }],
+      },
+      attachTo: document.body,
+    });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    expect(btn.attributes('aria-controls')).toBeUndefined();
+    await btn.trigger('click');
+    await flushPromises();
+    expect(btn.attributes('aria-controls')).toBe('card-filter-dialog');
+    expect(document.getElementById('card-filter-dialog')).not.toBeNull();
+    (document.querySelector('[data-testid="card-filter-close"]') as HTMLButtonElement).click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    expect(btn.attributes('aria-controls')).toBeUndefined();
+    expect(document.activeElement).toBe(btn.element);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on a second press of the trigger', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    await btn.trigger('click');
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    await btn.trigger('click');
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on an outside pointerdown and stays open on an inside one', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const panel = document.querySelector('[data-testid="card-filter"]') as HTMLElement;
+    panel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter closes on Escape and restores focus', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
+    const btn = wrapper.get('[data-testid="toggle-filter"]');
+    await btn.trigger('click');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).toBeNull();
+    expect(document.activeElement).toBe(btn.element);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: a composing Escape leaves the filter open', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'foo', name: 'Foo' } }],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = '核心';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const composing = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(composing, 'isComposing', { value: true });
+    document.dispatchEvent(composing);
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    expect(search.value).toBe('核心');
+    const ime = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(ime, 'keyCode', { value: 229 });
+    document.dispatchEvent(ime);
+    await flushPromises();
+    expect(document.querySelector('[data-testid="card-filter"]')).not.toBeNull();
+    expect((document.querySelector('[data-testid="card-filter-search"]') as HTMLInputElement).value).toBe('核心');
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: an empty filter list shows filterNoCards', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, cardFilterEntries: [] },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    expect(document.querySelector('[data-testid="card-filter-empty"]')?.textContent).toBe(t('filterNoCards'));
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: a filter query that matches nothing shows filterNoCards', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [{ kind: 'card', card: { id: 'foo', name: 'Foo' } }],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = 'zzz';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const empty = document.querySelector('[data-testid="card-filter-empty"]');
+    expect(empty?.textContent).toBe(t('filterNoMatches'));
+    expect(empty?.getAttribute('role')).toBe('status');
+    expect(document.querySelector('[data-testid="card-filter-ungrouped"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: a filter search renames All and toggles only matches', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [
+          { kind: 'card', card: { id: 'foo', name: 'Foo' } },
+          { kind: 'card', card: { id: 'bar', name: 'Bar' } },
+          { kind: 'card', card: { id: 'baz', name: 'Baz' } },
+        ],
+        hiddenCardCores: ['foo\u0000'],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    expect(search.closest('.pr-toolbar__search')?.classList.contains('pr-toolbar__search--fluid')).toBe(true);
+    expect(document.querySelector('[data-testid="card-filter-search-icon"]')).not.toBeNull();
+    const all = () => document.querySelector<HTMLInputElement>('[data-testid="card-filter-all"]')!;
+    const allLabel = () => all().closest('label')?.querySelector('.pr-filter__name')?.textContent;
+    expect(search.compareDocumentPosition(all()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(allLabel()).toBe(t('filterAll'));
+    search.value = 'ba';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(allLabel()).toBe(t('filterAllMatching'));
+    expect(
+      [...document.querySelectorAll('[data-testid="card-filter-ungrouped"]')].map((el) => el.getAttribute('data-card-id')),
+    ).toEqual(['bar', 'baz']);
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['bar\u0000', 'baz\u0000', 'foo\u0000']]);
+    await wrapper.setProps({ hiddenCardCores: ['bar\u0000', 'baz\u0000', 'foo\u0000'] });
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['foo\u0000']]);
+
+    await wrapper.setProps({
+      cardFilterEntries: [
+        {
+          kind: 'core',
+          coreId: '0',
+          cards: [
+            { id: 'card0', name: 'Card0' },
+            { id: 'card1', name: 'Card1' },
+          ],
+        },
+        {
+          kind: 'core',
+          coreId: '1',
+          cards: [
+            { id: 'card0', name: 'Card0' },
+            { id: 'card1', name: 'Card1' },
+          ],
+        },
+      ],
+      hiddenCardCores: [],
+    });
+    search.value = 'Card0';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(
+      [...document.querySelectorAll('[data-testid="card-filter-card"]')].map((el) => el.getAttribute('data-card-id')),
+    ).toEqual(['card0', 'card0']);
+    all().click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([['card0\u00000', 'card0\u00001']]);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: filter panel width stays at the width it opened with', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [
+          { kind: 'card', card: { id: 'long', name: 'A very long card name' } },
+          { kind: 'card', card: { id: 'z', name: 'Z' } },
+        ],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    await flushPromises();
+    const panel = document.querySelector<HTMLElement>('[data-testid="card-filter"]')!;
+    const rect = (width: number) => ({
+      x: 0,
+      y: 0,
+      left: 0,
+      right: width,
+      top: 40,
+      bottom: 240,
+      width,
+      height: 200,
+      toJSON() { return {}; },
+    });
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(rect(360) as DOMRect);
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(panel.style.width).toBe('360px');
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(rect(200) as DOMRect);
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = 'Z';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    expect(panel.style.width).toBe('360px');
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-044: a scrolled filter list stays in view after a row toggle', async () => {
+    const src = (await import('./CardFilterPicker.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-filter__check\s*\{[^}]*position:\s*relative/);
+    expect(src).toMatch(/\.pr-filter\s*\{[^}]*overflow:\s*clip/);
+
+    const entries = Array.from({ length: 40 }, (_, index) => ({
+      kind: 'card' as const,
+      card: { id: `card${index}`, name: `Card ${index}` },
+    }));
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, cardFilterEntries: entries },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const panel = document.querySelector<HTMLElement>('[data-testid="card-filter"]')!;
+    const list = document.querySelector<HTMLElement>('[data-testid="card-filter-list"]')!;
+    list.scrollTop = 400;
+    const row = [...list.querySelectorAll<HTMLElement>('[data-testid="card-filter-ungrouped"]')].at(-1)!;
+    row.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushPromises();
+    expect(list.scrollTop).toBe(400);
+    expect(panel.scrollTop).toBe(0);
+    expect(list.querySelectorAll('[data-testid="card-filter-ungrouped"]')).toHaveLength(40);
+    wrapper.unmount();
   });
 
   it('PR-TOOLBAR-005: layers opens display control with time mode select', async () => {
@@ -555,6 +993,7 @@ describe('ReportToolbar', () => {
     const aside = wrapper.find('[data-testid="toggle-aside"]').element as HTMLElement;
     const guide = wrapper.find('[data-testid="open-user-guide"]').element as HTMLElement;
     const search = wrapper.find('.pr-toolbar__search').element as HTMLElement;
+    const filter = wrapper.find('[data-testid="toggle-filter"]').element as HTMLElement;
 
     expect(fit.hasAttribute('data-toolbar-clip')).toBe(true);
     expect(measure.hasAttribute('data-toolbar-clip')).toBe(true);
@@ -584,9 +1023,11 @@ describe('ReportToolbar', () => {
     vi.spyOn(layers, 'getBoundingClientRect').mockReturnValue(rect(120, 148));
     vi.spyOn(aside, 'getBoundingClientRect').mockReturnValue(rect(150, 178));
     vi.spyOn(guide, 'getBoundingClientRect').mockReturnValue(rect(180, 208));
+    vi.spyOn(filter, 'getBoundingClientRect').mockReturnValue(rect(110, 138));
 
     (wrapper.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
     expect(fit.hasAttribute('inert')).toBe(false);
+    expect(filter.hasAttribute('inert')).toBe(false);
     expect(measure.hasAttribute('inert')).toBe(true);
     expect(layers.hasAttribute('inert')).toBe(true);
     expect(aside.hasAttribute('inert')).toBe(true);

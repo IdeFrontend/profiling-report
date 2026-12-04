@@ -48,7 +48,8 @@ import {
   counterMarkerSizePx,
 } from '../../counterHoverMarkers';
 import Chevron from '../../Chevron.vue';
-import type { GutterMetric } from '../../../domain/gutterMetrics';
+import { OVERVIEW_CHARTS_CARD_ID } from '../../../domain/cardCoreFilter';
+import { defaultGutterMetric, type GutterMetric } from '../../../domain/gutterMetrics';
 import OverviewCharts from '../OverviewCharts/OverviewCharts.vue';
 import {
   OVERVIEW_HEADER_H,
@@ -62,6 +63,7 @@ import type { CounterHoverPayload } from './SwimlaneCanvas/SwimlaneCanvas.vue';
 import CounterHoverTip from './CounterHoverTip.vue';
 import { animateProgress, prefersReducedMotion } from '../animateViewWindow';
 import { gutterMetricLabel, t } from '../../../i18n';
+import CloseButton from '../../CloseButton.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -148,6 +150,7 @@ const emit = defineEmits<{
   'update:measure-range': [range: MeasureRange | null];
   'suppress-measure-dt': [suppress: boolean];
   'update:gutter-metric': [payload: { cardId: string; metric: GutterMetric }];
+  'hide-card': [cardId: string];
 }>();
 
 const gutterRef = ref<{ root: HTMLElement | null } | null>(null);
@@ -275,8 +278,9 @@ const pinnedRows = computed(() => resolvePinnedGutterLanes(props.groups, pinnedL
 const pinnedModel = computed(() =>
   buildPinnedSwimModel(props.pinSourceModel ?? props.model, pinnedLaneIds.value),
 );
-/** Sticky overview tracks in pin order (skip ids missing from current series). */
+/** Sticky overview tracks in pin order. Hidden with the scrolling block. */
 const pinnedOverviewSeries = computed(() => {
+  if (props.showOverviewCharts === false) return [];
   const byId = new Map((props.overviewSeries ?? []).map((s) => [s.id, s]));
   return pinnedOverviewIds.value
     .map((id) => byId.get(id))
@@ -1059,7 +1063,10 @@ function metricOptionsForCard(cardId: string): GutterMetric[] {
 }
 
 function selectedMetricForCard(cardId: string): GutterMetric | undefined {
-  return props.gutterMetricByCard?.[cardId];
+  const options = metricOptionsForCard(cardId);
+  const stored = props.gutterMetricByCard?.[cardId];
+  if (stored != null && options.includes(stored)) return stored;
+  return defaultGutterMetric(options) ?? undefined;
 }
 
 function onMetricChange(cardId: string, metric: GutterMetric) {
@@ -1275,6 +1282,7 @@ defineExpose({
         @wheel="onOverviewWheel"
         @pan="emit('pan', $event)"
         @update:collapsed="onOverviewCollapsedUpdate"
+        @hide="emit('hide-card', OVERVIEW_CHARTS_CARD_ID)"
       />
 
       <button
@@ -1362,20 +1370,24 @@ defineExpose({
         <div
           v-for="strip in cardStrips"
           :key="strip.id"
-          role="button"
-          tabindex="0"
           class="pr-card-strip"
           :data-card-id="strip.id"
           :data-testid="`card-strip-${strip.id}`"
-          :aria-expanded="strip.expanded"
-          :aria-label="strip.name"
           :style="{ top: `${strip.top}px`, height: `${LANE_GROUP_HEADER_HEIGHT}px` }"
           @pointerenter="clearCursor"
           @click="onCardStripActivate(strip.id, $event)"
-          @keydown.enter.prevent="onCardStripActivate(strip.id, $event)"
-          @keydown.space.prevent="onCardStripActivate(strip.id, $event)"
           @wheel="onStripWheel"
         >
+          <div
+            class="pr-card-strip__hit"
+            role="button"
+            tabindex="0"
+            :aria-expanded="strip.expanded"
+            :aria-label="strip.name"
+            @click.stop="onCardStripActivate(strip.id, $event)"
+            @keydown.enter.prevent="onCardStripActivate(strip.id, $event)"
+            @keydown.space.prevent="onCardStripActivate(strip.id, $event)"
+          />
           <span class="pr-card-strip__label">
             <Chevron
               class="pr-card-strip__chevron"
@@ -1396,6 +1408,14 @@ defineExpose({
               @update:model-value="onMetricChange(strip.id, $event as GutterMetric)"
             />
           </span>
+          <CloseButton
+            class="pr-card-strip__hide"
+            data-testid="card-strip-hide"
+            :label="t('hideCard', locale).replace('{name}', strip.name)"
+            @click.stop="emit('hide-card', strip.id)"
+            @keydown.enter.stop
+            @keydown.space.stop
+          />
         </div>
       </div>
 
@@ -1744,6 +1764,27 @@ defineExpose({
   align-items: center;
   gap: 6px;
   padding: 0 8px;
+}
+
+.pr-card-strip__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.pr-card-strip > .pr-card-strip__hide {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  justify-self: end;
+  align-self: center;
+  margin-right: 16px;
+  color: #b3b3b3;
+}
+
+.pr-card-strip > .pr-card-strip__hide:hover {
+  color: #ffffff;
 }
 
 .pr-card-strip__name {
