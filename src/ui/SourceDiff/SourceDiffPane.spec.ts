@@ -1071,6 +1071,7 @@ describe('SourceDiffPane', () => {
         diffModel: sudu.diffModel,
         workers: sudu.pool,
         currentViewRow: null,
+        rowsFromModel: false,
       },
       attachTo: document.body,
     });
@@ -1084,6 +1085,10 @@ describe('SourceDiffPane', () => {
 
     const rangeCalls = view.highlightRanges.mock.calls.length;
     await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    // Rows are not built yet: the mark lands, but the caret waits for the model.
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(0);
+    await wrapper.setProps({ rowsFromModel: true });
     await nextTick();
     expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
     expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
@@ -1490,7 +1495,7 @@ describe('SourceDiffPane', () => {
     listener.mockClear();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the mark stays on row 1.
+    // Scrolled by one row, y 0 is view row 2 — filler on this side: the mark moves to row 2, the caret stays on row 1.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
     Object.defineProperty(event, 'offsetY', { value: 2 });
     host.element.dispatchEvent(event);
