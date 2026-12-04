@@ -19,13 +19,5 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['src/**/*.spec.ts', 'tests/unit/**/*.spec.ts', 'tests/component/**/*.spec.ts'],
     globals: false,
-    // Feature workers hold adapted demo packs and large selections. Node's default
-    // ~2GB old-space limit kills one mid-suite ("Reached heap limit"), and the
-    // parent then reports Channel closed.
-    poolOptions: {
-      forks: {
-        execArgv: ['--max-old-space-size=4096'],
-      },
-    },
   },
 });
