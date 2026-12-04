@@ -123,7 +123,7 @@ const messages = {
     vfTopDown: '向量 Top-down',
     vfTopDownDominant: '主要瓶颈',
     vfTopDownSide: 'Vector 侧',
-    vfTopDownTree: 'Top-down',
+    vfTopDownTree: '自上而下',
     vfTopDownTotal: 'total',
     vfTopDownExpand: '展开',
     vfTopDownCollapse: '折叠',
