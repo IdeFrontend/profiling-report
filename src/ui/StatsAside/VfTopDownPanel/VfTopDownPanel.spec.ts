@@ -305,4 +305,26 @@ describe('VfTopDownPanel', () => {
       'pr-vftd__tree-row--selected',
     );
   });
+
+  it('PR-VFTD-010b: side toggle keeps focus when re-applying focusL1Key', async () => {
+    const w = mount(VfTopDownPanel, {
+      props: {
+        model,
+        mode: 'tree',
+        locale: 'en',
+        initialSide: 'aiv0',
+        focusL1Key: 'backend_vec_bound',
+      },
+      attachTo: document.body,
+    });
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    const aiv1 = w.get('[data-testid="vf-topdown-side-aiv1"]');
+    (aiv1.element as HTMLButtonElement).focus();
+    await aiv1.trigger('click');
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    expect(document.activeElement).toBe(aiv1.element);
+    w.unmount();
+  });
 });

@@ -255,13 +255,17 @@ function findL1NodeId(side: VfTopDownSide, l1Key: string): string | null {
 
 watch(
   () => [mode.value, props.focusL1Key, props.initialSide, activeSide.value?.side] as const,
-  async () => {
+  async (curr, prev) => {
     if (mode.value !== 'tree' || !props.focusL1Key) return;
     await nextTick();
     const side = activeSide.value;
     if (!side) return;
     const id = findL1NodeId(side, props.focusL1Key);
-    if (id) void selectNode(id);
+    if (!id) return;
+    // Focus the tree only on entry / new focus key — not when the side toggle
+    // re-applies the same focusL1Key (that would steal the toggle's focus).
+    const takeFocus = !prev || prev[0] !== curr[0] || prev[1] !== curr[1];
+    void selectNode(id, takeFocus);
   },
   { immediate: true },
 );
