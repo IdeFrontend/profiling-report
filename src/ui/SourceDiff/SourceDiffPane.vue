@@ -823,8 +823,7 @@ function viewRowAtPointer(event: MouseEvent): number | null {
  * which runs before this host listener on bubble, so a text-row click already
  * reads the clicked document line. A click that leaves the caret unchanged (gutter,
  * filler row, or the row the caret already sits on) marks the pointer's row instead.
- * Scroll both
- * planes only when the marked row sits outside the visible table area.
+ * Scroll both planes only when the marked row sits outside the visible table area.
  */
 function onEditorMouseDown(event: MouseEvent): void {
   if (event.button !== 0 || !view) return;
