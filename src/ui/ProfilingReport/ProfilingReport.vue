@@ -461,7 +461,7 @@ const operators = ref<ReportOperator[]>([]);
 /** Shallow: avoid deep-proxying every swim event in every operator pack. */
 const operatorReports = shallowRef<Record<string, AdaptedReport>>({});
 const selectedOperatorId = ref<string | null>(null);
-/** §11.14 multi-timeline catalog for the active leaf (empty when only one / none). */
+/** §11.14 multi-timeline catalog for the active leaf (empty when none; one file is kept so the selector stays visible). */
 const timelineTraces = ref<TimelineTraceOption[]>([]);
 const timelineTraceModels = shallowRef<Record<string, SwimlaneModel>>({});
 const selectedTimelineTraceId = ref<TimelineTraceKind | null>(null);

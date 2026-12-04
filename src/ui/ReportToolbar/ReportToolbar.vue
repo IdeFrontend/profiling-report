@@ -50,7 +50,7 @@ const props = withDefaults(
     measureMode?: boolean;
     operators?: ReportOperator[];
     selectedOperatorId?: string | null;
-    /** §11.14 catalog timeline embeds; selector shows when length > 1. */
+    /** §11.14 catalog timeline embeds; selector shows whenever the list is non-empty. */
     timelineTraces?: TimelineTraceOption[];
     selectedTimelineTraceId?: TimelineTraceKind | null;
     /** Opens in a new tab from the trailing help button. */
@@ -250,7 +250,8 @@ const compareOperatorAriaLabel = computed(() => {
   const id = props.compareOperatorId;
   return `${t('sourceDiffOperator', props.locale)}: ${id ? compareOperatorLabel(id) : ''}`;
 });
-const showTimelineTraceSelector = computed(() => (props.timelineTraces?.length ?? 0) > 1);
+/** Stays visible for a single-file catalog too — the toolbar control must not come and go with trace count. */
+const showTimelineTraceSelector = computed(() => (props.timelineTraces?.length ?? 0) > 0);
 
 /** Drop stale open state when the selector unmounts (e.g. host swaps to a single-op source). */
 watch(showOperatorSelector, (show) => {

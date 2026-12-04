@@ -1862,6 +1862,35 @@ describe('ProfilingReport scaffold', () => {
     }
   });
 
+  it('PR-ROOT-031: a single catalog trace still shows 流水视图显示', async () => {
+    const { vi } = await import('vitest');
+    const adapters = await import('../../adapters');
+    const swim = { processes: [], minTime: 0, maxTime: 1 };
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue({
+      swimlaneModel: swim,
+      reportModel: emptyReportViewModel(),
+      capabilities: [],
+      timelineTraces: [{ id: 'pipeTrace', embedName: 'PipeTrace.json' }],
+      selectedTimelineTraceId: 'pipeTrace',
+      timelineTraceModels: { pipeTrace: swim },
+    });
+
+    try {
+      const wrapper = mount(ProfilingReport, {
+        props: { source: new ArrayBuffer(8) },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-testid="timeline-trace-selector"]').exists()).toBe(true);
+      await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+      const options = wrapper.findAll('[data-testid="timeline-trace-option"]');
+      expect(options).toHaveLength(1);
+      expect(options[0].attributes('aria-checked')).toBe('true');
+      wrapper.unmount();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   /** Two packs share one stamped row list, like loadReportSource's flattened rows. */
   async function mountMultiPackOverview() {
     const { vi } = await import('vitest');

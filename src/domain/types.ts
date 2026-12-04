@@ -649,7 +649,8 @@ export interface AdaptedReport {
   selectedOperatorId?: string;
   /**
    * Present §11.14 catalog timeline embeds (Communication / PipeTrace / SimtWarp).
-   * Omit when empty. Toolbar shows the radio selector only when length > 1.
+   * Omit when empty. Toolbar shows the radio selector whenever the list is non-empty
+   * (a single file included).
    */
   timelineTraces?: TimelineTraceOption[];
   /** Active catalog timeline id (when `timelineTraces` is set). */
