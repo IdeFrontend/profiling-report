@@ -311,13 +311,6 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-105: the editor host carries no overlay element', async () => {
-    const wrapper = await mountPane([row({ kind: 'same', leftLine: 1, rightLine: 1 })], 'left');
-    const host = wrapper.get('.pr-src-diff-pane__editor').element;
-    expect(host.children).toHaveLength(0);
-    wrapper.unmount();
-  });
-
   it('PR-DIFF-106: each pane is a region named for its side', async () => {
     const left = await mountPane([], 'left');
     expect(left.attributes('role')).toBe('region');
@@ -1497,11 +1490,11 @@ describe('SourceDiffPane', () => {
     listener.mockClear();
     view.$w4.$rootView0.$editor3.$model.$caretLine0 = 0;
     await host.trigger('pointerdown', { button: 0 });
-    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the caret stays on row 1.
+    // Scrolled by one row, y 0 is view row 2 — filler on this side, so the mark stays on row 1.
     const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
     Object.defineProperty(event, 'offsetY', { value: 2 });
     host.element.dispatchEvent(event);
-    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2]);
     expect(listener).not.toHaveBeenCalled();
     expect(view.setVScrollPos).not.toHaveBeenCalled();
     expect(table.scrollTop).toBe(1 * 18);

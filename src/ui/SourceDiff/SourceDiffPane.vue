@@ -866,12 +866,12 @@ function onEditorMouseDown(event: MouseEvent): void {
   // The caret did not move, so this click hit a code-map, gutter, filler or
   // scrollbar area: mark the pointer's row, not the stale caret line.
   // Boot / unmarked still emits so a first click on line 1 marks.
-  if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
+  if (caretAtPointerDown != null && line0 === caretAtPointerDown) {
     const clicked = viewRowAtPointer(event);
-    // A filler row has no line on this side: never scroll back to the marked row.
-    const row = clicked == null ? undefined : props.rows[clicked - 1];
-    if (clicked == null || !row || sideLine(row) == null) return;
-    revealViewRowIfOutside(clicked);
+    if (clicked == null) return;
+    // A filler row has no line on this side: mark it, but never scroll back.
+    const row = props.rows[clicked - 1];
+    if (row && sideLine(row) != null) revealViewRowIfOutside(clicked);
     emit('select-view-row', clicked);
     return;
   }
@@ -1018,6 +1018,14 @@ watch(
 
 // A workspace fill swaps placeholder text for real text on one side.
 watch(blankedGutter, () => applyCurrentViewRow(props.currentViewRow ?? null));
+
+// A mark set before the model lands has no caret yet; re-apply it once rows exist.
+watch(
+  () => props.rowsFromModel,
+  (fromModel) => {
+    if (fromModel) applyCurrentViewRow(props.currentViewRow ?? null);
+  },
+);
 
 watch(
   () => props.searchQuery,
