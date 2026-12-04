@@ -76,7 +76,11 @@ The standalone script is build output under `dist/` (gitignored), **not committe
 
 ### External agents
 
-Copy [`.agents/skills/npu-rep-html/SKILL.md`](.agents/skills/npu-rep-html/SKILL.md) into the agent skills folder. On Linux, macOS, and Windows, the skill fetches `npu-rep-html.mjs` from the latest [opdevtools/plugin_release](https://gitcode.com/opdevtools/plugin_release) GitCode release when that tag is not already cached. Hand delivery of the script is not required. Set `NPU_REP_HTML` to pin a local copy and skip the download.
+Copy [`.agents/skills/npu-rep-html/SKILL.md`](.agents/skills/npu-rep-html/SKILL.md) into the agent skills folder. On Linux, macOS, and Windows, resolve `npu-rep-html.mjs` in order: `NPU_REP_HTML` → packaged [`integrations/dsh-profiling-report/vendor/`](integrations/dsh-profiling-report/vendor/) → user cache → [opdevtools/plugin_release](https://gitcode.com/opdevtools/plugin_release) GitCode download. Hand delivery of the script is not required when the vendor file or cache is present.
+
+### DeepSeek Harness
+
+[integrations/dsh-profiling-report](integrations/dsh-profiling-report/) is a Cordis plugin for [DeepSeek Harness](https://www.deepseek.com/en/harness/): tool `npu_rep_html`, `.npu-rep` sidebar preview (HTML iframe + CannWork → `remote.session.prompt` bridge), vendored `npu-rep-html.mjs`, and a bundled copy of the skill under `skills/npu-rep-html/`. Install with `dsh plugin --profile web add ./integrations/dsh-profiling-report` (see that package README). Skills still drop into `.agents/skills` / `~/.dsh/skills` separately — `dsh plugin add` does not install skills.
 
 CI (in-repo):
 

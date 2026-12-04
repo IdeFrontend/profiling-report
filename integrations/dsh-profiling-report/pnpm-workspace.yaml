@@ -1,0 +1,2 @@
+# Isolate this package from a parent monorepo workspace (e.g. deepseek-harness).
+packages: []

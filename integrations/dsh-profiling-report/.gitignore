@@ -1,0 +1,5 @@
+node_modules/
+lib/
+*.tgz
+dsh-profiling-report-*.tgz
+.DS_Store

@@ -1,0 +1,90 @@
+{
+  "name": "dsh-profiling-report",
+  "version": "0.1.0",
+  "description": "DeepSeek Harness plugin: open Ascend/CANN .npu-rep archives natively in the sidebar (Vue viewer mount) and optionally export interactive HTML.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "plugin",
+    "npu-rep",
+    "profiling-report",
+    "ascend",
+    "cann"
+  ],
+  "license": "MIT",
+  "icon": "icon.svg",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": "^20.18.0 || ^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./vendor/viewer/*": "./vendor/viewer/*",
+    "./vendor/assets/*": "./vendor/assets/*"
+  },
+  "files": [
+    "icon.svg",
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "skills/**",
+    "vendor/npu-rep-html.mjs",
+    "vendor/viewer/**",
+    "vendor/assets/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:viewer": "node scripts/build-viewer.mjs",
+    "build": "node scripts/build.mjs",
+    "build:all": "pnpm run build:viewer && pnpm run build",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test tests/**/*.test.ts",
+    "check": "pnpm run typecheck && pnpm test && pnpm run build",
+    "verify:skill": "node scripts/verify-skill-dropin.mjs",
+    "e2e:smoke": "node scripts/e2e-smoke.mjs",
+    "register": "dsh plugin --profile web add .",
+    "unregister": "dsh plugin --profile web remove dsh-profiling-report",
+    "prepare": "node scripts/build.mjs",
+    "prepack": "pnpm run build:all",
+    "pack:bundle": "pnpm pack --pack-destination ."
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-connection"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@types/node": "^22.20.0",
+    "@types/react": "^18.3.31",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "tsx": "^4.20.5",
+    "typescript": "~5.9.0"
+  }
+}
