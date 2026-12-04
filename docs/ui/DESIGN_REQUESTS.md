@@ -61,11 +61,10 @@ For each row: propose surface type (timeline overlay / table / aside) and ship a
 | 14 | **Fold/unfold pipe instructions** | [#191](https://github.com/IdeFrontend/profiling-report/issues/191) | Swimlane / PIPE screens show expanded pipes | Folded + unfolded gutter/lane states with controls |
 | 15 | **Icache hit vs miss colors** | [#291](https://github.com/IdeFrontend/profiling-report/issues/291) | Lane colors for ICACHE_* exist; hit/miss share look | Distinct hit vs miss event colors (miss suggested red) + token note |
 | 16 | **Roofline sticky / selectable point info** | [#254](https://github.com/IdeFrontend/profiling-report/issues/254) | Legacy roofline card + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Selected-point persistent, copyable info line |
-| 17 | **Roofline AIC/AIV legend toggles** | [#293](https://github.com/IdeFrontend/profiling-report/issues/293) | Same as #16 | Interactive AIC/AIV labels with visible on/off state |
-| 18 | **Assembly / Source syntax highlighting palette** | [#299](https://github.com/IdeFrontend/profiling-report/issues/299) | Legacy source jpeg only (no highlight tokens) | Color tokens for instruction names, types, operands (+ optional Source) |
-| 19 | **Source metric ranked navigation / sort** | [#298](https://github.com/IdeFrontend/profiling-report/issues/298) | Source compare in 1130; no ranked-nav chrome | Asc/desc navigation by numeric metrics (or Navigate By ranked mode) |
-| 20 | **Folder / group pin** | [#325](https://github.com/IdeFrontend/profiling-report/issues/325) (UI-44, deferred) | Leaf pin crop: [`930/ReportStatisticsMoreHardwareInfo`](./source/930/ReportStatisticsMoreHardwareInfo/) | Folder/Card pin hover + pinned states |
-| 21 | **流水视图显示 (pipeline view display) always visible (single-trace)** | [#335](https://github.com/IdeFrontend/profiling-report/issues/335) | [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) (multi-trace) | Toolbar state when only one trace: always visible (enabled or disabled) vs current hide-when-&lt;2 |
+| 17 | **Assembly / Source syntax highlighting palette** | [#299](https://github.com/IdeFrontend/profiling-report/issues/299) | Legacy source jpeg only (no highlight tokens) | Color tokens for instruction names, types, operands (+ optional Source) |
+| 18 | **Source metric ranked navigation / sort** | [#298](https://github.com/IdeFrontend/profiling-report/issues/298) | Source compare in 1130; no ranked-nav chrome | Asc/desc navigation by numeric metrics (or Navigate By ranked mode) |
+| 19 | **Folder / group pin** | [#325](https://github.com/IdeFrontend/profiling-report/issues/325) (UI-44, deferred) | Leaf pin crop: [`930/ReportStatisticsMoreHardwareInfo`](./source/930/ReportStatisticsMoreHardwareInfo/) | Folder/Card pin hover + pinned states |
+| 20 | **流水视图显示 (pipeline view display) always visible (single-trace)** | [#335](https://github.com/IdeFrontend/profiling-report/issues/335) | [`1130/PipelineDisplayFilter`](./source/1130/PipelineDisplayFilter/) (multi-trace) | Toolbar state when only one trace: always visible (enabled or disabled) vs current hide-when-&lt;2 |
 
 ---
 
@@ -75,9 +74,10 @@ Request these even when there is no matching open feature issue. Behavior specs 
 
 | # | Request | Spec / notes | Existing mockups | Deliverables |
 |---|---------|--------------|------------------|--------------|
-| 22 | **Baselines as-shipped** | [`baselines.md`](../views/baselines.md) diverges from 1130 “Add baseline” flows (PR #273) | 1130: `NoBaseline`, `BaselineAddAndSelectGuide`, `BaselineAdded*`, `BaselineInProgressCancelCompare`, … | Checkbox picker + Compare/Cancel; aside comparison rows `+/−`; multi-baseline delta hover popup on cards / PIPE / topology |
-| 23 | **Source \| Assembly main view** | [`source.md`](../views/source.md) | Legacy jpeg only: [`930-legacy/.../source-correlation.jpeg`](./source/930-legacy/v930-source/source-correlation.jpeg). 1130 covers **compare** (`SourceCodeCompare*`) | Full Octo Source \| Assembly dual-pane (idle, metrics, sparse/missing-embed) |
-| 24 | **Roofline card refresh** | Fold [#292](https://github.com/IdeFrontend/profiling-report/issues/292) label rename + #16/#17 | Legacy PNG + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Updated card with “Roofline performance model” + selection/toggle states |
+| 21 | **Baselines as-shipped** | [`baselines.md`](../views/baselines.md) diverges from 1130 “Add baseline” flows (PR #273) | 1130: `NoBaseline`, `BaselineAddAndSelectGuide`, `BaselineAdded*`, `BaselineInProgressCancelCompare`, … | Checkbox picker + Compare/Cancel; aside comparison rows `+/−`; multi-baseline delta hover popup on cards / PIPE / topology |
+| 22 | **Source \| Assembly main view** | [`source.md`](../views/source.md) | Legacy jpeg only: [`930-legacy/.../source-correlation.jpeg`](./source/930-legacy/v930-source/source-correlation.jpeg). 1130 covers **compare** (`SourceCodeCompare*`) | Full Octo Source \| Assembly dual-pane (idle, metrics, sparse/missing-embed) |
+| 23 | **Roofline card refresh** | Fold [#292](https://github.com/IdeFrontend/profiling-report/issues/292) label rename + sticky selection (#16) | Legacy PNG + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Updated card with “Roofline performance model” + selection states |
+| 24 | **Roofline AIC/AIV legend toggles** | [#293](https://github.com/IdeFrontend/profiling-report/issues/293) (closed; shipped in [#347](https://github.com/IdeFrontend/profiling-report/pull/347)) — control lives in `RooflinePanel.vue` | Same as #23; no Octo frames for the shipped legend heads | Octo frames of the shipped AIC/AIV legend toggles (on / off visibility) |
 | 25 | **Memory topology fullscreen + heatmap panel** | [`memory-topology`](../views/memory-topology.md), UI-60 | Legacy: [`930-legacy/.../memory-topology-fullscreen.jpeg`](./source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg). Zoom in-aside: 930 `MemoryLoadAnalysisZoomFullscreen*` | Octo export of fullscreen overlay + heat panel (tabs, legend, grid) |
 | 26 | **Gap measure + Alt event measure** | [`INTERACTIONS.md`](./INTERACTIONS.md) (implemented) | No dedicated frames | Default-mode gap Δt overlay; Alt+click anchor + Alt+hover measure |
 | 27 | **Keyboard shortcut help popover** | [`FEATURE_MATRIX.md`](./FEATURE_MATRIX.md) M3 | None | `keyboard` glyph + 快捷键说明 (keyboard shortcut help) popover (mouse / keyboard / combined) |
@@ -93,7 +93,7 @@ Not designer requests (keep out of Octo backlog until Product reopens them as UI
 - [#338](https://github.com/IdeFrontend/profiling-report/issues/338) docs process (“fresh origin/master”)
 - [#334](https://github.com/IdeFrontend/profiling-report/issues/334) playground project-root button
 - [#304](https://github.com/IdeFrontend/profiling-report/issues/304) open-questions hygiene
-- Pure copy rename [#292](https://github.com/IdeFrontend/profiling-report/issues/292) as a standalone ticket — fold into row **#24** instead
+- Pure copy rename [#292](https://github.com/IdeFrontend/profiling-report/issues/292) as a standalone ticket — fold into row **#23** instead
 
 ---
 
