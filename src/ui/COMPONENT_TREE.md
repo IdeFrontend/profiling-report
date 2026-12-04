@@ -34,6 +34,7 @@ flowchart TB
   swim --> canvas[SwimlaneCanvas]
   aside --> summary[StatsSummaryPanel]
   aside --> pipe[PipeOccupancyPanel]
+  aside --> vftd[VfTopDownPanel]
   aside --> csv[CsvFieldListPanel]
   aside --> summ[SummaryCategoryList]
   aside --> roof[RooflinePanel]
@@ -70,6 +71,7 @@ src/ui/
   StatsAside/                      ✓  shell: v930/report-stats-scrolled
     StatsSummaryPanel/             ✓  v930/report-stats-open
     PipeOccupancyPanel/            ✓  v930/compute-load
+    VfTopDownPanel/                ✓  P2 VF Top-down (Synth; sketch gap)
     CsvFieldListPanel/             ✓  v930/compute-load-detail, memory-load-detail
     SummaryCategoryList/           ✓  All-scope summary.jsonl detail (search + chips)
     RooflinePanel/                 ✓  v930/report-stats-open

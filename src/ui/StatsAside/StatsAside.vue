@@ -48,6 +48,7 @@ import SummaryCategoryList from './SummaryCategoryList/SummaryCategoryList.vue';
 import HardwareDetailsPanel from './HardwareDetailsPanel/HardwareDetailsPanel.vue';
 import RooflinePanel from './RooflinePanel/RooflinePanel.vue';
 import MemoryTopologyPanel from './MemoryTopologyPanel/MemoryTopologyPanel.vue';
+import VfTopDownPanel from './VfTopDownPanel/VfTopDownPanel.vue';
 import CannbotActions from './CannbotActions.vue';
 import CloseButton from '../CloseButton.vue';
 import SummaryDiffIndicator from './StatsSummaryPanel/SummaryDiffIndicator.vue';
@@ -120,7 +121,7 @@ const emit = defineEmits<{
 }>();
 
 type PipeSide = PipeOccupancySide;
-type AsideSurface = 'report' | 'compute' | 'memory' | 'hardware';
+type AsideSurface = 'report' | 'compute' | 'memory' | 'hardware' | 'vfTopDown';
 
 const PIPE_SIDE_ORDER: PipeSide[] = ['cube', 'vector', 'aic', 'aiv0', 'aiv1'];
 const EMULATE_PIPE_SIDES: PipeSide[] = ['aic', 'aiv0', 'aiv1'];
@@ -949,6 +950,12 @@ const hasPerformanceHints = computed(
     (props.capabilities ?? []).includes('performanceHints') &&
     (props.report?.performanceHints?.length ?? 0) > 0,
 );
+/** P2 VF Top-down: capability + Synth L1 sides (DATA-30). */
+const showVfTopDown = computed(
+  () =>
+    (props.capabilities ?? []).includes('vfTopDown') &&
+    (props.report?.vfTopDown?.sides.length ?? 0) > 0,
+);
 
 const asideSurface = ref<AsideSurface>('report');
 
@@ -1015,10 +1022,15 @@ const memoryCsvScope = computed(
 );
 
 watch(
-  () => [showCompute.value, showMemory.value] as const,
-  ([compute, memory]) => {
+  () => [showCompute.value, showMemory.value, showVfTopDown.value] as const,
+  ([compute, memory, vfTopDown]) => {
     if (asideSurface.value === 'compute' && !compute) asideSurface.value = 'report';
     else if (asideSurface.value === 'memory' && !memory) asideSurface.value = 'report';
+    else if (asideSurface.value === 'vfTopDown' && !vfTopDown) {
+      asideSurface.value = 'report';
+      vfOverlayReturnFocus.value = null;
+      vfTreeFocus.value = null;
+    }
   },
 );
 
@@ -1719,6 +1731,7 @@ const detailTitle = computed(() => {
   if (asideSurface.value === 'hardware') return t('hardwareDetails', props.locale);
   if (asideSurface.value === 'compute') return t('computeAnalysis', props.locale);
   if (asideSurface.value === 'memory') return t('memoryAnalysis', props.locale);
+  if (asideSurface.value === 'vfTopDown') return t('vfTopDown', props.locale);
   return reportTitle.value;
 });
 
@@ -1729,6 +1742,49 @@ function openHardware() {
 
 /** 防连点（R9）：点击后 1 秒冷却期内忽略重复点击，只放行第一次。 */
 const DETAILS_COOLDOWN_MS = 1000;
+/** When set, the tree overlay selects this L1 after open (bar-segment drill-in). */
+const vfTreeFocus = ref<{ side: 'aiv0' | 'aiv1'; l1Key: string } | null>(null);
+/** Element that opened the VF overlay — restored on back (stack title or L1 bar). */
+const vfOverlayReturnFocus = ref<HTMLElement | null>(null);
+const asideBackBtn = ref<HTMLButtonElement | null>(null);
+
+// Report swaps and capability drops close VF without Back — clear the return
+// target so Compute/Memory/Hardware Back cannot focus a detached node.
+watch(
+  () => props.report,
+  () => {
+    vfOverlayReturnFocus.value = null;
+    vfTreeFocus.value = null;
+  },
+);
+
+function captureVfReturnFocus() {
+  const el = document.activeElement;
+  vfOverlayReturnFocus.value = el instanceof HTMLElement ? el : null;
+}
+
+async function focusVfOverlayEntry() {
+  await nextTick();
+  // Title path: nothing else focuses. Bar path: panel also focuses the tree.
+  asideBackBtn.value?.focus({ preventScroll: true });
+}
+
+const openVfTopDownDetails = cooldown(() => {
+  captureVfReturnFocus();
+  vfTreeFocus.value = null;
+  if (!showVfTopDown.value) return;
+  asideSurface.value = 'vfTopDown';
+  void focusVfOverlayEntry();
+}, DETAILS_COOLDOWN_MS);
+
+function openVfTopDownFromBar(payload: { side: 'aiv0' | 'aiv1'; l1Key: string }) {
+  if (!showVfTopDown.value) return;
+  captureVfReturnFocus();
+  vfTreeFocus.value = payload;
+  asideSurface.value = 'vfTopDown';
+  void focusVfOverlayEntry();
+}
+
 const openPipeDetails = cooldown(() => {
   if (showCompute.value) asideSurface.value = 'compute';
   emit('open-pipe-details');
@@ -1771,6 +1827,12 @@ const hasMemoryHeatmap = computed(
 
 function backToReport() {
   asideSurface.value = 'report';
+  vfTreeFocus.value = null;
+  const el = vfOverlayReturnFocus.value;
+  vfOverlayReturnFocus.value = null;
+  void nextTick(() => {
+    el?.focus?.({ preventScroll: true });
+  });
 }
 
 /** data-testid for the drill-in overlay root (compute / memory / hardware). */
@@ -1778,6 +1840,7 @@ const detailTestId = computed(() => {
   if (asideSurface.value === 'hardware') return 'stats-hardware-details';
   if (asideSurface.value === 'compute') return 'stats-compute';
   if (asideSurface.value === 'memory') return 'stats-memory';
+  if (asideSurface.value === 'vfTopDown') return 'stats-vf-topdown';
   return undefined;
 });
 
@@ -2420,6 +2483,32 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
         </div>
 
         <div
+          v-if="showVfTopDown && report?.vfTopDown"
+          class="pr-stack-section"
+          data-testid="vf-topdown"
+        >
+          <div class="pr-stack-section__head">
+            <button
+              type="button"
+              class="pr-stack-section__title-btn"
+              data-testid="vf-topdown-details"
+              @click="openVfTopDownDetails"
+            >
+              <span class="pr-stack-section__title">{{ t('vfTopDown', locale) }}</span>
+              <DetailChevron class="pr-stack-section__title-chevron" />
+            </button>
+          </div>
+          <div class="pr-panel pr-panel--vftd">
+            <VfTopDownPanel
+              :model="report.vfTopDown"
+              :locale="locale"
+              mode="summary"
+              @open-tree="openVfTopDownFromBar"
+            />
+          </div>
+        </div>
+
+        <div
           v-if="showTopology || isArchDiagram || (showMemory && !csvOnly)"
           class="pr-stack-section"
           :data-testid="showTopology ? 'stats-topology' : 'stats-memory-entry'"
@@ -2578,6 +2667,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
         <header class="pr-aside__head">
           <div class="pr-aside__title-row">
             <button
+              ref="asideBackBtn"
               type="button"
               class="pr-aside__back"
               data-testid="stats-aside-back"
@@ -2669,6 +2759,18 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
               @update:selected-block-id="blockId = $event"
               @view-full-csv="emit('view-full-csv', $event)"
             />
+          </template>
+          <template v-else-if="asideSurface === 'vfTopDown' && showVfTopDown && report?.vfTopDown">
+            <!-- Same island as stacked summary so the PIPE-style Vector well (#111 on #262626) reads. -->
+            <div class="pr-panel pr-panel--vftd">
+              <VfTopDownPanel
+                :model="report.vfTopDown"
+                :locale="locale"
+                mode="tree"
+                :initial-side="vfTreeFocus?.side"
+                :focus-l1-key="vfTreeFocus?.l1Key ?? null"
+              />
+            </div>
           </template>
         </div>
       </div>
@@ -3597,7 +3699,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-panel--pipe,
-.pr-panel--topo {
+.pr-panel--topo,
+.pr-panel--vftd {
   background: var(--pr-bg-panel);
   border-radius: 4px;
   padding: 10px;
@@ -3605,6 +3708,24 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 
 .pr-panel--pipe {
   padding: 12px 10px 10px;
+}
+
+.pr-panel--vftd {
+  padding: 12px 10px 10px;
+}
+
+/* Overlay: fill the detail body so the tree can scroll instead of clipping. */
+.pr-aside__detail-body > .pr-panel--vftd {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pr-aside__detail-body > .pr-panel--vftd :deep(.pr-vftd) {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .pr-pipe-block {

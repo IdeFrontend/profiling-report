@@ -3765,8 +3765,9 @@ describe('StatsAside', () => {
     expect(src).toMatch(/\.pr-aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-cards\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-card__bar-track\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
+    // Grey islands: PIPE / topology / VF Top-down (order may include more stack panels).
     expect(src).toMatch(
-      /\.pr-panel--pipe,\s*\.pr-panel--topo\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
+      /\.pr-panel--pipe,\s*\.pr-panel--topo,\s*\.pr-panel--vftd\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
     );
   });
 

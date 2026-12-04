@@ -27,6 +27,7 @@ import {
 import { withPipeLaneUtilizations } from './withPipeLaneUtilizations';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromEmulateTexts } from './rooflineEmulate';
+import { vfTopDownFromEmulateTexts } from './vfTopDownEmulate';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export {
@@ -66,6 +67,15 @@ const ROOFLINE_BANDWIDTH_PEAKS_NAMES = [
   'rooflinebandwidthpeaks.csv',
 ];
 const ROOFLINE_JSON_NAMES = ['roofline.json', 'Roofline.json'];
+const VF_PMU_SYNTH_VIEW_SUBCORE_NAMES = [
+  'VfPMUSynthViewPerSubcore.csv',
+  'vfpmusynthviewpersubcore.csv',
+];
+const VF_PMU_SYNTH_TYPES_NAMES = ['VfPMUSynthTypes.csv', 'vfpmusynthtypes.csv'];
+const VF_PMU_SYNTH_VALUES_SUBCORE_NAMES = [
+  'VfPMUSynthValuesPerSubcore.csv',
+  'vfpmusynthvaluespersubcore.csv',
+];
 
 /** Hub object names that identify an npu_emulate CSV export catalog. */
 const EXPORT_CATALOG_HUBS = new Set(['ExecutedInstructions', 'KernelInfo', 'AnalysisState']);
@@ -438,6 +448,17 @@ export function adaptEmulate(
     json: pickText(ROOFLINE_JSON_NAMES),
   });
 
+  // P2 VF Top-down: Synth view (or Types+Values) → Vector sides only.
+  const synthViewBytes = payloadByName(payloads, VF_PMU_SYNTH_VIEW_SUBCORE_NAMES);
+  const synthTypesBytes = payloadByName(payloads, VF_PMU_SYNTH_TYPES_NAMES);
+  const synthValuesBytes = payloadByName(payloads, VF_PMU_SYNTH_VALUES_SUBCORE_NAMES);
+  const vfTopDown = vfTopDownFromEmulateTexts({
+    viewPerSubcore: synthViewBytes ? decodeUtf8(synthViewBytes) : undefined,
+    types: synthTypesBytes ? decodeUtf8(synthTypesBytes) : undefined,
+    valuesPerSubcore: synthValuesBytes ? decodeUtf8(synthValuesBytes) : undefined,
+    coreTypes: coreTypeBytes ? decodeUtf8(coreTypeBytes) : undefined,
+  });
+
   const reportModel: ReportViewModel = {
     ...emptyReportViewModel(),
     profile: 'emulate',
@@ -451,6 +472,7 @@ export function adaptEmulate(
     ...(memoryHeatmap ? { memoryHeatmap } : {}),
     ...(performanceHints.length > 0 ? { performanceHints } : {}),
     ...(roofline ? { roofline } : {}),
+    ...(vfTopDown ? { vfTopDown } : {}),
   };
 
   const capabilities: ReportCapability[] = [];
@@ -459,6 +481,7 @@ export function adaptEmulate(
   if (memoryHeatmap) capabilities.push('memoryHeatmap');
   if (performanceHints.length > 0) capabilities.push('performanceHints');
   if (roofline && roofline.points.length > 0) capabilities.push('roofline');
+  if (vfTopDown && vfTopDown.sides.length > 0) capabilities.push('vfTopDown');
   // UI-37: 源码 only when a real Source pack adapted (no mock fallback).
   if (reportModel.sourceCorrelation) capabilities.push('sourceTab');
 

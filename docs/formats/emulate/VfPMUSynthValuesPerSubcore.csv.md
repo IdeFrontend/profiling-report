@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 116 (demo AIV0+AIV1 Synth values) |
 | CSV file | `VfPMUSynthValuesPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

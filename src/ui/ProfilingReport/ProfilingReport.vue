@@ -1330,8 +1330,8 @@ function onGutterMetricChange(payload: { cardId: string; metric: GutterMetric })
 
 /**
  * Aside has content when any of: duration card, I/O bandwidth cards,
- * pipe occupancy, compute/memory CSV tables, hardware details, labelled topology,
- * or joined performance hints is present.
+ * pipe occupancy, VF Top-down, compute/memory CSV tables, hardware details,
+ * labelled topology, or joined performance hints is present.
  * Roofline counts only when the `roofline` capability is present (adapter-derived when points
  * exist, or host-passed), so points alone without the flag never open the aside.
  * Name/type alone do not open the aside (DATA-33a). Must stay in sync with StatsAside.
@@ -1345,6 +1345,8 @@ function reportHasAsideContent(
   const hasBandwidth = (rm.bandwidthCards ?? []).length > 0;
   const hasComputeCard = (rm.computeCard?.sides.length ?? 0) > 0;
   const hasPipe = rm.pipeOccupancy.length > 0;
+  const hasVfTopDown =
+    capabilities.includes('vfTopDown') && (rm.vfTopDown?.sides.length ?? 0) > 0;
   const hasComputeTables = rm.computeTables.length > 0;
   const hasMemoryTables = rm.memoryTables.length > 0;
   const hasSummaryCategories = (rm.summaryCategories?.length ?? 0) > 0;
@@ -1359,6 +1361,7 @@ function reportHasAsideContent(
     hasBandwidth ||
     hasComputeCard ||
     hasPipe ||
+    hasVfTopDown ||
     hasComputeTables ||
     hasMemoryTables ||
     hasSummaryCategories ||

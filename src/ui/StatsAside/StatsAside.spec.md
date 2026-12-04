@@ -129,8 +129,8 @@ Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX 
 25. **PR-STATS-022** — Topology labels follow the selected block; no first-block fallback; CSV tab switch does not rewrite the bound id.
 26. **PR-STATS-023** — Memory 详情 is available when memory tables exist even if the topology diagram is hidden.
 27. **PR-STATS-024** — Bandwidth util 读|写 card, GB/s, score bar.
-28. **PR-STATS-025** — Black aside shell; grey section islands.
-29. **PR-STATS-025b** — Section titles (Roofline, PIPE, topology) and **详情** sit on the aside shell outside the `#262626` island; grey panels wrap chart bodies only (toggle + chart for PIPE; diagram for topology).
+28. **PR-STATS-025** — Black aside shell; grey section islands (PIPE / topology / VF Top-down).
+29. **PR-STATS-025b** — Section titles (Roofline, PIPE, topology, VF Top-down) and **详情** sit on the aside shell outside the `#262626` island; grey panels wrap chart bodies only (toggle + chart for PIPE; diagram for topology; L1 bar for VF Top-down).
 30. **PR-STATS-025c** — Summary card grid shares the stack column with grey islands (no horizontal well inset; bottom pad `8px` only).
 31. **PR-STATS-026** — CANNWork actions render at the four section anchors and on compute/memory list titles in CSV-only mode. Compute and memory require payload tables. Roofline requires a visible Roofline section.
 32. **PR-STATS-027** — The idle / settled 分析 button click emits open-cannbot with the scope (`cannbot-{scope}` testid in both states).
