@@ -76,7 +76,7 @@ const model: VfTopDownModel = {
 describe('VfTopDownPanel', () => {
   it('PR-VFTD-001: summary shows L1 bar, legend, and dominant line', () => {
     const w = mount(VfTopDownPanel, { props: { model, mode: 'summary', locale: 'en' } });
-    expect(w.find('[data-testid="vf-topdown-l1-track"]').exists()).toBe(true);
+    expect(w.find('[data-testid="vf-topdown-track"]').exists()).toBe(true);
     expect(w.get('[data-testid="vf-topdown-l1-retired"]').attributes('style')).toContain(
       'width: 34.3%',
     );
