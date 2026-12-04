@@ -240,6 +240,9 @@ describe('VfTopDownPanel', () => {
     );
 
     const tree = w.get('[data-testid="vf-topdown-waterfall"]');
+    // Alt/Ctrl/Meta+Arrow must not steal browser Back / chord shortcuts.
+    await tree.trigger('keydown', { key: 'ArrowLeft', altKey: true });
+    expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(true);
     // 43 is already visible (hot path). Collapse 28, then → re-expands.
     await tree.trigger('keydown', { key: 'ArrowLeft' });
     expect(w.find('[data-testid="vf-topdown-node-43"]').exists()).toBe(false);

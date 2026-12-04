@@ -1026,7 +1026,11 @@ watch(
   ([compute, memory, vfTopDown]) => {
     if (asideSurface.value === 'compute' && !compute) asideSurface.value = 'report';
     else if (asideSurface.value === 'memory' && !memory) asideSurface.value = 'report';
-    else if (asideSurface.value === 'vfTopDown' && !vfTopDown) asideSurface.value = 'report';
+    else if (asideSurface.value === 'vfTopDown' && !vfTopDown) {
+      asideSurface.value = 'report';
+      vfOverlayReturnFocus.value = null;
+      vfTreeFocus.value = null;
+    }
   },
 );
 
@@ -1743,6 +1747,16 @@ const vfTreeFocus = ref<{ side: 'aiv0' | 'aiv1'; l1Key: string } | null>(null);
 /** Element that opened the VF overlay — restored on back (stack title or L1 bar). */
 const vfOverlayReturnFocus = ref<HTMLElement | null>(null);
 const asideBackBtn = ref<HTMLButtonElement | null>(null);
+
+// Report swaps and capability drops close VF without Back — clear the return
+// target so Compute/Memory/Hardware Back cannot focus a detached node.
+watch(
+  () => props.report,
+  () => {
+    vfOverlayReturnFocus.value = null;
+    vfTreeFocus.value = null;
+  },
+);
 
 function captureVfReturnFocus() {
   const el = document.activeElement;

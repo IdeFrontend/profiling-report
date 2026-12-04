@@ -64,14 +64,17 @@ function clampRatio(v: number): number {
  */
 function normalizeRatios(rows: SynthRow[]): number[] {
   if (rows.length === 0) return [];
-  const l1Values = rows
-    .filter(
-      (r) =>
-        (r.parentId == null || r.level === 1) &&
-        L1_SET.has(r.name.toLowerCase()),
-    )
-    .map((r) => r.value);
-  const voters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
+  // Last-wins per L1 label — same map the bar / dominantBound use — so
+  // duplicate frontend_bound rows cannot inflate the sum past 1.5.
+  const l1ByLabel = new Map<string, number>();
+  for (const r of rows) {
+    if (!(r.parentId == null || r.level === 1)) continue;
+    const key = r.name.toLowerCase();
+    if (!L1_SET.has(key)) continue;
+    l1ByLabel.set(key, r.value);
+  }
+  const voters =
+    l1ByLabel.size > 0 ? [...l1ByLabel.values()] : rows.map((r) => r.value);
   const sum = voters.reduce((a, b) => a + b, 0);
   const asPercent = sum > 1.5;
   return rows.map((r) => clampRatio(asPercent ? r.value / 100 : r.value));

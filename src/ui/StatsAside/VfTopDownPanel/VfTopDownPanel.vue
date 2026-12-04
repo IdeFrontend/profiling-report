@@ -290,6 +290,9 @@ watch(
 
 function onTreeKeydown(e: KeyboardEvent) {
   if (mode.value !== 'tree') return;
+  // Let Alt+← (browser Back) and Cmd/Ctrl+Arrow keep working — this overlay
+  // is an aside surface, not a modal that should trap platform chords.
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   const rows = visibleTreeRows.value;
   if (rows.length === 0) return;
   const idx = Math.max(

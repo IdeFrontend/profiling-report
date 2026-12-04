@@ -361,4 +361,20 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(aiv0.dominantBound?.id).toBe('70');
     expect(aiv0.dominantBound?.ratio).toBeCloseTo(0.4);
   });
+
+  it('votes percent scale on last-wins L1 labels, not duplicate rows', () => {
+    // Raw sum 0.7+0.9+0.3 = 1.9 would flip to percent; last-wins is 0.9+0.3 = 1.2.
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,2,7,frontend_bound,,,1,0.7
+0,2,70,frontend_bound,,,1,0.9
+0,2,25,backend_vec_bound,,,1,0.3
+`,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.9);
+    expect(model!.sides[0].l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBeCloseTo(
+      0.3,
+    );
+  });
 });
