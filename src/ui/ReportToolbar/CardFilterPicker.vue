@@ -259,14 +259,19 @@ function entryKeys(entry: CardFilterEntry): string[] {
 const allKeys = computed(() => visibleEntries.value.flatMap(entryKeys));
 
 const allState = computed((): 'all' | 'some' | 'none' => {
-  const keys = allKeys.value;
   let shown = 0;
-  for (const key of keys) {
-    const split = key.indexOf('\0');
-    if (cardCoreShown(hidden.value, key.slice(0, split), key.slice(split + 1))) shown += 1;
+  let total = 0;
+  for (const entry of visibleEntries.value) {
+    const rows = entry.kind === 'card'
+      ? [{ id: entry.card.id, coreId: '' }]
+      : entry.cards.map((card) => ({ id: card.id, coreId: entry.coreId }));
+    for (const row of rows) {
+      total += 1;
+      if (cardCoreShown(hidden.value, row.id, row.coreId)) shown += 1;
+    }
   }
   if (shown === 0) return 'none';
-  if (shown === keys.length) return 'all';
+  if (shown === total) return 'all';
   return 'some';
 });
 
