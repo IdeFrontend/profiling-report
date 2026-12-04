@@ -75,6 +75,8 @@ describe('StatsAside VF Top-down', () => {
     await trigger.trigger('click');
     expect(w.find('[data-testid="stats-vf-topdown"]').exists()).toBe(true);
     expect(w.find('[data-testid="vf-topdown-tree"]').exists()).toBe(true);
+    // Overlay header reuses the stacked section name (vfTopDown), not vfTopDownTree.
+    expect(w.get('[data-testid="stats-vf-topdown"] h3').text()).toBe('VF Top-down');
     // Tree mode sits in the same panel island as summary (PIPE-style toggle contrast).
     const tree = w.get('[data-testid="vf-topdown-tree"]');
     expect(tree.element.closest('.pr-panel--vftd')).toBeTruthy();

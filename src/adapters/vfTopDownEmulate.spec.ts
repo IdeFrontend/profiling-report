@@ -102,6 +102,18 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model?.sides.map((s) => s.side)).toEqual(['aiv0', 'aiv1']);
   });
 
+  it('falls back to Types+Values when the view has only non-Vector rows', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
+0,1,1,retired,,,1,0.5
+`,
+      types: TYPES,
+      valuesPerSubcore: VALUES,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model?.sides.map((s) => s.side)).toEqual(['aiv0', 'aiv1']);
+  });
+
   it('aggregates duplicate SynthId across CoreId on one side', () => {
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue

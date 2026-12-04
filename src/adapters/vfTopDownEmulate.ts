@@ -310,11 +310,11 @@ function buildSide(side: 'aiv0' | 'aiv1', rows: SynthRow[]): VfTopDownSide | nul
       under.push(n);
       for (const c of children.get(n.id) ?? []) stack.push(c);
     }
+    // Max leaf under the bound; omitted when the bound itself is a leaf.
     const leaves = under.filter(
       (n) => !children.has(n.id) || (children.get(n.id)?.length ?? 0) === 0,
     );
-    const pool = leaves.length > 0 ? leaves : under;
-    for (const n of pool) {
+    for (const n of leaves) {
       if (!dominantResource || n.ratio > dominantResource.ratio) {
         dominantResource = { id: n.id, label: n.label, ratio: n.ratio };
       }
@@ -341,13 +341,17 @@ export function vfTopDownFromEmulateTexts(input: {
   valuesPerSubcore?: string;
   coreTypes?: string;
 }): VfTopDownModel | undefined {
+  const names = coreTypeMap(input.coreTypes);
   let rows: SynthRow[] = [];
   if (input.viewPerSubcore?.trim()) {
     rows = rowsFromView(input.viewPerSubcore);
   }
-  // Header-only / empty view must not block the Types+Values join.
+  // Empty or non-Vector view must not block the Types+Values join.
+  const viewHasVector = rows.some(
+    (r) => sideFromCoreType(r.coreTypeId, names) != null,
+  );
   if (
-    rows.length === 0 &&
+    !viewHasVector &&
     input.types?.trim() &&
     input.valuesPerSubcore?.trim()
   ) {
@@ -355,7 +359,6 @@ export function vfTopDownFromEmulateTexts(input: {
   }
   if (rows.length === 0) return undefined;
 
-  const names = coreTypeMap(input.coreTypes);
   const bySide = new Map<'aiv0' | 'aiv1', SynthRow[]>();
   for (const row of rows) {
     const side = sideFromCoreType(row.coreTypeId, names);
