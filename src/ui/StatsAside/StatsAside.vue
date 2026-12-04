@@ -31,6 +31,8 @@ import {
   pipeOccupancyFromRows,
   rooflineFromRows,
 } from '../../adapters/adaptRep';
+import { speedOfLightFromRows } from '../../adapters/speedOfLight';
+import { parseCsv } from '../../adapters/parseCsv';
 import {
   buildMemoryTopology,
   blockIdsInOrder,
@@ -166,7 +168,13 @@ function rowsForBlockOf(
 
 /** Rows for one CSV in the picked block; searches compute and memory tabs (DATA-19). */
 function rowsForBlock(fileName: string, id: string): Record<string, string>[] {
-  return rowsForBlockOf(props.report, fileName, id);
+  const rows = rowsForBlockOf(props.report, fileName, id);
+  if (rows.length > 0) return rows;
+  // UI-55 hides PipeUtilization.csv from the detail tabs when hist ships, but the
+  // block-scope SOL pipes still read that CSV (DATA-60): fall back to its raw text.
+  const text = props.report?.csvTexts[fileName];
+  if (!text || !id) return rows;
+  return parseCsv(text).rows.filter((r) => r['block_id'] === id);
 }
 
 function bandwidthCardsOf(
@@ -598,6 +606,23 @@ const roofline = computed(() => {
   }
   return { ...rebuilt, points };
 });
+/**
+ * DATA-60 Throughput tab. The chart model and the SOL carrier stay separate;
+ * `speedOfLight` never alters `roofline`. A picked compute block rebuilds all
+ * Cube / Vector / Memory rows from that block's CSV rows (DATA-19 / DATA-29);
+ * no rows means no SOL model, never the All value under a block label. Emulate
+ * is All only.
+ */
+const speedOfLight = computed(() => {
+  const all = props.report?.speedOfLight;
+  const id = blockId.value;
+  if (!id || props.report?.profile === 'emulate') return all;
+  return speedOfLightFromRows(
+    pipeOccupancyFromRows(rowsForBlock('PipeUtilization.csv', id)),
+    rowsForBlock('Memory.csv', id),
+    { peakGBs: props.report?.summary.gmBwTheoreticalGBs },
+  );
+});
 const showComputeCard = computed(
   () => hasDuration.value && (computeCard.value?.sides.length ?? 0) > 0,
 );
@@ -971,11 +996,18 @@ function blockSelectLabel(value: string): string {
 
 const showBlockSwitcher = computed(() => showPipe.value && blockIds.value.length > 1);
 
+/**
+ * Monotonic report epoch for RooflinePanel: a report swap resets the Throughput
+ * tab, while a block-scope model swap (same report) must keep it.
+ */
+const rooflineViewEpoch = ref(0);
+
 watch(
   () => props.report,
   () => {
     asideSurface.value = 'report';
     blockId.value = '';
+    rooflineViewEpoch.value += 1;
   },
   { immediate: true },
 );
@@ -2276,7 +2308,10 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
           <RooflinePanel
             ref="rooflinePanel"
             :model="roofline"
+            :speed-of-light="speedOfLight"
+            :profile="report?.profile"
             :locale="locale"
+            :view-epoch="rooflineViewEpoch"
           />
         </div>
 

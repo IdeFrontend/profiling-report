@@ -58,6 +58,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 18. **PR-ASIM-017** — Queue-util `ph:C` (PUSHQ and other pipes) → CounterTracks named by `ph:C` name with depth auto-Y; empty shells omitted.
 19. **PR-ASIM-018** — Standalone `adaptChromeTrace` merges the same `ph:C` CounterTracks (DATA-57).
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
+21. **PR-ASIM-020** — Emulate `reportModel.speedOfLight` (DATA-60): Cube/Vector from PIPE occupancy (AIV0/AIV1 max, never average) and Memory from the duration-weighted `Unit` + `MemoryLevel` join of `RooflinePoints` / `RooflineBandwidthPeaks` (positive peaks only); the Memory bar alone follows the packed-`AnalysisState` roofline gate (DATA-57a); rows without data or a positive peak are omitted, and no usable bar omits the model.
 
 ## Edge Cases
 
@@ -76,6 +77,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS label): interim [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a).
 
 ## Changelog
+- **2026-12-02** — PR-ASIM-020 DATA-60 Speed Of Light model: Cube/Vector pipe occupancy (AIV0/AIV1 max) + duration-weighted Roofline memory join.
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).

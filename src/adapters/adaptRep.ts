@@ -19,7 +19,7 @@ import type {
   SummaryMetrics,
   SwimlaneModel,
 } from '../domain/types';
-import { parseCsv } from './parseCsv';
+import { firstPresentColumn, parseCsv } from './parseCsv';
 import { withPipeLaneUtilizations } from './withPipeLaneUtilizations';
 import { hasDependencies } from '../domain/dependencies';
 import { nestCardTreeFromFlatCorePipes } from '../domain/swimTree';
@@ -32,6 +32,12 @@ import {
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromRows } from './roofline';
+import {
+  speedOfLightFromPipeOccupancy,
+  speedOfLightMemoryFromComputeRows,
+  speedOfLightMemoryFromGm,
+  speedOfLightModelFromBars,
+} from './speedOfLight';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export { rooflineFromRows } from './roofline';
@@ -208,15 +214,6 @@ function meanFamily(rows: Record<string, string>[], columns: readonly string[]):
   return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
-function firstPresentColumn(
-  rows: Record<string, string>[],
-  aliases: readonly string[],
-): string | undefined {
-  const keys = rows[0];
-  if (!keys) return undefined;
-  return aliases.find((c) => Object.prototype.hasOwnProperty.call(keys, c));
-}
-
 function bandwidthSide(
   rows: Record<string, string>[],
   side: BandwidthSideRow['side'],
@@ -263,12 +260,24 @@ export function bandwidthCardsFromRows(
   if (rows.length === 0) return [];
   const cards: BandwidthCardModel[] = [];
   for (const id of ['input', 'output'] as const) {
-    let sum: number | undefined;
-    for (const col of [...BANDWIDTH_COLUMNS[id].aic, ...BANDWIDTH_COLUMNS[id].aiv]) {
-      const v = meanFamily(rows, [col]);
-      if (v != null) sum = (sum ?? 0) + v;
+    // One spelling per side, summed per row; All = the mean of those row totals
+    // (DATA-8 / DATA-28), so a row missing one side never borrows the other row's mean.
+    const columns = [BANDWIDTH_COLUMNS[id].aic, BANDWIDTH_COLUMNS[id].aiv]
+      .map((aliases) => firstPresentColumn(rows, aliases))
+      .filter((column): column is string => column != null);
+    if (columns.length === 0) continue;
+    const totals: number[] = [];
+    for (const row of rows) {
+      let total: number | undefined;
+      for (const column of columns) {
+        const v = parseNumber(row[column]);
+        if (v != null) total = (total ?? 0) + v;
+      }
+      if (total != null) totals.push(total);
     }
-    if (sum != null) cards.push({ id, sides: [{ side: 'aicore', measuredGBs: sum, peakGBs }] });
+    if (totals.length === 0) continue;
+    const measuredGBs = totals.reduce((a, b) => a + b, 0) / totals.length;
+    cards.push({ id, sides: [{ side: 'aicore', measuredGBs, peakGBs }] });
   }
   return cards;
 }
@@ -950,8 +959,12 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
   const compute = collectCsvTables(payloads, computeFileNames);
   if (histTable) {
     compute.tables.unshift(histTable);
-    // histTable non-null ⇒ histPayload was non-empty and projected.
+    // histTable non-null ⇒ histPayload was non-empty and projected. Keep the raw
+    // PipeUtilization.csv text for the block-scope SOL pipes (DATA-60): the hist
+    // projection serves 详情 / emulate only, but a picked block still needs that CSV.
     compute.texts['PipeUtilizationHist.csv'] = decodeUtf8(histPayload!);
+    const utilPayload = payloadByName(payloads, ['PipeUtilization.csv']);
+    if (utilPayload) compute.texts['PipeUtilization.csv'] = decodeUtf8(utilPayload);
   }
   const memory = collectCsvTables(payloads, MEMORY_CSV_FILES);
   const hardwareDetails = hardwareDetailsFromPayloads(payloads);
@@ -973,16 +986,13 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
   const summaryArith = summaryCategoryRows(summaryCategories, 'ArithmeticUtilization');
   const summaryMem = summaryCategoryRows(summaryCategories, 'Memory');
   const useSummaryRoof = summaryArith.length > 0 && summaryMem.length > 0;
+  const memCsvRows = memCsv ? parseCsv(decodeUtf8(memCsv)).rows : [];
   const arithRows = useSummaryRoof
     ? summaryArith
     : arithCsv
       ? parseCsv(decodeUtf8(arithCsv)).rows
       : [];
-  const memRows = useSummaryRoof
-    ? summaryMem
-    : memCsv
-      ? parseCsv(decodeUtf8(memCsv)).rows
-      : [];
+  const memRows = useSummaryRoof ? summaryMem : memCsvRows;
   const roofText = [hwText, summaryText].filter(Boolean).join('\n');
   const roofline = rooflineFromRows(arithRows, memRows, hwText, roofText || undefined);
   const memoryTopology =
@@ -1062,32 +1072,65 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
           },
         ]
       : [];
+  const summaryPipes = summaryCategoryRows(summaryCategories, 'PipeUtilization');
+  const summaryPipeOccupancy = pipeOccupancyFromRows(summaryPipes);
+  const pipeOccupancy = (() => {
+    // DATA-19 / DATA-28 / DATA-29 `All` scope: summary.jsonl `PipeUtilization` wins when present
+    // (compute aggregate). Emulate production uses adaptEmulate; this cascade mainly serves
+    // adaptPayloads + mixed packs. When hist projects for UI-55 详情, occupancy prefers hist
+    // too (skip PipeUtilization.csv) — shared with adaptEmulate via `pipeOccupancyPreferHist`.
+    if (summaryPipeOccupancy.length > 0) return summaryPipeOccupancy;
+    const histPayloadBytes = histPayload;
+    const pipesPayload = payloadByName(payloads, ['PipesUtilization.csv']);
+    const utilDicts = {
+      queueTypes: payloadByName(payloads, ['InstrQueueTypes.csv']),
+      coreTypes: payloadByName(payloads, ['CoreTypes.csv']),
+    };
+    // Flat cascade mirroring adaptEmulate once summary is absent: hist → util.
+    // When hist does not project for 详情, try compute PipeUtilization.csv first.
+    if (!histTable) {
+      const fromCsv = pipeOccupancyFromCsv(payloadByName(payloads, ['PipeUtilization.csv']));
+      if (fromCsv.length > 0) return fromCsv;
+    }
+    return pipeOccupancyPreferHist(histPayloadBytes, pipesPayload, utilDicts);
+  })();
+  // DATA-60: a real per-path `*_bw_usage_rate(%)` cell outranks the GM fallback
+  // even when it is far lower. The All scope reads the summary `Memory` category;
+  // only when that category is absent (classic `.rep`) may the CSV path rates
+  // speak, and the summary GM values then win before the CSV GM means under the
+  // summary chip peak (DATA-19 `All` cascade).
+  const speedMemoryBar =
+    speedOfLightMemoryFromComputeRows(summaryMem, { allowGmFallback: false }) ??
+    (summaryMem.length === 0
+      ? speedOfLightMemoryFromComputeRows(memCsvRows, { allowGmFallback: false })
+      : undefined) ??
+    speedOfLightMemoryFromGm(
+      summary.gmReadBw,
+      summary.gmWriteBw,
+      summary.gmBwTheoreticalGBs,
+    ) ??
+    speedOfLightMemoryFromComputeRows(memCsvRows, {
+      // GM-only: a present summary `Memory` category must keep the CSV path
+      // rates out even when every category cell is `NA`. The classic `.rep`
+      // fallback must still honour the summary chip peak.
+      peakGBs: summary.gmBwTheoreticalGBs,
+      gmOnly: true,
+    });
+  // UI-55 assigns PipeUtilizationHist to emulate only: compute SOL pipes must agree with
+  // the same block's PipeUtilization.csv row, so they read the summary category or that
+  // CSV — never the hist projection the detail-panel cascade prefers.
+  const solPipeOccupancy =
+    summaryPipeOccupancy.length > 0
+      ? summaryPipeOccupancy
+      : pipeOccupancyFromCsv(payloadByName(payloads, ['PipeUtilization.csv']));
+  const speedOfLight = speedOfLightModelFromBars([
+    ...speedOfLightFromPipeOccupancy(solPipeOccupancy),
+    speedMemoryBar,
+  ]);
   return {
     summary,
     ...(operatorRows.length > 0 ? { operatorRows } : {}),
-    pipeOccupancy: (() => {
-      // DATA-19 / DATA-28 / DATA-29 `All` scope: summary.jsonl `PipeUtilization` wins when present
-      // (compute aggregate). Emulate production uses adaptEmulate; this cascade mainly serves
-      // adaptPayloads + mixed packs. When hist projects for UI-55 详情, occupancy prefers hist
-      // too (skip PipeUtilization.csv) — shared with adaptEmulate via `pipeOccupancyPreferHist`.
-      const fromSummary = pipeOccupancyFromRows(
-        summaryCategoryRows(summaryCategories, 'PipeUtilization'),
-      );
-      if (fromSummary.length > 0) return fromSummary;
-      const histPayloadBytes = histPayload;
-      const pipesPayload = payloadByName(payloads, ['PipesUtilization.csv']);
-      const utilDicts = {
-        queueTypes: payloadByName(payloads, ['InstrQueueTypes.csv']),
-        coreTypes: payloadByName(payloads, ['CoreTypes.csv']),
-      };
-      // Flat cascade mirroring adaptEmulate once summary is absent: hist → util.
-      // When hist does not project for 详情, try compute PipeUtilization.csv first.
-      if (!histTable) {
-        const fromCsv = pipeOccupancyFromCsv(payloadByName(payloads, ['PipeUtilization.csv']));
-        if (fromCsv.length > 0) return fromCsv;
-      }
-      return pipeOccupancyPreferHist(histPayloadBytes, pipesPayload, utilDicts);
-    })(),
+    pipeOccupancy,
     overviewSeries: overviewSeriesFromSampling(
       payloadByName(payloads, ['Sampling.json', 'sampling.json']),
     ),
@@ -1097,6 +1140,7 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
     ...(bandwidthCards.length > 0 ? { bandwidthCards } : {}),
     ...(computeCard ? { computeCard } : {}),
     ...(roofline ? { roofline } : {}),
+    ...(speedOfLight ? { speedOfLight } : {}),
     ...(hardwareDetails ? { hardwareDetails } : {}),
     ...(memoryTopology ? { memoryTopology } : {}),
     ...(performanceHints.length > 0 ? { performanceHints } : {}),

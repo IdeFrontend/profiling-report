@@ -297,6 +297,32 @@ export interface RooflineViewModel {
   series: RooflineSeries[];
 }
 
+/** DATA-60: one Speed Of Light row (NVIDIA Nsight Compute analogue). */
+export type SpeedOfLightBarId = 'cube' | 'vector' | 'memory';
+
+export interface SpeedOfLightBar {
+  id: SpeedOfLightBarId;
+  /** Raw fraction (achieved / peak or pipe busy); may exceed 1 — display clamps. */
+  ratio: number;
+  /** Raw achieved value (GB/s or GiB/s) when the row is bandwidth-based. */
+  achieved?: number;
+  /** Raw peak in the same unit as `achieved`. */
+  peak?: number;
+  /** Human-readable winning memory level (e.g. `GM → UB`, `CUBE-L0`), for the tooltip. */
+  level?: string;
+  /** Raw winning usage-rate column id when it differs from `level`. */
+  levelId?: string;
+}
+
+/**
+ * DATA-60: Speed Of Light view (Roofline → Throughput tab). Cube/Vector are
+ * pipe-active ratios (Nsight Compute analogue); Memory is achieved/peak
+ * bandwidth, max over memory levels (Nsight Memory analogue). Omit when empty.
+ */
+export interface SpeedOfLightModel {
+  bars: SpeedOfLightBar[];
+}
+
 export interface HardwareField {
   key: string;
   value: string;
@@ -493,6 +519,8 @@ export interface ReportViewModel {
   computeCard?: ComputeCardModel;
   /** Interim DATA-37*; omit when no GM point. */
   roofline?: RooflineViewModel;
+  /** DATA-60 Speed Of Light (Roofline → Throughput); omit when no usable row. */
+  speedOfLight?: SpeedOfLightModel;
   /** Interim DATA-34a; omit when empty. */
   hardwareDetails?: HardwareDetailsModel;
   /** M2 memory topology (change-log #5); omit when no label data. */

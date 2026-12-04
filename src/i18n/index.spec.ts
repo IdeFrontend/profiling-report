@@ -49,6 +49,32 @@ describe('i18n', () => {
       'Navigate to the row with the next lower value in the corresponding metric column.',
     );
     expect(t('sourceSortDesc', 'zh-CN')).toBe('跳到对应指标列中下一个更小值的行。');
+    // DATA-60 Roofline | Throughput tabs + Speed Of Light card. The new labels
+    // are localized for both product locales (the 1130 mock is not the full
+    // paradigm): Roofline stays as the model name, Throughput is 吞吐量 in
+    // zh-CN; Cube / Vector stay English unit names, Memory is 内存.
+    expect(t('rooflineTabRoofline', 'zh-CN')).toBe('Roofline');
+    expect(t('rooflineTabRoofline', 'en')).toBe('Roofline');
+    expect(t('rooflineTabThroughput', 'zh-CN')).toBe('吞吐量');
+    expect(t('rooflineTabThroughput', 'en')).toBe('Throughput');
+    expect(t('rooflineTabsLabel', 'zh-CN')).toBe('Roofline / 吞吐量');
+    expect(t('rooflineTabsLabel', 'en')).toBe('Roofline / Throughput');
+    expect(t('solTitle', 'zh-CN')).toBe('光速（SOL）[%]');
+    expect(t('solTitle', 'en')).toBe('Speed Of Light (SOL) [%]');
+    expect(t('solTitle', 'en')).toContain('(SOL)');
+    expect(t('solCube', 'zh-CN')).toBe('Cube');
+    expect(t('solCube', 'en')).toBe('Cube');
+    expect(t('solVector', 'en')).toBe('Vector');
+    expect(t('solMemory', 'zh-CN')).toBe('内存');
+    expect(t('solMemory', 'en')).toBe('Memory');
+    expect(t('solPercent', 'zh-CN')).toBe('SOL');
+    expect(t('solPercent', 'en')).toBe('SOL');
+    expect(t('solLevel', 'zh-CN')).toBe('内存层级');
+    expect(t('solLevel', 'en')).toBe('Memory level');
+    expect(t('solPipeBasis', 'zh-CN')).toBe('流水线活跃 / 总耗时（pipe active / elapsed）');
+    expect(t('solPipeBasis', 'en')).toBe('pipe active / elapsed');
+    expect(t('solAchievedPeak', 'zh-CN')).toBe('达到带宽 / 峰值带宽（achieved / peak）');
+    expect(t('solAchievedPeak', 'en')).toBe('achieved / peak');
   });
 
   it('localizes lane category labels when categoryKey is set', () => {
