@@ -250,6 +250,7 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 69. **PR-ROOT-068** — An in-flight baseline workspace pick drops its result when the selected baseline changed while the dialog was open, so the new baseline keeps its placeholder text. A same-baseline pack refresh or operator change keeps and replays the pick.
 70. **PR-ROOT-069** — An operator change during an in-flight open-report pick keeps the returned files: they merge into the workspace resolver and fill the newly selected operator, while a swapped report still drops the result.
 71. **PR-ROOT-070** — A report workspace pick fills the overlay-aware model the renderer shows, so a file a host resolve already filled is not requested again; with no overlay it fills the shown model as before.
+72. **PR-ROOT-072** — Collapse All / Unfold All keeps a nested folder id. After that folder is collapsed, collapsing every Card adds the Card ids beside it; unfolding every Card removes only the Card ids.
 
 ## Edge Cases
 
@@ -283,6 +284,7 @@ All child component specs. [CursorTimestamp](../TimelineView/TimeAxis/CursorTime
 DATA-30 (OP selector semantics), PROC-3 (standalone CTEF hides aside).
 
 ## Changelog
+- **2026-12-02** — Collapse All keeps a nested folder id when every Card collapses and when they unfold (`PR-ROOT-072`).
 - **2026-11-29** — Review PR #252: a report workspace pick fills the overlaid model, so a host-resolved file is not requested from the picker again (`PR-ROOT-070`); the host picker now skips a dot-prefixed basename, matching the CLI reader.
 - **2026-11-27** — Baselines popup (PR #273 requirements): checkbox toggles apply immediately (no draft, no Add baseline); comparison starts only from 基线对比 / **Compare baselines**, and 取消对比 / **Cancel comparison** clears the rows while keeping the checked set (PR-ROOT-045..047/052 restated, PR-ROOT-054).
 - **2026-11-26** — 源码对比 gains a compare-scoped report/operator selection (`PR-ROOT-071`, `PR-ROOT-055`): the default is the first checked baseline with a resolvable source correlation, else the first checked baseline; a baseline without source opens an explicit empty right pane with a disabled workspace button when the hook exists. Removing checked baselines moves the selection and exits on the last one.
