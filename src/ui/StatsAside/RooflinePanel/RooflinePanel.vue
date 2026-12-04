@@ -80,7 +80,7 @@ let asideScrollEl: Element | null = null;
  * roof; other series dim.
  */
 const seriesHoverId = ref<string | null>(null);
-/** Independent AIV / AIC group visibility (issue #293 / PR-ROOF-010). Points stay drawn. */
+/** Independent AIV / AIC group visibility (issue #293 / PR-ROOF-010). */
 const groupVisible = ref({ aiv: true, aic: true });
 /**
  * Sketch (report-stats-duration-source): filled rounded-square knees on the
@@ -147,6 +147,20 @@ const visibleSeries = computed(() =>
   seriesList.value.filter((s) => groupVisible.value[s.group]),
 );
 
+/** Point group via seriesId → series.group; unknown keeps the point drawn. */
+function pointGroup(p: RooflinePoint): 'aiv' | 'aic' | null {
+  if (!p.seriesId) return null;
+  return seriesList.value.find((s) => s.id === p.seriesId)?.group ?? null;
+}
+
+/** Measured points for the visible groups (unknown-group points always show). */
+const visiblePoints = computed(() =>
+  props.model.points.filter((p) => {
+    const g = pointGroup(p);
+    return g == null || groupVisible.value[g];
+  }),
+);
+
 function isGroupVisible(group: 'aiv' | 'aic'): boolean {
   return groupVisible.value[group];
 }
@@ -162,6 +176,9 @@ function toggleGroup(group: 'aiv' | 'aic'): void {
     if (hoverTip.value?.kind === 'knee') {
       const tipSeries = seriesList.value.find((s) => s.id === hoverTip.value!.id);
       if (tipSeries?.group === group) dismissTip();
+    } else if (hoverTip.value?.kind === 'point') {
+      const tipPoint = props.model.points.find((p) => p.id === hoverTip.value!.id);
+      if (tipPoint && pointGroup(tipPoint) === group) dismissTip();
     }
   }
 }
@@ -811,9 +828,10 @@ onBeforeUnmount(() => {
           </g>
           <!-- Measured points (off the roofs): filled/hollow circles, series color. -->
           <circle
-            v-for="p in model.points"
+            v-for="p in visiblePoints"
             :key="p.id"
             data-testid="roofline-point"
+            :data-point-id="p.id"
             class="pr-roofline__point"
             :class="{ 'pr-roofline__point--hollow': p.style === 'hollow' }"
             :cx="xToPx(p.intensity)"

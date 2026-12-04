@@ -302,7 +302,7 @@ Searchable `summary.jsonl` category tabs + field list for **All** block scope in
 
 ### `RooflinePanel` (M2)
 
-Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Legend AIV/AIC heads independently toggle that group's roofs. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
+Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Legend AIV/AIC heads independently toggle that group's roofs and measured points. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
 
 **Why:** FEATURE_MATRIX / sketches; interim math unblocks M2 while DATA-37 open.
 
