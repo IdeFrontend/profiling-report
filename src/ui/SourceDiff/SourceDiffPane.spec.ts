@@ -1408,6 +1408,29 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-223: a canvas click after a metrics mark sets the clicked row current', async () => {
+    const rows = [1, 2, 3, 4, 5].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 5 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // Row 5 was clicked first: it is current and holds the caret.
+    view.$w4.$rootView0.$editor3.$model.$caretLine0 = 4;
+    // A metrics row 2 click moves the shared mark and the silent caret to row 2.
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(view.$w4.$rootView0.$editor3.$model.$caretLine0).toBe(1);
+    // Back on canvas row 5: SideDiff writes its caret after this listener, so it
+    // still reads row 2 and must mark the clicked row, not the caret line.
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: 4 * 18 + 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([5]);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-223: first canvas click on the boot caret line still marks', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
