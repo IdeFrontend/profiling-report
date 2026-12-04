@@ -8,11 +8,13 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
 
 ## Prerequisites
 
-1. **Project scope** — board GraphQL / `gh project *` need the `project` scope (includes `read:project`). If calls fail with `INSUFFICIENT_SCOPES` / missing `read:project`, run:
+1. **Project scope** — `gh project *` (item-add / item-list / item-edit) and any GraphQL that names the project (`projectItems { nodes { project { number } } }`) need the `project` scope (includes `read:project`). If calls fail with `INSUFFICIENT_SCOPES` / missing `read:project`, run:
    ```bash
    gh auth refresh -s project
    ```
-   **Caveat:** `gh issue view` / `gh pr view --json projectItems` silently returns `[]` (exit 0) without `read:project` even when the item **is** on the board. Do **not** gate on that JSON field. Use the GraphQL `totalCount` recipe in step 2 below (or confirm `gh auth status` lists `read:project` / `project` first).
+   Confirm with `gh auth status` (look for `project` / `read:project`). **Caveats:**
+   - `gh issue view` / `gh pr view --json projectItems` silently returns `[]` (exit 0) without `read:project` even when the item **is** on a board — do **not** gate on that JSON field.
+   - Repo-scoped GraphQL `projectItems { totalCount }` works **without** `project` scope, but counts cards on **any** project — it does **not** prove membership on org project `#1`. Use it only as a weak smoke check; the step-2 `item-list` filter is the real gate.
 2. **`gh` version floors** (check with `gh --version`):
    - `gh issue create --parent`: **≥ 2.94.0** (Issues 2.0 / [cli/cli#13057](https://github.com/cli/cli/pull/13057)). Older: use the GraphQL `addSubIssue` fallback below.
    - Name-based `gh project item-edit … --url --field --value`: **≥ 2.97.0** ([cli/cli#13807](https://github.com/cli/cli/pull/13807)). On 2.46–2.96, use the **node-id** `item-edit` path below (no `--url` / `--field` / `--value`).
@@ -22,26 +24,14 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
 When the chat is clearly headed to a PR:
 
 1. Resolve the board issue for this work (existing GitHub issue already on project `#1`, or create one — see below).
-2. **Add both the issue and the PR** to project `#1`. Verify before treating the PR as submitted (`totalCount` must be **> 0** for each):
+2. **Add both the issue and the PR** to project `#1`, then verify they are on **that** board before treating the PR as submitted:
    ```bash
-   # Issue
-   gh api graphql -f query='
-     query($owner:String!,$name:String!,$n:Int!) {
-       repository(owner:$owner, name:$name) {
-         issue(number:$n) { projectItems(first:1) { totalCount } }
-       }
-     }' -F owner=IdeFrontend -F name=profiling-report -F n=<ISSUE> \
-     --jq '.data.repository.issue.projectItems.totalCount'
-   # PR
-   gh api graphql -f query='
-     query($owner:String!,$name:String!,$n:Int!) {
-       repository(owner:$owner, name:$name) {
-         pullRequest(number:$n) { projectItems(first:1) { totalCount } }
-       }
-     }' -F owner=IdeFrontend -F name=profiling-report -F n=<PR> \
-     --jq '.data.repository.pullRequest.projectItems.totalCount'
+   gh project item-add 1 --owner IdeFrontend --url <issue-or-pr-url>
+   # Require project scope — proves org project #1 (not merely "on some project"):
+   gh project item-list 1 --owner IdeFrontend --format json --limit 200 \
+     --jq '.items[] | select(.content.number == <N>)'
    ```
-   Add with `gh project item-add 1 --owner IdeFrontend --url <issue-or-pr-url>`.
+   The `item-list` filter must print a row for the issue **and** a row for the PR. If it fails with missing `project` / `read:project`, run `gh auth refresh -s project` (or hand off — see below); do **not** treat a non-zero repo-scoped GraphQL `projectItems.totalCount` as enough (that only means “on some project”). Optional weak smoke (any project): GraphQL `issue` / `pullRequest { projectItems(first:1) { totalCount } }` — useful only when `item-list` is unavailable and you are already escalating.
 3. Keep Status in sync with the PR:
    - coding / branch exists → **In progress**
    - PR opened / awaiting review → **In review**
