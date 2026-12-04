@@ -80,6 +80,8 @@ let asideScrollEl: Element | null = null;
  * roof; other series dim.
  */
 const seriesHoverId = ref<string | null>(null);
+/** Independent AIV / AIC group visibility (issue #293 / PR-ROOF-010). */
+const groupVisible = ref({ aiv: true, aic: true });
 /**
  * Sketch (report-stats-duration-source): filled rounded-square knees on the
  * roof ridges; measured points off the lines are filled circles.
@@ -140,9 +142,50 @@ const legendGridStyle = computed(() => ({
   gridTemplateColumns: `28px repeat(${legendColCount.value}, max-content)`,
 }));
 
+/** Series whose group is currently visible — drives roofs, knees, wash (not domain). */
+const visibleSeries = computed(() =>
+  seriesList.value.filter((s) => groupVisible.value[s.group]),
+);
+
+/** Point group via seriesId → series.group; unknown keeps the point drawn. */
+function pointGroup(p: RooflinePoint): 'aiv' | 'aic' | null {
+  if (!p.seriesId) return null;
+  return seriesList.value.find((s) => s.id === p.seriesId)?.group ?? null;
+}
+
+/** Measured points for the visible groups (unknown-group points always show). */
+const visiblePoints = computed(() =>
+  props.model.points.filter((p) => {
+    const g = pointGroup(p);
+    return g == null || groupVisible.value[g];
+  }),
+);
+
+function isGroupVisible(group: 'aiv' | 'aic'): boolean {
+  return groupVisible.value[group];
+}
+
+function toggleGroup(group: 'aiv' | 'aic'): void {
+  const next = !groupVisible.value[group];
+  groupVisible.value = { ...groupVisible.value, [group]: next };
+  if (!next) {
+    if (seriesHoverId.value) {
+      const hoveredSeries = seriesList.value.find((s) => s.id === seriesHoverId.value);
+      if (hoveredSeries?.group === group) seriesHoverId.value = null;
+    }
+    if (hoverTip.value?.kind === 'knee') {
+      const tipSeries = seriesList.value.find((s) => s.id === hoverTip.value!.id);
+      if (tipSeries?.group === group) dismissTip();
+    } else if (hoverTip.value?.kind === 'point') {
+      const tipPoint = props.model.points.find((p) => p.id === hoverTip.value!.id);
+      if (tipPoint && pointGroup(tipPoint) === group) dismissTip();
+    }
+  }
+}
+
 /** Paint highlighted roof last so it sits above siblings. */
 const roofDrawOrder = computed(() => {
-  const list = [...seriesList.value];
+  const list = [...visibleSeries.value];
   const id = seriesHoverId.value;
   if (!id) return list;
   const i = list.findIndex((s) => s.id === id);
@@ -165,7 +208,7 @@ function ridgeIntensity(s: RooflineSeries): number {
   return (s.peakComputeTops * 1000) / Math.max(s.peakBandwidthGBs, 1e-12);
 }
 
-/** Log domain from points + roofs. */
+/** Log domain from points + all roofs (group toggles do not rescale axes). */
 const domains = computed(() => {
   const xs: number[] = [];
   const ys: number[] = [];
@@ -240,9 +283,9 @@ function roofSegments(s: RooflineSeries): { slope: string; plateau: string; ridg
   return { slope, plateau, ridgeX: xRidge, ridgeY: yRidge };
 }
 
-/** Closed area under the topmost roof for the wash (highest plateau). */
+/** Closed area under the topmost visible roof for the wash (highest plateau). */
 const roofAreaPath = computed(() => {
-  const series = seriesList.value;
+  const series = visibleSeries.value;
   if (!series.length) return '';
   const top = series.reduce((a, b) => (b.peakComputeTops > a.peakComputeTops ? b : a));
   const { xMin, xMax } = domains.value;
@@ -262,8 +305,8 @@ const roofAreaPath = computed(() => {
 });
 
 const roofTopY = computed(() => {
-  if (!seriesList.value.length) return PAD.t;
-  return Math.min(...seriesList.value.map((s) => roofSegments(s).ridgeY));
+  if (!visibleSeries.value.length) return PAD.t;
+  return Math.min(...visibleSeries.value.map((s) => roofSegments(s).ridgeY));
 });
 
 const xTicks = computed(() => logTicks(domains.value.xMin, domains.value.xMax));
@@ -449,6 +492,8 @@ function onKneeLeave() {
 }
 
 function onLegendEnter(id: string) {
+  const s = seriesList.value.find((series) => series.id === id);
+  if (s && !groupVisible.value[s.group]) return;
   seriesHoverId.value = id;
 }
 
@@ -531,12 +576,25 @@ onBeforeUnmount(() => {
             :style="legendGridStyle"
           >
             <template v-if="aivSeries.length">
-              <span class="pr-roofline__leg-head">AIV:</span>
+              <button
+                type="button"
+                class="pr-roofline__leg-head"
+                :class="{ 'pr-roofline__leg-head--off': !isGroupVisible('aiv') }"
+                data-testid="roofline-leg-head"
+                data-group="aiv"
+                :aria-pressed="isGroupVisible('aiv')"
+                @click="toggleGroup('aiv')"
+              >
+                AIV:
+              </button>
               <span
                 v-for="s in aivSeries"
                 :key="s.id"
                 class="pr-roofline__leg-item"
-                :class="{ 'pr-roofline__leg-item--lit': seriesHoverId === s.id }"
+                :class="{
+                  'pr-roofline__leg-item--lit': seriesHoverId === s.id,
+                  'pr-roofline__leg-item--off': !isGroupVisible('aiv'),
+                }"
                 data-testid="roofline-leg-item"
                 :data-series-id="s.id"
                 @mouseenter="onLegendEnter(s.id)"
@@ -556,12 +614,25 @@ onBeforeUnmount(() => {
               />
             </template>
             <template v-if="aicSeries.length">
-              <span class="pr-roofline__leg-head">AIC:</span>
+              <button
+                type="button"
+                class="pr-roofline__leg-head"
+                :class="{ 'pr-roofline__leg-head--off': !isGroupVisible('aic') }"
+                data-testid="roofline-leg-head"
+                data-group="aic"
+                :aria-pressed="isGroupVisible('aic')"
+                @click="toggleGroup('aic')"
+              >
+                AIC:
+              </button>
               <span
                 v-for="s in aicSeries"
                 :key="s.id"
                 class="pr-roofline__leg-item"
-                :class="{ 'pr-roofline__leg-item--lit': seriesHoverId === s.id }"
+                :class="{
+                  'pr-roofline__leg-item--lit': seriesHoverId === s.id,
+                  'pr-roofline__leg-item--off': !isGroupVisible('aic'),
+                }"
                 data-testid="roofline-leg-item"
                 :data-series-id="s.id"
                 @mouseenter="onLegendEnter(s.id)"
@@ -757,9 +828,10 @@ onBeforeUnmount(() => {
           </g>
           <!-- Measured points (off the roofs): filled/hollow circles, series color. -->
           <circle
-            v-for="p in model.points"
+            v-for="p in visiblePoints"
             :key="p.id"
             data-testid="roofline-point"
+            :data-point-id="p.id"
             class="pr-roofline__point"
             :class="{ 'pr-roofline__point--hollow': p.style === 'hollow' }"
             :cx="xToPx(p.intensity)"
@@ -942,8 +1014,27 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__leg-head {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #c4c4c4;
+  font: inherit;
   font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pr-roofline__leg-head--off {
+  color: #6a6a6a;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.pr-roofline__leg-head:focus-visible {
+  outline: 1px solid #3078f0;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .pr-roofline__leg-item {
@@ -958,6 +1049,11 @@ onBeforeUnmount(() => {
 
 .pr-roofline__leg-item--lit {
   color: #d0d0d0;
+}
+
+.pr-roofline__leg-item--off {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .pr-roofline__leg-pad {

@@ -199,7 +199,7 @@ Interactivity classes:
 |---------|-------|--------|------------------------|-------|
 | Summary cards (time, compute, BW, util) | static (MVP) | —; P2: “更多” click | P2 → hardware aside | M / P2 |
 | PIPE occupancy bars | static (MVP) | —; P2 optional: click → focus lanes | Display only MVP | M |
-| Roofline chart | interactive | Hover points; tab filters | Tooltip on points | P2 |
+| Roofline chart | interactive | Hover points; AIV/AIC legend heads toggle group roofs (axes fixed) | Tooltip on points | P2 |
 | Overview Cube/Vector charts | semi | Follow time window; P2 brush | Aligned with swimlane/axis | M (brush P2) |
 | Time axis + playhead | interactive | Click/drag playhead; pan zone | `timeWindow` / playhead | M |
 | Swimlane event blocks | interactive | Hover, click, pan, zoom | Tooltip, selection, detail | M |
