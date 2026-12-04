@@ -122,11 +122,12 @@ describe('vfTopDownFromEmulateTexts', () => {
   });
 
   it('clamps ratios into 0..1', () => {
+    // L1 sum 1.4 ≤ 1.5 → fraction path; over-range cells clamp.
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
 0,2,1,retired,,,1,1.2
 0,2,7,frontend_bound,,,1,-0.1
-0,2,25,backend_vec_bound,,,1,0.5
+0,2,25,backend_vec_bound,,,1,0.3
 `,
       coreTypes: CORE_TYPES,
     });
@@ -136,19 +137,30 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBe(0);
   });
 
-  it('does not rescale the side for a single out-of-contract cell', () => {
+  it('uses percent scale when the L1 sum is above 1.5', () => {
+    // 96.5/1.2/1.2/1.1: only one root is > 1.5, but the L1 sum (100) is percent.
     const model = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
-0,2,1,retired,,,1,0.5
-0,2,7,frontend_bound,,,1,0.3
-0,2,25,backend_vec_bound,,,1,2.0
+0,2,1,retired,,,1,96.5
+0,2,7,frontend_bound,,,1,1.2
+0,2,25,backend_vec_bound,,,1,1.2
+0,2,21,backend_asu_bound,,,1,1.1
 `,
       coreTypes: CORE_TYPES,
     });
     const l1 = model!.sides[0].l1;
-    expect(l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.5);
-    expect(l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.3);
-    expect(l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBe(1);
+    expect(l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.965);
+    expect(l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.012);
+  });
+
+  it('keeps a near-unit L1 sum (gelu-style 1.001) as fractions', () => {
+    const model = vfTopDownFromEmulateTexts({
+      viewPerSubcore: VIEW,
+      coreTypes: CORE_TYPES,
+    });
+    expect(model!.sides[0].l1.find((s) => s.id === 'backend_vec_bound')?.ratio).toBeCloseTo(
+      0.53,
+    );
   });
 
   it('decides percent scale from L1 roots only', () => {
@@ -192,30 +204,45 @@ describe('vfTopDownFromEmulateTexts', () => {
     expect(model!.sides[0].dominantBound?.id).toBe('28');
   });
 
-  it('pins the 1.5 percent-scale threshold on each side', () => {
+  it('pins the L1-sum percent threshold on each side of 1.5', () => {
     const above = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
-0,2,1,retired,,,1,2.0
-0,2,7,frontend_bound,,,1,0.4
+0,2,1,retired,,,1,1.0
+0,2,7,frontend_bound,,,1,0.6
 `,
       coreTypes: CORE_TYPES,
     });
-    // Non-zero pool [2.0, 0.4] → half are > 1.5 → percent.
-    expect(above!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.02);
+    // Sum 1.6 > 1.5 → percent.
+    expect(above!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.01);
     expect(above!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(
-      0.004,
+      0.006,
     );
 
-    const at = vfTopDownFromEmulateTexts({
+    const atOrBelow = vfTopDownFromEmulateTexts({
       viewPerSubcore: `CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue
-0,2,1,retired,,,1,1.5
-0,2,7,frontend_bound,,,1,0.4
+0,2,1,retired,,,1,0.9
+0,2,7,frontend_bound,,,1,0.6
 `,
       coreTypes: CORE_TYPES,
     });
-    // 1.5 is not > 1.5 → fraction path; clamp 1.5 → 1.
-    expect(at!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBe(1);
-    expect(at!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(0.4);
+    // Sum 1.5 → fraction path; clamp 0.9 / 0.6.
+    expect(atOrBelow!.sides[0].l1.find((s) => s.id === 'retired')?.ratio).toBeCloseTo(0.9);
+    expect(atOrBelow!.sides[0].l1.find((s) => s.id === 'frontend_bound')?.ratio).toBeCloseTo(
+      0.6,
+    );
+  });
+
+  it('maps CoreTypeId 2/3 when the CoreTypes label is an unmapped Vector name', () => {
+    const model = vfTopDownFromEmulateTexts({
+      types: TYPES,
+      valuesPerSubcore: VALUES,
+      coreTypes: `CoreTypeId,CoreTypeName
+2,Vector
+3,Vector
+`,
+    });
+    // Bare "Vector" is ambiguous to coreNameToPipeSide; fall through to ids 2/3.
+    expect(model?.sides.map((s) => s.side)).toEqual(['aiv0', 'aiv1']);
   });
 
   it('treats a 2-of-4 percent L1 split as percent scale', () => {

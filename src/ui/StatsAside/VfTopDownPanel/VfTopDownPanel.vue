@@ -605,7 +605,8 @@ function pctHeatColor(ratio: number, selected: boolean): string {
 }
 
 .pr-vftd__legend-item--dim {
-  opacity: 0.35;
+  /* Color dim keeps ≥ AA 4.5:1; opacity 0.35 on #b3b3b3 was only 2.09:1. */
+  color: #909090;
 }
 
 .pr-vftd__swatch {

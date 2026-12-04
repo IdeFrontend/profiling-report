@@ -56,8 +56,11 @@ function clampRatio(v: number): number {
 }
 
 /**
- * Accept 0..1 or 0..100 (%). Decide percent scale from L1 roots only so deep
- * fraction children cannot outvote percent-scale L1 values.
+ * Accept 0..1 or 0..100 (%). Decide percent scale from L1 roots only: a
+ * partition whose L1 values sum above 1.5 is percent (e.g. 96.5/1.2/1.2/1.1
+ * → 100), while a unit fraction partition (~1.0, sometimes 1.001 noise)
+ * stays 0..1. Threshold is 1.5 — not 1 — so gelu-style sums just over 1
+ * are not rescaled.
  */
 function normalizeRatios(rows: SynthRow[]): number[] {
   if (rows.length === 0) return [];
@@ -68,14 +71,9 @@ function normalizeRatios(rows: SynthRow[]): number[] {
         L1_SET.has(r.name.toLowerCase()),
     )
     .map((r) => r.value);
-  const allVoters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
-  // Vote among non-zero L1 roots so a lone percent root (34.3 / 0 / 0 / 0)
-  // is not outvoted by zero fillers into a fraction clamp.
-  const voters = allVoters.filter((v) => v !== 0);
-  const pool = voters.length > 0 ? voters : allVoters;
-  const over = pool.filter((v) => v > 1.5).length;
-  // At-least-half (≥): a 2-of-4 percent L1 split must not clamp 45 → 1.0.
-  const asPercent = over * 2 >= pool.length;
+  const voters = l1Values.length > 0 ? l1Values : rows.map((r) => r.value);
+  const sum = voters.reduce((a, b) => a + b, 0);
+  const asPercent = sum > 1.5;
   return rows.map((r) => clampRatio(asPercent ? r.value / 100 : r.value));
 }
 
@@ -104,9 +102,11 @@ function sideFromCoreType(
   if (label) {
     const side = coreNameToPipeSide(label);
     if (side === 'aiv0' || side === 'aiv1') return side;
-    return null;
+    // AIC / Cube labels never map to VF Top-down.
+    if (side === 'aic') return null;
+    // Unmapped label (e.g. "Vector"): fall through to gelu numeric ids.
   }
-  // Numeric FK without CoreTypes: gelu uses 2=AIV0, 3=AIV1.
+  // Numeric FK: gelu uses 2=AIV0, 3=AIV1 (also when the name map is incomplete).
   if (coreTypeId === 2) return 'aiv0';
   if (coreTypeId === 3) return 'aiv1';
   return null;
