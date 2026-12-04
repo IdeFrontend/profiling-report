@@ -841,18 +841,19 @@ function viewRowAtPointer(event: MouseEvent): number | null {
 }
 
 /**
- * Canvas click. SideDiff moves the caret in its own mousedown listener; this
- * host listener bubbles afterward so `$caretLine0` is the clicked document line.
- * Map that to the aligned view row, mark it, and scroll both planes only when
- * that row sits outside the visible table area.
+ * Canvas click. SideDiff moves the caret in its own canvas mousedown listener,
+ * which runs before this host listener on bubble, so a text-row click already
+ * reads the clicked document line. A click that leaves the caret unchanged (code
+ * map, gutter, filler or scrollbar) marks the pointer's row instead. Scroll both
+ * planes only when the marked row sits outside the visible table area.
  */
 function onEditorMouseDown(event: MouseEvent): void {
   if (event.button !== 0 || !view) return;
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
   const docLine = line0 + 1;
-  // SideDiff writes its own caret after this listener, so an unchanged caret
-  // still means the click targets the clicked row, not the stale caret line.
+  // The caret did not move, so this click hit a code-map, gutter, filler or
+  // scrollbar area: mark the pointer's row, not the stale caret line.
   // Boot / unmarked still emits so a first click on line 1 marks.
   if (caretAtPointerDown != null && line0 === caretAtPointerDown && props.currentViewRow != null) {
     const clicked = viewRowAtPointer(event);
