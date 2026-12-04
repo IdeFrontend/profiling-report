@@ -424,12 +424,14 @@ function revealViewRow(index: number): void {
 }
 
 /** Mark the Navigate By / click current row without scrolling. */
-function markViewRow(index: number): void {
+function markViewRow(index: number, side: PaneSide = activeSide.value): void {
   navCursor.value = index;
   markCursor.value = index;
   const row = displayRows.value[index];
-  markLine.value = row?.leftLine ?? row?.rightLine ?? null;
-  markSide.value = row?.leftLine != null ? 'left' : 'right';
+  const left = row?.leftLine ?? null;
+  const right = row?.rightLine ?? null;
+  markSide.value = side === 'left' ? (left != null ? 'left' : 'right') : right != null ? 'right' : 'left';
+  markLine.value = markSide.value === 'left' ? left : right;
 }
 
 /** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */
@@ -452,8 +454,8 @@ const currentViewRow = computed(() => (markCursor.value >= 0 ? markCursor.value 
  * may have scrolled its own pane at the viewport edge; a metrics click never
  * scrolls either plane.
  */
-function onSelectViewRow(line1: number): void {
-  markViewRow(Math.max(0, line1 - 1));
+function onSelectViewRow(line1: number, side: PaneSide): void {
+  markViewRow(Math.max(0, line1 - 1), side);
 }
 
 /** Next/previous data row in document order; does not wrap, the end stays. */
@@ -562,7 +564,7 @@ defineExpose({
           :workspace-title="t('sourceWorkspacePick', locale)"
           @pick-workspace="emit('pick-current-workspace')"
           @update:navigate-by="navigateBy = $event"
-          @select-view-row="onSelectViewRow"
+          @select-view-row="(line1) => onSelectViewRow(line1, 'left')"
           @select-file="
             (id) => {
               leftFileId = id;
@@ -598,7 +600,7 @@ defineExpose({
           :workspace-title="t('sourceWorkspaceBaselinePick', locale)"
           @pick-workspace="emit('pick-baseline-workspace')"
           @update:navigate-by="navigateBy = $event"
-          @select-view-row="onSelectViewRow"
+          @select-view-row="(line1) => onSelectViewRow(line1, 'right')"
           @select-file="
             (id) => {
               rightFileId = id;

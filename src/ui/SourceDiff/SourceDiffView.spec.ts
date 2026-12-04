@@ -789,6 +789,15 @@ describe('SourceDiffView', () => {
     expect(panes[0]!.props('currentViewRow')).toBeNull();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
 
+    // The line came back, but the dropped mark must not come back with it.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb\nc', columns)]),
+      baseline: correlation([file('cur', 'a\nb\nc', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+
     await panes[0]!.get('tr[data-line="2"]').trigger('click');
     await nextTick();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
@@ -798,6 +807,86 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes[0]!.props('currentViewRow')).toBeNull();
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    // A rows change after Navigate By must not revive the mark either.
+    await wrapper.setProps({ baseline: correlation([file('cur', 'a\nb\nc\nd', columns)]) });
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a right-pane mark remaps by the right line', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 3 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[1]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+
+    // A baseline line lands above, so left line 3 and right line 3 split rows.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 2, $fromR: 2, $lenR: 2, $type: 0 },
+    );
+    await wrapper.setProps({ baseline: correlation([file('cur', 'a\ny\nb\nc', columns)]) });
+    await flushPromises();
+    await nextTick();
+    const markedIndex = (panes[1]!.props('currentViewRow') as number) - 1;
+    expect(panes[1]!.props('rows')[markedIndex].rightLine).toBe(3);
+    expect(panes[1]!.props('currentViewRow')).toBe(3);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a right-only marked row keeps its right line', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb', columns);
+    left.lines = [1, 2].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nx\nb', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 4 } }));
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 1, $fromR: 2, $lenR: 1, $type: 0 },
+    );
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await panes[1]!.get('tr[data-line="2"]').trigger('click');
+    await nextTick();
+    expect(panes[1]!.props('rows')[1].rightLine).toBe(2);
+    expect(panes[1]!.props('rows')[1].leftLine).toBeNull();
+
+    // Same right line 2, now paired with a left line: the mark must survive.
+    await wrapper.setProps({
+      current: correlation([file('cur', 'a\nb', columns)]),
+      baseline: correlation([file('cur', 'a\nb', columns)]),
+    });
+    await flushPromises();
+    await nextTick();
+    expect(panes[1]!.props('currentViewRow')).toBe(2);
     wrapper.unmount();
   });
 
