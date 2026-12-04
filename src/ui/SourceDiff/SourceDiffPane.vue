@@ -25,7 +25,9 @@ const DIFF_EDITOR_THEME_BASE = {
   23: '#463520',
   // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
   24: '#463520',
-  // 46-49 are the code-map bands, paired with 15/17/23/24 so the caret line keeps its colours.
+  // 46-49 are the current-line variants of 15/17/23/24: the library maps them to
+  // $currentLineDeletedBg/$currentLineInsertedBg/$currentLineEditedBg/$currentLineEdited2Bg
+  // and sets their ...Explicit flags. The code map reads 25/26/27 ($codeMapBg) instead.
   46: '#224332',
   47: '#432224',
   48: '#463520',
@@ -819,8 +821,9 @@ function viewRowAtPointer(event: MouseEvent): number | null {
 /**
  * Canvas click. SideDiff moves the caret in its own canvas mousedown listener,
  * which runs before this host listener on bubble, so a text-row click already
- * reads the clicked document line. A click that leaves the caret unchanged (code
- * map, gutter, filler or scrollbar) marks the pointer's row instead. Scroll both
+ * reads the clicked document line. A click that leaves the caret unchanged (gutter,
+ * filler row, or the row the caret already sits on) marks the pointer's row instead.
+ * Scroll both
  * planes only when the marked row sits outside the visible table area.
  */
 function onEditorMouseDown(event: MouseEvent): void {
@@ -828,8 +831,8 @@ function onEditorMouseDown(event: MouseEvent): void {
   const line0 = sideDiffEditor(view)?.$model?.$caretLine0;
   if (line0 == null || line0 < 0) return;
   const docLine = line0 + 1;
-  // The caret did not move, so this click hit a code-map, gutter, filler or
-  // scrollbar area: mark the pointer's row, not the stale caret line.
+  // The caret did not move, so this click hit a gutter, a filler row, or the row
+  // the caret already sits on: mark the pointer's row, not the stale caret line.
   // Boot / unmarked still emits so a first click on line 1 marks.
   if (caretAtPointerDown != null && line0 === caretAtPointerDown) {
     const clicked = viewRowAtPointer(event);
