@@ -51,7 +51,7 @@ function decodeUtf8(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes);
 }
 
-/** Parse `"68.81%"` / `68.81` / `0.6881` → percent in (0, 100], else null. */
+/** Parse `"68.81%"` / `68.81` / `0.6881` → percent in [0, 100], else null. (≤0 dropped at call sites.) */
 export function parseCoveragePercent(raw: unknown): number | null {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw) || raw < 0) return null;
@@ -156,13 +156,18 @@ function spansFromOccupancyCsv(
   if (freq == null) return [];
   const ticksToUs = (ticks: number) => ticks / (freq * 1000);
 
-  const coreNames = idNameMap(coreTypesBytes, ['CoreTypeId', 'CoreTypeName']);
+  // Default 1/2/3 map only when CoreTypes.csv is absent ([DATA-60] item 5).
+  // A partial CoreTypes file must not invent labels for unresolved ids.
+  const coreNames =
+    coreTypesBytes != null
+      ? idNameMap(coreTypesBytes, ['CoreTypeId', 'CoreTypeName'])
+      : DEFAULT_CORE_TYPE_LABELS;
   const { rows } = parseCsv(decodeUtf8(occupancyBytes));
   const raw: { label: string; startTick: number; endTick: number }[] = [];
   for (const row of rows) {
     const typeRaw = (row.CoreTypeId ?? '').trim();
     if (!typeRaw) continue;
-    const label = coreNames.get(typeRaw) ?? DEFAULT_CORE_TYPE_LABELS.get(typeRaw) ?? null;
+    const label = coreNames.get(typeRaw) ?? null;
     if (!label) continue;
     const startTick = Number(row.TickStart);
     const endTick = Number(row.TickEnd);

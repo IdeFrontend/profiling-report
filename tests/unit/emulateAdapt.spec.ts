@@ -1073,6 +1073,24 @@ describe('npu-rep / loadReportSource profile routing', () => {
     );
     expect(csvCard!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(csvCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
+
+    // Partial CoreTypes: do not invent labels for unresolved ids via the 1/2/3 map.
+    const partialTypes = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'AiCoreOccupancy.csv': enc.encode(
+        'CoreId,CoreTypeId,TickStart,TickEnd\n0,1,0,100\n0,2,0,50\n0,9,0,25\n',
+      ),
+      'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n'),
+      'KernelInfo.csv': enc.encode(
+        'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
+      ),
+    });
+    const partialCard = partialTypes.swimlaneModel!.processes.find(
+      (p) => p.name === AICORE_UTIL_CARD_NAME,
+    );
+    expect(partialCard!.threads.map((t) => t.name)).toEqual(['AIC']);
+    expect(partialCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
   });
 
   it('PR-ASIM-020: AiCoreOccupancy.csv fallback when JSON absent; hide when both absent', () => {
