@@ -22,7 +22,7 @@ const DEFAULT_CORE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
 /** Fixed 0–100 domain so bar height = coverage % of the lane (UI-66). */
 export const AICORE_UTIL_Y_MAX = 100;
 
-/** Distinct from memory-util CounterTrack red (#E7434A). */
+/** Distinct from memory-util CounterTrack heat blue (#3D64AD). */
 export const AICORE_UTIL_COUNTER_COLOR = '#3B82F6';
 
 export const AICORE_UTIL_CARD_ID = 'p-aicore-utilization';
