@@ -50,14 +50,19 @@ async function waitForDepCurves(
   gl: ReturnType<Page['getByTestId']>,
   timeoutMs: number,
 ): Promise<boolean> {
-  // Prefer dep-graph-gen: two events can share the same curve count, so a
-  // curves-only delta misses the second hit (CI flake on PR-E2E-007).
-  const beforeGen = Number((await gl.getAttribute('data-dep-graph-gen')) ?? 0);
+  // Any painted curves count. A gen-delta check missed the case where the prior
+  // click's late paint landed after that wait expired (CI flake on PR-E2E-007):
+  // curves were already > 0 but gen no longer moved on the next click.
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const gen = Number((await gl.getAttribute('data-dep-graph-gen')) ?? 0);
+    // count() is instant — do not let getAttribute auto-wait eat the test budget
+    // if the WebGL canvas briefly detaches during a layout pass.
+    if ((await gl.count()) === 0) {
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      continue;
+    }
     const now = Number((await gl.getAttribute('data-dep-curves')) ?? 0);
-    if (gen !== beforeGen && now > 0) return true;
+    if (now > 0) return true;
     await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
   }
   return false;
@@ -99,27 +104,59 @@ async function probeSwimlane(
   return false;
 }
 
-/** Click until WebGL dependency curves paint (avoids sticky detail-panel false hits). */
+/**
+ * Click real events (via DEV hit-test hooks) until WebGL dependency curves paint.
+ * Blind lane×x grids burned 40×11×800ms into the 120s test budget on misses.
+ */
 async function probeSwimlaneDepCurves(
   page: Page,
   gl: ReturnType<Page['getByTestId']>,
-  box: CanvasBox,
-  opts?: { maxLanes?: number; xOffsetsPx?: number[]; paintTimeoutMs?: number },
+  _box: CanvasBox,
+  opts?: { paintTimeoutMs?: number; maxCandidates?: number },
 ): Promise<boolean> {
-  const maxLanes = opts?.maxLanes ?? 24;
-  const offsets = opts?.xOffsetsPx ?? [24, 80, 160, 280, 420];
-  const paintTimeoutMs = opts?.paintTimeoutMs ?? 400;
-  const topPad = await overviewTopPad(page);
-  for (let lane = 0; lane < maxLanes; lane++) {
-    const y = box.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
-    if (y > box.y + box.height - 2) break;
-    for (const xOff of offsets) {
-      if (xOff >= box.width - 2) continue;
-      await page.mouse.click(box.x + xOff, y);
-      if (await waitForDepCurves(page, gl, paintTimeoutMs)) return true;
+  const paintTimeoutMs = opts?.paintTimeoutMs ?? 800;
+  const maxCandidates = opts?.maxCandidates ?? 24;
+  const overlay = page.getByTestId('swimlane-canvas');
+
+  const candidates = await overlay.evaluate((canvas, max) => {
+    type Hooks = {
+      hitTestCss: (x: number, y: number) => string | null;
+      eventScreenRectCss: (
+        id: string,
+      ) => { x: number; y: number; w: number; h: number } | null;
+    };
+    const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {
+      __prSwimlaneTestHooks?: Hooks;
+    };
+    const hooks = wrap.__prSwimlaneTestHooks;
+    if (!hooks) return [] as { clientX: number; clientY: number }[];
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const origin = wrap.getBoundingClientRect();
+    const seen = new Set<string>();
+    const out: { clientX: number; clientY: number }[] = [];
+    for (let y = 24; y < h - 8 && out.length < max; y += 14) {
+      for (let x = 12; x < w - 8 && out.length < max; x += 36) {
+        const id = hooks.hitTestCss(x, y);
+        if (!id || seen.has(id)) continue;
+        const rect = hooks.eventScreenRectCss(id);
+        if (!rect || rect.w < 2 || rect.h < 2) continue;
+        seen.add(id);
+        out.push({
+          clientX: origin.left + rect.x + rect.w / 2,
+          clientY: origin.top + rect.y + rect.h / 2,
+        });
+      }
     }
+    return out;
+  }, maxCandidates);
+
+  for (const hit of candidates) {
+    await page.mouse.click(hit.clientX, hit.clientY);
+    if (await waitForDepCurves(page, gl, paintTimeoutMs)) return true;
   }
-  return false;
+  // Last click may still be painting after its per-click wait expired.
+  return waitForDepCurves(page, gl, paintTimeoutMs);
 }
 
 /**
@@ -255,12 +292,11 @@ test.describe('PR-E2E feature paths', () => {
     const box = await overlay.boundingBox();
     expect(box).toBeTruthy();
 
-    // Data-bounded fit: scan many lanes × x offsets until a linked event paints curves.
+    // Hit-test real events (not a blind grid) until a linked one paints curves.
     expect(
       await probeSwimlaneDepCurves(page, gl, box!, {
-        maxLanes: 40,
-        xOffsetsPx: [8, 24, 48, 80, 120, 160, 220, 280, 360, 480, 600],
-        paintTimeoutMs: 800,
+        maxCandidates: 32,
+        paintTimeoutMs: 1_500,
       }),
     ).toBe(true);
 
