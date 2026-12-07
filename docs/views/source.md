@@ -7,7 +7,7 @@
 | **Capability** | `sourceTab` |
 | **Phase** | M (compute); P2 (emulate ELF) |
 | **Unification** | `adapt-mapper` |
-| **Sept 30 (emulate)** | **hide** on gelu-without-ELF; **in** when ELF Source* / AsmMetrics pack lights the gate ([DATA-53](../context/decisions/DATA.md)) |
+| **Sept 30 (emulate)** | **in** when ELF Source* / AsmMetrics pack lights the gate ([DATA-53](../context/decisions/DATA.md)); gelu ships demo AsmMetrics ([DATA-61](../context/decisions/DATA.md) / #184) |
 
 ## Sketches
 
@@ -56,7 +56,7 @@ No real Source pack adapted → omit `sourceCorrelation` and `'sourceTab'` ([DAT
 
 **On-disk SSOT:** [emulate/FORMAT.md](../formats/emulate/FORMAT.md) — [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md), [`DebugInfo.csv`](../formats/emulate/DebugInfo.csv.md), [`SourceFiles.csv`](../formats/emulate/SourceFiles.csv.md), [`SourceLines.csv`](../formats/emulate/SourceLines.csv.md), [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md), [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md). Producer contract: npu-simulator `source_assembly_data_format.md`.
 
-**Gate:** non-empty [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md) **or** non-empty [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) with `PC` + instruction text. `SourceFiles` / `SourceLines` optional. Do **not** light from [`IPCAsmMetrics.csv`](../formats/emulate/IPCAsmMetrics.csv.md) or hint CSVs alone. Gelu-without-ELF → omit tab.
+**Gate:** non-empty [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md) **or** non-empty [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) with `PC` + instruction text. `SourceFiles` / `SourceLines` optional. Do **not** light from [`IPCAsmMetrics.csv`](../formats/emulate/IPCAsmMetrics.csv.md) or hint CSVs alone. Packs without those embeds omit the tab; committed [`gelu.npu-rep`](../../data/gelu.npu-rep) ships demo AsmMetrics so the tab is **in** (assembly-only, [DATA-61](../context/decisions/DATA.md)).
 
 ### Join graph
 
@@ -75,18 +75,17 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 | VM field | Source embed(s) | Join key(s) | Derivation |
 |----------|-----------------|-------------|------------|
 | `assembly` rows | [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md) (+ [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) by `PC`) | `SourceInstrAddr` = `PC` | Order by `(SourceInstrSection, SourceInstrAddr)`; Address = hex report PC; Assembly = `SourceInstrText` (prefer) / `InstrName`. Fallback listing from AsmMetrics alone when SourceInstructions absent |
-| `assembly.lines` metrics | [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) | `PC` | MVP: ExecutionCount, TickCount, RelTime, WarpOccupancy, VectorUtilization. NULL → unavailable; 0 stays 0. Unexecuted static insn may show `ExecutionCount = 0` |
+| `assembly.lines` metrics | [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) | `PC` | MVP: ExecutionCount, TickCount, RelTime, WarpOccupancy, VectorUtilization. Optional **Cross-Instruction Bank Conflicts** from `UBCrossInstructionBankConflicts` when any row is non-null ([DATA-61](../context/decisions/DATA.md)). NULL → unavailable; 0 stays 0. Unexecuted static insn may show `ExecutionCount = 0` |
 | `files[]` | [`SourceFiles.csv`](../formats/emulate/SourceFiles.csv.md) | `SourceFileId` | One file per id; `id` = string id; `path` = `SourceFilePath`. Absent → `files: []` (assembly-only) |
 | `files[].text` | [`SourceLines.csv`](../formats/emulate/SourceLines.csv.md) | `(SourceFileId, SourceLineNum)` | Complete file text when the current 4-column layout is present; each row is one physical line (indentation preserved). Legacy 2-column packs fall back to `DebugInfoId` → `SourceLineId` at `DebugInfoLineNum` and stay sparse. No text → missing-embed placeholder (same prefix as compute). No host auto-read of absolute producer paths |
 | `files[].sparse` | [`SourceLines.csv`](../formats/emulate/SourceLines.csv.md) + [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md) | line range / reported-line union | `false` for current packs with a complete `1..N` text range — the Source view shows the whole file and metrics stay sparse (unreported rows are blank). `true` for legacy packs or a truncated range: the view renders a mapped document of reported lines only, with two blank unnumbered rows between non-contiguous runs. Gap rows do not paint metric bars; a missing-embed banner stays on the first rendered row. A host-resolved full file also clears `sparse` |
 | `files[].lines` metrics | [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md) | `(FileId, LineNum)` | Sparse metric rows only (no dense zero-filled rows). Same MVP column ids as asm |
 | `sourceToAsm` (per file) / `asmToSource` | SourceInstructions ⟕ DebugInfo ⟕ SourceFiles | `LineNum > 0` + file present | Primary join is `DebugInfoId` → `DebugInfo`; if absent, `SourceLineMetrics.DebugInfoId`, then `AsmMetrics` `(FileId, LineNum)` by `PC`. 1:N source→asm; first valid map wins for asm→source. Unmapped clears selection (never invent line 1) |
-| `navigateBy` | — | — | `executionCount`, `tickCount`, `relTime`, `warpOccupancy`, `vectorUtilization` |
-| `mock` | — | — | Always `false` when gate passes |
+| `navigateBy` | — | — | `executionCount`, `tickCount`, `relTime`, `warpOccupancy`, `vectorUtilization` || `mock` | — | — | Always `false` when gate passes |
 
 **Address space:** launch-relative report PCs only (do not convert via `object_entry_pc` for UI joins).
 
-**Deferred (interim):** [`DATA-53a`](../context/decisions/interim/DATA.md#data-53a) stalls tooltip; [`DATA-53b`](../context/decisions/interim/DATA.md#data-53b) `IPCAsmMetrics`; [`DATA-53c`](../context/decisions/interim/DATA.md#data-53c) richer metrics / function-BB / call stacks / charts; [`DATA-53d`](../context/decisions/interim/DATA.md#data-53d) full-file host resolver; [`DATA-53e`](../context/decisions/interim/DATA.md#data-53e) tick→ns; [`UI-53a`](../context/decisions/interim/UI.md#ui-53a) SASS chrome label.
+**Deferred (interim):** [`DATA-53a`](../context/decisions/interim/DATA.md#data-53a) stalls tooltip; [`DATA-53b`](../context/decisions/interim/DATA.md#data-53b) `IPCAsmMetrics`; [`DATA-53c`](../context/decisions/interim/DATA.md#data-53c) remaining richer metrics / function-BB / call stacks / charts (cross-instruction conflicts carved out by [DATA-61](../context/decisions/DATA.md)); [`DATA-53d`](../context/decisions/interim/DATA.md#data-53d) full-file host resolver; [`DATA-53e`](../context/decisions/interim/DATA.md#data-53e) tick→ns; [`UI-53a`](../context/decisions/interim/UI.md#ui-53a) SASS chrome label.
 
 **Switch:** `adaptSourceCorrelation` → `adaptEmulateSourceCorrelation` when `hasEmulateSourcePack` (after compute-pack check).
 
@@ -105,12 +104,12 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 | `data/gather_2d.npu-rep` | Same + embedded `gather_2d.asc` |
 | `data/sample.lite.rep` | Multi-file `.cpp`/`.h` + shared objdump / symbolizer / summary.db |
 | `data/out.rep` | No Source embeds → no tab |
-| `data/gelu.npu-rep` | Emulate without ELF Source* → **no** tab (negative) |
+| `data/gelu.npu-rep` | Emulate with demo `AsmMetrics` (assembly-only Source tab + Cross-Instruction Bank Conflicts; [DATA-61](../context/decisions/DATA.md) / #184) |
 | Synthetic unit CSVs | Emulate happy path / assembly-only / NULL metrics (unit tests) |
 
 ## Open
 
-DATA-52 (pack `.asc` rule / single JSON), DATA-54 (`Line: 0`), DATA-55 (extra compute metric columns), UI-57–59 (dock / heat tint). Emulate Source follow-ons ride interim [DATA-53a](../context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../context/decisions/interim/DATA.md#data-53e) / [UI-53a](../context/decisions/interim/UI.md#ui-53a).
+DATA-52 (pack `.asc` rule / single JSON), DATA-54 (`Line: 0`), DATA-55 (extra compute metric columns), UI-57–59 (dock / heat tint). Emulate Cross-Instruction Bank Conflicts column shipped ([DATA-61](../context/decisions/DATA.md)); remaining emulate Source follow-ons ride interim [DATA-53a](../context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../context/decisions/interim/DATA.md#data-53e) / [UI-53a](../context/decisions/interim/UI.md#ui-53a).
 
 ## Specs / code
 

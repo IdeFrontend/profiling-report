@@ -23,7 +23,7 @@ export const EMULATE_SOURCE_EMBED_NAMES = {
   sourceLineMetrics: ['SourceLineMetrics.csv', 'sourcelinemetrics.csv'],
 } as const;
 
-const SOURCE_COLUMNS: SourceMetricsColumn[] = [
+const SOURCE_COLUMNS_MVP: SourceMetricsColumn[] = [
   { id: 'executionCount', label: 'Instructions Executed', kind: 'countBar' },
   { id: 'tickCount', label: 'Instruction Ticks', kind: 'countBar' },
   { id: 'relTime', label: 'Relative Time', kind: 'bar' },
@@ -31,13 +31,24 @@ const SOURCE_COLUMNS: SourceMetricsColumn[] = [
   { id: 'vectorUtilization', label: 'Vector Utilization', kind: 'percent' },
 ];
 
-const ASM_COLUMNS: SourceMetricsColumn[] = [
-  { id: 'address', label: 'Address', kind: 'text' },
-  { id: 'assembly', label: 'Assembly', kind: 'text' },
-  ...SOURCE_COLUMNS,
-];
+/** Optional richer column — attached only when a pack has non-null values (DATA-61). */
+const CROSS_BANK_COLUMN: SourceMetricsColumn = {
+  id: 'ubCrossInstructionBankConflicts',
+  label: 'Cross-Instruction Bank Conflicts',
+  kind: 'number',
+};
 
-const NAVIGATE_BY = SOURCE_COLUMNS.map((c) => c.id);
+function sourceColumns(includeCross: boolean): SourceMetricsColumn[] {
+  return includeCross ? [...SOURCE_COLUMNS_MVP, CROSS_BANK_COLUMN] : [...SOURCE_COLUMNS_MVP];
+}
+
+function asmColumns(includeCross: boolean): SourceMetricsColumn[] {
+  return [
+    { id: 'address', label: 'Address', kind: 'text' },
+    { id: 'assembly', label: 'Assembly', kind: 'text' },
+    ...sourceColumns(includeCross),
+  ];
+}
 
 function payloadByName(
   payloads: Record<string, Uint8Array>,
@@ -137,6 +148,7 @@ interface MetricVals {
   warpOccupancy: number | null;
   /** Stored as 0–1 fraction for `percent` columns (producer ships 0–100). */
   vectorUtilization: number | null;
+  ubCrossInstructionBankConflicts: number | null;
 }
 
 function emptyMetrics(): MetricVals {
@@ -146,6 +158,7 @@ function emptyMetrics(): MetricVals {
     relTime: null,
     warpOccupancy: null,
     vectorUtilization: null,
+    ubCrossInstructionBankConflicts: null,
   };
 }
 
@@ -157,7 +170,17 @@ function metricsFromRow(row: Record<string, string>): MetricVals {
   const vectorRaw = parseNullableNumber(cell(row, 'VectorUtilization'));
   // Producer VectorUtilization is 0–100, including 1 (= 1%). UI percent kind expects 0–1.
   const vectorUtilization = vectorRaw == null ? null : vectorRaw / 100;
-  return { executionCount, tickCount, relTime, warpOccupancy, vectorUtilization };
+  const ubCrossInstructionBankConflicts = parseNullableNumber(
+    cell(row, 'UBCrossInstructionBankConflicts'),
+  );
+  return {
+    executionCount,
+    tickCount,
+    relTime,
+    warpOccupancy,
+    vectorUtilization,
+    ubCrossInstructionBankConflicts,
+  };
 }
 
 function metricValues(m: MetricVals): Record<string, number | string | null> {
@@ -167,7 +190,12 @@ function metricValues(m: MetricVals): Record<string, number | string | null> {
     relTime: m.relTime,
     warpOccupancy: m.warpOccupancy,
     vectorUtilization: m.vectorUtilization,
+    ubCrossInstructionBankConflicts: m.ubCrossInstructionBankConflicts,
   };
+}
+
+function hasCrossBankValue(m: MetricVals): boolean {
+  return m.ubCrossInstructionBankConflicts != null;
 }
 
 interface AsmInsn {
@@ -244,10 +272,13 @@ export function adaptEmulateSourceCorrelation(
   if (insns.length === 0) return null;
 
   const metricsByPc = new Map<number, MetricVals>();
+  let includeCrossBank = false;
   for (const row of asmMetricRows) {
     const pc = parsePc(cell(row, 'PC'));
     if (pc == null) continue;
-    metricsByPc.set(pc, metricsFromRow(row));
+    const metrics = metricsFromRow(row);
+    metricsByPc.set(pc, metrics);
+    if (hasCrossBankValue(metrics)) includeCrossBank = true;
   }
 
   const filesById = new Map<string, { path: string }>();
@@ -425,8 +456,14 @@ export function adaptEmulateSourceCorrelation(
       byLine = new Map();
       sourceMetricsByFile.set(fileId, byLine);
     }
-    byLine.set(lineNum, metricsFromRow(row));
+    const metrics = metricsFromRow(row);
+    byLine.set(lineNum, metrics);
+    if (hasCrossBankValue(metrics)) includeCrossBank = true;
   }
+
+  const paneColumns = sourceColumns(includeCrossBank);
+  const assemblyColumns = asmColumns(includeCrossBank);
+  const navigateBy = paneColumns.map((c) => c.id);
 
   // Source files. Current packs ship the complete text, so render it as a
   // normal full document and keep metric rows sparse. A partial line range
@@ -487,7 +524,7 @@ export function adaptEmulateSourceCorrelation(
       path,
       language: languageFor(path),
       text,
-      metricsColumns: SOURCE_COLUMNS,
+      metricsColumns: paneColumns,
       lines,
       lineCount: maxLine,
       sparse: !fullText,
@@ -513,7 +550,7 @@ export function adaptEmulateSourceCorrelation(
     path: 'Assembly[abi:emulate]',
     language: 'sass',
     text: insns.map((i) => i.text).join('\n'),
-    metricsColumns: ASM_COLUMNS,
+    metricsColumns: assemblyColumns,
     lines: asmLines,
   };
 
@@ -521,7 +558,7 @@ export function adaptEmulateSourceCorrelation(
     files,
     assembly,
     asmToSource,
-    navigateBy: [...NAVIGATE_BY],
+    navigateBy,
     mock: false,
   };
 }

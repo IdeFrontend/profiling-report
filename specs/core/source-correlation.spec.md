@@ -45,12 +45,13 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 - Asm rows from `SourceInstructions` (prefer) or `AsmMetrics` fallback; Address = hex report PC; Assembly = `SourceInstrText` / `InstrName`.
 - MVP metrics from `AsmMetrics` / `SourceLineMetrics`: ExecutionCount (countBar), TickCount (countBar, raw ticks), RelTime (bar, producer 0–1), WarpOccupancy (bar, producer 0–1), VectorUtilization (producer 0–100 stored as 0–1 for percent display). NULL → unavailable; numeric 0 stays 0.
+- Optional Cross-Instruction Bank Conflicts from `UBCrossInstructionBankConflicts` when any adapted row is non-null ([DATA-61](../../docs/context/decisions/DATA.md)); omit the column otherwise. `UbBankConflictsCross` detail rows stay unused this slice.
 - Text from `SourceLines` `(SourceFileId, SourceLineNum) → SourceLine` (current 4-column layout, indentation preserved). A contiguous `1..N` range is a complete file and renders as a normal full document with sparse metric rows (`sparse: false`); the source view shows every line and unreported metric cells stay blank.
 - Instruction → line join: `SourceInstructions.DebugInfoId` → `DebugInfo`; when `DebugInfo.csv` is absent, fall back to `SourceLineMetrics.DebugInfoId`, then to `AsmMetrics` `(FileId, LineNum)` by `PC`. `LineNum > 0` only. Unmapped clears correlation.
 - `SourceFiles` / `SourceLines` optional — assembly-only (`files: []`) or missing-embed placeholder (shared UX with compute).
 - Legacy packs (`SourceLines` without file/line columns) render a **mapped document**: text is placed through `DebugInfo`, only reported lines carry a line number, and non-contiguous runs are separated by two blank unnumbered rows. Same fallback for a truncated line range (missing line numbers inside `1..N`). Metrics rows follow the collapsed order (no phantom zero rows), and caret / row selection translate between document rows and source lines. Gap rows do not paint metric bars. A caret on a gap row marks that same metrics row. A missing-embed banner stays on the first rendered row; a file with no reported lines renders that banner as the one shared row.
 - Do **not** light from `IPCAsmMetrics` or hint CSVs alone ([DATA-53b](../../docs/context/decisions/interim/DATA.md#data-53b)).
-- Deferred emulate slices: stalls ([DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)), richer metrics / BB / stacks ([DATA-53c](../../docs/context/decisions/interim/DATA.md#data-53c)), full-file resolve ([DATA-53d](../../docs/context/decisions/interim/DATA.md#data-53d)), tick→ns ([DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e)), SASS label ([UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a)).
+- Deferred emulate slices: stalls ([DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)), remaining richer metrics / BB / stacks ([DATA-53c](../../docs/context/decisions/interim/DATA.md#data-53c)), full-file resolve ([DATA-53d](../../docs/context/decisions/interim/DATA.md#data-53d)), tick→ns ([DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e)), SASS label ([UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a)).
 
 **Real path — single JSON.** `SourceCorrelation.json` (and aliases) remain reserved; schema is still Product-TBD, so those embeds currently return `null` ([DATA-52](../../docs/context/questions/DATA.md)).
 
@@ -81,13 +82,15 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 17. **PR-SRC-017** — `adaptEmulate` with ELF attaches `sourceCorrelation` + `'sourceTab'`.
 18. **PR-SRC-018** — Sparse emulate lines render as mapped document.
 19. **PR-SRC-019** — Located SourceLines build the full file text.
+20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 
 ## Dependencies
 
-[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md).
+[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md), [DATA-61](../../docs/context/decisions/DATA.md).
 
 ## Changelog
 
+- **2026-12-07** — Optional Cross-Instruction Bank Conflicts column (DATA-61 / #184): PR-SRC-020.
 - **2026-11-26** — Emulate adapter uses the current `SourceLines` layout (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) as complete file text, with `AsmMetrics` / `SourceLineMetrics` mapping fallbacks (`PR-SRC-019`). Legacy 2-column packs keep the collapsed view.
 - **2026-11-25** — Sparse gap rows hide metric bars, the caret row stays aligned with the metrics highlight, and a missing-embed banner stays on the first rendered row (`PR-SRC-018`).
 - **2026-11-25** — Sparse emulate source renders a mapped document (`newTextModelFromLines`) with blank gap rows; metrics table follows the collapsed order (`PR-SRC-018`).

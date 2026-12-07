@@ -609,8 +609,7 @@ const styleVars = computed(() => {
                   'pr-src-metrics__metric-pad': isValueMetricKind(col.kind),
                 },
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
-              ]"
-            >
+              ]"            >
               <span class="pr-src-metrics__th-label">{{ col.label }}</span>
               <span
                 v-if="sourceColCanResize(widthKeys, col.id)"
@@ -955,6 +954,7 @@ const styleVars = computed(() => {
   font-variant-numeric: tabular-nums;
   padding-right: 10px !important;
 }
+
 
 .pr-src-metrics__num {
   text-align: left;
