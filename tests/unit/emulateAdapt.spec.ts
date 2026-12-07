@@ -1166,6 +1166,48 @@ describe('npu-rep / loadReportSource profile routing', () => {
     );
   });
 
+  it('PR-ASIM-020: blank TickStart/TickEnd cells are skipped (no Number(\"\")→0 skew)', () => {
+    const adapted = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'AiCoreOccupancy.csv': enc.encode(
+        'CoreId,CoreTypeId,TickStart,TickEnd\n0,1,,5000\n0,2,1000,2000\n',
+      ),
+      'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n2,AIV0\n'),
+      'KernelInfo.csv': enc.encode(
+        'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
+      ),
+    });
+    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    // Blank AIC row dropped; AIV0 alone → 100% over its own span.
+    expect(card!.threads.map((t) => t.name)).toEqual(['AIV0']);
+    expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
+
+    const badJson = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'aicore_utilization.json': enc.encode(
+        JSON.stringify({
+          traceEvents: [
+            { name: 'AIC', ph: 'X', pid: 0, tid: 1, ts: '', dur: 5, args: { utilization: '50%' } },
+            {
+              name: 'AIV0',
+              ph: 'X',
+              pid: 0,
+              tid: 2,
+              ts: 1,
+              dur: 2,
+              args: { utilization: '80%' },
+            },
+          ],
+        }),
+      ),
+    });
+    const jsonCard = badJson.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    expect(jsonCard!.threads.map((t) => t.name)).toEqual(['AIV0']);
+    expect(jsonCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(80);
+  });
+
   it('PR-ASIM-020: duplicate CSV CoreType rows collapse before overall / coverage', () => {
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),

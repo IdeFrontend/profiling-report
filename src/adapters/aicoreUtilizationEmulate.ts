@@ -125,6 +125,8 @@ function spansFromUtilizationJson(traceJson: unknown): Span[] {
       (typeof e.name === 'string' && e.name ? e.name : null) ??
       threadName.get(String(e.tid ?? 0));
     if (!label) continue;
+    // Blank / null ts|dur must not become Number('') === 0.
+    if (e.ts == null || e.ts === '' || e.dur == null || e.dur === '') continue;
     const ts = Number(e.ts);
     const dur = Number(e.dur);
     if (!Number.isFinite(ts) || !Number.isFinite(dur) || dur <= 0) continue;
@@ -169,8 +171,12 @@ function spansFromOccupancyCsv(
     if (!typeRaw) continue;
     const label = coreNames.get(typeRaw) ?? null;
     if (!label) continue;
-    const startTick = Number(row.TickStart);
-    const endTick = Number(row.TickEnd);
+    // Blank cells → Number('') === 0 would invent a tick-0 start and skew overall %.
+    const startRaw = (row.TickStart ?? '').trim();
+    const endRaw = (row.TickEnd ?? '').trim();
+    if (!startRaw || !endRaw) continue;
+    const startTick = Number(startRaw);
+    const endTick = Number(endRaw);
     if (!Number.isFinite(startTick) || !Number.isFinite(endTick) || endTick <= startTick) continue;
     raw.push({ label, startTick, endTick });
   }
