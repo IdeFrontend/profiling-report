@@ -16,10 +16,15 @@ import {
 } from '../../src/index';
 import {
   counterProcessesFromTrace,
+  counterTipRows,
   formatCounterArgValue,
   numericCounterArgs,
 } from '../../src/adapters/counterTracksEmulate';
-import { LANE_COLOR_HEX, MEMORY_UTIL_COUNTER_COLOR } from '../../src/domain/laneColors';
+import {
+  AICORE_UTIL_COUNTER_COLOR,
+  LANE_COLOR_HEX,
+  MEMORY_UTIL_COUNTER_COLOR,
+} from '../../src/domain/laneColors';
 import {
   AICORE_UTIL_CARD_NAME,
   AICORE_UTIL_Y_MAX,
@@ -1019,10 +1024,15 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     const aic = card!.threads[0]!;
     expect(aic.counter?.yMax).toBe(AICORE_UTIL_Y_MAX);
+    expect(aic.counter?.colorHex).toBe(AICORE_UTIL_COUNTER_COLOR);
     expect(aic.counter?.points[0]!.t).toBeCloseTo(2.226 * 1e3, 6);
     expect(aic.counter?.points[0]!.v).toBeCloseTo(68.81);
     expect(aic.counter?.points[1]!.t).toBeCloseTo((2.226 + 3.395) * 1e3, 6);
     expect(aic.counter?.points[1]!.v).toBe(0);
+    // Tip must show `%` via values key (leaf name AIC is not a ratio key).
+    expect(counterTipRows(aic.counter!.points[0]!, aic.name)).toEqual([
+      { label: 'coverage (%)', value: '68.81%' },
+    ]);
   });
 
   it('PR-ASIM-020: duplicate JSON ph:X for same label keeps last; CoreTypes-absent CSV uses 1/2/3 map', () => {

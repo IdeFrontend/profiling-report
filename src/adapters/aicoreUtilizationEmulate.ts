@@ -5,12 +5,16 @@
  * paint via a synthetic two-point plateau (start→coverage%, end→0, yMax 100).
  */
 
+import { AICORE_UTIL_COUNTER_COLOR } from '../domain/laneColors';
 import type { SwimCounterPoint, SwimlaneModel, SwimProcess, SwimThread } from '../domain/types';
 import { parseCsv } from './parseCsv';
 import { idNameMap } from './pipeOccupancyEmulate';
 
 const US_TO_NS = 1e3;
 const LABEL_ORDER = ['AIC', 'AIV0', 'AIV1'] as const;
+
+/** Tip / values key so `formatCounterArgValue` appends `%` (leaf names are AIC/AIV*). */
+const COVERAGE_VALUE_KEY = 'coverage (%)';
 
 /** Gelu / guide CoreTypeId → label when CoreTypes.csv is absent. */
 const DEFAULT_CORE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
@@ -22,8 +26,7 @@ const DEFAULT_CORE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
 /** Fixed 0–100 domain so bar height = coverage % of the lane (UI-66). */
 export const AICORE_UTIL_Y_MAX = 100;
 
-/** Distinct from memory-util CounterTrack heat blue (#3D64AD). */
-export const AICORE_UTIL_COUNTER_COLOR = '#3B82F6';
+export { AICORE_UTIL_COUNTER_COLOR };
 
 export const AICORE_UTIL_CARD_ID = 'p-aicore-utilization';
 export const AICORE_UTIL_CARD_NAME = 'AICore utilization';
@@ -215,8 +218,8 @@ function threadsFromSpans(spans: Span[]): SwimThread[] {
     const endNs = s.endUs * US_TO_NS;
     if (!(endNs > startNs)) continue;
     const points: SwimCounterPoint[] = [
-      { t: startNs, v: s.coveragePct },
-      { t: endNs, v: 0 },
+      { t: startNs, v: s.coveragePct, values: { [COVERAGE_VALUE_KEY]: s.coveragePct } },
+      { t: endNs, v: 0, values: { [COVERAGE_VALUE_KEY]: 0 } },
     ];
     threads.push({
       id: `aicore-util-${s.label}`,

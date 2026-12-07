@@ -54,6 +54,12 @@ export function colorForThread(name: string): string {
  */
 export const MEMORY_UTIL_COUNTER_COLOR = '#3D64AD';
 
+/**
+ * Emulate AICore utilization coverage plateaus ([UI-66](../context/decisions/UI.md)).
+ * Distinct from memory-util heat blue (`MEMORY_UTIL_COUNTER_COLOR`).
+ */
+export const AICORE_UTIL_COUNTER_COLOR = '#3B82F6';
+
 const MEMORY_UTIL_PROCESS_RE = /_(?:UB|L0A|L0B|L0C|L1)_UTILIZATION\b/i;
 const PUSHQ_PROCESS_RE = /_PUSHQ_/i;
 const UNIT_UTIL_PROCESS_RE = /_UNIT_UTILIZATION\b/i;
