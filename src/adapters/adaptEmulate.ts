@@ -18,6 +18,7 @@ import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { mergeCounterTracksFromTrace } from './counterTracksEmulate';
+import { nestEmulateHardwareTree } from '../domain/swimTree';
 import { parseCsv } from './parseCsv';
 import {
   csvTableFromPipeUtilizationHist,
@@ -70,15 +71,50 @@ const ROOFLINE_JSON_NAMES = ['roofline.json', 'Roofline.json'];
 /** Hub object names that identify an npu_emulate CSV export catalog. */
 const EXPORT_CATALOG_HUBS = new Set(['ExecutedInstructions', 'KernelInfo', 'AnalysisState']);
 
+/** Remapped Chrome Trace pid → core index from `core_N` in the source filename. */
+interface EmulateTracePayload {
+  bytes: Uint8Array;
+  name: string;
+  coreByPid: Map<string, number>;
+}
+
+function coreIndexFromFileName(name: string): number | undefined {
+  const m = /(?:^|\/)core[_-]?(\d+)/i.exec(name);
+  return m ? Number(m[1]) : undefined;
+}
+
+function collectPids(bytes: Uint8Array): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeUtf8(bytes));
+  } catch {
+    return [];
+  }
+  const obj = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  const events = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(obj?.traceEvents)
+      ? (obj!.traceEvents as unknown[])
+      : [];
+  const pids = new Set<string>();
+  for (const raw of events) {
+    if (!raw || typeof raw !== 'object') continue;
+    const pid = pidAsNumber((raw as { pid?: unknown }).pid);
+    if (pid != null) pids.add(String(pid));
+  }
+  return [...pids];
+}
+
 /**
  * Prefer PipeTrace.json; else merge every `*_tracing_report_*.json` (npu_emulate native).
  * Skips critical_path reports. Multiple native cores are concatenated with remapped pids.
+ * `coreByPid` keeps the filename core index — it is not inside the trace JSON.
  */
 function findEmulateTracePayload(
   payloads: Record<string, Uint8Array>,
-): { bytes: Uint8Array; name: string } | undefined {
+): EmulateTracePayload | undefined {
   const preferred = payloadEntry(payloads, PIPE_TRACE_NAMES);
-  if (preferred) return preferred;
+  if (preferred) return { ...preferred, coreByPid: new Map() };
   const native = Object.keys(payloads)
     .filter(
       (n) =>
@@ -94,8 +130,17 @@ function findEmulateTracePayload(
       return an - bn || a.localeCompare(b);
     });
   if (native.length === 0) return undefined;
-  if (native.length === 1) return { bytes: payloads[native[0]], name: native[0] };
-  return { bytes: mergeNativeChromeTraces(payloads, native), name: native.join('+') };
+  if (native.length === 1) {
+    const name = native[0]!;
+    const core = coreIndexFromFileName(name);
+    const coreByPid = new Map<string, number>();
+    if (core != null) {
+      for (const pid of collectPids(payloads[name]!)) coreByPid.set(pid, core);
+    }
+    return { bytes: payloads[name]!, name, coreByPid };
+  }
+  const merged = mergeNativeChromeTraces(payloads, native);
+  return { bytes: merged.bytes, name: native.join('+'), coreByPid: merged.coreByPid };
 }
 
 /** Coerce Chrome Trace pid (number or numeric string) to a finite number. */
@@ -108,12 +153,16 @@ function pidAsNumber(pid: unknown): number | undefined {
   return undefined;
 }
 
-/** Concatenate Chrome Trace Event lists from several native core reports; remap pids to avoid collisions. */
+/**
+ * Concatenate Chrome Trace Event lists from several native core reports.
+ * Remap pids so cores that reuse pid 0 stay distinct, and record remapped pid → core index.
+ */
 function mergeNativeChromeTraces(
   payloads: Record<string, Uint8Array>,
   names: string[],
-): Uint8Array {
+): { bytes: Uint8Array; coreByPid: Map<string, number> } {
   const mergedEvents: Record<string, unknown>[] = [];
+  const coreByPid = new Map<string, number>();
   let displayTimeUnit: string | undefined;
   let pidOffset = 0;
   for (const name of names) {
@@ -137,6 +186,7 @@ function mergeNativeChromeTraces(
     if (typeof obj?.displayTimeUnit === 'string' && displayTimeUnit == null) {
       displayTimeUnit = obj.displayTimeUnit;
     }
+    const core = coreIndexFromFileName(name) ?? 0;
     let localMaxPid = 0;
     for (const raw of events) {
       if (!raw || typeof raw !== 'object') continue;
@@ -144,7 +194,9 @@ function mergeNativeChromeTraces(
       const pid = pidAsNumber(e.pid);
       if (pid != null) {
         localMaxPid = Math.max(localMaxPid, pid);
-        e.pid = pid + pidOffset;
+        const remapped = pid + pidOffset;
+        e.pid = remapped;
+        coreByPid.set(String(remapped), core);
       }
       mergedEvents.push(e);
     }
@@ -152,7 +204,20 @@ function mergeNativeChromeTraces(
   }
   const out: Record<string, unknown> = { traceEvents: mergedEvents };
   if (displayTimeUnit != null) out.displayTimeUnit = displayTimeUnit;
-  return new TextEncoder().encode(JSON.stringify(out));
+  return { bytes: new TextEncoder().encode(JSON.stringify(out)), coreByPid };
+}
+
+/** Card title for the emulate hardware nest. KernelInfo `name`, else `Emulate`. */
+function emulateCardName(payloads: Record<string, Uint8Array>): string {
+  const raw = payloadByName(payloads, KERNEL_INFO_NAMES);
+  if (!raw) return 'Emulate';
+  const { rows } = parseCsv(decodeUtf8(raw));
+  for (const row of rows) {
+    const key = (row.KernelInfoAttr ?? row.kernelinfoattr ?? '').trim().toLowerCase();
+    const val = (row.KernelInfoVal ?? row.kernelinfoval ?? '').trim();
+    if ((key === 'name' || key === 'op_name' || key === 'kernel_name') && val) return val;
+  }
+  return 'Emulate';
 }
 
 /** Detection marker only — no unused producer/tick fields (YAGNI). */
@@ -331,17 +396,18 @@ export function adaptEmulate(
   // misleading displayTimeUnit:"ns" on native emulate traces.
   let swimlaneModel: SwimlaneModel | null = null;
   let counterTraceJson: unknown | null = null;
+  let traceSource: EmulateTracePayload | undefined;
   const catalog = buildTimelineTraceBundle(payloads, pipeOccupancy);
   if (catalog) {
     swimlaneModel = catalog.swimlaneModel;
   } else {
-    const trace = findEmulateTracePayload(payloads);
-    if (trace) {
+    traceSource = findEmulateTracePayload(payloads);
+    if (traceSource) {
       try {
-        counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
+        counterTraceJson = JSON.parse(decodeUtf8(traceSource.bytes));
       } catch {
         throw new Error(
-          `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
+          `[profiling-report] adaptEmulate: ${traceSource.name} is not valid JSON`,
         );
       }
       swimlaneModel = withPipeLaneUtilizations(
@@ -351,17 +417,18 @@ export function adaptEmulate(
     }
   }
 
-  // DATA-57: append Trace ph:C CounterTracks (generic CTEF counters; not overview).
-  // Catalog path still reads PipeTrace/native for counters.
+  // DATA-57: append Trace ph:C CounterTracks, then fold parsed emulate names into
+  // Card → category → Core → Unit → Pipe → Slot. Catalog path still reads
+  // PipeTrace/native for counters. Unparsed traces stay flat.
   if (swimlaneModel) {
     if (counterTraceJson == null) {
-      const trace = findEmulateTracePayload(payloads);
-      if (trace) {
+      traceSource = findEmulateTracePayload(payloads);
+      if (traceSource) {
         try {
-          counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
+          counterTraceJson = JSON.parse(decodeUtf8(traceSource.bytes));
         } catch {
           throw new Error(
-            `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
+            `[profiling-report] adaptEmulate: ${traceSource.name} is not valid JSON`,
           );
         }
       }
@@ -371,6 +438,10 @@ export function adaptEmulate(
         sourceTimeUnit: 'us',
       });
     }
+    swimlaneModel = nestEmulateHardwareTree(swimlaneModel, {
+      coreByPid: traceSource?.coreByPid,
+      cardName: emulateCardName(payloads),
+    });
   }
 
   // UI-55: prefer projected hist (aic_/aiv0_/aiv1_ *_ratio); omit raw PipesUtilization when hist exists.

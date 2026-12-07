@@ -7,6 +7,7 @@ import {
   isComputeCategory,
   isFolderNode,
   nestCardTreeFromFlatCorePipes,
+  nestEmulateHardwareTree,
   unionEventIntervals,
   walkVisibleRows,
 } from '../../src/domain/swimTree';
@@ -348,7 +349,7 @@ describe('swimTree + nested layout', () => {
     expect(src).toMatch(/eventIndexFor\(model\)\.get\(id\)/);
   });
 
-  it('nestCardTreeFromFlatCorePipes builds Card → 计算 → Core → pipe', () => {
+  it('nestCardTreeFromFlatCorePipes builds Card → 计算 → Core → Unit → pipe', () => {
     const flat: SwimlaneModel = {
       minTime: 0,
       maxTime: 100,
@@ -374,6 +375,11 @@ describe('swimTree + nested layout', () => {
               name: 'Core0.Vec0/ALL',
               events: [{ id: 'e3', name: 'op', startTime: 0, duration: 5 }],
             },
+            {
+              id: 't-1-4',
+              name: 'Core1.Cube/CUBE',
+              events: [{ id: 'e4', name: 'op', startTime: 0, duration: 5 }],
+            },
           ],
         },
       ],
@@ -381,12 +387,90 @@ describe('swimTree + nested layout', () => {
     const nested = nestCardTreeFromFlatCorePipes(flat);
     expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['通信', '计算', '储存HBM']);
     const compute = nested.processes[0]!.threads[1]!;
-    expect(compute.children!.map((c) => c.name)).toEqual(['Core0.Cube', 'Core0.Vec0']);
-    const cube = compute.children!.find((c) => c.name === 'Core0.Cube')!;
-    expect(cube.children!.map((c) => c.name)).toEqual(['SCALAR', 'MTE1']);
-    expect(cube.children!.map((c) => c.id)).toEqual(['t-1-1', 't-1-2']);
+    expect(compute.children!.map((c) => c.name)).toEqual(['Core0', 'Core1']);
+    const core0 = compute.children!.find((c) => c.name === 'Core0')!;
+    expect(core0.children!.map((c) => c.name)).toEqual(['Cube', 'Vec0']);
+    const cube = core0.children!.find((c) => c.name === 'Cube')!;
+    expect(cube.children!.map((c) => c.name)).toEqual(['MTE1', 'SCALAR']);
+    expect(cube.children!.map((c) => c.id).sort()).toEqual(['t-1-1', 't-1-2']);
+    expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3', 'e4']);
+    expect(nested.metadata?.defaultCollapsedIds).toEqual(['1/Core1']);
+  });
+
+  it('nestEmulateHardwareTree builds Card → category → Core → Unit → Pipe → Slot', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'p-1',
+          name: 'AIV0_SCALAR (scalar_instr)',
+          threads: [
+            {
+              id: 't-1-0',
+              name: 'SCALAR_SLOT00',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 10 }],
+            },
+            {
+              id: 't-1-1',
+              name: 'SCALAR_SLOT01',
+              events: [{ id: 'e2', name: 'op', startTime: 0, duration: 5 }],
+            },
+          ],
+        },
+        {
+          id: 'p-20',
+          name: 'AIV0_SCALAR (scalar_instr)',
+          threads: [
+            {
+              id: 't-20-0',
+              name: 'SCALAR_SLOT00',
+              events: [{ id: 'e3', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+        {
+          id: 'p-counter-44',
+          name: 'AIV0_UB_UTILIZATION (memory_utilization)',
+          threads: [
+            {
+              id: 'counter-44-memory_utilization',
+              name: 'memory_utilization',
+              events: [],
+              counter: { points: [{ t: 0, v: 1 }], yMax: 1 },
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestEmulateHardwareTree(flat, {
+      cardName: 'rms_norm_quant',
+      coreByPid: new Map([
+        ['1', 0],
+        ['20', 7],
+        ['44', 7],
+      ]),
+    });
+    expect(nested.processes).toHaveLength(1);
+    expect(nested.processes[0]!.name).toBe('rms_norm_quant');
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['通信', '计算', '储存HBM']);
+    const compute = nested.processes[0]!.threads[1]!;
+    expect(compute.children!.map((c) => c.name)).toEqual(['Core0', 'Core7']);
+    const scalar = compute.children![0]!.children![0]!.children![0]!;
+    expect(scalar.name).toBe('SCALAR');
+    expect(scalar.children!.map((s) => s.name)).toEqual(['SLOT00', 'SLOT01']);
+    expect(scalar.children!.map((s) => s.id)).toEqual(['t-1-0', 't-1-1']);
+    const hbm = nested.processes[0]!.threads[2]!;
+    expect(hbm.children![0]!.name).toBe('Core7');
+    expect(hbm.children![0]!.children![0]!.name).toBe('AIV0');
+    const ub = hbm.children![0]!.children![0]!.children![0]!;
+    expect(ub.name).toBe('UB');
+    expect(ub.children![0]!.id).toBe('counter-44-memory_utilization');
+    expect(nested.metadata?.defaultCollapsedIds).toEqual([
+      'card-emulate/compute/Core7',
+      'card-emulate/hbm/Core7',
+    ]);
     expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3']);
-    expect(nested.metadata?.defaultCollapsedIds).toEqual(['1/Core0.Vec0']);
   });
 
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {

@@ -66,7 +66,7 @@ Hard error only if the source cannot be parsed. Empty events → empty lanes (st
 
 | UI region | Content |
 | --- | --- |
-| Left tree | Hierarchical **Card** → 通信 / 计算 / 储存HBM → `CoreN.Cube` / `CoreN.Vec*` → pipes (`ALL`, `SCALAR`, `FLOWCTRL`, `MTE1/2/3`, `CUBE`, `FIXP`, `CACHEMISS`, …) with utilization % bars. Only Card is a group header; nested folders are lane-style expandable rows |
+| Left tree | Hierarchical **Card** → 通信 / 计算 / 储存HBM → Core → Unit (`Cube` / `Vec*` / `AIC` / `AIV*`) → Pipe (`ALL`, `SCALAR`, `MTE2`, …) → Slot when the producer has `*_SLOTnn`. Only Card is a group header; nested folders are lane-style expandable rows |
 | Main pane | Gantt / swimlane blocks on a time or **时钟周期** axis |
 | Selection | Click block → bottom **详情** ([event-details](event-details.md) §11.2.8.1) |
 | Dependencies | Curved connectors between related blocks |

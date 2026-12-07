@@ -51,19 +51,20 @@ Toolbar sits **only** above the timeline (main column). StatsAside starts at the
 
 ### 3. Left lane hierarchy
 
-Sketch target tree (**Card → category → Core → pipes**):
+Sketch target tree (**Card → category → Core → Unit → Pipe → Slot**):
 
 ```text
-Card0 | Card1                 ← only group header (40px)
+Card                          ← only group header (40px)
 ├── 通信                      ← leaf spacer (util; no events)
 ├── 计算                      ← folder lane-row (chevron + util)
-│   ├── Core0.Cube / Vec*     ← folder lane-row
-│   │   └── ALL, SCALAR, FLOWCTRL, MTE1, CUBE, FIXP, MTE2, MTE3, CACHEMISS
-│   └── …
-└── 储存HBM                   ← leaf spacer (util; no events)
+│   └── CoreN
+│         └── Unit (Cube / Vec* / AIC / AIV*)
+│               └── Pipe (ALL, SCALAR, MTE*, CUBE, …)
+│                     └── SLOT00…   ← only when the producer emits *_SLOTnn
+└── 储存HBM                   ← memory-util lanes when present; else leaf spacer
 ```
 
-**Row chrome:** only **Card** uses process group-header chrome. Nested folders (`计算`, `CoreN.*`) are **lane-style rows** (22px + chevron + util). Pipe leaves paint events.
+**Row chrome:** only **Card** uses process group-header chrome. Nested folders (`计算`, `CoreN`, units, pipes that have slots) are **lane-style rows** (22px + chevron + util). Pipe or slot leaves paint events.
 
 **Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Product **target** is this sketch tree ([DATA-31](../context/questions/DATA.md)); sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Card tree.
 

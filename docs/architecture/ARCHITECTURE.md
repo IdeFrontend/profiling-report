@@ -155,7 +155,7 @@ interface SwimThread {
   name: string;
   utilization?: number; // 0..1 for gutter bar (folders + leaves)
   events: SwimEvent[]; // leaves; folders use []
-  children?: SwimThread[]; // nested folders (计算, Core0.Cube, …)
+  children?: SwimThread[]; // nested folders (计算, Core, Unit, Pipe, …)
 }
 
 interface SwimEvent {

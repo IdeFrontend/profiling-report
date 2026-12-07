@@ -259,7 +259,7 @@ Format and statuses: [README.md](README.md).
 
 - **Resolved:** 2026-07-31
 - **Question:** Lane hierarchy mapping?
-- **Decision:** Producer/stress fixed naming (A); no viewer heuristics inventing Card/Core from AIV pipes. Nested gutter renders explicit `children`.
+- **Decision:** Producer/stress fixed naming (A); no viewer heuristics inventing Card/Core from AIV pipes. Nested gutter renders explicit `children`. Adapters may build those `children`: compute `nestCardTree` from `CoreN.Unit/PIPE`, emulate from `UNIT_PIPE (kind)` plus the `core_N` filename (core id is not inside the trace).
 - **Specs:** [METRICS_AND_TRACE](../../formats/compute/METRICS_AND_TRACE.md)
 
 ---
