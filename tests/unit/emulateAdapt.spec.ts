@@ -1005,6 +1005,18 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.capabilities).toContain('archDiagram');
     expect(adapted.capabilities).not.toContain('memoryDiagram');
     expect(adapted.reportModel.roofline).toBeUndefined();
+    // PR-ASIM-020: P2 VF Top-down Synth view on gelu → Vector sides + capability.
+    expect(adapted.capabilities).toContain('vfTopDown');
+    expect(adapted.reportModel.vfTopDown?.sides.map((s) => s.side)).toEqual(['aiv0', 'aiv1']);
+    expect(adapted.reportModel.vfTopDown!.sides[0].l1.map((s) => s.id)).toEqual([
+      'retired',
+      'frontend_bound',
+      'backend_vec_bound',
+      'backend_asu_bound',
+    ]);
+    expect(adapted.reportModel.vfTopDown!.sides[0].dominantBound?.label).toBe(
+      'backend_vec_bound',
+    );
     // Layout+Cells demo embeds → multi-unit heat with independent UB views.
     expect(adapted.capabilities).toContain('memoryHeatmap');
     expect(adapted.reportModel.memoryHeatmap?.units.map((u) => u.id)).toEqual([

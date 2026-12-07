@@ -37,6 +37,7 @@ flowchart LR
 | `performance-hints` | [performance-hints.md](performance-hints.md) | M4 | `adapt-mapper` | **in** | `v930-sim` 性能提示 report panel |
 | `source` | [source.md](source.md) | M / P2 | `adapt-mapper` | compute **in**; emulate **in** when ELF gate passes ([DATA-53](../context/decisions/DATA.md)); gelu-without-ELF **hide** | `v930-source/source-correlation.jpeg` |
 | `baselines` | [baselines.md](baselines.md) | M | `out-of-scope` (host-owned; not a report embed surface) | **in** (profile-independent) | sketch gap |
+| `vf-topdown` | [vf-topdown.md](vf-topdown.md) | P2 | `adapt-mapper` | **P2 in** when Synth L1 roots exist (`vfTopDown`) | sketch gap (HTML sample input only) |
 
 ### Stubs (second pass)
 

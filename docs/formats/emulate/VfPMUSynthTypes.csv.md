@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 58 (demo Top-down dictionary; was empty until VF Top-down smoke pack) |
 | CSV file | `VfPMUSynthTypes.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

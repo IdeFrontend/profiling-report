@@ -15,15 +15,15 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Source DB | `0000_gelu_npu_emulated.db` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 124 / 101 / 23 |
-| `total_rows` (all objects) | 161314 |
-| Leaf embeds | `manifest.json` + **53** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
+| `total_rows` (all objects) | 161604 |
+| Leaf embeds | `manifest.json` + **58** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 
 **Export catalog marker.** `manifest.json` **is** the emulate detection signal ([PROC-8](../../context/decisions/PROC.md)): export-catalog shape or thin `{ profile: "emulate", schemaVersion }`. Timeline accepts producer `core_*_tracing_report_*.json` or normative **`PipeTrace.json`**.
 
 ---
 
-## 1. Packed embeds in `gelu.npu-rep` (53 CSVs)
+## 1. Packed embeds in `gelu.npu-rep` (58 CSVs)
 
 Row counts are data rows (header excluded). Object names match the manifest; link → SCHEMA for full columns.
 
@@ -63,6 +63,9 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`DmaMovSimpleParams`](DmaMovSimpleParams.csv.md) | table | 32 | Simple DMA params |
 | [`VfIPC`](VfIPC.csv.md) | table | 32 | VF IPC aggregates |
 | [`VfPMUSummary`](VfPMUSummary.csv.md) | table | 32 | |
+| [`VfPMUSynthTypes`](VfPMUSynthTypes.csv.md) | table | 58 | Top-down tree dictionary (demo-packed on gelu) |
+| [`VfPMUSynthValuesPerSubcore`](VfPMUSynthValuesPerSubcore.csv.md) | table | 116 | Per-subcore Synth values (AIV0+AIV1) |
+| [`VfPMUSynthViewPerSubcore`](VfPMUSynthViewPerSubcore.csv.md) | view | 116 | Joined Top-down view (capability `vfTopDown`) |
 | [`AnalysisState`](AnalysisState.csv.md) | table | 31 | Which analyzers ran |
 | [`InstructionHints`](InstructionHints.csv.md) | table | 25 | Performance hints per PC (manifest `row_count` 0) |
 | [`PipesUtilization`](PipesUtilization.csv.md) | table | 24 | PIPE occupancy |
@@ -132,7 +135,7 @@ Four performance-hint tables are packed **despite** manifest `row_count` 0 / `fi
 
 ## 4. Empty-but-schema-important (often flag / ELF gated)
 
-75 objects have manifest `row_count=0`. Four of those are the packed hint tables above. The other 71 are not packed, including `CriticalPath` and `ScalarIpcDynamic` (both populated on the 2026-09-17 export, empty on this one). Notable:
+72 objects have manifest `row_count=0`. Four of those are the packed hint tables above. The other 68 are not packed, including `CriticalPath` and `ScalarIpcDynamic` (both populated on the 2026-09-17 export, empty on this one). Notable:
 
 | Name | Notes |
 |---|---|

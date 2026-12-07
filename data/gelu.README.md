@@ -5,10 +5,10 @@ Sole committed emulate fixture and playground sample. Real producer pack from np
 | Item | Value |
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.8 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `09ede0838c53cd75a3fa0c5dbf8619354b2396114c4f65b4b7d01f3e588ee732` |
+| SHA-256 | `0381362ab5e6f0297d30cb03e76b665feaccb7ca147e81e302409bf5cffa7f3c` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
-| Contract DB objects | 124 (101 tables + 23 views), 161314 rows total |
-| Leaf embeds | `manifest.json` + **55** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
+| Contract DB objects | 124 (101 tables + 23 views), 161604 rows total |
+| Leaf embeds | `manifest.json` + **58** CSVs (incl. `VfPMUSynthTypes` / `VfPMUSynthValuesPerSubcore` / `VfPMUSynthViewPerSubcore` for VF Top-down smoke) + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)
 
@@ -32,9 +32,9 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 
-## Packed embeds (58)
+## Packed embeds (61)
 
-55 contract CSVs + `manifest.json`, plus:
+58 contract CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`

@@ -5,7 +5,7 @@
 
 **Profile:** `emulate` (npu_emulate contract SQLite / CSV export).
 
-Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=124`, tables=101, views=23, rows=161314).
+Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=124`, tables=101, views=23, rows=161604).
 
 Descriptions marked *inferred* are guesses from column names and known product surfaces (MHTML §11.2.3 / Phase 1), **not** producer documentation. Empty export types are shown as `(unspecified)`.
 
@@ -1716,7 +1716,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 58 |
 | CSV file | `VfPMUSynthTypes.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 
@@ -1733,7 +1733,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 116 |
 | CSV file | `VfPMUSynthValuesPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 
@@ -2240,7 +2240,7 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 116 |
 | CSV file | `VfPMUSynthViewPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

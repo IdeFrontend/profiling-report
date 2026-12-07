@@ -32,7 +32,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Source | SASS (DATA-53).** `adaptEmulate` calls `adaptSourceCorrelation`. When ELF `SourceInstructions` / `AsmMetrics` gate passes, attach `sourceCorrelation` (`mock: false`) and advertise **`sourceTab`**. Assembly-only (no SourceFiles) is allowed. Gelu-without-ELF and IPCAsmMetrics-only packs omit the tab ([UI-37](../../docs/context/decisions/UI.md)).
 
-**Capabilities.** `dependencies` when present; **`archDiagram`** when ArchDiagramMetrics yields drawable `memoryTopology`; **`memoryHeatmap`** when a heat unit is drawable; **`sourceTab`** when a real (non-mock) Source model attaches. Do not set `memoryDiagram` for emulate (that flag is compute Asc 内存负载). **`roofline`** when emulate points exist.
+**Capabilities.** `dependencies` when present; **`archDiagram`** when ArchDiagramMetrics yields drawable `memoryTopology`; **`memoryHeatmap`** when a heat unit is drawable; **`sourceTab`** when a real (non-mock) Source model attaches. Do not set `memoryDiagram` for emulate (that flag is compute Asc 内存负载). **`roofline`** when emulate points exist. **`vfTopDown`** when `VfPMUSynthViewPerSubcore` (or Types+ValuesPerSubcore) yields at least one AIV side with L1 roots (P2; do not invent Synth from raw `VfPMUValues`).
 
 **Errors.** Corrupt marker or unparseable PipeTrace → throw. Missing PipeTrace or optional analytics embeds → omit fields / null swimlane, do not throw.
 
@@ -58,6 +58,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 18. **PR-ASIM-017** — Queue-util `ph:C` (PUSHQ and other pipes) → CounterTracks named by `ph:C` name with depth auto-Y; empty shells omitted.
 19. **PR-ASIM-018** — Standalone `adaptChromeTrace` merges the same `ph:C` CounterTracks (DATA-57).
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
+21. **PR-ASIM-020** — `VfPMUSynth*` L1 roots on AIV sides → `reportModel.vfTopDown` + capability **`vfTopDown`** (P2); omit when empty.
 
 ## Edge Cases
 
@@ -94,3 +95,4 @@ Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS labe
 - **2026-09-17** — PR-ASIM-007: multi-core native tracing reports merged with remapped pids.
 - **2026-09-18** — DATA-47: no summary cards / meta for emulate; drop KernelInfo → summary map.
 - **2026-09-22** — M4 performance-hints join (PR-ASIM-009…012): `HintMessages` / `HintTypes` / `InstructionHints` / `KernelHints` / `SourceLineHints` → `performanceHints` + capability `performanceHints`.
+- **2026-12-03** — P2 VF Top-down (PR-ASIM-020): `VfPMUSynthViewPerSubcore` / Types+Values → `vfTopDown` + capability `vfTopDown`.

@@ -183,6 +183,7 @@ Packer checklist for the **currently lit** Asc Toolkit surfaces. Missing embeds 
 | compute `Memory*.csv` / `memoryDiagram` | Asc 内存负载 | n/a on emulate |
 | [`AiCoreOccupancy.csv`](AiCoreOccupancy.csv.md) / [`aicore_utilization.json`](aicore_utilization.json.md) | AICore occupancy overlay | out-of-scope |
 | `VfIPC*.csv` / [`VfSimtIPC.csv`](VfSimtIPC.csv.md) | SIMD/SIMT VF IPC | out-of-scope |
+| [`VfPMUSynthTypes.csv`](VfPMUSynthTypes.csv.md) + [`VfPMUSynthValuesPerSubcore.csv`](VfPMUSynthValuesPerSubcore.csv.md) / view `VfPMUSynthViewPerSubcore.csv` | [VF Top-down](../../views/vf-topdown.md) | **P2** — pack when analyzer emits Synth; capability `vfTopDown` |
 | Call* / CallGraph* | Call stacks | out-of-scope |
 | `Functions` / `ExecutedInstructions` / `VectorUtilizations` (raw) | Roofline upstream | **not used** by viewer — consume analyzer `Roofline*.csv` instead ([DATA-57a](../../context/decisions/interim/DATA.md#data-57a)) |
 | `Sampling.json` | Overview charts | **hide** (gap) |

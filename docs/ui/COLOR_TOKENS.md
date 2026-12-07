@@ -24,6 +24,10 @@ Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MST
 | `--pr-color-card-bar-secondary` | `#5ED8A8` | Right dual-column bars (Vector / 写 / 负载均衡度) |
 | `--pr-color-overview-cube` | `#3078F0` | Overview Cube series stroke (dedicated blue accent) |
 | `--pr-color-bandwidth-bar` | `#5EC8D8` | Alias for card primary bar (legacy name; DATA-8 读\|写 bars) |
+| `--pr-color-td-retired` | `#32BE8C` | VF Top-down L1 — Retired (not a PIPE `colorKey`) |
+| `--pr-color-td-frontend` | `#4C8DFF` | VF Top-down L1 — Frontend Bound |
+| `--pr-color-td-backend-vec` | `#E7434A` | VF Top-down L1 — Backend Vec Bound (shares warn red family with gutter low-util) |
+| `--pr-color-td-backend-asu` | `#F0A020` | VF Top-down L1 — Backend Asu Bound |
 
 ### Toolbar controls (hardcoded; not CSS vars)
 
@@ -117,6 +121,10 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-color-card-bar-primary: #5ec8d8;
   --pr-color-card-bar-secondary: #5ed8a8;
   --pr-color-bandwidth-bar: #5ec8d8; /* alias of card-bar-primary */
+  --pr-color-td-retired: #32be8c;
+  --pr-color-td-frontend: #4c8dff;
+  --pr-color-td-backend-vec: #e7434a;
+  --pr-color-td-backend-asu: #f0a020;
   --pr-color-playhead: #3078f0;
   --pr-bg-deep: #1f1f1f;
   --pr-bg-aside: #1a1a1a;

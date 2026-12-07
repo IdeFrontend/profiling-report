@@ -29,6 +29,7 @@ ProfilingReport
 │  └─ StatsAside
 │     ├─ StatsSummaryPanel
 │     ├─ PipeOccupancyPanel (+ Cube|Vector toggle M1)
+│     ├─ VfTopDownPanel (P2, capability `vfTopDown`)
 │     ├─ CsvFieldListPanel (compute + memory detail tabs M1)
 │     ├─ SummaryCategoryList (All-scope summary.jsonl detail M1)
 │     ├─ RooflinePanel (M2)
@@ -153,7 +154,7 @@ Parsed `.rep` file table (name, type, origin, offset, length) before decoding pa
 
 ### `adaptEmulate` (M4 / Sept 30)
 
-Simulator leaf payloads (`manifest.json` + optional `PipeTrace.json` + PipesUtilization/hist + `ArchDiagramMetrics` + optional `Roofline*.csv`) → same `AdaptedReport`. Sept 30: Timeline + PIPE + Architecture Diagram (`archDiagram`, interim plated chrome) + Roofline when points exist ([DATA-57a](../context/decisions/interim/DATA.md#data-57a); AnalysisState gates only when that CSV is packed); summary cards/meta **out** ([DATA-47](../context/decisions/DATA.md)); no inventing compute CSVs ([DATA-45](../context/decisions/interim/DATA.md#data-45)). Delivery: [milestone-4](../process/roadmap/milestone-4.md).
+Simulator leaf payloads (`manifest.json` + optional `PipeTrace.json` + PipesUtilization/hist + `ArchDiagramMetrics` + optional `Roofline*.csv` + optional `VfPMUSynth*` / `CoreTypes.csv`) → same `AdaptedReport`. Sept 30: Timeline + PIPE + Architecture Diagram (`archDiagram`, interim plated chrome) + Roofline when points exist ([DATA-57a](../context/decisions/interim/DATA.md#data-57a); AnalysisState gates only when that CSV is packed); Phase 2: `vfTopDown` from Synth L1 roots ([vf-topdown](../views/vf-topdown.md)); summary cards/meta **out** ([DATA-47](../context/decisions/DATA.md)); no inventing compute CSVs ([DATA-45](../context/decisions/interim/DATA.md#data-45)). Delivery: [milestone-4](../process/roadmap/milestone-4.md).
 
 **Why:** Same UI models; different sources ([emulate/FORMAT.md](../formats/emulate/FORMAT.md)).
 
@@ -305,6 +306,12 @@ Searchable `summary.jsonl` category tabs + field list for **All** block scope in
 Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Legend AIV/AIC heads independently toggle that group's roofs and measured points. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
 
 **Why:** FEATURE_MATRIX / sketches; interim math unblocks M2 while DATA-37 open.
+
+### `VfTopDownPanel` (P2)
+
+Emulate AIV Top-down (PMU Synth): duration-style L1 composition bar + dominant line in the stacked aside; title+chevron overlay with expandable waterfall. Capability `vfTopDown`; Vector sides only (`aiv0`/`aiv1`). Hide when Synth L1 roots absent ([DATA-30](../context/decisions/DATA.md)).
+
+**Why:** Phase 2 SIMD PMU analysis; complements PIPE occupancy ([vf-topdown](../views/vf-topdown.md)).
 
 ### `MemoryTopologyPanel` (M2)
 
