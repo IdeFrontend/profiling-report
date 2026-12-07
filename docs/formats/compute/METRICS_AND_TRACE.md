@@ -80,7 +80,7 @@ AIC counterparts (`aic_cube_*`, `aic_mte*_*`, `aic_fixpipe_*`, …) populate Cub
 
 **Overview charts:** Fill `OverviewSeries` from product `Sampling.json` `ph:"C"` counters — **one track per distinct counter `name` present** ([DATA-39](../../context/decisions/DATA.md)). **Hide** when empty ([DATA-32](../../context/decisions/DATA.md)). Do **not** derive from PipeUtilization ratios.
 
-**Lane hierarchy:** Use producer `thread_name` / process names as-is ([DATA-35](../../context/decisions/DATA.md)); do not invent Card/`CoreN.*` hierarchy in the viewer from flat AIV pipe strings. Nested Card → category → Core → pipe trees come from explicit `SwimThread.children` (stress / future producer), not CTEF heuristics.
+**Lane hierarchy:** The viewer does not invent Card/Core from flat names ([DATA-35](../../context/decisions/DATA.md)). Adapters emit explicit `SwimThread.children`: compute `nestCardTree` parses `CoreN.Unit/PIPE`; emulate parses `UNIT_PIPE (kind)` plus the `core_N` filename. Tree is Card → 通信 / 计算 / 储存HBM → Core → Unit → Pipe → Slot. Stress presets still emit their own Card tree.
 
 **Card gutter 时钟周期 ([DATA-38](../../context/decisions/DATA.md) / [UI-46](../../context/decisions/UI.md)):** **labels** are **absolute clock cycles** from mapped pipe `*_total_cycles`; bare integers; **barWidth** shared with utilization (event coverage). Folders **sum distinct** pipe keys for cycle **labels** (same-key multi-core siblings count once). Dropdown = **利用率** + **时钟周期** only. Normative domain ACs: [gutter-metrics.spec.md](../../../specs/core/gutter-metrics.spec.md).
 
@@ -167,7 +167,7 @@ Time unit: prefer nanoseconds internally; convert UI axis to ms as in sketches (
 
 ### Gap vs UI sketches
 
-Design sketches show a **Card → 通信/计算/储存HBM → CoreN.Cube/Vec → pipe** Gantt with named ops (`MOV_OUT_TO_L1_MULTI_ND2NZ`, `DC_PRELOAD_XN_IMM`, `ProfilerStep#N`, Aten ops) and dependency links. Only Card is a group header; nested folders are lane-style rows.
+Design sketches show a **Card → 通信/计算/储存HBM → Core → Unit → pipe** Gantt with named ops (`MOV_OUT_TO_L1_MULTI_ND2NZ`, `DC_PRELOAD_XN_IMM`, `ProfilerStep#N`, Aten ops) and dependency links. Only Card is a group header; nested folders are lane-style rows. Stress presets still label the unit folder `Core0.Cube`.
 
 The sample `out.rep` trace is a **single-channel AIV pipe-state busy timeline**, not that Card tree. Playground stress presets synthesize the Card hierarchy via `SwimThread.children`.
 

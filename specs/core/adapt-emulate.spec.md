@@ -24,7 +24,9 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Memory Utilization Heatmap (biprof §11.2.3.2).** Fill `memoryHeatmap` from `MemoryHeatmapLayout` + `MemoryHeatmapCells` (+ optional `CoreTypes`) via `memoryHeatmapFromTexts` and advertise **`memoryHeatmap`** ([PR-VM-025](./view-models.spec.md), [DATA-50](../../docs/context/decisions/DATA.md) / [DATA-51](../../docs/context/decisions/DATA.md)). No UbRw fallback. Omit when no view is drawable.
 
-**Swim CounterTracks ([DATA-57](../../docs/context/decisions/DATA.md) / [UI-61](../../docs/context/decisions/UI.md)).** Append CounterTrack Cards from every Trace **`ph:C`** with numeric `args` via `mergeCounterTracksFromTrace` (Card = `process_name`, lane = `ph:C` name, args = series; folder + `counterSeries` when N>1, default-collapsed; memory `%`+KB same multi-series; skip empty shells; same-`ts` keeps **last** per series; no Trace→`overviewSeries` — 统计分析 stays Sampling-only ([DATA-32](../../docs/context/decisions/DATA.md) / [DATA-39](../../docs/context/decisions/DATA.md))). Standalone CTEF JSON uses the same merge in `adaptChromeTrace`.
+**Swim CounterTracks ([DATA-57](../../docs/context/decisions/DATA.md) / [UI-61](../../docs/context/decisions/UI.md)).** Build CounterTrack processes from every Trace **`ph:C`** with numeric `args` via `mergeCounterTracksFromTrace` (lane = `ph:C` name, args = series; folder + `counterSeries` when N>1, default-collapsed; memory `%`+KB same multi-series; skip empty shells; same-`ts` keeps **last** per series; no Trace→`overviewSeries` — 统计分析 stays Sampling-only ([DATA-32](../../docs/context/decisions/DATA.md) / [DATA-39](../../docs/context/decisions/DATA.md))). Standalone CTEF JSON (`adaptChromeTrace`) keeps those processes as sibling Cards. `adaptEmulate` then folds names that match `UNIT_PIPE (kind)` into the hardware nest below.
+
+**Hardware nest.** After the swimlane and counters are built, `nestEmulateHardwareTree` groups parsed emulate processes into one Card → 通信 / 计算 / 储存HBM → Core → Unit → Pipe → Slot. Card title is KernelInfo `name` (else `Emulate`). Core index is the `core_N` filename stamped onto remapped pids at merge (the trace JSON does not carry it); a trace without a core filename uses Core0. `memory_utilization` goes under 储存HBM; other parsed kinds under 计算; 通信 stays an empty spacer. `*_SLOTnn` threads become `SLOT00` leaves and keep their thread ids. Unit-utilization counters sit on the unit. Unparsed traces (no matching process or `CoreN.Unit/PIPE` thread names) stay flat. Cores other than Core0 start collapsed.
 
 **Roofline (DATA-57a).** When `AnalysisState` says `roofline` passed (or AnalysisState is absent) and `RooflinePoints` + compute/bandwidth peaks are packed, fill `reportModel.roofline` via `rooflineFromEmulatePayloads` (GOPS→TOps/s; per-unit dtype×bandwidth roofs matching producer HTML). `roofline.json` is fallback when CSVs are absent. Do **not** invent points from ExecutedInstructions / VectorUtilizations ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
 
@@ -58,6 +60,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 18. **PR-ASIM-017** — Queue-util `ph:C` (PUSHQ and other pipes) → CounterTracks named by `ph:C` name with depth auto-Y; empty shells omitted.
 19. **PR-ASIM-018** — Standalone `adaptChromeTrace` merges the same `ph:C` CounterTracks (DATA-57).
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
+21. **PR-ASIM-020** — Native `core_N` traces with `UNIT_PIPE (kind)` names nest to one Card → category → Core → Unit → Pipe → Slot; core index follows the filename; KernelInfo `name` is the Card title; memory util sits under 储存HBM; slot ids are preserved.
 
 ## Edge Cases
 
@@ -76,6 +79,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS label): interim [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a).
 
 ## Changelog
+- **2026-12-07** — PR-ASIM-020: emulate hardware nest (Card → category → Core → Unit → Pipe → Slot); core index stamped from `core_N` at merge.
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).

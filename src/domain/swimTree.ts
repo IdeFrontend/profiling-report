@@ -15,92 +15,355 @@ export function isComputeCategory(node: SwimThread): boolean {
   return node.categoryKey === 'compute' || node.name === '计算';
 }
 
-/** Flat CTEF name `Core0.Cube/SCALAR` → Core0.Cube + SCALAR (not `AIV0/PIPE_V/status`). */
-const CORE_PIPE_LEAF = /^(.+\.[^/]+)\/([^/]+)$/;
-
 function meanUtilization(nodes: SwimThread[]): number | undefined {
   const vals = nodes.map((n) => n.utilization).filter((u): u is number => u != null);
   if (vals.length === 0) return undefined;
   return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
+/** Flat CTEF `Core0.Cube/SCALAR` → Core0 + Cube + SCALAR. */
+const CORE_UNIT_PIPE = /^(Core\d+)\.([^/]+)\/([^/]+)$/;
+
+/** Emulate `AIV0_SCALAR (scalar_instr)` → unit + rest + kind. */
+const EMULATE_PROC = /^(AIC|AIV\d+)_(.+)\s*\(([^)]+)\)\s*$/;
+
+const SLOT_NAME = /^(.+)_SLOT(\d+)$/;
+
+type PipeBin = { leaf: SwimThread | null; children: SwimThread[] };
+type UnitBin = { pipes: Map<string, PipeBin>; direct: SwimThread[] };
+/** core name → unit name → bins */
+type CatBin = Map<string, Map<string, UnitBin>>;
+
+function emptyCat(): CatBin {
+  return new Map();
+}
+
+function unitBin(cat: CatBin, core: string, unit: string): UnitBin {
+  let units = cat.get(core);
+  if (!units) {
+    units = new Map();
+    cat.set(core, units);
+  }
+  let bin = units.get(unit);
+  if (!bin) {
+    bin = { pipes: new Map(), direct: [] };
+    units.set(unit, bin);
+  }
+  return bin;
+}
+
+function pipeBin(unit: UnitBin, pipe: string): PipeBin {
+  let bin = unit.pipes.get(pipe);
+  if (!bin) {
+    bin = { leaf: null, children: [] };
+    unit.pipes.set(pipe, bin);
+  }
+  return bin;
+}
+
+function coreSort(a: string, b: string): number {
+  const na = /^Core(\d+)$/.exec(a);
+  const nb = /^Core(\d+)$/.exec(b);
+  if (na && nb) return Number(na[1]) - Number(nb[1]) || a.localeCompare(b);
+  return a.localeCompare(b);
+}
+
+function slotSort(a: SwimThread, b: SwimThread): number {
+  const sa = /^SLOT(\d+)$/.exec(a.name);
+  const sb = /^SLOT(\d+)$/.exec(b.name);
+  if (sa && sb) return Number(sa[1]) - Number(sb[1]);
+  if (sa) return -1;
+  if (sb) return 1;
+  return a.name.localeCompare(b.name);
+}
+
+function materializePipe(id: string, pipe: string, bin: PipeBin): SwimThread {
+  const kids = [...bin.children];
+  if (bin.leaf) kids.unshift(bin.leaf);
+  kids.sort(slotSort);
+  // A lone non-slot thread is the pipe leaf. Slot rows stay under a pipe folder.
+  const only = kids.length === 1 ? kids[0]! : undefined;
+  if (only && !isFolderNode(only) && only.name === pipe) return only;
+  return {
+    id,
+    name: pipe,
+    events: [],
+    utilization: meanUtilization(kids),
+    children: kids,
+  };
+}
+
+function materializeCores(cardId: string, cat: CatBin): SwimThread[] {
+  return [...cat.entries()]
+    .sort(([a], [b]) => coreSort(a, b))
+    .map(([core, units]) => {
+      const unitNodes: SwimThread[] = [...units.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([unit, bin]) => {
+          const pipes = [...bin.pipes.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([pipe, pbin]) =>
+              materializePipe(`${cardId}/${core}/${unit}/${pipe}`, pipe, pbin),
+            );
+          const direct = [...bin.direct].sort((a, b) => a.name.localeCompare(b.name));
+          const children = [...pipes, ...direct];
+          return {
+            id: `${cardId}/${core}/${unit}`,
+            name: unit,
+            events: [] as SwimEvent[],
+            utilization: meanUtilization(children),
+            children,
+          };
+        });
+      return {
+        id: `${cardId}/${core}`,
+        name: core,
+        events: [] as SwimEvent[],
+        utilization: meanUtilization(unitNodes),
+        children: unitNodes,
+      };
+    });
+}
+
+function spacer(
+  id: string,
+  name: string,
+  categoryKey: 'comm' | 'compute' | 'hbm',
+  utilization: number,
+): SwimThread {
+  return { id, name, categoryKey, events: [], utilization };
+}
+
+function categoryFolder(
+  id: string,
+  name: string,
+  categoryKey: 'comm' | 'compute' | 'hbm',
+  children: SwimThread[],
+  emptyUtil: number,
+): SwimThread {
+  if (children.length === 0) return spacer(id, name, categoryKey, emptyUtil);
+  return {
+    id,
+    name,
+    categoryKey,
+    events: [],
+    utilization: meanUtilization(children) ?? emptyUtil,
+    children,
+  };
+}
+
+/** Non-Core0 core folders start collapsed (Core0 stays open). */
+function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
+  const ids: string[] = [];
+  const walk = (nodes: readonly SwimThread[]) => {
+    for (const n of nodes) {
+      if (/^Core\d+$/.test(n.name) && n.name !== 'Core0' && isFolderNode(n)) ids.push(n.id);
+      if (n.children) walk(n.children);
+    }
+  };
+  walk(threads);
+  return ids;
+}
+
+function placePipeLeaf(unit: UnitBin, pipe: string, node: SwimThread): void {
+  const bin = pipeBin(unit, pipe);
+  if (bin.children.length > 0 || bin.leaf) bin.children.push(node);
+  else bin.leaf = node;
+}
+
+function placeUnderPipe(unit: UnitBin, pipe: string, node: SwimThread): void {
+  const bin = pipeBin(unit, pipe);
+  if (bin.leaf) {
+    bin.children.push(bin.leaf, node);
+    bin.leaf = null;
+    return;
+  }
+  bin.children.push(node);
+}
+
 /**
- * Nest flat `CoreN.Cube|Vector/PIPE` lanes into Card → 通信|计算|储存HBM → Core → pipe
- * (design mockup / stress shape). Preserves leaf thread ids for dependency EventRefs.
- * Callers must opt in (e.g. producer `nestCardTree: true` via adaptRep) — do not run on
- * every `.rep`. No-op when no matching names.
+ * Compute opt-in: flat `CoreN.Unit/PIPE` → Card → 通信|计算|储存HBM → Core → Unit → Pipe.
+ * No-op when no thread name matches. Leaf ids stay put for dependency EventRefs.
  *
- * Category util bars (通信=1, 储存HBM=0.46) are mockup presentation constants for the
- * sample fixture — not measured from the trace. A second opt-in producer inherits them.
+ * Category util bars (通信=1, empty 储存HBM=0.46) are mockup presentation constants —
+ * not measured from the trace.
  */
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
   let any = false;
   const processes: SwimProcess[] = model.processes.map((proc) => {
-    const byCore = new Map<string, SwimThread[]>();
-    const unmatched: SwimThread[] = [];
+    const compute = emptyCat();
+    const loose: SwimThread[] = [];
+    let matched = false;
     for (const t of proc.threads) {
-      const m = CORE_PIPE_LEAF.exec(t.name);
+      const m = CORE_UNIT_PIPE.exec(t.name);
       if (!m) {
-        unmatched.push(t);
+        loose.push(t);
         continue;
       }
-      any = true;
-      const core = m[1]!;
-      const pipe = m[2]!;
-      const list = byCore.get(core) ?? [];
-      list.push({ ...t, name: pipe });
-      byCore.set(core, list);
+      matched = true;
+      const [, core, unit, pipe] = m;
+      placePipeLeaf(unitBin(compute, core!, unit!), pipe!, { ...t, name: pipe! });
     }
-    if (byCore.size === 0) return proc;
-
-    const coreFolders: SwimThread[] = [...byCore.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([coreName, leaves]) => ({
-        id: `${proc.id}/${coreName}`,
-        name: coreName,
-        events: [] as SwimEvent[],
-        utilization: meanUtilization(leaves),
-        children: leaves,
-      }));
-
-    const compute: SwimThread = {
-      id: `${proc.id}/compute`,
-      name: '计算',
-      categoryKey: 'compute',
-      events: [],
-      // Mockup default when no pipe util yet — not a measured aggregate.
-      utilization: meanUtilization(coreFolders) ?? 1,
-      // Unmatched (non-Core.*/PIPE) lanes stay visible under 计算 rather than dropped.
-      children: [...coreFolders, ...unmatched],
-    };
+    if (!matched) return proc;
+    any = true;
+    const computeChildren = [...materializeCores(proc.id, compute), ...loose];
     return {
       ...proc,
       threads: [
-        // Synthetic category spacers (mockup util, not from CSV).
-        { id: `${proc.id}/comm`, name: '通信', categoryKey: 'comm', events: [], utilization: 1 },
-        compute,
-        { id: `${proc.id}/hbm`, name: '储存HBM', categoryKey: 'hbm', events: [], utilization: 0.46 },
+        spacer(`${proc.id}/comm`, '通信', 'comm', 1),
+        categoryFolder(`${proc.id}/compute`, '计算', 'compute', computeChildren, 1),
+        spacer(`${proc.id}/hbm`, '储存HBM', 'hbm', 0.46),
       ],
     };
   });
 
   if (!any) return model;
 
-  const collapsed: string[] = [];
-  for (const p of processes) {
-    const compute = p.threads.find((t) => isComputeCategory(t) && isFolderNode(t));
-    if (!compute?.children) continue;
-    for (const core of compute.children) {
-      if (core.name !== 'Core0.Cube' && isFolderNode(core)) collapsed.push(core.id);
-    }
-  }
+  const prev = model.metadata?.defaultCollapsedIds;
+  const collapsed = [
+    ...new Set([
+      ...(Array.isArray(prev) ? prev.filter((id): id is string => typeof id === 'string') : []),
+      ...processes.flatMap((p) => collapsedCoreIds(p.threads)),
+    ]),
+  ];
 
   return {
     ...model,
     processes,
     metadata: {
       ...model.metadata,
-      defaultCollapsedIds: collapsed,
+      ...(collapsed.length > 0 ? { defaultCollapsedIds: collapsed } : {}),
+    },
+  };
+}
+
+function processPid(id: string): string | undefined {
+  const m = /^p-(?:counter-)?(.+)$/.exec(id);
+  return m?.[1];
+}
+
+function emulatePipe(rest: string, kind: string): { pipe: string | null } {
+  if (kind === 'unit_utilization' || rest === 'UNIT_UTILIZATION') return { pipe: null };
+  const queue = /^(.*)_(ISSUE|EXEC)_QUEUE_UTILIZATION$/.exec(rest);
+  if (queue?.[1]) return { pipe: queue[1] };
+  if (kind === 'memory_utilization') {
+    const base = rest.replace(/_UTILIZATION$/, '');
+    return { pipe: base || rest };
+  }
+  return { pipe: rest };
+}
+
+/**
+ * Emulate adapter nest: one Card → 通信|计算|储存HBM → Core → Unit → Pipe → Slot.
+ * Core index comes from `coreByPid` (filename `core_N` stamped at merge); otherwise Core0.
+ * `memory_utilization` hangs under 储存HBM; other parsed processes under 计算.
+ * Unit-utilization counters sit on the unit (no extra pipe). Slot threads (`*_SLOTnn`)
+ * become `SLOT00` leaves and keep their ids. A lone work thread (no slot, no counter)
+ * is the pipe leaf. Counter lanes hang under the pipe and keep their names.
+ * No-op when nothing matches. Leaf ids are preserved. Unparsed processes stay after the card.
+ */
+export function nestEmulateHardwareTree(
+  model: SwimlaneModel,
+  opts: { coreByPid?: ReadonlyMap<string, number>; cardName: string },
+): SwimlaneModel {
+  const compute = emptyCat();
+  const hbm = emptyCat();
+  const rest: SwimProcess[] = [];
+  let matched = false;
+
+  for (const proc of model.processes) {
+    const coreHits = proc.threads.some((t) => CORE_UNIT_PIPE.test(t.name));
+    if (coreHits) {
+      matched = true;
+      const loose: SwimThread[] = [];
+      for (const t of proc.threads) {
+        const m = CORE_UNIT_PIPE.exec(t.name);
+        if (!m) {
+          loose.push(t);
+          continue;
+        }
+        const [, core, unit, pipe] = m;
+        placePipeLeaf(unitBin(compute, core!, unit!), pipe!, { ...t, name: pipe! });
+      }
+      for (const t of loose) {
+        unitBin(compute, 'Core0', 'Other').direct.push(t);
+      }
+      continue;
+    }
+
+    const parsed = EMULATE_PROC.exec(proc.name);
+    if (!parsed) {
+      rest.push(proc);
+      continue;
+    }
+    matched = true;
+    const unit = parsed[1]!;
+    const token = parsed[2]!.trim();
+    const kind = parsed[3]!.trim();
+    const { pipe } = emulatePipe(token, kind);
+    const category = kind === 'memory_utilization' ? hbm : compute;
+    const pid = processPid(proc.id);
+    const core =
+      pid != null && opts.coreByPid?.has(pid) ? `Core${opts.coreByPid.get(pid)}` : 'Core0';
+    const bin = unitBin(category, core, unit);
+    const threads = proc.threads;
+    if (pipe == null) {
+      for (const t of threads) bin.direct.push(t);
+      continue;
+    }
+    const only = threads[0];
+    const singleWork =
+      threads.length === 1 &&
+      !!only &&
+      !SLOT_NAME.test(only.name) &&
+      !isFolderNode(only) &&
+      !only.counter &&
+      !(only.counterSeries?.length);
+    if (singleWork) {
+      placePipeLeaf(bin, pipe, { ...only, name: pipe });
+      continue;
+    }
+    for (const t of threads) {
+      const slot = SLOT_NAME.exec(t.name);
+      placeUnderPipe(bin, pipe, slot ? { ...t, name: `SLOT${slot[2]}` } : t);
+    }
+  }
+
+  if (!matched) return model;
+
+  const cardId = 'card-emulate';
+  const threads = [
+    spacer(`${cardId}/comm`, '通信', 'comm', 1),
+    categoryFolder(
+      `${cardId}/compute`,
+      '计算',
+      'compute',
+      materializeCores(`${cardId}/compute`, compute),
+      1,
+    ),
+    categoryFolder(
+      `${cardId}/hbm`,
+      '储存HBM',
+      'hbm',
+      materializeCores(`${cardId}/hbm`, hbm),
+      0.46,
+    ),
+  ];
+  const card: SwimProcess = { id: cardId, name: opts.cardName, threads };
+  const prev = model.metadata?.defaultCollapsedIds;
+  const collapsed = [
+    ...new Set([
+      ...(Array.isArray(prev) ? prev.filter((id): id is string => typeof id === 'string') : []),
+      ...collapsedCoreIds(threads),
+    ]),
+  ];
+
+  return {
+    ...model,
+    processes: [card, ...rest],
+    metadata: {
+      ...model.metadata,
+      ...(collapsed.length > 0 ? { defaultCollapsedIds: collapsed } : {}),
     },
   };
 }

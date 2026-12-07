@@ -364,14 +364,15 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
     expect(cube1?.ratio).not.toBe(cube2?.ratio);
   });
 
-  it('nests Card → 计算 → Core0.Cube → pipe leaves', () => {
+  it('nests Card → 计算 → Core0 → Cube → pipe leaves', () => {
     expect(op1.swimlaneModel!.metadata?.nestCardTree).toBe(true);
     for (const report of [op1, op2]) {
       const card = report.swimlaneModel!.processes[0]!;
       expect(card.threads.map((t) => t.name)).toEqual(['通信', '计算', '储存HBM']);
       const compute = card.threads.find((t) => t.name === '计算')!;
       expect(isFolderNode(compute)).toBe(true);
-      const cube = compute.children!.find((c) => c.name === 'Core0.Cube');
+      const core = compute.children!.find((c) => c.name === 'Core0');
+      const cube = core?.children?.find((c) => c.name === 'Cube');
       expect(cube && isFolderNode(cube)).toBe(true);
       expect(cube!.children!.some((p) => !isFolderNode(p) && p.events.length > 0)).toBe(true);
     }
@@ -387,7 +388,8 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
 
   it('nested Vec0/MTE3 gutter util uses mte3 ratio, not vector', () => {
     const compute = op1.swimlaneModel!.processes[0]!.threads.find((t) => t.name === '计算')!;
-    const vec0 = compute.children!.find((c) => c.name === 'Core0.Vec0')!;
+    const core = compute.children!.find((c) => c.name === 'Core0')!;
+    const vec0 = core.children!.find((c) => c.name === 'Vec0')!;
     const mte3 = vec0.children!.find((c) => c.name === 'MTE3')!;
     const all = vec0.children!.find((c) => c.name === 'ALL');
     const mte3Items = op1.reportModel.pipeOccupancy.filter((p) => p.colorKey === 'mte3');
@@ -565,8 +567,9 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
 
   it('op1 demos multi-height nests across SCALAR / MTE2 / ALL', () => {
     const compute = op1.swimlaneModel!.processes[0]!.threads.find((t) => t.name === '计算')!;
-    const cube = compute.children!.find((c) => c.name === 'Core0.Cube')!;
-    const vec0 = compute.children!.find((c) => c.name === 'Core0.Vec0')!;
+    const core = compute.children!.find((c) => c.name === 'Core0')!;
+    const cube = core.children!.find((c) => c.name === 'Cube')!;
+    const vec0 = core.children!.find((c) => c.name === 'Vec0')!;
     const scalar = cube.children!.find((c) => c.name === 'SCALAR')!;
     const mte2 = cube.children!.find((c) => c.name === 'MTE2')!;
     const mte1 = cube.children!.find((c) => c.name === 'MTE1')!;
