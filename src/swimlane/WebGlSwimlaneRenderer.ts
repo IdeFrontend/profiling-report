@@ -1563,6 +1563,13 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     if (!gl || !buf) return;
     const links = depLinksForCollapsePaint(this.depLinks, this.collapse);
     this.curveCount = links.length;
+    // Expose counts as soon as the instance buffer updates so e2e does not wait
+    // on the next render() frame (CI flake when paint lags the selection).
+    const out = this.canvas;
+    if (out) {
+      out.dataset.depCurves = String(this.curveCount);
+      out.dataset.depGraphGen = String(this.depGraphGen);
+    }
     const dpr = this.dpr;
     const data = new Float32Array(links.length * CURVE_INSTANCE_FLOATS);
     for (let i = 0; i < links.length; i++) {
