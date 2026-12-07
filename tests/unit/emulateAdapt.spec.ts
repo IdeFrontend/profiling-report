@@ -1166,7 +1166,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     );
   });
 
-  it('PR-ASIM-020: blank TickStart/TickEnd cells are skipped (no Number(\"\")→0 skew)', () => {
+  it('PR-ASIM-020: blank TickStart/TickEnd cells are skipped (no Number empty→0 skew)', () => {
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),
