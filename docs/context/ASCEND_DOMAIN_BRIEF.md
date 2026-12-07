@@ -73,7 +73,7 @@ Work runs on parallel **pipes** (hardware execution engines). Occupancy ≈ frac
 | **Vector** | Elementwise, reductions, and flexible math; data lives in the **Unified Buffer** |
 | **Scalar** | Control flow, addressing; stalls often show here |
 | **MTE1** (Memory Transfer Engine 1) | On-chip moves, for example **L1 → L0A/L0B** |
-| **MTE2** (Memory Transfer Engine 2) | Bring data in, for example **Global Memory → L1 / L0 / Unified Buffer** |
+| **MTE2** (Memory Transfer Engine 2) | Bring data in, for example **Global Memory → L1 / Unified Buffer** |
 | **MTE3** (Memory Transfer Engine 3) | Write back, for example **Unified Buffer → Global Memory** |
 | **FixPipe / FixP** | Drain Cube results **L0C → L1 / Global Memory** (format conversion and similar) |
 
@@ -205,7 +205,7 @@ Architecture: [ARCHITECTURE.md](../architecture/ARCHITECTURE.md).
 
 Data lives as **embeds** inside `.npu-rep` (comma-separated-value tables, JSON, Chrome Trace, and optional source files). Missing or all-`NA` values → **hide** the panel; never invent numbers.
 
-Chrome tabs in the shell: **Timeline** is always available; **Source** (源码) appears only when the pack adapts a real source-correlation model. **Details** and **Cache** tabs are not in this library’s chrome (Insight remains for deep `.bin` Source / Cache).
+Chrome tabs in the shell: **Timeline** is always available; **Overview** (概览) — operator table plus underutilization dock — appears only when the pack carries operator rows; **Source** (源码) appears only when the pack adapts a real source-correlation model. **Details** and **Cache** tabs are not in this library’s chrome (Insight remains for deep `.bin` Source / Cache).
 
 ### Timeline (main pane)
 
