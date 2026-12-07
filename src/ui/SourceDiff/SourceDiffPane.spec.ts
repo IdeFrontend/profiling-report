@@ -1168,14 +1168,19 @@ describe('SourceDiffPane', () => {
     );
     const view = sudu.views.at(-1)!;
     const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Boot already called setVScrollPos(0). A non-zero table offset and a cleared
+    // mock make a deleted snap fail, and a snap that follows the notification fail.
+    table.scrollTop = 40;
     view.$w4.$rootView0.$editor3.$size6.$y = 0;
+    view.setVScrollPos.mockClear();
 
     const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
     notify(246);
 
-    expect(table.scrollTop).toBe(0);
+    expect(table.scrollTop).toBe(40);
     expect(listener).not.toHaveBeenCalled();
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(0);
+    expect(view.setVScrollPos).toHaveBeenCalledTimes(1);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
     pane.unmount();
   });
 
