@@ -81,7 +81,7 @@ Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/pr
 
 Status: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
 
-- **PR-bound chat:** resolve a board issue (create + add to project `#1` if missing); keep Status in sync with the PR (`In progress` → `In review` → `Done`); link the PR (`Fixes #N`). Skip for Q&A / local-only / “no PR” chats.
+- **PR-bound chat:** resolve a board issue (create if missing); **add both the issue and the PR** to project `#1` (verify with the full recipe in [`BOARD.md`](docs/process/BOARD.md) § A step 2 — needs `project` scope; do **not** gate on `gh … --json projectItems`, which silently returns `[]` without `read:project`; GraphQL `totalCount` alone only proves “on some project”); keep Status in sync (`In progress` → `In review` → `Done`); link the PR (`Fixes #N`). If board write fails, post a handoff comment asking a human with access — do not leave the work off the board without that comment. Skip for Q&A / local-only / “no PR” chats.
 - **Blocked product question:** create a `needs-decision` sub-issue at Status **`Ready`**; do **not** poll; **resume when the user says the answer landed** ([#302 clarification](https://github.com/IdeFrontend/profiling-report/issues/302#issuecomment-7322559202) — user ping is the observe channel). Implement from comments; then Done/close and **remove** `needs-decision`. Product-normative answers also go through the resolve-open-questions checklist below.
 
 ## Resolving open questions

@@ -8,10 +8,13 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
 
 ## Prerequisites
 
-1. **Project scope** — board GraphQL / `gh project *` need the `project` scope. If calls fail with `INSUFFICIENT_SCOPES` / missing `read:project`, run:
+1. **Project scope** — `gh project *` (item-add / item-list / item-edit) and any GraphQL that names the project (`projectItems { nodes { project { number } } }`) need the `project` scope (includes `read:project`). If calls fail with `INSUFFICIENT_SCOPES` / missing `read:project`, run:
    ```bash
    gh auth refresh -s project
    ```
+   Confirm with `gh auth status` (look for `project` / `read:project`). **Caveats:**
+   - `gh issue view` / `gh pr view --json projectItems` silently returns `[]` (exit 0) without `read:project` even when the item **is** on a board — do **not** gate on that JSON field.
+   - Repo-scoped GraphQL `projectItems { totalCount }` works **without** `project` scope, but counts cards on **any** project — it does **not** prove membership on org project `#1`. Use it only as a weak smoke check; the § A step-2 `item-list` filter is the real gate.
 2. **`gh` version floors** (check with `gh --version`):
    - `gh issue create --parent`: **≥ 2.94.0** (Issues 2.0 / [cli/cli#13057](https://github.com/cli/cli/pull/13057)). Older: use the GraphQL `addSubIssue` fallback below.
    - Name-based `gh project item-edit … --url --field --value`: **≥ 2.97.0** ([cli/cli#13807](https://github.com/cli/cli/pull/13807)). On 2.46–2.96, use the **node-id** `item-edit` path below (no `--url` / `--field` / `--value`).
@@ -21,13 +24,23 @@ Status column: `Backlog` → `Ready` → `In progress` → `In review` → `Done
 When the chat is clearly headed to a PR:
 
 1. Resolve the board issue for this work (existing GitHub issue already on project `#1`, or create one — see below).
-2. Keep Status in sync with the PR:
+2. **Add both the issue and the PR** to project `#1`, then verify they are on **that** board before treating the PR as submitted:
+   ```bash
+   gh project item-add 1 --owner IdeFrontend --url <issue-or-pr-url>
+   # Require project scope — proves org project #1 (not merely "on some project"):
+   gh project item-list 1 --owner IdeFrontend --format json --limit 200 \
+     --jq '.items[] | select(.content.number == <N>)'
+   ```
+   The `item-list` filter must print a row for the issue **and** a row for the PR. If it fails with missing `project` / `read:project`, run `gh auth refresh -s project` (or hand off — see below); do **not** treat a non-zero repo-scoped GraphQL `projectItems.totalCount` as enough (that only means “on some project”). Optional weak smoke (any project): GraphQL `issue` / `pullRequest { projectItems(first:1) { totalCount } }` — useful only when `item-list` is unavailable and you are already escalating.
+3. Keep Status in sync with the PR:
    - coding / branch exists → **In progress**
    - PR opened / awaiting review → **In review**
    - PR merged, or work abandoned/closed → **Done** (close the issue when Done)
-3. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
+4. Link the PR to the issue (`Fixes #N` / `Closes #N` or an explicit link).
 
 **If there is no board issue yet:** create a repo issue (`IdeFrontend/profiling-report`) with a clear title/body, add it to project `#1`, set Status **`In progress`**, then follow the Status map above.
+
+**If board write fails** (missing `project` scope, org OAuth App restriction on third-party tokens, `Resource not accessible by integration` / `Could not resolve to a ProjectV2`): do **not** leave the work off the board without a handoff. Post a short comment on the PR/issue with the URLs and ask someone with board access to run `item-add` for the issue **and** the PR and set Status to match step 3 (normally **In review**). Retry when credentials allow (`gh auth refresh -s project` when interactive).
 
 Skip for pure Q&A, local-only experiments, or when the user said not to open a PR / issue.
 
@@ -96,7 +109,7 @@ gh project item-edit --id <item-node-id> \
 ## Do not
 
 - Create board issues for every chat by default.
-- Leave PR-bound work invisible on the board, or skip Status updates when an issue already exists.
+- Open or leave a PR-bound chat with the issue or PR missing from project `#1` **without a posted handoff comment**, or skip Status updates when an item already exists.
 - Guess Product answers instead of filing a `needs-decision` sub-issue.
 - Poll / `/loop` waiting for question answers.
 - Skip the in-repo decision log when a board answer is product-normative.
