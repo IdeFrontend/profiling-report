@@ -97,19 +97,24 @@ function sortLabels(labels: string[]): string[] {
 
 function spansFromUtilizationJson(traceJson: unknown): Span[] {
   const events = readTraceEvents(traceJson);
+  // Prefer pid:tid so overlapping tids across pids do not clobber labels;
+  // tid-only is a fallback for producers that omit pid.
   const threadName = new Map<string, string>();
   for (const raw of events) {
     if (!raw || typeof raw !== 'object') continue;
     const e = raw as {
       ph?: string;
       name?: string;
+      pid?: unknown;
       tid?: unknown;
       args?: { name?: unknown };
     };
     if (e.ph !== 'M' || e.name !== 'thread_name') continue;
     const label = e.args?.name;
     if (typeof label !== 'string' || !label) continue;
-    threadName.set(String(e.tid ?? 0), label);
+    const tid = String(e.tid ?? 0);
+    threadName.set(`${e.pid ?? 0}:${tid}`, label);
+    threadName.set(tid, label);
   }
 
   const byLabel = new Map<string, Span>();
@@ -118,15 +123,18 @@ function spansFromUtilizationJson(traceJson: unknown): Span[] {
     const e = raw as {
       ph?: string;
       name?: string;
+      pid?: unknown;
       tid?: unknown;
       ts?: unknown;
       dur?: unknown;
       args?: Record<string, unknown>;
     };
     if (e.ph !== 'X') continue;
+    const tid = String(e.tid ?? 0);
     const label =
       (typeof e.name === 'string' && e.name ? e.name : null) ??
-      threadName.get(String(e.tid ?? 0));
+      threadName.get(`${e.pid ?? 0}:${tid}`) ??
+      threadName.get(tid);
     if (!label) continue;
     // Blank / null ts|dur must not become Number('') === 0.
     if (e.ts == null || e.ts === '' || e.dur == null || e.dur === '') continue;
@@ -185,10 +193,19 @@ function spansFromOccupancyCsv(
   }
   if (raw.length === 0) return [];
 
-  // Collapse duplicate CoreType labels first (last row wins), then derive
-  // overall / coverage from the surviving spans only ([DATA-60] one span/leaf).
+  // Collapse duplicate CoreType labels to the component envelope
+  // (min TickStart / max TickEnd) so multi-core packs cover the whole
+  // component, not the last CoreId alone ([DATA-60] one span/leaf).
   const collapsed = new Map<string, { label: string; startTick: number; endTick: number }>();
-  for (const r of raw) collapsed.set(r.label, r);
+  for (const r of raw) {
+    const prev = collapsed.get(r.label);
+    if (!prev) {
+      collapsed.set(r.label, { ...r });
+      continue;
+    }
+    if (r.startTick < prev.startTick) prev.startTick = r.startTick;
+    if (r.endTick > prev.endTick) prev.endTick = r.endTick;
+  }
 
   let minTick = Infinity;
   let maxTick = -Infinity;
@@ -246,7 +263,9 @@ export function aiCoreUtilizationThreadsFromPayloads(
       const threads = threadsFromSpans(spansFromUtilizationJson(parsed));
       if (threads.length > 0) return threads;
     } catch {
-      // Fall through to CSV.
+      console.warn(
+        '[profiling-report] aicore_utilization.json: invalid JSON, falling back to AiCoreOccupancy.csv',
+      );
     }
   }
   const occ = payloadByName(payloads, OCCUPANCY_NAMES);

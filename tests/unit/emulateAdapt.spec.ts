@@ -20,14 +20,9 @@ import {
   formatCounterArgValue,
   numericCounterArgs,
 } from '../../src/adapters/counterTracksEmulate';
-import {
-  AICORE_UTIL_COUNTER_COLOR,
-  LANE_COLOR_HEX,
-  MEMORY_UTIL_COUNTER_COLOR,
-} from '../../src/domain/laneColors';
+import { LANE_COLOR_HEX, MEMORY_UTIL_COUNTER_COLOR } from '../../src/domain/laneColors';
 import {
   AICORE_UTIL_CARD_NAME,
-  AICORE_UTIL_Y_MAX,
   parseCoveragePercent,
 } from '../../src/adapters/aicoreUtilizationEmulate';
 import { buildCannbotPayload } from '../../src/domain/cannbot';
@@ -1023,8 +1018,9 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(card).toBeDefined();
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     const aic = card!.threads[0]!;
-    expect(aic.counter?.yMax).toBe(AICORE_UTIL_Y_MAX);
-    expect(aic.counter?.colorHex).toBe(AICORE_UTIL_COUNTER_COLOR);
+    // Literals pin UI-66 0–100 domain + lane color (not the adapter constants).
+    expect(aic.counter?.yMax).toBe(100);
+    expect(aic.counter?.colorHex).toBe('#3B82F6');
     expect(aic.counter?.points[0]!.t).toBeCloseTo(2.226 * 1e3, 6);
     expect(aic.counter?.points[0]!.v).toBeCloseTo(68.81);
     expect(aic.counter?.points[1]!.t).toBeCloseTo((2.226 + 3.395) * 1e3, 6);
@@ -1218,13 +1214,13 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(jsonCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(80);
   });
 
-  it('PR-ASIM-020: duplicate CSV CoreType rows collapse before overall / coverage', () => {
+  it('PR-ASIM-020: duplicate CSV CoreType rows collapse to min/max envelope before coverage', () => {
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),
-      // First AIC row would inflate overall if counted; last AIC wins → 0..100 vs AIV0 0..50.
+      // Two AIC cores → envelope 0..1000 (not last-wins 0..100); AIV0 0..50.
       'AiCoreOccupancy.csv': enc.encode(
-        'CoreId,CoreTypeId,TickStart,TickEnd\n0,1,0,1000\n0,1,0,100\n0,2,0,50\n',
+        'CoreId,CoreTypeId,TickStart,TickEnd\n0,1,0,1000\n1,1,100,200\n0,2,0,50\n',
       ),
       'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n2,AIV0\n'),
       'KernelInfo.csv': enc.encode(
@@ -1233,9 +1229,43 @@ describe('npu-rep / loadReportSource profile routing', () => {
     });
     const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
-    // overall = 100 - 0 from collapsed rows; AIC 100%, AIV0 50%
+    // overall = 1000 - 0; AIC 100%, AIV0 5%
     expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
-    expect(card!.threads[1]!.counter!.points[0]!.v).toBeCloseTo(50);
+    expect(card!.threads[1]!.counter!.points[0]!.v).toBeCloseTo(5);
+  });
+
+  it('PR-ASIM-020: overlapping tid across pids keeps distinct thread_name labels', () => {
+    const utilJson = JSON.stringify({
+      traceEvents: [
+        { name: 'thread_name', ph: 'M', pid: 0, tid: 1, args: { name: 'AIC' } },
+        { name: 'thread_name', ph: 'M', pid: 1, tid: 1, args: { name: 'AIV0' } },
+        {
+          ph: 'X',
+          pid: 0,
+          tid: 1,
+          ts: 1,
+          dur: 2,
+          args: { utilization: '40%' },
+        },
+        {
+          ph: 'X',
+          pid: 1,
+          tid: 1,
+          ts: 3,
+          dur: 4,
+          args: { utilization: '80%' },
+        },
+      ],
+    });
+    const adapted = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'aicore_utilization.json': enc.encode(utilJson),
+    });
+    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
+    expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(40);
+    expect(card!.threads[1]!.counter!.points[0]!.v).toBeCloseTo(80);
   });
 
   it('PR-ASIM-009: gelu.npu-rep opens as emulate with swimlane + PIPE + ArchDiagram + 53 performance hints (no summary chrome)', () => {
@@ -1276,6 +1306,17 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const aicore = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(aicore?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(aicore?.threads[0]?.counter?.points[0]?.v).toBeCloseTo(68.81, 1);
+    // Demo fixture aicore_util.npu-rep must stay wired to the same Card (not gelu-only).
+    const aicoreUtilPack = loadReportSource(
+      new Uint8Array(readFileSync(resolve(__dirname, '../../data/aicore_util.npu-rep'))),
+    );
+    const aicoreDemo = aicoreUtilPack.swimlaneModel!.processes.find(
+      (p) => p.name === AICORE_UTIL_CARD_NAME,
+    );
+    expect(aicoreDemo?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    expect(aicoreDemo?.threads[0]?.counter?.points[0]?.v).toBeCloseTo(68.81, 1);
+    expect(aicoreDemo?.threads[0]?.counter?.yMax).toBe(100);
+    expect(aicoreDemo?.threads[0]?.counter?.colorHex).toBe('#3B82F6');
     expect(adapted.reportModel.profile).toBe('emulate');
     expect(adapted.reportModel.summary).toEqual({});
     expect(adapted.reportModel.pipeOccupancy.length).toBeGreaterThan(0);
