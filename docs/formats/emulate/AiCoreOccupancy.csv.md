@@ -18,9 +18,9 @@ One first-to-last recorded instruction span per core/component. Gaps inside the 
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `CoreId` | `INTEGER` | Hardware / simulated core id. |
-| `CoreTypeId` | `INTEGER` | FK → [`CoreTypes`](CoreTypes.csv.md) (`1` AIC, `2` AIV0, `3` AIV1 on gelu). |
-| `TickStart` | `INTEGER` | Start of the recorded interval, simulator ticks. |
-| `TickEnd` | `INTEGER` | End of the recorded interval, simulator ticks. |
+| `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
+| `CoreTypeId` | `INTEGER` | FK → [`CoreTypes`](CoreTypes.csv.md) (`1` AIC, `2` AIV0, `3` AIV1 on gelu). *inferred* |
+| `TickStart` | `(unspecified)` | Start of the recorded interval, simulator ticks. Adapter parses as integer. *inferred* |
+| `TickEnd` | `(unspecified)` | End of the recorded interval, simulator ticks. Adapter parses as integer. *inferred* |
 
 **Tick → timeline µs:** `µs = ticks / (KernelInfo.frequency_ghz × 1000)` when `frequency_ghz` is finite and &gt; 0. Coverage `%` when adapting without JSON: `(TickEnd − TickStart) / (max TickEnd − min TickStart) × 100` over kept rows.

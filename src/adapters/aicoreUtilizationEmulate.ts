@@ -12,6 +12,13 @@ import { idNameMap } from './pipeOccupancyEmulate';
 const US_TO_NS = 1e3;
 const LABEL_ORDER = ['AIC', 'AIV0', 'AIV1'] as const;
 
+/** Gelu / guide CoreTypeId → label when CoreTypes.csv is absent. */
+const DEFAULT_CORE_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['1', 'AIC'],
+  ['2', 'AIV0'],
+  ['3', 'AIV1'],
+]);
+
 /** Fixed 0–100 domain so bar height = coverage % of the lane (UI-66). */
 export const AICORE_UTIL_Y_MAX = 100;
 
@@ -155,7 +162,7 @@ function spansFromOccupancyCsv(
   for (const row of rows) {
     const typeRaw = (row.CoreTypeId ?? '').trim();
     if (!typeRaw) continue;
-    const label = coreNames.get(typeRaw) ?? (/^(AIC|AIV0|AIV1)$/i.test(typeRaw) ? typeRaw : null);
+    const label = coreNames.get(typeRaw) ?? DEFAULT_CORE_TYPE_LABELS.get(typeRaw) ?? null;
     if (!label) continue;
     const startTick = Number(row.TickStart);
     const endTick = Number(row.TickEnd);

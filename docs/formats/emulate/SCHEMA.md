@@ -1898,8 +1898,8 @@ Remaining gelu `manifest.json` tables.
 |--------|------|-------------|
 | `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
 | `CoreTypeId` | `INTEGER` | FK → CoreTypes. *inferred* |
-| `TickStart` | `INTEGER` | Simulation time in ticks. |
-| `TickEnd` | `INTEGER` | Simulation time in ticks. |
+| `TickStart` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
+| `TickEnd` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
 
 ### `AsmMetrics` {#asmmetrics}
 

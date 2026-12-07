@@ -970,6 +970,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
   it('PR-ASIM-020: aicore_utilization.json → AICore utilization Card (#180)', () => {
     expect(parseCoveragePercent('68.81%')).toBeCloseTo(68.81);
     expect(parseCoveragePercent(0.9702)).toBeCloseTo(97.02);
+    expect(parseCoveragePercent(1)).toBe(100);
     expect(parseCoveragePercent(100)).toBe(100);
     expect(parseCoveragePercent(-1)).toBeNull();
 
@@ -1023,6 +1024,57 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(aic.counter?.points[1]!.t).toBeCloseTo((2.226 + 3.395) * 1e3, 6);
     expect(aic.counter?.points[1]!.v).toBe(0);
   });
+
+  it('PR-ASIM-020: duplicate JSON ph:X for same label keeps last; CoreTypes-absent CSV uses 1/2/3 map', () => {
+    const utilJson = JSON.stringify({
+      traceEvents: [
+        {
+          name: 'AIC',
+          ph: 'X',
+          pid: 0,
+          tid: 1,
+          ts: 1,
+          dur: 2,
+          args: { utilization: '10%' },
+        },
+        {
+          name: 'AIC',
+          ph: 'X',
+          pid: 0,
+          tid: 1,
+          ts: 5,
+          dur: 3,
+          args: { utilization: '77%' },
+        },
+      ],
+    });
+    const jsonDup = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'aicore_utilization.json': enc.encode(utilJson),
+    });
+    const jsonCard = jsonDup.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    expect(jsonCard!.threads).toHaveLength(1);
+    expect(jsonCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(77);
+    expect(jsonCard!.threads[0]!.counter!.points[0]!.t).toBeCloseTo(5 * 1e3, 6);
+
+    const noCoreTypes = adaptEmulate({
+      'manifest.json': enc.encode(emulateManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+      'AiCoreOccupancy.csv': enc.encode(
+        'CoreId,CoreTypeId,TickStart,TickEnd\n0,1,0,100\n0,2,0,50\n0,3,0,25\n',
+      ),
+      'KernelInfo.csv': enc.encode(
+        'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
+      ),
+    });
+    const csvCard = noCoreTypes.swimlaneModel!.processes.find(
+      (p) => p.name === AICORE_UTIL_CARD_NAME,
+    );
+    expect(csvCard!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    expect(csvCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
+  });
+
   it('PR-ASIM-020: AiCoreOccupancy.csv fallback when JSON absent; hide when both absent', () => {
     const csvOnly = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
