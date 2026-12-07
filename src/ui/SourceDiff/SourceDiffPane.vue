@@ -811,11 +811,17 @@ function setScrollCss(css: number): void {
   scrollCss.value = applied;
 }
 
-/** Jump to a view row (change navigation); returns the device-px offset for the mirror. */
-function scrollToRow(index: number): number {
+/**
+ * Jump to a view row (change navigation).
+ * Returns the device-px offset for a later pane, or null before the ratio is measured
+ * so a CSS offset is not stored as device px.
+ */
+function scrollToRow(index: number): number | null {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  return deviceScrollFromCss(css, measurement.value?.dpr ?? 1);
+  const dpr = measurement.value?.dpr ?? 0;
+  if (!(dpr > 0)) return null;
+  return deviceScrollFromCss(css, dpr);
 }
 
 function getScrollCss(): number {

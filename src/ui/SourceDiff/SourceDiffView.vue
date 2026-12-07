@@ -257,11 +257,11 @@ watch(rightPane, (pane) => {
   if (sharedScroll.value) pane?.setScrollDevice(sharedScroll.value);
 });
 
-/** Move both panes to a view row. */
+/** Move both panes to a view row. An unmeasured pane returns null and does not seed a later mount. */
 function scrollToRow(index: number): void {
-  const css = leftPane.value?.scrollToRow(index);
-  const rightCss = rightPane.value?.scrollToRow(index);
-  const applied = css ?? rightCss;
+  const leftOffset = leftPane.value?.scrollToRow(index);
+  const rightOffset = rightPane.value?.scrollToRow(index);
+  const applied = leftOffset ?? rightOffset;
   if (applied != null) sharedScroll.value = applied;
 }
 

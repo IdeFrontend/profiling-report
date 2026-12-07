@@ -3,11 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { SourceCorrelationModel, SourceFileModel, SourceMetricsColumn } from '../../domain/types';
 import { t } from '../../i18n';
+import { resetSuduRuntimeForTests } from '../SourceView/suduRuntime';
 import SourceDiffPane from './SourceDiffPane.vue';
 import SourceDiffView from './SourceDiffView.vue';
 
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
+  dpr: 1,
+  holdPool: null as Promise<void> | null,
   diffModels: [] as {
     dispose: ReturnType<typeof vi.fn>;
     getLinesInfo: () => Promise<unknown>;
@@ -17,12 +20,16 @@ const sudu = vi.hoisted(() => ({
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
+    setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
   }[],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
-  newWorkerPool: vi.fn(async () => sudu.pool),
+  newWorkerPool: vi.fn(async () => {
+    if (sudu.holdPool) await sudu.holdPool;
+    return sudu.pool;
+  }),
   newDiffModel: vi.fn(() => {
     const model = {
       dispose: vi.fn(),
@@ -48,7 +55,7 @@ vi.mock('@sudu-ide/code-review', () => ({
   // Measurement-only editor: the pane never attaches or scrolls it.
   newEditor: vi.fn(() => ({
     dispose: vi.fn(),
-    getDevicePixelRatio: () => 1,
+    getDevicePixelRatio: () => sudu.dpr,
     getLineHeight: () => 18,
     getFontSize: () => 12,
     getFontFamily: () => 'monospace',
@@ -99,6 +106,8 @@ describe('SourceDiffView', () => {
     sudu.ranges.length = 0;
     sudu.sides.length = 0;
     sudu.views.length = 0;
+    sudu.dpr = 1;
+    sudu.holdPool = null;
   });
 
   it('rows follow the library ranges once the worker diff lands', async () => {
@@ -502,5 +511,63 @@ describe('SourceDiffView', () => {
     expect(panes()[0]!.props('highlightColumn')).toBe('relTime');
     expect(panes()[1]!.props('highlightColumn')).toBe('relTime');
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: a jump before measurement does not seed a baseline that appears later', async () => {
+    let release: () => void = () => {};
+    sudu.holdPool = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    resetSuduRuntimeForTests();
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd\ne', columns);
+    left.lines = [{ line: 5, values: { cycles: 9 } }];
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([left]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await nextTick();
+      const leftScroll = vi.spyOn(
+        wrapper.findAllComponents(SourceDiffPane)[0]!.vm.$.exposed as unknown as {
+          scrollToRow: (index: number) => number | null;
+        },
+        'scrollToRow',
+      );
+      (wrapper.vm as unknown as { findNext: () => void }).findNext();
+      // rowH is still 18, so index 4 is 72 CSS px. The old `dpr ?? 1` path returned 72.
+      expect(leftScroll).toHaveReturnedWith(null);
+
+      release();
+      sudu.holdPool = null;
+      await flushPromises();
+      await nextTick();
+      await wrapper.setProps({
+        baseline: correlation([file('cur', 'a\nb\nc\nd\ne', columns)]),
+      });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+
+      const rightView = sudu.views[sudu.sides.lastIndexOf(false)];
+      const deviceCalls = (rightView?.setVScrollPos as ReturnType<typeof vi.fn> | undefined)?.mock.calls.map(
+        (call) => call[0],
+      );
+      expect(deviceCalls ?? []).not.toContain(72);
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      release();
+      sudu.holdPool = null;
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      resetSuduRuntimeForTests();
+      wrapper.unmount();
+    }
   });
 });

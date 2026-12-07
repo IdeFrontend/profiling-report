@@ -1100,6 +1100,38 @@ describe('SourceDiffPane', () => {
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
+  it('PR-DIFF-235: a navigation jump before the ratio is measured returns no device offset', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    // rowH is still 18. `dpr ?? 1` would hand back 72 CSS px through the device-px contract.
+    expect(scrollToRow(4)).toBeNull();
+
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    // Line height 18 at ratio 2 is 9 CSS px; row 4 is 36 CSS px = 72 device px.
+    expect(scrollToRow(4)).toBe(72);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
   it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
