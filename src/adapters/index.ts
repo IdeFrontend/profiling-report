@@ -35,6 +35,11 @@ export {
   numericCounterArgs,
   formatCounterArgValue,
   counterTipRows,
+  mergeAiCoreUtilizationCard,
+  aiCoreUtilizationThreadsFromPayloads,
+  parseCoveragePercent,
+  AICORE_UTIL_CARD_NAME,
+  AICORE_UTIL_Y_MAX,
 } from './adaptEmulate';
 export { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 export { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';

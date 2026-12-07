@@ -18,6 +18,7 @@ import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { mergeCounterTracksFromTrace } from './counterTracksEmulate';
+import { mergeAiCoreUtilizationCard } from './aicoreUtilizationEmulate';
 import { parseCsv } from './parseCsv';
 import {
   csvTableFromPipeUtilizationHist,
@@ -41,6 +42,13 @@ export {
   formatCounterArgValue,
   counterTipRows,
 } from './counterTracksEmulate';
+export {
+  mergeAiCoreUtilizationCard,
+  aiCoreUtilizationThreadsFromPayloads,
+  parseCoveragePercent,
+  AICORE_UTIL_CARD_NAME,
+  AICORE_UTIL_Y_MAX,
+} from './aicoreUtilizationEmulate';
 
 /** Producer `manifest.json` only ([PROC-8]). */
 const MANIFEST_NAMES = ['manifest.json', 'Manifest.json'];
@@ -371,6 +379,8 @@ export function adaptEmulate(
         sourceTimeUnit: 'us',
       });
     }
+    // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
+    swimlaneModel = mergeAiCoreUtilizationCard(swimlaneModel, payloads);
   }
 
   // UI-55: prefer projected hist (aic_/aiv0_/aiv1_ *_ratio); omit raw PipesUtilization when hist exists.

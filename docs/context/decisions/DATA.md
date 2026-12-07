@@ -417,6 +417,23 @@ Format and statuses: [README.md](README.md).
 
 ---
 
+## DATA-60
+
+- **Resolved:** 2026-12-03
+- **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row); previously Sept 30 **out-of-scope**
+- **Question:** Is emulate AICore Utilization (MHTML §11.2.3.3 / guide §3) in scope, and which embeds / formulas fill it?
+- **Decision:**
+  1. **In scope** for the emulate viewer. Surface packet [aicore-utilization](../../views/aicore-utilization.md).
+  2. **Meaning:** `AiCoreOccupancy` = first-to-last instruction interval per core/component; gaps inside the span are included — **not** pipeline busy time. `aicore_utilization.json` `%` = component span ÷ overall first-to-last span (time **coverage**).
+  3. **Source shape — one span per component.** JSON: **one** `ph:"X"` per leaf (`ts`/`dur` + a single `args.utilization`). CSV: **one** `TickStart`/`TickEnd` row per resolved CoreType. This is **not** a Trace `ph:C` multi-sample time series ([DATA-57](./DATA.md)); gelu ships exactly three coverage values (AIC / AIV0 / AIV1). Duplicate labels collapse to the **last** row / `ph:"X"` **before** overall span and coverage % are derived.
+  4. **Source priority:** prefer [`aicore_utilization.json`](../../formats/emulate/aicore_utilization.json.md) when present; else [`AiCoreOccupancy.csv`](../../formats/emulate/AiCoreOccupancy.csv.md) + [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md). CSV tick→µs via `KernelInfo.frequency_ghz` (`µs = ticks / (frequency_ghz × 1000)`); missing frequency → omit CSV path. Ignore misleading JSON `displayTimeUnit: "ns"` (µs axis; [DATA-46](./interim/DATA.md#data-46) class).
+  5. **Labels:** AIC / AIV0 / AIV1 (`CoreTypeId` 1/2/3 on gelu via CoreTypes). Hide Card when neither embed yields usable rows ([DATA-30](./DATA.md)).
+  6. **Not** Compute AICore summary cards; **not** Trace `ph:C` memory CounterTracks ([DATA-57](./DATA.md)).
+- **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-66](./UI.md)
+- **Source:** Product 2026-12-03 (in scope; restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments) + `profiling_report_guide.md` §3 + gelu fixture check.
+
+---
+
 ## DATA-57
 
 - **Resolved:** 2026-11-17 (revised 2026-11-20 — generic CTEF counters + memory util collapse)

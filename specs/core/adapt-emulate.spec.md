@@ -26,6 +26,8 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Swim CounterTracks ([DATA-57](../../docs/context/decisions/DATA.md) / [UI-61](../../docs/context/decisions/UI.md)).** Append CounterTrack Cards from every Trace **`ph:C`** with numeric `args` via `mergeCounterTracksFromTrace` (Card = `process_name`, lane = `ph:C` name, args = series; folder + `counterSeries` when N>1, default-collapsed; memory `%`+KB same multi-series; skip empty shells; same-`ts` keeps **last** per series; no Trace→`overviewSeries` — 统计分析 stays Sampling-only ([DATA-32](../../docs/context/decisions/DATA.md) / [DATA-39](../../docs/context/decisions/DATA.md))). Standalone CTEF JSON uses the same merge in `adaptChromeTrace`.
 
+**AICore utilization (#180 / [DATA-60](../../docs/context/decisions/DATA.md) / [UI-66](../../docs/context/decisions/UI.md)).** When a swimlane exists, append an **AICore utilization** Card via `mergeAiCoreUtilizationCard`. Prefer `aicore_utilization.json` `ph:"X"` (`ts`/`dur` µs, `args.utilization` coverage %); else `AiCoreOccupancy.csv` + `CoreTypes` with tick→µs via `KernelInfo.frequency_ghz`. Leaves AIC / AIV0 / AIV1 as CounterTrack plateaus (`yMax` 100, height = coverage %). Absent both → no Card.
+
 **Roofline (DATA-57a).** When `AnalysisState` says `roofline` passed (or AnalysisState is absent) and `RooflinePoints` + compute/bandwidth peaks are packed, fill `reportModel.roofline` via `rooflineFromEmulatePayloads` (GOPS→TOps/s; per-unit dtype×bandwidth roofs matching producer HTML). `roofline.json` is fallback when CSVs are absent. Do **not** invent points from ExecutedInstructions / VectorUtilizations ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
 
 **Omit gap panels.** Do not invent FLOPS/BW summary cards from compute CSVs. Do not invent overview series from PipeUtilization ratios or Trace util pipes.
@@ -58,6 +60,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 18. **PR-ASIM-017** — Queue-util `ph:C` (PUSHQ and other pipes) → CounterTracks named by `ph:C` name with depth auto-Y; empty shells omitted.
 19. **PR-ASIM-018** — Standalone `adaptChromeTrace` merges the same `ph:C` CounterTracks (DATA-57).
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
+21. **PR-ASIM-020** — `aicore_utilization.json` → **AICore utilization** Card with AIC/AIV0/AIV1 CounterTrack plateaus (coverage %); CSV+CoreTypes+freq fallback when JSON absent; when both embeds present prefer JSON; Occupancy without `frequency_ghz` → no Card (same as both absent); both absent → no Card (#180 / DATA-60 / UI-66).
 
 ## Edge Cases
 
@@ -94,3 +97,4 @@ Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS labe
 - **2026-09-17** — PR-ASIM-007: multi-core native tracing reports merged with remapped pids.
 - **2026-09-18** — DATA-47: no summary cards / meta for emulate; drop KernelInfo → summary map.
 - **2026-09-22** — M4 performance-hints join (PR-ASIM-009…012): `HintMessages` / `HintTypes` / `InstructionHints` / `KernelHints` / `SourceLineHints` → `performanceHints` + capability `performanceHints`.
+- **2026-12-03** — PR-ASIM-020: AICore utilization Card from JSON / Occupancy CSV (#180 / DATA-60 / UI-66).

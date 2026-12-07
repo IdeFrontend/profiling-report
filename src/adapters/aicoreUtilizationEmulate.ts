@@ -1,0 +1,255 @@
+/**
+ * Emulate AICore utilization / coverage → swim Card (#180 / DATA-60 / UI-66).
+ * Prefer aicore_utilization.json; else AiCoreOccupancy.csv + CoreTypes + frequency_ghz.
+ * Source is one span + one % per leaf (not a ph:C series). Bars reuse CounterTrack
+ * paint via a synthetic two-point plateau (start→coverage%, end→0, yMax 100).
+ */
+
+import type { SwimCounterPoint, SwimlaneModel, SwimProcess, SwimThread } from '../domain/types';
+import { parseCsv } from './parseCsv';
+import { idNameMap } from './pipeOccupancyEmulate';
+
+const US_TO_NS = 1e3;
+const LABEL_ORDER = ['AIC', 'AIV0', 'AIV1'] as const;
+
+/** Fixed 0–100 domain so bar height = coverage % of the lane (UI-66). */
+export const AICORE_UTIL_Y_MAX = 100;
+
+/** Distinct from memory-util CounterTrack red (#E7434A). */
+export const AICORE_UTIL_COUNTER_COLOR = '#3B82F6';
+
+export const AICORE_UTIL_CARD_ID = 'p-aicore-utilization';
+export const AICORE_UTIL_CARD_NAME = 'AICore utilization';
+
+const AICORE_JSON_NAMES = ['aicore_utilization.json', 'AiCoreUtilization.json'];
+const OCCUPANCY_NAMES = ['AiCoreOccupancy.csv', 'aicoreoccupancy.csv'];
+const CORE_TYPE_NAMES = ['CoreTypes.csv', 'coretypes.csv'];
+const KERNEL_INFO_NAMES = ['KernelInfo.csv', 'kernelinfo.csv'];
+
+type Span = { label: string; startUs: number; endUs: number; coveragePct: number };
+
+function payloadByName(
+  payloads: Record<string, Uint8Array>,
+  names: string[],
+): Uint8Array | undefined {
+  for (const name of names) {
+    if (payloads[name]) return payloads[name];
+    const found = Object.keys(payloads).find((k) => k.toLowerCase() === name.toLowerCase());
+    if (found) return payloads[found];
+  }
+  return undefined;
+}
+
+function decodeUtf8(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+/** Parse `"68.81%"` / `68.81` / `0.6881` → percent in (0, 100], else null. */
+export function parseCoveragePercent(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    if (raw <= 1) return raw * 100;
+    if (raw <= 100) return raw;
+    return null;
+  }
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const pct = s.endsWith('%');
+  const n = Number(pct ? s.slice(0, -1).trim() : s);
+  if (!Number.isFinite(n) || n < 0) return null;
+  if (pct) return n <= 100 ? n : null;
+  if (n <= 1) return n * 100;
+  if (n <= 100) return n;
+  return null;
+}
+
+function readTraceEvents(traceJson: unknown): unknown[] {
+  if (Array.isArray(traceJson)) return traceJson;
+  if (traceJson && typeof traceJson === 'object') {
+    const te = (traceJson as { traceEvents?: unknown }).traceEvents;
+    if (Array.isArray(te)) return te;
+  }
+  return [];
+}
+
+function sortLabels(labels: string[]): string[] {
+  const rank = new Map<string, number>(LABEL_ORDER.map((l, i) => [l, i]));
+  return [...labels].sort((a, b) => {
+    const ra = rank.get(a);
+    const rb = rank.get(b);
+    if (ra != null && rb != null) return ra - rb;
+    if (ra != null) return -1;
+    if (rb != null) return 1;
+    return a.localeCompare(b);
+  });
+}
+
+function spansFromUtilizationJson(traceJson: unknown): Span[] {
+  const events = readTraceEvents(traceJson);
+  const threadName = new Map<string, string>();
+  for (const raw of events) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as {
+      ph?: string;
+      name?: string;
+      tid?: unknown;
+      args?: { name?: unknown };
+    };
+    if (e.ph !== 'M' || e.name !== 'thread_name') continue;
+    const label = e.args?.name;
+    if (typeof label !== 'string' || !label) continue;
+    threadName.set(String(e.tid ?? 0), label);
+  }
+
+  const byLabel = new Map<string, Span>();
+  for (const raw of events) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as {
+      ph?: string;
+      name?: string;
+      tid?: unknown;
+      ts?: unknown;
+      dur?: unknown;
+      args?: Record<string, unknown>;
+    };
+    if (e.ph !== 'X') continue;
+    const label =
+      (typeof e.name === 'string' && e.name ? e.name : null) ??
+      threadName.get(String(e.tid ?? 0));
+    if (!label) continue;
+    const ts = Number(e.ts);
+    const dur = Number(e.dur);
+    if (!Number.isFinite(ts) || !Number.isFinite(dur) || dur <= 0) continue;
+    const coveragePct = parseCoveragePercent(e.args?.utilization);
+    if (coveragePct == null || coveragePct <= 0) continue;
+    byLabel.set(label, { label, startUs: ts, endUs: ts + dur, coveragePct });
+  }
+  return sortLabels([...byLabel.keys()]).map((l) => byLabel.get(l)!);
+}
+
+function frequencyGhzFromKernelInfo(bytes: Uint8Array | undefined): number | null {
+  if (!bytes) return null;
+  const { rows } = parseCsv(decodeUtf8(bytes));
+  for (const row of rows) {
+    const attr = (row.KernelInfoAttr ?? row.Attr ?? '').trim();
+    if (attr !== 'frequency_ghz') continue;
+    const v = Number(row.KernelInfoVal ?? row.Val);
+    if (Number.isFinite(v) && v > 0) return v;
+  }
+  return null;
+}
+
+function spansFromOccupancyCsv(
+  occupancyBytes: Uint8Array,
+  coreTypesBytes: Uint8Array | undefined,
+  kernelInfoBytes: Uint8Array | undefined,
+): Span[] {
+  const freq = frequencyGhzFromKernelInfo(kernelInfoBytes);
+  if (freq == null) return [];
+  const ticksToUs = (ticks: number) => ticks / (freq * 1000);
+
+  const coreNames = idNameMap(coreTypesBytes, ['CoreTypeId', 'CoreTypeName']);
+  const { rows } = parseCsv(decodeUtf8(occupancyBytes));
+  const raw: { label: string; startTick: number; endTick: number }[] = [];
+  for (const row of rows) {
+    const typeRaw = (row.CoreTypeId ?? '').trim();
+    if (!typeRaw) continue;
+    const label = coreNames.get(typeRaw) ?? (/^(AIC|AIV0|AIV1)$/i.test(typeRaw) ? typeRaw : null);
+    if (!label) continue;
+    const startTick = Number(row.TickStart);
+    const endTick = Number(row.TickEnd);
+    if (!Number.isFinite(startTick) || !Number.isFinite(endTick) || endTick <= startTick) continue;
+    raw.push({ label, startTick, endTick });
+  }
+  if (raw.length === 0) return [];
+
+  // Collapse duplicate CoreType labels first (last row wins), then derive
+  // overall / coverage from the surviving spans only ([DATA-60] one span/leaf).
+  const collapsed = new Map<string, { label: string; startTick: number; endTick: number }>();
+  for (const r of raw) collapsed.set(r.label, r);
+
+  let minTick = Infinity;
+  let maxTick = -Infinity;
+  for (const r of collapsed.values()) {
+    if (r.startTick < minTick) minTick = r.startTick;
+    if (r.endTick > maxTick) maxTick = r.endTick;
+  }
+  const overall = maxTick - minTick;
+  if (!(overall > 0)) return [];
+
+  const byLabel = new Map<string, Span>();
+  for (const r of collapsed.values()) {
+    byLabel.set(r.label, {
+      label: r.label,
+      startUs: ticksToUs(r.startTick),
+      endUs: ticksToUs(r.endTick),
+      coveragePct: ((r.endTick - r.startTick) / overall) * 100,
+    });
+  }
+  return sortLabels([...byLabel.keys()]).map((l) => byLabel.get(l)!);
+}
+
+function threadsFromSpans(spans: Span[]): SwimThread[] {
+  const threads: SwimThread[] = [];
+  for (const s of spans) {
+    const startNs = s.startUs * US_TO_NS;
+    const endNs = s.endUs * US_TO_NS;
+    if (!(endNs > startNs)) continue;
+    const points: SwimCounterPoint[] = [
+      { t: startNs, v: s.coveragePct },
+      { t: endNs, v: 0 },
+    ];
+    threads.push({
+      id: `aicore-util-${s.label}`,
+      name: s.label,
+      events: [],
+      counter: {
+        points,
+        yMax: AICORE_UTIL_Y_MAX,
+        colorHex: AICORE_UTIL_COUNTER_COLOR,
+      },
+    });
+  }
+  return threads;
+}
+
+/** Build AICore utilization CounterTrack leaves from payloads (JSON preferred). */
+export function aiCoreUtilizationThreadsFromPayloads(
+  payloads: Record<string, Uint8Array>,
+): SwimThread[] {
+  const jsonBytes = payloadByName(payloads, AICORE_JSON_NAMES);
+  if (jsonBytes) {
+    try {
+      const parsed = JSON.parse(decodeUtf8(jsonBytes));
+      const threads = threadsFromSpans(spansFromUtilizationJson(parsed));
+      if (threads.length > 0) return threads;
+    } catch {
+      // Fall through to CSV.
+    }
+  }
+  const occ = payloadByName(payloads, OCCUPANCY_NAMES);
+  if (!occ) return [];
+  return threadsFromSpans(
+    spansFromOccupancyCsv(
+      occ,
+      payloadByName(payloads, CORE_TYPE_NAMES),
+      payloadByName(payloads, KERNEL_INFO_NAMES),
+    ),
+  );
+}
+
+/** Append AICore utilization Card when embeds yield leaves (#180). */
+export function mergeAiCoreUtilizationCard(
+  model: SwimlaneModel,
+  payloads: Record<string, Uint8Array>,
+): SwimlaneModel {
+  const threads = aiCoreUtilizationThreadsFromPayloads(payloads);
+  if (threads.length === 0) return model;
+  const proc: SwimProcess = {
+    id: AICORE_UTIL_CARD_ID,
+    name: AICORE_UTIL_CARD_NAME,
+    threads,
+  };
+  return { ...model, processes: [...model.processes, proc] };
+}

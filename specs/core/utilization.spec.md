@@ -29,6 +29,8 @@ counterUtilizationFraction(thread, minTime, maxTime): number | undefined
 
 **Counter utilization fraction.** `counterUtilizationFraction` returns a 0–1 fraction for gutter `barWidth` when the leaf has `counter` and a ratio key: time-weighted mean scaled to percent (`yMax ≤ 1` → treat as 0–1 fraction ×100; else already-percent), then `/100`, clamped 0–1. Absolute counters → `undefined` (no bar).
 
+**AICore coverage plateaus ([UI-66](../../docs/context/decisions/UI.md) / [DATA-60](../../docs/context/decisions/DATA.md)).** Emulate AICore utilization leaves reuse CounterTrack paint with a synthetic two-point plateau, but leaf names (`AIC` / `AIV0` / `AIV1`) are **not** ratio keys, so `counterUtilizationFraction` stays `undefined`. Do not treat that as missing paint — timeline bar height is the coverage SSOT. A time-weighted mean of the plateau over the full model span would dilute coverage % and is **not** the intended gutter number.
+
 ## Acceptance Criteria
 
 1. **PR-UTIL-001** — Merges overlapping intervals instead of double-counting.
@@ -44,9 +46,10 @@ No events in window → 0. Events entirely outside → 0. Single event covering 
 
 ## Dependencies
 
-[swimlane-model](./swimlane-model.spec.md), [DATA-59](../../docs/context/decisions/DATA.md).
+[swimlane-model](./swimlane-model.spec.md), [DATA-59](../../docs/context/decisions/DATA.md), [UI-66](../../docs/context/decisions/UI.md).
 
 ## Changelog
+- **2026-12-07** — Note AICore synthetic plateaus vs DATA-59 gutter mean ([UI-66](../../docs/context/decisions/UI.md)).
 - **2026-11-25** — DATA-59: counter ratio keys, time-weighted mean, util fraction (PR-UTIL-004…006).
 - **2026-11-18** — #205 / PR-UTIL-003: document that duration-0 ticks add no util coverage.
 - **2026-08-05** — Initial spec. Core behaviors established.
