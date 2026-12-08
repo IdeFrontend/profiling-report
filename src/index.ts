@@ -23,7 +23,11 @@ export {
   chromeTraceToSwimlane,
   isMissingSourceEmbed,
   mockSourceCorrelation,
+  modelNeedsSourceResolve,
   resolveMissingSourceFiles,
+  sourceBasename,
+  sourceResolveRequests,
+  workspaceSourceResolver,
   coreNameToPipeSide,
   csvTableFromPipeUtilizationHist,
   emptyReportViewModel,
@@ -46,8 +50,11 @@ export {
 
 export type * from './domain/types';
 export type {
+  PickSourceWorkspace,
   ResolveSourceFile,
   ResolveSourceFileRequest,
+  SourceWorkspaceFile,
+  SourceWorkspacePick,
 } from './adapters';
 export {
   DEFAULT_DEPENDENCY_DEPTH,
@@ -55,8 +62,11 @@ export {
   normalizeDependencyDepth,
 } from './domain/types';
 
+export { newBaselineId } from './domain/baselineId';
+
 export { buildCannbotPayload, CANNBOT_PROMPT } from './domain/cannbot';
 export type {
+  CannbotBaselineContext,
   CannbotPayload,
   CannbotReportMeta,
   CannbotScope,

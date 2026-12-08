@@ -1,45 +1,65 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { markRaw, nextTick } from 'vue';
+import { defineComponent, h, markRaw, nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import ProfilingReport from './ProfilingReport.vue';
+import { nextCompareBaselineId } from './compareBaselines';
 import TimelineView from '../TimelineView/TimelineView.vue';
 import SourceView from '../SourceView/SourceView.vue';
+import SourceDiffView from '../SourceDiff/SourceDiffView.vue';
 import ContextMenu from '../ContextMenu/ContextMenu.vue';
 import ReportToolbar from '../ReportToolbar/ReportToolbar.vue';
 import * as adapters from '../../adapters';
+import { t } from '../../i18n';
 import { emptyReportViewModel } from '../../adapters/adaptRep';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import { MISSING_SOURCE_EMBED_PREFIX } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import { resolveMissingSourceFiles, workspaceSourceResolver } from '../../adapters';
+import { sourceWorkspaceFromTexts } from '../../export/stitchHtmlReport';
 import { firstLabelledMemoryTopology } from '../../adapters/memoryTopology';
 import { topologyFromArchDiagramMetrics } from '../../adapters/emulateMemoryTopology';
 import { CANNBOT_PROMPT } from '../../domain/cannbot';
 import type { CannbotPayload } from '../../domain/cannbot';
-import type { SwimlaneModel } from '../../domain/types';
+import type {
+  AdaptedReport,
+  Baseline,
+  BaselineRow,
+  MemoryTopologyModel,
+  ReportCapability,
+  SourceCorrelationModel,
+  SwimlaneModel,
+} from '../../domain/types';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED } from '../panelResize';
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => ({ getNumThreads: () => 3 })),
-  newEditor: vi.fn(() => ({
-    setModel: vi.fn(),
-    setVScrollListener: vi.fn(),
-    setVScrollVisible: vi.fn(),
-    setCaretListener: vi.fn(),
-    setPosition: vi.fn(),
-    setTheme: vi.fn(),
-    getPosition: vi.fn(() => ({ lineNumber: 1, column: 1 })),
-    revealLine: vi.fn(),
-    revealLineInCenter: vi.fn(),
-    focus: vi.fn(),
-    dispose: vi.fn(),
-    getDevicePixelRatio: () => 1,
-    getLineHeight: () => 18,
-    getEditorHeight: () => 200,
-    getMaxVScrollPos: () => 0,
-    getNumLines: () => 10,
-    getFontSize: () => 12,
-    getFontFamily: () => 'monospace',
-    setVScrollPos: vi.fn(),
-  })),
+  // Stateful caret: source-line echoes read it back after setPosition.
+  newEditor: vi.fn(() => {
+    let line = 1;
+    return {
+      setModel: vi.fn(),
+      setVScrollListener: vi.fn(),
+      setVScrollVisible: vi.fn(),
+      setCaretListener: vi.fn(),
+      setPosition: vi.fn((position: { lineNumber: number }) => {
+        line = position.lineNumber;
+      }),
+      setTheme: vi.fn(),
+      getPosition: vi.fn(() => ({ lineNumber: line, column: 1 })),
+      highlightRanges: vi.fn(),
+      revealLine: vi.fn(),
+      revealLineInCenter: vi.fn(),
+      focus: vi.fn(),
+      dispose: vi.fn(),
+      getDevicePixelRatio: () => 1,
+      getLineHeight: () => 18,
+      getEditorHeight: () => 200,
+      getMaxVScrollPos: () => 0,
+      getNumLines: () => 10,
+      getFontSize: () => 12,
+      getFontFamily: () => 'monospace',
+      setVScrollPos: vi.fn(),
+    };
+  }),
   newTextModel: vi.fn(() => ({ dispose: vi.fn() })),
 }));
 
@@ -77,6 +97,11 @@ function depsModel(): SwimlaneModel {
     minTime: 0,
     maxTime: 1000,
   };
+}
+
+function markedCorrelation(marker: string): SourceCorrelationModel {
+  const base = { ...mockSourceCorrelation(), mock: false };
+  return { ...base, files: [{ ...base.files[0]!, text: marker }] };
 }
 
 function topologyReport() {
@@ -129,6 +154,8 @@ function heatmapReport() {
   const blocks = Array.from({ length: 32 }, (_, index) => ({
     index,
     state: index < 3 ? ('withData' as const) : ('withoutData' as const),
+    intensity: index < 3 ? 1 : 0,
+    accessCount: index < 3 ? 16 : 0,
   }));
   return {
     ...topologyReport(),
@@ -144,6 +171,8 @@ function heatmapReport() {
               memoryName: 'UB',
               columns: 8,
               rows: 4,
+              cellSize: 128,
+              baseAddress: 0,
               blocks,
               totalBytes: 1024,
               usedBytes: 96,
@@ -1392,18 +1421,19 @@ describe('ProfilingReport scaffold', () => {
     await flushPromises();
 
     expect(wrapper.find('[data-testid="op-selector"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="op-selector-label"]').text()).toBe('op1');
+    // Trigger shows the selected pack's first operator row, not the archive stem.
+    expect(wrapper.find('[data-testid="op-selector-label"]').text()).toBe('add_custom (op1)');
     expect(wrapper.vm.selectedOperatorId).toBe('op1.npu.rep');
 
     await wrapper.find('[data-testid="op-selector"] button').trigger('click');
     const items = wrapper.findAll('[data-testid="op-item"]');
     expect(items).toHaveLength(2);
-    expect(items.map((i) => i.text())).toEqual(['op1', 'op2']);
+    expect(items.map((i) => i.text())).toEqual(['add_custom (op1)', 'add_custom (op2)']);
     expect(items[0].attributes('aria-selected')).toBe('true');
     await items[1].trigger('click');
 
     expect(wrapper.vm.selectedOperatorId).toBe('op2.npu.rep');
-    expect(wrapper.find('[data-testid="op-selector-label"]').text()).toBe('op2');
+    expect(wrapper.find('[data-testid="op-selector-label"]').text()).toBe('add_custom (op2)');
     expect(wrapper.find('[data-testid="profiling-report"]').exists()).toBe(true);
 
     await wrapper.find('[data-testid="op-selector"] button').trigger('click');
@@ -1836,6 +1866,121 @@ describe('ProfilingReport scaffold', () => {
     }
   });
 
+  /** Two packs share one stamped row list, like loadReportSource's flattened rows. */
+  async function mountMultiPackOverview() {
+    const { vi } = await import('vitest');
+    const adapters = await import('../../adapters');
+    const swim = { processes: [], minTime: 0, maxTime: 1 };
+    const operatorRows = [
+      {
+        opName: 'alpha-op',
+        opType: 'vector',
+        taskDurationUs: 1,
+        blockDim: 1,
+        gridSize: 1,
+        blockSize: 1,
+        sourceOperatorId: 'a.npu.rep',
+      },
+      {
+        opName: 'beta-op',
+        opType: 'vector',
+        taskDurationUs: 2,
+        blockDim: 1,
+        gridSize: 1,
+        blockSize: 1,
+        sourceOperatorId: 'b.npu.rep',
+      },
+    ];
+    const reportA = {
+      ...emptyReportViewModel(),
+      summary: { opName: 'alpha-op', taskDurationUs: 1 },
+      operatorRows,
+    };
+    const reportB = {
+      ...emptyReportViewModel(),
+      summary: { opName: 'beta-op', taskDurationUs: 2 },
+      operatorRows,
+    };
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue({
+      swimlaneModel: swim,
+      reportModel: reportA,
+      capabilities: [],
+      operators: [
+        { id: 'a.npu.rep', label: 'alpha-op' },
+        { id: 'b.npu.rep', label: 'beta-op' },
+      ],
+      operatorReports: {
+        'a.npu.rep': { swimlaneModel: swim, reportModel: reportA, capabilities: [] },
+        'b.npu.rep': { swimlaneModel: swim, reportModel: reportB, capabilities: [] },
+      },
+      selectedOperatorId: 'a.npu.rep',
+    });
+    const wrapper = mount(ProfilingReport, { props: { source: new ArrayBuffer(8) } });
+    await flushPromises();
+    await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+    await nextTick();
+    return { wrapper, spy };
+  }
+
+  it('PR-ROOT-005e: Overview row selection and OP selector stay in sync', async () => {
+    const { wrapper, spy } = await mountMultiPackOverview();
+    try {
+      const overview = wrapper.find('[data-testid="operator-overview"]');
+      const rows = overview.findAll('tbody tr');
+      expect(rows).toHaveLength(2);
+
+      await rows[1].trigger('click');
+      await nextTick();
+      expect(wrapper.vm.selectedOperatorId).toBe('b.npu.rep');
+      await wrapper.find('[data-testid="op-selector"] button').trigger('click');
+      expect(wrapper.findAll('[data-testid="op-item"]')[1].attributes('aria-selected')).toBe('true');
+
+      await wrapper.findAll('[data-testid="op-item"]')[0].trigger('click');
+      await nextTick();
+      expect(wrapper.vm.selectedOperatorId).toBe('a.npu.rep');
+      const selected = wrapper.findAll('[data-testid="operator-overview"] tbody tr[aria-selected="true"]');
+      expect(selected).toHaveLength(1);
+      expect(selected[0].text()).toContain('alpha-op');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('PR-ROOT-005f: clicking the Overview operator name switches to the timeline tab', async () => {
+    const { wrapper, spy } = await mountMultiPackOverview();
+    try {
+      await wrapper.find('button.pr-operator-overview__op-name').trigger('click');
+      await nextTick();
+      expect(wrapper.find('[data-testid="tab-timeline"]').classes()).toContain(
+        'pr-tabs__tab--active',
+      );
+      expect(wrapper.find('[data-testid="operator-overview"]').exists()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("PR-ROOT-005g: OP selector label equals the selected pack's first Overview OpName", async () => {
+    const { wrapper, spy } = await mountMultiPackOverview();
+    try {
+      const label = () => wrapper.find('[data-testid="op-selector-label"]').text();
+      const opNames = () =>
+        wrapper.findAll('button.pr-operator-overview__op-name').map((button) => button.text());
+
+      expect(label()).toBe('alpha-op');
+      expect(label()).toBe(opNames()[0]);
+
+      await wrapper.find('[data-testid="op-selector"] button').trigger('click');
+      await wrapper.findAll('[data-testid="op-item"]')[1].trigger('click');
+      await nextTick();
+      expect(wrapper.vm.selectedOperatorId).toBe('b.npu.rep');
+      expect(label()).toBe('beta-op');
+      expect(label()).toBe(opNames()[1]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('PR-ROOT-008: cannbot buttons emit cannbot-request with scoped payload; cooldown swallows repeat clicks', async () => {
     vi.useFakeTimers();
     const reportModel = {
@@ -1890,6 +2035,84 @@ describe('ProfilingReport scaffold', () => {
     const summaryPayload = all[1]![0] as CannbotPayload;
     expect(summaryPayload.scope).toBe('summary');
     expect((summaryPayload.data.summary as { opName?: string }).opName).toBe('matmul_v3');
+
+    wrapper.unmount();
+  });
+
+  it('uses all current baseline rows in panel order when starting CANNWork analysis', async () => {
+    vi.useFakeTimers();
+    const pack = (opName?: string): AdaptedReport => ({
+      reportModel: { ...emptyReportViewModel(), summary: { opName, taskDurationUs: 900 } },
+      swimlaneModel: null,
+    });
+    const firstPath = 'C:/reports/基线 A.npu-rep';
+    const baselineReports = {
+      b1: {
+        baselineId: 'b1',
+        report: {
+          ...pack('Pack default'),
+          operators: [{ id: 'other.npu.rep', label: 'Other' }, { id: 'Add', label: 'Short Add' }],
+          operatorReports: { 'other.npu.rep': pack(), Add: pack('Add::kernel') },
+        },
+      },
+      b2: { baselineId: 'b2', report: pack('Secondary') },
+      b3: { baselineId: 'b3', report: pack('ThirdAdd') },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), summary: { opName: 'Add', taskDurationUs: 1000 } },
+        baselines: [
+          { id: 'b1', name: 'First', path: firstPath },
+          { id: 'b2', name: 'Second', path: 'C:/reports/b.npu-rep' },
+          { id: 'b3', name: 'Third', path: 'C:/reports/c.npu-rep' },
+        ],
+        baselineRows: [
+          { id: 'row1', baselineId: 'b1', operatorId: '' },
+          { id: 'row2', baselineId: 'b2', operatorId: '' },
+        ],
+        baselineReports,
+      },
+    });
+
+    async function pickBaselineOption(prefix: string, value: string) {
+      await wrapper.get(`[data-testid="${prefix}-select"] .pr-metric-select__trigger`).trigger('click');
+      document.querySelector<HTMLElement>(`[data-testid="${prefix}-option-${value}"]`)!.click();
+      await wrapper.setProps({ baselineRows: wrapper.emitted('update:baselineRows')!.at(-1)![0] as BaselineRow[] });
+    }
+
+    async function analyze() {
+      const previousCount = wrapper.emitted('cannbot-request')?.length ?? 0;
+      vi.advanceTimersByTime(1000);
+      await wrapper.get('[data-testid="cannbot-summary"]').trigger('click');
+      const requests = wrapper.emitted<CannbotPayload[]>('cannbot-request')!;
+      expect(requests).toHaveLength(previousCount + 1);
+      return requests.at(-1)![0];
+    }
+
+    expect(await analyze()).toMatchObject({
+      op_name: 'Add',
+      baseline_comparisons: [
+        { row_number: 1, report_path: firstPath, op_name: 'Add::kernel' },
+        { row_number: 2, report_path: 'C:/reports/b.npu-rep', op_name: 'Secondary' },
+      ],
+    });
+    await pickBaselineOption('aside-baseline-operator', 'other.npu.rep');
+    await pickBaselineOption('aside-baseline-2', 'b1');
+    const secondRow = { row_number: 2, report_path: firstPath, op_name: 'Add::kernel' };
+    expect((await analyze()).baseline_comparisons).toEqual([
+      { row_number: 1, report_path: firstPath, op_name: 'Other' },
+      secondRow,
+    ]);
+    await pickBaselineOption('aside-baseline', 'b3');
+    expect((await analyze()).baseline_comparisons).toEqual([
+      { row_number: 1, report_path: 'C:/reports/c.npu-rep', op_name: 'ThirdAdd' },
+      secondRow,
+    ]);
+    await wrapper.setProps({ baselineReports: { b1: baselineReports.b1 } });
+    expect((await analyze()).baseline_comparisons).toEqual([secondRow]);
+    await wrapper.setProps({ baselines: [], baselineRows: [] });
+    expect(await analyze()).not.toHaveProperty('baseline_comparisons');
 
     wrapper.unmount();
   });
@@ -2008,7 +2231,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-027: the heat column leaves the overlay’s diagram geometry alone', async () => {
     const src = (await import('./ProfilingReport.vue?raw')).default as string;
-    // Overlay ground is literal `#1a1a1a` (not `--pr-bg-aside`, which light-theme remaps).
+    // Overlay ground is literal `#1a1a1a` (dark-only chrome, not `--pr-bg-aside`).
     expect(src).toMatch(/\.pr-topo-fs\s*\{[^}]*background:\s*#1a1a1a/s);
     expect(src).not.toMatch(/\.pr-topo-fs\s*\{[^}]*background:\s*var\(--pr-bg-aside/s);
     expect(src).toMatch(/\.pr-topo-fs__heat\s*\{[^}]*flex:\s*0\s+0\s+400px/s);
@@ -2515,6 +2738,208 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-035: 概览 tab is first; 时间线 stays default; 概览 mounts the overview', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'overview-tab',
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          operatorRows: [
+            {
+              opName: 'gather_2d_custom',
+              opType: 'vector',
+              taskDurationUs: 0.73,
+              blockDim: 40,
+              gridSize: 85.25,
+              blockSize: 32,
+            },
+            {
+              opName: 'matmul_leakyrelu',
+              opType: 'cube',
+              taskDurationUs: 12.5,
+              blockDim: 24,
+              gridSize: 100,
+              blockSize: 16,
+            },
+          ],
+          pipeOccupancy: [{ id: 'cube', label: 'Cube', ratio: 0.2, colorKey: 'cube', side: 'cube' }],
+        },
+      },
+    });
+
+    const tabs = wrapper.findAll('.pr-tabs__tab');
+    expect(tabs[0].attributes('data-testid')).toBe('tab-overview');
+    expect(wrapper.find('[data-testid="tab-timeline"]').classes()).toContain(
+      'pr-tabs__tab--active',
+    );
+    expect(wrapper.find('[data-testid="tab-overview"]').classes()).not.toContain(
+      'pr-tabs__tab--active',
+    );
+    expect(wrapper.find('[data-testid="operator-overview"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tab-detail"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tab-cache"]').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findComponent(TimelineView).exists()).toBe(false);
+    const overview = wrapper.find('[data-testid="operator-overview"]');
+    expect(overview.exists()).toBe(true);
+    expect(overview.text()).toContain('gather_2d_custom');
+    expect(overview.text()).toContain('低利用率');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-035: 概览 tab is hidden for models without operator rows', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: { swimlaneModel: depsModel(), reportModel: emptyReportViewModel() },
+    });
+
+    expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tab-timeline"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-035: a single operator row still renders the 概览 tab first and mounts the overview', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          operatorRows: [{ opName: 'gather_2d_custom', opType: 'vector', taskDurationUs: 0.73 }],
+        },
+      },
+    });
+
+    expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(true);
+    expect(wrapper.findAll('.pr-tabs__tab')[0].attributes('data-testid')).toBe('tab-overview');
+
+    await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="operator-overview"]').exists()).toBe(true);
+    expect(wrapper.findComponent(TimelineView).exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-038: a failed load while 概览 is active keeps the tab strip on 时间线', async () => {
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockImplementation(() => {
+      throw new Error('corrupt bytes');
+    });
+    try {
+      const wrapper = mount(ProfilingReport, {
+        props: {
+          swimlaneModel: depsModel(),
+          reportModel: {
+            ...emptyReportViewModel(),
+            operatorRows: [
+              { opName: 'gather_2d_custom', opType: 'vector', taskDurationUs: 0.73 },
+              { opName: 'matmul_leakyrelu', opType: 'cube', taskDurationUs: 12.5 },
+            ],
+          },
+        },
+      });
+      await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+      await nextTick();
+      expect(wrapper.find('[data-testid="operator-overview"]').exists()).toBe(true);
+
+      await wrapper.setProps({ source: new Uint8Array([1, 2, 3]) });
+      await flushPromises();
+      await nextTick();
+
+      expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="report-tabs"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="tab-timeline"]').classes()).toContain(
+        'pr-tabs__tab--active',
+      );
+      wrapper.unmount();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('PR-ROOT-039: W/S/A/D and Shift+P ignore the hidden timeline while 概览 is active', async () => {
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          operatorRows: [
+            { opName: 'gather_2d_custom', opType: 'vector', taskDurationUs: 0.73 },
+            { opName: 'matmul_leakyrelu', opType: 'cube', taskDurationUs: 12.5 },
+          ],
+        },
+      },
+    });
+
+    wrapper.findComponent(TimelineView).vm.$emit('hover-lane', 't-0');
+    await nextTick();
+    await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+    await nextTick();
+    const before = { ...wrapper.vm.viewState };
+
+    for (const key of ['w', 'a', 's', 'd']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'P', shiftKey: true }));
+    await nextTick();
+
+    expect(wrapper.vm.viewState.startTime).toBe(before.startTime);
+    expect(wrapper.vm.viewState.endTime).toBe(before.endTime);
+    expect(wrapper.vm.viewState.pinnedLaneIds).toEqual(before.pinnedLaneIds);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-037: Overview and stats aside share the Optimize action', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'overview-optimize',
+        locale: 'en',
+        reportMeta: { path: '/reports/overview.npu-rep' },
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          summary: { opName: 'gather_2d_custom', taskDurationUs: 0.73 },
+          operatorRows: [
+            { opName: 'gather_2d_custom', opType: 'vector', taskDurationUs: 0.73 },
+            { opName: 'matmul_leakyrelu', opType: 'cube', taskDurationUs: 12.5 },
+          ],
+        },
+      },
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await wrapper.get('[data-testid="tab-overview"]').trigger('click');
+      await wrapper.findAll('tbody tr')[1].trigger('click');
+      const overviewButton = wrapper.get('[data-testid="overview-optimize-trigger"]');
+      await overviewButton.trigger('click');
+      expect(wrapper.emitted('optimize')).toBeUndefined();
+      expect(wrapper.emitted('perform-optimization')).toEqual([
+        [{ report_path: '/reports/overview.npu-rep', op_name: 'matmul_leakyrelu' }],
+      ]);
+
+      vi.advanceTimersByTime(500);
+      await overviewButton.trigger('click');
+      expect(wrapper.emitted('optimize')).toBeUndefined();
+      expect(wrapper.emitted('perform-optimization')).toHaveLength(1);
+
+      await wrapper.get('[data-testid="tab-timeline"]').trigger('click');
+      const statsButton = wrapper.get('[data-testid="perform-optimization-trigger"]');
+      vi.advanceTimersByTime(499);
+      await statsButton.trigger('click');
+      expect(wrapper.emitted('perform-optimization')).toHaveLength(1);
+
+      vi.advanceTimersByTime(1);
+      await statsButton.trigger('click');
+      expect(wrapper.emitted('perform-optimization')?.[1]).toEqual([
+        { report_path: '/reports/overview.npu-rep', op_name: 'gather_2d_custom' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      wrapper.unmount();
+    }
+  });
+
   it('PR-ROOT-029: a Parameter frame opens Source at its line, or line 1', async () => {
     const correlation = mockSourceCorrelation();
     const file = correlation.files[0]!;
@@ -2736,6 +3161,491 @@ describe('ProfilingReport scaffold', () => {
     deferred.unmount();
   });
 
+  it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+        recentBaselines: [
+          { id: 'r1', name: 'R1', path: '/r1' },
+          { id: 'r2', name: 'R2', path: '/r2' },
+        ],
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    // The picker panel teleports to body (PR-BASELINE-027), so its content is
+    // read from the document, not the wrapper.
+    const check = () =>
+      document.querySelector<HTMLInputElement>('[data-testid="baseline-check"]')!;
+    check().checked = true;
+    check().dispatchEvent(new Event('change'));
+    await nextTick();
+    expect(wrapper.emitted('update:baselines')).toEqual([
+      [[{ id: 'r1', name: 'R1', path: '/r1' }]],
+    ]);
+    // The host applies the emitted list back through the prop.
+    await wrapper.setProps({ baselines: [{ id: 'r1', name: 'R1', path: '/r1' }] });
+    await nextTick();
+    // Unchecking removes it — the checked set IS the host-owned list.
+    check().checked = false;
+    check().dispatchEvent(new Event('change'));
+    await nextTick();
+    expect(wrapper.emitted('update:baselines')).toEqual([
+      [[{ id: 'r1', name: 'R1', path: '/r1' }]],
+      [[]],
+    ]);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-046: 添加报告文件 appends the picked report as a checked baseline immediately', async () => {
+    const pick = vi.fn().mockResolvedValue({ path: '/data/new.npu-rep', name: 'new-baseline' });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [],
+        pickBaselineFile: pick,
+        recentBaselines: [{ id: 'r1', name: 'R1', path: '/r1' }],
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    (document.querySelector('[data-testid="baseline-browse"]') as HTMLElement).click();
+    await nextTick();
+    await flushPromises();
+    const appended = wrapper.emitted('update:baselines')![0][0] as Baseline[];
+    expect(appended).toHaveLength(1);
+    expect(appended[0]).toMatchObject({ name: 'new-baseline', path: '/data/new.npu-rep' });
+    expect(typeof appended[0].id).toBe('string');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-047: removing a baseline drops its comparison rows (host-owned invariant)', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [{ id: 'r1', name: 'R1', path: '/r1' }],
+        baselineRows: [{ id: 'row1', baselineId: 'r1', operatorId: '' }],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+        recentBaselines: [{ id: 'r1', name: 'R1', path: '/r1' }],
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    // Teleported panel (PR-BASELINE-027): the checkbox lives in the document.
+    const check = document.querySelector<HTMLInputElement>('[data-testid="baseline-check"]')!;
+    check.checked = false;
+    check.dispatchEvent(new Event('change'));
+    await nextTick();
+    expect(wrapper.emitted('update:baselines')).toEqual([[[]]]);
+    // The host applies the emptied list back → the row is pruned.
+    await wrapper.setProps({ baselines: [] });
+    await nextTick();
+    expect(wrapper.emitted('update:baselineRows')).toEqual([[[]]]);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-048: the aside receives the checked list + rows and row edits stay host-owned', async () => {
+    const rows = [{ id: 'row1', baselineId: 'b1', operatorId: '' }];
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
+        baselines: [
+          { id: 'b1', name: 'OPPROF_A', path: '/a' },
+          { id: 'b2', name: 'OPPROF_B', path: '/b' },
+        ],
+        baselineRows: rows,
+        baselineReports: {},
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const aside = wrapper.findComponent({ name: 'StatsAside' });
+    expect(aside.props('baselines')).toHaveLength(2);
+    expect(aside.props('baselineRows')).toEqual(rows);
+    const next = [{ id: 'row1', baselineId: 'b2', operatorId: '' }];
+    aside.vm.$emit('update:baselineRows', next);
+    await nextTick();
+    expect(wrapper.emitted('update:baselineRows')).toEqual([[next]]);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-052: 基线对比 starts the comparison with one default row', async () => {
+    const entry = { id: 'b1', name: 'OPPROF_A', path: '/a' };
+    // A checked set with no rows (selected without comparing, or host-restored)
+    // mounts in the plain state — no row is created behind the picker's back.
+    const plain = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [entry],
+        baselineRows: [],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+      },
+    });
+    await nextTick();
+    expect(plain.emitted('update:baselineRows')).toBeUndefined();
+    plain.unmount();
+
+    // 基线对比 starts the comparison: the first checked baseline gets 基线1.
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [entry],
+        baselineRows: [],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    (document.querySelector('[data-testid="baseline-compare"]') as HTMLElement).click();
+    await nextTick();
+    const rows = wrapper.emitted('update:baselineRows')?.[0]?.[0] as {
+      baselineId: string;
+      operatorId: string;
+    }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ baselineId: 'b1', operatorId: '' });
+
+    // Once rows exist the picker swaps Compare for Cancel — no second row.
+    await wrapper.setProps({ baselineRows: rows as never });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    expect(document.querySelector('[data-testid="baseline-cancel-compare"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="baseline-compare"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-054: 取消对比 clears the comparison rows and keeps the baseline list', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        baselines: [{ id: 'b1', name: 'OPPROF_A', path: '/a' }],
+        baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: '' }],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    (document.querySelector('[data-testid="baseline-cancel-compare"]') as HTMLElement).click();
+    await nextTick();
+    expect(wrapper.emitted('update:baselineRows')).toEqual([[[]]]);
+    // The baseline list is untouched — only the comparison rows clear.
+    expect(wrapper.emitted('update:baselines')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-053: a pointerdown on the aside comparison bar closes the baselines popover', async () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
+        baselines: [{ id: 'b1', name: 'OPPROF_A', path: '/a' }],
+        baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: '' }],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+        recentBaselines: [{ id: 'b1', name: 'OPPROF_A', path: '/a' }],
+      },
+    });
+    // Open the picker popover.
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    // Teleported panel (PR-BASELINE-027): it lives in the document.
+    expect(document.querySelector('[data-testid="baselines-popover"]')).not.toBeNull();
+    // Press anywhere on the aside bar — the capture emit reaches the root,
+    // which closes the popover through the toolbar's exposed close.
+    const bar = wrapper.get('[data-testid="stats-baseline-bar"]');
+    await bar.trigger('pointerdown');
+    await nextTick();
+    expect(document.querySelector('[data-testid="baselines-popover"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-049: cached baseline packs paint in place; a row without its pack shows no comparison', async () => {
+    const pack = (us: number): AdaptedReport => ({
+      reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: us, opName: 'relu' } },
+      swimlaneModel: null,
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
+        baselines: [
+          { id: 'b1', name: 'OPPROF_A', path: '/a' },
+          { id: 'b2', name: 'OPPROF_B', path: '/b' },
+          { id: 'b9', name: 'OPPROF_C', path: '/c' },
+        ],
+        baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: '' }],
+        baselineReports: { b1: { baselineId: 'b1', report: pack(900) } },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(true);
+
+    // Switching the row to an ALREADY cached pack paints it in place.
+    await wrapper.setProps({
+      baselineRows: [{ id: 'row1', baselineId: 'b2', operatorId: '' }],
+      baselineReports: {
+        b1: { baselineId: 'b1', report: pack(900) },
+        b2: { baselineId: 'b2', report: pack(700) },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="stats-duration-diff"] .pr-diff__text').text()).toBe('0.30');
+
+    // A row whose pack has not landed yet (still adapting) paints no
+    // comparison — never another baseline's values.
+    await wrapper.setProps({
+      baselineRows: [{ id: 'row1', baselineId: 'b9', operatorId: '' }],
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(false);
+
+    // The pack landing brings the badge back in place, no remount of the aside.
+    const aside = wrapper.findComponent({ name: 'StatsAside' });
+    const asideEl = aside.element;
+    await wrapper.setProps({
+      baselineReports: {
+        b1: { baselineId: 'b1', report: pack(900) },
+        b2: { baselineId: 'b2', report: pack(700) },
+        b9: { baselineId: 'b9', report: pack(500) },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="stats-duration-diff"] .pr-diff__text').text()).toBe('0.50');
+    expect(wrapper.findComponent({ name: 'StatsAside' }).element).toBe(asideEl);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-050: the baseline reports are a data-only side channel', async () => {
+    const baselinePack: AdaptedReport = {
+      reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 900, opName: 'relu' } },
+      swimlaneModel: null,
+    };
+    const base = {
+      swimlaneModel: depsModel(),
+      reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
+      baselines: [{ id: 'b1', name: 'OPPROF_A', path: '/a' }],
+      baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: '' }],
+      baselineReports: { b1: { baselineId: 'b1', report: baselinePack } },
+    };
+    const wrapper = mount(ProfilingReport, { props: base });
+    await flushPromises();
+    // The payload rides alongside the normal mount: one ready, no error.
+    expect(wrapper.emitted('ready')).toHaveLength(1);
+    expect(wrapper.emitted('error')).toBeUndefined();
+    expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(true);
+
+    // Select an event so view state has something a reset would destroy.
+    const vm = wrapper.vm as unknown as { viewState: { selectedEventId: string | null } };
+    const only = [depsModel().processes[0]!.threads[0]!.events[0]!];
+    wrapper.findComponent({ name: 'TimelineView' }).vm.$emit('multi-select', only);
+    await nextTick();
+    expect(vm.viewState.selectedEventId).toBe('a');
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(true);
+    const selects = wrapper.emitted('select')?.length ?? 0;
+
+    // Swapping an unrelated cached pack must not re-load or reset.
+    await wrapper.setProps({
+      baselineReports: {
+        b1: { baselineId: 'b1', report: baselinePack },
+        b9: { baselineId: 'b9', report: baselinePack },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.emitted('ready')).toHaveLength(1);
+    expect(wrapper.emitted('error')).toBeUndefined();
+    expect(wrapper.emitted('select')?.length ?? 0).toBe(selects);
+    expect(vm.viewState.selectedEventId).toBe('a');
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(true);
+    // Dropping the row's pack ends just the comparison chrome.
+    await wrapper.setProps({ baselineReports: {} });
+    await nextTick();
+    expect(wrapper.find('[data-testid="stats-duration-diff"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  /** Panel stub for the 全屏 pass-through tests: the root's model/baseline
+   *  hand-off is the contract there, not the SVG chrome. */
+  const TopologyPanelStub = defineComponent({
+    name: 'MemoryTopologyPanel',
+    props: {
+      model: { type: Object, default: null },
+      baseline: { type: Object, default: null },
+    },
+    emits: ['open-details', 'open-fullscreen', 'open-memory-unit'],
+    setup(_props, { emit }) {
+      return () =>
+        h('div', { 'data-testid': 'topology-panel-stub' }, [
+          h(
+            'button',
+            {
+              'data-testid': 'topology-panel-stub-fullscreen',
+              onClick: () => emit('open-fullscreen'),
+            },
+            'fs',
+          ),
+        ]);
+    },
+  });
+
+  it('PR-ROOT-051: topology 全屏 badges against the primary row pack, in place', async () => {
+    const memoryTable = (value: string) => ({
+      fileName: 'Memory.csv',
+      headers: ['block_id', 'aiv_gm_to_ub_bw(GB/s)'],
+      rows: [{ block_id: '0', 'aiv_gm_to_ub_bw(GB/s)': value }],
+      blockIds: ['0'],
+    });
+    const topologyOf = (value: string): MemoryTopologyModel =>
+      firstLabelledMemoryTopology([memoryTable(value)])!.model;
+    const packOf = (topology: MemoryTopologyModel): AdaptedReport => ({
+      reportModel: {
+        ...emptyReportViewModel(),
+        summary: { taskDurationUs: 900, opName: 'relu' },
+        memoryTopology: topology,
+      },
+      swimlaneModel: null,
+    });
+    const baselineTopology = topologyOf('3.4');
+    const nextTopology = topologyOf('5.6');
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: markRaw(topologyReport()),
+        baselines: [
+          { id: 'b1', name: 'OPPROF_A', path: '/a' },
+          { id: 'b9', name: 'OPPROF_C', path: '/c' },
+        ],
+        baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: '' }],
+        baselineReports: { b1: { baselineId: 'b1', report: packOf(baselineTopology) } },
+      },
+      global: { stubs: { MemoryTopologyPanel: TopologyPanelStub } },
+    });
+    // The stacked aside receives the same baseline (PR-STATS-056) …
+    expect(wrapper.findComponent({ name: 'MemoryTopologyPanel' }).props('baseline')).toEqual(
+      baselineTopology,
+    );
+
+    // … and so does the 全屏 overlay's own panel (emit-carried snapshot).
+    await wrapper.get('[data-testid="topology-panel-stub-fullscreen"]').trigger('click');
+    const overlay = wrapper.get('[data-testid="topology-fullscreen-overlay"]');
+    const fullscreen = wrapper
+      .findAllComponents({ name: 'MemoryTopologyPanel' })
+      .find((p) => overlay.element.contains(p.element));
+    expect(fullscreen).toBeDefined();
+    expect(fullscreen!.props('baseline')).toEqual(baselineTopology);
+    const node = fullscreen!.element;
+
+    // The open overlay is a one-shot snapshot: moving the row does not
+    // remount the panel and does not chase the new pack.
+    await wrapper.setProps({
+      baselineRows: [{ id: 'row1', baselineId: 'b9', operatorId: '' }],
+      baselineReports: {
+        b1: { baselineId: 'b1', report: packOf(baselineTopology) },
+        b9: { baselineId: 'b9', report: packOf(nextTopology) },
+      },
+    });
+    await nextTick();
+    const stillOverlay = wrapper.get('[data-testid="topology-fullscreen-overlay"]');
+    const after = wrapper
+      .findAllComponents({ name: 'MemoryTopologyPanel' })
+      .find((p) => stillOverlay.element.contains(p.element))!;
+    expect(after.element).toBe(node);
+    expect(after.props('baseline')).toEqual(baselineTopology);
+
+    // A fresh emit (re-opening) picks up the current primary resolution…
+    await wrapper.get('[data-testid="topology-panel-stub-fullscreen"]').trigger('click');
+    await nextTick();
+    expect(after.props('baseline')).toEqual(nextTopology);
+
+    // … and a row without a pack carries a null baseline through.
+    await wrapper.setProps({ baselineReports: { b1: { baselineId: 'b1', report: packOf(baselineTopology) } } });
+    await nextTick();
+    await wrapper.get('[data-testid="topology-panel-stub-fullscreen"]').trigger('click');
+    await nextTick();
+    expect(after.props('baseline')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-051b: a Metric switch rebuilds the 全屏 baseline from the picked operator', async () => {
+    const { topologyFromArchDiagramMetrics } = await import('../../adapters/emulateMemoryTopology');
+    const csv = (ratio: number, gbs: number, cnt: number) => [
+      'ArchDiagramId,ArchDiagramParameterName,ArchDiagramParameterValue',
+      `1,l2_cached_ratio,${ratio}`,
+      `2,hbm_to_l2_syn_gbs,${gbs}`,
+      `3,hbm_to_l2_syn_cnt,${cnt}`,
+      '4,hbm_to_l2_syn_ratio,0.25',
+    ].join('\n');
+    const archModel = (ratio: number, gbs: number, cnt: number) => ({
+      ...emptyReportViewModel(),
+      profile: 'emulate' as const,
+      summary: { taskDurationUs: 1000 },
+      csvTexts: { 'ArchDiagramMetrics.csv': csv(ratio, gbs, cnt) },
+      memoryTables: [
+        {
+          fileName: 'ArchDiagramMetrics.csv',
+          headers: ['ArchDiagramId', 'ArchDiagramParameterName', 'ArchDiagramParameterValue'],
+          rows: [],
+          blockIds: [],
+        },
+      ],
+    });
+    const pickedCsv = csv(40, 4, 400);
+    const defaultCsv = csv(10, 1, 100);
+    const pack: AdaptedReport = {
+      reportModel: archModel(10, 1, 100),
+      swimlaneModel: null,
+      operators: [
+        { id: 'default-op', label: 'default-op' },
+        { id: 'picked', label: 'picked' },
+      ],
+      operatorReports: {
+        'default-op': { reportModel: archModel(10, 1, 100), swimlaneModel: null },
+        picked: { reportModel: archModel(40, 4, 400), swimlaneModel: null },
+      },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: markRaw(archModel(90, 9, 900)),
+        capabilities: ['archDiagram'],
+        baselines: [{ id: 'b1', name: 'OPPROF_A', path: '/a' }],
+        baselineRows: [{ id: 'row1', baselineId: 'b1', operatorId: 'picked' }],
+        baselineReports: { b1: { baselineId: 'b1', report: pack } },
+      },
+      global: { stubs: { MemoryTopologyPanel: TopologyPanelStub } },
+    });
+    await wrapper.get('[data-testid="topology-panel-stub-fullscreen"]').trigger('click');
+    await nextTick();
+    const overlay = wrapper.get('[data-testid="topology-fullscreen-overlay"]');
+    const overlayPanel = () =>
+      wrapper
+        .findAllComponents({ name: 'MemoryTopologyPanel' })
+        .find((p) => overlay.element.contains(p.element))!;
+    // Open-time snapshot resolves the PICKED operator's metrics.
+    expect(overlayPanel().props('baseline')).toEqual(
+      topologyFromArchDiagramMetrics(pickedCsv)!,
+    );
+
+    // Switching the overlay's Metric mode must rebuild the baseline from the
+    // SAME picked operator — the pack's default operator has different bytes.
+    await wrapper
+      .get('[data-testid="topology-fs-metric-select"] .pr-metric-select__trigger')
+      .trigger('click');
+    (document.querySelector('[data-testid="topology-fs-metric-option-number_of_requests"]') as HTMLElement).click();
+    await nextTick();
+    expect(overlayPanel().props('baseline')).toEqual(
+      topologyFromArchDiagramMetrics(pickedCsv, 'number_of_requests')!,
+    );
+    expect(overlayPanel().props('baseline')).not.toEqual(
+      topologyFromArchDiagramMetrics(defaultCsv, 'number_of_requests')!,
+    );
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-032: session actions, optimize and open-cannwork forward to the host with reference and view hidden', async () => {
     const reportModel = {
       summary: { opName: 'matmul_v3', opType: 'mix', pid: '3073000', blockDim: 8, taskDurationUs: 4600 },
@@ -2810,6 +3720,1838 @@ describe('ProfilingReport scaffold', () => {
     vi.advanceTimersByTime(1000);
     await wrapper.get('[data-testid="open-cannwork-trigger"]').trigger('click');
     expect(wrapper.emitted('open-cannwork')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('tokens.css has no partial light-theme override block (#267)', async () => {
+    const css = (await import('../tokens.css?raw')).default as string;
+    expect(css).not.toMatch(/\.pr-root\[data-theme=['"]light['"]\]/);
+  });
+
+  it('PR-DIFF-204: compare mode pairs the open report with the checked saved baseline and resets on tab change', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const baselineCorrelation = { ...correlation };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: baselineCorrelation },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-compare',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const view = wrapper.findComponent({ name: 'SourceDiffView' });
+    expect(view.exists()).toBe(true);
+    expect(view.props('baseline')).toStrictEqual(baselineCorrelation);
+    expect(wrapper.get('[data-testid="compare-report-select"]').text()).toBe('a.rep');
+    expect(wrapper.find('select').exists()).toBe(false);
+
+    await wrapper.find('[data-testid="tab-timeline"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="compare-enter"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-204: compare search stays off the timeline query, and a new source or a disabled Source tab exits compare', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-compare-reset',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const search = wrapper.get('[data-testid="compare-search"]');
+    await search.setValue('kernel');
+    await nextTick();
+    expect((wrapper.vm as unknown as { viewState: { searchQuery: string } }).viewState.searchQuery).toBe('');
+    expect((search.element as HTMLInputElement).value).toBe('kernel');
+
+    await wrapper.setProps({
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: { ...correlation, mock: true },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+    await wrapper.setProps({ source: new Uint8Array([1, 2, 3, 4]) });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-040: compareOnly opens compare without tabs; default keeps both tabs', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+    };
+    const settings = {
+      title: 'compare-only',
+      swimlaneModel: depsModel(),
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+      capabilities: ['sourceTab'] as ReportCapability[],
+      baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+      baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+      baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+    };
+
+    const standard = mount(ProfilingReport, { props: settings });
+    expect(standard.find('[data-testid="tab-timeline"]').exists()).toBe(true);
+    expect(standard.find('[data-testid="tab-source"]').exists()).toBe(true);
+    standard.unmount();
+
+    const wrapper = mount(ProfilingReport, { props: { ...settings, compareOnly: true } });
+    await nextTick();
+    await nextTick();
+
+    expect(wrapper.findAll('.pr-tabs__tab')).toHaveLength(0);
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="compare-report-select"]').text()).toBe('a.rep');
+
+    await wrapper.find('[data-testid="compare-exit"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+    expect(wrapper.findAll('.pr-tabs__tab')).toHaveLength(0);
+    wrapper.unmount();
+
+    const single = mount(ProfilingReport, {
+      props: { ...settings, compareOnly: true, swimlaneModel: undefined, baselineRows: [], baselineReports: {} },
+    });
+    await nextTick();
+    await nextTick();
+    expect(single.findAll('.pr-tabs__tab')).toHaveLength(0);
+    expect(single.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+    expect(single.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
+    expect(single.find('[data-testid="source-diff-pane-host-left"]').exists()).toBe(true);
+    expect(single.find('[data-testid="no-timeline"]').exists()).toBe(false);
+    single.unmount();
+  });
+
+  it('PR-ROOT-071: the right pane follows the selected baseline row into its pack operator correlation', async () => {
+    const correlation = markedCorrelation('open');
+    const packCorrelation = markedCorrelation('pack');
+    const matmulCorrelation = markedCorrelation('matmul');
+    const reluCorrelation = markedCorrelation('relu');
+    const adapted = (sourceCorrelation: typeof correlation): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const pack: AdaptedReport = {
+      ...adapted(packCorrelation),
+      reportModel: {
+        ...adapted(packCorrelation).reportModel,
+        summary: { ...emptyReportViewModel().summary, opName: 'matmul' },
+      },
+      operatorReports: { matmul: adapted(matmulCorrelation), relu: adapted(reluCorrelation) },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'baseline-backed',
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          summary: { ...emptyReportViewModel().summary, opName: 'relu' },
+          sourceCorrelation: correlation,
+        },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+
+    // No row operator → the open report's OpName picks the pack operator.
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(reluCorrelation);
+    expect(wrapper.find('select').exists()).toBe(false);
+
+    // A row operator wins and re-pairs the right pane.
+    await wrapper.setProps({
+      baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: 'matmul' }],
+    });
+    await nextTick();
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(matmulCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071b: the compare pair skips a row whose pack has no source correlation', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const secondCorrelation = { ...mockSourceCorrelation(), mock: false };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-skip-empty',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/first.rep' },
+          { id: 'b-2', name: '', path: '/data/second.rep' },
+        ],
+        baselineRows: [
+          { id: 'brow-1', baselineId: 'b-1', operatorId: '' },
+          { id: 'brow-2', baselineId: 'b-2', operatorId: '' },
+        ],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: { swimlaneModel: null, reportModel: emptyReportViewModel() },
+          },
+          'b-2': {
+            baselineId: 'b-2',
+            report: {
+              swimlaneModel: null,
+              reportModel: { ...emptyReportViewModel(), sourceCorrelation: secondCorrelation },
+            },
+          },
+        },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+
+    const enter = wrapper.find('[data-testid="compare-enter"]');
+    expect(enter.attributes('disabled')).toBeUndefined();
+    await enter.trigger('click');
+    await nextTick();
+
+    expect(wrapper.get('[data-testid="compare-report-select"]').text()).toBe('second.rep');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071c: the compare pair falls back to a checked baseline with no row', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const secondCorrelation = { ...mockSourceCorrelation(), mock: false };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-checkbox-fallback',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/first.rep' },
+          { id: 'b-2', name: '', path: '/data/second.rep' },
+        ],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: { swimlaneModel: null, reportModel: emptyReportViewModel() },
+          },
+          'b-2': {
+            baselineId: 'b-2',
+            report: {
+              swimlaneModel: null,
+              reportModel: { ...emptyReportViewModel(), sourceCorrelation: secondCorrelation },
+            },
+          },
+        },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+
+    const enter = wrapper.find('[data-testid="compare-enter"]');
+    expect(enter.attributes('disabled')).toBeUndefined();
+    await enter.trigger('click');
+    await nextTick();
+
+    expect(wrapper.get('[data-testid="compare-report-select"]').text()).toBe('second.rep');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-055: a checked baseline without source opens compare on an empty right pane', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const run = (baselineCorrelation: typeof correlation | undefined) => mount(ProfilingReport, {
+      props: {
+        title: 'compare-entry',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: {
+              swimlaneModel: null,
+              reportModel: { ...emptyReportViewModel(), sourceCorrelation: baselineCorrelation },
+            },
+          },
+        },
+      },
+    });
+
+    const noBaseline = run(undefined);
+    await noBaseline.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    const enter = noBaseline.get('[data-testid="compare-enter"]');
+    expect(enter.attributes('disabled')).toBeUndefined();
+    await enter.trigger('click');
+    await nextTick();
+    expect(noBaseline.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
+    expect(noBaseline.find('[data-testid="source-diff-pane-host-left"]').exists()).toBe(true);
+    expect(noBaseline.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    noBaseline.unmount();
+
+    const withBaseline = run(correlation);
+    await withBaseline.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(withBaseline.find('[data-testid="compare-enter"]').exists()).toBe(true);
+    expect(withBaseline.find('[data-testid="compare-enter"]').attributes('disabled')).toBeUndefined();
+    withBaseline.unmount();
+  });
+
+  it('PR-ROOT-055b: an empty baseline with a workspace hook disables the right workspace button', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-empty-workspace',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: { swimlaneModel: null, reportModel: emptyReportViewModel() },
+          },
+        },
+        pickSourceWorkspace: vi.fn(async () => null),
+        locale: 'en-US',
+      },
+    });
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="compare-enter"]').attributes('disabled')).toBeUndefined();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
+    const workspace = wrapper.get('[data-testid="source-diff-workspace-right"]');
+    expect(workspace.attributes('disabled')).toBeDefined();
+    expect(workspace.attributes('title')).toBe(t('sourceDiffWorkspaceBaselineDisabled', 'en-US'));
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071d: compare-report-select lists checked baselines, switches the right pane and resets the operator', async () => {
+    const correlation = markedCorrelation('open');
+    const firstCorrelation = markedCorrelation('first-matmul');
+    const reluCorrelation = markedCorrelation('first-relu');
+    const secondCorrelation = markedCorrelation('second-matmul');
+    const secondReluCorrelation = markedCorrelation('second-relu');
+    const adapted = (sourceCorrelation: typeof correlation): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-report-select',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          {
+            id: 'b-1',
+            name: '',
+            path: '/data/a.rep',
+            operators: [
+              { id: 'matmul', label: 'MatMul' },
+              { id: 'relu', label: 'Relu' },
+            ],
+          },
+          {
+            id: 'b-2',
+            name: '',
+            path: '/data/b.rep',
+            operators: [
+              { id: 'matmul', label: 'MatMul' },
+              { id: 'relu', label: 'Relu' },
+            ],
+          },
+        ],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: {
+              ...adapted(firstCorrelation),
+              operatorReports: { matmul: adapted(firstCorrelation), relu: adapted(reluCorrelation) },
+            },
+          },
+          'b-2': {
+            baselineId: 'b-2',
+            report: {
+              ...adapted(secondCorrelation),
+              operatorReports: {
+                matmul: adapted(secondCorrelation),
+                relu: adapted(secondReluCorrelation),
+              },
+            },
+          },
+        },
+      },
+    });
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const select = wrapper.get('[data-testid="compare-report-select"]');
+    expect(select.attributes('data-value')).toBe('b-1');
+
+    await wrapper.get('[data-testid="compare-operator-select"]').get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-operator-option-relu"]')?.click();
+    await nextTick();
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(reluCorrelation);
+
+    // Re-picking the same report keeps the operator pick.
+    await select.get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-report-option-b-1"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('relu');
+
+    await select.get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-report-option-b-2"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-2');
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('matmul');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondCorrelation);
+
+    // A non-default operator does not survive into the next report.
+    await wrapper.get('[data-testid="compare-operator-select"]').get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-operator-option-relu"]')?.click();
+    await nextTick();
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondReluCorrelation);
+
+    // A new open report clears the pair; re-opening seeds the default b-1 and operator.
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: { ...mockSourceCorrelation(), mock: false } },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('matmul');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(firstCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071f: auto-seeded compare upgrades when a later pack gains source, until an explicit pick', async () => {
+    const correlation = markedCorrelation('open');
+    const secondCorrelation = markedCorrelation('second');
+    const thirdCorrelation = markedCorrelation('third');
+    const adapted = (sourceCorrelation: typeof correlation): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-late-packs',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+          { id: 'b-3', name: '', path: '/data/c.rep' },
+        ],
+        baselineRows: [],
+        baselineReports: {},
+        compareOnly: true,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+
+    await wrapper.setProps({
+      baselineReports: { 'b-2': { baselineId: 'b-2', report: adapted(secondCorrelation) } },
+    });
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-2');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondCorrelation);
+
+    await wrapper.get('[data-testid="compare-report-select"]').get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-report-option-b-1"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+
+    await wrapper.setProps({
+      baselineReports: {
+        'b-2': { baselineId: 'b-2', report: adapted(secondCorrelation) },
+        'b-3': { baselineId: 'b-3', report: adapted(thirdCorrelation) },
+      },
+    });
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071g: an operator select shows declared operators before the pack loads', async () => {
+    const correlation = markedCorrelation('open');
+    const matmulCorrelation = markedCorrelation('matmul');
+    const reluCorrelation = markedCorrelation('relu');
+    const adapted = (sourceCorrelation: typeof correlation): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-late-operators',
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          sourceCorrelation: correlation,
+        },
+        capabilities: ['sourceTab'],
+        baselines: [
+          {
+            id: 'b-1',
+            name: '',
+            path: '/data/a.rep',
+            operators: [
+              { id: 'matmul', label: 'MatMul' },
+              { id: 'relu', label: 'Relu' },
+            ],
+          },
+        ],
+        baselineRows: [],
+        baselineReports: {},
+        compareOnly: true,
+      },
+    });
+    await flushPromises();
+    const select = wrapper.get('[data-testid="compare-operator-select"]');
+    expect(select.attributes('data-value')).toBe('matmul');
+
+    await select.get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-operator-option-relu"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('relu');
+
+    // A later pack must not undo the explicit operator pick.
+    await wrapper.setProps({
+      baselineReports: {
+        'b-1': {
+          baselineId: 'b-1',
+          report: {
+            ...adapted(matmulCorrelation),
+            operatorReports: {
+              matmul: adapted(matmulCorrelation),
+              relu: adapted(reluCorrelation),
+            },
+          },
+        },
+      },
+    });
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('relu');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(reluCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071h: manual exit then re-open seeds the default baseline again', async () => {
+    const firstCorrelation = markedCorrelation('first');
+    const secondCorrelation = markedCorrelation('second');
+    const adapted = (sourceCorrelation: SourceCorrelationModel): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-reopen',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: markedCorrelation('open') },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+        ],
+        baselineReports: {
+          'b-1': { baselineId: 'b-1', report: adapted(firstCorrelation) },
+          'b-2': { baselineId: 'b-2', report: adapted(secondCorrelation) },
+        },
+        compareOnly: true,
+      },
+    });
+    await flushPromises();
+    await wrapper.get('[data-testid="compare-report-select"]').get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-report-option-b-2"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-2');
+
+    await wrapper.find('[data-testid="compare-exit"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(firstCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-071e: compare-operator-select lists the baseline operators and switches the right pane', async () => {
+    const correlation = markedCorrelation('open');
+    const matmulCorrelation = markedCorrelation('matmul');
+    const reluCorrelation = markedCorrelation('relu');
+    const adapted = (sourceCorrelation: typeof correlation): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-operator-select',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          {
+            id: 'b-1',
+            name: '',
+            path: '/data/a.rep',
+            operators: [
+              { id: 'matmul', label: 'MatMul' },
+              { id: 'relu', label: 'Relu' },
+            ],
+          },
+        ],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: {
+              ...adapted(matmulCorrelation),
+              operatorReports: {
+                matmul: adapted(matmulCorrelation),
+                relu: adapted(reluCorrelation),
+              },
+            },
+          },
+        },
+      },
+    });
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const select = wrapper.get('[data-testid="compare-operator-select"]');
+    expect(select.attributes('data-value')).toBe('matmul');
+    expect(select.text()).toBe('MatMul');
+
+    await select.get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-operator-option-relu"]')?.click();
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-operator-select"]').attributes('data-value')).toBe('relu');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(reluCorrelation);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-055c: removing checked baselines moves compare to the next one, then exits', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const secondCorrelation = { ...mockSourceCorrelation(), mock: false };
+    const pack = (sourceCorrelation: SourceCorrelationModel): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-remove',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+        ],
+        baselineReports: {
+          'b-1': { baselineId: 'b-1', report: pack(correlation) },
+          'b-2': { baselineId: 'b-2', report: pack(secondCorrelation) },
+        },
+      },
+    });
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-1');
+
+    await wrapper.setProps({ baselines: [{ id: 'b-2', name: '', path: '/data/b.rep' }] });
+    await nextTick();
+    expect(wrapper.get('[data-testid="compare-report-select"]').attributes('data-value')).toBe('b-2');
+    expect(wrapper.findComponent({ name: 'SourceDiffView' }).props('baseline')).toStrictEqual(secondCorrelation);
+
+    await wrapper.setProps({ baselines: [] });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-211: explicit compare exit lands on the Source tab', async () => {
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: { ...correlation } },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-compare-exit',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+
+    await wrapper.find('[data-testid="compare-exit"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="tab-source"]').classes()).toContain('pr-tabs__tab--active');
+
+    // Programmatic reset: a replaced report closes compare and keeps the tab.
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: { ...correlation } },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="tab-source"]').classes()).toContain('pr-tabs__tab--active');
+    wrapper.unmount();
+  });
+
+  /** Single-file correlation with the text the test wants (real text or a placeholder). */
+  function correlationWith(path: string, text: string): SourceCorrelationModel {
+    const base = mockSourceCorrelation();
+    return {
+      ...base,
+      mock: false,
+      files: [{ ...base.files[0]!, id: path.split('/').pop() ?? path, path, text }],
+    };
+  }
+
+  it('PR-ROOT-056: workspace pick fills open-report placeholders and the export carries the text', async () => {
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const path = '/sdk/kernel.asc';
+    const missing = correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    missing.files[0]!.id = '7';
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernels/kernel.asc', text: 'float gather_2d(float x) { return x; }' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+        source: loadNpuRepBuffer(),
+        capabilities: ['sourceTab'],
+        allowHtmlExport: true,
+        locale: 'en',
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+      reportSourceNeedsResolve: boolean;
+    };
+    expect(vm.reportSourceNeedsResolve).toBe(true);
+    // Real button in SourceView's pane bar, not the handler behind it.
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await flushPromises();
+    const workspaceButton = wrapper.find('[data-testid="source-workspace-pick"]');
+    expect(workspaceButton.exists()).toBe(true);
+    await workspaceButton.trigger('click');
+    await flushPromises();
+    expect(pick).toHaveBeenCalledWith([{ fileName: path, basename: 'kernel.asc' }]);
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('float gather_2d');
+    expect(vm.reportSourceNeedsResolve).toBe(false);
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="tab-timeline"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="export-html"]').exists()).toBe(true);
+
+    const template = `<!doctype html><html lang="zh-CN"><head><title>x</title></head><body>
+<!-- __NPU_REP_EMBED_START__ -->
+<script>window.__NPU_REP_B64__='__HTML_EXPORT_B64__';window.__NPU_REP_NAME__='__HTML_EXPORT_NAME__';window.__NPU_REP_LOCALE__='__HTML_EXPORT_LOCALE__';</script>
+<!-- __NPU_REP_EMBED_END__ --></body></html>`;
+    let resolveFetch: (value: { ok: boolean; text: () => Promise<string> }) => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          }),
+      ),
+    );
+    let stitched = '';
+    const OrigBlob = globalThis.Blob;
+    vi.stubGlobal(
+      'Blob',
+      class extends OrigBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          stitched = String(parts?.[0] ?? '');
+        }
+      },
+    );
+    vi.stubGlobal('URL', {
+      createObjectURL: () => 'blob:export',
+      revokeObjectURL: () => undefined,
+    });
+    const realCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag, opts) => {
+      const el = realCreate(tag, opts as ElementCreationOptions);
+      if (tag === 'a') el.click = vi.fn();
+      return el;
+    });
+    await wrapper.find('[data-testid="export-html"]').trigger('click');
+    await flushPromises();
+    resolveFetch({ ok: true, text: async () => template });
+    await flushPromises();
+    expect(stitched).toContain('window.__NPU_SOURCE_TEXTS__');
+    expect(stitched).toContain('float gather_2d');
+    const embedded = /window\.__NPU_SOURCE_TEXTS__ = (.*?);<\/script>/.exec(stitched);
+    expect(embedded).not.toBeNull();
+    const texts = JSON.parse(embedded![1]!) as Record<string, string>;
+    expect(texts[path]).toContain('float gather_2d');
+    expect(texts['7']).toBeUndefined();
+    const refilled = await resolveMissingSourceFiles(
+      missing,
+      workspaceSourceResolver(sourceWorkspaceFromTexts(texts)!),
+    );
+    expect(refilled.files[0]!.id).toBe('7');
+    expect(refilled.files[0]!.text).toContain('float gather_2d');
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('PR-ROOT-057: the baseline workspace button fills the compare side only', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const missing = correlationWith(
+      '/build/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+    );
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+    };
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int baseline() { return 1; }' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
+    const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text).toContain('int baseline()');
+    const open = wrapper.findComponent(SourceDiffView).props('current') as SourceCorrelationModel;
+    expect(open.files[0]!.text).toContain('int main()');
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    // Republishing the same pack object keeps the fill.
+    await wrapper.setProps({ baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } } });
+    await nextTick();
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
+    ).toContain('int baseline()');
+    // A new pack object clears the overlay, so the placeholder returns.
+    await wrapper.setProps({
+      baselineReports: {
+        'b-1': { baselineId: 'b-1', report: { ...pack, reportModel: { ...pack.reportModel } } },
+      },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-066: switching the compare report drops the previous baseline workspace pick', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const placeholder = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    const first = placeholder('/build/kernel.asc');
+    const second = placeholder('/build/kernel.asc');
+    const pack = (sourceCorrelation: SourceCorrelationModel): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation },
+    });
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int first() { return 1; }' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-switch',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+        ],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: {
+          'b-1': { baselineId: 'b-1', report: pack(first) },
+          'b-2': { baselineId: 'b-2', report: pack(second) },
+        },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
+    ).toContain('int first()');
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+
+    // b-2 ships the same basename as a placeholder: it must not inherit b-1's text.
+    await wrapper.get('[data-testid="compare-report-select"]').get('button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-report-option-b-2"]')?.click();
+    await nextTick();
+    await flushPromises();
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
+    ).toContain(MISSING_SOURCE_EMBED_PREFIX);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-068: a baseline switch during an in-flight pick drops the stale fill', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const placeholderPack = (): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: correlationWith(
+          '/build/kernel.asc',
+          `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+        ),
+      },
+    });
+    let openPick: (pick: { files: Array<{ path: string; text: string }> }) => void = () => undefined;
+    const pick = vi.fn(
+      () =>
+        new Promise<{ files: Array<{ path: string; text: string }> }>((resolve) => {
+          openPick = resolve;
+        }),
+    );
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-switch-inflight',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [
+          { id: 'b-1', name: '', path: '/data/a.rep' },
+          { id: 'b-2', name: '', path: '/data/b.rep' },
+        ],
+        baselineRows: [
+          { id: 'brow-1', baselineId: 'b-1', operatorId: '' },
+          { id: 'brow-2', baselineId: 'b-2', operatorId: '' },
+        ],
+        baselineReports: {
+          'b-1': { baselineId: 'b-1', report: placeholderPack() },
+          'b-2': { baselineId: 'b-2', report: placeholderPack() },
+        },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickBaselineSourceWorkspace: () => Promise<void>;
+      onCompareBaselineChange: (id: string) => void;
+    };
+    const pending = vm.onPickBaselineSourceWorkspace();
+    await nextTick();
+    vm.onCompareBaselineChange('b-2');
+    await nextTick();
+    openPick({ files: [{ path: 'kernel.asc', text: 'int STALE()' }] });
+    await pending;
+    await flushPromises();
+
+    const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-067: removing a baseline absent from the previous list picks the last checked one', () => {
+    const items = [{ id: 'b-2' }, { id: 'b-3' }];
+    // The doc's `else the last checked one` case: no removed index to reuse.
+    expect(nextCompareBaselineId(items, [{ id: 'b-1' }], 'gone')).toBe('b-3');
+    // The usual case still moves to the removed index.
+    expect(nextCompareBaselineId(items, [{ id: 'b-3' }, { id: 'b-2' }], 'b-3')).toBe('b-2');
+  });
+
+  it('nextCompareBaselineId returns null when the checked list is empty', () => {
+    expect(nextCompareBaselineId([], [{ id: 'b-1' }], 'b-1')).toBeNull();
+    expect(nextCompareBaselineId([], undefined, 'gone')).toBeNull();
+  });
+
+  it('an operator with no source does not show another operator, and Escape on the selector exits', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const matmul = correlationWith('/src/matmul.asc', 'int matmul() { return 1; }\n');
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: matmul },
+      operatorReports: {
+        matmul: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: matmul },
+        },
+        relu: { swimlaneModel: null, reportModel: emptyReportViewModel() },
+      },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'operator-without-source',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{
+          id: 'b-1',
+          name: '',
+          path: '/data/a.rep',
+          operators: [{ id: 'matmul', label: 'MatMul' }, { id: 'relu', label: 'Relu' }],
+        }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: 'matmul' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
+    ).toContain('int matmul()');
+    await wrapper.find('[data-testid="compare-operator-select"] button').trigger('click');
+    document.querySelector<HTMLElement>('[data-testid="compare-operator-option-relu"]')?.click();
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
+
+    const select = wrapper.get('[data-testid="compare-operator-select"]').element;
+    select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('a declared operator missing from the pack does not reuse the root source', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const matmul = correlationWith('/src/matmul.asc', 'int matmul() { return 1; }\n');
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: matmul },
+      operatorReports: {
+        matmul: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: matmul },
+        },
+      },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'missing-operator-key',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{
+          id: 'b-1',
+          name: '',
+          path: '/data/a.rep',
+          operators: [{ id: 'matmul', label: 'MatMul' }, { id: 'softmax', label: 'Softmax' }],
+        }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: 'softmax' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-058: the baseline workspace button is hidden when the pack text is real', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const real = correlationWith('/build/kernel.asc', 'int baseline() { return 1; }\n');
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: real },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-real',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: vi.fn(async () => null),
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-065: both compare workspace buttons are hidden without a picker hook', async () => {
+    const current = correlationWith(
+      '/src/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/src/kernel.asc\n`,
+    );
+    const missing = correlationWith(
+      '/build/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+    );
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-no-hook-compare',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-059: the workspace button is hidden without a picker hook', async () => {
+    const missing = correlationWith(
+      '/build/src/gather_2d.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/build/src/gather_2d.asc\n`,
+    );
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-no-hook',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+        capabilities: ['sourceTab'],
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-060: a baseline pick never overwrites the open-report export text', async () => {
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const current = correlationWith(
+      '/cur/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/cur/kernel.asc\n`,
+    );
+    const baseline = correlationWith(
+      '/base/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/base/kernel.asc\n`,
+    );
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: baseline },
+    };
+    const pick = vi.fn(async (request: { fileName: string }[]) => {
+      const base = request[0]!.fileName.startsWith('/base/');
+      return {
+        files: [{ path: 'kernel.asc', text: base ? 'int BASELINE_TEXT()' : 'int CURRENT_TEXT()' }],
+      };
+    });
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        title: 'workspace-same-basename',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        source: loadNpuRepBuffer(),
+        capabilities: ['sourceTab'],
+        allowHtmlExport: true,
+        locale: 'en',
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      onPickBaselineSourceWorkspace: () => Promise<void>;
+      resolvedSourceTexts: Record<string, string>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    await vm.onPickReportSourceWorkspace();
+    await nextTick();
+    expect(vm.resolvedSourceTexts).toEqual({ '/cur/kernel.asc': 'int CURRENT_TEXT()' });
+
+    await vm.onPickBaselineSourceWorkspace();
+    await nextTick();
+    expect(vm.resolvedSourceTexts).toEqual({ '/cur/kernel.asc': 'int CURRENT_TEXT()' });
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('CURRENT_TEXT');
+
+    const template = `<!doctype html><html lang="zh-CN"><head><title>x</title></head><body>
+<!-- __NPU_REP_EMBED_START__ -->
+<script>window.__NPU_REP_B64__='__HTML_EXPORT_B64__';window.__NPU_REP_NAME__='__HTML_EXPORT_NAME__';window.__NPU_REP_LOCALE__='__HTML_EXPORT_LOCALE__';</script>
+<!-- __NPU_REP_EMBED_END__ --></body></html>`;
+    let resolveFetch: (value: { ok: boolean; text: () => Promise<string> }) => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          }),
+      ),
+    );
+    let stitched = '';
+    const OrigBlob = globalThis.Blob;
+    vi.stubGlobal(
+      'Blob',
+      class extends OrigBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          stitched = String(parts?.[0] ?? '');
+        }
+      },
+    );
+    vi.stubGlobal('URL', {
+      createObjectURL: () => 'blob:export',
+      revokeObjectURL: () => undefined,
+    });
+    const realCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag, opts) => {
+      const el = realCreate(tag, opts as ElementCreationOptions);
+      if (tag === 'a') el.click = vi.fn();
+      return el;
+    });
+    await wrapper.find('[data-testid="export-html"]').trigger('click');
+    await flushPromises();
+    resolveFetch({ ok: true, text: async () => template });
+    await flushPromises();
+    expect(stitched).toContain('CURRENT_TEXT');
+    expect(stitched).not.toContain('BASELINE_TEXT');
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('PR-ROOT-061: a baseline pick keeps an in-flight open-report resolve alive', async () => {
+    const current = correlationWith(
+      '/cur/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/cur/kernel.asc\n`,
+    );
+    const baseline = correlationWith(
+      '/base/kernel.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/base/kernel.asc\n`,
+    );
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: baseline },
+    };
+    let release: (text: string) => void = () => undefined;
+    const resolveSourceFile = vi.fn(
+      () => new Promise<string>((resolve) => { release = resolve; }),
+    );
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int BASELINE_TEXT()' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-inflight-report',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        locale: 'en',
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        resolveSourceFile,
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickBaselineSourceWorkspace: () => Promise<void>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    await vm.onPickBaselineSourceWorkspace();
+    release('int CURRENT_TEXT()');
+    await flushPromises();
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('CURRENT_TEXT');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-062: a report swap while the pick dialog is open drops the stale fill', async () => {
+    const oldPath = '/old/kernel.asc';
+    const newPath = '/new/kernel.asc';
+    const missing = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    let openPick: (pick: { files: Array<{ path: string; text: string }> }) => void = () => undefined;
+    const pick = vi.fn(
+      () =>
+        new Promise<{ files: Array<{ path: string; text: string }> }>((resolve) => {
+          openPick = resolve;
+        }),
+    );
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-swap-while-picking',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing(oldPath) },
+        capabilities: ['sourceTab'],
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      resolvedSourceTexts: Record<string, string>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    const pending = vm.onPickReportSourceWorkspace();
+    await nextTick();
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing(newPath) },
+    });
+    await nextTick();
+    openPick({ files: [{ path: 'kernel.asc', text: 'int STALE()' }] });
+    await pending;
+    await flushPromises();
+
+    expect(vm.report.sourceCorrelation!.files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(
+      true,
+    );
+    expect(vm.resolvedSourceTexts).toEqual({});
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-063: only text the fill changed enters the export map', async () => {
+    const base = correlationWith('/build/a.asc', `${MISSING_SOURCE_EMBED_PREFIX}/build/a.asc\n`);
+    const embedded = 'int embedded() { return 1; }\n';
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        { ...base.files[0]!, id: '7', path: '/build/a.asc' },
+        { ...base.files[0]!, id: 'b.asc', path: '/build/b.asc', text: embedded },
+      ],
+    };
+    const pick = vi.fn(async () => ({
+      files: [
+        { path: 'a.asc', text: 'int a() { return 0; }\n' },
+        { path: 'b.asc', text: 'int b() { return 2; }\n' },
+      ],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-export-map',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: model },
+        capabilities: ['sourceTab'],
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      resolvedSourceTexts: Record<string, string>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    await vm.onPickReportSourceWorkspace();
+    await nextTick();
+
+    expect(vm.report.sourceCorrelation!.files[1]!.text).toBe(embedded);
+    expect(vm.resolvedSourceTexts).toEqual({ '/build/a.asc': 'int a() { return 0; }\n' });
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-064: a second baseline pick accumulates on the first one', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const base = correlationWith(
+      '/build/a.asc',
+      `${MISSING_SOURCE_EMBED_PREFIX}/build/a.asc\n`,
+    );
+    const missing = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`).files[0]!;
+    const twoFiles: SourceCorrelationModel = {
+      ...base,
+      files: [
+        { ...missing('/build/a.asc'), id: 'a.asc' },
+        { ...missing('/build/b.asc'), id: 'b.asc' },
+      ],
+    };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: twoFiles },
+    };
+    const pick = vi.fn(async (request: { basename: string }[]) => {
+      const name = request[0]!.basename;
+      return { files: [{ path: name, text: `int ${name.replace('.asc', '')}() {}\n` }] };
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-accumulate',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    let baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text).toContain('int a()');
+    expect(baseline.files[1]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
+
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    expect(pick).toHaveBeenLastCalledWith([{ fileName: '/build/b.asc', basename: 'b.asc' }]);
+    baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text).toContain('int a()');
+    expect(baseline.files[1]!.text).toContain('int b()');
+    wrapper.unmount();
+  });
+
+  it('a baseline pick is dropped when its pack is replaced while compare is closed', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const missingPack = (): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: correlationWith(
+          '/build/kernel.asc',
+          `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+        ),
+      },
+    });
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int baseline() { return 1; }' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-pack-swap-closed',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: missingPack() } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    const filled = () =>
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text;
+    expect(filled()).toContain('int baseline()');
+
+    await wrapper.find('[data-testid="compare-exit"]').trigger('click');
+    await nextTick();
+    // New bytes for that baseline: the directory pick no longer applies.
+    await wrapper.setProps({ baselineReports: { 'b-1': { baselineId: 'b-1', report: missingPack() } } });
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(filled().startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('an implicit operator change replays the kept workspace pick', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const missing = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing('/build/mm.asc') },
+      operatorReports: {
+        mm: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing('/build/mm.asc') },
+        },
+        relu: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing('/build/relu.asc') },
+        },
+      },
+    };
+    const pick = vi.fn(async () => ({
+      // A directory pick returns every file it could resolve, not one name.
+      files: [
+        { path: 'mm.asc', text: 'int mm() {}' },
+        { path: 'relu.asc', text: 'int relu() {}' },
+      ],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-implicit-operator',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await flushPromises();
+    const filled = () =>
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text;
+    expect(filled()).toContain('int mm()');
+
+    // The host row changes the operator without the select's handler.
+    await wrapper.setProps({
+      baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: 'relu' }],
+    });
+    await flushPromises();
+    expect(filled()).toContain('int relu()');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-069: an operator change during an in-flight report pick fills the new operator', async () => {
+    const adapters = await import('../../adapters');
+    const swim = {
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [{ id: 't', name: 'T', events: [{ id: 'e', name: 'ev', startTime: 0, duration: 10 }] }],
+        },
+      ],
+      minTime: 0,
+      maxTime: 10,
+    };
+    const missing = (path: string) =>
+      correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    const reportA = { ...emptyReportViewModel(), sourceCorrelation: missing('/build/a.asc') };
+    const reportB = { ...emptyReportViewModel(), sourceCorrelation: missing('/build/b.asc') };
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue({
+      swimlaneModel: swim,
+      reportModel: reportA,
+      operators: [
+        { id: 'a', label: 'a' },
+        { id: 'b', label: 'b' },
+      ],
+      operatorReports: {
+        a: { swimlaneModel: swim, reportModel: reportA },
+        b: { swimlaneModel: swim, reportModel: reportB },
+      },
+      selectedOperatorId: 'a',
+    });
+    try {
+      let openPick: (picked: { files: { path: string; text: string }[] }) => void = () => undefined;
+      const pick = vi.fn(
+        () =>
+          new Promise<{ files: { path: string; text: string }[] }>((resolve) => {
+            openPick = resolve;
+          }),
+      );
+      const wrapper = mount(ProfilingReport, {
+        props: { source: new ArrayBuffer(8), pickSourceWorkspace: pick },
+      });
+      await flushPromises();
+      const vm = wrapper.vm as unknown as {
+        onPickReportSourceWorkspace: () => Promise<void>;
+        onOperatorChange: (id: string) => void;
+        report: { sourceCorrelation: SourceCorrelationModel };
+      };
+      const pending = vm.onPickReportSourceWorkspace();
+      await nextTick();
+      vm.onOperatorChange('b');
+      await nextTick();
+      openPick({ files: [{ path: 'b.asc', text: 'int B_PICKED() {}' }] });
+      await pending;
+      await flushPromises();
+      expect(vm.report.sourceCorrelation.files[0]!.text).toContain('B_PICKED');
+      wrapper.unmount();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('PR-ROOT-070: a second report pick starts from the overlaid model', async () => {
+    const aPath = '/sdk/a.asc';
+    const bPath = '/sdk/b.asc';
+    const missing = correlationWith(aPath, `${MISSING_SOURCE_EMBED_PREFIX}${aPath}\n`);
+    missing.files.push({
+      ...missing.files[0]!,
+      id: '8',
+      path: bPath,
+      text: `${MISSING_SOURCE_EMBED_PREFIX}${bPath}\n`,
+    });
+    // The host fills `a.asc` only, so `b.asc` stays a placeholder for the pick.
+    const resolveSourceFile = vi.fn(async (request: { fileName: string }) =>
+      request.fileName === aPath ? 'int host_a() {}' : null,
+    );
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'elsewhere/unrelated.asc', text: 'int unrelated() {}' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-overlaid-target',
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+        resolveSourceFile,
+        pickSourceWorkspace: pick,
+      },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('host_a');
+    expect(resolveSourceFile).toHaveBeenCalledTimes(2);
+
+    await vm.onPickReportSourceWorkspace();
+    await flushPromises();
+    // Only the still-missing file is requested; the host-filled file is not.
+    expect(pick).toHaveBeenLastCalledWith([{ fileName: bPath, basename: 'b.asc' }]);
+    expect(resolveSourceFile.mock.calls.filter(([req]) => req.fileName === aPath)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('a late resolve hook keeps the open report text a workspace pick supplied', async () => {
+    const path = '/p/kernel.asc';
+    const missing = correlationWith(path, `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`);
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int WORKSPACE() {}' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-late-hook',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: missing },
+        capabilities: ['sourceTab'],
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+      report: { sourceCorrelation: SourceCorrelationModel | null };
+    };
+    await vm.onPickReportSourceWorkspace();
+    await flushPromises();
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('WORKSPACE');
+
+    const hook = vi.fn(async () => 'int HOOK() {}');
+    await wrapper.setProps({ resolveSourceFile: hook });
+    await flushPromises();
+    expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('WORKSPACE');
+    wrapper.unmount();
+  });
+
+  it('a baseline pick survives a pack arrival while the dialog is open', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const pack = (): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: correlationWith(
+          '/build/kernel.asc',
+          `${MISSING_SOURCE_EMBED_PREFIX}/build/kernel.asc\n`,
+        ),
+      },
+    });
+    let openPick: (picked: { files: { path: string; text: string }[] }) => void = () => undefined;
+    const pick = vi.fn(
+      () =>
+        new Promise<{ files: { path: string; text: string }[] }>((resolve) => {
+          openPick = resolve;
+        }),
+    );
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-baseline-late-pack',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack() } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await nextTick();
+    // A new pack arrives mid-dialog and re-seeds the compare pair.
+    await wrapper.setProps({ baselineReports: { 'b-1': { baselineId: 'b-1', report: pack() } } });
+    await nextTick();
+    openPick({ files: [{ path: 'kernel.asc', text: 'int PICKED() {}' }] });
+    await flushPromises();
+    const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
+    expect(baseline.files[0]!.text).toContain('PICKED');
+    wrapper.unmount();
+  });
+
+  it('window Escape exits compare once and ignores an IME composition', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const baseline = correlationWith('/build/kernel.asc', 'int baseline() { return 1; }\n');
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'compare-escape',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: {
+          'b-1': {
+            baselineId: 'b-1',
+            report: { swimlaneModel: null, reportModel: { ...emptyReportViewModel(), sourceCorrelation: baseline } },
+          },
+        },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findComponent(SourceDiffView).exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }));
+    await nextTick();
+    expect(wrapper.findComponent(SourceDiffView).exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.findComponent(SourceDiffView).exists()).toBe(false);
+    expect(wrapper.find('[data-testid="compare-enter"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

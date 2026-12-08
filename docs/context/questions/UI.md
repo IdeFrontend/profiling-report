@@ -42,42 +42,33 @@ Open **UI** questions (presentation / UX). Status enum, prefix taxonomy, and mig
 
 **Specs when answered:** [ContextMenu.spec.md](../../../src/ui/ContextMenu/ContextMenu.spec.md), [view-state.spec.md](../../../specs/core/view-state.spec.md), [INTERACTIONS.md](../../ui/INTERACTIONS.md).
 
-### UI-56 — Source tab Left View / Right View modes
-
-**Status:** `open`
-
-**Question:** Beyond **Source | SASS**, which Left View / Right View modes does Product want (metrics-only, source-only, dual SASS, …), and which combinations are valid?
-
-**Answer so far:** Sketch shows Source | SASS only; controls stay disabled with those fixed options until Product lists modes.
-
-**Specs when answered:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [UX_SPEC](../../ui/UX_SPEC.md).
-
 ### UI-57 — Redo Resolve contract
 
 **Status:** `open`
 
 **Question:** What does **Redo Resolve** do end-to-end — re-run symbol/source resolution against embeds, clear and rebuild correlation maps, or only re-apply the current caret mapping? Does it need a progress / error surface?
 
-**Answer so far:** UI re-jumps correlation from the current (or first hot) source line; compute packs can fill maps when symbolizer `Line > 0` ([DATA-54](DATA.md)); emulate ELF maps per [DATA-53](../decisions/DATA.md); compute packing / resolve still open ([DATA-52](DATA.md)).
+**Answer so far:** UI re-jumps correlation from the current (or first hot) source line; compute packs can fill maps when symbolizer `Line > 0` ([DATA-54](DATA.md)); emulate ELF maps per [DATA-53](../decisions/DATA.md); compute resolve still open ([DATA-52](DATA.md)); the packing rule is settled ([UI-64](../decisions/UI.md)).
 
 **Specs when answered:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [INTERACTIONS.md](../../ui/INTERACTIONS.md).
-
-### UI-58 — Source dock panel schemas
-
-**Status:** `open`
-
-**Question:** What are the real row schemas and interactions for **Inline Functions**, **Source Markers**, and **Statistics** (columns, click→navigate rules, empty states)? Sketch shows dual Source selectors under Inline Functions — are those nested dual panes or filters?
-
-**Answer so far:** Dock bodies ship mock-derived tables from correlation / metrics until Product locks schemas ([v930-source/source-correlation](../../ui/source/v930-source/source-correlation.jpeg)).
-
-**Specs when answered:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md).
 
 ### UI-59 — Source metric cell heatmap rules
 
 **Status:** `open`
 
-**Question:** Does Product want a value heat tint on metrics cells (e.g. Sampling Stall), and if so which columns, color scale, and thresholds? [`v930-source/source-correlation`](../../ui/source/v930-source/source-correlation.jpeg) shows plain numbers + grey Warp Occupancy bars only — no warm cell fill.
+**Question:** Does Product want a value heat tint on metrics cells (e.g. Sampling Stall), and if so which columns, color scale, and thresholds? [`v930-source/source-correlation`](../../ui/source/930-legacy/v930-source/source-correlation.jpeg) shows plain numbers + grey Warp Occupancy bars only — no warm cell fill.
 
 **Answer so far:** Sketch has **no** heat tint. An amber fill was tried and removed as non-sketch. Leave cells uncolored until Product asks for heat.
 
 **Specs when answered:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [UX_SPEC](../../ui/UX_SPEC.md).
+
+### UI-62 — Baselines control icon and chrome
+
+**Status:** `partial`
+
+**Question:** Which icon does the baselines (对比基线) toolbar control use, and is the popover chrome (title copy, row layout, + placement) Product-approved?
+
+**Answer so far:** **Icon — resolved (2026-11-11):** the mockup's own add-baseline glyph from the 1130 batch (`docs/ui/source/1130/add-baseline.jpeg`, the highlighted toolbar action of the 增加基线操作 scene; mask `src/ui/icons/add-baseline.png`, provenance crop `docs/ui/review/icons/add-baseline-1130.png`). **Chrome — still open:** the popover layout follows the floating-chrome canon ([INTERACTIONS.md](../../ui/INTERACTIONS.md)) until a design frame covers the surface.
+
+**Specs when answered:** [BaselinePicker.spec.md](../../../src/ui/ReportToolbar/BaselinePicker/BaselinePicker.spec.md), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [baselines](../../views/baselines.md).
+

@@ -15,16 +15,16 @@ import {
 import { missingSourceEmbedText } from './resolveSourceFile';
 
 const SOURCE_COLUMNS: SourceMetricsColumn[] = [
-  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'number' },
-  { id: 'samplingStall', label: 'Sampling Stall', kind: 'number' },
+  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+  { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
 
 const ASM_COLUMNS: SourceMetricsColumn[] = [
   { id: 'address', label: 'Address', kind: 'text' },
   { id: 'assembly', label: 'Assembly', kind: 'text' },
-  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'number' },
-  { id: 'samplingStall', label: 'Sampling Stall', kind: 'number' },
+  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+  { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
 

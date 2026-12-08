@@ -394,13 +394,13 @@ Format and statuses: [README.md](README.md).
 - **Decision:**
   1. **Gate:** Light `'sourceTab'` when non-empty `SourceInstructions.csv` **or** non-empty `AsmMetrics.csv` with `PC` + instruction text. Do **not** light from `IPCAsmMetrics`, hint CSVs, or empty ELF tables alone. Gelu-without-ELF stays tab-absent ([UI-37](UI.md)).
   2. **Assembly-only OK (shared with compute):** `SourceFiles` / `SourceLines` are optional. Missing source text uses the same missing-embed placeholder path as compute; empty `files[]` is allowed when no file identity exists. Usable SASS pane remains.
-  3. **Maps:** Build from `SourceInstructions` ⟕ `DebugInfo` ⟕ `SourceFiles` ⟕ `SourceLines`. `asmToSource` uses the first valid `(FileId, LineNum)` with `LineNum > 0`; `sourceToAsm` is 1:N. Unmapped clears correlation; never invent line 1. Report/launch-relative PCs only (no `object_entry_pc` conversion for UI joins).
-  4. **Metrics MVP (both panes):** `ExecutionCount` (number), `TickCount` (number, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall.
-  5. **Source text:** Sparse reconstruct from `SourceLines` fragments only. No automatic host read of absolute producer paths; optional `resolveMissingSourceFiles` may fill placeholders later ([DATA-53d](interim/DATA.md#data-53d)).
+  3. **Maps:** Build from `SourceInstructions` ⟕ `DebugInfo` ⟕ `SourceFiles` ⟕ `SourceLines`; when `DebugInfo` is absent, fall back to `SourceLineMetrics.DebugInfoId` and `AsmMetrics` `(FileId, LineNum)`. `asmToSource` uses the first valid `(FileId, LineNum)` with `LineNum > 0`; `sourceToAsm` is 1:N. Unmapped clears correlation; never invent line 1. Report/launch-relative PCs only (no `object_entry_pc` conversion for UI joins).
+  4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall.
+  5. **Source text:** Current packs carry the complete file text in `SourceLines` (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) and render the full document with sparse metric rows; legacy 2-column packs keep the sparse mapped document. No automatic host read of absolute producer paths; optional `resolveMissingSourceFiles` may fill placeholders later ([DATA-53d](interim/DATA.md#data-53d)).
   6. **Adapter:** `adaptSourceCorrelation` → `adaptEmulateSourceCorrelation` after the compute-pack check. Attach only when `mock: false`.
   7. **Deferred (interim):** stalls tooltip ([DATA-53a](interim/DATA.md#data-53a)), `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)).
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
-- **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement).
+- **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement). Follow-up on [#301](https://github.com/IdeFrontend/profiling-report/pull/301) (2026-12-01): count columns render as `countBar`, not `number`.
 
 ## DATA-56
 
@@ -419,50 +419,36 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-57
 
-- **Resolved:** 2026-11-17
+- **Resolved:** 2026-11-17 (revised 2026-11-20 — generic CTEF counters + memory util collapse)
 - **Was:** Product chat lock for [#208](https://github.com/IdeFrontend/profiling-report/issues/208) / [#209](https://github.com/IdeFrontend/profiling-report/issues/209) / [#206](https://github.com/IdeFrontend/profiling-report/issues/206) (no prior open-question row)
-- **Question:** How should emulate Trace `ph:C` util pipes (memory / unit / queue) map into the viewer — OverviewCharts vs swim CounterTracks, and which sample rules apply?
+- **Question:** How should Trace `ph:C` counters (memory / unit / queue util and others) map into the viewer — OverviewCharts vs swim CounterTracks?
 - **Decision:**
-  1. **Surface:** Trace util pipes become **swim CounterTrack leaves** (`SwimThread.counter`), not `reportModel.overviewSeries`. Compute 统计分析 stays **`Sampling.json` only** ([DATA-39](./DATA.md) / [DATA-32](./DATA.md)). Do not mirror Trace counters into overview.
-  2. **Memory pipes (#208):** populated processes whose `process_name` matches `<AIC|AIV0|AIV1>_<UB|L0A|L0B|L0C|L1>_UTILIZATION`; counter name `memory_utilization`; one leaf per pipe id. Skip metadata-only (empty) util processes.
-  3. **Points:** `t = ts × 1e3` (µs→ns); `v` from `args["Utilization (%)"]` — values in `[0, 1]` scale ×100, values in `(1, 100]` stay as percent, else drop. Optional absolute `abs` from finite `args["Using Bytes (KB)"]` (KB; tooltip only — Y domain stays util %). Same-`ts` multi-`C` → **keep last** (whole sample, including `abs`). Per-track `yMax` = max sample (auto-Y; [UI-61](./UI.md)).
-  4. **Later slices:** unit pipes (#209) and queue pipes (#206) reuse the same CounterTrack carrier / paint path; only the pipe matcher and arg key differ.
-- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-015, [swimlane-model](../../../specs/core/swimlane-model.spec.md), [timeline](../../views/timeline.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-61](./UI.md)
-- **Source:** Product answers 2026-11-17 (placement B; retarget #233; keep last @ same ts; counter tracks not #181 overview mirror).
+  1. **Surface:** Chrome Trace **`ph:C`** events become **swim CounterTrack leaves** (`SwimThread.counter`), not `reportModel.overviewSeries`. Compute 统计分析 stays **`Sampling.json` only** ([DATA-39](./DATA.md) / [DATA-32](./DATA.md)). Do not mirror Trace counters into overview.
+  2. **Generic CTEF (Chrome hierarchy):** One CounterTrack **process** (Card) per pid (`process_name` when present). One **lane** per `ph:C` `name` (== `thread_name`). Numeric **`args` keys** are series on that lane: one leaf when N=1; a **folder** with `counterSeries` + child leaves (arg-key names) when N>1. Multi-series folders are **default-collapsed** (`metadata.defaultCollapsedIds`). No util-pipe whitelist, no memory/unit/queue-specific readers, no fraction→percent scaling.
+  3. **Memory util:** Same multi-series path — `%` and `Using Bytes (KB)` are sibling series under `memory_utilization` (no KB-only leaf collapse).
+  4. **Points:** `t = ts ×` source-unit factor (emulate Trace µs→ns); `v` = that series’ arg value; optional `values` = full numeric-args snapshot for the hover tip. Same-`ts` multi-`C` → **keep last** per series. Per-series `yMax` = max sample; collapsed overlay uses shared max (auto-Y; [UI-61](./UI.md)). Skip pids with no numeric samples.
+  5. **Paths:** `mergeCounterTracksFromTrace` runs for emulate packs **and** standalone `adaptChromeTrace` JSON so the same Trace bytes match Perfetto.
+- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-015…018, [swimlane-model](../../../specs/core/swimlane-model.spec.md), [timeline](../../views/timeline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-61](./UI.md)
+- **Source:** Product answers 2026-11-17 (placement B; counter tracks not overview); revised 2026-11-20 to generic `ph:C` + memory util one-chart (PR #244 follow-up).
 - **Note:** A parallel PR briefly used bare id DATA-57 for emulate Roofline; that claim was withdrawn. Roofline continues as open [DATA-58](../questions/DATA.md#data-58) / interim [DATA-57a](./interim/DATA.md#data-57a). This DATA-57 decision remains swim CounterTracks only.
 
 ---
-
-## DATA-59
-
-- **Resolved:** 2026-12-08
-- **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
-- **Question:** Which embeds fill Sub-Core Utilization variable-height swim bars, and how are samples turned into intervals?
-- **Decision:**
-  1. **Primary embed:** [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) (`Tick`, `Util`, `CoreId`, `CoreTypeId`) joined to [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md) for lane labels (AIC / AIV0 / AIV1).
-  2. **Time base:** Tick → ns via [`KernelInfo.csv`](../../formats/emulate/KernelInfo.csv.md) `frequency_ghz` (`ns/tick = 1/freq`), else `exec_time_ns / exec_time_ticks`. Missing tick scale → omit the card ([DATA-30](./DATA.md)).
-  3. **Intervals:** Same-`Tick` multi-rows keep **last** `Util`. Each **positive** sample is a step bar until the next sample tick (including a following `Util === 0` boundary). **`Util === 0` emits no bar** (idle stays empty). The last positive sample lasts the previous gap / 1 tick — **do not** stretch to swimlane `maxTime` (that invented long invisible/idle coverage on sparse AIC).
-  4. **Height:** `Util` is a fraction 0..1 (accept 0..100%); stored on `SwimEvent.utilization` ([UI-62](./UI.md)). Gelu AIC peaks at 0.5 — a ~68% gutter was a coverage bug, not producer util.
-  5. **Trace X:** `chromeTraceToSwimlane` also copies `args.utilization` / `vector_utilization` / `Utilization (%)` onto `SwimEvent.utilization` when present.
-  6. **Not CounterTracks:** Do not mirror UnitUtilization into overview or `#209` unit CounterTracks.
-- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-017, [UnitUtilization.csv.md](../../formats/emulate/UnitUtilization.csv.md), [UI-62](./UI.md)
-- **Source:** Product comment on #181 (2026-11-06); gelu UnitUtilization ↔ Trace `unit_utilization` parity.
 
 ---
 
 ## DATA-37 (was: Q11)
 
-- **Resolved:** 2026-10-19
+- **Resolved:** 2026-10-19 (revised 2026-11-27 — product Roofline object lives on `summary.jsonl`)
 - **Question:** Which file, field, and formula feeds each element of the Roofline chart (axes, GM/L2 points, roofs, mix labels, tabs)?
 - **Decision:**
-  1. **Axes:** Prefer `HardwareInfo.jsonl` category `Roofline` series (`w`, `t`, `q`, `p_peak`, `b_peak`). Intensity `I = w / q` (Ops/Byte); performance `P = w / t` (ops/s → TOps/s via `/ 1e12`). Else GM from ArithmeticUtilization + Memory: `P = fops / timeUs / 1e6`, `I = fops / ((read+write KB) × 1024)` (Vector preferred; Cube when Vector fops absent).
+  1. **Axes:** Prefer a `Roofline` category (`w`, `t`, `q`, `p_peak`, `b_peak`). `HardwareInfo.jsonl` wins when it has that line; otherwise the same object in `summary.jsonl`. Intensity `I = w / q` (Ops/Byte); performance `P = w / t` (ops/s → TOps/s via `/ 1e12`). Else GM from ArithmeticUtilization + Memory: `P = fops / timeUs / 1e6`, `I = fops / ((read+write KB) × 1024)` (Vector preferred; Cube when Vector fops absent).
   2. **Roofs:** Multi-series AIV/AIC dtype roofs. Theoretical = `min(p_peak, b_peak × I / 1000)` with default `b_peak = 1600` GB/s. When JSON absent, `p_peak` from §11.8.1 formulas (cube/vector counts × frequency) or product example ceilings.
   3. **L2 measured point:** **Omit** (no L2 byte traffic field).
   4. **Op-mix:** Normalize non-zero Vector `aiv_vec_{fp32,fp16,int32,int16,misc}_ratio` (or Cube `aic_cube_*`) to %; dominant series colors the GM point.
   5. **Tabs 内存单元 / 通路 / 搬运:** **Omit** (single chart; multi-series legend replaces tabs).
   6. **Capability:** Adapter derives `roofline` when points exist; host `capabilities` overrides wholesale.
 - **Specs:** [roofline](../../views/roofline.md), [view-models](../../../specs/core/view-models.spec.md) PR-VM-009, [RooflinePanel.spec.md](../../../src/ui/StatsAside/RooflinePanel/RooflinePanel.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)
-- **Source:** Product npu-compute §11.8 + screenshot `docs/ui/source/v930/roofline-card-2026-10-15.png` (2026-10-15). Supersedes interim DATA-37a…f and aliases DATA-11…DATA-17.
+- **Source:** Product npu-compute §11.8 + screenshot `docs/ui/source/930-legacy/v930/roofline-card-2026-10-15.png` (2026-10-15). Supersedes interim DATA-37a…f and aliases DATA-11…DATA-17.
 
 ---
 
@@ -478,7 +464,7 @@ Format and statuses: [README.md](README.md).
 ## DATA-12 (was: HQ X Ops/Byte)
 
 - **Resolved:** 2026-10-19
-- **Decision:** `I = w / q` from HardwareInfo Roofline, else GM `fops / bytes` — [DATA-37](./DATA.md#data-37-was-q11).
+- **Decision:** `I = w / q` from the Roofline category (`HardwareInfo.jsonl`, else `summary.jsonl`), else GM `fops / bytes` — [DATA-37](./DATA.md#data-37-was-q11).
 - **Specs:** [roofline](../../views/roofline.md)
 - **Source:** Same as DATA-37. Former crop: `docs/context/visual/questions/data-12.png`.
 
@@ -487,7 +473,7 @@ Format and statuses: [README.md](README.md).
 ## DATA-13 (was: HQ Y TOps/s)
 
 - **Resolved:** 2026-10-19
-- **Decision:** `P = w / t / 1e12` from HardwareInfo Roofline, else GM `fops / timeUs / 1e6` — [DATA-37](./DATA.md#data-37-was-q11).
+- **Decision:** `P = w / t / 1e12` from the Roofline category (`HardwareInfo.jsonl`, else `summary.jsonl`), else GM `fops / timeUs / 1e6` — [DATA-37](./DATA.md#data-37-was-q11).
 - **Specs:** [roofline](../../views/roofline.md)
 - **Source:** Same as DATA-37. Former crop: `docs/context/visual/questions/data-13.png`.
 
@@ -527,3 +513,69 @@ Format and statuses: [README.md](README.md).
 - **Specs:** [roofline](../../views/roofline.md)
 - **Source:** Same as DATA-37. Former crop: `docs/context/visual/questions/data-17.png`.
 
+---
+
+## DATA-59
+
+- **Resolved:** 2026-11-25
+- **Was:** Product chat lock for CounterTrack gutter utilization bars (no prior open-question row)
+- **Question:** What should the Card gutter **利用率** bar show for Trace `ph:C` CounterTracks (`memory_utilization`, `exec_queue_utilization`, …)? Average over the full time range? Hide chrome when no metric applies?
+- **Decision:**
+  1. **Ratio / percent series only.** A CounterTrack leaf contributes a utilization bar iff its series key is a utilization/percent quantity: name contains `%`, or matches `utilization` / `利用率`, **except** queue-depth / bytes keys (`queue`, `KB`, `bytes`) which are **not** utilization. Classify by the leaf `name` (arg key for multi-series children; `ph:C` name for N=1).
+  2. **Aggregate.** Time-weighted mean of the step-after series over the full model span `[minTime, maxTime]` (hold each sample until the next; last sample holds to `maxTime`) — same window as [DATA-38](./DATA.md), not the zoomed viewport. Do **not** use a plain arithmetic mean of samples.
+  3. **Scale.** `barWidth` / label use percent 0–100. When `yMax ≤ 1`, treat samples as 0–1 fractions and ×100; when `yMax > 1`, treat samples as already-percent (tip parity — no extra invent-scale). Label `` `${barWidth}%` ``; threshold red &lt; 50% and 50% midline apply (same as pipe util).
+  4. **Absolute series.** Queue depth, `Using Bytes (KB)`, and other non-ratio counters get **no** gutter bar (omit `bar` — empty util slot). Do **not** invent peak/yMax-normalized fill under **利用率**. Peak stays on the chart (`yMax`) / hover tip.
+  5. **Folders.** Multi-series counter folders (`counterSeries`) take the **mean of ratio children only**; absolute siblings stay bar-less. Folder with only absolute children → omit folder bar.
+  6. **Availability.** Offer Card **utilization** iff at least one leaf under that Card yields a utilization value (interval event-coverage, or a ratio counter mean). Absolute-only counter Cards do **not** get utilization. **clockCycle** unchanged. Empty `availableGutterMetrics` → hide the Card metric selector ([UI-62](./UI.md)); never fake `0%` coverage bars on counter leaves.
+  7. **Pipes unchanged.** Interval lanes keep event-coverage util ([DATA-38](./DATA.md)).
+- **Specs:** [gutter-metrics](../../../specs/core/gutter-metrics.spec.md), [utilization](../../../specs/core/utilization.spec.md), [LaneGutter.spec.md](../../../src/ui/TimelineView/SwimlaneView/LaneGutter/LaneGutter.spec.md), [SwimlaneView.spec.md](../../../src/ui/TimelineView/SwimlaneView/SwimlaneView.spec.md), [DATA-57](./DATA.md), [UI-62](./UI.md)
+- **Source:** Product chat 2026-11-25 (average util for ratio series; hide bar + selector when no metric).
+
+---
+
+## DATA-60
+
+- **Resolved:** 2026-12-03
+- **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row); previously Sept 30 **out-of-scope**
+- **Question:** Is emulate AICore Utilization (MHTML §11.2.3.3 / guide §3) in scope, and which embeds / formulas fill it?
+- **Decision:**
+  1. **In scope** for the emulate viewer. Surface packet [aicore-utilization](../../views/aicore-utilization.md).
+  2. **Meaning:** `AiCoreOccupancy` = first-to-last instruction interval per core/component; gaps inside the span are included — **not** pipeline busy time. `aicore_utilization.json` `%` = component span ÷ overall first-to-last span (time **coverage**).
+  3. **Source shape — one span per component.** JSON: **one** `ph:"X"` per leaf (`ts`/`dur` + a single `args.utilization`). CSV: **one** envelope (`min TickStart` / `max TickEnd`) per resolved CoreType label — `AiCoreOccupancy` is keyed `CoreId,CoreTypeId`, so multi-core packs may emit several rows per type; collapse those to the component envelope before overall / coverage. This is **not** a Trace `ph:C` multi-sample time series ([DATA-57](./DATA.md)); gelu ships exactly three coverage values (AIC / AIV0 / AIV1). Duplicate JSON labels collapse to the **last** `ph:"X"`; duplicate CSV labels for the same CoreType collapse via **min/max** ticks.
+  4. **Source priority:** prefer [`aicore_utilization.json`](../../formats/emulate/aicore_utilization.json.md) when present; else [`AiCoreOccupancy.csv`](../../formats/emulate/AiCoreOccupancy.csv.md) + [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md). CSV tick→µs via `KernelInfo.frequency_ghz` (`µs = ticks / (frequency_ghz × 1000)`); missing frequency → omit CSV path. Ignore misleading JSON `displayTimeUnit: "ns"` (µs axis; [DATA-46](./interim/DATA.md#data-46) class).
+  5. **Labels:** AIC / AIV0 / AIV1 via `CoreTypes.csv` when present; else default map `CoreTypeId` `1`/`2`/`3` → those names (gelu). Hide Card when neither embed yields usable rows ([DATA-30](./DATA.md)).
+  6. **Not** Compute AICore summary cards; **not** Trace `ph:C` memory CounterTracks ([DATA-57](./DATA.md)).
+- **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-66](./UI.md)
+- **Source:** Product 2026-12-03 (in scope; restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments) + `profiling_report_guide.md` §3 + gelu fixture check.
+
+---
+
+## DATA-62
+
+- **Resolved:** 2026-12-08
+- **Was:** Product UI Spec comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182) (no prior open-question row; guide §10 🟡 “data without visualization”)
+- **Question:** How does emulate SIMD Bank Conflicts (Scatter/Gather) reach the viewer — join `UBBankConflicts` / `SharedPatterns`, or another payload?
+- **Decision:**
+  1. **Delivery:** producer attaches `conflict_count` and `conflict_instructions` on the timeline event’s CTEF / `PipeTrace` (or merged tracing JSON) **`args`**. The swimlane adapter copies `args` through; no viewer join of [`UBBankConflicts.csv`](../../formats/emulate/UBBankConflicts.csv.md).
+  2. **Analyzer tables** (`UBBankConflicts`, `SharedPatterns`, `UbRwAccesses`) stay catalog / producer inputs. Gelu often omits / empties `UBBankConflicts`. Playground / unit smoke uses the tiny non-LFS pack [`simd_bank_conflicts.npu-rep`](../../../data/simd_bank_conflicts.npu-rep) (five events with demo `conflict_*` args — see [`simd_bank_conflicts.README.md`](../../../data/simd_bank_conflicts.README.md)).
+  3. **Not** a Source | SASS metric column in this slice (distinct from Cross-Instruction / [#184](https://github.com/IdeFrontend/profiling-report/issues/184), which lands as its own decision — do not reuse this id). Hint text that mentions bank conflicts stays on the performance-hints dock.
+  4. **Hide:** missing keys → omit those parameter rows ([DATA-30](./DATA.md)); do not invent zeros.
+- **Specs:** [event-details](../../views/event-details.md), [PipeTrace.json.md](../../formats/emulate/PipeTrace.json.md), [UBBankConflicts.csv.md](../../formats/emulate/UBBankConflicts.csv.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [UI-67](./UI.md)
+- **Source:** Product comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182#issuecomment-6686995061) (kirillp, 2026-11-06).
+
+---
+
+## DATA-63
+
+- **Resolved:** 2026-12-08
+- **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
+- **Question:** Which embeds fill Sub-Core Utilization variable-height swim bars, and how are samples turned into intervals?
+- **Decision:**
+  1. **Primary embed:** [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) (`Tick`, `Util`, `CoreId`, `CoreTypeId`) joined to [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md) for lane labels (AIC / AIV0 / AIV1).
+  2. **Time base:** Tick → ns via [`KernelInfo.csv`](../../formats/emulate/KernelInfo.csv.md) `frequency_ghz` (`ns/tick = 1/freq`), else `exec_time_ns / exec_time_ticks`. Missing tick scale → omit the card ([DATA-30](./DATA.md)).
+  3. **Intervals:** Same-`Tick` multi-rows keep **last** `Util`. Each **positive** sample is a step bar until the next sample tick (including a following `Util === 0` boundary). **`Util === 0` emits no bar** (idle stays empty). The last positive sample lasts the previous gap / 1 tick — **do not** stretch to swimlane `maxTime` (that invented long invisible/idle coverage on sparse AIC).
+  4. **Height:** `Util` is a fraction 0..1 (accept 0..100%); stored on `SwimEvent.utilization` ([UI-68](./UI.md)). Gelu AIC peaks at 0.5 — a ~68% gutter was a coverage bug, not producer util.
+  5. **Trace X:** `chromeTraceToSwimlane` also copies `args.utilization` / `vector_utilization` / `Utilization (%)` onto `SwimEvent.utilization` when present.
+  6. **Not CounterTracks:** Do not mirror UnitUtilization into overview or `#209` unit CounterTracks.
+- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-022, [UnitUtilization.csv.md](../../formats/emulate/UnitUtilization.csv.md), [UI-68](./UI.md)
+- **Source:** Product comment on #181 (2026-11-06); gelu UnitUtilization ↔ Trace `unit_utilization` parity.

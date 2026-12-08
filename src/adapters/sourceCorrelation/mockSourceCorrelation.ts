@@ -5,10 +5,10 @@ import type {
   SourceMetricsColumn,
 } from '../../domain/types';
 
-/** Sketch: Instructions Executed (num) · Sampling Stall (num + tip) · Warp Occupancy (bar %). */
+/** Sketch: Instructions Executed · Sampling Stall (countBar + tip) · Warp Occupancy (bar %). */
 const SOURCE_COLUMNS: SourceMetricsColumn[] = [
-  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'number' },
-  { id: 'samplingStall', label: 'Sampling Stall', kind: 'number' },
+  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+  { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
 
@@ -16,8 +16,8 @@ const SOURCE_COLUMNS: SourceMetricsColumn[] = [
 const ASM_COLUMNS: SourceMetricsColumn[] = [
   { id: 'address', label: 'Address', kind: 'text' },
   { id: 'assembly', label: 'Assembly', kind: 'text' },
-  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'number' },
-  { id: 'samplingStall', label: 'Sampling Stall', kind: 'number' },
+  { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+  { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
 

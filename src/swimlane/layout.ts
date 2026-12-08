@@ -1,9 +1,22 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
 import { colorForThread } from '../domain/laneColors';
-import { buildFolderSummaryEvents, isFolderNode, walkVisibleRows } from '../domain/swimTree';
-import { maxRR, minRR, rrSwitchThreshold, rrToDevicePx } from './shaders';
+import {
+  buildFolderSummaryEvents,
+  findThreadById,
+  isFolderNode,
+  walkVisibleRows,
+} from '../domain/swimTree';
+import {
+  maxRR,
+  minRR,
+  rrSwitchThreshold,
+  rrToDevicePx,
+  thinEventAlternateFactor,
+} from './shaders';
 
 export const LANE_HEIGHT = 22;
+/** CounterTrack leaf band height (taller than interval lanes for readable step charts). */
+export const COUNTER_LANE_HEIGHT = 26;
 export const LANE_PAD_Y = 3;
 /** Matches `.pr-gutter__group` height so canvas lanes align with gutter labels. */
 export const LANE_GROUP_HEADER_HEIGHT = 40;
@@ -92,8 +105,55 @@ export interface FlatLane {
   depth: number;
   /** Sub-rows for a leaf with overlapping events; 1 for folders and spacer leaves. */
   rowCount: number;
+  /**
+   * Explicit band height in px. Counter lanes set `COUNTER_LANE_HEIGHT`; omit for
+   * interval/folder rows (`rowCount * LANE_HEIGHT`).
+   */
+  height?: number;
   /** 0..1 opacity during a collapse/expand tween (default 1, fully opaque). */
   alpha?: number;
+}
+
+/** Laid-out lane band height (counter vs interval). */
+export function flatLaneHeight(lane: {
+  height?: number;
+  rowCount?: number;
+  counter?: boolean;
+}): number {
+  if (lane.height != null) return lane.height;
+  if (lane.counter) return COUNTER_LANE_HEIGHT;
+  return (lane.rowCount ?? 1) * LANE_HEIGHT;
+}
+
+/** True when a thread is a multi-series CounterTrack folder (has `counterSeries`). */
+export function isCounterSeriesFolder(thread: SwimThread): boolean {
+  return isFolderNode(thread) && (thread.counterSeries?.length ?? 0) > 0;
+}
+
+/**
+ * True when a CounterTrack folder is rest-collapsed for the filterCollapsedTree path
+ * (`children: []`). Folds-based collapse keeps children on the thread — use
+ * `promoteCollapsedCounterFolders` / `collapsedIds` there instead.
+ */
+export function isCollapsedCounterFolder(thread: SwimThread): boolean {
+  return isCounterSeriesFolder(thread) && (thread.children?.length ?? 0) === 0;
+}
+
+/**
+ * Extra px a rest-collapsed multi-series CounterTrack folder keeps beyond
+ * `LANE_HEIGHT` so the overlay band is `COUNTER_LANE_HEIGHT` (fold shift leaves
+ * this gap instead of closing the full child span).
+ */
+export function counterFolderCollapseKeepExtra(thread: SwimThread | undefined): number {
+  return thread && isCounterSeriesFolder(thread) ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
+}
+
+/** Model-thread band height before layout (counter vs folder vs multi-row leaf). */
+export function threadBandHeight(thread: SwimThread): number {
+  if (thread.counter) return COUNTER_LANE_HEIGHT;
+  if (isCollapsedCounterFolder(thread)) return COUNTER_LANE_HEIGHT;
+  if (isFolderNode(thread)) return LANE_HEIGHT;
+  return leafRowCount(thread) * LANE_HEIGHT;
 }
 
 /**
@@ -141,7 +201,7 @@ export function groupEdges(
   const header = layout.headers.find((h) => h.id === groupId);
   if (header) return { top: header.y, foldY: header.y + LANE_GROUP_HEADER_HEIGHT };
   const lane = layout.lanes.find((l) => l.thread.id === groupId);
-  if (lane) return { top: lane.y, foldY: lane.y + lane.rowCount * LANE_HEIGHT };
+  if (lane) return { top: lane.y, foldY: lane.y + flatLaneHeight(lane) };
   return null;
 }
 
@@ -190,6 +250,54 @@ export const IDLE_COLLAPSE: CollapseTransform = {
   folds: [],
 };
 
+/**
+ * True when a multi-series folder paints the collapsed overlay on its own row.
+ * False while that folder's expand tween still shows children (`fold.visible > 0`).
+ * Folds-based collapse keeps `children`, so rest-collapsed is `collapsedIds`, not
+ * an empty child list.
+ */
+export function counterFolderPaintsOverlay(
+  thread: SwimThread,
+  collapsedIds: readonly string[] | null | undefined,
+  collapse: CollapseTransform = IDLE_COLLAPSE,
+): boolean {
+  if (!isCounterSeriesFolder(thread)) return false;
+  const collapsed = collapsedIds?.includes(thread.id) ?? false;
+  if (!isCollapsedCounterFolder(thread) && !collapsed) return false;
+  if (!collapsed) return true;
+  for (const f of collapse.folds) {
+    if (f.groupId === thread.id && f.visible > 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Lane fill / divider height. A rest-collapsed multi-series folder paints a
+ * `COUNTER_LANE_HEIGHT` overlay on a row the expanded layout still sizes at
+ * `LANE_HEIGHT` (the extra 4px is `counterFolderCollapseKeepExtra`).
+ */
+export function laneChromeHeight(
+  lane: {
+    height?: number;
+    rowCount?: number;
+    counter?: boolean;
+    thread: SwimThread;
+  },
+  collapsedIds: readonly string[] | null | undefined,
+  collapse: CollapseTransform = IDLE_COLLAPSE,
+): number {
+  const keep = counterFolderCollapseKeepExtra(lane.thread);
+  if (keep > 0) {
+    // The tween's hiddenHeight already omits this keep. Grow the folder band
+    // from LANE_HEIGHT to COUNTER_LANE_HEIGHT as visible goes 1 → 0 so the
+    // 4px is in the row, not a gap under a 22px divider.
+    const fold = collapse.folds.find((f) => f.groupId === lane.thread.id);
+    if (fold) return LANE_HEIGHT + keep * (1 - fold.visible);
+    if (counterFolderPaintsOverlay(lane.thread, collapsedIds, collapse)) return COUNTER_LANE_HEIGHT;
+  }
+  return flatLaneHeight(lane);
+}
+
 /** Content-space Y span of a Card/folder's descendant rows on the expanded layout. */
 export function groupSubtreeSpan(
   layout: SwimlaneLayout,
@@ -214,7 +322,7 @@ export function groupSubtreeSpan(
     for (let i = li + 1; i < layout.lanes.length; i++) {
       const l = layout.lanes[i]!;
       if (l.depth <= folder.depth) break;
-      end = l.y + l.rowCount * LANE_HEIGHT;
+      end = l.y + flatLaneHeight(l);
     }
   }
   return { top: edges.top, foldY: edges.foldY, subtreeEnd: end };
@@ -246,7 +354,9 @@ function pruneNestedFolds(folds: CollapseFold[]): CollapseFold[] {
 }
 
 function foldsFromSpans(
-  spanOf: (id: string) => { top: number; foldY: number; subtreeEnd: number } | null,
+  spanOf: (
+    id: string,
+  ) => { top: number; foldY: number; subtreeEnd: number; keepExtra?: number } | null,
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null,
 ): CollapseTransform {
@@ -258,13 +368,16 @@ function foldsFromSpans(
     if (!span) continue;
     const hidden = span.subtreeEnd - span.foldY;
     if (hidden <= 0) continue;
+    const keep = Math.max(0, span.keepExtra ?? 0);
     folds.push({
       groupId: id,
       foldY: span.foldY,
       groupTop: span.top,
       subtreeEnd: span.subtreeEnd,
       visible: 0,
-      shift: hidden,
+      // CounterSeries folders keep COUNTER_LANE_HEIGHT − LANE_HEIGHT so the
+      // overlay band matches the gutter (26px), not the expanded folder (22px).
+      shift: Math.max(0, hidden - keep),
     });
   }
   if (animLive) {
@@ -294,7 +407,12 @@ export function collapseFoldsFromLayout(
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null,
 ): CollapseTransform {
-  return foldsFromSpans((id) => groupSubtreeSpan(layout, id), collapsedIds, anim);
+  return foldsFromSpans((id) => {
+    const span = groupSubtreeSpan(layout, id);
+    if (!span) return null;
+    const lane = layout.lanesByTid.get(id) ?? layout.lanes.find((l) => l.thread.id === id);
+    return { ...span, keepExtra: counterFolderCollapseKeepExtra(lane?.thread) };
+  }, collapsedIds, anim);
 }
 
 /** Build the collapse transform for `state` only (or IDLE when settled / group absent). */
@@ -313,7 +431,13 @@ interface GeoRow {
   depth: number;
 }
 
+// ponytail: geometry is cached on the model object. In-place edits (pushing events
+// onto an existing SwimlaneModel) keep the stale walk. Rebuild the model instead.
+const geometryCache = new WeakMap<SwimlaneModel, { rows: GeoRow[]; height: number }>();
+
 function modelGeometry(model: SwimlaneModel): { rows: GeoRow[]; height: number } {
+  const cached = geometryCache.get(model);
+  if (cached) return cached;
   const rows: GeoRow[] = [];
   let y = 0;
   const skipHeaders = model.skipCardHeaders === true;
@@ -324,11 +448,13 @@ function modelGeometry(model: SwimlaneModel): { rows: GeoRow[]; height: number }
       y += LANE_GROUP_HEADER_HEIGHT;
       continue;
     }
-    const h = (row.kind === 'folder' ? 1 : leafRowCount(row.thread)) * LANE_HEIGHT;
+    const h = row.kind === 'folder' ? LANE_HEIGHT : threadBandHeight(row.thread);
     rows.push({ id: row.thread.id, y, h, kind: row.kind, depth: row.depth });
     y += h;
   }
-  return { rows, height: y };
+  const geo = { rows, height: y };
+  geometryCache.set(model, geo);
+  return geo;
 }
 
 function groupSubtreeFromGeo(
@@ -361,7 +487,12 @@ export function collapseTransformFromModel(
 ): CollapseTransform {
   if (!model) return IDLE_COLLAPSE;
   const geo = modelGeometry(model);
-  return foldsFromSpans((id) => groupSubtreeFromGeo(geo, id), collapsedIds, anim);
+  return foldsFromSpans((id) => {
+    const span = groupSubtreeFromGeo(geo, id);
+    if (!span) return null;
+    const thread = findThreadById(model, id);
+    return { ...span, keepExtra: counterFolderCollapseKeepExtra(thread ?? undefined) };
+  }, collapsedIds, anim);
 }
 
 /** Sum of fold gap-closes — subtract from expanded content height for the visual sizer. */
@@ -536,6 +667,8 @@ export function restFolderSummaries(
     if (laneIndex < 0) continue;
     const lane = layout.lanes[laneIndex]!;
     if (!lane.folder) continue;
+    // Multi-series CounterTrack folders paint counterSeries overlay — no interval ghosts.
+    if (isCounterSeriesFolder(lane.thread)) continue;
     let summaries = cache.get(id);
     if (!summaries) {
       summaries = buildFolderSummaryEvents(lane.thread);
@@ -633,6 +766,41 @@ export function applyCollapseFolds(
   };
 }
 
+/**
+ * Mark rest-collapsed multi-series CounterTrack folders as `counter` bands so
+ * hit-test / hover use `COUNTER_LANE_HEIGHT` and `emitCounterHover` sees them.
+ * Skips the in-flight tween group (children still partially visible).
+ */
+export function promoteCollapsedCounterFolders(
+  layout: SwimlaneLayout,
+  collapsedIds: readonly string[],
+  anim: CollapseAnimState | null = null,
+): SwimlaneLayout {
+  if (collapsedIds.length === 0) return layout;
+  const set = new Set(collapsedIds);
+  const animatingId =
+    anim && anim.hiddenHeight > 0 && anim.visible < 1 ? anim.groupId : null;
+  let changed = false;
+  const lanes = layout.lanes.map((l) => {
+    if (!l.folder || l.counter || !set.has(l.thread.id)) return l;
+    if (!isCounterSeriesFolder(l.thread)) return l;
+    if (l.thread.id === animatingId) return l;
+    changed = true;
+    return {
+      ...l,
+      counter: true,
+      height: COUNTER_LANE_HEIGHT,
+      color: l.thread.counterSeries![0]!.colorHex ?? l.color,
+    };
+  });
+  if (!changed) return layout;
+  return {
+    ...layout,
+    lanes,
+    lanesByTid: new Map(lanes.map((l) => [l.thread.id, l])),
+  };
+}
+
 /** Renderer hot path: folds + extras + hit layout, no event clone. */
 export function collapsePaintState(
   layout: SwimlaneLayout,
@@ -642,7 +810,11 @@ export function collapsePaintState(
 ): { collapse: CollapseTransform; hitLayout: SwimlaneLayout } {
   const collapse = collapseFoldsFromLayout(layout, collapsedIds, anim);
   const extras = collectCollapseSummaries(layout, collapsedIds, anim, cache, collapse);
-  return { collapse, hitLayout: applyCollapseFolds(layout, collapse, extras) };
+  const folded = applyCollapseFolds(layout, collapse, extras);
+  return {
+    collapse,
+    hitLayout: promoteCollapsedCounterFolders(folded, collapsedIds, anim),
+  };
 }
 
 /**
@@ -655,7 +827,13 @@ function visibleLaneRowHeight(model: SwimlaneModel, collapsedIds: readonly strin
   let h = 0;
   const walk = (nodes: SwimThread[]): void => {
     for (const n of nodes) {
-      h += LANE_HEIGHT;
+      // Historical: multi-row interval leaves still count as one LANE_HEIGHT here.
+      // Collapsed multi-series CounterTrack folders use the taller counter band.
+      const counterFolderCollapsed =
+        isFolderNode(n) &&
+        collapsed.has(n.id) &&
+        (n.counterSeries?.length ?? 0) > 0;
+      h += n.counter || counterFolderCollapsed ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
       if (isFolderNode(n) && !collapsed.has(n.id)) walk(n.children ?? []);
     }
   };
@@ -849,7 +1027,7 @@ export function contentHeightFromLayout(layout: SwimlaneLayout): number {
     bottom = Math.max(bottom, h.y + LANE_GROUP_HEADER_HEIGHT);
   }
   for (const l of layout.lanes) {
-    bottom = Math.max(bottom, l.y + l.rowCount * LANE_HEIGHT);
+    bottom = Math.max(bottom, l.y + flatLaneHeight(l));
   }
   return bottom;
 }
@@ -857,18 +1035,14 @@ export function contentHeightFromLayout(layout: SwimlaneLayout): number {
 export function contentHeightFromModel(model: SwimlaneModel | null): number {
   if (!model) return 120;
   const skipHeaders = model.skipCardHeaders === true;
-  const rows = walkVisibleRows(model);
-  let h = 0;
-  for (const row of rows) {
-    if (row.kind === 'header') {
-      if (!skipHeaders) h += LANE_GROUP_HEADER_HEIGHT;
-      continue;
-    }
-    // Folders are always one band (`rebuildLayout` hardcodes `rowCount: 1`); do not use
-    // `leafRowCount` here — a folder that somehow carried events would desync DOM Card strips.
-    h += (row.kind === 'folder' ? 1 : leafRowCount(row.thread)) * LANE_HEIGHT;
-  }
-  return Math.max(skipHeaders ? LANE_HEIGHT : 120, h || LANE_GROUP_HEADER_HEIGHT + LANE_HEIGHT);
+  // Same row walk as collapse geometry (cached). Folders stay one band — do not use
+  // `leafRowCount` on a folder that somehow carried events; that would desync Card strips.
+  // Counter leaves use COUNTER_LANE_HEIGHT via `threadBandHeight` inside `modelGeometry`.
+  const { height } = modelGeometry(model);
+  return Math.max(
+    skipHeaders ? LANE_HEIGHT : 120,
+    height || LANE_GROUP_HEADER_HEIGHT + LANE_HEIGHT,
+  );
 }
 
 /** Expanded `contentHeightFromModel` minus rest + in-flight fold closes (same 120px body floor). */
@@ -897,8 +1071,10 @@ export function layoutHeaders(model: SwimlaneModel | null): GroupHeader[] {
     if (row.kind === 'header') {
       headers.push({ id: row.process.id, name: row.process.name, y });
       y += LANE_GROUP_HEADER_HEIGHT;
+    } else if (row.kind === 'folder') {
+      y += LANE_HEIGHT;
     } else {
-      y += (row.kind === 'folder' ? 1 : leafRowCount(row.thread)) * LANE_HEIGHT;
+      y += threadBandHeight(row.thread);
     }
   }
   return headers;
@@ -937,30 +1113,46 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
     const thread = row.thread;
     const color = colorForThread(thread.name);
     if (row.kind === 'folder') {
-      const lane: FlatLane = { thread, y, color, folder: true, depth: row.depth, rowCount: 1 };
+      const collapsedCounter = isCollapsedCounterFolder(thread);
+      const lane: FlatLane = {
+        thread,
+        y,
+        color: collapsedCounter
+          ? (thread.counterSeries![0]!.colorHex ?? color)
+          : color,
+        folder: true,
+        depth: row.depth,
+        rowCount: 1,
+        ...(collapsedCounter
+          ? { counter: true, height: COUNTER_LANE_HEIGHT }
+          : {}),
+      };
       lanes.push(lane);
       lanesByTid.set(thread.id, lane);
       const laneEvents: LaidOutEvent[] = [];
       // Collapsed folders carry gray summary bars (disjoint union of descendants).
-      const summaries = [...(thread.summaryEvents ?? [])].sort(
-        (a, b) => a.startTime - b.startTime,
-      );
-      for (const ev of summaries) {
-        const item: LaidOutEvent = {
-          id: ev.id,
-          event: ev,
-          laneIndex: lanes.length - 1,
-          y,
-          rowIndex: 0,
-          color: SUMMARY_EVENT_FILL,
-          summary: true,
-        };
-        events.push(item);
-        eventsById.set(ev.id, item);
-        laneEvents.push(item);
+      // CounterTrack folders use counterSeries paint instead — skip interval summaries.
+      if (!collapsedCounter) {
+        const summaries = [...(thread.summaryEvents ?? [])].sort(
+          (a, b) => a.startTime - b.startTime,
+        );
+        for (const ev of summaries) {
+          const item: LaidOutEvent = {
+            id: ev.id,
+            event: ev,
+            laneIndex: lanes.length - 1,
+            y,
+            rowIndex: 0,
+            color: SUMMARY_EVENT_FILL,
+            summary: true,
+          };
+          events.push(item);
+          eventsById.set(ev.id, item);
+          laneEvents.push(item);
+        }
       }
       eventsByLane.push(laneEvents);
-      y += LANE_HEIGHT;
+      y += collapsedCounter ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
       continue;
     }
     if (thread.counter) {
@@ -971,11 +1163,12 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
         depth: row.depth,
         rowCount: 1,
         counter: true,
+        height: COUNTER_LANE_HEIGHT,
       };
       lanes.push(lane);
       lanesByTid.set(thread.id, lane);
       eventsByLane.push([]);
-      y += LANE_HEIGHT;
+      y += COUNTER_LANE_HEIGHT;
       continue;
     }
     const rowCount = leafRowCount(thread);
@@ -1017,6 +1210,134 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
     maxLeafDuration,
     edgeIndex: buildEdgeIndex(events),
   };
+}
+
+/** True when a content-space band is fully above or below the CSS viewport. */
+export function bandMissesViewport(
+  contentY: number,
+  height: number,
+  scrollY: number,
+  viewH: number,
+): boolean {
+  const y = contentY - scrollY;
+  return y + height < 0 || y > viewH;
+}
+
+/** In-flight fold compresses Y and leaves lane height, so band ends stop being sorted. */
+export function collapseTweenOverlapsBands(t: CollapseTransform): boolean {
+  for (const f of t.folds) if (f.animating) return true;
+  return false;
+}
+
+/**
+ * `[lo, hi)` of a Y-monotonic list whose bands intersect the CSS viewport.
+ * `viewH ≤ 0` keeps the full list (unmeasured wrap).
+ * `endsMonotonic` false: linear scan. An in-flight fold makes a tall band's end
+ * sit below the next lane's end, and the binary search then skips that band.
+ */
+export function visibleIndexRange(
+  count: number,
+  yAt: (i: number) => number,
+  hAt: (i: number) => number,
+  scrollY: number,
+  viewH: number,
+  endsMonotonic = true,
+): readonly [number, number] {
+  if (count === 0) return [0, 0];
+  if (!(viewH > 0)) return [0, count];
+  if (!endsMonotonic) {
+    // ponytail: O(n) for the ≤200ms tween only. Rest layouts stay on the search below.
+    let lo = 0;
+    while (lo < count && yAt(lo) + hAt(lo) <= scrollY) lo++;
+    const viewBottom = scrollY + viewH;
+    let end = lo;
+    while (end < count && yAt(end) < viewBottom) end++;
+    return [lo, end];
+  }
+  let lo = 0;
+  let hi = count;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (yAt(mid) + hAt(mid) <= scrollY) lo = mid + 1;
+    else hi = mid;
+  }
+  const viewBottom = scrollY + viewH;
+  let end = lo;
+  let hi2 = count;
+  while (end < hi2) {
+    const mid = (end + hi2) >> 1;
+    if (yAt(mid) < viewBottom) end = mid + 1;
+    else hi2 = mid;
+  }
+  return [lo, end];
+}
+
+/** First index in a sorted float32 array with `values[i] >= t`. */
+export function lowerBoundFloat(values: ArrayLike<number>, t: number): number {
+  let lo = 0;
+  let hi = values.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (values[mid]! < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First index in a sorted float32 array with `values[i] > t`. */
+export function upperBoundFloat(values: ArrayLike<number>, t: number): number {
+  let lo = 0;
+  let hi = values.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (values[mid]! <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** One float32 ulp at `|x|`. Non-finite → 0 so the bound stays comparable. */
+function float32Ulp(x: number): number {
+  const f = Math.fround(Math.abs(x));
+  if (!Number.isFinite(f)) return 0;
+  const up = nextFloat32Up(f);
+  const ulp = up - f;
+  return ulp > 0 ? ulp : 0;
+}
+
+/**
+ * Quad range of start-sorted encoded interval starts that can overlap
+ * `[viewStart, viewEnd]` (same origin as `encodeIntervalPair`). Left-span uses `maxDuration`.
+ * Encoded starts are float32: `fround(start)` can sit one ulp below the f64 start while
+ * `fround(start + duration)` still crosses the view. Pad both edges by that ulp so the
+ * tail is submitted (extra quads land off-screen).
+ */
+export function overlappingEncodedRange(
+  starts: ArrayLike<number>,
+  viewStart: number,
+  viewEnd: number,
+  maxDuration: number,
+): readonly [number, number] {
+  if (starts.length === 0) return [0, 0];
+  const left = viewStart - maxDuration;
+  return [
+    lowerBoundFloat(starts, left - float32Ulp(left)),
+    upperBoundFloat(starts, viewEnd + float32Ulp(viewEnd)),
+  ];
+}
+
+/** `drawElements` args for quads `[lo, hi)` inside a chunk that starts at `pairOffset`. */
+export function drawChunkQuadRange(
+  pairOffset: number,
+  pairCount: number,
+  lo: number,
+  hi: number,
+): { count: number; byteOffset: number } | null {
+  const cLo = Math.max(lo, pairOffset);
+  const cHi = Math.min(hi, pairOffset + pairCount);
+  if (cLo >= cHi) return null;
+  const local = cLo - pairOffset;
+  return { count: (cHi - cLo) * 6, byteOffset: local * 6 * 2 };
 }
 
 /**
@@ -1172,14 +1493,23 @@ export function laneAtContentY(
   layout: SwimlaneLayout,
   contentY: number,
 ): { lane: FlatLane; index: number } | null {
+  const lanes = layout.lanes;
+  const [lo, hi] = visibleIndexRange(
+    lanes.length,
+    (i) => lanes[i]!.y,
+    (i) => flatLaneHeight(lanes[i]!),
+    contentY,
+    1,
+    !collapseTweenOverlapsBands(layout.collapse ?? IDLE_COLLAPSE),
+  );
   let leaf: FlatLane | undefined;
   let leafIndex = -1;
   let folder: FlatLane | undefined;
   let folderIndex = -1;
-  for (let i = 0; i < layout.lanes.length; i++) {
-    const l = layout.lanes[i]!;
+  for (let i = lo; i < hi; i++) {
+    const l = lanes[i]!;
     if (l.alpha === 0) continue;
-    if (!(contentY >= l.y && contentY < l.y + l.rowCount * LANE_HEIGHT)) continue;
+    if (!(contentY >= l.y && contentY < l.y + flatLaneHeight(l))) continue;
     if (l.folder) {
       folder = l;
       folderIndex = i;
@@ -1287,7 +1617,7 @@ export function eventsIntersectingRect(
     if ((lane.alpha ?? 1) <= 0) continue;
     if (lane.folder) continue;
     const laneTop = lane.y - view.scrollY;
-    const laneH = lane.rowCount * LANE_HEIGHT;
+    const laneH = flatLaneHeight(lane);
     if (laneTop + laneH < top - 1 || laneTop > bottom + 1) continue;
     const laneEvts = layout.eventsByLane[i];
     if (!laneEvts?.length) continue;
@@ -1728,6 +2058,222 @@ export function measureRangeExactEdgeMarks(
   );
 }
 
+/** Floor dim for multi-hit CSS columns (PR-RENDER-066). */
+export const TICK_DENSITY_MIN_DIM = 0.35;
+/**
+ * Fallback saturation count for `tickDensityDim` when no zoom-adaptive cap is supplied
+ * (tests / legacy). Runtime Canvas/WebGL prefer `sampleTickDensityCap`.
+ */
+export const TICK_DENSITY_CAP = 16;
+/** Reference CSS columns over the pipe’s full span for the wide-zoom median anchor. */
+export const TICK_DENSITY_CAP_REF_WIDTH = 1024;
+/** Relative soft-scale for `tickCountSimilarity` (PR-RENDER-066). */
+export const TICK_COUNT_SIM_SIGMA = 0.35;
+/** Odd-in-run / odd CSS-column stipple (shared with WebGL thin-event FS). */
+export const TICK_ALTERNATE_FACTOR = thinEventAlternateFactor;
+/**
+ * Max empty CSS columns between occupied bins that still join one alternate group.
+ * Gap 1 keeps nearby mid-zoom ticks stippling; larger gaps reset so true isolates stay solid.
+ */
+export const TICK_ALTERNATE_MAX_GAP = 1;
+
+/**
+ * Continuous count → dim for multi-hit columns (count 1 → minDim, cap → 1).
+ * Single-tick columns use `dim = 1` in `assignTickDensityDims`.
+ * `cap <= 1` → full bright for any positive count (avoids log(1)).
+ */
+export function tickDensityDim(count: number, cap: number = TICK_DENSITY_CAP): number {
+  const c = Math.max(0, count);
+  if (c <= 0) return 0;
+  if (!(cap > 1)) return 1;
+  const t = Math.log(c) / Math.log(cap);
+  return TICK_DENSITY_MIN_DIM + (1 - TICK_DENSITY_MIN_DIM) * Math.min(1, Math.max(0, t));
+}
+
+/** Two-point zoom-adaptive density saturation (PR-RENDER-064 / 066). */
+export interface TickDensityCap {
+  dtWide: number;
+  capWide: number;
+  dtOne: number;
+}
+
+function medianSorted(sorted: number[]): number {
+  const n = sorted.length;
+  if (n === 0) return 1;
+  const mid = n >> 1;
+  return n % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) * 0.5;
+}
+
+/**
+ * Build a 2-point density cap for a pipe’s duration-0 times (start-sorted).
+ * Wide: median occupied-bin count at `dt = (tMax−tMin) / TICK_DENSITY_CAP_REF_WIDTH`.
+ * Unit: median consecutive gap → cap 1 when column width ≈ typical spacing.
+ */
+export function buildTickDensityCap(
+  times: readonly number[],
+  tMin: number,
+  tMax: number,
+): TickDensityCap {
+  const span = Math.max(Number.EPSILON, tMax - tMin);
+  const dtWide = span / TICK_DENSITY_CAP_REF_WIDTH;
+  if (times.length < 2) {
+    return { dtWide, capWide: 1, dtOne: dtWide };
+  }
+
+  const bins = binTicksByCssColumn(times, tMin, tMax, TICK_DENSITY_CAP_REF_WIDTH);
+  const counts = bins.map((b) => b.count).sort((a, b) => a - b);
+  const capWide = Math.max(1, medianSorted(counts));
+
+  const gaps: number[] = [];
+  for (let i = 1; i < times.length; i++) {
+    const g = times[i]! - times[i - 1]!;
+    if (g > 0 && Number.isFinite(g)) gaps.push(g);
+  }
+  gaps.sort((a, b) => a - b);
+  const dtOne = gaps.length > 0 ? Math.max(Number.EPSILON, medianSorted(gaps)) : dtWide;
+
+  if (!(dtOne < dtWide) || !(capWide > 1)) {
+    return { dtWide, capWide: 1, dtOne: dtWide };
+  }
+  return { dtWide, capWide, dtOne };
+}
+
+/**
+ * Log-lerp saturation count for column width `dt` (device or CSS — match the paint column).
+ * `dt <= dtOne` stays 1. Columns wider than `dtWide` keep extrapolating: a frozen `capWide`
+ * lets a burst drawn in fewer than 1024 pixels add past full and clip white.
+ */
+export function sampleTickDensityCap(cap: TickDensityCap, dt: number): number {
+  if (!(dt > 0) || !(cap.capWide > 1) || !(cap.dtOne < cap.dtWide)) return 1;
+  if (dt <= cap.dtOne) return 1;
+  const logWide = Math.log(cap.dtWide);
+  const logOne = Math.log(cap.dtOne);
+  const t = (logWide - Math.log(dt)) / (logWide - logOne);
+  return Math.exp((1 - Math.min(1, t)) * Math.log(cap.capWide));
+}
+
+/**
+ * Similarity of two column counts in `[0, 1]`: 1 when equal, →0 as the relative gap grows.
+ * Uses `|Δ| / max(a,b,1)` so 8 vs 9 stays closer than 1 vs 2.
+ */
+export function tickCountSimilarity(a: number, b: number): number {
+  const denom = TICK_COUNT_SIM_SIGMA * Math.max(a, b, 1);
+  return Math.exp(-Math.abs(a - b) / denom);
+}
+
+export interface TickDensityBin {
+  col: number;
+  count: number;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * Bin tick timestamps into CSS-pixel-wide columns on a zoom-only time grid (PR-RENDER-066).
+ * `dt = span / W` depends on zoom + width, not pan. Bin edges sit at `k * dt` (absolute), so
+ * horizontal offset only changes which bins are visible — counts / dims stay pan-stable.
+ * Empty columns are omitted. `col` is the world bin index (for alternate adjacency).
+ */
+export function binTicksByCssColumn(
+  times: readonly number[],
+  viewStart: number,
+  viewEnd: number,
+  widthCss: number,
+): TickDensityBin[] {
+  const W = Math.max(1, Math.floor(widthCss));
+  const span = Math.max(Number.EPSILON, viewEnd - viewStart);
+  const dt = span / W;
+  // Near-view origin keeps large absolute timestamps well-conditioned.
+  const firstCol = Math.floor(viewStart / dt);
+  const grid0 = firstCol * dt;
+  // View may span W or W+1 world bins when viewStart is not on the grid.
+  // Last bin that starts inside the view. An on-grid viewEnd (zoom-to-fit,
+  // minTime 0) is an integer column count; subtracting EPSILON does not move
+  // it once viewEnd's ulp exceeds EPSILON, and that phantom column paints at
+  // x == width. 1e-6 column is far above float error and far below one column.
+  const endUnits = viewEnd / dt;
+  const endRounded = Math.round(endUnits);
+  const lastCol =
+    Math.abs(endUnits - endRounded) < 1e-6 ? endRounded - 1 : Math.floor(endUnits);
+  const n = Math.max(1, lastCol - firstCol + 1);
+  const counts = new Int32Array(n);
+  for (const t of times) {
+    // viewEnd is inclusive: zoom-to-fit sets it to maxTime, which is a duration-0 tick.
+    if (!(t >= viewStart) || t > viewEnd) continue;
+    let local = Math.floor((t - grid0) / dt);
+    if (local < 0) local = 0;
+    else if (local >= n) local = n - 1;
+    counts[local]!++;
+  }
+  const out: TickDensityBin[] = [];
+  for (let i = 0; i < n; i++) {
+    const count = counts[i]!;
+    if (count === 0) continue;
+    const col = firstCol + i;
+    out.push({ col, count, t0: col * dt, t1: (col + 1) * dt });
+  }
+  return out;
+}
+
+export interface TickDensityMark extends TickDensityBin {
+  dim: number;
+}
+
+/**
+ * Assign paint dims (PR-RENDER-066): per-column brightness (count 1 → 1, else log dim), then
+ * similarity-weighted alternate on odd steps of a **gap-tolerant** nearby group
+ * (`emptyCols <= TICK_ALTERNATE_MAX_GAP`). No shared ink budget — dense plateaus stay visible;
+ * nearby ticks keep stippling longer through mid-zoom. WebGL paints all density marks additive
+ * (columns do not overlap); search discrete ticks stay source-over.
+ * `cap` is the zoom-adaptive saturation count (`sampleTickDensityCap`); default fixed 16.
+ */
+export function assignTickDensityDims(
+  bins: readonly TickDensityBin[],
+  cap: number = TICK_DENSITY_CAP,
+): TickDensityMark[] {
+  const out: TickDensityMark[] = [];
+  let i = 0;
+  while (i < bins.length) {
+    let j = i + 1;
+    while (
+      j < bins.length &&
+      bins[j]!.col - bins[j - 1]!.col - 1 <= TICK_ALTERNATE_MAX_GAP
+    ) {
+      j += 1;
+    }
+    let prevCount = 0;
+    for (let k = i; k < j; k++) {
+      const bin = bins[k]!;
+      const base = bin.count <= 1 ? 1 : tickDensityDim(bin.count, cap);
+      let dim = base;
+      const runStep = k - i;
+      if (runStep > 0 && runStep % 2 === 1) {
+        const sim = tickCountSimilarity(bin.count, prevCount);
+        dim = base * (1 - (1 - TICK_ALTERNATE_FACTOR) * sim);
+      }
+      out.push({ col: bin.col, count: bin.count, t0: bin.t0, t1: bin.t1, dim });
+      prevCount = bin.count;
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** Next float32 strictly above `x` (bit increment). Used for duration-0 tick pairs. */
+export function nextFloat32Up(x: number): number {
+  const f = Math.fround(x);
+  if (!Number.isFinite(f)) return f;
+  // ±0: step to the smallest positive float32.
+  if (f === 0) return Math.fround(Math.pow(2, -149));
+  const buf = new ArrayBuffer(4);
+  const view = new DataView(buf);
+  view.setFloat32(0, f, true);
+  let bits = view.getUint32(0, true);
+  bits = f > 0 ? bits + 1 : bits - 1;
+  view.setUint32(0, bits, true);
+  return view.getFloat32(0, true);
+}
+
 /** Encode [start,end] relative to base for float32 VBOs; keep end > start after fround. */
 export function encodeIntervalPair(
   start: number,
@@ -1737,9 +2283,19 @@ export function encodeIntervalPair(
   const f0 = Math.fround(start - base);
   let f1 = Math.fround(start + duration - base);
   if (!(f1 > f0)) {
-    // Float32 collapsed a short/large-magnitude interval — nudge end by ≥1ns (rel).
-    f1 = Math.fround(f0 + Math.max(1, Math.fround(duration) || 1));
-    if (!(f1 > f0)) f1 = f0 + 1;
+    if (duration === 0) {
+      // Instant tick: next float32 while that step is sub-nanosecond. A ≥1 ns
+      // nudge overlaps ~0.6 ns ICACHE ph:i into one slab (#205). From 2^23 ns
+      // the float32 ulp itself is ≥1 ns, so leave the pair degenerate and let
+      // the vertex shader expand floor==ceil to one device column.
+      const step = nextFloat32Up(f0);
+      const width = step - f0;
+      f1 = width > 0 && width < 1 ? step : f0;
+    } else {
+      // Float32 collapsed a short/large-magnitude interval — nudge end by ≥1ns (rel).
+      f1 = Math.fround(f0 + Math.max(1, Math.fround(duration) || 1));
+      if (!(f1 > f0)) f1 = f0 + 1;
+    }
   }
   return [f0, f1];
 }

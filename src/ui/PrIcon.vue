@@ -27,7 +27,11 @@ export type PrIconName =
   | 'to-bottom'
   | 'sort-asc'
   | 'sort-desc'
-  | 'layers';
+  | 'layers'
+  | 'add-baseline'
+  | 'add-report-file'
+  | 'diff-up'
+  | 'diff-down';
 
 defineProps<{ name: PrIconName }>();
 </script>
@@ -95,7 +99,7 @@ defineProps<{ name: PrIconName }>();
   mask-image: url('./icons/keyboard.svg');
 }
 
-/* Source-tab glyphs: alpha masks sampled from docs/ui/source/v930-source/source-correlation.jpeg */
+/* Source-tab glyphs: alpha masks sampled from docs/ui/source/930-legacy/v930-source/source-correlation.jpeg */
 .pr-icon--list {
   -webkit-mask-image: url('./icons/list.png');
   mask-image: url('./icons/list.png');
@@ -145,5 +149,25 @@ defineProps<{ name: PrIconName }>();
 .pr-icon--layers {
   -webkit-mask-image: url('./icons/layers.png');
   mask-image: url('./icons/layers.png');
+}
+
+.pr-icon--add-baseline {
+  -webkit-mask-image: url('./icons/add-baseline.png');
+  mask-image: url('./icons/add-baseline.png');
+}
+
+.pr-icon--add-report-file {
+  -webkit-mask-image: url('./icons/add-report-file.svg');
+  mask-image: url('./icons/add-report-file.svg');
+}
+
+.pr-icon--diff-up {
+  -webkit-mask-image: url('./icons/diff-up.png');
+  mask-image: url('./icons/diff-up.png');
+}
+
+.pr-icon--diff-down {
+  -webkit-mask-image: url('./icons/diff-down.png');
+  mask-image: url('./icons/diff-down.png');
 }
 </style>

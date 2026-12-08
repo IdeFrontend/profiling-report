@@ -17,7 +17,8 @@ import { chromeTraceToSwimlane } from './chromeTraceToSwimlane';
 import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
-import { mergeMemoryUtilCounterTracks } from './counterTracksEmulate';
+import { mergeCounterTracksFromTrace } from './counterTracksEmulate';
+import { mergeAiCoreUtilizationCard } from './aicoreUtilizationEmulate';
 import { mergeSubCoreUtilization } from './unitUtilizationEmulate';
 import { parseCsv } from './parseCsv';
 import {
@@ -36,11 +37,19 @@ export {
   pipeOccupancyPreferHist,
 } from './pipeOccupancyEmulate';
 export {
-  memoryUtilDisplayValue,
-  memoryUtilToOverviewPercent,
-  mergeMemoryUtilCounterTracks,
-  memoryUtilCounterThreadsFromTrace,
+  mergeCounterTracksFromTrace,
+  counterProcessesFromTrace,
+  numericCounterArgs,
+  formatCounterArgValue,
+  counterTipRows,
 } from './counterTracksEmulate';
+export {
+  mergeAiCoreUtilizationCard,
+  aiCoreUtilizationThreadsFromPayloads,
+  parseCoveragePercent,
+  AICORE_UTIL_CARD_NAME,
+  AICORE_UTIL_Y_MAX,
+} from './aicoreUtilizationEmulate';
 export {
   mergeSubCoreUtilization,
   parseUtilizationArg,
@@ -358,8 +367,8 @@ export function adaptEmulate(
     }
   }
 
-  // #208 / DATA-57: CounterTracks from Trace ph:C. Catalog path still reads PipeTrace/native
-  // for counters (does not mirror into overview). Resolve JSON once for all swim models.
+  // DATA-57 / #180 / #181: decorate every catalog swim model so CounterTracks, AICore Card,
+  // and Sub-Core bars survive `onTimelineTraceChange` (selected-only merge is not enough).
   if (swimlaneModel && counterTraceJson == null) {
     const trace = findEmulateTracePayload(payloads);
     if (trace) {
@@ -373,28 +382,34 @@ export function adaptEmulate(
     }
   }
 
-  const decorateUtilTracks = (model: SwimlaneModel | null): SwimlaneModel | null => {
+  // CounterTracks come from PipeTrace/native Trace bytes — attach only to the selected
+  // catalog model (Communication / warp must not inherit PipeTrace ph:C). AICore + Sub-Core
+  // are pack-level cards and must survive every timeline switch.
+  const decorateSwimExtras = (
+    model: SwimlaneModel | null,
+    withCounters: boolean,
+  ): SwimlaneModel | null => {
     let m = model;
-    if (m && counterTraceJson != null) {
-      m = mergeMemoryUtilCounterTracks(m, counterTraceJson);
+    if (withCounters && m && counterTraceJson != null) {
+      m = mergeCounterTracksFromTrace(m, counterTraceJson, { sourceTimeUnit: 'us' });
     }
+    // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
+    if (m) m = mergeAiCoreUtilizationCard(m, payloads);
     // #181: Sub-Core utilization variable-height bars (UnitUtilization.csv, not CounterTracks).
     return mergeSubCoreUtilization(m, payloads);
   };
 
-  // Catalog entries are separate models — decorate every switch target so Sub-Core / Memory
-  // util survive `onTimelineTraceChange` (initial swimlaneModel alone is not enough).
-  let timelineTraceModels = catalog?.timelineTraceModels;
-  if (timelineTraceModels) {
-    const next: Record<string, SwimlaneModel> = {};
-    for (const [id, model] of Object.entries(timelineTraceModels)) {
-      next[id] = decorateUtilTracks(model) ?? model;
-    }
-    timelineTraceModels = next;
+  let timelineTraceModelsDecorated = catalog?.timelineTraceModels;
+  if (timelineTraceModelsDecorated) {
     const sel = catalog!.selectedTimelineTraceId;
-    swimlaneModel = (sel && next[sel]) || decorateUtilTracks(swimlaneModel);
+    const next: Record<string, SwimlaneModel> = {};
+    for (const [id, model] of Object.entries(timelineTraceModelsDecorated)) {
+      next[id] = decorateSwimExtras(model, id === sel) ?? model;
+    }
+    timelineTraceModelsDecorated = next;
+    swimlaneModel = (sel && next[sel]) || decorateSwimExtras(swimlaneModel, true);
   } else {
-    swimlaneModel = decorateUtilTracks(swimlaneModel);
+    swimlaneModel = decorateSwimExtras(swimlaneModel, true);
   }
 
   // UI-55: prefer projected hist (aic_/aiv0_/aiv1_ *_ratio); omit raw PipesUtilization when hist exists.
@@ -486,6 +501,18 @@ export function adaptEmulate(
   // UI-37: 源码 only when a real Source pack adapted (no mock fallback).
   if (reportModel.sourceCorrelation) capabilities.push('sourceTab');
 
+  // mergeCounterTracksFromTrace returns a new model. The catalog map still
+  // holds the pre-merge object, and the trace selector installs that object.
+  // Prefer fully decorated catalog entries; keep selected identical to swimlaneModel.
+  const timelineTraceModels =
+    timelineTraceModelsDecorated ??
+    (catalog && swimlaneModel
+      ? {
+          ...catalog.timelineTraceModels,
+          [catalog.selectedTimelineTraceId]: swimlaneModel,
+        }
+      : catalog?.timelineTraceModels);
+
   return {
     swimlaneModel,
     reportModel,
@@ -494,7 +521,7 @@ export function adaptEmulate(
       ? {
           timelineTraces: catalog.timelineTraces,
           selectedTimelineTraceId: catalog.selectedTimelineTraceId,
-          timelineTraceModels: timelineTraceModels ?? catalog.timelineTraceModels,
+          timelineTraceModels,
         }
       : {}),
   };

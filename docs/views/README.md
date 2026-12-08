@@ -27,7 +27,8 @@ flowchart LR
 | Id | File | Phase | Unification | Sept 30 | Sketch (primary) |
 |----|------|-------|-------------|---------|------------------|
 | `timeline` | [timeline.md](timeline.md) | M | `same-path` | **in** | `entry.jpeg` / task-* |
-| `event-details` | [event-details.md](event-details.md) | M (+ Relevant P2) | `gap` | **thin** (CTEF strip) | `detail-strip-raised.jpeg` |
+| `aicore-utilization` | [aicore-utilization.md](aicore-utilization.md) | M | `adapt-mapper` | **in** ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | _(sketch gap — #180 comments)_ |
+| `event-details` | [event-details.md](event-details.md) | M (+ Relevant P2) | `same-path` (producer `args`; compute mockup keys still gap) | **thin** strip; emulate bank-conflict args **in** when packed ([DATA-62](../context/decisions/DATA.md) / [UI-67](../context/decisions/UI.md)) | `930/ClickFloatingBottomBar/screenshot.png` |
 | `report-summary` | [report-summary.md](report-summary.md) | M | `adapt-mapper` | **out** ([DATA-47](../context/decisions/DATA.md)) | `report-stats-open.jpeg` |
 | `hardware-details` | [hardware-details.md](hardware-details.md) | M1 | `adapt-mapper` | **out** with summary ([DATA-47](../context/decisions/DATA.md)) | `hardware-more-detail.jpeg` |
 | `pipe-occupancy` | [pipe-occupancy.md](pipe-occupancy.md) | M | `adapt-mapper` | **in** | `compute-load.jpeg` |
@@ -36,6 +37,7 @@ flowchart LR
 | `memory-topology` | [memory-topology.md](memory-topology.md) | M2 / M4 | `adapt-mapper` | compute **in** (`memoryDiagram`); emulate Architecture Diagram **in** on same chrome (`archDiagram`); Memory Utilization Heatmap **in** as its own carrier (`memoryHeatmap`, §11.2.3.2) | `memory-topology.svg` (`v930-chrome`); heat panel → `v930-sim/memory-topology-fullscreen` |
 | `performance-hints` | [performance-hints.md](performance-hints.md) | M4 | `adapt-mapper` | **in** | `v930-sim` 性能提示 report panel |
 | `source` | [source.md](source.md) | M / P2 | `adapt-mapper` | compute **in**; emulate **in** when ELF gate passes ([DATA-53](../context/decisions/DATA.md)); gelu-without-ELF **hide** | `v930-source/source-correlation.jpeg` |
+| `baselines` | [baselines.md](baselines.md) | M | `out-of-scope` (host-owned; not a report embed surface) | **in** (profile-independent) | sketch gap |
 
 ### Stubs (second pass)
 
@@ -43,23 +45,23 @@ Surfaces still described in legacy [VIEW_DATA_REQUIREMENTS](../formats/VIEW_DATA
 
 ## Mockup index
 
-Source files under [`../ui/source/v930/`](../ui/source/v930/). Full design hierarchy: [`DESIGN_INDEX.md`](../ui/DESIGN_INDEX.md).
+Source files under [`../ui/source/930/`](../ui/source/930/). Full design hierarchy: [`DESIGN_INDEX.md`](../ui/DESIGN_INDEX.md).
 
 | File | Section |
 | --- | --- |
-| [`entry-overview.png`](../ui/source/v930/entry.jpeg) | Entry + overall timeline chrome |
-| [`npu-rep-layout.png`](../ui/source/v930/entry.jpeg) | Container binary layout |
-| [`report-stats.png`](../ui/source/v930/report-stats-open.jpeg) | Report statistics |
-| [`hardware-details.png`](../ui/source/v930/hardware-more-detail.jpeg) | Hardware details |
-| [`roofline.png`](../ui/source/v930/report-stats-open.jpeg) | Roofline |
-| [`pipe-occupancy.png`](../ui/source/v930/compute-load.jpeg) | Pipe occupancy bars |
-| [`pipe-details.png`](../ui/source/v930/compute-load-detail.jpeg) | Pipe details list |
+| [`entry-overview.png`](../ui/source/930/EntryPoint/screenshot.png) | Entry + overall timeline chrome |
+| [`npu-rep-layout.png`](../ui/source/930/EntryPoint/screenshot.png) | Container binary layout |
+| [`report-stats.png`](../ui/source/930/OpenReportStatistics/screenshot.png) | Report statistics |
+| [`hardware-details.png`](../ui/source/930/ReportStatisticsMoreHardwareInfo/screenshot.png) | Hardware details |
+| [`roofline.png`](../ui/source/930/OpenReportStatistics/screenshot.png) | Roofline |
+| [`pipe-occupancy.png`](../ui/source/930/ComputeLoadAnalysis/screenshot.png) | Pipe occupancy bars |
+| [`pipe-details.png`](../ui/source/930/ComputeLoadAnalysisDetails/screenshot.png) | Pipe details list |
 | [`memory-topology-annotated.png`](../../src/ui/StatsAside/MemoryTopologyPanel/memory-topology.svg) | Memory topology SVG (448×423, AIC + AIV × 2) |
-| [`memory-load-heatmap.png`](../ui/source/v930/report-stats-scrolled.jpeg) | Historical dual-AIV memory-load dump (not current chrome) |
-| [`statistical-analysis.png`](../ui/source/v930/entry.jpeg) | Cube/Vector statistical tracks |
-| [`kernel-block-timeline.png`](../ui/source/v930/entry.jpeg) | Block timeline |
-| [`event-details.png`](../ui/source/v930/detail-strip-raised.jpeg) | Event / Relevant details |
-| [`source-correlation.jpeg`](../ui/source/v930-source/source-correlation.jpeg) | Source \| SASS dual pane |
+| [`memory-load-heatmap.png`](../ui/source/930/MemoryLoadAnalysisZoomFullscreenFromStats/screenshot.png) | Historical dual-AIV memory-load dump (not current chrome) |
+| [`statistical-analysis.png`](../ui/source/930/EntryPoint/screenshot.png) | Cube/Vector statistical tracks |
+| [`kernel-block-timeline.png`](../ui/source/930/EntryPoint/screenshot.png) | Block timeline |
+| [`event-details.png`](../ui/source/930/ClickFloatingBottomBar/screenshot.png) | Event / Relevant details |
+| [`source-correlation.jpeg`](../ui/source/930-legacy/v930-source/source-correlation.jpeg) | Source \| SASS dual pane |
 
 ## SSOT rules
 

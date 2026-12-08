@@ -97,6 +97,10 @@ When Product answers a question:
 
 Do **not** leave a `resolved` row parked on the open-questions list. Agents: see `.cursor/rules/resolve-open-questions.mdc`.
 
+## Board workflow
+
+Agents keep [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` project **#1**) in sync for PR-bound work and blocked Product questions. **Ops SSOT:** [BOARD.md](BOARD.md). Behavior summary: [`AGENTS.md`](../../AGENTS.md) § Board workflow. Cursor checklist: [`.cursor/rules/board-workflow.mdc`](../../.cursor/rules/board-workflow.mdc). Decision: [PROC-10](../context/decisions/PROC.md).
+
 ## Copy-paste policy
 
 - Allowed: algorithms and UX ideas from PyPTO swimGraph; Sudu coverage-AA shader math reimplemented in TypeScript.

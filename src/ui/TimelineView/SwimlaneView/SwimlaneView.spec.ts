@@ -3,7 +3,9 @@ import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import type { GutterMetric } from '../../../domain/gutterMetrics';
 import { createViewState } from '../../../domain/viewState';
-import { LANE_HEIGHT } from '../../../swimlane/layout';
+import { COUNTER_LANE_HEIGHT, LANE_GROUP_HEADER_HEIGHT, LANE_HEIGHT } from '../../../swimlane/layout';
+import { OVERVIEW_HEADER_H, OVERVIEW_LANE_H } from '../OverviewCharts/overviewLayout';
+import LaneGutter from './LaneGutter/LaneGutter.vue';
 import SwimlaneCanvas from './SwimlaneCanvas/SwimlaneCanvas.vue';
 import CounterHoverTip from './CounterHoverTip.vue';
 import SwimlaneView from './SwimlaneView.vue';
@@ -2425,9 +2427,7 @@ describe('SwimlaneView', () => {
     expect(wrapper.get('[data-testid="card-strip-card1"]').attributes('style')).toContain(
       'top: 580px',
     );
-    // The first header now sits above the viewport (top: −120) but must stay mounted —
-    // no viewport filter — so a keyboard-focused `role="button"` header scrolled out of
-    // view keeps its focus.
+    // Body clientHeight is 0 here, so the strip window is not applied and card0 stays mounted.
     expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="card-strip-card0"]').attributes('style')).toContain(
       'top: -120px',
@@ -2437,6 +2437,248 @@ describe('SwimlaneView', () => {
     await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 120, true);
     expect(wrapper.emitted('update:scrollY')?.at(-1)?.[0]).toBe(120);
     wrapper.unmount();
+  });
+
+  it('PR-SWIMVIEW-049: lane-scroll ease drops gutter hits, then resolves the row under the pointer', async () => {
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [{ id: 'card0', name: 'Card0', lanes: [{ id: 'l0', name: 'L0', color: '#f00' }] }],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [
+            {
+              id: 'card0',
+              name: 'Card0',
+              threads: [{ id: 'l0', name: 'L0', events: [{ id: 'e', name: 'e', startTime: 0, duration: 10 }] }],
+            },
+          ],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+      attachTo: document.body,
+    });
+    const stack = wrapper.get('.pr-swim-stack').element;
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 8, clientY: 8 }));
+    const lane = wrapper.get('[data-testid="gutter-lane-l0"]').element;
+    const fromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(lane);
+
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 40, false);
+    expect(stack.classList.contains('pr-swim-stack--lane-scrolling')).toBe(true);
+    expect(wrapper.emitted('hover-lane')).toBeFalsy();
+
+    const canvas = wrapper.findComponent(SwimlaneCanvas);
+    const exposed = (
+      canvas.vm as unknown as { $: { exposed: { handleWheel: (e: WheelEvent) => void } } }
+    ).$.exposed;
+    const spy = vi.spyOn(exposed, 'handleWheel');
+    await wrapper.get('[data-testid="lane-gutter"]').trigger('wheel', { deltaY: 40, deltaX: 0 });
+    expect(spy).toHaveBeenCalled();
+
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 48, true);
+    expect(stack.classList.contains('pr-swim-stack--lane-scrolling')).toBe(false);
+    expect(wrapper.emitted('hover-lane')?.at(-1)?.[0]).toBe('l0');
+
+    const src = (await import('./SwimlaneView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-swim-stack--lane-scrolling :deep\(\.pr-body-gutter\)::after/);
+    expect(src).not.toMatch(/\.pr-body-gutter \*\s*\{[^}]*pointer-events:\s*none/);
+
+    fromPoint.mockRestore();
+    wrapper.unmount();
+  });
+
+  it('PR-SWIMVIEW-050: card strips outside the viewport unmount unless focused', async () => {
+    const tallThreads = Array.from({ length: 30 }, (_, i) => ({
+      id: `l${i}`,
+      name: `L${i}`,
+      events: [{ id: `${i}-e`, name: 'e', startTime: 0, duration: 100 }],
+    }));
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          { id: 'card0', name: 'Card0', lanes: tallThreads.map((t) => ({ ...t, color: '#f00' })) },
+          { id: 'card1', name: 'Card1', lanes: [] },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [
+            { id: 'card0', name: 'Card0', threads: tallThreads },
+            { id: 'card1', name: 'Card1', threads: [] },
+          ],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+      attachTo: document.body,
+    });
+    const body = wrapper.get('[data-testid="swim-body"]').element;
+    Object.defineProperty(body, 'clientHeight', { value: 200, configurable: true });
+
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 1, false);
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    // card1 header is at y = 40 + 30*22 = 700, past 200 + 240 overscan.
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(false);
+
+    const card0 = wrapper.get('[data-testid="card-strip-card0"]').element as HTMLElement;
+    card0.focus();
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 2000, false);
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="card-strip-card0"]').attributes('style')).toContain('top: -2000px');
+    wrapper.unmount();
+  });
+
+  it('PR-SWIMVIEW-050: a body resize re-windows card strips without another scroll', async () => {
+    const roHandles: { el: Element | null; fire: () => void }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        el: Element | null = null;
+        constructor(private cb: ResizeObserverCallback) {
+          roHandles.push(this);
+        }
+        observe(el: Element) {
+          this.el = el;
+        }
+        fire() {
+          if (!this.el) return;
+          this.cb(
+            [{ target: this.el } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const tallThreads = Array.from({ length: 30 }, (_, i) => ({
+      id: `l${i}`,
+      name: `L${i}`,
+      events: [{ id: `${i}-e`, name: 'e', startTime: 0, duration: 100 }],
+    }));
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          { id: 'card0', name: 'Card0', lanes: tallThreads.map((t) => ({ ...t, color: '#f00' })) },
+          { id: 'card1', name: 'Card1', lanes: [] },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [
+            { id: 'card0', name: 'Card0', threads: tallThreads },
+            { id: 'card1', name: 'Card1', threads: [] },
+          ],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+      attachTo: document.body,
+    });
+    const body = wrapper.get('[data-testid="swim-body"]').element as HTMLElement;
+    Object.defineProperty(body, 'clientHeight', { value: 200, configurable: true });
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', 1, false);
+    // card1 header is at y = 40 + 30*22 = 700, past 200 + 240 overscan.
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(false);
+
+    Object.defineProperty(body, 'clientHeight', { value: 800, configurable: true });
+    const bodyRO = roHandles.find((h) => h.el === body);
+    expect(bodyRO).toBeTruthy();
+    bodyRO!.fire();
+    await nextTick();
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(true);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('PR-SWIMVIEW-051: gutter window scroll is content Y under the overview pad', async () => {
+    const roHandles: { el: Element | null; fire: () => void }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        el: Element | null = null;
+        constructor(private cb: ResizeObserverCallback) {
+          roHandles.push(this);
+        }
+        observe(el: Element) {
+          this.el = el;
+        }
+        fire() {
+          if (!this.el) return;
+          this.cb(
+            [{ target: this.el } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    const nTracks = 11;
+    const pad = OVERVIEW_HEADER_H + nTracks * OVERVIEW_LANE_H;
+    const bandH = LANE_GROUP_HEADER_HEIGHT + LANE_HEIGHT;
+    const groups = Array.from({ length: 20 }, (_, i) => ({
+      id: `c${i}`,
+      name: `Card${i}`,
+      lanes: [{ id: `l${i}`, name: `L${i}`, color: '#f00' }],
+    }));
+    const overviewSeries = Array.from({ length: nTracks }, (_, i) => ({
+      id: `ov${i}`,
+      label: `OV${i}`,
+      points: [{ t: 0, v: 1 }, { t: 1000, v: 2 }],
+    }));
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups,
+        collapsedIds: [],
+        overviewSeries,
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: groups.map((g) => ({
+            id: g.id,
+            name: g.name,
+            threads: [{ id: `l${g.id}`, name: g.name, events: [] }],
+          })),
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+      attachTo: document.body,
+    });
+    const body = wrapper.get('[data-testid="swim-body"]').element as HTMLElement;
+    Object.defineProperty(body, 'clientHeight', { value: 400, configurable: true });
+    roHandles.find((h) => h.el === body)?.fire();
+    await nextTick();
+
+    const scrollY = 1000;
+    await wrapper.findComponent(SwimlaneCanvas).vm.$emit('scroll-y', scrollY, false);
+    await nextTick();
+    expect(wrapper.findComponent(LaneGutter).props('scrollY')).toBe(scrollY - pad);
+    // Card 11 sits in the top pad−overscan of the visible content. Wrap scroll would spacer it.
+    const card11Y = 11 * bandH;
+    expect(card11Y + bandH).toBeLessThan(scrollY - 240);
+    expect(card11Y + bandH).toBeGreaterThan(scrollY - pad);
+    expect(wrapper.find('[data-testid="gutter-group-c11"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-group-c0"]').exists()).toBe(false);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
   });
 
   it('PR-SWIMVIEW-033: collapse tween clamps liveScrollY to visual content height', async () => {
@@ -3013,23 +3255,31 @@ describe('SwimlaneView', () => {
       vi.restoreAllMocks();
     });
 
-    it('PR-SWIMVIEW-048: CounterTrack hover mounts teleported tip with util % + Using KB', async () => {
+    it('PR-SWIMVIEW-048: CounterTrack hover mounts teleported tip with arg rows', async () => {
       const model = {
         minTime: 0,
         maxTime: 20_000,
         processes: [
           {
-            id: 'p-counter-memory-util',
-            name: 'Memory utilization',
+            id: 'p-counter-22',
+            name: 'AIV0_UB_UTILIZATION (memory_utilization)',
             threads: [
               {
-                id: 'counter-AIV0_UB_UTILIZATION',
-                name: 'AIV0_UB_UTILIZATION',
+                id: 'counter-22-Utilization (%)',
+                name: 'Utilization (%)',
                 events: [],
                 counter: {
                   points: [
-                    { t: 5_000, v: 2, abs: 0.05 },
-                    { t: 10_000, v: 3, abs: 0.04 },
+                    {
+                      t: 5_000,
+                      v: 2,
+                      values: { 'Utilization (%)': 2, 'Using Bytes (KB)': 0.05 },
+                    },
+                    {
+                      t: 10_000,
+                      v: 3,
+                      values: { 'Utilization (%)': 3, 'Using Bytes (KB)': 0.04 },
+                    },
                   ],
                   yMax: 3,
                   colorHex: '#E7434A',
@@ -3071,35 +3321,72 @@ describe('SwimlaneView', () => {
       });
 
       // Header 40px + mid of counter lane.
-      const y = 40 + LANE_HEIGHT / 2;
+      const y = 40 + COUNTER_LANE_HEIGHT / 2;
       await canvas.trigger('pointermove', { clientX: 150, clientY: y, pointerId: 1 });
       await nextTick();
 
       const tip = document.querySelector('[data-testid="counter-hover-tooltip"]') as HTMLElement | null;
       expect(tip).not.toBeNull();
-      // Pipe name header (EventTooltip event-name parity).
-      expect(tip!.querySelector('[data-testid="counter-hover-name"]')!.textContent).toBe(
-        'AIV0_UB_UTILIZATION',
-      );
-      // OverviewCharts tip layout: label left, value right (default locale zh-CN).
-      const utilRow = tip!.querySelector('[data-testid="counter-hover-util"]') as HTMLElement;
-      const usingRow = tip!.querySelector('[data-testid="counter-hover-using"]') as HTMLElement;
-      expect(utilRow.textContent).toMatch(/利用率/);
-      expect(utilRow.textContent).toMatch(/2%/);
-      expect(usingRow.textContent).toMatch(/占用/);
-      expect(usingRow.textContent).toMatch(/0\.05 KB/);
+      // No title — series name lives in the value row only.
+      expect(tip!.querySelector('[data-testid="counter-hover-name"]')).toBeNull();
+      const timeRow = tip!.querySelector('[data-testid="counter-hover-time"]');
+      expect(timeRow).not.toBeNull();
+      expect(timeRow!.textContent).toMatch(/Sample Time/);
+      expect((timeRow!.textContent ?? '').length).toBeGreaterThan(4);
+      const rowEls = [...tip!.querySelectorAll('[data-testid="counter-hover-row"]')];
+      const rows = rowEls.map((el) => el.textContent ?? '');
+      // Single leaf: only the hovered series (sibling args on `values` omitted).
+      expect(rowEls).toHaveLength(1);
+      expect(rows[0]).toMatch(/Utilization \(%\)/);
+      expect(rows[0]).toMatch(/2%/);
+      // No bold/swatch — nothing to contrast when the tip has one series row.
+      expect(rowEls[0]!.classList.contains('is-active')).toBe(false);
+      expect(rowEls[0]!.querySelector('.pr-counter-hover-tip__swatch')).toBeNull();
       // Inline fixed positioning so Teleport→body stays visible without waiting on CSS.
       expect(tip!.style.position).toBe('fixed');
       expect(tip!.style.left).toBe('162px');
       expect(tip!.style.top).toBe(`${y + 12}px`);
 
-      // Value-dot circle on the step-after hold (OverviewCharts parity).
-      const dot = document.querySelector('[data-testid="counter-hover-dot"]') as HTMLElement | null;
-      expect(dot).not.toBeNull();
-      expect(dot!.style.left).toBe('150px');
-      expect(dot!.style.background.toLowerCase()).toMatch(/#e7434a|231,\s*67,\s*74/);
+      // Clip box is fixed+overflow:hidden; dots/link are absolute inside it so
+      // off-track samples can render partially at the track edge.
+      const clip = document.querySelector(
+        '[data-testid="counter-hover-clip"]',
+      ) as HTMLElement | null;
+      expect(clip).not.toBeNull();
+      expect(clip!.style.position).toBe('fixed');
+      expect(clip!.style.overflow).toBe('hidden');
+      // Sample (white outline 10px) + hold (opaque series disc = inner hole 6px, no ring)
+      // + white link from sample outer edge → hold outer edge (not through centers).
+      const sample = document.querySelector(
+        '[data-testid="counter-hover-sample"]',
+      ) as HTMLElement | null;
+      expect(sample).not.toBeNull();
+      expect(sample!.style.position).toBe('absolute');
+      expect(sample!.style.left).toBe('100px');
+      expect(sample!.style.background).toMatch(/transparent/i);
+      expect(sample!.style.border).toMatch(/#fff|rgb\(255,\s*255,\s*255\)/i);
+      expect(sample!.style.width).toBe('10px');
+      const hold = document.querySelector('[data-testid="counter-hover-dot"]') as HTMLElement | null;
+      expect(hold).not.toBeNull();
+      expect(hold!.style.left).toBe('150px');
+      expect(hold!.style.background.toLowerCase()).toMatch(/#e7434a|rgb\(231,\s*67,\s*74\)/i);
+      expect(hold!.style.border).toMatch(/^(none|$)/i);
+      expect(hold!.style.position).toBe('absolute');
+      expect(hold!.style.width).toBe('6px');
+      expect(hold!.style.height).toBe('6px');
+      const link = document.querySelector(
+        '[data-testid="counter-hover-link"]',
+      ) as HTMLElement | null;
+      expect(link).not.toBeNull();
+      // Centers 100→150; sampleR=5, holdR=3 → left=105, width=42.
+      expect(link!.style.position).toBe('absolute');
+      expect(link!.style.left).toBe('105px');
+      expect(link!.style.width).toBe('42px');
+      expect(link!.style.borderTop).toMatch(/#fff|rgb\(255,\s*255,\s*255\)/i);
 
       // Same lane hit, but a short iframe: tip must flip above/left instead of cropping.
+      // Horizontal flip anchors via CSS `right`; vertical pin uses `top` (tip taller than
+      // room above the pointer in this fixture — placeFixedTip pins to pad).
       Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true });
       Object.defineProperty(window, 'innerHeight', { value: y + 30, configurable: true });
       await canvas.trigger('pointermove', { clientX: 380, clientY: y, pointerId: 1 });
@@ -3108,33 +3395,46 @@ describe('SwimlaneView', () => {
         '[data-testid="counter-hover-tooltip"]',
       ) as HTMLElement | null;
       expect(clipped).not.toBeNull();
-      const left = Number.parseFloat(clipped!.style.left);
-      const top = Number.parseFloat(clipped!.style.top);
-      expect(left).toBeLessThan(380);
-      expect(top).toBeLessThan(y);
-      expect(left).toBeGreaterThanOrEqual(4);
-      expect(top).toBeGreaterThanOrEqual(4);
+      expect(clipped!.style.left).toBe('auto');
+      expect(clipped!.style.bottom).toBe('auto');
+      expect(Number.parseFloat(clipped!.style.right)).toBe(400 - (380 - 12));
+      expect(Number.parseFloat(clipped!.style.top)).toBe(4);
 
       await canvas.trigger('pointerleave', { clientX: 0, clientY: 0 });
       await nextTick();
       expect(document.querySelector('[data-testid="counter-hover-tooltip"]')).toBeNull();
       expect(document.querySelector('[data-testid="counter-hover-dot"]')).toBeNull();
+      expect(document.querySelector('[data-testid="counter-hover-sample"]')).toBeNull();
+      expect(document.querySelector('[data-testid="counter-hover-link"]')).toBeNull();
       wrapper.unmount();
     });
 
-    it('PR-SWIMVIEW-048: Using KB display caps at 2 decimal places', () => {
+    it('PR-SWIMVIEW-048: KB / percent tip values cap at 2 decimal places', () => {
       const tip = mount(CounterHoverTip, {
         props: {
-          name: 'AIV0_UB_UTILIZATION',
-          utilization: 12.3456,
-          usingKb: 12.345678,
+          sampleTimeLabel: '5 µs',
+          activeLabel: 'Utilization (%)',
+          rows: [
+            { label: 'Utilization (%)', value: '12.35%', color: '#3D64AD' },
+            { label: 'Using Bytes (KB)', value: '12.35 KB', color: '#5A7EC4' },
+          ],
           stylePos: { position: 'fixed', left: '0px', top: '0px' },
-          locale: 'en',
         },
       });
-      expect(tip.get('[data-testid="counter-hover-name"]').text()).toBe('AIV0_UB_UTILIZATION');
-      expect(tip.get('[data-testid="counter-hover-util"]').text()).toMatch(/Utilization\s*12\.35%/);
-      expect(tip.get('[data-testid="counter-hover-using"]').text()).toMatch(/Using\s*12\.35 KB/);
+      expect(tip.find('[data-testid="counter-hover-name"]').exists()).toBe(false);
+      expect(tip.get('[data-testid="counter-hover-time"]').text()).toMatch(/Sample Time\s*5 µs/);
+      const rows = tip.findAll('[data-testid="counter-hover-row"]');
+      expect(rows[0]!.text()).toMatch(/Utilization \(%\)\s*12\.35%/);
+      expect(rows[1]!.text()).toMatch(/Using Bytes \(KB\)\s*12\.35 KB/);
+      // Multi-series: swatch on every row; bold only on active.
+      expect(rows[0]!.find('.pr-counter-hover-tip__swatch').attributes('style')).toMatch(
+        /#3D64AD|rgb\(61,\s*100,\s*173\)/i,
+      );
+      expect(rows[1]!.find('.pr-counter-hover-tip__swatch').attributes('style')).toMatch(
+        /#5A7EC4|rgb\(90,\s*126,\s*196\)/i,
+      );
+      expect(rows[0]!.classes()).toContain('is-active');
+      expect(rows[1]!.classes()).not.toContain('is-active');
       tip.unmount();
     });
   });

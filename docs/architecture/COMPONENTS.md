@@ -198,15 +198,21 @@ WebGL2 interval backend with sudu-style analytical horizontal coverage AA combin
 
 ### `ProfilingReport` (M)
 
-Root entry: accepts `source` (bytes / parsed rep) **or** prebuilt `swimlaneModel` / `reportModel`, plus `theme`, `locale`, `capabilities`, and `environment` (`'vscode'` routes environment-dependent actions to the host, e.g. title-row 性能分析 → Problems; `'browser'`/omitted keeps them internal). Owns `SwimlaneViewState`. Emits `ready` | `select` | `error` | `view-full-csv` | `open-hardware-details` | `open-pipe-details` (forwarded from StatsAside) | `open-performance-hints-in-problems` (title-row 性能分析 under `environment: 'vscode'`) | `open-user-guide` | `export-html` (single-file HTML from original `source`; hidden unless `allowHtmlExport` is true — default false). `select(null)` means "no single selection" — it also fires when a marquee commit swaps the single selection for a multi-selection (contract: `src/ui/ProfilingReport/ProfilingReport.spec.md`).
+Root entry: accepts `source` (bytes / parsed rep) **or** prebuilt `swimlaneModel` / `reportModel`, plus `theme`, `locale`, `capabilities`, `environment` (`'vscode'` routes environment-dependent actions to the host, e.g. title-row 性能分析 → Problems; `'browser'`/omitted keeps them internal), the source-workspace hook `pickSourceWorkspace` (fills `// missing source embed:` files only; [UI-64](../context/decisions/UI.md)), and the host-owned baselines contract (`baselines` / `baselineRows` / `pickBaselineFile` / `recentBaselines` / `baselineReports` — the host-adapted packs keyed by baseline id, one per comparison row). Owns `SwimlaneViewState`. Emits `ready` | `select` | `error` | `view-full-csv` | `open-hardware-details` | `open-pipe-details` (forwarded from StatsAside) | `open-performance-hints-in-problems` (title-row 性能分析 under `environment: 'vscode'`) | `open-user-guide` | `export-html` (single-file HTML from original `source`; hidden unless `allowHtmlExport` is true — default false) | `perform-optimization` (`{ report_path: string; op_name: string }` from the **Optimize** button in either Overview or the stats aside) | `update:baselines` (the picker's checked set — every toggle and 添加报告文件 / **Add report file**) | `update:baselineRows` (the aside's comparison rows — add / remove / report / operator edits; 基线对比 / **Compare baselines** defaults one row when none exist, 取消对比 / **Cancel comparison** clears them; the root prunes rows whose baseline leaves the checked list; the host persists). Both buttons share a 1s cooldown. `perform-optimization` replaces the deprecated Overview `optimize` event. Overview supplies the selected row’s OpName and the stats aside supplies the report summary’s OpName. `select(null)` means "no single selection" — it also fires when a marquee commit swaps the single selection for a multi-selection (contract: `src/ui/ProfilingReport/ProfilingReport.spec.md`).
 
 **Why:** Single integration surface for MSTT (and later hosts). Encapsulates adapter invocation when `source` is provided.
 
 ### `ReportToolbar` (M / M2)
 
-Search, zoom slider, zoom-to-fit, toggle stats aside, shortcut-help popover, HTML export (`export-html`; opt-in via `allowHtmlExport`, hidden in bundled report-shell), trailing user-guide help button (`open-user-guide` + `window.open`). **M2:** measure-mode (度量模式) caliper toggle.
+Search, zoom slider, zoom-to-fit, toggle stats aside, shortcut-help popover, HTML export (`export-html`; opt-in via `allowHtmlExport`, hidden in bundled report-shell), trailing user-guide help button (`open-user-guide` + `window.open`). **M2:** measure-mode (度量模式) caliper toggle. **Baselines:** flag control after the aside toggle when the host passes `pickBaselineFile`. **Compare chrome:** on the Source tab, 进入源码对比 stays visible and is disabled until `compareAvailable` is true. In compare mode the band carries two inline `CardMetricSelect`s: `compare-report-select` lists only checked baselines (labelled by `baselineDisplayTitle`) and emits `update:primaryBaselineId`; `compare-operator-select` lists the selected baseline's operators (labelled by `ReportOperator.label`, falling back to the id) and emits `update:compareOperatorId`. The report pick resets the operator; the operator pick swaps only the right pane.
 
 **Why:** Chrome must not sit inside the canvas hit-test path; matches FEATURE_MATRIX toolbar.
+
+### `BaselinePicker` (M)
+
+Toolbar popover for comparison baselines (对比基线; 基线 / **Baseline**) — a checkbox view of the host's `recentBaselines`: one row per report (16px design checkbox with a white checkmark + the derived display title + dimmed path). Every toggle and 添加报告文件 / **Add report file** applies immediately via `update:baselines` (the checked set IS the host list). 基线对比 / **Compare baselines** emits `compare-baselines` with the checked set and closes the popover (disabled with nothing checked); while comparing, the same right-hand slot is 取消对比 / **Cancel comparison**, which emits `cancel-comparison`, stays open and leaves the checked set untouched. There is no Add baseline step. Row titles derive via `baselineDisplayTitle`: a generated boilerplate id (OPPROF run id / uuid / the `b-…` fallback) is replaced by the report filename + the pick timestamp (`YYYY-MM-DD HH:mm`; `Baseline.pickedAt` / the pick's mtime / the OPPROF name's embedded stamp). A host-hook pick joins as a checked entry (a path already in `recentBaselines` reuses that row's id and operators; only a path with no row mints a fresh id; `pickedAt`); entries checked but missing from the recent list render as extra rows. Transient popover — no OK/Cancel; dismiss via × / second press / outside pointerdown / Escape (the 显示控制 contract), and the exposed `close()` lets the root dismiss it when the aside bar is used. Hidden when the hook is absent.
+
+**Why:** The baseline list and the comparison rows are host-owned (library renders and forwards, host persists — ARCHITECTURE host-persistence rule; the bundled web hosts keep them session-only, the playground's **baselines** link opens the picker); the picker emits every checked-set change immediately plus the compare / cancel intents, and the aside's comparison rows are edited and emitted whole via `update:baselineRows`.
 
 ### `ReportLayout` (M)
 
@@ -252,9 +258,21 @@ Selection details dock. MVP shows **DetailSummary** (name + timing); Parameter a
 
 **Why:** Delivers select→detail without waiting on dependency data (DATA-36). Full dock chrome matches `v930/detail-strip-raised`.
 
+### `SourceView` (M)
+
+Single-pane 源码 tab: correlated source editor with the metrics and assembly panes. The pane bar exposes one **Pick source workspace** action (`t('sourceWorkspacePick')`, `add-baseline` icon, `data-testid="source-workspace-pick"`) only while `workspaceAvailable` is true — the open report still has a missing-source placeholder and the host passed `pickSourceWorkspace`. Emits `pick-workspace`; the root requests only those files and replaces the shown model, leaving packed text authoritative. The button disappears once every file resolves. Sudu execution needs the host's `suduWorkerUrl` (same-origin).
+
+**Why:** Source text may live outside a compute leaf ([UI-64](../context/decisions/UI.md)); the view stays presentational and asks the root for a workspace.
+
+### `SourceDiffView` (M)
+
+Two-pane 源码对比: left = open report, right = a comparison baseline. Compare is enabled by any checked baseline; the root resolves the nested default pair — the first checked baseline whose pack has a source correlation, else the first checked baseline ([UI-65](../context/decisions/UI.md)). The report and operator selectors live in the toolbar chrome, not in this view: the report list is the checked baselines and the operator list belongs to the selected baseline. A baseline with no source correlation or no files renders the left pane plus an explicit empty right pane (`source-diff-baseline-empty`, hint `sourceDiffBaselineEmpty`); when `pickSourceWorkspace` exists, that pane shows a disabled `source-diff-workspace-right` button titled `sourceDiffWorkspaceBaselineDisabled`. Each pane carries its own workspace button: `currentWorkspaceAvailable` (left) and `baselineWorkspaceAvailable` (right), both requiring `pickSourceWorkspace`. Titles are `sourceWorkspacePick` / `sourceWorkspaceBaselinePick`; test ids are `source-diff-workspace-left` / `source-diff-workspace-right`. Emits `pick-current-workspace` / `pick-baseline-workspace`; the baseline fill stays in a local overlay keyed `${baselineId}:${operatorId}` and never mutates the cached pack, and the right button hides once every file resolves or the pack carries source text. The two source-diff demo files per operator are a renamed kernel variant plus one shared helper: the shared name pairs by exact path and the renamed one by basename.
+
+**Why:** The right side may omit source even when the open report carries it; an independent pick keeps both panes readable without changing the cached baseline.
+
 ### `StatsAside` (M / M1)
 
-Right analytics column. **Shell:** title + chart icon, title-row **性能分析** link (when hints exist; left of close) → emit `open-performance-hints`, close → emit `close` on the **report** shell only (parent clears `asideVisible`; overlay headers omit × — PR-STATS-006b), meta one-liner (**进程** / **算子类型** / **Blocks** when present), **更多** always opens (UI-30, UI-31): `HardwareDetailsPanel` when data exists, else **缺少 hardware info**; emit `open-hardware-details`. **Stacked report:** summary **2×2** sketch (duration, AICore dual 并行\|负载 from DATA-9/10, compute Cube\|Vector, bandwidth), Roofline (M2 interim DATA-37*) when points exist, PIPE occupancy (+ Cube|Vector for MIX) with **详情** → compute CSV overlay, MemoryTopologyPanel with fit-window **全屏** → root overlay and **详情** → memory CSV overlay. No mode-tab switcher. Overlay header back returns to the stack (close omitted while drilled in).
+Right analytics column. **Shell:** title + chart icon, title-row **性能分析** link (when hints exist; left of close) → emit `open-performance-hints`, close → emit `close` on the **report** shell only (parent clears `asideVisible`; overlay headers omit × — PR-STATS-006b), meta one-liner (**进程** / **算子类型** / **Blocks** when present), **更多** always opens (UI-30, UI-31): `HardwareDetailsPanel` when data exists, else **缺少 hardware info**; emit `open-hardware-details`. A **comparison row list** sits under the meta line **only while comparison rows exist** (the Block switcher's chrome; 基线对比 / **Compare baselines** started the comparison — selecting baselines alone leaves it hidden; UI-63 resolved), one `基线N` per `baselineRows` entry with its own report + operator dropdowns, `+` to add and `−` on every row but the first; rows are capped by the sum of the checked baselines' operator counts: the same report can repeat with a different operator, and `+` disables only when every (baseline, operator) pair is already used. Row 0 is the primary: a host-adapted `baselineReports` pack paints tone badges with deltas on the summary cards, PIPE rows, details and topology, resolved through that row's Operator select (the pack's operators; the default is the operator **matching the open report's opName**, else the first; a flat pack falls back to `summary.opName`). The other rows are compared separately (never averaged) and surface only in the per-value **hover popups** — the current value + every row's own value + delta. Rows are host-owned (`update:baselineRows`); row labels title through `baselineDisplayTitle` (filename + timestamp instead of a generated id). A pointerdown on the bar emits `baseline-bar-down` (capture), which the root uses to close the baselines popover. The bundled web glue synthesizes demo multi-operator packs so the dropdowns and popups drive per-operator comparison values. **Stacked report:** summary **2×2** sketch (duration, AICore dual 并行\|负载 from DATA-9/10, compute Cube\|Vector, bandwidth), Roofline (M2 interim DATA-37*) when points exist, PIPE occupancy (+ Cube|Vector for MIX) with **详情** → compute CSV overlay, MemoryTopologyPanel with fit-window **全屏** → root overlay and **详情** → memory CSV overlay. No mode-tab switcher. Overlay header back returns to the stack (close omitted while drilled in).
 
 **Why:** Single aside host for report chrome and analytics modes; emits keep hide/hardware intent out of presentational children.
 
@@ -266,7 +284,7 @@ Cards from `SummaryMetrics`.
 
 ### `PipeOccupancyPanel` (M / M1)
 
-Horizontal bars from `PipeOccupancyItem[]`. **M1:** Cube | Vector segmented control when `OpType == MIX` ([`v930/compute-load`](../ui/source/v930/compute-load.jpeg)).
+Horizontal bars from `PipeOccupancyItem[]`. **M1:** Cube | Vector segmented control when `OpType == MIX` ([`v930/compute-load`](../ui/source/930/ComputeLoadAnalysis/screenshot.png)).
 
 **Why:** Highest-value `.rep` analytics panel in sketches; data from `PipeUtilization.csv` via adapter.
 
@@ -284,7 +302,7 @@ Searchable `summary.jsonl` category tabs + field list for **All** block scope in
 
 ### `RooflinePanel` (M2)
 
-Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
+Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Legend AIV/AIC heads independently toggle that group's roofs and measured points. No tabs until DATA-37f superseded. Mounted on the StatsAside stacked report after the duration card; hide when no points.
 
 **Why:** FEATURE_MATRIX / sketches; interim math unblocks M2 while DATA-37 open.
 
@@ -319,7 +337,7 @@ Pin/context actions and multi-select aggregate table. `MultiSelectSummary` is im
 | Concern | Owner |
 |---------|--------|
 | VS Code performance explorer / tree | MSTT host |
-| Secondary tabs OP算子 / 源码 | Library chrome: **源码** when the pack has a real Source model; **详情** / **缓存** omitted ([UI-37](../context/decisions/UI.md)) |
+| Secondary tabs OP算子 / 概览 / 源码 | Library chrome: **概览** (Overview) when the pack carries operator rows (`OpBasicInfo.csv` or the `OpInfoSummary` fallback); **源码** when the pack has a real Source model; **详情** / **缓存** omitted ([UI-37](../context/decisions/UI.md)) |
 | Insight `.bin` viewing | MindStudio Insight |
 | PyPTO compute-graph three-column shell | pypto-tools until/unless adapted |
 

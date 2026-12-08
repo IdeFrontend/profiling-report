@@ -11,11 +11,11 @@
 
 ## Sketches
 
-![Entry / timeline chrome](../ui/source/v930/entry.jpeg)
+![Entry / timeline chrome](../ui/source/930/EntryPoint/screenshot.png)
 
-![Task hover](../ui/source/v930/task-hover.jpeg)
+![Task hover](../ui/source/930/TaskHover/screenshot.png)
 
-![Task click detail](../ui/source/v930/task-click-detail.jpeg)
+![Task click detail](../ui/source/930/TaskClickedBottomBarOthersDimmed/screenshot.png)
 
 ## Purpose
 
@@ -25,7 +25,7 @@ Primary Gantt / swimlane of OP execution over time. Opens from `.npu-rep` or sta
 
 ## Entry / OP selector (docx §11.2.2)
 
-![Entry overview](../ui/source/v930/entry.jpeg)
+![Entry overview](../ui/source/930/EntryPoint/screenshot.png)
 
 | # | UI | Behavior / data |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 
 | Adapted field | Embed | Columns / notes | Status |
 |---------------|-------|-----------------|--------|
-| `SwimlaneModel` | §11.14 catalog when present (`Communication.json` / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) / SimtWarp*, µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). No catalog → no 流水视图显示 selector. Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)) | `same-path` + CounterTracks |
+| `SwimlaneModel` | §11.14 catalog when present (`Communication.json` / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) / SimtWarp*, µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). No catalog → no 流水视图显示 selector. Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)). AICore utilization Card from `aicore_utilization.json` / `AiCoreOccupancy` ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | `same-path` + CounterTracks + AICore Card |
 
 <a id="emulate-vm-derivation"></a>
 
@@ -112,19 +112,20 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 | VM field | Source embed(s) | Join key(s) | Derivation |
 |----------|-----------------|-------------|------------|
 | `SwimlaneModel` | §11.14 catalog when present; else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or native tracing JSON | _(same CTEF path)_ | Catalog replaces the native merge (µs, one model per file). Else `sourceTimeUnit: 'us'; multi-file native traces → `mergeNativeChromeTraces` (remap pids). Classic `trace.json` is not a menu row |
-| CounterTrack leaves | same Trace `ph:C` on mem util pipes | pipe id from `process_name` | `mergeMemoryUtilCounterTracks` — step-after area, per-track auto Y, pipe-id label ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)); unit/queue pipes later (#209/#206) |
-| Sub-Core utilization bars | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 step intervals for **Util > 0** only (0 = idle gap); last bar not stretched to model `maxTime`; `SwimEvent.utilization` = `Util`; bar height from util ([UI-62](../context/decisions/UI.md) / [DATA-59](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
+| CounterTrack leaves | Trace `ph:C` (all numeric args) | process = `process_name`; leaf = arg key | `mergeCounterTracksFromTrace` — step-after area, per-track auto Y, data-driven tip rows ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)) |
+| Sub-Core utilization bars | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 step intervals for **Util > 0** only (0 = idle gap); last bar not stretched to model `maxTime`; `SwimEvent.utilization` = `Util`; bar height from util ([UI-68](../context/decisions/UI.md) / [DATA-63](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
+| AICore utilization Card | [`aicore_utilization.json`](../formats/emulate/aicore_utilization.json.md) / [`AiCoreOccupancy.csv`](../formats/emulate/AiCoreOccupancy.csv.md) | CoreTypes / component `name` | Coverage bars — see [aicore-utilization](aicore-utilization.md) ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) |
 | events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane`; X args `utilization` / `vector_utilization` → `SwimEvent.utilization` |
-| null swimlane | — | — | No trace embed → metrics-only report (no hard error); UnitUtilization alone can still create a Sub-Core-only swimlane |
+| null swimlane | — | — | No trace embed → metrics-only report (no hard error); UnitUtilization alone can still create a Sub-Core-only swimlane; AICore Card omitted without a base swimlane |
 
-Code: `adaptEmulate` + `findEmulateTracePayload` + `mergeMemoryUtilCounterTracks` + `mergeSubCoreUtilization`.
+Code: `adaptEmulate` / `adaptChromeTrace` + `mergeCounterTracksFromTrace` + `mergeSubCoreUtilization` (+ AICore utilization merge).
 
 ## Adapter
 
 | Profile | Entry | Notes |
 |---------|-------|-------|
 | compute | `adaptCompute` / `adaptPayloads` | §11.14 catalog when present; else classic [`trace.json`](../formats/compute/trace.json.md) (ns) — [DATA-56](../context/decisions/DATA.md) |
-| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; mem util CounterTracks ([DATA-57](../context/decisions/DATA.md)); Sub-Core util bars ([DATA-59](../context/decisions/DATA.md) / #181); absent → null swimlane |
+| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; CounterTracks ([DATA-57](../context/decisions/DATA.md)); Sub-Core util bars ([DATA-63](../context/decisions/DATA.md) / #181); AICore utilization Card ([DATA-60](../context/decisions/DATA.md)); absent trace → null swimlane |
 | CTEF-only | `adaptChromeTrace` | Empty report model ([PROC-3](../context/decisions/PROC.md)) |
 
 ## Related
@@ -133,4 +134,5 @@ Code: `adaptEmulate` + `findEmulateTracePayload` + `mergeMemoryUtilCounterTracks
 - FEATURE_MATRIX: Timeline / open `.npu-rep`
 - Specs: [ProfilingReport.spec.md](../../src/ui/ProfilingReport/ProfilingReport.spec.md), [SwimlaneCanvas.spec.md](../../src/ui/TimelineView/SwimlaneView/SwimlaneCanvas/SwimlaneCanvas.spec.md)
 - Product docx §: 11.2.2 (entry / OP), 11.2.8 (structure + binding)
-- Decisions: [DATA-46](../context/decisions/interim/DATA.md#data-46), [DATA-56](../context/decisions/DATA.md), [DATA-57](../context/decisions/DATA.md), [DATA-59](../context/decisions/DATA.md), [UI-61](../context/decisions/UI.md), [UI-62](../context/decisions/UI.md), [PROC-3](../context/decisions/PROC.md), [PROC-8](../context/decisions/PROC.md)
+- Decisions: [DATA-46](../context/decisions/interim/DATA.md#data-46), [DATA-56](../context/decisions/DATA.md), [DATA-57](../context/decisions/DATA.md), [DATA-59](../context/decisions/DATA.md), [DATA-60](../context/decisions/DATA.md), [UI-61](../context/decisions/UI.md), [UI-62](../context/decisions/UI.md), [UI-66](../context/decisions/UI.md), [PROC-3](../context/decisions/PROC.md), [PROC-8](../context/decisions/PROC.md)
+- Overlay packet: [aicore-utilization](aicore-utilization.md)

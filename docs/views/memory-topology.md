@@ -27,7 +27,7 @@ Full field tables: [§ edge-field-source](#edge-field-source) (compute) · [§ p
 
 **AIV × 2** is one subblock. Compute paints a single `aiv_*` field per plate (no aiv0/aiv1 split). Emulate dual `aiv0_*` / `aiv1_*`: **sum** for `*_gbs` / `*_cnt`, **unweighted average** of scalar `*_ratio` when both present ([DATA-48a](../context/decisions/interim/DATA.md)). (GM↔L2 Main Read/Write remains aic+aiv **sum** — [DATA-40](../context/decisions/DATA.md) — a different axis.)
 
-**Component crop:** ![Memory topology](../../src/ui/StatsAside/MemoryTopologyPanel/visual/memory-topology.png) (raster of the runtime SVG / `v930-chrome/memory-topology`). Historical dual-AIV product dump: [`v930/report-stats-scrolled`](../ui/source/v930/report-stats-scrolled.jpeg) (link only — not the current chrome).
+**Component crop:** ![Memory topology](../../src/ui/StatsAside/MemoryTopologyPanel/visual/memory-topology.png) (raster of the runtime SVG / `v930-chrome/memory-topology`). Historical dual-AIV product dump: [`v930/report-stats-scrolled`](../ui/source/930/MemoryLoadAnalysisZoomFullscreenFromStats/screenshot.png) (link only — not the current chrome).
 
 ## Purpose
 
@@ -40,7 +40,7 @@ Fixed memory-path chrome with data-driven edge labels (BW / hit rate / util):
 
 | Field | Role | Required? |
 |-------|------|-----------|
-| `reportModel.memoryTopology` | Nodes + edges with labels; optional `peakPct` / `plates` | **Required to show** |
+| `reportModel.memoryTopology` | Nodes + edges with labels; optional `peakPct` / `plates` (formatted `label` + optional numeric `value`) | **Required to show** |
 | capability `memoryDiagram` | Compute feature gate | Set when topology present (compute only) |
 | capability `archDiagram` | Emulate feature gate | Set when ArchDiagramMetrics yields drawable topology |
 
@@ -66,7 +66,7 @@ The panel renders the official chrome [`memory-topology.svg`](../../src/ui/Stats
 | topology (block) | [`Memory.csv`](../formats/compute/Memory.csv.md), [`MemoryL0.csv`](../formats/compute/MemoryL0.csv.md), [`MemoryUB.csv`](../formats/compute/MemoryUB.csv.md), [`L2Cache.csv`](../formats/compute/L2Cache.csv.md), [`PipeUtilization.csv`](../formats/compute/PipeUtilization.csv.md) | `block_id` = selected id on each CSV | `buildMemoryTopology(tables, blockId)` |
 | `edges[].label` | per [EDGE_MAP](#edge-field-source) | _(column pick, not FK)_ | First present non-`NA` source column, except GM↔L2 Main Read/Write = **sum** aic+aiv; format `{n} GB/s` / KB / `%` |
 | `nodes[l2].peakPct` | [`L2Cache.csv`](../formats/compute/L2Cache.csv.md) hit-rate cols | _(same as `l2-hit` edge)_ | DATA-21 column order |
-| `plates` (in-box utils) | `PipeUtilization` ([`PipeUtilization.csv`](../formats/compute/PipeUtilization.csv.md)) | _(none)_ | `aiv_scalar_ratio` / `aiv_vec_ratio` / `aic_cube_ratio` → `{ratio×100}%` on nodes `aiv_scalar` / `vec` / `cube` (UI-49) |
+| `plates` (in-box utils) | `PipeUtilization` ([`PipeUtilization.csv`](../formats/compute/PipeUtilization.csv.md)) | _(none)_ | `aiv_scalar_ratio` / `aiv_vec_ratio` / `aic_cube_ratio` / `aiv_simt_ratio` / `aic_scalar_ratio` → `{ratio×100}%` at the six in-box positions (`aiv_scalar`, `vec`, `cube`, `simt`, `aic_scalar`, `aiv_scalar_unit`; UI-49; SIMT is demo-only — real reports stay blank); the numeric `value` mirrors the printed 2dp percent so a comparison can diff it (PR-VM-029) |
 | show / hide | — | — | `hasDrawableTopology`: plated label or L2 peak required (PR-VM-018) |
 
 Code: `memoryTopology.ts` (`EDGE_MAP`, `PLATE_MAP`, `buildMemoryTopology*`).
@@ -110,7 +110,7 @@ Use this table for `MemoryTopologyPanel` labels. Bare `*_read_bw` = leaving the 
 
 - Static architecture template: GM/HBM → L2 → AIC (L1, L0A/B/C, Cube, FixP, Scalar) and AIV×2 (UB, Vec/SIMT/SIMD, Scalar).
 - Overlay **GB/s** (or KB) on edges from the mapping tables. Hide `NA`; show `0`.
-- Overlay **Peak (%)** on the **L2** unit as `{n}%` under **L2 Cache** (compute: hit rate DATA-20; emulate: `l2_cached_ratio`). **No other unit** carries a Peak(%). Compute in-box badges are **unit utilizations** (UI-49); emulate interim leaves those blank.
+- Overlay **Peak (%)** on the **L2** unit as `{n}%` under **L2 Cache** (compute: hit rate DATA-20; emulate: `l2_cached_ratio`). **No other unit** carries a Peak(%). Compute in-box badges are **unit utilizations** (UI-49); emulate interim leaves those blank. In comparison mode the numeric `plates[].value` and `nodes[l2].peakPct` are diffed against the baseline model and only an arrow badge is added below the value; edge labels are never diffed ([MemoryTopologyPanel.spec.md](../../src/ui/StatsAside/MemoryTopologyPanel/MemoryTopologyPanel.spec.md), PR-MEMTOP-024..029).
 - **Right-click (UI-35):** open memory CSV overlay (Memory / L2Cache / MemoryUB / MemoryL0), same as **详情**.
 - Labels are **block-scoped** via the same block switcher as memory details ([DATA-19](../context/decisions/DATA.md)) on compute; emulate ArchDiagramMetrics is report-scoped.
 
@@ -120,9 +120,9 @@ Component ACs that also own these rules: [MemoryTopologyPanel.spec.md](../../src
 
 ### Details / CSV tabs（内存负载分析详情）— §11.2.6.1
 
-Memory detail controls ([`v930/memory-load-detail`](../ui/source/v930/memory-load-detail.jpeg)):
+Memory detail controls ([`v930/memory-load-detail`](../ui/source/930/MemoryLoadAnalysisDetails/screenshot.png)):
 
-![Memory load details](../ui/source/v930/memory-load-detail.jpeg)
+![Memory load details](../ui/source/930/MemoryLoadAnalysisDetails/screenshot.png)
 
 | Control | Behavior |
 | --- | --- |
@@ -203,8 +203,8 @@ The fullscreen overlay's **right-hand panel** — its own surface beside the top
 | Carrier | `memoryHeatmap?: MemoryHeatmapModel` — `units: { id, views[] }`; each view is one Layout buffer instance with lattice + capacity ([DATA-50](../context/decisions/DATA.md) / [DATA-51](../context/decisions/DATA.md)) |
 | Capability | **`memoryHeatmap`** when Layout+Cells yield ≥1 view; independent of `memoryDiagram` / `archDiagram` |
 | Tabs | Five, **always**: `L1 | UB | L0A | L0B | L0C` ([UI-60](../context/decisions/UI.md) — no L2Cache heat tab). Multi-core UB: view selector inside the tab |
-| Grid | Layout `Width` × `Height`; `withData` iff `Read+Write > 0`. **Two states** (biprof legend). Badge when `OutsideDeclared` |
-| Legend | `已用` / `Used` `#3D64AD` · `空闲` / `Free` `#AFC6FE`, centred **above** the grid |
+| Grid | Layout `Width` × `Height`; `withData` iff `Read+Write > 0`; cell fill intensity `(Read+Write) / viewMax` via Free→Used blue ramp `#AFC6FE` → `#3D64AD` (#200); cell tip = Start Address + Cell Size + Access Count (#194). Badge when `OutsideDeclared` |
+| Legend | **Access Count** title + single Free→Used blue gradient strip with `0` / max-access-count labels (continuous intensity #200); hover 10% brush dims non-matching cells, centred **above** the grid |
 | Footer | selected view name (`AIV0 UB` / `AIC L1`) under the grid |
 | Metric | `Total / Used / Free` per [DATA-51](../context/decisions/DATA.md); omit when Total unknown. No instruction-count substitute in that slot |
 | Selection | one `selectedMemoryUnit` for both surfaces: the diagram's selected unit (PR-MEMTOP-021/022) and the panel's active tab |

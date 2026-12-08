@@ -1,6 +1,6 @@
 # Color Tokens (Normative from Sketches)
 
-Sketch colors are **normative** for PIPE bars, overview series, and swimlane event categories ([UI-39](../context/decisions/UI.md)). Extracted from [`source/v930/`](./source/v930/) (`entry.jpeg` and related frames). Roundings are ±4–8 in RGB from sampled pixels.
+Sketch colors are **normative** for PIPE bars, overview series, and swimlane event categories ([UI-39](../context/decisions/UI.md)). Extracted from the 930 design entry frame — current export: [`source/930/EntryPoint/screenshot.png`](./source/930/EntryPoint/screenshot.png). Roundings are ±4–8 in RGB from sampled pixels.
 
 Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MSTT theme may tint chrome; **category hues below stay fixed** unless Product revises this file.
 
@@ -33,12 +33,13 @@ Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MST
 | Zoom pill fill | `#363636` | Compound zoom control |
 | Zoom track filled | `#FFFFFF` | Left of thumb |
 | Zoom track unfilled | `#1A1A1A` | Right of thumb |
+| Source metrics bar fill | `#3F64AE` | [`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) countBar / bar cells ([`1130/SourceCodeCompareFromTab`](./source/1130/SourceCodeCompareFromTab/screenshot.png)) |
 
 Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
 ## PIPE occupancy + category keys
 
-Sampled primarily from PIPE bars in [`v930/compute-load`](./source/v930/compute-load.jpeg) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar.
+Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLoadAnalysis/screenshot.png) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar.
 
 | `colorKey` | Hex | Role |
 |------------|-----|------|
@@ -59,31 +60,42 @@ Sampled primarily from PIPE bars in [`v930/compute-load`](./source/v930/compute-
 | `mov` / `transfer` | `#B868F8` | Purple blocks (e.g. `MOV_OUT_TO_L1_*`) |
 | `mov-muted` | `#6058A8` | Darker purple variant |
 | `cube-lane` | `#3860A8` | Blue cube/instruction bands on timeline |
+| `icache-read` | `#3D64AD` | Chrome Trace `ICACHE_READ` lane (instruction-cache read ticks; same slate as heatmap “used”) |
+| `icache-slot` | `#6B5B9A` | Chrome Trace `ICACHE_SLOT` lane (indigo-mauve sibling; distinct from mov purple) |
 | `aten` / `mixed` | striped blue/green | Aten-style labels — prefer `cube-lane` + `scalar` stripe in renderer |
 
-## Swim CounterTracks (emulate Trace util)
+## Swim CounterTracks (Trace `ph:C`)
 
-| Token / constant | Hex | Role |
-|------------------|-----|------|
-| `MEMORY_UTIL_COUNTER_COLOR` | `#E7434A` | Memory util CounterTrack stroke + fill base ([UI-61](../context/decisions/UI.md) / [#208](https://github.com/IdeFrontend/profiling-report/issues/208)); same hue as gutter low-util `rgba(231,67,74,…)` |
+Stroke/fill from CTEF **`process_name`** via `colorForCounterProcess` ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)). Series 0 uses that hex; later series in a multi-series folder are L-lifted (`counterSeriesColor`). Paint alpha **0.45** (`counterLanePaint` `FILL_ALPHA`). A collapsed multi-series folder, including memory util `%` and KB, paints every series on one shared max; each expanded child uses its own `yMax`.
 
-Fill uses the same colour at **alpha 0.45** (`counterLanePaint` `FILL_ALPHA`, OverviewCharts parity). Set via `SwimCounterSeries.colorHex` on the memory-util adapter path — unit/queue CounterTracks keep `colorForThread` until their slices.
+AICore utilization coverage plateaus use fixed `AICORE_UTIL_COUNTER_COLOR` `#3B82F6` in `src/domain/laneColors.ts` ([UI-66](../context/decisions/UI.md) / [#180](https://github.com/IdeFrontend/profiling-report/issues/180)).
+
+| Source | Hex | Rule |
+|--------|-----|------|
+| Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#3D64AD` | Same as heatmap `HEAT_BLOCK_WITH_DATA` (`MEMORY_UTIL_COUNTER_COLOR`) |
+| PUSHQ queues (`*_PUSHQ_*`) | `#007464` | vector (SIMD kinship) |
+| Unit util (`*_UNIT_UTILIZATION`) | `#1A743E` | scalar |
+| Pipe-tied queues (`*_MTE1/2/3_*`, `*_CUBE_*`, `*_FIXP_*`, …) | matching `LANE_COLOR_HEX` | `colorForThread(process_name)` |
+| Unknown | `#606060` | default |
+
+No Trace `cname` mapping. Arg-key leaf names are not used for color.
 
 <a id="heatmap"></a>
 
 ## Heatmap (memory utilization)
 
-Sampled from [`v930-sim/memory-topology-fullscreen`](./source/v930-sim/memory-topology-fullscreen.jpeg) — the biprof **§11.2.3.2 Memory Utilization Heatmap** legend and block grid, and reused for the clickable unit tint on the topology ([memory-topology § Memory Utilization Heatmap](../views/memory-topology.md)). Two allocation states, **no third state**.
+Board/frame from [`v930-sim/memory-topology-fullscreen`](./source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg); cell fill/legend lerp the binary Free→Used blues (#200). Diagram unit hit-box blues stay for topology selection ([memory-topology § Memory Utilization Heatmap](../views/memory-topology.md)).
 
-| Token | Hex | Role |
-|-------|-----|------|
-| `HEAT_BLOCK_WITH_DATA` | `#3D64AD` | `已用` / `Used` legend swatch + used grid cells; also the diagram's hover (35%) / selected (45%) unit tint |
-| `HEAT_BLOCK_WITHOUT_DATA` | `#AFC6FE` | `空闲` / `Free` legend swatch + free grid cells; the selected unit box's hairline stroke |
+| Token | Value | Role |
+|-------|-------|------|
+| Heat cell / legend fill | RGB lerp `#AFC6FE` → `#3D64AD` | Continuous intensity: Free (0) → Used (1); `intensity = (Read+Write)/viewMax` |
+| `HEAT_BLOCK_WITH_DATA` | `#3D64AD` | Used / high end of heat fill; diagram hover (35%) / selected (45%) unit tint |
+| `HEAT_BLOCK_WITHOUT_DATA` | `#AFC6FE` | Free / low end of heat fill; selected unit box hairline stroke on the diagram |
 | `HEAT_GRID_BOARD` | `#303F5E` | the board the grid's gaps cut into (the lattice between cells) |
 | `HEAT_GRID_FRAME` | `#6E798D` | the grid's `2px` outer border |
-| `HEAT_TAB_INDICATOR` | `#FFFFFF` | the active tab's short bar under its label — the heat blue is the *selection* tint on the diagram, not the tab's indicator |
+| `HEAT_TAB_INDICATOR` | `#FFFFFF` | the active tab's short bar under its label |
 
-The five are applied directly in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/MemoryHeatmapPanel.spec.md) / [`MemoryTopologyPanel`](../../src/ui/StatsAside/MemoryTopologyPanel/MemoryTopologyPanel.spec.md) styles (hardcoded, like the toolbar controls above) — they are the sketch's own inks, not theme-derived, so a host theme tint must not re-map them.
+Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/MemoryHeatmapPanel.spec.md) / [`MemoryTopologyPanel`](../../src/ui/StatsAside/MemoryTopologyPanel/MemoryTopologyPanel.spec.md) styles (hardcoded, like the toolbar controls above) — not theme-derived, so a host theme tint must not re-map them.
 
 ## CSS variable map (library)
 
@@ -96,6 +108,8 @@ The five are applied directly in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/
   --pr-color-mte3: #a44830;
   --pr-color-fixp: #586c0c;
   --pr-color-scalar: #1a743e;
+  --pr-color-icache-read: #3d64ad;
+  --pr-color-icache-slot: #6b5b9a;
   --pr-color-mov: #b868f8;
   --pr-color-overview-cube: #3078f0;
   --pr-color-duration-bar: #5ec8d8;

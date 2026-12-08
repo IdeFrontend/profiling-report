@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { laneCategoryLabel, t } from '../../../../i18n';
-import { LANE_HEIGHT, type CollapseAnimState } from '../../../../swimlane/layout';
+import {
+  COUNTER_LANE_HEIGHT,
+  flatLaneHeight,
+  LANE_HEIGHT,
+  type CollapseAnimState,
+} from '../../../../swimlane/layout';
 import Chevron from '../../../Chevron.vue';
 import PinIcon from '../../../PinIcon.vue';
 import type { GutterBarDisplay, GutterLane } from './gutterTypes';
+import { asIdSet } from './gutterWindow';
 
 /** Match EventTooltip offset; delay avoids flicker while scanning the gutter. */
 const UTIL_TIP_DELAY_MS = 400;
@@ -13,8 +19,8 @@ const UTIL_TIP_CURSOR_OFFSET_PX = 12;
 const props = defineProps<{
   lane: GutterLane;
   depth: number;
-  collapsedIds?: string[];
-  pinnedLaneIds?: string[];
+  collapsedIds?: readonly string[] | ReadonlySet<string>;
+  pinnedLaneIds?: readonly string[] | ReadonlySet<string>;
   /** Lane id under canvas/gutter hover — row highlight only (not pushpin). */
   hoveredLaneId?: string | null;
   locale?: string;
@@ -33,8 +39,8 @@ const emit = defineEmits<{
   'context-menu': [payload: { x: number; y: number; laneId: string }];
 }>();
 
-const collapsed = computed(() => new Set(props.collapsedIds ?? []));
-const pinned = computed(() => new Set(props.pinnedLaneIds ?? []));
+const collapsed = computed(() => asIdSet(props.collapsedIds));
+const pinned = computed(() => asIdSet(props.pinnedLaneIds));
 const isFolder = computed(() => props.lane.children !== undefined);
 const isCollapsed = computed(() => collapsed.value.has(props.lane.id));
 const isPinned = computed(() => pinned.value.has(props.lane.id));
@@ -43,6 +49,7 @@ const displayName = computed(() =>
   laneCategoryLabel(props.lane.categoryKey, props.lane.name, props.locale),
 );
 const pinPointerHover = ref(false);
+const pinTipStyle = ref<Record<string, string>>({ position: 'fixed', left: '0px', top: '0px' });
 const utilTipVisible = ref(false);
 const utilTipPos = ref({ left: '0px', top: '0px' });
 let utilTipTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,8 +59,23 @@ const laneExternallyHovered = computed(
 );
 /** Leaf/folder share the same indent; pin is absolute at gutter left. */
 const pad = computed(() => `${24 + props.depth * 14}px`);
-/** Multi-row leaf renders one tall title cell; folders/spacer leaves stay LANE_HEIGHT. */
-const rowHeightPx = computed(() => `${(props.lane.rowCount ?? 1) * LANE_HEIGHT}px`);
+/** Multi-row leaf / CounterTrack band; collapsed counter folders use COUNTER_LANE_HEIGHT. */
+const rowHeightPx = computed(() => {
+  const anim = props.collapseAnim;
+  const keep = props.lane.counterFolder ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
+  if (keep > 0 && anim && anim.groupId === props.lane.id && anim.hiddenHeight > 0) {
+    return `${LANE_HEIGHT + keep * (1 - anim.visible)}px`;
+  }
+  if (props.lane.counterFolder && isCollapsed.value) {
+    return `${COUNTER_LANE_HEIGHT}px`;
+  }
+  return `${flatLaneHeight(props.lane)}px`;
+});
+/** Off-screen rows skip layout. Intrinsic size matches the real row so scrollHeight stays honest. */
+const rowCullStyle = computed(() => ({
+  contentVisibility: 'auto' as const,
+  containIntrinsicSize: `auto ${rowHeightPx.value}`,
+}));
 /** Thick: folders or depth-0 leaves (通信/储存HBM); thin: pipe leaves under Core. */
 const isThinUtil = computed(() => !(isFolder.value || props.depth === 0));
 const utilSizeClass = computed(() =>
@@ -96,6 +118,26 @@ function setUtilTipPos(clientX: number, clientY: number) {
     left: `${clientX + UTIL_TIP_CURSOR_OFFSET_PX}px`,
     top: `${clientY + UTIL_TIP_CURSOR_OFFSET_PX}px`,
   };
+}
+
+function placePinTip(el: HTMLElement): void {
+  const r = el.getBoundingClientRect();
+  pinTipStyle.value = {
+    position: 'fixed',
+    left: `${r.left}px`,
+    top: `${r.top - 6}px`,
+    transform: 'translateY(-100%)',
+  };
+}
+
+function onPinPointerEnter(e: PointerEvent): void {
+  placePinTip(e.currentTarget as HTMLElement);
+  pinPointerHover.value = true;
+}
+
+function onPinFocus(e: FocusEvent): void {
+  placePinTip(e.currentTarget as HTMLElement);
+  pinPointerHover.value = true;
 }
 
 function onLanePointerEnter() {
@@ -168,8 +210,11 @@ const midlineStyle = computed(() =>
 function collapseStyle(id: string): Record<string, string> | undefined {
   const anim = props.collapseAnim;
   if (!anim || anim.groupId !== id || anim.hiddenHeight <= 0) return undefined;
+  // hiddenHeight already drops the counter-folder keep (26 − 22). Put that
+  // 4px back so the open frame of the tween is the real child span.
+  const keep = props.lane.counterFolder && props.lane.id === id ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
   return {
-    height: `${Math.max(0, anim.hiddenHeight * anim.visible)}px`,
+    height: `${Math.max(0, (anim.hiddenHeight + keep) * anim.visible)}px`,
     opacity: `${Math.max(0, Math.min(1, anim.visible))}`,
     overflow: 'hidden',
   };
@@ -186,8 +231,15 @@ onBeforeUnmount(() => {
     type="button"
     class="pr-gutter__lane pr-gutter__lane--folder"
     :class="{ 'pr-gutter__lane--lane-hover': laneExternallyHovered }"
-    :style="{ paddingLeft: pad }"
+    :style="{
+      paddingLeft: pad,
+      height: rowHeightPx,
+      flex: `0 0 ${rowHeightPx}`,
+      minHeight: rowHeightPx,
+      ...rowCullStyle,
+    }"
     :data-testid="`gutter-folder-${lane.id}`"
+    :data-lane-id="lane.id"
     :aria-expanded="!isCollapsed"
     @click="emit('toggle', lane.id)"
     @pointerenter="emit('lane-hover', lane.id)"
@@ -269,8 +321,9 @@ onBeforeUnmount(() => {
       'pr-gutter__lane--lane-hover': laneExternallyHovered,
       'pr-gutter__lane--pinned': isPinned,
     }"
-    :style="{ paddingLeft: pad, height: rowHeightPx, flex: `0 0 ${rowHeightPx}` }"
+    :style="{ paddingLeft: pad, height: rowHeightPx, flex: `0 0 ${rowHeightPx}`, ...rowCullStyle }"
     :data-testid="`gutter-lane-${lane.id}`"
+    :data-lane-id="lane.id"
     @pointerenter="onLanePointerEnter"
     @pointerleave="onLanePointerLeave"
     @contextmenu="onContextMenu"
@@ -282,18 +335,21 @@ onBeforeUnmount(() => {
       :aria-label="pinLabel"
       :aria-pressed="isPinned"
       @click="onPinClick"
-      @pointerenter="pinPointerHover = true"
+      @pointerenter="onPinPointerEnter"
       @pointerleave="pinPointerHover = false"
-      @focus="pinPointerHover = true"
+      @focus="onPinFocus"
       @blur="pinPointerHover = false"
     >
       <PinIcon :filled="isPinned || pinPointerHover" />
+    </button>
+    <Teleport to="body">
       <span
         v-if="pinPointerHover"
         class="pr-gutter__tip pr-gutter__pin-tip"
         role="tooltip"
+        :style="pinTipStyle"
       >{{ pinLabel }}</span>
-    </button>
+    </Teleport>
     <span class="pr-gutter__lane-main">
       <span
         class="pr-gutter__name"
@@ -454,9 +510,9 @@ onBeforeUnmount(() => {
 }
 
 .pr-gutter__pin-tip {
-  /* Pin sits flush-left; center would clip past the gutter edge. */
-  left: 0;
-  bottom: calc(100% + 6px);
+  /* Teleported so content-visibility paint-containment on the row cannot clip it. */
+  position: fixed;
+  z-index: 1000;
 }
 
 .pr-gutter__name {

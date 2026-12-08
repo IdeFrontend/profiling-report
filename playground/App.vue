@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { ProfilingReport } from '../src/index';
+import { emptyReportViewModel, ProfilingReport } from '../src/index';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
   stressSwimlaneStats,
   type StressSwimlanePreset,
 } from '../src/domain/generateStressSwimlane';
-import type { SwimlaneModel } from '../src/domain/types';
+import type { ReportViewModel, SwimlaneModel } from '../src/domain/types';
+import {
+  createBaselinesHost,
+  DEMO_RECENT_BASELINES,
+  withDemoBaselineOperators,
+} from '../src/host/baselinesHost';
+import { pickSourceWorkspace } from '../src/host/sourceWorkspaceHost';
 import { depsTraceFixture } from './depsFixture';
 import { hydrateSampleRep } from './hydrateSampleRep';
 
@@ -18,6 +24,13 @@ const FILE_FIXTURES = {
   npu160: { name: 'example160.rep', url: '/data/example160.rep' },
   vector_muladd: { name: 'vector_muladd_plain.npu-rep', url: '/data/vector_muladd_plain.npu-rep' },
   gelu: { name: 'gelu.npu-rep', url: '/data/gelu.npu-rep' },
+  /** #180 AICore utilization smoke (JSON + Occupancy CSV + short PipeTrace). */
+  aicore_util: { name: 'aicore_util.npu-rep', url: '/data/aicore_util.npu-rep' },
+  /** #182 SIMD bank-conflict args on DetailParameter (tiny non-LFS pack). */
+  simd_bank_conflicts: {
+    name: 'simd_bank_conflicts.npu-rep',
+    url: '/data/simd_bank_conflicts.npu-rep',
+  },
   gather_2d: { name: 'gather_2d.npu-rep', url: '/data/gather_2d.npu-rep' },
   /** §11.8.2 PDF sample: HardwareInfo Roofline category with several w/t/q circles. */
   roofline_multi: { name: 'roofline_multi.npu-rep', url: '/data/roofline_multi.npu-rep' },
@@ -26,6 +39,8 @@ const FILE_FIXTURES = {
     name: 'simt_gather_1d_roofline.npu-rep',
     url: '/data/simt_gather_1d_roofline.npu-rep',
   },
+  /** 源码对比 demo: three leaves whose source differs pairwise (baseline switching). */
+  'source-diff': { name: 'source-diff-demo.npu-rep', url: '/data/source-diff/demo.npu-rep' },
   ffn_dense: { name: 'ffn_dense.trace.json', url: '/data/ffn_dense.trace.json' },
 } as const;
 
@@ -36,10 +51,63 @@ type PreferRenderer = 'auto' | 'webgl' | 'canvas';
 const status = ref('loading');
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
 const stressModel = shallowRef<SwimlaneModel | null>(null);
+const stressReport = computed<ReportViewModel | null>(() => {
+  const m = stressModel.value;
+  const processes = m?.processes.filter((p) => p.name) ?? [];
+  if (processes.length === 0) return null;
+  const spanUs = ((m?.maxTime ?? 0) - (m?.minTime ?? 0)) / 1000;
+  const taskDurationUs = Number.isFinite(spanUs) && spanUs > 0 ? Math.round(spanUs) : undefined;
+  const operatorRows = processes.map((p) => ({
+    opName: p.name,
+    opType: 'stress',
+    ...(taskDurationUs === undefined ? {} : { taskDurationUs }),
+    gridSize: p.threads.length,
+  }));
+  return { ...emptyReportViewModel(), operatorRows };
+});
 const error = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const openedName = ref<string | null>(null);
 const loadToken = ref(0);
+
+/**
+ * Baselines (对比基线) — host glue shared with report-shell/App.vue lives in
+ * `src/host/baselinesHost.ts` (hidden file input, session-only state); the
+ * playground is host code, the library itself keeps no storage.
+ */
+const baselineInputRef = ref<HTMLInputElement | null>(null);
+const {
+  baselines,
+  baselineRows,
+  baselineReports,
+  pickBaselineFile,
+  onBaselinesUpdate,
+  onBaselineRows,
+  onFileChosen: onBaselineFileChosen,
+  onPickCancel: onBaselinePickCancel,
+} = createBaselinesHost(() => baselineInputRef.value);
+
+/**
+ * The "baselines" link opens the picker popover — the same trigger the toolbar
+ * button presses. The saved-baseline list always starts EMPTY and nothing is
+ * selected; the popover then shows the recent view with the demo reports (the
+ * same set Add Recent lists) as unchecked checkboxes. A real host (MSTT) would
+ * persist its own list via the `update:*` emits; the web host keeps baselines
+ * session-only.
+ */
+function openBaselinesPicker(): void {
+  const attempt = (n: number): void => {
+    const trigger = document.querySelector<HTMLElement>('[data-testid="toggle-baselines"]');
+    if (trigger) trigger.click();
+    // The viewer may still be loading — retry briefly (ponytail: demo harness).
+    else if (n < 30) requestAnimationFrame(() => attempt(n + 1));
+  };
+  attempt(0);
+}
+
+/** Baselines as passed to the viewer: every entry carries demo operators (the
+ *  aside's Operator dropdown source) the way MSTT would pass the pack's real ones. */
+const viewerBaselines = computed(() => withDemoBaselineOperators(baselines.value));
 
 function readQuery(): URLSearchParams {
   if (typeof window === 'undefined') return new URLSearchParams();
@@ -284,6 +352,14 @@ onMounted(async () => {
           data-testid="fixture-gelu"
         >gelu.npu-rep</a>
         <a
+          :href="fixtureHref('aicore_util')"
+          data-testid="fixture-aicore-util"
+        >aicore_util.npu-rep</a>
+        <a
+          :href="fixtureHref('simd_bank_conflicts')"
+          data-testid="fixture-simd-bank-conflicts"
+        >simd_bank_conflicts.npu-rep</a>
+        <a
           :href="fixtureHref('gather_2d')"
           data-testid="fixture-gather-2d"
         >gather_2d.npu-rep</a>
@@ -296,6 +372,10 @@ onMounted(async () => {
           data-testid="fixture-simt-roofline"
         >simt_gather_1d_roofline.npu-rep</a>
         <a
+          :href="fixtureHref('source-diff')"
+          data-testid="fixture-source-diff"
+        >source-diff demo</a>
+        <a
           :href="fixtureHref('deps')"
           data-testid="fixture-deps"
         >deps</a>
@@ -303,6 +383,11 @@ onMounted(async () => {
           :href="fixtureHref('ffn_dense')"
           data-testid="fixture-ffn-dense"
         >ffn_dense.trace.json</a>
+        <a
+          href="#"
+          data-testid="baselines-link"
+          @click.prevent="openBaselinesPicker"
+        >baselines</a>
         <a
           :href="stressHref('medium')"
           data-testid="fixture-stress"
@@ -320,6 +405,10 @@ onMounted(async () => {
           :href="stressHref('large')"
           data-testid="stress-large"
         >large</a>
+        <a
+          :href="stressHref('lanes')"
+          data-testid="stress-lanes"
+        >lanes</a>
         <span class="playground__sep">·</span>
         <a
           :href="stressHref(stressPreset, 'webgl')"
@@ -367,6 +456,15 @@ onMounted(async () => {
           data-testid="open-file-input"
           @change="onFileChosen"
         >
+        <input
+          ref="baselineInputRef"
+          class="playground__file"
+          type="file"
+          accept=".rep,.ncrep,.npu-rep,.json"
+          data-testid="baseline-file-input"
+          @change="onBaselineFileChosen"
+          @cancel="onBaselinePickCancel"
+        >
       </div>
       <p
         class="playground__note"
@@ -392,17 +490,34 @@ onMounted(async () => {
         :prefer-renderer="preferRenderer"
         :locale="locale"
         :allow-html-export="true"
+        :baselines="viewerBaselines"
+        :baseline-rows="baselineRows"
+        :pick-baseline-file="pickBaselineFile"
+        :recent-baselines="DEMO_RECENT_BASELINES"
+        :baseline-reports="baselineReports"
+        :pick-source-workspace="pickSourceWorkspace"
         @view-full-csv="onViewFullCsv"
+        @update:baselines="onBaselinesUpdate"
+        @update:baseline-rows="onBaselineRows"
       />
       <ProfilingReport
         v-else-if="stressModel"
         :key="`stress-${loadToken}-${preferRenderer}`"
         :title="title"
         :swimlane-model="stressModel"
+        :report-model="stressReport ?? undefined"
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"
+        :baselines="viewerBaselines"
+        :baseline-rows="baselineRows"
+        :pick-baseline-file="pickBaselineFile"
+        :recent-baselines="DEMO_RECENT_BASELINES"
+        :baseline-reports="baselineReports"
+        :pick-source-workspace="pickSourceWorkspace"
         @view-full-csv="onViewFullCsv"
+        @update:baselines="onBaselinesUpdate"
+        @update:baseline-rows="onBaselineRows"
       />
       <div
         v-else-if="!error"

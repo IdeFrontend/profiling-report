@@ -6,12 +6,12 @@
 | **Panel / component** | **DetailPanel** (`src/ui/DetailPanel/`) + **EventTooltip** (`src/ui/EventTooltip/`); Relevant graph P2 |
 | **Capability** | _(none)_ — selection-driven; deps optional |
 | **Phase** | M (summary strip); Relevant graph **P2** |
-| **Unification** | `gap` (richer fields not in sample CTEF) |
-| **Sept 30 (emulate)** | **thin** — same CTEF selection strip; no richer side table |
+| **Unification** | `same-path` for producer `args` (incl. emulate bank-conflict keys); compute mockup parameter fields still **gap** in sample CTEF |
+| **Sept 30 (emulate)** | **thin** strip + **same-path** Parameters when `PipeTrace` / tracing JSON events carry producer `args` ([DATA-62](../context/decisions/DATA.md) / [UI-67](../context/decisions/UI.md)) |
 
 ## Sketches
 
-![Event details](../ui/source/v930/detail-strip-raised.jpeg)
+![Event details](../ui/source/930/ClickFloatingBottomBar/screenshot.png)
 
 ## Purpose
 
@@ -22,7 +22,8 @@ Raised bottom **详情** dock (**DetailPanel**) and hover **EventTooltip** for t
 | Field | Role | Required? |
 |-------|------|-----------|
 | Selected / hovered `SwimEvent` | Name + timing for dock / tooltip | **Required** to show dock content |
-| Parameter fields (`Code`, `Detail`, `Pc_addr`, `Process_bytes`) | Parameter region | Optional — **gap** in sample CTEF |
+| Parameter fields (`Code`, `Detail`, `Pc_addr`, `Process_bytes`, …) | Parameter region (`DetailParameter`) | Optional — every non-hidden `args` key; compute sample CTEF still **gap** for mockup keys |
+| Emulate bank-conflict args (`conflict_count`, `conflict_instructions`) | Parameter rows (verbatim keys) | Optional — when the producer attaches them to the selected event ([DATA-62](../context/decisions/DATA.md)) |
 | Relevant graph (Incoming → Current → Outgoing) | Dependency mini-graph | Optional — P2 |
 
 ## Hide rule
@@ -72,19 +73,23 @@ Docx §11.2.8.1 field table is **empty**. Layout from mockup:
 | VM field | Source embed(s) | Join key(s) | Derivation / status |
 |----------|-----------------|-------------|------------|
 | Summary | Same CTEF path (`PipeTrace` / tracing JSON) | selection id | `same-path` as compute timeline |
-| Parameters / Relevant | — | — | `gap` until emulate packs richer event side tables |
+| Parameters (generic) | Selected event `args` on `PipeTrace` / `core_*_tracing_report_*.json` | selection id ↔ event `id` | `same-path` — `chromeTraceToSwimlane` copies CTEF `args` onto `SwimEvent.args`; **DetailParameter** renders every non-hidden key verbatim ([DetailParameter.spec.md](../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md)) |
+| SIMD Bank Conflicts (Scatter/Gather) — `conflict_count`, `conflict_instructions` | Same event `args` (producer-attached) | — | **Product UI** for guide §10 / [#182](https://github.com/IdeFrontend/profiling-report/issues/182): ordinary parameter rows when present; omit when absent ([DATA-30](../context/decisions/DATA.md)). **Not** a dedicated lattice / table / overlay. Viewer does **not** join [`UBBankConflicts.csv`](../formats/emulate/UBBankConflicts.csv.md) ([DATA-62](../context/decisions/DATA.md) / [UI-67](../context/decisions/UI.md)). Analyzer CSVs remain catalog / producer inputs. |
+| Relevant | event `args.dependencies` when present | successor event ids | P2 mini-graph (`same-path` when packed) |
+
+Performance-hint copy that mentions bank conflicts stays on the [performance-hints](performance-hints.md) dock — that is not this surface.
 
 ## Adapter
 
 | Profile | Entry | Notes |
 |---------|-------|-------|
-| compute | `chromeTraceToSwimlane` + selection state | DetailPanel reads selected `SwimEvent`; no dedicated event-details mapper yet |
-| emulate | same CTEF path via `adaptEmulate` | Same gaps |
+| compute | `chromeTraceToSwimlane` + selection state | DetailPanel reads selected `SwimEvent`; no dedicated event-details mapper |
+| emulate | same CTEF path via `adaptEmulate` | Bank-conflict keys ride producer `args`; no `UBBankConflicts` → args mapper in the viewer |
 
 ## Related
 
 - Shell: [timeline](timeline.md)
-- Specs: [DetailPanel.spec.md](../../src/ui/DetailPanel/DetailPanel.spec.md) (**PR-DPANEL-002** close emit; **PR-DPANEL-003** Relevant omit); [ProfilingReport.spec.md](../../src/ui/ProfilingReport/ProfilingReport.spec.md) (dock routing / **PR-ROOT-016**); [MultiSelectSummary.spec.md](../../src/ui/MultiSelectSummary/MultiSelectSummary.spec.md); [EventTooltip.spec.md](../../src/ui/EventTooltip/EventTooltip.spec.md); [SwimlaneCanvas](../../src/ui/TimelineView/SwimlaneView/SwimlaneCanvas/SwimlaneCanvas.spec.md)
-- Product docx §: 11.2.8.1
-- Open questions: [context/questions/](../context/questions/)
+- Specs: [DetailPanel.spec.md](../../src/ui/DetailPanel/DetailPanel.spec.md) (**PR-DPANEL-002** close emit; **PR-DPANEL-003** Relevant omit); [DetailParameter.spec.md](../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md) (**PR-DPARAM-001** / **PR-DPARAM-006**); [ProfilingReport.spec.md](../../src/ui/ProfilingReport/ProfilingReport.spec.md) (dock routing / **PR-ROOT-016**); [MultiSelectSummary.spec.md](../../src/ui/MultiSelectSummary/MultiSelectSummary.spec.md); [EventTooltip.spec.md](../../src/ui/EventTooltip/EventTooltip.spec.md); [SwimlaneCanvas](../../src/ui/TimelineView/SwimlaneView/SwimlaneCanvas/SwimlaneCanvas.spec.md)
+- Decisions: [DATA-62](../context/decisions/DATA.md), [UI-67](../context/decisions/UI.md)
+- Product docx §: 11.2.8.1; emulate guide §10 (SIMD Bank Conflicts Scatter/Gather)
 - Catalog: [README](README.md)

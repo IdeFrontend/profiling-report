@@ -1,0 +1,19 @@
+---
+description: New chat / new work must fetch and base on origin/master
+alwaysApply: true
+---
+
+# Fresh master for new work
+
+1. Run `git fetch origin master` (or `git fetch origin`) **always**, before planning or coding and before deciding whether steps 2–4 apply. When the user named another base, also fetch that ref (`git fetch origin <ref>`, or prefer `git fetch origin`) — `git fetch origin master` alone does not refresh a PR branch or tag.
+2. Base the slice on **`origin/master`** — or, when the user named another base, a PR/feature branch as `origin/<named-base>`, or a tag by its own name (`<tag>`, not `origin/<tag>` — tags live in `refs/tags`). Not local `master`, not a stale worktree tip they did not name.
+3. New worktree: `git worktree add -b <branch> <path> origin/master` (or `origin/<named-base>` / `<tag>`). Prefer this when already inside a worktree for other work.
+4. In-place switch only if `git status` is **clean**: create/switch to a branch from `origin/master` (or the named base). If dirty, use step 3 instead.
+
+**When this applies (observable):** after step 1, run steps 2–4 when the first request is not already present on freshly fetched `origin/master` (e.g. `git log origin/master --grep "<issue>"` shows no merge). Skip 2–4 only for clear “continue this branch” / already-on-base work, or when that check shows the slice is already merged. A named base changes the ref in steps 2–4; it does **not** skip step 1.
+
+**Wrong:** skip fetch because the IDE opened an existing worktree, or because the user did not say “new worktree”.
+
+**Right:** new chat + new work ⇒ always fetch; then `origin/master` (or `origin/<named-base>` / `<tag>`) for steps 2–4.
+
+Canonical text: [AGENTS.md](../../AGENTS.md#new-work--new-chats-fresh-master) § New work / new chats (fresh master).

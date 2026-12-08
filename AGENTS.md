@@ -58,15 +58,31 @@ Rules:
 
 Not lazy about: understanding the problem (read it fully and trace the real flow before picking a rung, a small diff you don't understand is just laziness dressed up as efficiency), input validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs (the platform is never the spec ideal, a clock drifts, a sensor reads off), anything explicitly requested. Lazy code without its check is unfinished: non-trivial logic leaves ONE runnable check behind, the smallest thing that fails if the logic breaks (an assert-based demo/self-check or one small test file; no frameworks, no fixtures). Trivial one-liners need no test.
 
-## New worktrees / new chats
+## New work / new chats (fresh master)
 
-When the user starts a **new chat** for new work and asks for a worktree (or implies a clean base for that work):
+When the user starts a **new chat** for **new work**, **before** planning or coding:
 
-1. **Fetch first** — `git fetch origin master` (or `git fetch origin`) so remote refs are current.
-2. **Base on remote master** — create the branch/worktree from **`origin/master`**, not local `master`. Local `master` is often stale and is the wrong default.
-3. Example: `git worktree add -b <branch> <path> origin/master`.
+1. **Fetch first (always)** — `git fetch origin master` (or `git fetch origin`) so remote refs are current. When the user named another base, also fetch that ref (`git fetch origin <ref>`, or prefer `git fetch origin`) — `git fetch origin master` alone does not refresh a PR branch or tag. Run this before planning or coding, and before deciding whether steps 2–4 apply; a stale local tip cannot settle that question.
+2. **Base on `origin/master`** — or, when the user named another base, a PR/feature branch as `origin/<named-base>`, or a tag by its own name (`<tag>`, not `origin/<tag>` — tags live in `refs/tags`). Not local `master`, and **not** an already-checked-out stale worktree tip unless they named that tip as the base.
+3. If they ask for a worktree (or need an isolated tree — including when already inside a worktree for other work): `git worktree add -b <branch> <path> origin/master` (or `origin/<named-base>` / `<tag>`). Prefer a new worktree over an in-place switch when other work is already checked out here.
+4. In-place switch only when `git status` is **clean**: create/switch to a branch from **`origin/master`** (or the base they named). If the worktree is dirty, use step 3 instead. **Do not** implement the new slice on a stale tip.
 
-Do not ask the user to restate “from fresh remote master” every time; treat that as the default unless they name another base (PR branch, tag, etc.).
+**When this applies (observable):** after step 1, treat the chat as **new work** (run steps 2–4) when the first request is not already present on freshly fetched `origin/master` (plan / implement / fix / issue slice — e.g. `git log origin/master --grep "<issue>"` shows no merge). Skip steps 2–4 only for clear “continue this branch” / already-on-base work, or when that presence check shows the slice is already merged. A named base changes which ref steps 2–4 use; it does **not** skip step 1 or void the rest of the checklist.
+
+**Do not** treat “chat opened in an existing worktree” as permission to skip the fetch or to reuse that tip.
+
+Do not ask the user to restate “from fresh remote master” every time; that is the default unless they name another base (PR branch, tag, etc.).
+
+Cursor: always-on rule [`.cursor/rules/fresh-master-new-work.mdc`](.cursor/rules/fresh-master-new-work.mdc).
+
+## Board workflow
+
+Canonical board: [Profiling Report Board](https://github.com/orgs/IdeFrontend/projects/1) (`IdeFrontend` org project **#1**). **Ops SSOT** (prerequisites, `gh` recipes, ids, fallbacks): [`docs/process/BOARD.md`](docs/process/BOARD.md). Cursor checklist: `.cursor/rules/board-workflow.mdc`. Decision: [PROC-10](docs/context/decisions/PROC.md).
+
+Status: `Backlog` → `Ready` → `In progress` → `In review` → `Done`.
+
+- **PR-bound chat:** resolve a board issue (create if missing); **add both the issue and the PR** to project `#1` (verify with the full recipe in [`BOARD.md`](docs/process/BOARD.md) § A step 2 — needs `project` scope; do **not** gate on `gh … --json projectItems`, which silently returns `[]` without `read:project`; GraphQL `totalCount` alone only proves “on some project”); keep Status in sync (`In progress` → `In review` → `Done`); link the PR (`Fixes #N`). If board write fails, post a handoff comment asking a human with access — do not leave the work off the board without that comment. Skip for Q&A / local-only / “no PR” chats.
+- **Blocked product question:** create a `needs-decision` sub-issue at Status **`Ready`**; do **not** poll; **resume when the user says the answer landed** ([#302 clarification](https://github.com/IdeFrontend/profiling-report/issues/302#issuecomment-7322559202) — user ping is the observe channel). Implement from comments; then Done/close and **remove** `needs-decision`. Product-normative answers also go through the resolve-open-questions checklist below.
 
 ## Resolving open questions
 
@@ -81,5 +97,14 @@ Do **not** load these into every turn. Use only when the user asks or the trigge
 | **caveman** | "caveman mode", "talk like caveman", "use caveman", "less tokens", `/caveman`, or token-efficient replies | Self-contained in `.agents/skills/caveman/` |
 | **cavecrew** | "delegate to subagent", "use cavecrew", "spawn investigator/builder/reviewer", "save context" | Decision guide only. Subagent defs (`cavecrew-investigator` / `builder` / `reviewer`) are **not** in this repo — they need a full `JuliusBrussee/caveman` install. Without them, use vanilla Explore / edit / reviewer. |
 | **npu-rep-html** | HTML / offline report from `.npu-rep`, `npu-rep-html`, share/CI HTML artifact | [`.agents/skills/npu-rep-html/SKILL.md`](.agents/skills/npu-rep-html/SKILL.md); downloads the latest GitCode release of `npu-rep-html.mjs` when that tag is not cached (Linux, macOS, and Windows). First-party — not in `skills-lock.json`. |
+| **design-tools** | Octo design export / `arkUIDSL` / `docs/ui/source/1130`, "render / diff / sanitize a design screen", "find `<element>` in the design" (e.g. "the UB element in Memory Load analysis") | [`.agents/skills/design-tools/SKILL.md`](.agents/skills/design-tools/SKILL.md); `npm run design:sanitize / design:render / design:diff / design:find` (`scripts/design-*.mjs`). First-party — not in `skills-lock.json`. |
 
 Read the matching `SKILL.md` only for that turn/session.
+
+## Demo data — every element must visibly differ
+
+When a comparison surface is demo-visible, EVERY element that can carry a comparison (summary card, PIPE bar, topology node percentage, details field — compute AND memory) must show a non-zero difference against the open demo report for EVERY demo baseline and for EVERY demo operator (default operator included), with both tones (increase/decrease) present at once, and values must vary baseline-to-baseline AND operator-to-operator. A zero/equal value anywhere is a defect. Verify by looping every demo baseline (unit + e2e), not by checking one; seeded ranges must sit strictly on one side of every fixture's own values so no baseline can land on a zero delta, and the per-baseline factor must keep them there.
+
+## Mockup annotations
+
+In docs/ui/source/** a filled purple rectangle (#C068FA) with white text and a leader dot is an annotation, not a control. Read the element the dot points at. Never treat that purple as a UI color.

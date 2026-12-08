@@ -1,18 +1,61 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue';
-import { ProfilingReport } from '../src/index';
-import { HTML_EXPORT_B64_PLACEHOLDER, HTML_EXPORT_LOCALE_PLACEHOLDER, htmlExportLocale } from '../src/export/stitchHtmlReport';
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import {
+  ProfilingReport,
+  workspaceSourceResolver,
+} from '../src/index';
+import {
+  HTML_EXPORT_B64_PLACEHOLDER,
+  HTML_EXPORT_LOCALE_PLACEHOLDER,
+  htmlExportLocale,
+  sourceWorkspaceFromTexts,
+} from '../src/export/stitchHtmlReport';
+import {
+  createBaselinesHost,
+  withDemoBaselineOperators,
+} from '../src/host/baselinesHost';
 
 declare global {
   interface Window {
     __NPU_REP_B64__?: string;
     __NPU_REP_NAME__?: string;
     __NPU_REP_LOCALE__?: string;
+    __NPU_SOURCE_TEXTS__?: Record<string, string>;
   }
 }
 
 const error = shallowRef<string | null>(null);
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
+
+/** Source text the exporting host resolved (keyed by file path) rides in the HTML. */
+const sourceWorkspace = computed(() => sourceWorkspaceFromTexts(window.__NPU_SOURCE_TEXTS__));
+const resolveSourceFile = computed(() => {
+  const pick = sourceWorkspace.value;
+  return pick ? workspaceSourceResolver(pick) : undefined;
+});
+
+/**
+ * Baselines (对比基线) — the exported HTML is a host too: shared host glue
+ * lives in `src/host/baselinesHost.ts` (session-only state + hidden
+ * file input), so the offline artifact keeps the control and cannot drift
+ * from the playground twin. It deliberately passes no `recentBaselines`: the
+ * demo list's `/data/*.rep` fixtures do not exist inside a single-file
+ * artifact, so those rows could never adapt — the picker offers Browse only.
+ */
+const baselineInputRef = ref<HTMLInputElement | null>(null);
+const {
+  baselines,
+  baselineRows,
+  baselineReports,
+  pickBaselineFile,
+  onBaselinesUpdate,
+  onBaselineRows,
+  onFileChosen: onBaselineFileChosen,
+  onPickCancel: onBaselinePickCancel,
+} = createBaselinesHost(() => baselineInputRef.value);
+
+/** Every entry carries demo operators the way MSTT would pass the pack's real ones. */
+const viewerBaselines = computed(() => withDemoBaselineOperators(baselines.value));
 
 const reportName = computed(() => {
   const raw = window.__NPU_REP_NAME__;
@@ -76,6 +119,13 @@ onMounted(() => {
       :report-meta="reportMeta"
       :locale="locale"
       :allow-html-export="false"
+      :resolve-source-file="resolveSourceFile"
+      :baselines="viewerBaselines"
+      :baseline-rows="baselineRows"
+      :pick-baseline-file="pickBaselineFile"
+      :baseline-reports="baselineReports"
+      @update:baselines="onBaselinesUpdate"
+      @update:baseline-rows="onBaselineRows"
     />
     <p
       v-else
@@ -84,6 +134,17 @@ onMounted(() => {
     >
       Loading…
     </p>
+    <!-- Last child on purpose: anything between ProfilingReport and the
+         v-else paragraph would break the v-if / v-else-if / v-else chain. -->
+    <input
+      ref="baselineInputRef"
+      class="report-shell__file"
+      type="file"
+      accept=".rep,.ncrep,.npu-rep,.json"
+      data-testid="baseline-file-input"
+      @change="onBaselineFileChosen"
+      @cancel="onBaselinePickCancel"
+    >
   </main>
 </template>
 
@@ -113,5 +174,9 @@ body,
 .report-shell__loading {
   margin: 24px;
   opacity: 0.7;
+}
+
+.report-shell__file {
+  display: none;
 }
 </style>

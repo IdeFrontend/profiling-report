@@ -43,6 +43,8 @@ PLAN.md
 .aider*
 # Tooling caches (never commit)
 .playwright-mcp
+# Editor settings written into data folders by extensions
+data/**/.vscode/
 # Local product docs (do not commit)
 npu-compute*.pdf
 .tmp-pdf/
@@ -50,3 +52,9 @@ npu-compute*.pdf
 screenshot-*.png
 screenshot-*.jpeg
 screenshot-*.jpg
+# Octo design export archives (extracted per-screen folders are the working copy)
+docs/ui/source/**/*.zip
+# Interrupted design-sanitize revision staging (removed on success)
+docs/ui/source/_ingest-*
+# generated design renders (npm run design:render)
+docs/ui/source/**/_rebuilt.html

@@ -47,15 +47,24 @@ export interface SwimEvent {
 export type LaneCategoryKey = 'comm' | 'compute' | 'hbm';
 
 /** One CounterTrack sample: `v` is the Y-domain value; optional `abs` is producer absolute (KB). */
-export type SwimCounterPoint = { t: number; v: number; abs?: number };
+/**
+ * CounterTrack sample. `v` drives the lane Y series; optional `values` keeps every
+ * numeric `ph:C` arg at that timestamp for a data-driven hover tip.
+ */
+export type SwimCounterPoint = {
+  t: number;
+  v: number;
+  /** Full numeric args snapshot from the Chrome Trace counter event (tip rows). */
+  values?: Record<string, number>;
+};
 
-/** Chrome-like CounterTrack samples on a swim leaf (emulate Trace ph:C util pipes). */
+/** Chrome-like CounterTrack samples on a swim leaf (Trace `ph:C`). */
 export interface SwimCounterSeries {
-  /** Canonical ns timestamps; `v` in the track's Y domain (util %). */
+  /** Canonical ns timestamps; `v` in the track's Y domain (auto-scaled). */
   points: SwimCounterPoint[];
   /** Per-track auto Y max (Chrome CounterTrack); must be > 0. */
   yMax: number;
-  /** Optional stroke/fill override (e.g. memory util `#E7434A`); else `colorForThread`. */
+  /** Optional stroke/fill override; else `colorForThread`. */
   colorHex?: string;
 }
 
@@ -76,9 +85,14 @@ export interface SwimThread {
   summaryEvents?: SwimEvent[];
   /**
    * CounterTrack leaf (mutually exclusive with non-empty `events`): step-after area
-   * chart in the lane band. Emulate Trace util pipes (#208/#209/#206).
+   * chart in the lane band. Built from Chrome Trace `ph:C` counters.
    */
   counter?: SwimCounterSeries;
+  /**
+   * Collapsed multi-series CounterTrack folder: overlay paint for every arg series.
+   * Present with non-empty `children` (one leaf per arg key). Ignored when expanded.
+   */
+  counterSeries?: SwimCounterSeries[];
 }
 
 export interface SwimProcess {
@@ -277,8 +291,9 @@ export interface RooflineSeries {
 }
 
 /**
- * Roofline chart model (npu-compute §11.8). Prefer HardwareInfo Roofline category;
- * else roofs from §11.8.1 + GM from ArithmeticUtilization + Memory. Omit when no points.
+ * Roofline chart model (npu-compute §11.8). Prefer a Roofline category in
+ * HardwareInfo.jsonl, else the same object in summary.jsonl; else roofs from
+ * §11.8.1 + GM from ArithmeticUtilization + Memory. Omit when no points.
  * Tabs (内存单元/通路/搬运) omitted.
  */
 export interface RooflineViewModel {
@@ -325,7 +340,13 @@ export interface MemoryTopologyEdge {
  *  field (DATA-39). A subset of the node ids, so a hand-built model cannot smuggle in a unit the
  *  panel has no badge slot for — the adapter's `TOPOLOGY_PLATE_NODE_IDS` tuple is checked against
  *  this union, and a new entry here fails typecheck in the panel until it gets coordinates. */
-export type MemoryTopologyPlateNodeId = 'aiv_scalar' | 'vec' | 'cube';
+export type MemoryTopologyPlateNodeId =
+  | 'aiv_scalar'
+  | 'vec'
+  | 'cube'
+  | 'simt'
+  | 'aic_scalar'
+  | 'aiv_scalar_unit';
 
 /** UI-49: unit-utilization badge painted inside a unit's own box, e.g. Scalar `33.24%`. */
 export interface MemoryTopologyPlate {
@@ -333,6 +354,13 @@ export interface MemoryTopologyPlate {
   node: MemoryTopologyPlateNodeId;
   /** `{n}%` of the unit's own utilization (DATA-28 ratio, not a peak-relative percent). */
   label: string;
+  /**
+   * Numeric percent behind `label` — `Number((ratio × 100).toFixed(2))`, e.g. `33.24` — from the
+   * same PipeUtilization ratio, so baseline comparison can diff plates without parsing strings.
+   * Optional: a hand-built / host model carrying only `label` stays valid and paints no delta.
+   * The compute adapters always fill it.
+   */
+  value?: number;
 }
 
 /** M2 memory topology: static node set + data-driven buffer-link labels. */
@@ -351,14 +379,25 @@ export interface MemoryTopologyModel {
  */
 export type MemoryHeatmapUnitId = 'l1' | 'ub' | 'l0a' | 'l0b' | 'l0c';
 
-/** Traffic coverage of one heat-grid block — the §11.2.3.2 two-state legend (#199). */
+/** Access state of one heat-grid block — `intensity > 0` → withData (#200). */
 export type MemoryHeatmapBlockState = 'withData' | 'withoutData';
 
-/** One block of a unit's heat grid (`已用` / `空闲` — Used / Free). */
+/** One block of a unit's heat grid (Accessed / Not accessed; continuous intensity #200). */
 export interface MemoryHeatmapBlock {
   /** Row-major position in the unit's grid; stable identity for the grid cells. */
   index: number;
   state: MemoryHeatmapBlockState;
+  /**
+   * Traffic intensity in `[0, 1]` — `(Read+Write) / viewMax` for the selected view
+   * ([ui-answers-memory-heatmap](../../ui-answers-memory-heatmap.md) §4). `0` when the
+   * view max is 0 or the cell has no traffic (#200).
+   */
+  intensity: number;
+  /**
+   * Per-cell access count (`ReadAddresses + WriteAddresses`) for the SA cell tip
+   * (Accesses Count / 访问次数). `0` when the cell has no Cells row / no traffic (#194).
+   */
+  accessCount: number;
 }
 
 /**
@@ -374,6 +413,13 @@ export interface MemoryHeatmapView {
   memoryName: string;
   columns: number;
   rows: number;
+  /** Layout `CellSize` (bytes per lattice cell) — tip + capacity Used ([DATA-50]). */
+  cellSize: number;
+  /**
+   * Layout `BaseAddress` (bytes). Cell start = `baseAddress + index * cellSize`
+   * ([DATA-50]). `0` when the column is missing / empty.
+   */
+  baseAddress: number;
   /** Full lattice, row-major — missing Cells rows are `withoutData`. */
   blocks: MemoryHeatmapBlock[];
   /**
@@ -420,10 +466,26 @@ export interface PerformanceHintItem {
   origin: 'instruction' | 'sourceLine' | 'kernel';
 }
 
+/** One row of the 概览 operator table (`OpBasicInfo.csv`, every row). */
+export interface ReportOperatorRow {
+  opName?: string;
+  opType?: string;
+  taskDurationUs?: number;
+  blockDim?: string | number;
+  mixBlockDim?: string | number;
+  demangledName?: string;
+  gridSize?: string | number;
+  blockSize?: string | number;
+  /** `ReportOperator.id` of the nested pack this row came from; absent for a leaf pack. */
+  sourceOperatorId?: string;
+}
+
 export interface ReportViewModel {
   summary: SummaryMetrics;
   pipeOccupancy: PipeOccupancyItem[];
   overviewSeries: OverviewSeries[];
+  /** `OpBasicInfo.csv` rows across the operator pack; omit when none. */
+  operatorRows?: ReportOperatorRow[];
   /** Compute-load tabs: PipeUtilization | ArithmeticUtilization | ResourceConflictRatio. */
   computeTables: CsvTableModel[];
   /** Memory tabs: Memory.csv | L2Cache | MemoryL0 | MemoryUB. */
@@ -465,7 +527,11 @@ export interface ReportViewModel {
 export interface SourceMetricsColumn {
   id: string;
   label: string;
-  kind: 'number' | 'percent' | 'bar' | 'text';
+  /**
+   * `countBar`: absolute count with max-relative fill.
+   * `bar`: 0..1 fraction shown as % (e.g. RelTime, Warp Occupancy).
+   */
+  kind: 'number' | 'percent' | 'bar' | 'countBar' | 'text';
 }
 
 export interface SourceStallBreakdown {
@@ -489,16 +555,27 @@ export interface SourceFileModel {
   text: string;
   metricsColumns: SourceMetricsColumn[];
   /**
-   * Per-line metrics. May be **sparse** (only rows with data / mappings) when
-   * `lineCount` is set — the metrics table virtualizes over `1..lineCount` and
-   * fills gaps. Dense asm listings omit `lineCount` and use `lines.length`.
+   * Per-line metrics. May list only rows with data. Without `sparse`, a set
+   * `lineCount` makes the metrics table iterate `1..lineCount`; lines without a
+   * metric row stay blank (no invented zeros). With `sparse`, the table and the
+   * editor use the collapsed document (reported lines plus blank gap rows) and
+   * do not invent a row per skipped source line. Dense asm listings omit
+   * `lineCount` and use `lines.length`.
    */
   lines: SourceLineMetrics[];
   /**
-   * Total 1-based line extent for the metrics table / editor sync when `lines`
-   * is sparse (emulate source pads `text` to this length for Sudu carets).
+   * Max reported source line (1-based). Without `sparse`, this is the metrics
+   * table extent. With `sparse`, the table and the editor use the collapsed
+   * document; `lineCount` only sizes the padded `text` fallback.
    */
   lineCount?: number;
+  /**
+   * Emulate fallback: only the reported lines are known, so the editor renders
+   * a mapped document (reported lines + blank gap rows between runs) instead of
+   * the padded `text`. Metrics rows follow the same collapsed order. Cleared
+   * when `SourceLines` carries the complete file text.
+   */
+  sparse?: boolean;
   /**
    * Source line (1-based) → assembly line numbers. On source files only;
    * omitted / empty on the assembly buffer.
@@ -564,7 +641,8 @@ export interface ParsedRep {
 export interface ReportOperator {
   /** Stable id — nested FileInfo name (e.g. `op1.npu.rep`); unique in the pack. */
   id: string;
-  /** Display label in the top-left OP selector (archive stem, e.g. `op1`). */
+  /** Display label in the top-left OP selector: short name of the pack's first
+   * operator row (`add_custom`), falling back to the archive stem (`op1`). */
   label: string;
 }
 
@@ -701,4 +779,75 @@ export interface SwimlaneRenderer {
   render(): void;
   hitTest(x: number, y: number): string | null;
   dispose(): void;
+}
+
+/** A saved comparison report (对比基线) — host-owned list, the library only renders and selects. */
+export interface Baseline {
+  /** Opaque identity, unique per host list and stable while the entry stays;
+   *  hosts mint ids with the barrel's `newBaselineId`. */
+  id: string;
+  name: string;
+  /** Host-meaningful identity (absolute path / URI). The library never opens
+   *  it; browser hosts fabricate a display pseudo-path. */
+  path: string;
+  /**
+   * The baseline's operator records, in pack order (MSTT: the pack's
+   * operators; bundled web hosts fill demo values on the host side). The
+   * aside Operator dropdown lists them by `id`; absent = the dropdown offers
+   * only Not selected.
+   */
+  operators?: ReportOperator[];
+  /**
+   * Pick timestamp in epoch ms (a host mtime or the pick moment). Drives the
+   * derived display title (`baselineDisplayTitle`). Only a REAL positive
+   * instant counts: `0` is the unknown-mtime sentinel, NaN/negative are
+   * broken — all three fall to the embedded OPPROF stamp instead of
+   * shadowing it.
+   */
+  pickedAt?: number;
+}
+
+/** What the host file dialog resolved after the picker + press; `null` = cancelled. */
+export interface BaselinePick {
+  path: string;
+  /** Display name; the root falls back to the path basename when omitted. */
+  name?: string;
+  /** File mtime (epoch ms) — the derived title's timestamp; defaults to the pick moment. */
+  pickedAt?: number;
+}
+
+/**
+ * The selected baseline's adapted pack, supplied by the host: it adapts the
+ * baseline bytes itself via the public `loadReportSource` and tags the result
+ * with the baseline id it belongs to. The root ignores a payload whose id does
+ * not match the current selection. The library never reads the filesystem.
+ */
+export interface BaselineReportData {
+  baselineId: string;
+  report: AdaptedReport;
+}
+
+/** Every checked baseline's adapted pack, keyed by baseline id (host-owned). */
+export type BaselineReports = Record<string, BaselineReportData>;
+
+/**
+ * One comparison row in the aside (对比基线, 1130 baseline rows): the report a
+ * row compares against + the pack operator it compares from. A row holds one
+ * distinct `(baselineId, operatorId)` pair — the same report may repeat with
+ * different operators, so the aside's row cap is the SUM of the checked
+ * baselines' operator counts (the `+` disables once every pair is used, the
+ * row setters resolve a taken pair to the next free operator, and a switch
+ * onto a report with NO free pair is a no-op — a pair is never duplicated).
+ * The FIRST row is the primary and drives the aside, the rest surface only in
+ * the per-value hover popups.
+ *
+ * Host-owned like the checked set (the viewer renders and emits
+ * `update:baselineRows`); `operatorId` is `''` until picked, which resolves to
+ * the pack operator matching the open report's `opName`, else the first.
+ */
+export interface BaselineRow {
+  /** Row identity — stable across baseline/operator switches so the row never remounts. */
+  id: string;
+  baselineId: string;
+  operatorId: string;
 }

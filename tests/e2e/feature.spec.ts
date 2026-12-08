@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { LANE_GROUP_HEADER_HEIGHT, LANE_HEIGHT } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED, DOCK_HEIGHT_MARQUEE_PREVIEW } from '../../src/ui/panelResize';
+import { DEMO_RECENT_BASELINES } from '../../src/host/baselinesHost';
 
 /** With fit = [minTime, maxTime], events fill the canvas; probe near the left first. */
 const EVENT_X_FRACTIONS = [0.02, 0.05, 0.1, 0.15, 0.2, 0.35, 0.5, 0.65, 0.8];
@@ -47,11 +50,19 @@ async function waitForDepCurves(
   gl: ReturnType<Page['getByTestId']>,
   timeoutMs: number,
 ): Promise<boolean> {
-  const before = Number((await gl.getAttribute('data-dep-curves')) ?? 0);
+  // Any painted curves count. A gen-delta check missed the case where the prior
+  // click's late paint landed after that wait expired (CI flake on PR-E2E-007):
+  // curves were already > 0 but gen no longer moved on the next click.
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    // count() is instant — do not let getAttribute auto-wait eat the test budget
+    // if the WebGL canvas briefly detaches during a layout pass.
+    if ((await gl.count()) === 0) {
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      continue;
+    }
     const now = Number((await gl.getAttribute('data-dep-curves')) ?? 0);
-    if (now > 0 && now !== before) return true;
+    if (now > 0) return true;
     await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
   }
   return false;
@@ -93,27 +104,59 @@ async function probeSwimlane(
   return false;
 }
 
-/** Click until WebGL dependency curves paint (avoids sticky detail-panel false hits). */
+/**
+ * Click real events (via DEV hit-test hooks) until WebGL dependency curves paint.
+ * Blind lane×x grids burned 40×11×800ms into the 120s test budget on misses.
+ */
 async function probeSwimlaneDepCurves(
   page: Page,
   gl: ReturnType<Page['getByTestId']>,
-  box: CanvasBox,
-  opts?: { maxLanes?: number; xOffsetsPx?: number[]; paintTimeoutMs?: number },
+  _box: CanvasBox,
+  opts?: { paintTimeoutMs?: number; maxCandidates?: number },
 ): Promise<boolean> {
-  const maxLanes = opts?.maxLanes ?? 24;
-  const offsets = opts?.xOffsetsPx ?? [24, 80, 160, 280, 420];
-  const paintTimeoutMs = opts?.paintTimeoutMs ?? 400;
-  const topPad = await overviewTopPad(page);
-  for (let lane = 0; lane < maxLanes; lane++) {
-    const y = box.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
-    if (y > box.y + box.height - 2) break;
-    for (const xOff of offsets) {
-      if (xOff >= box.width - 2) continue;
-      await page.mouse.click(box.x + xOff, y);
-      if (await waitForDepCurves(page, gl, paintTimeoutMs)) return true;
+  const paintTimeoutMs = opts?.paintTimeoutMs ?? 800;
+  const maxCandidates = opts?.maxCandidates ?? 24;
+  const overlay = page.getByTestId('swimlane-canvas');
+
+  const candidates = await overlay.evaluate((canvas, max) => {
+    type Hooks = {
+      hitTestCss: (x: number, y: number) => string | null;
+      eventScreenRectCss: (
+        id: string,
+      ) => { x: number; y: number; w: number; h: number } | null;
+    };
+    const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {
+      __prSwimlaneTestHooks?: Hooks;
+    };
+    const hooks = wrap.__prSwimlaneTestHooks;
+    if (!hooks) return [] as { clientX: number; clientY: number }[];
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const origin = wrap.getBoundingClientRect();
+    const seen = new Set<string>();
+    const out: { clientX: number; clientY: number }[] = [];
+    for (let y = 24; y < h - 8 && out.length < max; y += 14) {
+      for (let x = 12; x < w - 8 && out.length < max; x += 36) {
+        const id = hooks.hitTestCss(x, y);
+        if (!id || seen.has(id)) continue;
+        const rect = hooks.eventScreenRectCss(id);
+        if (!rect || rect.w < 2 || rect.h < 2) continue;
+        seen.add(id);
+        out.push({
+          clientX: origin.left + rect.x + rect.w / 2,
+          clientY: origin.top + rect.y + rect.h / 2,
+        });
+      }
     }
+    return out;
+  }, maxCandidates);
+
+  for (const hit of candidates) {
+    await page.mouse.click(hit.clientX, hit.clientY);
+    if (await waitForDepCurves(page, gl, paintTimeoutMs)) return true;
   }
-  return false;
+  // Last click may still be painting after its per-click wait expired.
+  return waitForDepCurves(page, gl, paintTimeoutMs);
 }
 
 /**
@@ -236,15 +279,24 @@ test.describe('PR-E2E feature paths', () => {
 
     const gl = page.getByTestId('swimlane-webgl');
     await expect(gl).toBeVisible();
+    // render() writes these; wait so the first clicks are not racing attach.
+    await expect(gl).toHaveAttribute('data-dep-curves', /\d+/);
+    await expect(gl).toHaveAttribute('data-dep-graph-gen', /\d+/);
+    await page.getByTestId('zoom-to-fit').click();
+    await page.evaluate(
+      () =>
+        new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    );
+
     const overlay = page.getByTestId('swimlane-canvas');
     const box = await overlay.boundingBox();
     expect(box).toBeTruthy();
 
-    // Data-bounded fit: scan many lanes × x offsets until a linked event paints curves.
+    // Hit-test real events (not a blind grid) until a linked one paints curves.
     expect(
       await probeSwimlaneDepCurves(page, gl, box!, {
-        maxLanes: 40,
-        xOffsetsPx: [8, 24, 48, 80, 120, 160, 220, 280, 360, 480, 600],
+        maxCandidates: 32,
+        paintTimeoutMs: 1_500,
       }),
     ).toBe(true);
 
@@ -911,6 +963,78 @@ test.describe('PR-STATS-036 summary tiles at resized widths', () => {
   });
 });
 
+test('PR-STATS-059: comparison tiles go vertical before their diff chips overlap the card edge', async ({ page }) => {
+  // The comparison grid's 2-column state must not start while a value + diff
+  // chip still paints past its card (product saw text over the block right
+  // before the grid collapsed). Walk the aside down from a wide state one drag
+  // at a time: every 2-column width keeps the chips inside their cards, and the
+  // single-column state arrives before the first overflow (2 × 300 + 8 = 608).
+  const COMPARE_2COL_MIN_WELL = 2 * 300 + 8;
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/?fixture=sample');
+  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await page.getByTestId('toggle-baselines').click();
+  for (let i = 0; i < 5; i++) await page.locator('.pr-baseline__item--check').nth(i).click();
+  // 基线对比 starts the comparison; checking alone does not.
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('stats-baseline-bar')).toBeVisible();
+  await expect(page.locator('[data-testid="stats-summary"].pr-cards--compare')).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.keyboard.press('Escape');
+
+  const probeGrid = () =>
+    page.evaluate(() => {
+      const body = document.querySelector('.pr-aside__body')!;
+      const summary = document.querySelector<HTMLElement>('[data-testid="stats-summary"]')!;
+      const cols = getComputedStyle(summary).gridTemplateColumns.split(' ').filter(Boolean).length;
+      const outside = [...summary.querySelectorAll('.pr-card')].flatMap((card) => {
+        const box = card.getBoundingClientRect();
+        return [...card.querySelectorAll('.pr-diff')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.right > box.right + 0.5 || r.left < box.left - 0.5;
+          })
+          .map((el) => (el.textContent ?? '').trim());
+      });
+      return { well: body.clientWidth, cols, outside };
+    });
+  const dragSplitter = async (dx: number) => {
+    const box = await page.getByTestId('aside-resize-handle').boundingBox();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(120);
+  };
+
+  await dragSplitter(-260);
+  let narrowestTwo = await probeGrid();
+  expect(narrowestTwo.cols, 'a wide aside paints two columns').toBe(2);
+  let firstSingle: { well: number; cols: number; outside: string[] } | null = null;
+  for (let i = 0; i < 50; i++) {
+    await dragSplitter(10);
+    const now = await probeGrid();
+    if (now.cols === 2) {
+      expect(now.outside, `2 columns at a ${now.well}px well`).toEqual([]);
+      narrowestTwo = now;
+      continue;
+    }
+    expect(now.outside, `1 column at a ${now.well}px well`).toEqual([]);
+    firstSingle = now;
+    break;
+  }
+  expect(firstSingle, 'the drag must reach the single-column state').not.toBeNull();
+  expect(
+    narrowestTwo.well,
+    `the narrowest 2-column well must fit 2 × 300 + 8 (${COMPARE_2COL_MIN_WELL}px)`,
+  ).toBeGreaterThanOrEqual(COMPARE_2COL_MIN_WELL);
+  expect(
+    firstSingle!.well,
+    `the single column starts below ${COMPARE_2COL_MIN_WELL}px`,
+  ).toBeLessThan(COMPARE_2COL_MIN_WELL);
+});
+
 test.describe('PR-STATS-041f card tooltip over the timeline seam', () => {
   test('a left-flipped tooltip is not cropped by the timeline panel', async ({ page }) => {
     // The aside is docked right, so a tip that flips left of the pointer reaches past the seam
@@ -1040,4 +1164,1099 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
       }, { timeout: 3_000 })
       .toEqual(expect.objectContaining({ above: true, wrapShrunk: true }));
   });
+});
+
+test('PR-E2E-020: the baselines link opens the picker; checked state is session-only', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  await expect(page.getByTestId('toggle-baselines')).toBeVisible();
+
+  // The "baselines" link opens the picker: the five demo reports, none checked.
+  await page.getByTestId('baselines-link').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  await expect(page.getByTestId('baselines-recent-list')).toBeVisible();
+  await expect(page.getByTestId('baseline-check')).toHaveCount(8);
+  for (let i = 0; i < 8; i++) {
+    await expect(page.getByTestId('baseline-check').nth(i)).not.toBeChecked();
+  }
+  // Rows title through the derived filename + timestamp, never the generated
+  // OPPROF boilerplate id (review PR #234).
+  await expect(page.locator('.pr-baseline__name').nth(0)).toHaveText('out.rep 2026-11-08 14:25');
+  await expect(page.locator('.pr-baseline__name').nth(1)).toHaveText('example.rep 2026-11-09 11:18');
+  // Footer: 添加报告文件 / Add report file + 基线对比 / Compare baselines.
+  // 添加基线 / Add baseline is deliberately absent (PR #273 requirements).
+  await expect(page.getByTestId('baseline-browse')).toContainText('添加报告文件');
+  await expect(page.getByTestId('baseline-compare')).toBeDisabled();
+  await expect(page.getByTestId('baseline-add')).toHaveCount(0);
+
+  // Checking applies immediately; no comparison until 基线对比.
+  const checkRows = page.locator('.pr-baseline__item--check');
+  await checkRows.nth(0).click();
+  await checkRows.nth(1).click();
+  await expect(page.getByTestId('baseline-compare')).toBeEnabled();
+  await expect(page.getByTestId('stats-baseline-bar')).toHaveCount(0);
+  await page.getByTestId('baselines-close').click();
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baseline-check').nth(0)).toBeChecked();
+  await expect(page.getByTestId('baseline-check').nth(1)).toBeChecked();
+  await expect(page.getByTestId('baseline-check').nth(2)).not.toBeChecked();
+
+  // 添加报告文件 / Add report file appends the pick as a checked row immediately.
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByTestId('baseline-browse').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'baseline-a.npu-rep',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('npu-rep\0fake-baseline'),
+  });
+  await expect(page.getByTestId('baseline-check')).toHaveCount(9);
+  await expect(page.getByTestId('baseline-check').last()).toBeChecked();
+  await expect(page.locator('.pr-baseline__item--check').last()).toContainText('baseline-a.npu-rep');
+  // The browsed title is the filename + the pick timestamp (PR-BASELINE-030).
+  await expect(page.locator('.pr-baseline__name').last()).toHaveText(
+    /^baseline-a\.npu-rep \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/,
+  );
+
+  // 基线对比 applies and closes the picker; the comparison starts.
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('baselines-popover')).toHaveCount(0);
+  await expect(page.getByTestId('stats-baseline-bar')).toBeVisible();
+
+  // Session-only: a reload starts with nothing checked again.
+  await page.reload();
+  await expect(page.getByTestId('toggle-baselines')).toBeVisible();
+  await page.getByTestId('baselines-link').click();
+  await expect(page.getByTestId('baseline-check')).toHaveCount(8);
+  for (let i = 0; i < 8; i++) {
+    await expect(page.getByTestId('baseline-check').nth(i)).not.toBeChecked();
+  }
+});
+
+test('PR-BASELINE-027: the baselines popover teleports above the overview hover stems', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/?fixture=sample');
+  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await page.getByTestId('toggle-baselines').click();
+  const popover = page.getByTestId('baselines-popover');
+  await expect(popover).toBeVisible();
+
+  // The panel must leave the toolbar tree: in-tree it lives under `.pr-main`'s
+  // z-index 1, while OverviewCharts paints its sample↔cursor stems on `body`
+  // at z-index 998 — an in-tree popover can never win that paint order.
+  const shell = await popover.evaluate((el) => ({
+    onBody: el.parentElement === document.body,
+    position: getComputedStyle(el).position,
+    zIndex: getComputedStyle(el).zIndex,
+  }));
+  expect(shell).toEqual({ onBody: true, position: 'fixed', zIndex: '1000' });
+
+  // Hover a summary track (the stems paint) and prove a point inside the
+  // popover still hit-tests to the popover itself, not to a stem above it.
+  const track = page.locator('.pr-overview-track').first();
+  await expect(track).toBeVisible();
+  await track.hover();
+  await expect
+    .poll(
+      async () => {
+        const box = await popover.boundingBox();
+        if (!box) return false;
+        return page.evaluate(
+          ({ x, y }) =>
+            !!document.elementFromPoint(x, y)?.closest('[data-testid="baselines-popover"]'),
+          { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        );
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+});
+
+test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mode', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/?fixture=sample');
+  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await page.getByTestId('toggle-baselines').click();
+  const list = page.locator('[data-testid="baselines-popover"] .pr-baseline__list');
+  await expect(list).toBeVisible();
+
+  // Issue #266: the default bar paints light with step arrow buttons. Auto keeps
+  // Chromium in custom-ruleset mode, so the ::-webkit-scrollbar block below is
+  // what paints — any non-auto value drops the whole block and restores the
+  // native bar. Playwright hides scrollbars, so assert the declarations and the
+  // rules that control rendering, not pixels.
+  const state = await list.evaluate((el) => {
+    const style = getComputedStyle(el);
+    let thumb = '';
+    let button = '';
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try {
+        rules = (sheet as CSSStyleSheet).cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of Array.from(rules)) {
+        if (!(rule instanceof CSSStyleRule) || !rule.selectorText.includes('pr-baseline__list')) {
+          continue;
+        }
+        if (rule.selectorText.includes('::-webkit-scrollbar-thumb')) thumb += rule.cssText;
+        if (rule.selectorText.includes('::-webkit-scrollbar-button')) button += rule.cssText;
+      }
+    }
+    return { width: style.scrollbarWidth, color: style.scrollbarColor, thumb, button };
+  });
+  expect(state.width).toBe('auto');
+  expect(state.color).toBe('auto');
+  // Chromium serializes the authored `background` + `background-clip` pair as
+  // the shorthand `background: content-box rgb(90, 90, 90)`.
+  expect(state.thumb).toMatch(/content-box\s+rgb\(90,\s*90,\s*90\)/);
+  expect(state.button).toMatch(/display:\s*none/);
+});
+
+test('PR-E2E-021: the bar Operator select drives per-operator comparison badges', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  await expect(page.getByTestId('stats-aside')).toBeVisible();
+  // No comparison without an adapted baseline pack.
+  await expect(page.locator('.pr-diff')).toHaveCount(0);
+
+  // PR-STATS-059: without a pack the sketch's 2×2 grid keeps two cards on one
+  // row (the default 480px aside well is above the 430px fallback)…
+  const cardBoxes = async (): Promise<Array<{ x: number; y: number; width: number; bottom: number }>> => {
+    const cards = page.locator('[data-testid="stats-summary"] .pr-card');
+    const n = await cards.count();
+    const boxes: Array<{ x: number; y: number; width: number; bottom: number }> = [];
+    for (let i = 0; i < n; i++) {
+      const b = await cards.nth(i).boundingBox();
+      if (b) boxes.push({ x: b.x, y: b.y, width: b.width, bottom: b.y + b.height });
+    }
+    return boxes;
+  };
+  const plainCards = await cardBoxes();
+  expect(plainCards.length).toBeGreaterThanOrEqual(4);
+  expect(
+    Math.abs(plainCards[1]!.y - plainCards[0]!.y),
+    'the first two cards share one row without a pack',
+  ).toBeLessThan(2);
+
+  // Browse a REAL report (real bytes, so the host glue can adapt it).
+  const outRep = readFileSync(resolve(process.cwd(), 'data/out.rep'));
+  await page.getByTestId('toggle-baselines').click();
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByTestId('baseline-browse').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'out.rep',
+    mimeType: 'application/octet-stream',
+    buffer: outRep,
+  });
+
+  // The browsed report is checked immediately; 基线对比 starts the comparison
+  // and closes the picker — the host adapts its retained bytes, wraps them in a
+  // demo multi-operator pack, and hands that to the aside.
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('baselines-popover')).toHaveCount(0);
+  await expect(page.getByTestId('aside-baseline-select')).not.toHaveAttribute('data-value', '');
+  await expect(page.locator('.pr-diff').first()).toBeVisible();
+
+  // …and in comparison mode the minimum tile is 300px, so the default ~456px
+  // well keeps one card per row (2×300 + the 8px gap does not fit): every card
+  // below the previous one, each spanning the same full width.
+  const compared = await cardBoxes();
+  expect(compared.length).toBeGreaterThanOrEqual(4);
+  for (let i = 1; i < compared.length; i++) {
+    expect(compared[i]!.y, `card ${i} stacks below card ${i - 1}`).toBeGreaterThanOrEqual(
+      compared[i - 1]!.bottom - 1,
+    );
+  }
+  const widths = new Set(compared.map((b) => Math.round(b.width)));
+  expect(widths.size, 'all cards span the same full width').toBe(1);
+  // Pressing the aside bar closes the open baselines popover (review PR #234).
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await expect(page.getByTestId('baselines-popover')).toHaveCount(0);
+
+  // The layout follows the WELL: widening the aside fits two tiles (the cards
+  // switch back horizontal), and narrowing it restores the single column.
+  const dragSplitter = async (dx: number) => {
+    const box = await page.getByTestId('aside-resize-handle').boundingBox();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2, { steps: 12 });
+    await page.mouse.up();
+  };
+  await dragSplitter(-260);
+  await expect
+    .poll(
+      async () => {
+        const boxes = await cardBoxes();
+        return Math.abs(boxes[1]!.y - boxes[0]!.y);
+      },
+      { timeout: 10_000 },
+    )
+    .toBeLessThan(2);
+  await dragSplitter(260);
+  await expect
+    .poll(
+      async () => {
+        const boxes = await cardBoxes();
+        return boxes[1]!.y - (boxes[0]!.bottom - 1);
+      },
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThanOrEqual(0);
+
+  // The always-visible bar's Operator select drives the comparison: the default
+  // is the pack's first demo operator…
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+  const durationBadge = page.getByTestId('stats-duration-diff');
+  await expect(durationBadge).toBeVisible();
+  const before = await durationBadge.locator('.pr-diff__text').textContent();
+
+  // …and a different operator repaints the badge value.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-gelu').click();
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'gelu');
+  await expect
+    .poll(async () => durationBadge.locator('.pr-diff__text').textContent())
+    .not.toBe(before);
+
+  // EVERY card shows a badge for EVERY demo operator, values differ from
+  // operator to operator, and both tones appear across the operators.
+  const cardBadges = [
+    'stats-duration-diff',
+    'stats-aicore-util-diff',
+    'stats-aicore-balance-diff',
+    'stats-compute-aic-diff',
+    'stats-compute-aiv-diff',
+    'stats-bandwidth-read-diff',
+    'stats-bandwidth-write-diff',
+  ];
+  const present = new Set<string>();
+  for (const testid of cardBadges) {
+    if (await page.getByTestId(testid).count()) present.add(testid);
+  }
+  expect(present.size).toBeGreaterThanOrEqual(5);
+  const tones = new Set<string>();
+  const textsByCard = new Map<string, Set<string>>();
+  const operators = ['matmul', 'matmul_t', 'add_n', 'relu', 'gelu', 'layernorm', 'softmax', 'conv2d'];
+  for (const op of operators) {
+    await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+    await page.getByTestId(`aside-baseline-operator-option-${op}`).click();
+    await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', op);
+    for (const testid of present) {
+      const badge = page.getByTestId(testid);
+      await expect(badge).toBeVisible();
+      const cls = (await badge.getAttribute('class')) ?? '';
+      if (cls.includes('pr-diff--increase')) tones.add('increase');
+      if (cls.includes('pr-diff--decrease')) tones.add('decrease');
+      const text = (await badge.locator('.pr-diff__text').textContent()) ?? '';
+      const seen = textsByCard.get(testid) ?? new Set<string>();
+      seen.add(text);
+      textsByCard.set(testid, seen);
+    }
+  }
+  expect([...tones].sort()).toEqual(['decrease', 'increase']);
+  // Values actually change from operator to operator on every card.
+  for (const testid of present) {
+    expect(textsByCard.get(testid)!.size, `card ${testid} varies per operator`).toBeGreaterThan(1);
+  }
+
+  // EVERY demo baseline paints comparison badges: check all demo rows
+  // (re-opening the popover — the aside press above closed it), then select
+  // each baseline in the aside and assert badges render and the values differ
+  // from baseline to baseline.
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  const checkRows = page.locator('.pr-baseline__item--check');
+  // Each checkbox applies immediately; the running comparison is untouched.
+  for (let i = 0; i < DEMO_RECENT_BASELINES.length; i++) {
+    await checkRows.nth(i).click();
+  }
+  const demoIds = DEMO_RECENT_BASELINES.map((b) => b.id);
+  const baselineDurTexts = new Set<string>();
+  for (const id of demoIds) {
+    await page.getByTestId('aside-baseline-select').getByRole('button').click();
+    await page.getByTestId(`aside-baseline-option-${id}`).click();
+    await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', id);
+    await expect(page.locator('.pr-diff').first()).toBeVisible();
+    const durText = (await page.getByTestId('stats-duration-diff').locator('.pr-diff__text').textContent()) ?? '';
+    baselineDurTexts.add(durText);
+  }
+  // Different baselines repaint DIFFERENT delta values on the same card —
+  // the raw text set must differ (an id-prefixed set would always differ
+  // even when every baseline rendered the same delta).
+  expect(baselineDurTexts.size).toBeGreaterThan(1);
+  // The fetched pack adapted under the new selection: a high-scale operator
+  // repaints a green-down read badge.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-softmax').click();
+  await expect(page.getByTestId('stats-bandwidth-read-diff')).toHaveClass(/pr-diff--decrease/);
+});
+
+test('PR-E2E-022: the aside Baseline bar hides until checked and follows the checked set', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  // A cold vite start can take ~10s before the aside hydrates.
+  await expect(page.getByTestId('stats-aside')).toBeVisible({ timeout: 15_000 });
+  // Nothing checked → NO Baseline / Operator row at all (UI-63 resolved).
+  await expect(page.getByTestId('stats-baseline-bar')).toHaveCount(0);
+  await expect(page.getByTestId('aside-baseline-select')).toHaveCount(0);
+
+  // Check two demo reports and start the comparison: 基线对比 defaults row 1 to
+  // the first checked baseline.
+  await page.getByTestId('toggle-baselines').click();
+  const checkRows = page.locator('.pr-baseline__item--check');
+  await checkRows.nth(0).click();
+  await checkRows.nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('stats-baseline-bar')).toBeVisible();
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute(
+    'data-value',
+    'demo-recent-1',
+  );
+
+  // Pick one globally through the aside: the value follows, the row's dropdown
+  // lists exactly the checked set (no Not-selected sentinel), and the press
+  // closes the baselines popover (review PR #234).
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await expect(page.locator('[data-testid^="aside-baseline-option-"]')).toHaveCount(2);
+  await page.locator('[data-testid^="aside-baseline-option-"]').nth(1).click();
+  await expect(page.getByTestId('baselines-popover')).toHaveCount(0);
+  const firstId = await page
+    .getByTestId('aside-baseline-select')
+    .getAttribute('data-value');
+  expect(firstId).not.toBe('');
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+
+  // Unchecking the other report leaves the selected row untouched and drops
+  // it from the row's dropdown options.
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  await page.locator('.pr-baseline__item--check').nth(0).click();
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', 'demo-recent-2');
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+  await expect(page.getByTestId('stats-baseline-bar')).toBeVisible();
+
+  // The dropdown lists the remaining checked report only.
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await expect(page.locator('[data-testid^="aside-baseline-option-"]')).toHaveCount(1);
+
+  // Baseline switch = in-place update, never a tear-down: while the host
+  // adapts the new selection, the comparison chrome must stay mounted (the
+  // PIPE deltas used to drop and re-add, shrinking the section so the memory
+  // block below jumped up and flickered).
+  await page.goto('/?fixture=sample');
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item--check').nth(0).click();
+  await page.locator('.pr-baseline__item--check').nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid="aside-baseline-option-demo-recent-1"]').click();
+  await expect(page.locator('[data-testid^="pipe-diff-"]').first()).toBeVisible();
+  const pairedDiffs = await page.locator('[data-testid^="pipe-diff-"]').count();
+  await page.evaluate(() => {
+    (window as unknown as { __trackSamples: number[] }).__trackSamples = [];
+    (window as unknown as { __trackSampling: boolean }).__trackSampling = true;
+    const tick = () => {
+      if (!(window as unknown as { __trackSampling: boolean }).__trackSampling) return;
+      (window as unknown as { __trackSamples: number[] }).__trackSamples.push(
+        document.querySelectorAll('[data-testid^="pipe-diff-"]').length,
+      );
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid="aside-baseline-option-demo-recent-2"]').click();
+  await expect
+    .poll(async () => page.getByTestId('aside-baseline-select').getAttribute('data-value'))
+    .toBe('demo-recent-2');
+  await page.waitForTimeout(400);
+  const samples = await page.evaluate(() => {
+    (window as unknown as { __trackSampling: boolean }).__trackSampling = false;
+    return (window as unknown as { __trackSamples: number[] }).__trackSamples;
+  });
+  expect(samples.length).toBeGreaterThan(5);
+  // Every sampled frame during the switch kept the PIPE deltas mounted.
+  expect(Math.min(...samples)).toBe(pairedDiffs);
+  await expect(page.locator('[data-testid^="pipe-diff-"]').first()).toBeVisible();
+});
+
+test('PR-E2E-023: the aside Operator dropdown defaults to the matching (else first) operator, keeps a session pick, and resets on baseline change', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  // Check two demo reports, start the comparison, then select the second
+  // baseline in the aside.
+  await page.getByTestId('toggle-baselines').click();
+  const checkRows = page.locator('.pr-baseline__item--check');
+  await checkRows.nth(0).click();
+  await checkRows.nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid^="aside-baseline-option-"]').nth(1).click();
+
+  // Default operator = the baseline's first demo operator.
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+  // A session-local pick sticks…
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-gelu').click();
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'gelu');
+
+  // …and switching the row's report re-defaults to ITS first operator.
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid^="aside-baseline-option-"]').nth(0).click();
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+
+  // A browsed pick joins the dropdowns too: the web host attaches the demo
+  // operators, so its Operator select defaults to the first of them.
+  const chooserPromise = page.waitForEvent('filechooser');
+  // Re-open the popover — the aside presses above closed it (review PR #234).
+  // 添加报告文件 stays in the left slot while comparing; its pick is added to
+  // the checked set immediately, without restarting the comparison.
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  await page.getByTestId('baseline-browse').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'out.rep',
+    mimeType: 'application/octet-stream',
+    buffer: readFileSync(resolve(process.cwd(), 'data/out.rep')),
+  });
+  await expect(page.getByTestId('baseline-check')).toHaveCount(9);
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid^="aside-baseline-option-"]').last().click();
+  // The real browsed report adapts into a demo multi-operator pack; its first
+  // operator is the default for the row.
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute('data-value', 'matmul');
+});
+
+test('PR-E2E-024: PIPE comparison keeps one bar with the baseline delta; details show delta badges', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  // Check a demo baseline and start the comparison.
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item--check').nth(0).click();
+  await page.getByTestId('baseline-compare').click();
+  // The default row points at the first checked report — the comparison is live.
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', 'demo-recent-1');
+
+  // PIPE rows: ONE bar per metric. Comparison mode adds the baseline delta on
+  // the bar's value line — arrow badge, gap, unsigned percentage points.
+  const firstRow = page.locator('.pr-pipe-row').first();
+  await expect(firstRow).toBeVisible();
+  await expect(firstRow.locator('.pr-pipe-row__track')).toHaveCount(1);
+  await expect(firstRow.locator('.pr-pipe-row__pct')).toHaveCount(1);
+  await expect(firstRow.locator('[data-testid="pipe-baseline-value"]')).toHaveCount(0);
+  const pipeDelta = firstRow.locator('[data-testid^="pipe-diff-"]');
+  await expect(pipeDelta).toBeVisible();
+  // The badge on the bar is the mockup's WHITE circle (not the cards' tinted fill),
+  // and its magnitude reads white like the in-bar value.
+  const badgeBg = await pipeDelta
+    .locator('.pr-diff__badge')
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(badgeBg).toBe('rgb(255, 255, 255)');
+  const deltaColor = await pipeDelta
+    .locator('.pr-diff__text')
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(deltaColor).toBe('rgb(255, 255, 255)');
+  const deltaBefore = await pipeDelta.locator('.pr-diff__text').textContent();
+  expect(deltaBefore).toMatch(/^\d+\.\d{2}%$/);
+  // Value line order: in-bar value → delta indicator (badge first, then the magnitude).
+  const lineOrder = await firstRow.locator('.pr-pipe-row__value').evaluate((line) => {
+    const abs = line.querySelector('[data-testid="pipe-absolute"]');
+    const diff = line.querySelector('[data-testid^="pipe-diff-"]');
+    return {
+      valueBeforeDelta: abs?.nextElementSibling === diff,
+      badgeFirst: diff?.firstElementChild?.classList.contains('pr-diff__badge') ?? false,
+    };
+  });
+  expect(lineOrder.valueBeforeDelta).toBe(true);
+  expect(lineOrder.badgeFirst).toBe(true);
+  // The layout is a STYLE contract, not just structure: the pct must be
+  // absolutely positioned at the track's right in white — the branch once
+  // shipped a swallowed CSS rule that left the pct static at the left, and
+  // every structural assertion passed.
+  const pctStyle = await firstRow
+    .locator('.pr-pipe-row__track')
+    .locator('.pr-pipe-row__pct')
+    .evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const t = el.parentElement!.getBoundingClientRect();
+      return { position: cs.position, color: cs.color, rightGap: t.right - r.right };
+    });
+  expect(pctStyle.position).toBe('absolute');
+  expect(pctStyle.color).toBe('rgb(255, 255, 255)');
+  expect(pctStyle.rightGap).toBeLessThan(10);
+  // The value line is left-anchored: the delta follows the in-bar value.
+  const valueStyle = await firstRow.locator('.pr-pipe-row__value').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const t = el.parentElement!.getBoundingClientRect();
+    return { position: cs.position, leftGap: r.left - t.left };
+  });
+  expect(valueStyle.position).toBe('absolute');
+  expect(valueStyle.leftGap).toBeLessThan(10);
+  // The label column stays the metric label alone — no 基线 stacked under it.
+  await expect(firstRow.locator('.pr-pipe-row__label')).toHaveCount(1);
+
+  // Switching the operator visibly changes the delta magnitude.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-gelu').click();
+  await expect
+    .poll(async () => pipeDelta.locator('.pr-diff__text').textContent())
+    .not.toBe(deltaBefore);
+
+  // details: delta badges right of the values.
+  await page.getByTestId('pipe-details').click();
+  await expect(page.getByTestId('summary-category-list')).toBeVisible();
+  const badge = page.locator('[data-testid^="summary-field-diff-"]').first();
+  await expect(badge).toBeVisible();
+  // The badge shares the value's flex line wrapper — the same line, no wrap.
+  await expect(badge.locator('xpath=..')).toHaveClass(/pr-summ__field-side/);
+
+  // Details values read value-first from the LEFT edge (1130 diff-detail mockup): every
+  // row's number starts at the same x, and each delta follows its own value.
+  const rowGeometry = await page.locator('.pr-summ__field').evaluateAll((rows) =>
+    rows.slice(0, 8).map((row) => {
+      const value = row.querySelector('.pr-summ__field-value')!.getBoundingClientRect();
+      const indicator = row.querySelector('[data-testid^="summary-field-diff-"]');
+      const badgeBox = indicator ? indicator.getBoundingClientRect() : null;
+      return { left: value.left, right: value.right, badgeLeft: badgeBox?.left ?? null };
+    }),
+  );
+  expect(rowGeometry.length).toBeGreaterThan(1);
+  const columnLeft = rowGeometry[0].left;
+  for (const row of rowGeometry) expect(Math.abs(row.left - columnLeft)).toBeLessThan(1);
+  for (const row of rowGeometry) {
+    if (row.badgeLeft != null) expect(row.badgeLeft).toBeGreaterThanOrEqual(row.right - 1);
+  }
+
+  // Cube fixture: the Cube toggle rows pair with the baseline and DIFFER.
+  await page.goto('/?fixture=gelu');
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item--check').nth(0).click();
+  await page.getByTestId('baseline-compare').click();
+  // The default row points at the checked report — comparison is live.
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', 'demo-recent-1');
+  // Default side is Cube (aic): every row carries ONE bar; emulate rows have no
+  // in-bar time, so the delta paints in the same value slot by itself.
+  await expect(page.getByTestId('pipe-side-toggle')).toBeVisible();
+  const cubeRow = page.locator('.pr-pipe-row').first();
+  await expect(cubeRow).toBeVisible();
+  await expect(cubeRow.locator('.pr-pipe-row__track')).toHaveCount(1);
+  await expect(cubeRow.locator('.pr-pipe-row__pct')).toHaveCount(1);
+  await expect(cubeRow.locator('[data-testid="pipe-absolute"]')).toHaveCount(0);
+  const cubeDelta = cubeRow.locator('[data-testid^="pipe-diff-"]');
+  await expect(cubeDelta).toBeVisible();
+  const baseA = await cubeDelta.locator('.pr-diff__text').textContent();
+  expect(baseA).toMatch(/^\d+\.\d{2}%$/);
+  // Switching the operator visibly changes the cube delta.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-gelu').click();
+  await expect
+    .poll(async () => cubeDelta.locator('.pr-diff__text').textContent())
+    .not.toBe(baseA);
+});
+
+/** The unit-control badge rule (PR-MEMTOP-027): every control badge is the same white circle,
+ *  the confirmed 4.7-unit size enlarged by one third (× 4/3), centred on its value's x and
+ *  hanging `6.6` units below the value's centre (the 5.6 pitch dropped 1 more). */
+const TOPO_BADGE_SIZE = (4.7 * 4) / 3;
+const TOPO_BADGE_PITCH = 6.6;
+
+test('PR-E2E-026: multiple comparison rows paint only the first inline; hover lists every baseline', async ({ page }) => {
+  await page.goto('/?fixture=vector_muladd');
+  // Check two demo baselines; 基线对比 starts the comparison with the first
+  // checked one as the default row.
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item--check').nth(0).click();
+  await page.locator('.pr-baseline__item--check').nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('stats-baseline-row-1')).toBeVisible();
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', 'demo-recent-1');
+
+  // + adds a second row: the same report with its NEXT operator — the cap is the
+  // sum of the operator counts across the checked baselines, not the baseline count.
+  await page.getByTestId('baseline-row-add').click();
+  await expect(page.getByTestId('stats-baseline-row-2')).toBeVisible();
+  await expect(page.getByTestId('aside-baseline-2-select')).toHaveAttribute('data-value', 'demo-recent-1');
+  await expect(page.getByTestId('aside-baseline-operator-2-select')).toHaveAttribute('data-value', 'matmul_t');
+  // The first row is the primary and cannot be removed (第一条不删除).
+  await expect(page.getByTestId('baseline-row-remove-1')).toHaveCount(0);
+  // Both demo baselines carry eight operators each, so the + stays open.
+  await expect(page.getByTestId('baseline-row-add')).toBeEnabled();
+
+  // − removes the second row and re-enables the +.
+  await page.getByTestId('baseline-row-remove-2').click();
+  await expect(page.getByTestId('stats-baseline-row-2')).toHaveCount(0);
+  await expect(page.getByTestId('baseline-row-add')).toBeEnabled();
+
+  // Add it back; hovering the primary inline badge lists the current value +
+  // EVERY row's own value and delta (the other operators live only here).
+  await page.getByTestId('baseline-row-add').click();
+  await expect(page.getByTestId('stats-baseline-row-2')).toBeVisible();
+  await expect(page.getByTestId('aside-baseline-operator-2-select')).toHaveAttribute('data-value', 'matmul_t');
+  await expect(page.getByTestId('baseline-row-add')).toBeEnabled();
+  const badge = page.getByTestId('stats-duration-diff');
+  await expect(badge).toBeVisible();
+  await badge.hover();
+  const tipRows = page.locator('[data-testid^="baseline-compare-tip-row-"]');
+  await expect
+    .poll(async () => tipRows.count())
+    .toBe(3);
+  await expect(tipRows.nth(0)).toContainText('当前');
+  for (const i of [1, 2]) {
+    await expect(tipRows.nth(i)).toContainText('基线');
+    await expect(tipRows.nth(i).locator('.pr-diff__text')).not.toHaveText('0.00');
+  }
+  // The first row still paints the primary inline delta.
+  await expect(badge).toHaveClass(/pr-diff--(increase|decrease)/);
+
+  // The PIPE delta chips join the same popup (Cube / Vector rows included):
+  // the chip is interactive even though the value line is pointer-transparent.
+  const pipeChip = page.locator('.pr-pipe-row [data-testid^="pipe-diff-"]').first();
+  await pipeChip.hover();
+  await expect(page.getByTestId('baseline-compare-tip')).toBeVisible();
+  const pipeTipRows = page.locator('[data-testid^="baseline-compare-tip-row-"]');
+  await expect.poll(async () => pipeTipRows.count()).toBe(3);
+  await expect(pipeTipRows.first()).toContainText('当前');
+  await expect(pipeTipRows.nth(1)).toContainText('基线');
+
+  // A third checked baseline adds its operators to the pool; the next add still
+  // walks the first report's remaining operators before moving on.
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item--check').nth(2).click();
+  await expect(page.getByTestId('baseline-row-add')).toBeEnabled();
+  await page.getByTestId('baseline-row-add').click();
+  await expect(page.getByTestId('stats-baseline-row-3')).toBeVisible();
+  await expect(page.getByTestId('aside-baseline-3-select')).toHaveAttribute('data-value', 'demo-recent-1');
+  await expect(page.getByTestId('aside-baseline-operator-3-select')).toHaveAttribute('data-value', 'add_n');
+  await expect(page.getByTestId('baseline-row-add')).toBeEnabled();
+});
+
+test('PR-STATS-061b: widening restores the report text first, then the operator value', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/?fixture=sample');
+  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await page.getByTestId('toggle-baselines').click();
+  // demo-recent-5 has the longest derived title (roofline_multi.npu-rep …),
+  // so the report value is genuinely trimmed at the default well. demo-recent-2
+  // joins as a second row with a DIFFERENT, shorter report name.
+  await page.locator('.pr-baseline__item--check').nth(4).click();
+  await page.locator('.pr-baseline__item--check').nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('stats-baseline-bar')).toBeVisible();
+  await page.getByTestId('baseline-row-add').click();
+  await expect(page.getByTestId('stats-baseline-row-2')).toBeVisible();
+  await page.getByTestId('aside-baseline-2-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-2-option-demo-recent-2').click();
+
+  /** The operator's left border, field-relative, per row: one column or not. */
+  const operatorLefts = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid^="stats-baseline-row-"]')].map((row) => {
+        const field = row.querySelector('.pr-aside__baseline-field')!.getBoundingClientRect();
+        const cap = row
+          .querySelector('.pr-aside__baseline-sub--operator .pr-aside__baseline-k')!
+          .getBoundingClientRect();
+        return +(cap.left - field.left).toFixed(1);
+      }),
+    );
+
+  /** Field-relative geometry: how much of each dropdown's text is cut, how
+   *  wide the controls themselves are, and whether the operator control
+   *  stretches with the field (it must not). */
+  const measure = () =>
+    page.evaluate(() => {
+      const row = document.querySelector('[data-testid="stats-baseline-row-1"]')!;
+      const field = row.querySelector('.pr-aside__baseline-field')!;
+      const rep = row.querySelector('.pr-aside__baseline-sub--report')!;
+      const op = row.querySelector('.pr-aside__baseline-sub--operator')!;
+      const repLabel = rep.querySelector('.pr-metric-select__label') as HTMLElement;
+      const opLabel = op.querySelector('.pr-metric-select__label') as HTMLElement;
+      const repSel = rep.querySelector('.pr-metric-select__trigger')!;
+      const opSel = op.querySelector('.pr-metric-select__trigger')!;
+      const caption = op.querySelector('.pr-aside__baseline-k')!;
+      const f = field.getBoundingClientRect();
+      const s = repSel.getBoundingClientRect();
+      const r = rep.getBoundingClientRect();
+      const o = caption.getBoundingClientRect();
+      return {
+        fieldW: f.width,
+        reportSelectW: s.width,
+        reportLabelClip: Math.max(0, repLabel.scrollWidth - repLabel.clientWidth),
+        operatorLabelClip: Math.max(0, opLabel.scrollWidth - opLabel.clientWidth),
+        operatorSelW: opSel.getBoundingClientRect().width,
+        reportVisibleRight: Math.min(s.right, r.right) - f.left,
+        gapSelectToOperator: o.left - Math.min(s.right, r.right),
+        operatorLeft: o.left - f.left,
+        spaceAfterSelect: f.right - 12 - opSel.getBoundingClientRect().right,
+      };
+    });
+
+  const trim = await measure();
+  // Default well: the long report title is trimmed; the operator value is whole.
+  expect(trim.reportLabelClip).toBeGreaterThan(0);
+  expect(trim.operatorLabelClip).toBe(0);
+  expect(trim.gapSelectToOperator).toBeLessThanOrEqual(29);
+  // The 算子 columns stand one under another despite the different report names.
+  const trimLefts = await operatorLefts();
+  expect(trimLefts).toHaveLength(2);
+  expect(trimLefts[0]).toBeCloseTo(trimLefts[1], 0);
+
+  // Widening the aside completes the REPORT text FIRST. The operator control
+  // keeps its content width — it never stretches with the spare pixels.
+  const dragSplitter = async (dx: number) => {
+    const box = await page.getByTestId('aside-resize-handle').boundingBox();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2, { steps: 12 });
+    await page.mouse.up();
+  };
+  await dragSplitter(-260);
+  await expect
+    .poll(async () => (await measure()).reportLabelClip, { timeout: 10_000 })
+    .toBe(0);
+  const widened = await measure();
+  expect(widened.reportSelectW).toBeGreaterThan(trim.reportSelectW + 10);
+  expect(widened.operatorSelW).toBeCloseTo(trim.operatorSelW, 0);
+  expect(widened.operatorLeft).toBeGreaterThan(trim.operatorLeft + 10);
+  expect(widened.gapSelectToOperator).toBeCloseTo(28, 0);
+  // The rest of the width stays after the operator, not inside either control.
+  expect(widened.spaceAfterSelect).toBeGreaterThan(100);
+  // The widened row keeps the shared operator column too.
+  const widenedLefts = await operatorLefts();
+  expect(widenedLefts[0]).toBeCloseTo(widenedLefts[1], 0);
+
+  // Only now does a longer operator value get its room: layernorm reads in
+  // full, and the report stays complete.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-layernorm').click();
+  const longer = await measure();
+  expect(longer.operatorSelW).toBeGreaterThan(widened.operatorSelW + 10);
+  expect(longer.operatorLeft).toBeCloseTo(widened.operatorLeft, 0);
+  expect(longer.operatorLabelClip).toBe(0);
+  expect(longer.reportLabelClip).toBe(0);
+
+  // Squeezing trims the REPORT first while the operator value stays whole.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect
+    .poll(async () => (await measure()).reportLabelClip, { timeout: 10_000 })
+    .toBeGreaterThan(0);
+  const mid = await measure();
+  expect(mid.operatorLabelClip).toBe(0);
+  expect(mid.reportVisibleRight).toBeLessThanOrEqual(mid.operatorLeft);
+});
+
+test('PR-E2E-025: memory topology node percentages paint in-place baseline badges', async ({ page }) => {
+  // sample.lite.rep is drawable (three in-box plates + an L2 peak), so every node
+  // percentage has something to diff once a baseline is selected.
+  await page.goto('/?fixture=sample');
+  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('stats-topology')).toBeVisible({ timeout: 30_000 });
+
+  const topology = page.getByTestId('stats-topology');
+  const badges = topology.locator('[data-testid^="topo-diff-"]');
+  // No baseline: zero badge nodes - the un-compared DOM is exactly the old diagram.
+  await expect(badges).toHaveCount(0);
+
+  // Check every demo baseline (DEMO-DIFF RULE: every baseline must show every badgeable
+  // element, with both tones at once).
+  await page.getByTestId('toggle-baselines').click();
+  const checkRows = page.locator('.pr-baseline__item--check');
+  for (let i = 0; i < DEMO_RECENT_BASELINES.length; i++) {
+    await checkRows.nth(i).click();
+    await expect(checkRows.nth(i).locator('input')).toBeChecked();
+  }
+  await page.getByTestId('baseline-compare').click();
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid="aside-baseline-option-demo-recent-1"]').click();
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute(
+    'data-value',
+    'demo-recent-1',
+  );
+
+  // Node badges appear: one per comparable node percentage, never on an edge (GB/s) value.
+  await expect(badges.first()).toBeVisible({ timeout: 15_000 });
+  const allTones = new Set<string>();
+  const titlesPerBaseline = new Set<string>();
+  for (const id of DEMO_RECENT_BASELINES.map((b) => b.id)) {
+    await page.getByTestId('aside-baseline-select').getByRole('button').click();
+    await page.getByTestId(`aside-baseline-option-${id}`).click();
+    await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', id);
+    await expect(badges.first()).toBeVisible({ timeout: 15_000 });
+    const badgeIds = await badges.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-testid') ?? ''),
+    );
+    // sample carries six in-box plates + the L2 peak - all seven must badge.
+    expect(badgeIds.length).toBe(7);
+    for (const bid of badgeIds) {
+      expect(bid).toMatch(
+        /^topo-diff-(aiv_scalar|vec|cube|simt|aic_scalar|aiv_scalar_unit)-\d+$|^topo-diff-l2-peak$/,
+      );
+    }
+    for (const badge of await badges.all()) {
+      const cls = (await badge.getAttribute('class')) ?? '';
+      if (cls.includes('pr-topo__diff--increase')) allTones.add('increase');
+      if (cls.includes('pr-topo__diff--decrease')) allTones.add('decrease');
+      // The SVG paints ONLY the arrow: no numbers, and no native <title> — the
+      // custom popup is the only tooltip (two would paint at once).
+      await expect(badge.locator('text')).toHaveCount(0);
+      await expect(badge.locator('title')).toHaveCount(0);
+    }
+    const summaryText = (await topology.locator('.pr-topo__sr').textContent()) ?? '';
+    const deltas = summaryText.match(/\((增加|减少|Increased|Decreased) [^)]+\)/g) ?? [];
+    expect(deltas.length).toBe(7);
+    for (const delta of deltas) expect(delta).not.toContain('0.00%');
+    titlesPerBaseline.add(summaryText);
+  }
+  // Every baseline shows both tones at once, and values vary baseline-to-baseline.
+  expect([...allTones].sort()).toEqual(['decrease', 'increase']);
+  expect(titlesPerBaseline.size).toBeGreaterThan(1);
+
+  // Hovering the block's invisible hover COLUMN (one rect over the title, the
+  // percentage and the badge) shows the popup with the current percentage +
+  // the baseline row.
+  const firstBadgeId = (await badges.first().getAttribute('data-testid')) ?? '';
+  const firstHitTestId = firstBadgeId.replace(/^topo-diff-/, 'topo-hit-');
+  const firstControlTestId =
+    firstBadgeId === 'topo-diff-l2-peak'
+      ? 'unit-control-peak'
+      : `unit-control-${firstBadgeId.replace(/^topo-diff-/, '').replace(/-\d+$/, '')}`;
+  const hit = page.getByTestId(firstHitTestId);
+  await hit.hover();
+  const compareTip = page.getByTestId('topology-compare-tip');
+  await expect(compareTip).toBeVisible();
+  // ONE hover column: moving between its rows (title -> value -> badge) keeps
+  // the popup up — it must not flicker (no leave/enter inside the column).
+  const hitBox = await hit.boundingBox();
+  expect(hitBox).toBeTruthy();
+  for (const dy of [0.2, 0.5, 0.8]) {
+    await page.mouse.move(hitBox!.x + hitBox!.width / 2, hitBox!.y + hitBox!.height * dy);
+    await expect(compareTip).toBeVisible();
+  }
+  // The control's cover OUTSIDE the column stays click-through for the heat
+  // unit / the diagram: the whole control is not a live group, so a corner
+  // hover closes the popup (PR-MEMTOP-021).
+  const controlBox = await page.getByTestId(firstControlTestId).boundingBox();
+  expect(controlBox).toBeTruthy();
+  await page.mouse.move(controlBox!.x + 1, controlBox!.y + 1);
+  await expect(compareTip).toHaveCount(0);
+  await hit.hover();
+  await expect(compareTip).toBeVisible();
+  const tipRows = page.locator('[data-testid^="topology-compare-tip-row-"]');
+  await expect(tipRows.first()).toContainText('当前');
+  await expect(tipRows.first()).toContainText('%');
+  await expect(tipRows.nth(1)).toContainText('基线');
+  await page.mouse.move(0, 0);
+  await expect(compareTip).toHaveCount(0);
+
+  // The memory 详情 lists paint the same delta badges (PR-STATS-056).
+  await page.getByTestId('topology-details').click();
+  await expect(page.getByTestId('summary-category-list')).toBeVisible();
+  await expect(page.locator('[data-testid^="summary-field-diff-"]').first()).toBeVisible({ timeout: 15_000 });
+  const detailsBadgeCount = await page.locator('[data-testid^="summary-field-diff-"]').count();
+  expect(detailsBadgeCount).toBeGreaterThanOrEqual(4);
+  // Close the overlay so the in-place switch sampling below runs on the stack.
+  await page.getByTestId('stats-aside-back').click();
+  await expect(page.getByTestId('summary-category-list')).toHaveCount(0);
+
+  // The badge rule (PR-MEMTOP-027): the WHITE circle is centred on its value's x (horizontal
+  // centre), hangs BELOW the value, prints no numbers, and its bottom stays INSIDE the element
+  // frame. Chrome units map to CSS px through the svg's own screen CTM, so it holds at zoom.
+  const geometry = await topology.evaluate((root) => {
+    const svg = root.querySelector('.pr-topo__svg') as SVGSVGElement;
+    const ctm = svg.getScreenCTM()!;
+    const scale = Math.abs(ctm.d);
+    const toChromeY = (cssY: number): number => (cssY - ctm.f) / scale;
+    const valueTestid = (id: string): string =>
+      id === 'topo-diff-l2-peak' ? 'node-l2-peak' : id.replace(/^topo-diff-/, 'plate-');
+    const values = new Map(
+      [
+        ...root.querySelectorAll(
+          '[data-testid^="plate-"], [data-testid="node-l2-peak"]',
+        ),
+      ].map((t) => {
+        const bb = t.getBoundingClientRect();
+        return [
+          t.getAttribute('data-testid') ?? '',
+          {
+            x: bb.left + bb.width / 2,
+            centreY: (bb.top + bb.bottom) / 2,
+            yAttr: Number(t.getAttribute('y') ?? '0'),
+          },
+        ] as [string, { x: number; centreY: number; yAttr: number }];
+      }),
+    );
+    const badges = [...root.querySelectorAll('[data-testid^="topo-diff-"]')].map((g) => {
+      const id = g.getAttribute('data-testid') ?? '';
+      const node =
+        id === 'topo-diff-l2-peak' ? 'l2-peak' : (id.match(/^topo-diff-(.+?)-\d+$/)?.[1] ?? '');
+      const rect = g.querySelector('rect') as SVGRectElement;
+      const arrow = g.querySelector('path') as SVGPathElement;
+      const rbb = rect.getBoundingClientRect();
+      const v = values.get(valueTestid(id))!;
+      return {
+        id,
+        node,
+        centreX: rbb.left + rbb.width / 2,
+        valueX: v.x,
+        badgeTop: rbb.top,
+        valueCentreY: v.centreY,
+        badgeBottom: rbb.bottom,
+        diameterChrome: rbb.width / scale,
+        badgeCentreChrome: toChromeY(rbb.top + rbb.height / 2),
+        valueYAttr: v.yAttr,
+        fill: getComputedStyle(rect).fill,
+        hasText: g.querySelector('text') !== null,
+        arrowSubpaths: (arrow.getAttribute('d') ?? '').match(/M/g)?.length ?? 0,
+      };
+    });
+    return { scale, badges };
+  });
+
+  // sample carries the six in-box unit controls plus the L2 peak.
+  expect(geometry.badges).toHaveLength(7);
+  for (const b of geometry.badges) {
+    // (a) ONE control badge size, centred under the value at the fixed 5.6 pitch.
+    expect(b.diameterChrome, `badge ${b.id} circle diameter`).toBeCloseTo(TOPO_BADGE_SIZE, 1);
+    expect(b.badgeCentreChrome, `badge ${b.id} centre below the value`).toBeCloseTo(
+      b.valueYAttr + TOPO_BADGE_PITCH,
+      1,
+    );
+    expect(Math.abs(b.centreX - b.valueX), `badge ${b.id} centred on its value`).toBeLessThanOrEqual(
+      0.8 * geometry.scale,
+    );
+    // (b) Below the value.
+    expect(b.badgeTop, `badge ${b.id} sits below the value`).toBeGreaterThanOrEqual(
+      b.valueCentreY - 0.1,
+    );
+    // (c) Arrow only, white circle, full two-subpath arrow.
+    expect(b.hasText, `badge ${b.id} has no inline numbers`).toBe(false);
+    expect(b.fill).toBe('rgb(255, 255, 255)');
+    expect(b.arrowSubpaths).toBe(2);
+  }
+
+  // EVERY block gets the same four badges with large, both-tone deltas: the
+  // demo glue seeds per-block PipeUtilization / L2Cache rows, so a picked block
+  // no longer depends on which blocks the baseline fixture happened to share.
+  const blockSelect = page.getByTestId('pipe-block-select');
+  await expect(blockSelect).toBeVisible();
+  await blockSelect.locator('.pr-metric-select__trigger').click();
+  const blockIds = await page
+    .locator('[data-testid^="pipe-block-option-"]')
+    .evaluateAll((els) =>
+      els
+        .map((el) => el.getAttribute('data-testid')?.replace('pipe-block-option-', '') ?? '')
+        .filter(Boolean),
+    );
+  await page.keyboard.press('Escape');
+  expect(blockIds.length).toBeGreaterThan(1);
+  for (const block of blockIds) {
+    await blockSelect.locator('.pr-metric-select__trigger').click();
+    await page.locator(`[data-testid="pipe-block-option-${block}"]`).click();
+    await expect(badges).toHaveCount(7);
+    const blockTones = await badges.evaluateAll((els) =>
+      els.map((el) =>
+        (el.getAttribute('class') ?? '').includes('pr-topo__diff--increase')
+          ? 'increase'
+          : 'decrease',
+      ),
+    );
+    expect(new Set(blockTones).size, `block ${block} both tones`).toBe(2);
+    const blockSummary = (await topology.locator('.pr-topo__sr').textContent()) ?? '';
+    // The CURRENT L2 peak of a picked block may legitimately read 0.00%; only
+    // the DELTA fragments must stay off the suppressed zero.
+    const blockDeltas = blockSummary.match(/\((增加|减少|Increased|Decreased) [^)]+\)/g) ?? [];
+    expect(blockDeltas.length).toBe(7);
+    for (const delta of blockDeltas) expect(delta).not.toContain('0.00%');
+  }
+
+  // Switching the aside Operator repaints the badge deltas in place. The badges
+  // carry no native <title> (the custom popup is the only tooltip), so the
+  // hidden summary is the readable twin of the delta set.
+  const titlesNow = async (): Promise<string[]> => [
+    (await topology.locator('.pr-topo__sr').textContent()) ?? '',
+  ];
+  const beforeOperator = (await titlesNow()).join(',');
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-gelu').click();
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute(
+    'data-value',
+    'gelu',
+  );
+  await expect.poll(async () => (await titlesNow()).join(',')).not.toBe(beforeOperator);
+
+  // Back to the default operator: a baseline switch re-defaults to it anyway (PR-E2E-023),
+  // so keeping it fixed here makes the next delta clearly a BASELINE difference, not the
+  // operator reset.
+  await page.getByTestId('aside-baseline-operator-select').getByRole('button').click();
+  await page.getByTestId('aside-baseline-operator-option-matmul').click();
+  await expect(page.getByTestId('aside-baseline-operator-select')).toHaveAttribute(
+    'data-value',
+    'matmul',
+  );
+
+  // A baseline SWITCH is an in-place update: sample every animation frame while the host
+  // adapts the next selection - the badge nodes must never leave the DOM (no tear-down).
+  // The sampled set is the badges present both before and after the switch (a delta that
+  // legitimately becomes zero may drop its own node, per the panel's suppression rule).
+  const idsNow = async (): Promise<string[]> =>
+    badges.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+  const idsBefore = await idsNow();
+  const beforeSwitch = (await titlesNow()).join(',');
+  await page.evaluate(() => {
+    (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples = [];
+    (window as unknown as { __topoBadgeSampling: boolean }).__topoBadgeSampling = true;
+    const tick = () => {
+      if (!(window as unknown as { __topoBadgeSampling: boolean }).__topoBadgeSampling) return;
+      (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples.push(
+        [...document.querySelectorAll('[data-testid^="topo-diff-"]')].map(
+          (el) => el.getAttribute('data-testid') ?? '',
+        ),
+      );
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.getByTestId('aside-baseline-select').getByRole('button').click();
+  await page.locator('[data-testid="aside-baseline-option-demo-recent-2"]').click();
+  await expect
+    .poll(async () => page.getByTestId('aside-baseline-select').getAttribute('data-value'))
+    .toBe('demo-recent-2');
+  // Different baselines paint different deltas on the same nodes.
+  await expect.poll(async () => (await titlesNow()).join(',')).not.toBe(beforeSwitch);
+  await page.waitForTimeout(400);
+  const samples = await page.evaluate(() => {
+    (window as unknown as { __topoBadgeSampling: boolean }).__topoBadgeSampling = false;
+    return (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples;
+  });
+  const idsAfter = await idsNow();
+  const persisted = idsBefore.filter((id) => idsAfter.includes(id));
+  expect(persisted.length).toBeGreaterThanOrEqual(2);
+  expect(samples.length).toBeGreaterThan(5);
+  for (const frame of samples) {
+    for (const id of persisted) expect(frame).toContain(id);
+  }
+
+  // Unchecking the selected report drops its row; 基线对比 reapplies the
+  // remaining checked set and re-defaults the row, so the badges stay. Clearing
+  // every baseline and applying removes the comparison bar and the badges.
+  // (The details click above closed the picker popover - reopen it.)
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.locator('.pr-baseline__item--check')).toHaveCount(8);
+  // The in-place sampling above left demo-recent-2 selected - uncheck it
+  // (the row is removed immediately, which prunes its comparison row).
+  await page.locator('.pr-baseline__item--check').nth(1).click();
+  await page.getByTestId('baseline-compare').click();
+  await expect(page.getByTestId('aside-baseline-select')).toHaveAttribute('data-value', 'demo-recent-1');
+  await expect(badges.first()).toBeVisible();
+  // Compare closes the picker — reopen it before clearing the checked set.
+  await page.getByTestId('toggle-baselines').click();
+  await expect(page.getByTestId('baselines-popover')).toBeVisible();
+  const checkedRows = page.locator('.pr-baseline__item--check:has(input:checked)');
+  while ((await checkedRows.count()) > 0) {
+    await checkedRows.first().click();
+  }
+  await expect(page.getByTestId('stats-baseline-bar')).toHaveCount(0);
+  await expect.poll(async () => badges.count()).toBe(0);
 });

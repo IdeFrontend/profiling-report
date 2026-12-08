@@ -209,14 +209,9 @@ function bwSuffix(level: MemoryLevel): string {
   return MEMORY_LEVEL_DEBUG[level].toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }
 
-function shortFunctionName(name: string): string {
-  const trimmed = name.trim();
-  if (!trimmed) return 'fn';
-  // Keep the full symbol when it fits; only truncate long mangled names.
-  // Do not strip after the last `.` — that turns `OnlineSoftmax.vector.thread`
-  // into `thread` (DATA-57a hover label).
-  if (trimmed.length <= 48) return trimmed;
-  return `${trimmed.slice(0, 45)}…`;
+/** Point / tip title: full `FunctionName` (DATA-57a). Empty → `fn`. */
+function functionNameForLabel(name: string): string {
+  return name.trim() || 'fn';
 }
 
 function seriesFromFamily(
@@ -258,7 +253,7 @@ function pointFromFields(args: {
   const debug = MEMORY_LEVEL_DEBUG[args.level];
   return {
     id: args.id,
-    label: `${shortFunctionName(args.functionName)} - ${debug}`,
+    label: `${functionNameForLabel(args.functionName)} - ${debug}`,
     intensity: args.intensity,
     performance: args.performanceGops / GOPS_PER_TOPS,
     style: 'solid',
@@ -268,7 +263,7 @@ function pointFromFields(args: {
   };
 }
 
-/** Dense mangled packs share a truncated prefix — append PC when labels collide. */
+/** Same FunctionName + level → append PC when labels collide. */
 function disambiguatePointLabels(points: RooflinePoint[]): void {
   const counts = new Map<string, number>();
   for (const p of points) counts.set(p.label, (counts.get(p.label) ?? 0) + 1);

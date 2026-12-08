@@ -21,7 +21,7 @@
 | `LineNum` | `INTEGER` | Source line number or id. *inferred* |
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
-| `RelTime` | `(unspecified)` | Time stamp or duration (ticks unless noted). *inferred* |
+| `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; [DATA-53](../../context/decisions/DATA.md)). |
 | `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
 | `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |

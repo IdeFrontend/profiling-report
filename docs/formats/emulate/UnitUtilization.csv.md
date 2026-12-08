@@ -11,7 +11,7 @@
 | Kind | table |
 | Gelu rows | 736 |
 | CSV file | `UnitUtilization.csv` |
-| Role | Sub-Core utilization time series → variable-height swim bars (#181 / [DATA-59](../../context/decisions/DATA.md)). |
+| Role | Sub-Core utilization time series → variable-height swim bars (#181 / [DATA-63](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|

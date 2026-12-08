@@ -1374,12 +1374,14 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `SourceLines.csv` |
-| Role | ELF / source / call-graph metadata; often empty without `--object-file`. *inferred* |
+| Role | Complete source text per file / line. *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `SourceLineId` | `INTEGER` | Identifier for `SourceLine`. *inferred* |
-| `SourceLine` | `VARCHAR(200)` | Source line number or id. *inferred* |
+| `SourceFileId` | `INTEGER` | FK → `SourceFiles.SourceFileId` (current layout). |
+| `SourceLineNum` | `INTEGER` | 1-based line number in that file (current layout). |
+| `SourceLineId` | `INTEGER` | Identifier for `SourceLine`; joined from `DebugInfo` / `SourceLineMetrics`. |
+| `SourceLine` | `VARCHAR` | Raw line text; may contain commas/quotes (RFC-4180 quoted). |
 
 ### `SprInfoPerInstr` {#sprinfoperinstr}
 
@@ -1493,7 +1495,7 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `UBBankConflicts.csv` |
-| Role | Contract DB object from npu_emulate export. *inferred* |
+| Role | Analyzer output (guide §10). Viewer UI is event `args`, not this CSV — see [`UBBankConflicts.csv.md`](UBBankConflicts.csv.md). *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -1890,14 +1892,14 @@ Remaining gelu `manifest.json` tables.
 | Kind | view |
 | Gelu rows | 3 |
 | CSV file | `AiCoreOccupancy.csv` |
-| Role | AICore busy intervals for occupancy overlay (MHTML §11.2.3.3). |
+| Role | AICore first-to-last instruction intervals for utilization / coverage overlay (MHTML §11.2.3.3; guide §3). Gaps inside the span are included — not pipeline busy time. Viewer **in** ([DATA-60](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
 | `CoreTypeId` | `INTEGER` | FK → CoreTypes. *inferred* |
-| `TickStart` | `(unspecified)` | Simulation time in ticks. *inferred* |
-| `TickEnd` | `(unspecified)` | Simulation time in ticks. *inferred* |
+| `TickStart` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
+| `TickEnd` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
 
 ### `AsmMetrics` {#asmmetrics}
 
@@ -1917,7 +1919,7 @@ Remaining gelu `manifest.json` tables.
 | `LineId` | `INTEGER` | Identifier for `Line`. *inferred* |
 | `LineNum` | `INTEGER` | Source line number or id. *inferred* |
 | `Pipe` | `VARCHAR(20)` | Queue or pipe related field. *inferred* |
-| `RelTime` | `(unspecified)` | Time stamp or duration (ticks unless noted). *inferred* |
+| `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; DATA-53). |
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `InstrParams` | `VARCHAR(100)` | Instruction or DMA / matmul parameter. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
@@ -2170,7 +2172,7 @@ Remaining gelu `manifest.json` tables.
 | `LineNum` | `INTEGER` | Source line number or id. *inferred* |
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
-| `RelTime` | `(unspecified)` | Time stamp or duration (ticks unless noted). *inferred* |
+| `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; DATA-53). |
 | `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
 | `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |

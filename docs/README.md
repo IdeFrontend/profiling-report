@@ -50,6 +50,7 @@ End-user guide: [https://gitcode.com/opdevtools/plugin_release/blob/main/README.
 | [context/decisions/interim/](context/decisions/interim/) | Interim engineering defaults for MVP coding |
 | [context/PACKAGING_SUGGESTIONS.md](context/PACKAGING_SUGGESTIONS.md) | PKG-1 … PKG-3 suggestions (interim until Product confirms); UI-41 resolved in [decisions/UI.md](context/decisions/UI.md) |
 | [process/DEVELOPMENT.md](process/DEVELOPMENT.md) | Spec-driven TDD workflow, slice order, Definition of Done |
+| [process/BOARD.md](process/BOARD.md) | Board ops for agents: status ladder, `gh` recipes, ids, version floors |
 | [process/roadmap/](process/roadmap/) | Delivery milestones M1–M4 (dates, swimlane vs other views, tasks, blockers) |
 | [process/TESTING.md](process/TESTING.md) | Unit / component / e2e stack and fixture rules |
 | [process/DEFINITION_OF_READY.md](process/DEFINITION_OF_READY.md) | Pre-coding checklist per slice |
@@ -73,11 +74,11 @@ Executable test id catalog (after scaffold): [`tests/README.md`](../tests/README
 
 ## Design sketches
 
-PNG mockups live under [`ui/source/v930/`](ui/source/v930/). Component crops live next to Vue code under `src/ui/{Component}/visual/`. Hierarchy: [`ui/DESIGN_INDEX.md`](ui/DESIGN_INDEX.md).
+PNG mockups live under [`ui/source/930/`](ui/source/930/). Component crops live next to Vue code under `src/ui/{Component}/visual/`. Hierarchy: [`ui/DESIGN_INDEX.md`](ui/DESIGN_INDEX.md).
 
 UCD visual-review ledger (English): [`ui/review/UI_REVIEW_FINDINGS.md`](ui/review/UI_REVIEW_FINDINGS.md).
 
-Design frames covering former changelog deltas (度量模式, Cube/Vector MIX toggle, compute/memory detail tabs, topology): [`ui/source/v930/`](ui/source/v930/) — see [`ui/DESIGN_INDEX.md`](ui/DESIGN_INDEX.md) and delivery [roadmap](process/roadmap/).
+Design frames covering former changelog deltas (度量模式, Cube/Vector MIX toggle, compute/memory detail tabs, topology): [`ui/source/930/`](ui/source/930/) — see [`ui/DESIGN_INDEX.md`](ui/DESIGN_INDEX.md) and delivery [roadmap](process/roadmap/).
 
 ## Research archive
 

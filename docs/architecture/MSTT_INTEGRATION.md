@@ -73,9 +73,76 @@ resolveSourceFile?: (request: {
 
 Compute packs may ship [`objdump.txt`](../formats/compute/objdump.txt.md) / [`symbolizer.json`](../formats/compute/symbolizer.json.md) / [`summary.db`](../formats/compute/summary.db.md) without Ascend C source ([compute FORMAT](../formats/compute/FORMAT.md)). The library only looks inside pack payloads; it never opens disk paths. When adapted source text is the `// missing source embed: …` placeholder, the library calls this hook (once per missing file). Return UTF-8 source text to fill the editor (async after first paint is supported); return `null` or throw to keep the placeholder. Skip is automatic when [`.asc` / `.cpp`](../formats/compute/symbolizer.json.md#source-text) is already in the pack. Hosts (VS Code / MSTT) should implement the hook via `workspace.fs` (Remote-SSH-safe) with an allowlist (workspace folders + report directory). View packet: [source](../views/source.md).
 
+**`pickSourceWorkspace` (source workspace, [UI-64](../context/decisions/UI.md)).** One optional prop fills every source file the pack omitted:
+
+```ts
+import * as vscode from 'vscode';
+import type {
+  PickSourceWorkspace,
+  SourceWorkspaceFile,
+} from '@huawei/profiling-report';
+
+export const pickSourceWorkspace: PickSourceWorkspace = async (request) => {
+  const picked = await vscode.window.showOpenDialog({
+    canSelectFiles: false,
+    canSelectFolders: true,
+    canSelectMany: false,
+  });
+  const folder = picked?.[0];
+  if (!folder) return null;
+  const files: SourceWorkspaceFile[] = [];
+  for (const { basename } of request) {
+    const found = await vscode.workspace.findFiles(
+      new vscode.RelativePattern(folder, `**/${basename}`),
+      '**/{.git,node_modules}/**',
+      1,
+    );
+    const uri = found[0];
+    if (!uri) continue;
+    files.push({
+      path: vscode.workspace.asRelativePath(uri, false),
+      text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)),
+    });
+  }
+  return { files };
+};
+```
+
+Pass it as `:pick-source-workspace="pickSourceWorkspace"`. The hook receives only the deduped files that still hold a placeholder, shaped `{ fileName, basename }[]`. The browser host opens a directory picker (hidden `webkitdirectory` input) and reads only the requested basenames; VS Code / MSTT opens a folder and reads through `workspace.fs`, so Remote-SSH works. The library itself never opens a disk path.
+
+**Fill only placeholders.** `workspaceSourceResolver` matches a picked file by exact path, then the longest shared suffix, then basename; an ambiguous tier counts as a miss, and a case-insensitive second pass runs before giving up. Only files whose text is still `// missing source embed: …` are replaced. Text already packed in the leaf stays authoritative and is never overwritten; `null`, a throw, or no match leaves the placeholder and the button visible.
+
+**Two buttons, two sides.** The single-pane Source tab shows **Pick source workspace** (`sourceWorkspacePick`) only while the open report has placeholders and the hook exists. Source diff (源码对比) shows one button per pane: left = open report (`sourceWorkspacePick`), right = the baseline row (`sourceWorkspaceBaselinePick`). The right button appears only while that baseline still has placeholders and the hook exists, and it hides once every file resolves. Compare enablement and the default pair are described under **Compare mode** below; row 0 keeps its numeric aside role. A baseline pick writes a local overlay keyed `${baselineId}:${operatorId}` and never mutates the cached pack.
+
+**Compare mode (源码对比, [UI-65](../context/decisions/UI.md)).** 进入源码对比 is enabled when the open report has a non-mock source correlation and at least one baseline is checked. No baseline source model is required. Compare opens on the first checked baseline whose adapted pack resolves a source correlation — `operatorReports[operatorId]?.reportModel.sourceCorrelation`, falling back to `reportModel.sourceCorrelation` — else on the first checked baseline.
+
+The compare header carries two inline selectors. The report selector lists only checked baselines and titles each entry through `baselineDisplayTitle`. The operator selector lists the selected baseline's declared `operators`, falling back to the pack's operator keys, then `summary.opName`. Picking a different report moves the pair to that baseline and resets the operator to its default; re-picking the current report keeps the operator. Picking an operator swaps only the right pane.
+
+A selected baseline with no source model or no files keeps the left pane and shows an explicit empty right pane (`sourceDiffBaselineEmpty`). When `pickSourceWorkspace` exists, that pane shows a disabled pick button titled `sourceDiffWorkspaceBaselineDisabled`. The right workspace button is enabled while the baseline still has placeholder files, and it hides when the pack carries source text or when no hook exists.
+
+Removing the selected checked baseline moves the pair to the baseline now at the removed position (else the last checked one) and resets the operator. Removing the last one exits compare. A manual exit or a new open report clears the pair, so the next open seeds the default again. Until the user picks a different report or an operator, each late `baselineReports` swap re-runs the default pair.
+
+**Exported source text.** Only an open-report fill records matched text, keyed by file path and limited to files that changed from placeholder to real. `export-html` passes that map to `stitchHtmlReport`, which injects `window.__NPU_SOURCE_TEXTS__` before the report bytes; the exported shell rebuilds a pick with `sourceWorkspaceFromTexts` and fills the same placeholders. A baseline fill never enters the export. The CLI (`--source-workspace <dir>` on both generators) reads a directory with the same text-only rules, limited to source extensions (`.asc`, C/C++ sources and headers) and skipping dotfiles such as `.env`.
+
 MVP/M1 host can pass `[]` or omit; library shows summary, PIPE, M1 detail tabs, and timeline without requiring capability flags for those. `memoryDiagram` / measure chrome may be gated.
 
 `roofline` is derived when the report yields usable points; a host `capabilities` prop overrides the derived set wholesale.
+
+**Baselines (对比基线).** Optional props on `<ProfilingReport>` — the baseline list is **host-owned** (the library renders and selects, never persists; host persistence via props/state, see [ARCHITECTURE](ARCHITECTURE.md)):
+
+```ts
+baselines?: Baseline[];           // { id, name, path, operators?, pickedAt? }
+baselineRows?: BaselineRow[];     // { id, baselineId, operatorId } — row 0 is the primary
+baselineReports?: BaselineReports; // { [baselineId]: { baselineId, report: AdaptedReport } }
+pickBaselineFile?: () => Promise<{ path: string; name?: string } | null>;
+recentBaselines?: Baseline[];     // the host's own report list for Add Recent
+```
+
+The toolbar's add-baseline control renders only when `pickBaselineFile` is provided. The hook opens the host file dialog (MSTT: VS Code open dialog / `workspace.fs`; return the absolute path and a display name — the library never reads the filesystem itself, same contract as `resolveSourceFile`; return `null` to cancel). The popover is a checkbox view of `recentBaselines`: every toggle and 添加报告文件 / **Add report file** emits `update:baselines` immediately (the checked set IS `baselines`); 基线对比 / **Compare baselines** emits `compare-baselines` to start comparing and closes the picker; while comparing the same slot is 取消对比 / **Cancel comparison**, which emits `cancel-comparison` (the root clears the rows and keeps the checked set). There is no Add baseline step. A pick joins as a checked entry immediately (`{ id, name, path, pickedAt }` — a path already in `recentBaselines` reuses that row's id and operators; only a path with no row mints a fresh id; `name` falls back to the path basename, `pickedAt` = the file mtime). Rows title through `baselineDisplayTitle` — a generated id (the OPPROF run id, a uuid, nothing) is replaced by the report filename + the timestamp.
+
+**Comparison rows.** The aside renders one comparison row per `baselineRows` entry — `基线N` + the report dropdown (the checked set) + the operator dropdown (that baseline pack's operators) — with `+` to add a row and `−` on every row but the first. Every edit (add / remove / report switch / operator pick) emits the whole edited list as `update:baselineRows`; rows are host-owned like the checked baseline list. The root prunes rows whose baseline left the checked list; comparison starts only from 基线对比 / **Compare baselines**, which defaults one row to the first checked baseline when no rows exist; a checked set without rows is the plain, non-comparing state. 取消对比 / **Cancel comparison** clears the rows and keeps the list. The first row is the primary and cannot be removed; a row's operator defaults to the pack operator **matching the open report's opName**, else the pack's first, and a report switch resets it to that default. The host persists the rows where it sees fit (`globalState` / workspace storage). **Comparison data:** MSTT adapts each checked baseline's bytes via the public `loadReportSource` and passes `baselineReports` keyed by baseline id; packs stay cached while the baseline is checked, so a row switch to an already-adapted report paints in place, and a row whose pack is still missing paints no comparison. Row 0 drives the aside's inline deltas; the other rows are compared separately (never averaged) and surface only in the per-value hover popups — the current value plus every row's own value + delta. The bundled web glue synthesizes demo multi-operator packs for every adapted baseline so the dropdowns and popups paint per-operator values; entries without backing bytes (or an adaptation failure) degrade to no comparison for that row, never to the viewer's error state.
+
+**Checkbox view.** MSTT passes its live **Performance results tree** as `recentBaselines` (`id` = the record `key`, `name` = the record `title` — the opprof run folder name `OPPROF_<YYYYMMDDHHMMSS>_<16 uppercase letters>` or the file-map basename — `path` = the record `dirPath`); the picker renders one checkbox per record; every toggle applies the checked set immediately (`update:baselines`). Pressing the comparison bar closes the baselines popover. The host persists the values where it sees fit (`globalState` / workspace storage). **Both bundled hosts already pass the contract** through the shared glue `src/host/baselinesHost.ts` — the playground (`playground/App.vue`, where the **baselines** link opens the picker; the checked set always starts empty) and the exported HTML shell (`report-shell/App.vue`, hidden file input; it passes no `recentBaselines` — a single file has no `/data` fixtures, so its picker shows the empty state plus the footer (添加报告文件 / **Add report file** + 基线对比 / **Compare baselines**)) — so the offline artifact carries the control; a new host must do the same or the control stays hidden. The glue keeps the list and rows in session state only (no persistence in the library or the bundled hosts); a custom pick lives until the page reloads, exactly like the other playground demo values. Browser hosts fabricate a display pseudo-path (`name (size B, mtime)`) because a File object exposes no real path — `ponytail:`-bounded, opaque identity; MSTT must return the absolute path from its own dialog.
 
 ## Non-goals for MSTT in v1
 

@@ -48,10 +48,16 @@
     "check:specs": "node scripts/check-spec-coverage.mjs",
     "check:design": "node scripts/check-design-assets.mjs",
     "check:sample": "node scripts/check-sample-rep.mjs",
+    "design:sanitize": "node scripts/design-sanitize.mjs",
+    "design:render": "node scripts/design-render.mjs",
+    "design:diff": "node scripts/design-diff.mjs",
+    "design:find": "node scripts/design-find.mjs",
     "render:question-visuals": "node scripts/render-question-visuals.mjs",
     "check:questions": "node scripts/check-questions.mjs",
     "ci": "npm run lint && npm run typecheck && npm run check:specs && npm run check:design && npm run check:questions && npm run check:sample && npm run test:scaffold && npm run test:feature && npm run test:e2e:scaffold && npm run check:html-report",
-    "ci:tdd": "npm run ci && npm run test:e2e:feature"
+    "ci:tdd": "npm run ci && npm run test:e2e:feature",
+    "pretest": "npm run sync:demo-fixtures",
+    "pretest:feature": "npm run sync:demo-fixtures"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
@@ -82,7 +88,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@sudu-ide/code-review": "0.0.133-ascendc",
+    "@sudu-ide/code-review": "0.0.134-ascendc5",
     "sql.js": "^1.15.0"
   },
   "allowScripts": {

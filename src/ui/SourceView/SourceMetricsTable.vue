@@ -8,6 +8,8 @@ import type {
 import { t } from '../../i18n';
 import { highlightParts } from '../searchHighlight';
 import { SOURCE_TAB_MONO_FAMILY } from './sourceFonts';
+import { sparseLayout } from './sourceDocument';
+import { visibleMetricsColumns } from './sourceColumns';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -26,8 +28,14 @@ const EMPTY_METRIC_VALUES: Record<string, null> = Object.freeze({});
 const props = withDefaults(
   defineProps<{
     file: SourceFileModel;
-    /** Current caret line (1-based), or null. */
+    /** Current caret source line (1-based), or null. */
     currentLine: number | null;
+    /**
+     * Editor caret document row (1-based), including a blank gap row.
+     * When set, the current highlight follows this row so a caret on a
+     * skipped range stays on the same metrics row.
+     */
+    currentDocRow?: number | null;
     /** Extra lines to highlight (correlation). */
     correlatedLines?: number[];
     /** Search hits to mark (does not remove rows — keeps editor sync). */
@@ -52,6 +60,16 @@ const props = withDefaults(
     /** Leading `#` column (SASS table-only pane; Sudu owns line numbers on Source). */
     showLineNumbers?: boolean;
     /**
+     * Diff plane tint per view line (1-based): `removed` or `modified` renders
+     * `pr-src-metrics__row--<tone>` so the metrics row matches the code band beside it.
+     */
+    rowTones?: Record<number, string>;
+    /**
+     * Drop metric columns whose every row is empty (default). Source diff keeps
+     * the full set so the two sides stay column-aligned.
+     */
+    hideEmptyColumns?: boolean;
+    /**
      * Controlled column widths (px). When omitted the table keeps its own map
      * (Asm pane). Sudu pane passes a shared map so the external header stays aligned.
      */
@@ -59,6 +77,7 @@ const props = withDefaults(
     locale?: string;
   }>(),
   {
+    currentDocRow: null,
     correlatedLines: () => [],
     matchLines: () => [],
     searchQuery: '',
@@ -68,7 +87,9 @@ const props = withDefaults(
     fontSizeCss: undefined,
     showHeader: true,
     showLineNumbers: false,
+    hideEmptyColumns: true,
     columnWidths: null,
+    rowTones: undefined,
     locale: undefined,
   },
 );
@@ -122,8 +143,11 @@ const matchSet = computed(() => new Set(props.matchLines ?? []));
  * Metrics / listing columns. Source pane: Sudu owns `#` + source text, so this
  * table is metrics-only. SASS pane: full table including Address + Assembly
  * (no Sudu); optional leading `#` via `showLineNumbers`.
+ * Columns whose every row is empty are not rendered (a numeric 0 is data).
  */
-const columns = computed(() => props.file.metricsColumns);
+const columns = computed(() =>
+  props.hideEmptyColumns ? visibleMetricsColumns(props.file) : props.file.metricsColumns,
+);
 
 const widthKeys = computed(() => {
   const ids = columns.value.map((c) => c.id);
@@ -225,14 +249,21 @@ let bodyRo: ResizeObserver | null = null;
 
 const rowH = computed(() => props.rowHeightCss || 20);
 
-/** Dense asm uses `lines.length`; sparse emulate source uses `lineCount`. */
+/** Dense asm uses `lines.length`; sparse emulate uses its collapsed document. */
+const sparseRows = computed<number[] | null>(() =>
+  props.file.sparse ? sparseLayout(props.file) : null,
+);
+
 const lineExtent = computed(() => {
+  const sparse = sparseRows.value;
+  if (sparse) return sparse.length;
   const n = props.file.lineCount;
   if (typeof n === 'number' && n > 0) return n;
   return props.file.lines.length;
 });
 
 const sparseMetrics = computed(() => {
+  if (props.file.sparse) return true;
   const n = props.file.lineCount;
   return typeof n === 'number' && n > 0 && n !== props.file.lines.length;
 });
@@ -257,6 +288,15 @@ function rowForLine(line: number): SourceLineMetrics {
   return metricsByLine.value.get(line) ?? placeholderRow(line);
 }
 
+/** One rendered document row. `line` null marks a blank gap between source runs. */
+interface TableRow {
+  /** 1-based document row — scroll position and Vue key. */
+  doc: number;
+  /** Source line, or null for a blank gap row. */
+  line: number | null;
+  metrics: SourceLineMetrics | null;
+}
+
 const windowStart = computed(() => {
   const n = lineExtent.value;
   if (n === 0 || !virtualize.value) return 0;
@@ -264,18 +304,35 @@ const windowStart = computed(() => {
   return Math.max(0, Math.min(raw, n - 1));
 });
 
-const windowRows = computed(() => {
+const windowRows = computed<TableRow[]>(() => {
   const n = lineExtent.value;
-  if (n === 0) return [] as SourceLineMetrics[];
-  if (!virtualize.value && !sparseMetrics.value) return props.file.lines;
+  if (n === 0) return [] as TableRow[];
+  const sparse = sparseRows.value;
+  if (sparse == null && !virtualize.value && !sparseMetrics.value) {
+    return props.file.lines.map((row) => ({ doc: row.line, line: row.line, metrics: row }));
+  }
   const measured =
     viewportHeight.value > 0 ? Math.ceil(viewportHeight.value / rowH.value) : 0;
   const vp = Math.max(FALLBACK_VIEWPORT_ROWS, measured);
   const start = windowStart.value;
   const count = Math.min(n - start, virtualize.value ? vp + ROW_OVERSCAN * 2 : n);
-  const out: SourceLineMetrics[] = [];
+  const out: TableRow[] = [];
   for (let i = 0; i < count; i++) {
-    out.push(rowForLine(start + i + 1));
+    const index = start + i;
+    const line = sparse ? (sparse[index] ?? 0) : index + 1;
+    // Sparse metrics: a line with no metric row stays `null` (blank cells),
+    // not a placeholder that paints empty bar tracks.
+    const metrics =
+      line > 0
+        ? sparseMetrics.value
+          ? (metricsByLine.value.get(line) ?? null)
+          : rowForLine(line)
+        : null;
+    out.push(
+      line > 0
+        ? { doc: index + 1, line, metrics }
+        : { doc: index + 1, line: null, metrics: null },
+    );
   }
   return out;
 });
@@ -289,20 +346,30 @@ const bottomPadPx = computed(() => {
   return Math.max(0, (lineExtent.value - windowStart.value - shown) * rowH.value);
 });
 
-/** Precompute bar column maxima once per file (avoid O(n) per cell). */
+/** Maxima for `countBar` fills (avoid O(n) per cell). `bar` is always a 0..1 fraction. */
 const barMaxByCol = computed(() => {
   const maxes: Record<string, number> = {};
   for (const col of columns.value) {
-    if (col.kind !== 'bar') continue;
+    if (col.kind !== 'countBar') continue;
     let max = 1;
     for (const row of props.file.lines) {
       const n = row.values[col.id];
-      if (typeof n === 'number' && n > max) max = n;
+      if (typeof n === 'number' && Number.isFinite(n) && n > max) max = n;
     }
     maxes[col.id] = max;
   }
   return maxes;
 });
+
+function isBarKind(kind: string): boolean {
+  return kind === 'bar' || kind === 'countBar';
+}
+
+/** Zero / missing → no stub (1130 Source metrics). */
+function hasBarValue(row: SourceLineMetrics | null, colId: string): boolean {
+  const v = row?.values[colId];
+  return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
 
 function onBodyScroll() {
   const el = scrollEl.value;
@@ -319,13 +386,24 @@ function setScrollLeft(left: number) {
   if (headEl.value) headEl.value.scrollLeft = left;
 }
 
-/** Bring a 1-based line into view (works with the virtual window). */
+/** Bring a 1-based source line into view (works with the virtual window). */
 function scrollToLine(line: number) {
   const el = scrollEl.value;
   if (!el) return;
+  const sparse = sparseRows.value;
+  if (sparse) {
+    const row = sparse.indexOf(line) + 1;
+    if (row < 1) return;
+    scrollToDocRow(el, row);
+    return;
+  }
   if (line < 1 || line > lineExtent.value) return;
+  scrollToDocRow(el, line);
+}
+
+function scrollToDocRow(el: HTMLElement, row: number) {
   const h = rowH.value;
-  const top = (line - 1) * h;
+  const top = (row - 1) * h;
   const view = el.clientHeight || viewportHeight.value || h * FALLBACK_VIEWPORT_ROWS;
   // One policy: place the line about a third down the viewport (no scrollIntoView).
   const next = Math.max(0, top - Math.floor(view / 3));
@@ -368,22 +446,58 @@ function isTextCol(col: { id: string; kind: string }): boolean {
   return col.kind === 'text' || col.id === 'address' || col.id === 'assembly';
 }
 
+/**
+ * Value metrics (bars + percent/number) share 16px outer / 12px between padding.
+ * Text cols (Address / Assembly / #) stay on the default cell pad.
+ */
+function isValueMetricKind(kind: string): boolean {
+  return kind === 'bar' || kind === 'countBar' || kind === 'percent' || kind === 'number';
+}
+
+const valueMetricColIds = computed(() =>
+  columns.value.filter((c) => isValueMetricKind(c.kind)).map((c) => c.id),
+);
+
+function valueMetricEdgeClass(colId: string): Record<string, boolean> {
+  const ids = valueMetricColIds.value;
+  const i = ids.indexOf(colId);
+  if (i < 0) return {};
+  return {
+    'pr-src-metrics__metric--first': i === 0,
+    'pr-src-metrics__metric--last': i === ids.length - 1,
+  };
+}
+
 const colSpan = computed(() => columns.value.length + (props.showLineNumbers ? 1 : 0));
 
-function isZeroMetric(row: SourceLineMetrics): boolean {
+/** A diff-pane filler row: this side owns no source line, so it has no values. */
+function isBlankRow(row: TableRow): boolean {
+  return row.metrics != null && Object.keys(row.metrics.values).length === 0;
+}
+
+/** Diff tint class for this view line, or null on a plain table. */
+function rowToneClass(row: TableRow): string | null {
+  if (row.line == null) return null;
+  const tone = props.rowTones?.[row.line];
+  return tone ? `pr-src-metrics__row--${tone}` : null;
+}
+
+function isZeroMetric(row: SourceLineMetrics | null): boolean {
   const colId = props.dimZeroFor;
-  if (!colId) return false;
+  if (!colId || !row) return false;
   const v = row.values[colId];
   return v == null || v === '' || v === 0;
 }
 
-function cellText(row: SourceLineMetrics, colId: string): string {
-  const v = row.values[colId];
+function cellText(row: SourceLineMetrics | null, colId: string): string {
+  const v = row?.values[colId];
   if (v == null) return '';
   if (typeof v === 'number') {
     const col = props.file.metricsColumns.find((c) => c.id === colId);
+    // `bar` (0..1) and `percent` show `%`; countBar / number keep the absolute value.
+    // Clamp so an out-of-contract pack (e.g. RelTime ticks) cannot paint `20000%`.
     if (col?.kind === 'percent' || col?.kind === 'bar') {
-      return `${Math.round(v * 100)}%`;
+      return `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
     }
     return String(Math.round(v * 100) / 100);
   }
@@ -391,24 +505,27 @@ function cellText(row: SourceLineMetrics, colId: string): string {
 }
 
 /** Assembly search chips (same tokens as Compute Load CSV field list). */
-function assemblyHighlightParts(row: SourceLineMetrics) {
+function assemblyHighlightParts(row: SourceLineMetrics | null, line: number | null) {
   const text = cellText(row, 'assembly');
   const q = props.searchQuery?.trim() ?? '';
-  if (!q || !matchSet.value.has(row.line)) return [{ text, match: false as const }];
+  if (!q || line == null || !matchSet.value.has(line)) return [{ text, match: false as const }];
   return highlightParts(text, q);
 }
 
-function barWidth(row: SourceLineMetrics, colId: string): number {
-  const v = row.values[colId];
+function barWidth(row: SourceLineMetrics | null, colId: string): number {
+  const v = row?.values[colId];
   if (typeof v !== 'number' || v <= 0) return 0;
   const col = props.file.metricsColumns.find((c) => c.id === colId);
-  if (col?.kind === 'bar' && v <= 1) return Math.min(100, v * 100);
-  const max = barMaxByCol.value[colId] ?? 1;
-  return Math.min(100, (v / max) * 100);
+  if (col?.kind === 'bar') return Math.min(100, Math.max(0, v) * 100);
+  if (col?.kind === 'countBar') {
+    const max = barMaxByCol.value[colId] ?? 1;
+    return Math.min(100, (v / max) * 100);
+  }
+  return 0;
 }
 
-function onStallEnter(e: MouseEvent, row: SourceLineMetrics) {
-  if (!row.stallBreakdown?.length) return;
+function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null) {
+  if (!row?.stallBreakdown?.length) return;
   const total = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
   const box = el?.getBoundingClientRect();
@@ -437,6 +554,7 @@ const styleVars = computed(() => {
 <template>
   <div
     class="pr-src-metrics"
+    :class="{ 'pr-src-metrics--toned': rowTones }"
     :style="styleVars"
     data-testid="source-metrics"
   >
@@ -485,7 +603,13 @@ const styleVars = computed(() => {
               v-for="col in columns"
               :key="col.id"
               :title="col.label"
-              :class="{ 'pr-src-metrics__left': isTextCol(col) }"
+              :class="[
+                {
+                  'pr-src-metrics__left': isTextCol(col),
+                  'pr-src-metrics__metric-pad': isValueMetricKind(col.kind),
+                },
+                isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+              ]"
             >
               <span class="pr-src-metrics__th-label">{{ col.label }}</span>
               <span
@@ -536,16 +660,23 @@ const styleVars = computed(() => {
           </tr>
           <tr
             v-for="row in windowRows"
-            :key="row.line"
-            :data-line="row.line"
-            :class="{
-              'pr-src-metrics__row--current': currentLine === row.line,
-              'pr-src-metrics__row--correlated': correlatedSet.has(row.line),
-              'pr-src-metrics__row--match': matchSet.has(row.line),
-              'pr-src-metrics__row--dim': isZeroMetric(row),
-            }"
+            :key="row.doc"
+            :data-line="row.line ?? undefined"
+            :class="[
+              rowToneClass(row),
+              {
+                'pr-src-metrics__row--current': currentDocRow != null
+                  ? row.doc === currentDocRow
+                  : row.line != null && currentLine === row.line,
+                'pr-src-metrics__row--correlated': row.line != null && correlatedSet.has(row.line),
+                'pr-src-metrics__row--match': row.line != null && matchSet.has(row.line),
+                'pr-src-metrics__row--dim': isZeroMetric(row.metrics),
+                'pr-src-metrics__row--gap': row.line == null,
+                'pr-src-metrics__row--blank': isBlankRow(row),
+              },
+            ]"
             :style="{ height: `${rowHeightCss || 20}px` }"
-            @click="emit('row-click', row.line)"
+            @click="row.line != null && emit('row-click', row.line)"
           >
             <td
               v-if="showLineNumbers"
@@ -558,36 +689,47 @@ const styleVars = computed(() => {
               v-for="col in columns"
               :key="col.id"
               :data-col="col.id"
-              :class="{
-                'pr-src-metrics__num': col.kind !== 'bar' && !isTextCol(col),
-                'pr-src-metrics__text': isTextCol(col),
-                'pr-src-metrics__addr': col.id === 'address',
-                'pr-src-metrics__asm': col.id === 'assembly',
-                'pr-src-metrics__bar-cell': col.kind === 'bar',
-              }"
-              @mouseenter="col.id === 'samplingStall' ? onStallEnter($event, row) : undefined"
+              :class="[
+                {
+                  'pr-src-metrics__num': !isBarKind(col.kind) && !isTextCol(col),
+                  'pr-src-metrics__text': isTextCol(col),
+                  'pr-src-metrics__addr': col.id === 'address',
+                  'pr-src-metrics__asm': col.id === 'assembly',
+                  'pr-src-metrics__bar-cell': isBarKind(col.kind),
+                  'pr-src-metrics__metric-pad': isValueMetricKind(col.kind),
+                },
+                isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+              ]"
+              @mouseenter="col.id === 'samplingStall' ? onStallEnter($event, row.metrics) : undefined"
               @mouseleave="col.id === 'samplingStall' ? onStallLeave() : undefined"
             >
-              <template v-if="col.kind === 'bar'">
-                <!-- Sketch: hatch background, solid used fill, % at the right end -->
-                <span class="pr-src-metrics__bar-track">
-                  <span
-                    class="pr-src-metrics__bar-fill"
-                    :style="{ width: `${barWidth(row, col.id)}%` }"
-                  />
-                  <span class="pr-src-metrics__bar-label">{{ cellText(row, col.id) }}</span>
+              <template v-if="row.line == null" />
+              <template v-else-if="isBarKind(col.kind)">
+                <!-- 1130: left blue fill + right label; zero/missing stay blank. -->
+                <span
+                  v-if="row.metrics != null && !isBlankRow(row) && hasBarValue(row.metrics, col.id)"
+                  class="pr-src-metrics__bar"
+                  data-testid="source-metric-bar"
+                >
+                  <span class="pr-src-metrics__bar-track">
+                    <span
+                      class="pr-src-metrics__bar-fill"
+                      :style="{ width: `${barWidth(row.metrics, col.id)}%` }"
+                    />
+                  </span>
+                  <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
                 </span>
               </template>
               <template v-else-if="col.id === 'assembly' && searchQuery.trim()">
                 <span
-                  v-for="(part, i) in assemblyHighlightParts(row)"
+                  v-for="(part, i) in assemblyHighlightParts(row.metrics, row.line)"
                   :key="i"
                   :class="{ 'pr-field-match': part.match }"
                   :data-testid="part.match ? 'source-asm-match' : undefined"
                 >{{ part.text }}</span>
               </template>
               <template v-else>
-                {{ cellText(row, col.id) }}
+                {{ cellText(row.metrics, col.id) }}
               </template>
             </td>
           </tr>
@@ -649,12 +791,14 @@ const styleVars = computed(() => {
                 {{ r.value }}
               </td>
               <td class="pr-src-metrics__tip-pct">
-                <!-- Same capsule as Warp Occupancy: hatch unused + solid used + % inside the bar. -->
-                <span class="pr-src-metrics__bar-track pr-src-metrics__tip-bar">
-                  <span
-                    class="pr-src-metrics__bar-fill"
-                    :style="{ width: `${Math.min(100, Math.max(0, r.percent))}%` }"
-                  />
+                <!-- Same 1130 bar chrome as table cells: blue fill + % label. -->
+                <span class="pr-src-metrics__bar pr-src-metrics__tip-bar">
+                  <span class="pr-src-metrics__bar-track">
+                    <span
+                      class="pr-src-metrics__bar-fill"
+                      :style="{ width: `${Math.min(100, Math.max(0, r.percent))}%` }"
+                    />
+                  </span>
                   <span class="pr-src-metrics__bar-label">{{ r.percent.toFixed(2) }}%</span>
                 </span>
               </td>
@@ -686,7 +830,7 @@ const styleVars = computed(() => {
   flex: 0 0 auto;
   /* Titles live in a ~20px row — never show a scrollbar here; body drives scrollLeft. */
   overflow: hidden;
-  border-bottom: 1px solid #333333;
+  border-bottom: 1px solid var(--pr-border-separator, #2a2a2a);
   background: #2a2a2a;
   border-radius: 6px 6px 0 0;
 }
@@ -697,6 +841,8 @@ const styleVars = computed(() => {
   overflow-y: scroll;
   overflow-x: auto;
   scrollbar-gutter: stable;
+  /* Rubber-band is a visual transform; scrollTop stays clamped, so editor sync cannot cancel it. */
+  overscroll-behavior: none;
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar {
@@ -759,6 +905,7 @@ const styleVars = computed(() => {
   padding-right: 6px;
 }
 
+/* Navigate By target — the design keeps the header unmarked. */
 .pr-src-metrics__col-resize {
   position: absolute;
   top: 0;
@@ -830,6 +977,25 @@ const styleVars = computed(() => {
   color: #d4d4d4;
 }
 
+/*
+ * 1130 value-metric spacing (beats `.pr-src-metrics__table th, td { padding: 0 8px }`):
+ * 16px from group edge to first/last, 12px between (6px + 6px). Includes percent/number.
+ */
+.pr-src-metrics__table th.pr-src-metrics__metric-pad,
+.pr-src-metrics__table td.pr-src-metrics__metric-pad {
+  padding: 0 6px;
+}
+
+.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--first,
+.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--first {
+  padding-left: 16px;
+}
+
+.pr-src-metrics__table th.pr-src-metrics__metric-pad.pr-src-metrics__metric--last,
+.pr-src-metrics__table td.pr-src-metrics__metric-pad.pr-src-metrics__metric--last {
+  padding-right: 16px;
+}
+
 .pr-src-metrics__bar-cell {
   text-align: left;
   min-width: 110px;
@@ -837,48 +1003,41 @@ const styleVars = computed(() => {
   vertical-align: middle;
 }
 
-.pr-src-metrics__bar-track {
+/* 1130 SourceCodeCompare: full-width track; label overlays with 8px right inset. */
+.pr-src-metrics__bar {
   position: relative;
-  box-sizing: border-box;
   display: block;
   width: 100%;
-  /* v930-source: ~⅔ of the ~18px mono row — taller capsule than the old 10px. */
-  height: 14px;
-  border-radius: 7px;
-  border: 1px solid #333333;
-  overflow: hidden;
-  /* Unused remainder: diagonal hatch (v930-source). */
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      #3a3a3a,
-      #3a3a3a 2px,
-      #2a2a2a 2px,
-      #2a2a2a 4px
-    );
+  height: 16px;
+  box-sizing: border-box;
 }
 
-/* Used occupancy: solid fill from the left. */
+.pr-src-metrics__bar-track {
+  display: block;
+  width: 100%;
+  height: 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 .pr-src-metrics__bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
+  display: block;
   height: 100%;
-  border-radius: 7px 0 0 7px;
-  background: #4a4a4a;
+  border-radius: 4px 0 0 4px;
+  background: #3f64ae;
 }
 
 .pr-src-metrics__bar-label {
   position: absolute;
-  inset: 0 6px 0 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  color: #e8e8e8;
-  font-size: 11px;
-  line-height: 14px;
+  top: 0;
+  right: 8px;
+  color: #e6e6e6;
+  font-size: 12px;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-  z-index: 1;
 }
 
 .pr-src-metrics__row--current td {
@@ -912,19 +1071,82 @@ tr:hover td {
   background: #323232;
 }
 
+/* Diff plane: only tinted band states highlight; untinted rows stay flat. */
+.pr-src-metrics--toned
+  tbody
+  tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
+    .pr-src-metrics__row--modified
+  ):hover
+  td {
+  background: transparent;
+}
+
+/* Diff plane: the metrics row repeats the code band it sits beside (SourceDiffPane). */
+.pr-src-metrics__row--removed td,
+.pr-src-metrics__row--removed:hover td {
+  background: #472628;
+}
+
+/* Current-only (added) band: muted green paired with theme index 15 `#224332`. */
+.pr-src-metrics__row--added td,
+.pr-src-metrics__row--added:hover td {
+  background: #284728;
+}
+
+/*
+ * 1130 row rule: border-bottom 1px solid rgba(255,255,255,0.05) on metric bars
+ * only (# / Address / Assembly stay clear). Inset box-shadow so Sudu row height
+ * is unchanged. Tinted and blank diff rows are excluded on this selector
+ * so they stay unbroken (PR-DIFF-107 / PR-DIFF-111). A later
+ * `box-shadow: none` is less specific than this rule and would not clear them.
+ */
+.pr-src-metrics__table
+  tbody
+  tr:not(.pr-src-metrics__virt-pad):not(.pr-src-metrics__filler):not(.pr-src-metrics__row--gap):not(
+      .pr-src-metrics__row--removed
+    ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
+      .pr-src-metrics__row--blank
+    )
+  td.pr-src-metrics__bar-cell {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Diff plane: the modified band mirrors theme index 23 on the code plane. */
+.pr-src-metrics__row--modified td,
+.pr-src-metrics__row--modified:hover td {
+  background: #4a3924;
+}
+
 .pr-src-metrics__filler,
 .pr-src-metrics__filler td {
   pointer-events: none;
   cursor: default;
 }
 
+/* Blank separator between sparse source runs — not a reported line. */
+.pr-src-metrics__row--gap,
+.pr-src-metrics__row--gap td {
+  cursor: default;
+}
+
+.pr-src-metrics__row--gap:hover td {
+  background: transparent;
+}
+
+.pr-src-metrics__row--gap.pr-src-metrics__row--current td,
+.pr-src-metrics__row--gap.pr-src-metrics__row--current:hover td {
+  background: #2a2a2a;
+}
+
 .pr-src-metrics__filler:hover td {
   background: transparent;
 }
 
-/* Stall breakdown tip — v930-source: padded card, pill header row, hatch bars.
+/* Stall breakdown tip — v930-source: padded card, pill header row, solid bars.
    Teleported to body; z-index above Source chrome so a left-flipped tip stays visible. */
 .pr-src-metrics__tip {
+  /* Teleported to body, outside `.pr-src-metrics`, so the hatch token must live here. */
+  --table-bg: #1e1e1e;
   position: fixed;
   z-index: 1000;
   min-width: 340px;
@@ -1005,10 +1227,8 @@ tr:hover td {
   min-width: 120px;
 }
 
-/* Wider than table cells so "46.32%" fits inside the capsule. */
+/* Wider than table cells so "46.32%" fits beside the fill. */
 .pr-src-metrics__tip-bar {
-  display: block;
-  width: 100%;
   min-width: 96px;
 }
 </style>

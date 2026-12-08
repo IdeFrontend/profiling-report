@@ -1,6 +1,6 @@
 /**
  * Sub-Core Utilization (#181) — UnitUtilization → variable-height bars.
- * @see specs/core/adapt-emulate.spec.md PR-ASIM-017
+ * @see specs/core/adapt-emulate.spec.md PR-ASIM-022
  */
 import { describe, expect, it } from 'vitest';
 import { adaptEmulate, chromeTraceToSwimlane } from '../../src/index';
@@ -76,7 +76,7 @@ describe('unitUtilizationEmulate', () => {
     expect(events[1]).toMatchObject({ startTime: 1000, duration: 1, utilization: 0.25 });
   });
 
-  it('PR-ASIM-017: UnitUtilization.csv → Sub-Core utilization process with util heights', () => {
+  it('PR-ASIM-022: UnitUtilization.csv → Sub-Core utilization process with util heights', () => {
     const payloads = {
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),
@@ -99,7 +99,7 @@ describe('unitUtilizationEmulate', () => {
     expect(proc?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
   });
 
-  it('PR-ASIM-017b: hide Sub-Core card without UnitUtilization (DATA-30)', () => {
+  it('PR-ASIM-023: hide Sub-Core card without UnitUtilization (DATA-30)', () => {
     const model = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),

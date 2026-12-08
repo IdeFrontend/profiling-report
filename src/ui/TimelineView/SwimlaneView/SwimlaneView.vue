@@ -15,7 +15,7 @@ import {
   LANE_GROUP_HEADER_FILL,
   LANE_GROUP_HEADER_HEIGHT,
   LANE_GROUP_HEADER_HOVER,
-  LANE_HEIGHT,
+  flatLaneHeight,
   layoutHeaders,
   visualContentHeight,
   type CollapseAnimState,
@@ -39,6 +39,14 @@ import {
   COUNTER_HOVER_TIP_EST_W,
   placeFixedTip,
 } from '../../placeFixedTip';
+import {
+  COUNTER_MARKER_WHITE,
+  counterHoldLinkSegment,
+  counterMarkerClipBoxStyle,
+  counterMarkerHoldPx,
+  counterMarkerRingPx,
+  counterMarkerSizePx,
+} from '../../counterHoverMarkers';
 import Chevron from '../../Chevron.vue';
 import type { GutterMetric } from '../../../domain/gutterMetrics';
 import OverviewCharts from '../OverviewCharts/OverviewCharts.vue';
@@ -185,6 +193,8 @@ let gutterScrollSync = false;
 let gutterScrollSyncRaf = 0;
 /** True between an in-flight canvas `scroll-y` and its settle emit. */
 let canvasLiveScroll = false;
+/** Body gutter + card strips ignore hits while a lane-scroll ease is in flight. */
+let laneScrollLive = false;
 /**
  * Overlay scrollbar: hidden at rest, shown while the body scrolls, then fades
  * out after settle (paused while the pointer is over the strip). When visible
@@ -389,7 +399,7 @@ const altMeasureCrossBridge = computed(() => {
   };
 });
 const pinnedStripHeight = computed(() =>
-  pinnedRows.value.reduce((h, row) => h + (row.lane.rowCount ?? 1) * LANE_HEIGHT, 0),
+  pinnedRows.value.reduce((h, row) => h + flatLaneHeight(row.lane), 0),
 );
 /** Sticky overview strip height (N × OVERVIEW_LANE_H) — drives enter/leave CSS tween. */
 const pinnedOverviewHeight = computed(
@@ -432,11 +442,20 @@ function onCanvasHover(ev: SwimEvent | null, x: number, y: number): void {
 
 const counterTipStyle = computed(() => {
   const p = counterHover.value;
-  if (!p) return { position: 'fixed' as const, left: '0px', top: '0px' };
+  if (!p) {
+    return {
+      position: 'fixed' as const,
+      left: '0px',
+      top: '0px',
+      right: 'auto',
+      bottom: 'auto',
+    };
+  }
   // Flip / clamp inside the iframe viewport so a bottom-lane tip is not cropped
   // (memory util CounterTrack sits near the panel edge). Inline fixed chrome so
   // Teleport→body still paints if CSS is late/absent.
-  const { left, top } = placeFixedTip({
+  // Flipped axes use right/bottom (near-edge anchor); clear unused sides to `auto`.
+  const pos = placeFixedTip({
     x: p.clientX,
     y: p.clientY,
     tipW: COUNTER_HOVER_TIP_EST_W,
@@ -447,10 +466,107 @@ const counterTipStyle = computed(() => {
   return {
     position: 'fixed' as const,
     zIndex: 1000,
-    left: `${left}px`,
-    top: `${top}px`,
+    left: pos.left == null ? 'auto' : `${pos.left}px`,
+    right: pos.right == null ? 'auto' : `${pos.right}px`,
+    top: pos.top == null ? 'auto' : `${pos.top}px`,
+    bottom: pos.bottom == null ? 'auto' : `${pos.bottom}px`,
   };
 });
+
+type CounterMarkerRender = {
+  key: string;
+  color: string;
+  sampleClientX: number;
+  sampleClientY: number;
+  holdClientX: number;
+  holdClientY: number;
+  linkVisible: boolean;
+  sampleVisible: boolean;
+  emphasized: boolean;
+};
+
+/** One marker set per series (multi) or the active single-series pair. */
+const counterMarkerRenders = computed((): CounterMarkerRender[] => {
+  const p = counterHover.value;
+  if (!p) return [];
+  if (p.markers && p.markers.length > 0) {
+    return p.markers.map((m) => ({
+      key: m.seriesId,
+      color: m.color,
+      sampleClientX: m.sampleClientX,
+      sampleClientY: m.sampleClientY,
+      holdClientX: m.holdClientX,
+      holdClientY: m.holdClientY,
+      linkVisible: m.linkVisible,
+      sampleVisible: m.sampleVisible,
+      emphasized: m.emphasized,
+    }));
+  }
+  return [
+    {
+      key: 'active',
+      color: p.color,
+      sampleClientX: p.sampleClientX,
+      sampleClientY: p.sampleClientY,
+      holdClientX: p.dotClientX,
+      holdClientY: p.dotClientY,
+      linkVisible: p.linkVisible,
+      sampleVisible: p.sampleVisible,
+      emphasized: true,
+    },
+  ];
+});
+
+function counterHoldLinkStyle(
+  m: CounterMarkerRender,
+  clip: { left: number; top: number },
+) {
+  if (!m.linkVisible) return null;
+  // Stem in clip-box local coords — overflow:hidden cuts it at the track edge.
+  const seg = counterHoldLinkSegment(
+    m.sampleClientX - clip.left,
+    m.holdClientX - clip.left,
+    m.emphasized,
+  );
+  if (!seg) return null;
+  return {
+    position: 'absolute' as const,
+    left: `${seg.left}px`,
+    top: `${m.sampleClientY - clip.top}px`,
+    width: `${seg.width}px`,
+    height: '0px',
+    borderTop: `${counterMarkerRingPx(m.emphasized)}px solid ${COUNTER_MARKER_WHITE}`,
+    transform: 'translateY(-50%)',
+    pointerEvents: 'none' as const,
+    boxSizing: 'border-box' as const,
+    opacity: m.emphasized ? 1 : 0.55,
+  };
+}
+
+function counterMarkerDotStyle(
+  m: CounterMarkerRender,
+  clip: { left: number; top: number },
+  kind: 'sample' | 'hold',
+) {
+  const emphasized = m.emphasized;
+  const isSample = kind === 'sample';
+  return {
+    position: 'absolute' as const,
+    left: `${(isSample ? m.sampleClientX : m.holdClientX) - clip.left}px`,
+    top: `${(isSample ? m.sampleClientY : m.holdClientY) - clip.top}px`,
+    background: isSample ? 'transparent' : m.color,
+    border: isSample
+      ? `${counterMarkerRingPx(emphasized)}px solid ${COUNTER_MARKER_WHITE}`
+      : 'none',
+    width: `${(isSample ? counterMarkerSizePx : counterMarkerHoldPx)(emphasized)}px`,
+    height: `${(isSample ? counterMarkerSizePx : counterMarkerHoldPx)(emphasized)}px`,
+    borderRadius: '50%',
+    transform: 'translate(-50%, -50%)',
+    pointerEvents: 'none' as const,
+    boxSizing: 'border-box' as const,
+    opacity: counterMarkerRenders.value.length > 1 && !emphasized ? 0.55 : 1,
+  };
+}
 
 /** Card header Y from the same row walk as the canvas, shifted by rest + in-flight folds. */
 const cardHeaders = computed(() => {
@@ -476,17 +592,46 @@ const marqueePreviewLive = computed(() => livePreviewIds.value != null);
 
 const overviewElRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null);
 
+/** Extra px of card headers kept mounted above and below the body viewport. */
+const CARD_STRIP_OVERSCAN_PX = 240;
+/** Header that holds keyboard focus — stays mounted when scrolled out of the window. */
+const focusedCardId = ref<string | null>(null);
+
 const cardStrips = computed(() => {
   // Read the quantized chrome Y (same source as the overview transform) so the strips
   // stay pixel-locked to the gutter Card spacers instead of the canvas float.
   const scrollY = chromeScrollY.value;
   const pad = overviewContentPad.value;
-  // Bake the scroll offset into each strip's `top` and keep every strip mounted.
-  // Off-screen strips are clipped by the container's `overflow: hidden`; keeping them
-  // in the DOM preserves keyboard focus on a `role="button"` header scrolled out of
-  // view (a viewport filter would unmount the focused node and drop focus).
-  return cardHeaders.value.map((h) => ({ ...h, top: h.y + pad - scrollY }));
+  // Prefer the live box so a scroll after layout windows without waiting on ResizeObserver.
+  // Always read bodyViewportH too: clientHeight is not reactive, so a resize that does
+  // not also scroll would otherwise keep the last window. The larger of the two wins
+  // (live box can lead the observer). Unknown viewport (both 0) keeps every strip.
+  const liveH = bodyRef.value?.clientHeight ?? 0;
+  const viewH = Math.max(liveH, bodyViewportH.value);
+  const focused = focusedCardId.value;
+  const out: { id: string; name: string; y: number; expanded: boolean; top: number }[] = [];
+  for (const h of cardHeaders.value) {
+    const top = h.y + pad - scrollY;
+    const inWindow =
+      viewH <= 0 ||
+      (top + LANE_GROUP_HEADER_HEIGHT > -CARD_STRIP_OVERSCAN_PX &&
+        top < viewH + CARD_STRIP_OVERSCAN_PX);
+    if (inWindow || h.id === focused) out.push({ ...h, top });
+  }
+  return out;
 });
+
+function onCardStripsFocusIn(e: FocusEvent): void {
+  const el = (e.target as HTMLElement | null)?.closest?.('[data-card-id]');
+  focusedCardId.value = el?.getAttribute('data-card-id') ?? null;
+}
+
+function onCardStripsFocusOut(e: FocusEvent): void {
+  const next = e.relatedTarget as Node | null;
+  const root = e.currentTarget as HTMLElement;
+  if (next && root.contains(next)) return;
+  focusedCardId.value = null;
+}
 
 let bodyResizeObserver: ResizeObserver | null = null;
 
@@ -704,11 +849,15 @@ function applyScrollChromeTransforms(y: number): void {
   }
 }
 
-/** Gutter + card/overview chrome from one Y; both follow the quantized scrollTop. */
+/** Gutter + card/overview chrome from one Y. A scrollTop write is not read back
+ * in the same turn — that forced a layout of every gutter row. */
 function syncScrollChromeFromY(y: number): void {
-  setGutterScrollTop(y);
-  const gutterY = gutterRef.value?.root?.scrollTop;
-  const chromeY = gutterY != null && Number.isFinite(gutterY) ? gutterY : y;
+  const wrote = setGutterScrollTop(y);
+  let chromeY = y;
+  if (!wrote) {
+    const gutterY = gutterRef.value?.root?.scrollTop;
+    if (gutterY != null && Number.isFinite(gutterY)) chromeY = gutterY;
+  }
   chromeScrollY.value = chromeY;
   applyScrollChromeTransforms(chromeY);
 }
@@ -730,9 +879,9 @@ watch(
   },
 );
 
-function setGutterScrollTop(y: number): void {
+function setGutterScrollTop(y: number): boolean {
   const el = gutterRef.value?.root;
-  if (!el || Math.abs(el.scrollTop - y) <= 0.5) return;
+  if (!el || Math.abs(el.scrollTop - y) <= 0.5) return false;
   gutterScrollSync = true;
   el.scrollTop = y;
   if (gutterScrollSyncRaf) cancelAnimationFrame(gutterScrollSyncRaf);
@@ -742,6 +891,25 @@ function setGutterScrollTop(y: number): void {
     gutterScrollSyncRaf = 0;
     gutterScrollSync = false;
   });
+  return true;
+}
+
+function setLaneScrollLive(live: boolean): void {
+  if (laneScrollLive === live) return;
+  laneScrollLive = live;
+  stackRef.value?.classList.toggle('pr-swim-stack--lane-scrolling', live);
+}
+
+/** After the ease, the pointer is still — pick up the gutter row now under it. */
+function resolveGutterHoverFromPointer(): void {
+  const p = lastPointerClient;
+  if (!p || typeof document.elementFromPoint !== 'function') return;
+  const el = document.elementFromPoint(p.x, p.y);
+  const row = el?.closest?.('[data-lane-id]');
+  const gutter = gutterRef.value?.root;
+  if (!row || !gutter || !gutter.contains(row)) return;
+  const id = row.getAttribute('data-lane-id');
+  if (id) onLaneHover(id);
 }
 
 function onScrollY(scrollY: number, settled?: boolean) {
@@ -758,10 +926,15 @@ function onScrollY(scrollY: number, settled?: boolean) {
   if (moved) revealScrollbar();
   if (settled) {
     canvasLiveScroll = false;
+    setLaneScrollLive(false);
+    resolveGutterHoverFromPointer();
     emit('update:scrollY', y);
     if (scrollbarVisible.value) scheduleScrollbarHide();
     return;
   }
+  // Only an explicit in-flight frame (settled === false) freezes hits. A bare
+  // scroll-y without the flag is a test/parent poke, not a wheel ease.
+  if (moved && settled === false) setLaneScrollLive(true);
   if (moved) canvasLiveScroll = true;
 }
 
@@ -995,6 +1168,7 @@ defineExpose({
           :pinned-overview-ids="pinnedOverviewIds"
           :start-time="view.startTime"
           :end-time="view.endTime"
+          :time-origin="model?.minTime ?? 0"
           :gutter-width="localGutterWidth"
           :locale="locale"
           :measure-mode="measureMode"
@@ -1088,6 +1262,7 @@ defineExpose({
         :pinned-overview-ids="pinnedOverviewIds"
         :start-time="view.startTime"
         :end-time="view.endTime"
+        :time-origin="model?.minTime ?? 0"
         :gutter-width="localGutterWidth"
         :locale="locale"
         :measure-mode="measureMode"
@@ -1123,6 +1298,8 @@ defineExpose({
         :hovered-lane-id="hoveredLaneId"
         :locale="locale"
         :collapse-anim="collapseAnim"
+        :scroll-y="chromeScrollY - overviewContentPad"
+        :viewport-height="bodyViewportH"
         @scroll="onGutterScroll"
         @wheel.prevent="onStripWheel"
         @toggle-group="emit('toggle-group', $event)"
@@ -1179,6 +1356,8 @@ defineExpose({
           '--pr-card-header-fill': LANE_GROUP_HEADER_FILL,
           '--pr-card-header-hover': LANE_GROUP_HEADER_HOVER,
         }"
+        @focusin="onCardStripsFocusIn"
+        @focusout="onCardStripsFocusOut"
       >
         <div
           v-for="strip in cardStrips"
@@ -1186,6 +1365,7 @@ defineExpose({
           role="button"
           tabindex="0"
           class="pr-card-strip"
+          :data-card-id="strip.id"
           :data-testid="`card-strip-${strip.id}`"
           :aria-expanded="strip.expanded"
           :aria-label="strip.name"
@@ -1260,27 +1440,59 @@ defineExpose({
     <Teleport to="body">
       <CounterHoverTip
         v-if="counterHover"
-        :name="counterHover.name"
-        :utilization="counterHover.utilization"
-        :using-kb="counterHover.usingKb"
+        :rows="counterHover.rows"
+        :sample-time-label="counterHover.sampleTimeLabel"
+        :active-label="counterHover.activeRowLabel"
         :style-pos="counterTipStyle"
-        :locale="locale"
       />
       <div
-        v-if="counterHover"
-        class="pr-counter-hover-dot"
-        data-testid="counter-hover-dot"
-        :style="{
-          left: `${counterHover.dotClientX}px`,
-          top: `${counterHover.dotClientY}px`,
-          background: counterHover.color,
-        }"
-      />
+        v-if="counterHover && counterMarkerRenders.length > 0"
+        class="pr-counter-hover-clip"
+        data-testid="counter-hover-clip"
+        :style="counterMarkerClipBoxStyle(counterHover.clipRect)"
+      >
+        <template
+          v-for="m in counterMarkerRenders"
+          :key="m.key"
+        >
+          <div
+            v-if="counterHoldLinkStyle(m, counterHover.clipRect)"
+            class="pr-counter-hover-link"
+            data-testid="counter-hover-link"
+            :style="counterHoldLinkStyle(m, counterHover.clipRect)!"
+          />
+          <div
+            v-if="m.sampleVisible"
+            class="pr-counter-hover-dot pr-counter-hover-dot--sample"
+            data-testid="counter-hover-sample"
+            :style="counterMarkerDotStyle(m, counterHover.clipRect, 'sample')"
+          />
+          <div
+            class="pr-counter-hover-dot pr-counter-hover-dot--hold"
+            data-testid="counter-hover-dot"
+            :style="counterMarkerDotStyle(m, counterHover.clipRect, 'hold')"
+          />
+        </template>
+      </div>
     </Teleport>
   </div>
 </template>
 
 <style scoped>
+/* Lane-scroll ease: a covering hit target on the gutter host swallows row
+ * hover without `pointer-events: none` on the host (follow-up wheels still
+ * reach @wheel → handleWheel). Card strips are few and stay none. */
+.pr-swim-stack--lane-scrolling :deep(.pr-body-gutter)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.pr-swim-stack--lane-scrolling .pr-card-strip,
+.pr-swim-stack--lane-scrolling :deep(.pr-card-strip *) {
+  pointer-events: none;
+}
+
 .pr-swim-stack {
   position: relative;
   display: flex;
@@ -1454,6 +1666,7 @@ defineExpose({
 
 .pr-body-gutter {
   box-sizing: border-box;
+  position: relative;
 }
 
 /* Pin to used gutter column so the handle stays on the seam when the column shrinks. */
@@ -1566,5 +1779,24 @@ defineExpose({
 
 .pr-stack-cursor--snapped {
   background: #4c4c4c;
+}
+</style>
+
+<!--
+  Unscoped chrome for Teleport → body (OverviewCharts value-dot parity). Geometry
+  is also inlined on the node so the marker stays visible if CSS is late/absent.
+-->
+<style>
+.pr-counter-hover-dot--sample {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.pr-counter-hover-dot--hold {
+  /* White 1px ring around the opaque series-colored hold disc. */
+  box-shadow: 0 0 0 1px #fff;
+}
+
+.pr-counter-hover-link {
+  pointer-events: none;
 }
 </style>

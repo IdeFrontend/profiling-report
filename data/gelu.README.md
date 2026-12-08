@@ -25,6 +25,7 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | Embed | Surface |
 |-------|---------|
 | `core_0_tracing_report_0.json` | Timeline (native name; µs contract [DATA-46](../docs/context/decisions/interim/DATA.md#data-46)); Trace `ph:C` mem util pipes → swim **Memory utilization** CounterTracks ([DATA-57](../docs/context/decisions/DATA.md) / #208) |
+| `aicore_utilization.json` / `AiCoreOccupancy.csv` | Swim **AICore utilization** coverage Card (AIC / AIV0 / AIV1) — [DATA-60](../docs/context/decisions/DATA.md) / [UI-66](../docs/context/decisions/UI.md) / [#180](https://github.com/IdeFrontend/profiling-report/issues/180) |
 | `KernelInfo.csv` | Packed when present; **not** used for summary chrome ([DATA-47](../docs/context/decisions/DATA.md)) |
 | `PipeUtilizationHist.csv` / `PipesUtilization.csv` | PIPE occupancy |
 | `ArchDiagramMetrics.csv` | Architecture Diagram (`archDiagram`, interim plated chrome [DATA-48a](../docs/context/decisions/interim/DATA.md)) |

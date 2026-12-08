@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { computed, h, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import PrIcon from '../PrIcon.vue';
 import CloseButton from '../CloseButton.vue';
 import ToolbarSearch from './ToolbarSearch.vue';
+import BaselinePicker from './BaselinePicker/BaselinePicker.vue';
+import CardMetricSelect from '../TimelineView/SwimlaneView/CardMetricSelect.vue';
 import type {
+  Baseline,
+  BaselinePick,
   ReportOperator,
   TimeDisplayMode,
   TimelineTraceKind,
@@ -17,6 +21,7 @@ import {
   normalizeDependencyDepth,
 } from '../../domain/types';
 import { t, type MessageKey } from '../../i18n';
+import { baselineDisplayTitle } from '../../domain/baselineTitle';
 import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
 /* PyPTO multi-color glyphs — img, not PrIcon masks (masks kill #5291FF accents). */
 import shortcutMouseWheel from '../icons/shortcuts/mouse-scrollwheel-dark.svg';
@@ -42,7 +47,6 @@ const props = withDefaults(
     clockFreqMHz?: number;
     dependencyDepth: number;
     locale?: string;
-    title?: string;
     measureMode?: boolean;
     operators?: ReportOperator[];
     selectedOperatorId?: string | null;
@@ -52,28 +56,63 @@ const props = withDefaults(
     /** Opens in a new tab from the trailing help button. */
     userGuideUrl?: string;
     /** Active secondary tab (UI-37). */
-    activeTab?: 'timeline' | 'source';
+    activeTab?: 'overview' | 'timeline' | 'source';
     /** When true, 源码 is selectable. */
     sourceTabEnabled?: boolean;
+    /** When true, 概览 is selectable (models with operator rows). */
+    overviewTabEnabled?: boolean;
+    /** Source-compare mode: swaps the source chrome for the compare controls. */
+    compareMode?: boolean;
+    /** True when a saved baseline with a source correlation exists to compare against. */
+    compareAvailable?: boolean;
+    /** Host embeds the Source surface alone: omit the view-tab strip. */
+    hideTabs?: boolean;
+    /** Compare chrome: the selected saved baseline id. */
+    primaryBaselineId?: string | null;
+    /** Compare chrome: operators of the selected baseline. */
+    compareOperators?: ReportOperator[];
+    /** Compare chrome: the selected operator id. */
+    compareOperatorId?: string | null;
+    /** Compare-only search. Kept off the timeline query. */
+    compareSearchQuery?: string;
     /**
      * Single-file HTML export. Hosts that already *are* that bundle (report-shell)
      * leave this false. Playground (and other hosts that serve the shell template)
      * pass true when original report bytes exist.
      */
     htmlExportAvailable?: boolean;
+    /** Host-owned baseline list (对比基线); forwarded to the BaselinePicker. */
+    baselines?: Baseline[];
+    /** Host file dialog for the + press; absent = the baseline control is hidden. */
+    pickBaselineFile?: () => Promise<BaselinePick | null>;
+    /** Recent performance reports (Add Recent view); forwarded to the BaselinePicker. */
+    recentBaselines?: Baseline[];
+    /** Comparison rows exist — the picker swaps 基线对比 for 取消对比. */
+    comparing?: boolean;
   }>(),
   {
     userGuideUrl: DEFAULT_USER_GUIDE_URL,
     activeTab: 'timeline',
     sourceTabEnabled: false,
+    overviewTabEnabled: false,
+    compareMode: false,
+    compareAvailable: false,
+    hideTabs: false,
+    primaryBaselineId: null,
+    compareOperators: undefined,
+    compareOperatorId: null,
+    compareSearchQuery: '',
     htmlExportAvailable: false,
     clockFreqMHz: undefined,
     locale: undefined,
-    title: undefined,
     operators: undefined,
     selectedOperatorId: undefined,
     timelineTraces: undefined,
     selectedTimelineTraceId: undefined,
+    baselines: undefined,
+    pickBaselineFile: undefined,
+    recentBaselines: undefined,
+    comparing: false,
   },
 );
 
@@ -85,14 +124,29 @@ const emit = defineEmits<{
   'update:measureMode': [value: boolean];
   'update:selectedOperatorId': [id: string];
   'update:selectedTimelineTraceId': [id: TimelineTraceKind];
-  'update:activeTab': [tab: 'timeline' | 'source'];
+  'update:activeTab': [tab: 'overview' | 'timeline' | 'source'];
   'zoom-to-fit': [];
   'zoom-in': [];
   'zoom-out': [];
   'update:zoomPercent': [value: number];
   'open-user-guide': [url: string];
   'export-html': [];
+  'update:baselines': [baselines: Baseline[]];
+  'compare-baselines': [baselines: Baseline[]];
+  'cancel-comparison': [];
   'open-cannwork': [];
+  'update:primaryBaselineId': [id: string];
+  'update:compareOperatorId': [id: string];
+  'compare-enter': [];
+  'compare-exit': [];
+  'compare-find-next': [];
+  'compare-find-prev': [];
+  'compare-find-search': [];
+  'compare-nav-highest': [];
+  'compare-nav-lowest': [];
+  'compare-sort-asc': [];
+  'compare-sort-desc': [];
+  'update:compareSearchQuery': [value: string];
 }>();
 
 const TIMELINE_TRACE_LABEL_KEY: Record<TimelineTraceKind, MessageKey> = {
@@ -104,6 +158,28 @@ const TIMELINE_TRACE_LABEL_KEY: Record<TimelineTraceKind, MessageKey> = {
 function timelineTraceLabel(id: TimelineTraceKind): string {
   return t(TIMELINE_TRACE_LABEL_KEY[id], props.locale);
 }
+
+/** Shared download glyph for the timeline and compare export buttons. */
+const ExportHtmlIcon = () =>
+  h(
+    'svg',
+    { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+    [
+      h('path', {
+        d: 'M8 2v8M5.2 7.8 8 10.6l2.8-2.8',
+        stroke: 'currentColor',
+        'stroke-width': '1.3',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      }),
+      h('path', {
+        d: 'M3 12.5h10',
+        stroke: 'currentColor',
+        'stroke-width': '1.3',
+        'stroke-linecap': 'round',
+      }),
+    ],
+  );
 
 function onDepthChange(event: Event) {
   // A cleared number input reads as '' — normalizeDependencyDepth turns that (and
@@ -152,6 +228,28 @@ const opTriggerRef = ref<HTMLButtonElement | null>(null);
 const opMenuRef = ref<HTMLElement | null>(null);
 
 const showOperatorSelector = computed(() => (props.operators?.length ?? 0) > 1);
+
+const compareReportOptions = computed(() => (props.baselines ?? []).map((b) => b.id));
+const compareReportLabel = (id: string): string => {
+  const baseline = props.baselines?.find((b) => b.id === id);
+  return baseline ? baselineDisplayTitle(baseline) : id;
+};
+const compareOperatorOptions = computed(() => (props.compareOperators ?? []).map((o) => o.id));
+const compareOperatorLabel = (id: string): string =>
+  props.compareOperators?.find((o) => o.id === id)?.label ?? id;
+/** Field captions, same colon rule as the aside baseline row (`Report:` / `报告：`). */
+function compareFieldCaption(key: 'sourceDiffReport' | 'sourceDiffOperator'): string {
+  const zh = (props.locale ?? 'zh').toLowerCase().startsWith('zh');
+  return `${t(key, props.locale)}${zh ? '：' : ':'}`;
+}
+const compareReportAriaLabel = computed(() => {
+  const id = props.primaryBaselineId;
+  return `${t('sourceDiffReport', props.locale)}: ${id ? compareReportLabel(id) : ''}`;
+});
+const compareOperatorAriaLabel = computed(() => {
+  const id = props.compareOperatorId;
+  return `${t('sourceDiffOperator', props.locale)}: ${id ? compareOperatorLabel(id) : ''}`;
+});
 const showTimelineTraceSelector = computed(() => (props.timelineTraces?.length ?? 0) > 1);
 
 /** Drop stale open state when the selector unmounts (e.g. host swaps to a single-op source). */
@@ -391,6 +489,19 @@ watch(
   },
 );
 
+/**
+ * Conditional clip members change the toolbar's scrollWidth without changing
+ * its observed border box, so the ResizeObserver does not fire — re-scan when
+ * the baselines trigger or the HTML export button appear/disappear.
+ */
+watch(
+  [() => props.pickBaselineFile != null, () => props.htmlExportAvailable],
+  async () => {
+    await nextTick();
+    syncToolbarClipInert();
+  },
+);
+
 onUnmounted(() => {
   document.removeEventListener('pointerdown', onDisplayOutsidePointerDown);
   document.removeEventListener('keydown', onDisplayEscape);
@@ -403,7 +514,16 @@ onUnmounted(() => {
   toolbarClipRo = null;
 });
 
-defineExpose({ syncToolbarClipInert });
+const baselinePickerRef = ref<InstanceType<typeof BaselinePicker> | null>(null);
+
+/** Closes the baselines popover — the root calls it when the aside's
+ * Baseline / Operator bar is used (review PR #234; the bar stops pointerdown,
+ * so the popover's own outside-dismiss never sees those clicks). */
+function closeBaselinesPicker() {
+  baselinePickerRef.value?.close();
+}
+
+defineExpose({ syncToolbarClipInert, closeBaselinesPicker });
 
 function focusActiveOption() {
   const items = opMenuRef.value?.querySelectorAll<HTMLElement>('[data-testid="op-item"]');
@@ -477,6 +597,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 <template>
   <div
     class="pr-chrome"
+    :class="{ 'pr-chrome--compare': compareMode }"
     data-testid="report-toolbar"
   >
     <div
@@ -485,6 +606,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
       aria-hidden="true"
     />
     <nav
+      v-if="!hideTabs"
       class="pr-tabs"
       data-testid="report-tabs"
       :aria-label="t('reportViews', locale)"
@@ -556,10 +678,16 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
           </li>
         </ul>
       </div>
-      <span
-        v-else
-        class="pr-tabs__brand"
-      >{{ title || t('tabOp', locale) }}</span>
+      <button
+        v-if="overviewTabEnabled"
+        type="button"
+        class="pr-tabs__tab"
+        :class="{ 'pr-tabs__tab--active': activeTab === 'overview' }"
+        data-testid="tab-overview"
+        @click="emit('update:activeTab', 'overview')"
+      >
+        {{ t('tabOverview', locale) }}
+      </button>
       <button
         type="button"
         class="pr-tabs__tab"
@@ -1120,6 +1248,19 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
         <PrIcon name="stats" />
       </button>
 
+      <BaselinePicker
+        ref="baselinePickerRef"
+        data-toolbar-clip
+        :baselines="baselines ?? []"
+        :pick-baseline-file="pickBaselineFile"
+        :recent-baselines="recentBaselines"
+        :comparing="comparing"
+        :locale="locale"
+        @update:baselines="emit('update:baselines', $event)"
+        @compare-baselines="emit('compare-baselines', $event)"
+        @cancel-comparison="emit('cancel-comparison')"
+      />
+
       <button
         v-if="htmlExportAvailable"
         type="button"
@@ -1129,27 +1270,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
         :aria-label="t('exportHtml', locale)"
         @click="emit('export-html')"
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M8 2v8M5.2 7.8 8 10.6l2.8-2.8"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M3 12.5h10"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linecap="round"
-          />
-        </svg>
+        <ExportHtmlIcon />
       </button>
 
       <button
@@ -1165,12 +1286,140 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
     </div>
 
     <!-- Source first control bar (Left/Right View, Search, actions) sits on the tab
-         row — SourceView Teleports into this host (v930-source). -->
+         row — SourceView Teleports into this host (v930-source). Kept mounted (v-show,
+         not v-if) so the teleport target exists while SourceView mounts in the same
+         flush: a target resolved at mount is never re-resolved on the disabled flip. -->
     <div
-      v-else-if="activeTab === 'source'"
+      v-show="activeTab === 'source'"
       class="pr-toolbar pr-toolbar--source"
+      :class="{ 'pr-toolbar--compare': compareMode }"
       data-testid="source-chrome-host"
-    />
+    >
+      <template v-if="compareMode">
+        <div class="pr-compare__left">
+          <span class="pr-compare__title">{{ t('sourceDiffTitle', locale) }}</span>
+          <!-- Same labeled shared field as the aside baseline row (Report / Operator). -->
+          <span class="pr-compare__field">
+            <span class="pr-compare__sub pr-compare__sub--report">
+              <span class="pr-compare__k">{{ compareFieldCaption('sourceDiffReport') }}</span>
+              <CardMetricSelect
+                variant="inline"
+                test-id-prefix="compare-report"
+                :model-value="primaryBaselineId ?? ''"
+                :options="compareReportOptions"
+                :ariaLabel="compareReportAriaLabel"
+                :label-of="compareReportLabel"
+                @update:model-value="emit('update:primaryBaselineId', $event)"
+              />
+            </span>
+            <span
+              class="pr-compare__gap"
+              aria-hidden="true"
+            />
+            <span class="pr-compare__sub pr-compare__sub--operator">
+              <span class="pr-compare__k">{{ compareFieldCaption('sourceDiffOperator') }}</span>
+              <CardMetricSelect
+                variant="inline"
+                test-id-prefix="compare-operator"
+                :model-value="compareOperatorId ?? ''"
+                :options="compareOperatorOptions"
+                :ariaLabel="compareOperatorAriaLabel"
+                :label-of="compareOperatorLabel"
+                @update:model-value="emit('update:compareOperatorId', $event)"
+              />
+            </span>
+          </span>
+        </div>
+        <div class="pr-compare__right">
+          <button
+            type="button"
+            class="pr-compare__exit"
+            data-testid="compare-exit"
+            @click="emit('compare-exit')"
+          >
+            {{ t('sourceDiffExit', locale) }}
+          </button>
+          <ToolbarSearch
+            class="pr-compare-search"
+            :model-value="compareSearchQuery"
+            :locale="locale"
+            input-test-id="compare-search"
+            @update:model-value="emit('update:compareSearchQuery', $event)"
+            @submit="emit('compare-find-search')"
+          />
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-find-next"
+            :aria-label="t('sourceFindNext', locale)"
+            :title="t('sourceFindNext', locale)"
+            @click="emit('compare-find-next')"
+          >
+            <PrIcon name="chevron-down" />
+          </button>
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-find-prev"
+            :aria-label="t('sourceFindPrev', locale)"
+            :title="t('sourceFindPrev', locale)"
+            @click="emit('compare-find-prev')"
+          >
+            <PrIcon name="chevron-up" />
+          </button>
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-nav-highest"
+            :aria-label="t('sourceNavHighest', locale)"
+            :title="t('sourceNavHighest', locale)"
+            @click="emit('compare-nav-highest')"
+          >
+            <PrIcon name="to-top" />
+          </button>
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-sort-asc"
+            :aria-label="t('sourceSortAsc', locale)"
+            :title="t('sourceSortAsc', locale)"
+            @click="emit('compare-sort-asc')"
+          >
+            <PrIcon name="sort-asc" />
+          </button>
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-sort-desc"
+            :aria-label="t('sourceSortDesc', locale)"
+            :title="t('sourceSortDesc', locale)"
+            @click="emit('compare-sort-desc')"
+          >
+            <PrIcon name="sort-desc" />
+          </button>
+          <button
+            type="button"
+            class="pr-toolbar__icon-btn"
+            data-testid="compare-nav-lowest"
+            :aria-label="t('sourceNavLowest', locale)"
+            :title="t('sourceNavLowest', locale)"
+            @click="emit('compare-nav-lowest')"
+          >
+            <PrIcon name="to-bottom" />
+          </button>
+        </div>
+      </template>
+      <button
+        v-else
+        type="button"
+        class="pr-compare__btn pr-compare__btn--text"
+        data-testid="compare-enter"
+        :disabled="!compareAvailable"
+        @click="emit('compare-enter')"
+      >
+        {{ t('sourceDiffEnter', locale) }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -1230,18 +1479,6 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   gap: 2px;
   flex-shrink: 0;
   min-width: 0;
-}
-
-/* Matches .pr-op-select__trigger: the brand and the OP selector occupy the same
-   slot, so a pack with one operator must not read smaller than a multi-op pack. */
-.pr-tabs__brand {
-  margin-right: 8px;
-  padding: 4px 8px;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 26px;
-  color: #ffffff;
-  opacity: 0.95;
 }
 
 .pr-op-select {
@@ -1376,6 +1613,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   overflow-y: visible;
 }
 
+/* Compare chrome reuses the Timeline band: same 60px height, 8px padding and
+   #3a3a3a bottom edge, so the two toolbars line up (PR-TOOLBAR-041). */
+.pr-chrome--compare {
+  border-bottom-color: #3a3a3a;
+  min-height: 60px;
+  padding: 8px;
+}
+
 /* Source first control bar: same tab row, no extra margin/padding (v930-source). */
 .pr-toolbar--source {
   flex: 1 1 auto;
@@ -1384,6 +1629,17 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   margin: 0 0 0 auto;
   padding: 0;
   gap: 0;
+}
+
+.pr-toolbar--compare {
+  /* Wrap the action group to a second row instead of cropping it; at >=1280 the
+     single-row layout is unchanged. */
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-left: 0;
+  gap: 8px;
+  /* Wrapping removes horizontal overflow, so nothing needs clipping here. */
+  overflow-x: visible;
 }
 
 /* Search + zoom stay fully visible; rightmost icon actions are what get clipped. */
@@ -2024,5 +2280,183 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   width: 24px;
   height: 24px;
   flex-shrink: 0;
+}
+
+/* Source-compare chrome (v930 sketch): replaces the single-file source toolbar. */
+.pr-compare__left,
+.pr-compare__right {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pr-compare__left {
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.pr-compare__right {
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pr-compare__title {
+  font-size: 12px;
+  font-weight: 400;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+/* Aside baseline field chrome: one 28px rounded strip holds Report + Operator. */
+.pr-compare__field {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: rgba(42, 42, 42, 0.41);
+  overflow: hidden;
+}
+
+.pr-compare__sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.pr-compare__gap {
+  flex: 0 20 28px;
+  min-width: 8px;
+  align-self: stretch;
+}
+
+.pr-compare__sub--report {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pr-compare__sub--operator {
+  flex: 0 0 auto;
+}
+
+.pr-compare__k {
+  font-size: 12px;
+  line-height: 16px;
+  color: #999999;
+  white-space: nowrap;
+}
+
+.pr-compare__field :deep(.pr-metric-select) {
+  flex: 0 1 auto;
+  max-width: 11.5rem;
+  min-width: 26px;
+}
+
+.pr-compare__field :deep(.pr-metric-select__trigger) {
+  height: 20px;
+  padding: 0;
+}
+
+.pr-compare__field :deep(.pr-metric-select__trigger:hover),
+.pr-compare__field :deep(.pr-metric-select--open .pr-metric-select__trigger) {
+  border-color: transparent;
+}
+
+.pr-compare__field :deep(.pr-metric-select__label) {
+  color: #e6e6e6;
+}
+
+.pr-compare__field :deep(.pr-metric-select__chev) {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  background-color: #b3b3b3;
+  -webkit-mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+  mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
+}
+
+.pr-compare__field :deep(.pr-metric-select__chev::before) {
+  display: none;
+}
+
+.pr-compare__exit {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #343434;
+  color: #b4b4b4;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-compare__exit:hover {
+  background: #3d3d3d;
+}
+
+.pr-compare__btn:focus-visible,
+.pr-compare__exit:focus-visible {
+  outline: 1px solid var(--pr-accent, #5291ff);
+  outline-offset: 1px;
+}
+
+.pr-compare__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #b2b2b2;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pr-compare__btn:hover {
+  color: var(--pr-text, #e6e6e6);
+  border-color: #3a3a3a;
+}
+
+.pr-compare__btn--text {
+  /* The button is the host's first child; the teleported View caption follows it. */
+  margin-right: 8px;
+  white-space: nowrap;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #343434;
+  color: #b4b4b4;
+  font-size: 12px;
+}
+
+.pr-compare__btn--text:hover {
+  background: #3d3d3d;
+  color: #b4b4b4;
+}
+
+/* No baseline picked: the entry stays visible but greyed, as the 1130 mockup asks. */
+.pr-compare__btn--text:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pr-compare__btn--text:disabled:hover {
+  background: #343434;
+  color: #b4b4b4;
 }
 </style>

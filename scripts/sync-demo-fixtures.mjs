@@ -46,6 +46,8 @@ const copies = [
   ['data/ffn_dense.trace.json', 'ffn_dense.trace.json'],
   ['data/vector_muladd_plain.npu-rep', 'vector_muladd_plain.npu-rep'],
   ['data/gelu.npu-rep', 'gelu.npu-rep'],
+  ['data/aicore_util.npu-rep', 'aicore_util.npu-rep'],
+  ['data/simd_bank_conflicts.npu-rep', 'simd_bank_conflicts.npu-rep'],
   ['data/gather_2d.npu-rep', 'gather_2d.npu-rep'],
   ['data/roofline_multi.npu-rep', 'roofline_multi.npu-rep'],
   ['data/simt_gather_1d_roofline.npu-rep', 'simt_gather_1d_roofline.npu-rep'],
@@ -56,6 +58,17 @@ for (const [from, name] of copies) {
   assertNotLfsPointer(src)
   copyFileSync(src, join(destDir, name))
   console.log(`synced ${from} -> playground/public/data/${name}`)
+}
+
+/** 源码对比 demo: nested container plus the three leaf files. */
+const sourceDiffDir = join(destDir, 'source-diff')
+mkdirSync(sourceDiffDir, { recursive: true })
+for (const name of ['demo.npu-rep', 'left.npu-rep', 'mid.npu-rep', 'right.npu-rep']) {
+  const from = `data/source-diff/${name}`
+  const src = join(root, from)
+  assertNotLfsPointer(src)
+  copyFileSync(src, join(sourceDiffDir, name))
+  console.log(`synced ${from} -> playground/public/data/source-diff/${name}`)
 }
 
 /** Sudu Source-tab worker (TeaVM) — served same-origin from playground. */

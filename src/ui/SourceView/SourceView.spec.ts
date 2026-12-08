@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
+import type { SourceCorrelationModel } from '../../domain/types';
 import { t } from '../../i18n';
 import SourceView from './SourceView.vue';
 import { resetSuduRuntimeForTests } from './suduRuntime';
@@ -106,6 +107,7 @@ vi.mock('@sudu-ide/code-review', () => ({
     };
   }),
   newTextModel: vi.fn(() => ({ dispose: vi.fn() })),
+  newTextModelFromLines: vi.fn(() => ({ dispose: vi.fn() })),
 }));
 
 async function pickNavigate(
@@ -143,8 +145,10 @@ async function latestSuduEditor() {
 describe('SourceView', () => {
   beforeEach(async () => {
     resetSuduRuntimeForTests();
-    const { newEditor } = await import('@sudu-ide/code-review');
+    const { newEditor, newTextModel, newTextModelFromLines } = await import('@sudu-ide/code-review');
     vi.mocked(newEditor).mockClear();
+    vi.mocked(newTextModel).mockClear();
+    vi.mocked(newTextModelFromLines).mockClear();
   });
 
   it('PR-SOURCE-001: renders dual panes without dock shell', async () => {
@@ -168,6 +172,36 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="asm-table-pane"] [data-testid="source-metrics-head"]').exists()).toBe(
       true,
     );
+  });
+
+  it('PR-SOURCE-030: chrome follows a teleport host that appears after mount', async () => {
+    const errors: unknown[] = [];
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation() },
+      global: {
+        config: {
+          errorHandler: (err: unknown) => {
+            errors.push(err);
+          },
+        },
+      },
+    });
+    await flushPromises();
+    // No host yet: the chrome renders in place instead of teleporting into a null target.
+    expect(wrapper.find('[data-testid="source-view-toolbar"]').exists()).toBe(true);
+
+    const host = document.createElement('div');
+    host.dataset.testid = 'source-chrome-host';
+    document.body.appendChild(host);
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    expect(errors).toEqual([]);
+    expect(host.querySelector('[data-testid="source-view-toolbar"]')).not.toBeNull();
+
+    wrapper.unmount();
+    host.remove();
+    expect(errors).toEqual([]);
   });
 
   it('PR-SOURCE-002: mock badge visible for mock model', () => {
@@ -344,7 +378,7 @@ describe('SourceView', () => {
     const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
     await asmTable.find('tr[data-line="2"]').trigger('click');
     await flushPromises();
-    expect(wrapper.find('[data-testid="source-file-select"]').text()).toContain('sharpen.cpp');
+    expect(wrapper.find('[data-testid="source-file-select-label"]').text()).toContain('sharpen.cpp');
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     expect(sourceTable.find('tr[data-line="46"]').classes()).toContain('pr-src-metrics__row--current');
     expect(asmTable.find('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
@@ -365,7 +399,7 @@ describe('SourceView', () => {
     expect(asmTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
   });
 
-  it('PR-SOURCE-007: sketch toolbar controls are present', () => {
+  it('PR-SOURCE-007: sketch toolbar controls are present', async () => {
     const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     expect(wrapper.find('[data-testid="source-search"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-toolbar-actions"]').exists()).toBe(true);
@@ -383,13 +417,33 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="source-hide-zeros"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-toggle-shortcuts"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-user-guide"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-link-source"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-link-asm"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-view-select"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-redo-resolve"]').exists()).toBe(false);
     // Shared chrome pill (tokens.css) — same family as CSV / PIPE block selects.
-    expect(wrapper.find('[data-testid="source-file-select"]').classes()).toContain('pr-block-pill');
-    expect(wrapper.find('[data-testid="source-navigate-by"]').classes()).toContain('pr-block-pill');
-    expect(wrapper.find('[data-testid="source-asm-navigate-by"]').classes()).toContain('pr-block-pill');
+    expect(wrapper.find('[data-testid="source-file-select"]').element.closest('.pr-block-pill')).toBeTruthy();
+    expect(wrapper.find('[data-testid="source-navigate-by"]').element.closest('.pr-block-pill')).toBeTruthy();
+    expect(wrapper.find('[data-testid="source-asm-navigate-by"]').element.closest('.pr-block-pill')).toBeTruthy();
+    const src = (await import('./SourceView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-source-view__views-row\s*\{[^}]*flex:\s*0 1 auto/);
+    expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
+  });
+
+  it('PR-SOURCE-031: workspace pick button follows availability and emits', async () => {
+    const hidden = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    expect(hidden.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    hidden.unmount();
+
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true },
+    });
+    await flushPromises();
+    const button = wrapper.find('[data-testid="source-workspace-pick"]');
+    expect(button.exists()).toBe(true);
+    expect(button.attributes('aria-label')).toBe(t('sourceWorkspacePick'));
+    expect(button.classes()).toContain('pr-source-view__icon-btn');
+    await button.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
   });
 
   it('PR-SOURCE-008: both panes paint search; Enter and prev/next use selected pane', async () => {
@@ -517,30 +571,23 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/#2e4a7a/);
   });
 
-  it('PR-SOURCE-009: shared Link views off keeps source click from moving asm caret', async () => {
+  it('PR-SOURCE-009: caret sync is always on; source click moves asm caret', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model } });
-    const linkSource = wrapper.find('[data-testid="source-link-source"]');
-    const linkAsm = wrapper.find('[data-testid="source-link-asm"]');
-    expect(linkSource.attributes('aria-pressed')).toBe('true');
-    expect(linkAsm.attributes('aria-pressed')).toBe('true');
-    await linkAsm.trigger('click');
-    await wrapper.vm.$nextTick();
-    // Both sides share one toggle state.
-    expect(linkSource.attributes('aria-pressed')).toBe('false');
-    expect(linkAsm.attributes('aria-pressed')).toBe('false');
+    await flushPromises();
+    // Link toggles are gone: no control may switch the sync off.
+    expect(wrapper.find('[data-testid="source-link-source"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-link-asm"]').exists()).toBe(false);
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
     await sourceTable.find('tr[data-line="46"]').trigger('click');
     await wrapper.vm.$nextTick();
     expect(sourceTable.find('tr[data-line="46"]').classes()).toContain('pr-src-metrics__row--current');
-    expect(asmTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
-    expect(asmTable.findAll('tr.pr-src-metrics__row--correlated')).toHaveLength(0);
-    // Toggling the other button turns linking back on for both.
-    await linkSource.trigger('click');
-    await wrapper.vm.$nextTick();
-    expect(linkSource.attributes('aria-pressed')).toBe('true');
-    expect(linkAsm.attributes('aria-pressed')).toBe('true');
+    // Always-on sync moves the asm caret to mapped[0] and marks the sibling rows.
+    expect(asmTable.find('tr[data-line="1"]').classes()).toContain('pr-src-metrics__row--current');
+    expect(
+      asmTable.findAll('tr.pr-src-metrics__row--correlated').map((r) => Number(r.attributes('data-line'))),
+    ).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('PR-SOURCE-010: bottom dock (inline / markers / stats) is not rendered', () => {
@@ -555,36 +602,32 @@ describe('SourceView', () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
     const asmNav = wrapper.get('[data-testid="source-asm-navigate-by"]');
-    const sourceNav = wrapper.get('[data-testid="source-navigate-by"]');
     expect(asmNav.attributes('disabled')).toBeUndefined();
-    expect(wrapper.get('[data-testid="source-link-asm"]').attributes('aria-pressed')).toBe('true');
 
     await pickNavigate(wrapper, 'source-asm-navigate-by', 'samplingStall');
-    expect(asmNav.text()).toContain('Sampling Stall');
-    expect(sourceNav.text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Sampling Stall');
 
     await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
-    expect(sourceNav.text()).toContain('Warp Occupancy');
-    expect(asmNav.text()).toContain('Warp Occupancy');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Warp Occupancy');
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-025: Navigate By stays put when unlinked or the metric is missing', async () => {
+  it('PR-SOURCE-025: Navigate By mirrors only when the other pane lists the metric', async () => {
     const model = mockSourceCorrelation();
     model.assembly = {
       ...model.assembly,
       metricsColumns: model.assembly.metricsColumns.filter((c) => c.id !== 'warpOccupancy'),
     };
     const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
-    const asmNav = wrapper.get('[data-testid="source-asm-navigate-by"]');
-    const sourceNav = wrapper.get('[data-testid="source-navigate-by"]');
 
-    await wrapper.get('[data-testid="source-link-source"]').trigger('click');
+    // A metric present in both dropdowns mirrors to the other pane.
     await pickNavigate(wrapper, 'source-asm-navigate-by', 'samplingStall');
-    expect(asmNav.text()).toContain('Sampling Stall');
-    expect(sourceNav.text()).toContain('Instructions Executed');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Sampling Stall');
 
-    await wrapper.get('[data-testid="source-link-source"]').trigger('click');
+    // A metric missing from the asm dropdown is not applied there.
     await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
     expect(
       document.querySelector('[data-testid="source-asm-navigate-by-menu"] [data-value="warpOccupancy"]'),
@@ -592,8 +635,8 @@ describe('SourceView', () => {
     await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
 
     await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
-    expect(sourceNav.text()).toContain('Warp Occupancy');
-    expect(asmNav.text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
     wrapper.unmount();
   });
 
@@ -628,13 +671,10 @@ describe('SourceView', () => {
     file.lines.find((row) => row.line === 12)!.values.instructionsExecuted = 0.5;
     const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
     await flushPromises();
-    // The other pane's Navigate By must not steer this jump.
-    await wrapper.find('[data-testid="source-link-asm"]').trigger('click');
+    // Linked Navigate By mirrors the asm pick onto Source; give Source its own metric back.
     await wrapper.find('[data-testid="source-pane-asm"]').trigger('pointerdown');
-    await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
-    (document.querySelector(
-      '[data-testid="source-asm-navigate-by-menu"] [data-value="warpOccupancy"]',
-    ) as HTMLElement).click();
+    await pickNavigate(wrapper, 'source-asm-navigate-by', 'warpOccupancy');
+    await pickNavigate(wrapper, 'source-navigate-by', 'instructionsExecuted');
     await wrapper.find('[data-testid="source-pane-source"]').trigger('pointerdown');
 
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
@@ -703,6 +743,130 @@ describe('SourceView', () => {
     const row1 = asm.find('tr[data-line="1"]');
     expect(row1.find('[data-col="address"]').text()).toMatch(/00007f7b/);
     expect(row1.find('[data-col="assembly"]').text().length).toBeGreaterThan(0);
+  });
+
+  it('PR-SOURCE-034: empty metric columns are hidden in Source and SASS; zero stays data', async () => {
+    const base = mockSourceCorrelation();
+    const sourceFile = base.files[0]!;
+    const asmFile = base.assembly;
+    const model = {
+      ...base,
+      files: [
+        {
+          ...sourceFile,
+          lines: sourceFile.lines.map((row) => ({
+            ...row,
+            values: {
+              ...row.values,
+              // Every row empty → hidden.
+              warpOccupancy: null,
+              // Recorded zero across every row → still a numeric column.
+              instructionsExecuted: 0,
+            },
+          })),
+        },
+      ],
+      assembly: {
+        ...asmFile,
+        lines: asmFile.lines.map((row) => ({
+          ...row,
+          values: { ...row.values, samplingStall: null },
+        })),
+      },
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+
+    const sourceLabels = wrapper
+      .findAll('[data-testid="sudu-metrics-header-cols"] th.pr-sudu-pane__metric-th')
+      .map((th) => th.text());
+    expect(sourceLabels).toEqual(['Instructions Executed', 'Sampling Stall']);
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    expect(sourceTable.find('tr[data-line="1"] [data-col="warpOccupancy"]').exists()).toBe(false);
+    expect(sourceTable.find('tr[data-line="1"] [data-col="instructionsExecuted"]').exists()).toBe(true);
+
+    const asm = wrapper.find('[data-testid="asm-table-pane"]');
+    const asmLabels = asm.findAll('[data-testid="source-metrics-head"] th').map((th) => th.text());
+    expect(asmLabels).toEqual([
+      '#',
+      'Address',
+      'Assembly',
+      'Instructions Executed',
+      'Warp Occupancy',
+    ]);
+    expect(asm.find('tr[data-line="1"] [data-col="samplingStall"]').exists()).toBe(false);
+
+    // The hidden column is not offered by Navigate By either.
+    await wrapper.get('[data-testid="source-navigate-by"]').trigger('click');
+    const sourceNav = [...document.querySelectorAll('[data-testid="source-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    // A column of zeros stays visible but has no row to step through.
+    expect(sourceNav).not.toContain('warpOccupancy');
+    expect(sourceNav).not.toContain('instructionsExecuted');
+    expect(sourceNav).toEqual(['samplingStall']);
+    await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
+    const asmNav = [...document.querySelectorAll('[data-testid="source-asm-navigate-by-menu"] [data-value]')]
+      .map((el) => el.getAttribute('data-value'));
+    expect(asmNav).not.toContain('samplingStall');
+    expect(asmNav).toContain('warpOccupancy');
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-034: file switch falls back to the first visible Navigate By column', async () => {
+    const base = mockSourceCorrelation();
+    const first = base.files[0]!;
+    const second = {
+      ...first,
+      id: 'other.cpp',
+      path: 'other.cpp',
+      // No row to step through for Warp Occupancy here; Instructions still have data.
+      lines: first.lines.map((row) => ({
+        ...row,
+        values: { ...row.values, warpOccupancy: null },
+      })),
+    };
+    const model = { ...base, files: [first, second] };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+
+    await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
+
+    await pickNavigate(wrapper, 'source-file-select', 'other.cpp');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.cpp');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain(
+      'Instructions Executed',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-034: model change falls back to the first navigable SASS column', async () => {
+    const base = mockSourceCorrelation();
+    const wrapper = mount(SourceView, { props: { model: base } });
+    await flushPromises();
+
+    await pickNavigate(wrapper, 'source-asm-navigate-by', 'warpOccupancy');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
+      'Warp Occupancy',
+    );
+
+    // Same file ids keep the current SASS pick. Only all-zero occupancy makes it stale.
+    const next = {
+      ...base,
+      assembly: {
+        ...base.assembly,
+        lines: base.assembly.lines.map((row) => ({
+          ...row,
+          values: { ...row.values, warpOccupancy: 0 },
+        })),
+      },
+    };
+    await wrapper.setProps({ model: next });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
+      'Instructions Executed',
+    );
+    wrapper.unmount();
   });
 
   it('PR-SOURCE-014f: focused caret ownership + scroll-origin mirror', async () => {
@@ -910,7 +1074,8 @@ describe('SourceView', () => {
     ) as HTMLElement;
     otherOpt.click();
     await wrapper.vm.$nextTick();
-    expect(fileSelect.text()).toContain('other.cpp');
+    expect(fileSelect.element.closest('.pr-block-pill')).toBeTruthy();
+    expect(wrapper.find('[data-testid="source-file-select-label"]').text()).toContain('other.cpp');
     expect(sourceTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
     expect(asmTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
     expect(asmTable.findAll('tr.pr-src-metrics__row--correlated')).toHaveLength(0);
@@ -945,11 +1110,10 @@ describe('SourceView', () => {
     expect(pct(stall)).toBeCloseTo(beforeStall, 5);
   });
 
-  it('PR-SOURCE-019: single-item dropdowns open; popup uses the metric menu', async () => {
+  it('PR-SOURCE-019: every Source dropdown opens; popup uses the metric menu', async () => {
     const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() }, attachTo: document.body });
     const ids = [
-      'source-left-view',
-      'source-right-view',
+      'source-view-select',
       'source-file-select',
       'source-navigate-by',
       'source-asm-select',
@@ -959,17 +1123,23 @@ describe('SourceView', () => {
       const trigger = wrapper.get(`[data-testid="${id}"]`);
       expect(trigger.element.tagName).toBe('BUTTON');
       expect(trigger.attributes('disabled')).toBeUndefined();
-      expect(trigger.classes()).toContain('pr-block-pill');
+      expect(trigger.element.closest('.pr-block-pill')).toBeTruthy();
     }
 
-    await wrapper.get('[data-testid="source-left-view"]').trigger('click');
-    const menu = document.querySelector('[data-testid="source-left-view-menu"]');
+    expect(wrapper.get('[data-testid="source-view-select"]').attributes('aria-label')).toBe('View');
+    await wrapper.get('[data-testid="source-view-select"]').trigger('click');
+    const menu = document.querySelector('[data-testid="source-view-select-menu"]');
     expect(menu).toBeTruthy();
     expect(menu?.classList.contains('pr-source-select__menu')).toBe(true);
-    const options = menu!.querySelectorAll('[data-testid="source-left-view-option"]');
-    expect(options).toHaveLength(1);
-    expect(options[0]?.classList.contains('pr-source-select__option--selected')).toBe(true);
-    expect(options[0]?.textContent).toContain('Source');
+    const options = [...menu!.querySelectorAll('[data-testid="source-view-select-option"]')];
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Source',
+      'SASS',
+      'Source and SASS',
+    ]);
+    // Default mode is both panes.
+    expect(options[0]?.classList.contains('pr-source-select__option--selected')).toBe(false);
+    expect(options[2]?.classList.contains('pr-source-select__option--selected')).toBe(true);
 
     await wrapper.get('[data-testid="source-asm-select"]').trigger('click');
     const asmMenu = document.querySelector('[data-testid="source-asm-select-menu"]');
@@ -995,6 +1165,156 @@ describe('SourceView', () => {
       /\.pr-source-select__menu::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*#5a5a5a/,
     );
     expect(popup).toMatch(/\.pr-source-select__menu::-webkit-scrollbar-button\s*\{[^}]*display:\s*none/);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-030: View selector defaults to both and filters the panes', async () => {
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation() },
+      attachTo: document.body,
+    });
+    const view = wrapper.get('[data-testid="source-view-select"]');
+    const viewLabel = wrapper.get('[data-testid="source-view-select-label"]');
+    expect(view.attributes('aria-label')).toBe('View');
+    expect(wrapper.get('[data-testid="source-view-toolbar"] label').text()).toBe('View:');
+    expect(viewLabel.text()).toBe('Source and SASS');
+    expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(true);
+
+    // Source only hides the SASS pane and selects Source.
+    await pickNavigate(wrapper, 'source-view-select', 'source');
+    expect(viewLabel.text()).toBe('Source');
+    expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="source-pane-source"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+
+    // SASS only hides the Source pane and selects SASS.
+    await pickNavigate(wrapper, 'source-view-select', 'asm');
+    expect(viewLabel.text()).toBe('SASS');
+    expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+
+    // Both restores both panes and keeps the SASS selection.
+    await pickNavigate(wrapper, 'source-view-select', 'both');
+    expect(viewLabel.text()).toBe('Source and SASS');
+    expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+    expect(wrapper.get('[data-testid="source-pane-source"]').classes()).not.toContain(
+      'pr-source-view__pane--selected',
+    );
+
+    // Asm click while Source is unmounted must not swallow the next source click.
+    await pickNavigate(wrapper, 'source-view-select', 'asm');
+    await wrapper.get('[data-testid="source-pane-asm"] tr[data-line="2"]').trigger('click');
+    await pickNavigate(wrapper, 'source-view-select', 'both');
+    await wrapper.get('[data-testid="source-pane-source"] tr[data-line="61"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="source-pane-source"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+    expect(
+      wrapper.get('[data-testid="source-pane-asm"] tr.pr-src-metrics__row--current').attributes('data-line'),
+    ).toBe('6');
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-030: remounting SASS scrolls to the stored asm line', async () => {
+    const base = mockSourceCorrelation();
+    const sharpen = base.files[0]!;
+    const late = sharpen.sourceToAsm!.get(128)!;
+    const sharpenMap = new Map(sharpen.sourceToAsm);
+    sharpenMap.delete(128);
+    const asmToSource = new Map(base.asmToSource);
+    for (const line of late) asmToSource.set(line, { fileId: 'other.cpp', line: 2 });
+    const model = {
+      ...base,
+      files: [
+        { ...sharpen, sourceToAsm: sharpenMap },
+        {
+          ...sharpen,
+          id: 'other.cpp',
+          path: 'other.cpp',
+          sourceToAsm: new Map([[2, late]]),
+        },
+      ],
+      asmToSource,
+    };
+    const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
+    await pickNavigate(wrapper, 'source-view-select', 'source');
+    await wrapper.get('[data-testid="source-pane-source"] tr[data-line="85"]').trigger('click');
+    await pickNavigate(wrapper, 'source-view-select', 'both');
+    const scroll = wrapper.get(
+      '[data-testid="source-pane-asm"] [data-testid="source-metrics-scroll"]',
+    ).element;
+    let scrollTop = 0;
+    Object.defineProperty(scroll, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set(next: number) {
+        scrollTop = next;
+      },
+    });
+    await flushPromises();
+    // Line 85 maps to asm 17, past the fallback viewport's first third.
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(
+      wrapper.get('[data-testid="source-pane-asm"] tr.pr-src-metrics__row--current').attributes('data-line'),
+    ).toBe('17');
+
+    // No caret: remount scrolls to the first instruction of the selected file.
+    await pickNavigate(wrapper, 'source-view-select', 'source');
+    await pickNavigate(wrapper, 'source-file-select', 'other.cpp');
+    await pickNavigate(wrapper, 'source-view-select', 'both');
+    const fileScroll = wrapper.get(
+      '[data-testid="source-pane-asm"] [data-testid="source-metrics-scroll"]',
+    ).element;
+    let fileScrollTop = 0;
+    Object.defineProperty(fileScroll, 'scrollTop', {
+      configurable: true,
+      get: () => fileScrollTop,
+      set(next: number) {
+        fileScrollTop = next;
+      },
+    });
+    await flushPromises();
+    expect(fileScrollTop).toBeGreaterThan(0);
+    expect(
+      wrapper
+        .findAll('[data-testid="source-pane-asm"] tr.pr-src-metrics__row--correlated')
+        .map((row) => row.attributes('data-line')),
+    ).toEqual(late.map(String));
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-032: the pill label toggles the menu and the chevron toggles it once', async () => {
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation() },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const button = wrapper.get('[data-testid="source-navigate-by"]');
+    const label = wrapper.get('[data-testid="source-navigate-by-label"]');
+    const menu = () => document.querySelector('[data-testid="source-navigate-by-menu"]');
+
+    await label.trigger('click');
+    expect(menu()).not.toBeNull();
+    expect(button.attributes('aria-expanded')).toBe('true');
+
+    await label.trigger('click');
+    expect(menu()).toBeNull();
+    expect(button.attributes('aria-expanded')).toBe('false');
+
+    await button.trigger('click');
+    expect(menu()).not.toBeNull();
+    expect(button.attributes('aria-expanded')).toBe('true');
     wrapper.unmount();
   });
 
@@ -1146,6 +1466,78 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-029: device pixel ratio change refreshes metrics row height', async () => {
+    const { newEditor } = await import('@sudu-ide/code-review');
+    const original = vi.mocked(newEditor).getMockImplementation();
+    let dpr = 1;
+    let lineHeight = 18;
+    // Past the pre-commit max (row 18px) and inside the post-commit max (row 20px).
+    const lineCount = 200;
+    const viewportPx = 360;
+    const vScroll = 3400 * 1.25;
+    const setVScrollPos = vi.fn();
+    vi.mocked(newEditor).mockImplementationOnce((args) => {
+      const ed = (original?.(args) ?? {}) as unknown as Record<string, unknown>;
+      return {
+        ...ed,
+        getDevicePixelRatio: () => dpr,
+        getLineHeight: () => lineHeight,
+        getFontSize: () => 12 * dpr,
+        getVScrollPos: () => vScroll,
+        setVScrollPos,
+      } as unknown as ReturnType<typeof newEditor>;
+    });
+    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() }, attachTo: document.body });
+    const publishSuduResize = () => {
+      dpr = 1.25;
+      lineHeight = 25;
+    };
+    try {
+      await flushPromises();
+      const pane = wrapper.get('[data-testid="sudu-code-pane"]').element as HTMLElement;
+      const rowHeight = () => parseFloat(pane.style.getPropertyValue('--pr-src-row-h'));
+      expect(rowHeight()).toBe(18);
+
+      const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+      let scrollTop = 0;
+      const maxFor = (rowH: number) => Math.max(0, lineCount * rowH - viewportPx);
+      Object.defineProperty(scroll, 'scrollTop', {
+        configurable: true,
+        get: () => scrollTop,
+        set: (v: number) => {
+          const max = maxFor(rowHeight());
+          const next = Math.min(Math.max(0, v), max);
+          if (next === scrollTop) return;
+          scrollTop = next;
+          queueMicrotask(() => scroll.dispatchEvent(new Event('scroll')));
+        },
+      });
+
+      // Sudu publishes the new line height from its own resize listener, registered
+      // after the pane listener. Added after mount so it runs after scheduleGeomRefresh
+      // and before the rAF. A synchronous readGeom in the pane listener still sees 18px at dpr 1.
+      window.addEventListener('resize', publishSuduResize);
+      setVScrollPos.mockClear();
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      await wrapper.vm.$nextTick();
+      expect(rowHeight()).toBeCloseTo(25 / 1.25, 5);
+      const metricsRow = wrapper.findAll('[data-testid="source-metrics"]')[0]!.find('tr[data-line="1"]');
+      expect(parseFloat(metricsRow.attributes('style')?.match(/height:\s*([0-9.]+)px/)?.[1] ?? '')).toBeCloseTo(
+        25 / 1.25,
+        5,
+      );
+      expect(scrollTop).toBeCloseTo(vScroll / dpr, 5);
+      expect(scrollTop).toBeGreaterThan(maxFor(18));
+      expect(scrollTop).toBeLessThanOrEqual(maxFor(rowHeight()));
+      expect(setVScrollPos).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('resize', publishSuduResize);
+      if (original) vi.mocked(newEditor).mockImplementation(original);
+      wrapper.unmount();
+    }
+  });
+
   it('PR-SOURCE-023: left pane hides columns until the editor geometry is ready', async () => {
     const { newEditor } = await import('@sudu-ide/code-review');
     const original = vi.mocked(newEditor).getMockImplementation();
@@ -1201,14 +1593,7 @@ describe('SourceView', () => {
     const asmStall = ordered(model.assembly, 'samplingStall', false);
     expect(asmInstr[0]!.line).not.toBe(asmStall[0]!.line);
 
-    await wrapper.find('[data-testid="source-link-asm"]').trigger('click');
     await wrapper.find('[data-testid="source-pane-asm"]').trigger('pointerdown');
-    // Other pane's Navigate By must not steer this walk.
-    await wrapper.get('[data-testid="source-navigate-by"]').trigger('click');
-    (document.querySelector(
-      '[data-testid="source-navigate-by-menu"] [data-value="samplingStall"]',
-    ) as HTMLElement).click();
-    await wrapper.vm.$nextTick();
 
     const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
     const asmCurrent = () => {
@@ -1261,16 +1646,10 @@ describe('SourceView', () => {
     await wrapper.vm.$nextTick();
     expect(asmCurrent()).toBe(asmDesc[0]!.line);
 
-    // Source pane uses its own Navigate By, not the asm selector.
+    // Source pane walks its Navigate By; the linked pick sets both panes to Sampling Stall.
     await wrapper.find('[data-testid="source-pane-source"]').trigger('pointerdown');
-    await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
-    (document.querySelector(
-      '[data-testid="source-asm-navigate-by-menu"] [data-value="warpOccupancy"]',
-    ) as HTMLElement).click();
-    await wrapper.vm.$nextTick();
+    await pickNavigate(wrapper, 'source-navigate-by', 'samplingStall');
     const sourceStall = ordered(model.files[0]!, 'samplingStall', false);
-    const sourceWarp = ordered(model.files[0]!, 'warpOccupancy', false);
-    expect(sourceStall[0]!.line).not.toBe(sourceWarp[0]!.line);
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     await wrapper.find('[data-testid="source-sort-asc"]').trigger('click');
     await wrapper.vm.$nextTick();
@@ -1291,7 +1670,7 @@ describe('SourceView', () => {
       props: { model, focus: { fileId: 'sharpen.cpp', line: 1 } },
     });
     await flushPromises();
-    expect(atLine1.get('[data-testid="source-file-select"]').text()).toBe('sharpen.cpp');
+    expect(atLine1.get('[data-testid="source-file-select-label"]').text()).toBe('sharpen.cpp');
     expect(
       atLine1.get('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current').attributes('data-line'),
     ).toBe('1');
@@ -1362,17 +1741,11 @@ describe('SourceView', () => {
     expect(asmLines()).toContain('1');
     expect(asmLines()).toContain(String(moved[0]));
     expect(correlated()).toEqual(moved.map(String));
-
-    await wrapper.get('[data-testid="source-link-asm"]').trigger('click');
-    expect(correlated()).toEqual([]);
-    await wrapper.get('[data-testid="source-link-asm"]').trigger('click');
-    await flushPromises();
-    expect(correlated()).toEqual(moved.map(String));
-    // File-match re-link calls AsmTablePane.setLine → scrollToLine (thirds placement).
+    // Sync stays on: the file match highlights without a link toggle.
 
     await wrapper.find('[data-testid="asm-table-pane"] tr[data-line="40"]').trigger('click');
     await flushPromises();
-    expect(wrapper.find('[data-testid="source-file-select"]').text()).toContain('other.cpp');
+    expect(wrapper.find('[data-testid="source-file-select-label"]').text()).toContain('other.cpp');
     expect(
       wrapper.find('[data-testid="source-pane-source"] tr[data-line="2"]').classes(),
     ).toContain('pr-src-metrics__row--current');
@@ -1443,6 +1816,277 @@ describe('SourceView', () => {
     expect(
       wrapper.find('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current').exists(),
     ).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-SRC-018: sparse emulate source renders a mapped document with blank gap rows', async () => {
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const pick = (line: number) => dense.lines.find((row) => row.line === line)!;
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        { ...dense, sparse: true, lineCount: 128, lines: [pick(1), pick(46), pick(61)] },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+
+    const { newTextModel, newTextModelFromLines } = await import('@sudu-ide/code-review');
+    expect(vi.mocked(newTextModel)).not.toHaveBeenCalled();
+    expect(vi.mocked(newTextModelFromLines)).toHaveBeenCalledTimes(1);
+    const descriptors = vi.mocked(newTextModelFromLines).mock.calls[0]![1];
+    expect(descriptors.map((row) => row.lineNumber ?? 0)).toEqual([1, 0, 0, 46, 0, 0, 61]);
+
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    // Only reported lines carry a number; skipped ranges are two blank rows.
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--gap')).toHaveLength(4);
+    expect(sourceTable.find('tr[data-line="46"]').exists()).toBe(true);
+    expect(sourceTable.find('tr[data-line="45"]').exists()).toBe(false);
+
+    const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
+    await asmTable.find('tr[data-line="2"]').trigger('click');
+    await flushPromises();
+    const ed = await latestSuduEditor();
+    // Source 46 sits at document row 4 (two blank rows follow line 1).
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 4, column: 1 });
+    expect(sourceTable.find('tr[data-line="46"]').classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    // Caret on the blank row after line 1: the metrics highlight follows it.
+    ed.setPosition({ lineNumber: 2, column: 1 });
+    await flushPromises();
+    const gaps = sourceTable.findAll('tr.pr-src-metrics__row--gap');
+    expect(gaps[0]!.classes()).toContain('pr-src-metrics__row--current');
+    expect(sourceTable.find('tr[data-line="1"]').classes()).not.toContain(
+      'pr-src-metrics__row--current',
+    );
+    expect(sourceTable.find('tr[data-line="46"]').classes()).not.toContain(
+      'pr-src-metrics__row--current',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-SRC-018f: Navigate By steps from a gap caret, not the stale source line', async () => {
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        {
+          ...dense,
+          sparse: true,
+          lineCount: 128,
+          lines: [
+            { line: 17, values: { instructionsExecuted: 1 } },
+            { line: 46, values: { instructionsExecuted: 9 } },
+            { line: 61, values: { instructionsExecuted: 2 } },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    // Document: 17, gap, gap, 46, gap, gap, 61.
+    await sourceTable.find('tr[data-line="46"]').trigger('click');
+    await flushPromises();
+    const ed = await latestSuduEditor();
+
+    // Leave 46 onto the following gap. Previous must return to 46, not skip to 17.
+    ed.setPosition({ lineNumber: 5, column: 1 });
+    await flushPromises();
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-find-prev"]').trigger('click');
+    await flushPromises();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 4, column: 1 });
+
+    // Gap after 17. Next must select 46, not the row after the stale line 46.
+    ed.setPosition({ lineNumber: 2, column: 1 });
+    await flushPromises();
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-find-next"]').trigger('click');
+    await flushPromises();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 4, column: 1 });
+
+    // 46 is the highest value, but the caret is on a gap — highest still moves there.
+    ed.setPosition({ lineNumber: 2, column: 1 });
+    await flushPromises();
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-nav-highest"]').trigger('click');
+    await flushPromises();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 4, column: 1 });
+
+    // Next higher starts the ascending order (line 17) instead of staying on 46.
+    ed.setPosition({ lineNumber: 2, column: 1 });
+    await flushPromises();
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-sort-asc"]').trigger('click');
+    await flushPromises();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 1, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-SRC-018g: search uses document rows, and a gap click restores that row', async () => {
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const banner = `// missing source embed:${dense.path}`;
+    const rows = Array.from({ length: 128 }, () => '');
+    rows[0] = banner;
+    rows[45] = 'UNIQUE_SPARSE_TOKEN';
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        {
+          ...dense,
+          text: `${rows.join('\n')}\n`,
+          sparse: true,
+          lineCount: 128,
+          lines: [
+            { line: 17, values: { instructionsExecuted: 1 } },
+            { line: 46, values: { instructionsExecuted: 9 } },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+    const ed = await latestSuduEditor();
+    await wrapper.get('[data-testid="source-search"]').setValue('UNIQUE_SPARSE_TOKEN');
+    await flushPromises();
+    const tokenHit = ed.highlightRanges.mock.calls.at(-1)?.[0] as
+      | { startLineNumber: number }[]
+      | null;
+    // Line 46 is document row 4 (17, gap, gap, 46), not source line 46.
+    expect(tokenHit?.map((range) => range.startLineNumber)).toEqual([4]);
+
+    await wrapper.get('[data-testid="source-search"]').setValue('missing source embed');
+    await flushPromises();
+    const bannerHit = ed.highlightRanges.mock.calls.at(-1)?.[0] as
+      | { startLineNumber: number }[]
+      | null;
+    expect(bannerHit?.[0]?.startLineNumber).toBe(1);
+
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    await sourceTable.find('tr[data-line="17"]').trigger('click');
+    await flushPromises();
+    ed.setPosition({ lineNumber: 2, column: 1 });
+    await flushPromises();
+    const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
+    const unmapped = model.assembly.lines.find((row) => !model.asmToSource.has(row.line))?.line;
+    expect(unmapped).not.toBeNull();
+    await asmTable.find(`tr[data-line="${unmapped}"]`).trigger('click');
+    await flushPromises();
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    await wrapper.find('[data-testid="sudu-editor-host"]').trigger('pointerdown');
+    await flushPromises();
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--gap')[0]!.classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+    expect(sourceTable.find('tr[data-line="17"]').classes()).not.toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    // sourceLine stayed null on the gap, so a new session must still clear it.
+    await wrapper.setProps({ model: { ...model }, session: 1 });
+    await flushPromises();
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-find-next"]').trigger('click');
+    await flushPromises();
+    // No caret: next starts at the first data row (17), not the row after the old gap.
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 1, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-SRC-018h: editor load error shows the collapsed document', async () => {
+    const { newEditor } = await import('@sudu-ide/code-review');
+    vi.mocked(newEditor).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const rows = Array.from({ length: 128 }, () => '');
+    rows[45] = 'UNIQUE_SPARSE_TOKEN';
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        {
+          ...dense,
+          text: `${rows.join('\n')}\n`,
+          sparse: true,
+          lineCount: 128,
+          lines: [
+            { line: 17, values: { instructionsExecuted: 1 } },
+            { line: 46, values: { instructionsExecuted: 3 } },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model } });
+    await flushPromises();
+    const fallback = wrapper.get('[data-testid="sudu-fallback"]');
+    expect(fallback.text()).toContain('UNIQUE_SPARSE_TOKEN');
+    expect(fallback.text().split('\n').length).toBeLessThan(10);
+    wrapper.unmount();
+  });
+
+  it('PR-SRC-018i: a gap caret survives hiding Source, and an unmapped asm click clears it', async () => {
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [
+        {
+          ...dense,
+          sparse: true,
+          lineCount: 128,
+          lines: [
+            { line: 17, values: { instructionsExecuted: 1 } },
+            { line: 46, values: { instructionsExecuted: 9 } },
+            { line: 61, values: { instructionsExecuted: 2 } },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
+    await flushPromises();
+    const sourceTable = () => wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    // Document: 17, gap, gap, 46, gap, gap, 61. Row 5 is the gap after 46.
+    await sourceTable().find('tr[data-line="46"]').trigger('click');
+    await flushPromises();
+    let ed = await latestSuduEditor();
+    ed.setPosition({ lineNumber: 5, column: 1 });
+    await flushPromises();
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--gap')[2]!.classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    await pickNavigate(wrapper, 'source-view-select', 'asm');
+    await pickNavigate(wrapper, 'source-view-select', 'both');
+    await flushPromises();
+    ed = await latestSuduEditor();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 5, column: 1 });
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--gap')[2]!.classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+    expect(sourceTable().find('tr[data-line="46"]').classes()).not.toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    await pickNavigate(wrapper, 'source-view-select', 'asm');
+    const unmapped = model.assembly.lines.find((row) => !model.asmToSource.has(row.line))?.line;
+    expect(unmapped).not.toBeNull();
+    await wrapper.get(`[data-testid="source-pane-asm"] tr[data-line="${unmapped}"]`).trigger('click');
+    await pickNavigate(wrapper, 'source-view-select', 'source');
+    await flushPromises();
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    ed = await latestSuduEditor();
+    ed.setPosition.mockClear();
+    await wrapper.find('[data-testid="source-find-next"]').trigger('click');
+    await flushPromises();
+    expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 1, column: 1 });
     wrapper.unmount();
   });
 });

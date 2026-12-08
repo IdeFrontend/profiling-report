@@ -129,12 +129,12 @@ Format and statuses: [README.md](README.md).
 
 ## UI-37 (was: Q10)
 
-- **Resolved:** 2026-09-10; **Amended:** 2026-10-16, 2026-10-21
+- **Resolved:** 2026-09-10; **Amended:** 2026-10-16, 2026-10-21, 2026-11-13
 - **Was:** Secondary tabs **源码 / 详情 / 缓存** stay in chrome but are **disabled**; only **时间线** is active (2026-09-10).
 - **Question:** Source / Details / Cache tabs?
-- **Decision:** **源码** is shown only when the loaded report has a real Source correlation model (`mock !== true`). Packs without those embeds omit `sourceCorrelation` and `'sourceTab'`, and the 源码 control is absent. **详情** (Details) and **缓存** (Cache) are **not** in the chrome. OP算子 remains brand / multi-op selector, not a mode tab. A host may still pass `'sourceTab'` plus a non-mock `reportModel.sourceCorrelation`. Pure Chrome Trace loads omit both.
-- **Specs:** [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [UX_SPEC](../../ui/UX_SPEC.md), [UI_OVERVIEW](../../ui/UI_OVERVIEW.md), [VIEW_DATA_REQUIREMENTS](../../formats/VIEW_DATA_REQUIREMENTS.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
-- **Source:** Product answer in chat (2026-09-10); Source tab implementation plan (2026-10-07); hide mock Source and the tab when embeds are absent (2026-10-16); remove Details and Cache tabs (2026-10-21).
+- **Decision:** **源码** is shown only when the loaded report has a real Source correlation model (`mock !== true`). Packs without those embeds omit `sourceCorrelation` and `'sourceTab'`, and the 源码 control is absent. **概览** (Overview) is shown beside **时间线** / **源码** only when the pack carries operator rows (`OpBasicInfo.csv` or the `OpInfoSummary` fallback); Chrome Trace and empty packs have no 概览 tab. Selecting 概览 needs nothing from the host. Loading a new source while 概览 is active falls back to **时间线** when the new pack has no operator rows. 执行优化 (execute optimization) emits `optimize` with `{ opName: string }` from the highlighted row's `OpName`. **详情** (Details) and **缓存** (Cache) are **not** in the chrome. OP算子 remains brand / multi-op selector, not a mode tab. A host may still pass `'sourceTab'` plus a non-mock `reportModel.sourceCorrelation`. Pure Chrome Trace loads omit both.
+- **Specs:** [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [UX_SPEC](../../ui/UX_SPEC.md), [UI_OVERVIEW](../../ui/UI_OVERVIEW.md), [VIEW_DATA_REQUIREMENTS](../../formats/VIEW_DATA_REQUIREMENTS.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [public-api](../../../specs/architecture/public-api.spec.md), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [OperatorOverview.spec.md](../../../src/ui/OperatorOverview/OperatorOverview.spec.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
+- **Source:** Product answer in chat (2026-09-10); Source tab implementation plan (2026-10-07); hide mock Source and the tab when embeds are absent (2026-10-16); remove Details and Cache tabs (2026-10-21); 概览 gated on operator rows with `optimize` host event (2026-11-13).
 
 ---
 
@@ -170,9 +170,12 @@ Format and statuses: [README.md](README.md).
 
 ## UI-49
 
-- **Resolved:** 2026-09-15
+- **Resolved:** 2026-09-15; **Amended:** 2026-11-24
 - **Question:** [DATA-20](DATA.md) settled the **L2** plate (hit rate, not a peak-relative percent). The sketch also draws nine in-box `%` badges — AIV0/AIV1 `Scalar`, AIV0/AIV1 `Vec`, AIC `Scalar`, `Cube`, AIV0/AIV1 `SIMT VF`, AIV0/AIV1 `SIMD VF`, `FixP` — while the export gives a plate to none of them. Should any other unit show a **Peak(%)** badge, and if so what is its 100% reference?
 - **Decision:** The nine badges are **unit utilizations, not peak-relative percents** — no unit gains a peak badge, and the L2 plate keeps its DATA-20 hit-rate meaning. Paint the **three units that have a producer field**, each `{ratio × 100}%` at the sketch's two decimals (the ratio is a fraction of the unit's **own** busy time, DATA-28; the 计算负载分析 pipe rows print the same ratio rounded): AIV0 **and** AIV1 `Scalar` ← `aiv_scalar_ratio`, AIV0 **and** AIV1 `Vec` ← `aiv_vec_ratio`, AIC `Cube` ← `aic_cube_ratio` (all `Summary.jsonl` → `PipeUtilization`). The badges go **in the unit's own box** at the sketch's positions — the export needs no new plate rects. The producer's six `NA` badge rows (AIC `Scalar`, AIV0/AIV1 `SIMT VF`, AIV0/AIV1 `SIMD VF`, `FixP`) cover only **four** positions and stay **blank** — the `SIMD VF` rows name the same in-box position as the painted `Vec` rows (`6'`/`7'`).
+  **Amendment (2026-11-19, baseline slice):** the baseline diff originally added AIV `SIMT`, AIC `Scalar` and the AIV row's own `Scalar` unit box as extra plate positions to widen the compared set.
+  **Amendment (2026-11-23):** reverted — Memory Load Analysis keeps the **master chrome and label layout**, and baseline comparison adds **only an arrow badge** horizontally centred under each percentage value; its hover popup carries the baseline values.
+  **Amendment (2026-11-24):** the six in-box positions are painted again — the three above plus AIV `SIMT` ← `aiv_simt_ratio` (demo-only field; real reports stay blank), AIC `Scalar` ← `aic_scalar_ratio`, and the AIV row's own `Scalar` unit box ← `aiv_scalar_ratio` — so both Scalar boxes, SIMT and SIMD carry values and comparison badges; the master SVG and existing label positions are unchanged.
 - **Specs:** [MemoryTopologyPanel](../../../src/ui/StatsAside/MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-016), [view-models](../../../specs/core/view-models.spec.md) (PR-VM-023), [memory-topology](../../views/memory-topology.md#edge-field-source), [StatsAside](../../../src/ui/StatsAside/StatsAside.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)
 - **Source:** Producer `npu-tools` → `npu-compute/Questions/DATA questions/DATA questions.md` DATA-39 "Memory" table (2026-09-15), which maps the three badges and marks the other six **rows** `NA` (four in-box positions, since its `SIMD VF` rows name the painted `Vec` position); Product approval in chat (2026-09-15) to paint the units with a field and leave the four field-less positions blank. Rendered evidence: [`memory-topology-in-box-badges.png`](../visual/memory-topology-in-box-badges.png) — the three badges as the shipped panel paints them in the official chrome.
 
@@ -180,11 +183,14 @@ Format and statuses: [README.md](README.md).
 
 ## UI-54
 
-- **Resolved:** 2026-09-23
-- **Question:** Emulate `PipeUtilizationHist` supplies three values per pipe (AIC / AIV0 / AIV1). Does the PIPE Cube|Vector toggle mean AIC|AIV, and should the UI show three cores?
-- **Decision:** Cube|Vector stays the **compute** MIX control (`aic_*` vs `aiv_*`). For **emulate**, show a **Cube | Vector 0 | Vector 1** segmented control (same chrome; labels match compute naming), one bar list per active core. Map hist/`CoreTypes` `CoreName` → `pipeOccupancy.side` (`aic` / `aiv0` / `aiv1`); **never** average AIV0 with AIV1 into a single Vector series. Unresolved cores (integer FK without `CoreTypes`, bare `AIV`/`vector`, unknown labels) are **dropped** — no cube/vector default.
-- **Specs:** [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) (`PR-STATS-003`, `PR-STATS-038`), [pipe-occupancy](../../views/pipe-occupancy.md), [VIEW_DATA_REQUIREMENTS](../../formats/VIEW_DATA_REQUIREMENTS.md)
-- **Source:** Product choice in chat (2026-09-23): 3-way toggle, not grouped bars; labels amended same day to Cube | Vector 0 | Vector 1.
+- **Resolved:** 2026-09-23 (amended 2026-11-16 for [#196](https://github.com/IdeFrontend/profiling-report/issues/196))
+- **Question:** Emulate `PipeUtilizationHist` supplies three values per pipe (AIC / AIV0 / AIV1). Does the PIPE Cube|Vector toggle mean AIC|AIV, and should the UI show three cores? Follow-up: when only one vector (or only AIC) is present, how does the user see which core the bars belong to?
+- **Decision:** Cube|Vector stays the **compute** MIX control (`aic_*` vs `aiv_*`). For **emulate**, map hist/`CoreTypes` `CoreName` → `pipeOccupancy.side` (`aic` / `aiv0` / `aiv1`); **never** average AIV0 with AIV1 into a single Vector series. Unresolved cores (integer FK without `CoreTypes`, bare `AIV`/`vector`, unknown labels) are **dropped** — no cube/vector default. Control chrome from present sides:
+  - **Both** `aiv0` and `aiv1` → **Cube | Vector 0 | Vector 1** (omit missing AIC).
+  - **AIC + exactly one AIV** → compute-style **Cube | Vector** (Vector button keeps that `aiv*` side id).
+  - **Single** emulate side → no chooser; **plain text label** **Cube** / **Vector 0** / **Vector 1** (not toggle/chip chrome).
+- **Specs:** [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) (`PR-STATS-003`, `PR-STATS-038`, `PR-STATS-038b`), [pipe-occupancy](../../views/pipe-occupancy.md), [VIEW_DATA_REQUIREMENTS](../../formats/VIEW_DATA_REQUIREMENTS.md)
+- **Source:** Product choice in chat (2026-09-23): 3-way toggle, not grouped bars; labels amended same day to Cube | Vector 0 | Vector 1. Amended 2026-11-16 (Product in chat / #196): Cube\|Vector fallback when AIC + one AIV; plain side label when only one emulate core (not a filled chip).
 
 ---
 
@@ -198,6 +204,16 @@ Format and statuses: [README.md](README.md).
 
 ---
 
+## UI-58
+
+- **Resolved:** 2026-11-24
+- **Question:** What are the real row schemas and interactions for **Inline Functions**, **Source Markers**, and **Statistics** dock tabs under the compare view?
+- **Decision:** The compare view ships **without** the bottom dock. The two Source panes fill the view height, and Inline Functions / Source Markers / Statistics are not rendered. Re-introduce them only with Product-locked row schemas.
+- **Specs:** [SourceDiffView.spec.md](../../../src/ui/SourceDiff/SourceDiffView.spec.md) (`PR-DIFF-203`), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
+- **Source:** Engineering decision in review (2026-11-24): the dock and its mock tables were deleted; the schemas stayed unanswered.
+
+---
+
 ## UI-60
 
 - **Resolved:** 2026-11-02
@@ -208,26 +224,51 @@ Format and statuses: [README.md](README.md).
 
 ---
 
-## UI-61
+## UI-62
 
-- **Resolved:** 2026-11-17
-- **Was:** Product chat lock for Trace util CounterTracks ([#208](https://github.com/IdeFrontend/profiling-report/issues/208) / [#209](https://github.com/IdeFrontend/profiling-report/issues/209) / [#206](https://github.com/IdeFrontend/profiling-report/issues/206))
-- **Question:** How should swim CounterTrack lanes look and behave relative to Chrome CounterTrack / OverviewCharts / #181?
-- **Decision:**
-  1. **Placement:** Chrome-like **inline CounterTrack lanes** in the swim hierarchy (under a util Card such as **Memory utilization**), not the 统计分析 OverviewCharts block.
-  2. **Shape:** step-after area + stroke; hold the last sample across gaps until the next point.
-  3. **Y scale:** **per-track auto** from that track’s samples (`yMax`); not the shared overview 0–100 domain (queue depths need this).
-  4. **Labels:** gutter label = **pipe id** stripped from `process_name` (e.g. `AIV0_UB_UTILIZATION`).
-  5. **LOD:** draw the **full** step path first; Chrome `skipDistance` only if zoom-out janks later.
-  6. **Not #181:** these are counter tracks, not variable-height instruction bars.
-  7. **Memory CT color:** stroke/fill base `#E7434A` (same hue as gutter low-util red); fill alpha **0.45** (OverviewCharts / CounterTrack paint parity). Unit/queue colors are separate slices.
-  8. **Hover tip:** when the pointer is on a memory CounterTrack lane with **no** interval event under it, show a raised tip (`--pr-surface-raised`) in OverviewCharts tip layout (label left / value right): **Utilization** → `{n}%` (`v`) and **Using** → `{n} KB` when `abs` is present (KB display capped at 2 decimal places); sample via step-after hold; paint a value-dot circle on the step-after hold at the pointer x. Clear when leaving the lane or when an interval `EventTooltip` wins.
-- **Specs:** [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [DATA-57](./DATA.md), [OverviewCharts.spec.md](../../../src/ui/TimelineView/OverviewCharts/OverviewCharts.spec.md) (Sampling-only)
-- **Source:** Product answers 2026-11-17 (1B placement, auto-Y, pipe-id labels, full path first, counter tracks not #181).
+- **Resolved:** 2026-11-25
+- **Was:** Product chat follow-up on CounterTrack gutter chrome (no prior open-question row)
+- **Question:** When a CounterTrack Card/lane has no utilization metric (and no other Card metric), should the metric selector and util bar hide?
+- **Decision:** **Yes.** Per lane: omit `bar` when the active metric has no value (absolute counters never get a util bar — [DATA-59](./DATA.md)). Per Card: hide the header metric selector when `availableGutterMetrics` is empty (absolute-only counter Cards today). Do not show a fake `0%` track. Single-mode Cards that **do** have utilization may still show a one-item selector.
+- **Specs:** [gutter-metrics](../../../specs/core/gutter-metrics.spec.md), [SwimlaneView.spec.md](../../../src/ui/TimelineView/SwimlaneView/SwimlaneView.spec.md), [LaneGutter.spec.md](../../../src/ui/TimelineView/SwimlaneView/LaneGutter/LaneGutter.spec.md), [DATA-59](./DATA.md)
+- **Source:** Product chat 2026-11-25.
 
 ---
 
-## UI-62
+## UI-66
+
+- **Resolved:** 2026-12-03
+- **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row; guide §3 “UI not available yet”)
+- **Question:** What chrome does emulate AICore Utilization use when there is no dedicated mockup?
+- **Decision:**
+  1. **Surface:** Normal **swimlane** Card (**AICore utilization**) merged into the timeline hierarchy (alongside other util Cards), not the aside / OverviewCharts.
+  2. **Lanes:** one leaf per component — **AIC**, **AIV0**, **AIV1** (gutter labels = those names).
+  3. **Ranges:** CSV path uses `TickStart`/`TickEnd` (converted to timeline µs per [DATA-60](./DATA.md)); JSON path uses `ph:"X"` `ts`/`dur` as start/length.
+  4. **Bar height:** coverage utilization (JSON `args.utilization`, or CSV-derived coverage %) as a fraction of the lane height — three bars, width = duration, height = coverage ([#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments).
+  5. **Paint encoding:** reuse CounterTrack step-after paint with a **synthetic two-point plateau** (`start → coverage%`, `end → 0`, fixed `yMax` 100). Those two points are adapter chrome only — the producer ships one span + one % per leaf ([DATA-60](./DATA.md)), not a multi-sample util series.
+  6. **Gutter:** Card-header **利用率** from [DATA-59](./DATA.md) / `counterUtilizationFraction` does **not** apply the same way as memory-util lanes. Leaf names `AIC` / `AIV0` / `AIV1` are not ratio keys (`isRatioUtilizationKey`), and a time-weighted mean of the synthetic plateau over `[minTime, maxTime]` would dilute coverage % with the post-span zero hold. Do **not** treat empty / 0% AICore gutter bars as a missing paint path; timeline bar height remains the SSOT for coverage. A dedicated gutter stamp (raw coverage %) needs a separate product call.
+  7. **Hide** the Card when data is absent ([DATA-30](./DATA.md)). Sketch gap is acknowledged; this decision + [aicore-utilization](../../views/aicore-utilization.md) are the UI SSOT until a mockup lands.
+- **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [DATA-60](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [utilization](../../../specs/core/utilization.spec.md)
+- **Source:** Product 2026-12-03 — restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments (kirillp).
+
+---
+
+## UI-67
+
+- **Resolved:** 2026-12-08
+- **Was:** Product UI Spec comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182) (no prior open-question row; guide §10 asked for visualization)
+- **Question:** What UI surfaces emulate SIMD Bank Conflicts (Scatter/Gather) — timeline overlay, table, aside, or something else?
+- **Decision:**
+  1. **No dedicated surface** (no conflict lattice, table panel, overlay, or new capability).
+  2. **Chrome:** bottom **详情** dock **Parameters** column (**DetailParameter**). When the selected event’s `args` include `conflict_count` and/or `conflict_instructions`, render them as ordinary rows with producer keys **verbatim** (same path as `Pc_addr` / `Process_bytes`).
+  3. Empty / missing conflict keys → those rows omit; empty Parameters note only when no usable args remain ([PR-DPARAM-002](../../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md)).
+  4. Performance-hint messages about bank conflicts remain on the hints dock — not a substitute for, and not a replacement of, these args rows.
+- **Specs:** [event-details](../../views/event-details.md), [DetailParameter.spec.md](../../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [product-sections](../../views/product-sections.md), [DATA-62](./DATA.md)
+- **Source:** Product comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182#issuecomment-6686995061) (kirillp, 2026-11-06).
+
+---
+
+## UI-68
 
 - **Resolved:** 2026-12-08
 - **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
@@ -238,5 +279,97 @@ Format and statuses: [README.md](README.md).
   3. **Bar geometry:** Bottom-align within the lane band; omit/`1` keeps the historical full-height band; `0` is not hittable.
   4. **Trace X path:** When interval args carry `utilization` / `vector_utilization` / `Utilization (%)`, set `SwimEvent.utilization` so any lane can paint variable height.
   5. **Not #209:** unit util CounterTracks remain a later slice; do not route UnitUtilization through `counterTracksEmulate`.
-- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-59](./DATA.md)
+- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-63](./DATA.md)
 - **Source:** Product comment on #181 (2026-11-06): swim-lane with bar height from UnitUtilization / Trace util args.
+
+
+## UI-61
+
+- **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers)
+- **Was:** Product chat lock for Trace util CounterTracks ([#208](https://github.com/IdeFrontend/profiling-report/issues/208) / [#209](https://github.com/IdeFrontend/profiling-report/issues/209) / [#206](https://github.com/IdeFrontend/profiling-report/issues/206))
+- **Question:** How should swim CounterTrack lanes look and behave relative to Chrome CounterTrack / OverviewCharts / #181?
+- **Decision:**
+  1. **Placement:** Chrome-like **inline CounterTrack lanes** in the swim hierarchy (one Card per counter pid / `process_name`), not the 统计分析 OverviewCharts block.
+  2. **Shape:** step-after area + stroke; hold the last sample across gaps until the next point.
+  3. **Y scale:** **per-track auto** from that track’s samples (`yMax`); not the shared overview 0–100 domain. A collapsed multi-series folder uses one shared max across its series (point 5, [DATA-57](./DATA.md)); each expanded child uses its own `yMax`.
+  4. **Labels:** Card = CTEF `process_name`; lane = `ph:C` / `thread_name`; series = numeric **arg keys** (children when N>1).
+  5. **Multi-series:** Collapsed folder paints all series overlaid (shared Y); expand → chevron-only folder + one child chart per arg (overlay gone). Multi folders **default-collapsed**.
+  6. **LOD:** draw the **full** step path first; Chrome `skipDistance` only if zoom-out janks later.
+  7. **Not #181:** these are counter tracks, not variable-height instruction bars.
+  8. **Color:** `colorForCounterProcess(process_name)` base; multi-series siblings get L-lifted variants (`counterSeriesColor`). Memory util → `#3D64AD`; PUSHQ → vector; unit util → scalar; MTE/CUBE/FIXP queues → durable-pipe hues; else `colorForThread`. No Trace `cname`.
+  9. **Hover tip / markers:** Shared tip (Time + arg rows). Markers: **white empty outline** at step-after sample (**8px** / **10px** active, ring **1.5** / **2**) + **opaque series-colored** hold disc that fits the outline’s inner hole (white 1px outer ring, no black halo) at pointer x / same `v` + **white** hold link between outer edges. **Collapsed** multi-series: markers on every series, tip row for the nearest/hovered series bold + color swatch (OverviewCharts parity). **Expanded**: markers + tip only for the hovered child leaf (no sibling multi-hover). Recompute on zoom/view change. OverviewCharts uses the same dual-marker chrome. Clear when leaving the lane or when an interval `EventTooltip` wins.
+  10. **Lane height:** CounterTrack leaves and **collapsed** counter folders use **`COUNTER_LANE_HEIGHT` = 26px**; expanded counter folders and interval lanes stay **`LANE_HEIGHT` = 22px**.
+- **Specs:** [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [DATA-57](./DATA.md), [OverviewCharts.spec.md](../../../src/ui/TimelineView/OverviewCharts/OverviewCharts.spec.md) (Sampling-only)
+- **Source:** Product answers 2026-11-17; revised 2026-11-20 (generic tips/colors/26px); revised 2026-11-23 (Chrome hierarchy, memory multi-series, white dual markers, Overview parity).
+
+
+## UI-63
+
+**Status:** resolved (2026-11-16, review of PR #234).
+
+**Question:** Should the aside's Baseline / Operator dropdown row render always (Not selected when nothing is checked), or hide?
+
+**Answer:** Hide while no baseline is checked — no row, no dropdowns, with an empty checked set. With a non-empty set the row renders as before. The reviewer also settled three adjacent behaviors in the same review: the first added baseline autoselects (empty → non-empty transition; a restored session state never autoselects); the Operator default is the baseline's operator matching the open report's opName (else the first); pressing the bar closes the baselines popover. Display titles derive from the entry — filename + timestamp instead of a generated boilerplate id — and the popup title is Select baselines.
+
+**Specs:** [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) (PR-STATS-052/054 restated, PR-STATS-057/058), [ProfilingReport.spec.md](../../../src/ui/ProfilingReport/ProfilingReport.spec.md) (PR-ROOT-052/053), [BaselinePicker.spec.md](../../../src/ui/ReportToolbar/BaselinePicker/BaselinePicker.spec.md) (PR-BASELINE-028..030), [baselines](../../views/baselines.md).
+
+---
+
+## UI-56
+
+- **Resolved:** 2026-11-26
+- **Question:** Beyond **Source | SASS**, which Left View / Right View modes does Product want (metrics-only, source-only, dual SASS, …), and which combinations are valid?
+- **Decision:** Replace the two **Left View** / **Right View** pickers with **one View picker**: `Source`, `SASS`, `Source and SASS`; default **Source and SASS**. Each option renders only its panes. Remove the per-pane **Link views** toggles — caret, correlation, and Navigate By sync stay always on.
+- **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-007`/`009`/`019`/`025`/`030`), [source](../../views/source.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)
+- **Source:** Product answer 2026-11-26 (three options, default Source and SASS, no link toggles).
+
+---
+
+## UI-64
+
+- **Resolved:** 2026-11-26
+- **Was:** Product answers on source workspace fill (no prior open-question row; updates the packing clause in [DATA-52](../questions/DATA.md) and the cross-reference in [UI-57](../questions/UI.md))
+- **Question:** How does the viewer fill source text that a pack omits, which packs still embed source, and what do the workspace controls and HTML export do?
+
+**Product answers (2026-11-26):**
+
+1. "Only the source-diff demo pack stops packing source; other packs keep packed source."
+2. "One host hook: browser opens a directory picker; VS Code reads a folder."
+3. "Workspace fills only placeholder source files; packed text stays authoritative."
+4. "HTML export must include matched source file content."
+5. "Baseline workspace button hides when the baseline pack already has source files."
+
+- **Decision:**
+  1. **Packing.** Only the `source-diff` demo fixtures omit embedded `.asc` source; every other pack keeps packed source. Leaf source text is optional, never a replacement for packed text. Each demo operator carries two source files: a renamed kernel variant (250-350 lines) and one shared helper name, so the resolver covers both the basename tier and the exact-path tier.
+  2. **One host hook.** `pickSourceWorkspace` receives the deduped `{ fileName, basename }` files that still hold a `// missing source embed:` placeholder and returns `{ files: { path, text }[] } | null`. The browser host opens a directory picker (hidden `webkitdirectory` input); VS Code / MSTT opens a folder and reads through `workspace.fs`. The library never opens a disk path.
+  3. **Fill only placeholders.** `workspaceSourceResolver` matches exact path, then the longest shared suffix, then basename; an ambiguous tier is a miss, with a case-insensitive second pass. Packed text is never replaced. `null`, a throw, or no match leaves the placeholder and the button.
+  4. **Two sides.** The Source tab shows one **Pick source workspace** button while the open report has placeholders and the hook exists. 源码对比 shows one button per pane: open report left, baseline right. The baseline button appears only while that row's pack has placeholders and hides once every file resolves; its fill stays in a local overlay keyed `${baselineId}:${operatorId}` and never mutates the cached pack.
+  5. **Compare gate.** Superseded by [UI-65](#ui-65) on 2026-11-26: any checked baseline enables 源码对比, and the default pair is the first checked baseline with a resolvable correlation, else the first checked baseline. Row 0 keeps its numeric aside role; the source gate is independent.
+  6. **Export.** Only open-report fills record matched text in `resolvedSourceTexts`, keyed by file path and limited to files that changed placeholder→real. `export-html` passes the map to `stitchHtmlReport`, which injects `window.__NPU_SOURCE_TEXTS__`; `sourceWorkspaceFromTexts` rebuilds a pick in the exported shell. A baseline fill never enters the export.
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md), [ProfilingReport.spec.md](../../../src/ui/ProfilingReport/ProfilingReport.spec.md) (PR-ROOT-055..071), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [SourceDiffView.spec.md](../../../src/ui/SourceDiff/SourceDiffView.spec.md), [MSTT_INTEGRATION](../../architecture/MSTT_INTEGRATION.md), [source](../../views/source.md), [symbolizer.json](../../formats/compute/symbolizer.json.md#source-text).
+- **Source:** Product answers 2026-11-26.
+
+---
+
+## UI-65
+
+- **Resolved:** 2026-11-26
+- **Was:** Source-compare enablement, default pair, and header selectors (follow-up to [UI-64](#ui-64); no open-question row)
+- **Question:** What enables 源码对比 when a baseline has no source model, which report and operator pair does it open on, and how does the header switch them?
+
+**Product answers (2026-11-26):**
+
+1. Any checked baseline enables compare, with no baseline source model required. The header has two selectors, report and operator, and the workspace control belongs to the right pane.
+2. "Пустая панель + подсказка" — a baseline without source opens an empty right pane with a hint.
+3. "Только отмеченные" — the report selector lists only checked baselines.
+
+- **Decision:**
+  1. **Gate.** 源码对比 is enabled while the open report has a non-mock source correlation and at least one baseline is checked. The baseline does not need a source model or packed source. Without either condition the entry stays visible but disabled.
+  2. **Default pair.** Compare opens on the first checked baseline whose adapted pack resolves a source correlation, else the first checked baseline. A baseline with no source model or no files still opens; its right pane is empty with a hint.
+  3. **Two selectors.** The compare header holds a report selector (checked baselines only, labelled by the baseline display title) and an operator selector (the selected baseline's declared operators, else its pack's operator keys, else the report's `opName`). Changing to a different report resets the operator to that baseline's default; re-picking the same report keeps the current operator. The operator selector swaps only the right pane.
+  4. **Empty baseline.** With no source model or an empty file list, the left pane renders and the right pane shows `sourceDiffBaselineEmpty`. When the host provides a workspace hook, the right workspace button renders disabled with the `sourceDiffWorkspaceBaselineDisabled` hint.
+  5. **Workspace button.** Placeholder files keep the right workspace button enabled. Packed source text hides it, and no host hook hides it.
+  6. **Removal and reset.** Removing the selected checked baseline moves the pair to the baseline now at the removed position, else the last checked one, and resets the operator. Removing the last checked baseline exits compare. A manual exit or a new open report resets the pair, so the next open seeds the default again.
+  7. **Late packs.** A pair seeded automatically upgrades when a matching baseline pack arrives later. It stops upgrading after the user picks a different report or an operator.
+- **Specs:** [ProfilingReport.spec.md](../../../src/ui/ProfilingReport/ProfilingReport.spec.md) (PR-ROOT-071..071h, PR-DIFF-204), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md) (PR-TOOLBAR-040, PR-TOOLBAR-042), [SourceDiffView.spec.md](../../../src/ui/SourceDiff/SourceDiffView.spec.md) (PR-DIFF-216, PR-DIFF-217), [MSTT_INTEGRATION](../../architecture/MSTT_INTEGRATION.md), [source](../../views/source.md).
+- **Source:** Product answers 2026-11-26.

@@ -11,7 +11,14 @@ import type { SwimEvent, TimeDisplayMode } from '../../domain/types';
 const props = withDefaults(
   defineProps<{
     event: SwimEvent;
-    stylePos: { left: string; top: string; position?: string; zIndex?: string | number };
+    stylePos: {
+      left: string;
+      top: string;
+      right?: string;
+      bottom?: string;
+      position?: string;
+      zIndex?: string | number;
+    };
     timeDisplayMode: TimeDisplayMode;
     clockFreqMHz?: number;
     /** Display origin (usually model.minTime); start/end are relative to this. */
@@ -63,6 +70,9 @@ const utilizationLabel = computed(() => {
   const text = Number.isInteger(pct) ? String(pct) : String(Number(pct.toFixed(2)));
   return `${t('counterTipUtilization', props.locale)}: ${text}%`;
 });
+
+/** Instant ticks (`duration === 0`) show a bare formatted time instead of Start/Dur/End. */
+const isInstantTick = computed(() => props.event.duration === 0);
 </script>
 
 <template>
@@ -90,15 +100,22 @@ const utilizationLabel = computed(() => {
     >
       {{ utilizationLabel }}
     </div>
-    <div>
-      {{ t('start', locale) }}:
-      {{ formatDisplayTimeAuto(event.startTime, timeOrigin, startEndOpts) }}
-    </div>
-    <div>{{ t('dur', locale) }}: {{ formatTimeAuto(event.duration, durationOpts) }}</div>
-    <div>
-      {{ t('end', locale) }}:
-      {{ formatDisplayTimeAuto(event.startTime + event.duration, timeOrigin, startEndOpts) }}
-    </div>
+    <template v-if="isInstantTick">
+      <div data-testid="event-tooltip-timestamp">
+        {{ formatDisplayTimeAuto(event.startTime, timeOrigin, startEndOpts) }}
+      </div>
+    </template>
+    <template v-else>
+      <div>
+        {{ t('start', locale) }}:
+        {{ formatDisplayTimeAuto(event.startTime, timeOrigin, startEndOpts) }}
+      </div>
+      <div>{{ t('dur', locale) }}: {{ formatTimeAuto(event.duration, durationOpts) }}</div>
+      <div>
+        {{ t('end', locale) }}:
+        {{ formatDisplayTimeAuto(event.startTime + event.duration, timeOrigin, startEndOpts) }}
+      </div>
+    </template>
   </div>
 </template>
 

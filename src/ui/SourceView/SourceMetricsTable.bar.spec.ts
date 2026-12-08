@@ -1,0 +1,150 @@
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import type { SourceFileModel } from '../../domain/types';
+import SourceMetricsTable from './SourceMetricsTable.vue';
+
+function file(partial?: Partial<SourceFileModel>): SourceFileModel {
+  return {
+    id: 'f',
+    path: '/kernel.asc',
+    text: 'a\nb\nc\n',
+    metricsColumns: [
+      { id: 'instructionsExecuted', label: 'Instructions Executed', kind: 'countBar' },
+      { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
+      { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
+    ],
+    lines: [
+      {
+        line: 1,
+        values: { instructionsExecuted: 10, samplingStall: 40, warpOccupancy: 0.7 },
+        stallBreakdown: [
+          { metric: 'IBuf Empty', value: 30, percent: 75 },
+          { metric: 'Nop', value: 10, percent: 25 },
+        ],
+      },
+      {
+        line: 2,
+        values: { instructionsExecuted: 0, samplingStall: 0, warpOccupancy: 0 },
+      },
+      {
+        line: 3,
+        values: { instructionsExecuted: 5, samplingStall: 20, warpOccupancy: 0.5 },
+      },
+    ],
+    ...partial,
+  };
+}
+
+describe('SourceMetricsTable countBar / bar cells', () => {
+  it('paints blue bars for non-zero countBar and bar; blanks zeros; keeps stall tip', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file(),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"]');
+    expect(hot.findAll('[data-testid="source-metric-bar"]')).toHaveLength(3);
+    expect(hot.find('td[data-col="instructionsExecuted"] .pr-src-metrics__bar-label').text()).toBe(
+      '10',
+    );
+    expect(hot.find('td[data-col="samplingStall"] .pr-src-metrics__bar-label').text()).toBe('40');
+    expect(hot.find('td[data-col="warpOccupancy"] .pr-src-metrics__bar-label').text()).toBe('70%');
+    expect(
+      hot.find('td[data-col="instructionsExecuted"] .pr-src-metrics__bar-fill').attributes('style'),
+    ).toContain('width: 100%');
+    expect(
+      hot.find('td[data-col="samplingStall"] .pr-src-metrics__bar-fill').attributes('style'),
+    ).toContain('width: 100%');
+    expect(
+      hot.find('td[data-col="warpOccupancy"] .pr-src-metrics__bar-fill').attributes('style'),
+    ).toContain('width: 70%');
+
+    const zero = wrapper.find('tr[data-line="2"]');
+    expect(zero.findAll('[data-testid="source-metric-bar"]')).toHaveLength(0);
+
+    const mid = wrapper.find('tr[data-line="3"]');
+    expect(
+      mid.find('td[data-col="instructionsExecuted"] .pr-src-metrics__bar-fill').attributes('style'),
+    ).toContain('width: 50%');
+    expect(
+      mid.find('td[data-col="samplingStall"] .pr-src-metrics__bar-fill').attributes('style'),
+    ).toContain('width: 50%');
+
+    await hot.find('td[data-col="samplingStall"]').trigger('mouseenter', {
+      clientX: 100,
+      clientY: 100,
+    });
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeTruthy();
+    await hot.find('td[data-col="samplingStall"]').trigger('mouseleave');
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  it('renders RelTime as a 0..1 bar (%), not a max-relative count', () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [
+            { id: 'relTime', label: 'Relative Time', kind: 'bar' },
+            { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
+          ],
+          lines: [
+            { line: 1, values: { relTime: 1, warpOccupancy: 0.5 } },
+            { line: 2, values: { relTime: 0.5, warpOccupancy: 0.25 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: false,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"]');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('100%');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
+      'width: 100%',
+    );
+    expect(hot.find('td[data-col="warpOccupancy"] .pr-src-metrics__bar-label').text()).toBe('50%');
+
+    const mid = wrapper.find('tr[data-line="2"]');
+    expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
+      'width: 50%',
+    );
+    expect(mid.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('50%');
+
+    wrapper.unmount();
+  });
+
+  it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'relTime', label: 'Relative Time', kind: 'bar' }],
+          lines: [{ line: 1, values: { relTime: 200 } }],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: false,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"]');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-label').text()).toBe('100%');
+    expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
+      'width: 100%',
+    );
+
+    wrapper.unmount();
+  });
+});

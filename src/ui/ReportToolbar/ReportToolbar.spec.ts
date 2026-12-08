@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import ReportToolbar from './ReportToolbar.vue';
 import { MAX_DEPENDENCY_DEPTH, MIN_DEPENDENCY_DEPTH } from '../../domain/types';
 import { t } from '../../i18n';
@@ -22,25 +25,45 @@ describe('ReportToolbar', () => {
     expect(wrapper.emitted('update:searchQuery')).toEqual([['test query']]);
   });
 
-  it('PR-TOOLBAR-026: 源码 gated by sourceTabEnabled; 详情 / 缓存 absent', async () => {
-    const wrapper = mount(ReportToolbar, { props: defaultProps });
+  it('PR-TOOLBAR-026: 概览 first, 时间线 default, 源码 gated; 详情 / 缓存 absent', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, overviewTabEnabled: true },
+    });
+    const tabs = wrapper.findAll('.pr-tabs__tab');
+    expect(tabs[0].attributes('data-testid')).toBe('tab-overview');
+
     const timeline = wrapper.find('[data-testid="tab-timeline"]');
     expect(timeline.exists()).toBe(true);
     expect(timeline.attributes('disabled')).toBeUndefined();
     expect(timeline.classes()).toContain('pr-tabs__tab--active');
+    expect(wrapper.find('[data-testid="tab-overview"]').classes()).not.toContain(
+      'pr-tabs__tab--active',
+    );
 
     expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="tab-detail"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="tab-cache"]').exists()).toBe(false);
 
+    await wrapper.find('[data-testid="tab-overview"]').trigger('click');
+    expect(wrapper.emitted('update:activeTab')).toEqual([['overview']]);
+
     await wrapper.setProps({ sourceTabEnabled: true, activeTab: 'timeline' });
     expect(wrapper.find('[data-testid="tab-source"]').attributes('disabled')).toBeUndefined();
     await wrapper.find('[data-testid="tab-source"]').trigger('click');
-    expect(wrapper.emitted('update:activeTab')).toEqual([['source']]);
+    expect(wrapper.emitted('update:activeTab')).toEqual([['overview'], ['source']]);
 
     await wrapper.setProps({ activeTab: 'source' });
     expect(wrapper.find('[data-testid="search-input"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="zoom-pill"]').exists()).toBe(false);
+  });
+
+  it('PR-TOOLBAR-031: 概览 is gated by overviewTabEnabled (default hidden)', async () => {
+    const wrapper = mount(ReportToolbar, { props: defaultProps });
+    expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="tab-timeline"]').exists()).toBe(true);
+
+    await wrapper.setProps({ overviewTabEnabled: true });
+    expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(true);
   });
 
   it('PR-TOOLBAR-025: clear × emits empty searchQuery; inset focus ring is not clipped', async () => {
@@ -281,22 +304,25 @@ describe('ReportToolbar', () => {
   });
 
   it('PR-TOOLBAR-009c: action icon rest/hover/pressed match sketch', async () => {
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*background:\s*#363636/);
-    expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*color:\s*#b3b3b3/);
-    expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
-    expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*outline:\s*none/);
-    expect(src).toMatch(/\.pr-toolbar__icon-btn:focus\s*\{[^}]*outline:\s*none/);
-    expect(src).toMatch(
+    // The action-icon block is shared chrome — tokens.css (the BaselinePicker
+    // trigger in a child component needs it too).
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*background:\s*#363636/);
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*color:\s*#b3b3b3/);
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*outline:\s*none/);
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn:focus\s*\{[^}]*outline:\s*none/);
+    expect(tokens).toMatch(
       /\.pr-toolbar__icon-btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--pr-playhead/,
     );
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?background:\s*#1e2a3e/);
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?color:\s*#2d70e3/);
     expect(src).toMatch(/\.pr-toolbar__zoom-btn\s*\{[^}]*outline:\s*none/);
     expect(src).toMatch(/\.pr-toolbar__zoom-btn:focus\s*\{[^}]*outline:\s*none/);
     expect(src).toMatch(
       /\.pr-toolbar__zoom-btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--pr-playhead/,
     );
-    expect(src).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?background:\s*#1e2a3e/);
-    expect(src).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?color:\s*#2d70e3/);
   });
 
   it('PR-TOOLBAR-010: display control closes via X, layers toggle, outside pointerdown, or Escape', async () => {
@@ -501,12 +527,11 @@ describe('ReportToolbar', () => {
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
   });
 
-  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator (brand shown)', () => {
+  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator', () => {
     const single = mount(ReportToolbar, {
       props: { ...defaultProps, operators: [{ id: 'op1', label: 'op1' }] },
     });
     expect(single.find('[data-testid="op-selector"]').exists()).toBe(false);
-    expect(single.find('.pr-tabs__brand').exists()).toBe(true);
 
     const none = mount(ReportToolbar, { props: defaultProps });
     expect(none.find('[data-testid="op-selector"]').exists()).toBe(false);
@@ -568,6 +593,22 @@ describe('ReportToolbar', () => {
     expect(guide.hasAttribute('inert')).toBe(true);
 
     wrapper.unmount();
+
+    // The baselines trigger is a conditional clip member too: it carries the
+    // attribute (fallthrough lands on the button, not the wrapper) and gets
+    // the same inert treatment when it sits past the clip edge.
+    const withBaseline = mount(ReportToolbar, {
+      props: { ...defaultProps, pickBaselineFile: vi.fn().mockResolvedValue(null) },
+      attachTo: document.body,
+    });
+    const baseline = withBaseline.find('[data-testid="toggle-baselines"]').element as HTMLElement;
+    expect(baseline.hasAttribute('data-toolbar-clip')).toBe(true);
+    const bar2 = withBaseline.find('.pr-toolbar').element as HTMLElement;
+    vi.spyOn(bar2, 'getBoundingClientRect').mockReturnValue(rect(0, 100));
+    vi.spyOn(baseline, 'getBoundingClientRect').mockReturnValue(rect(120, 148));
+    (withBaseline.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
+    expect(baseline.hasAttribute('inert')).toBe(true);
+    withBaseline.unmount();
   });
 
   it('PR-TOOLBAR-021: shortcut-help action renders first, before zoom-to-fit, with the keyboard glyph', () => {
@@ -678,6 +719,263 @@ describe('ReportToolbar', () => {
     await wrapper.find('[data-testid="export-html"]').trigger('click');
     expect(wrapper.emitted('export-html')).toHaveLength(1);
     wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-032: baselines control sits after the aside toggle and before export/user-guide', () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        asideAvailable: true,
+        htmlExportAvailable: true,
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+      },
+    });
+    const baselineWrap = wrapper.get('[data-testid="toggle-baselines"]').element.closest('[data-toolbar-clip]')!;
+    const aside = wrapper.get('[data-testid="toggle-aside"]').element;
+    const exportBtn = wrapper.get('[data-testid="export-html"]').element;
+    const guide = wrapper.get('[data-testid="open-user-guide"]').element;
+    // Baseline after aside, before export and user-guide.
+    expect(baselineWrap.compareDocumentPosition(aside) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(baselineWrap.compareDocumentPosition(exportBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(baselineWrap.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-033: baselines hidden without the hook; forwards the immediate checked-set emits', async () => {
+    const hidden = mount(ReportToolbar, { props: defaultProps });
+    expect(hidden.find('[data-testid="toggle-baselines"]').exists()).toBe(false);
+    hidden.unmount();
+
+    const hook = vi.fn().mockResolvedValue({ path: '/x.npu-rep', name: 'x' });
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        baselines: [],
+        pickBaselineFile: hook,
+        recentBaselines: [
+          { id: 'r1', name: 'r1', path: '/r1' },
+          { id: 'r2', name: 'r2', path: '/r2' },
+        ],
+      },
+    });
+
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    // The panel teleports to body (PR-BASELINE-027), so its content is read
+    // from the document, not the wrapper.
+    const firstCheck = document.querySelector<HTMLInputElement>(
+      '[data-testid="baseline-check"]',
+    )!;
+    firstCheck.checked = true;
+    firstCheck.dispatchEvent(new Event('change'));
+    await nextTick();
+    // The checkbox applies immediately; there is no Add baseline step.
+    expect(wrapper.emitted('update:baselines')).toEqual([
+      [[{ id: 'r1', name: 'r1', path: '/r1' }]],
+    ]);
+    // The host applies the emitted list back through the prop.
+    await wrapper.setProps({ baselines: [{ id: 'r1', name: 'r1', path: '/r1' }] });
+
+    // 添加报告文件 / Add report file appends the pick immediately too.
+    (document.querySelector('[data-testid="baseline-browse"]') as HTMLElement).click();
+    await nextTick();
+    await flushPromises();
+    const appended = wrapper.emitted('update:baselines')![1][0] as { id: string; name: string; path: string }[];
+    expect(appended).toHaveLength(2);
+    expect(appended[1]).toMatchObject({ name: 'x', path: '/x.npu-rep' });
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-035: forwards compare-baselines and cancel-comparison', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        baselines: [],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+        recentBaselines: [{ id: 'r1', name: 'r1', path: '/r1' }],
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    const check = document.querySelector<HTMLInputElement>('[data-testid="baseline-check"]')!;
+    check.checked = true;
+    check.dispatchEvent(new Event('change'));
+    await nextTick();
+    expect(wrapper.emitted('update:baselines')).toEqual([[[{ id: 'r1', name: 'r1', path: '/r1' }]]]);
+    // The host applies the emitted list back through the prop.
+    await wrapper.setProps({ baselines: [{ id: 'r1', name: 'r1', path: '/r1' }] });
+    (document.querySelector('[data-testid="baseline-compare"]') as HTMLElement).click();
+    await nextTick();
+    expect(wrapper.emitted('compare-baselines')).toEqual([[[{ id: 'r1', name: 'r1', path: '/r1' }]]]);
+
+    // Compare closes the popover. While comparing, the same slot is Cancel.
+    await wrapper.setProps({ comparing: true });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    (document.querySelector('[data-testid="baseline-cancel-compare"]') as HTMLElement).click();
+    await nextTick();
+    expect(wrapper.emitted('cancel-comparison')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-034: the exposed closeBaselinesPicker dismisses an open baselines popover', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        baselines: [],
+        pickBaselineFile: vi.fn().mockResolvedValue(null),
+        recentBaselines: [{ id: 'r1', name: 'r1', path: '/r1' }],
+      },
+    });
+    await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
+    expect(document.querySelector('[data-testid="baselines-popover"]')).not.toBeNull();
+    (wrapper.vm as { closeBaselinesPicker: () => void }).closeBaselinesPicker();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="baselines-popover"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-040: compare chrome has no html export and renders inline report/operator selectors', async () => {
+    const base = {
+      ...defaultProps,
+      locale: 'en-US',
+      activeTab: 'source' as const,
+      sourceTabEnabled: true,
+      compareMode: true,
+      primaryBaselineId: 'b1',
+      baselines: [{ id: 'b1', name: '', path: '/data/a.rep' }],
+      compareOperators: [{ id: 'matmul', label: 'MatMul' }],
+      compareOperatorId: 'matmul',
+    };
+    const hidden = mount(ReportToolbar, {
+      props: { ...base, htmlExportAvailable: true },
+    });
+    expect(hidden.find('[data-testid="export-html"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="compare-report-select"]').exists()).toBe(true);
+    expect(hidden.find('[data-testid="compare-operator-select"]').exists()).toBe(true);
+    expect(hidden.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'en-US'));
+    expect(hidden.find('.pr-compare__field').exists()).toBe(true);
+    expect(hidden.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
+      `${t('sourceDiffReport', 'en-US')}:`,
+      `${t('sourceDiffOperator', 'en-US')}:`,
+    ]);
+    hidden.unmount();
+
+    const zh = mount(ReportToolbar, { props: { ...base, locale: 'zh-CN' } });
+    expect(zh.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'zh-CN'));
+    expect(zh.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
+      `${t('sourceDiffReport', 'zh-CN')}：`,
+      `${t('sourceDiffOperator', 'zh-CN')}：`,
+    ]);
+    expect(zh.get('[data-testid="compare-report-select"] button').attributes('aria-label'))
+      .toBe(`${t('sourceDiffReport', 'zh-CN')}: a.rep`);
+    expect(zh.get('[data-testid="compare-operator-select"] button').attributes('aria-label'))
+      .toBe(`${t('sourceDiffOperator', 'zh-CN')}: MatMul`);
+    zh.unmount();
+  });
+
+  it('PR-TOOLBAR-041: compare chrome matches the Timeline band', async () => {
+    const src = (await import('./ReportToolbar.vue?raw')).default as string;
+    const searchSrc = (await import('./ToolbarSearch.vue?raw')).default as string;
+    // Same band as Timeline: 60px tall, 8px padding, #3a3a3a edge, accent wash shown.
+    expect(src).not.toMatch(/\.pr-chrome--compare \.pr-chrome__wash/);
+    expect(src).not.toMatch(/\.pr-chrome--compare\s*\{[^}]*box-shadow/);
+    expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*border-bottom-color:\s*#3a3a3a/);
+    expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*min-height:\s*60px/);
+    expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*padding:\s*8px/);
+    expect(src).toMatch(/\.pr-toolbar--compare\s*\{[^}]*gap:\s*8px/);
+    // Left group uses the shared 8px rhythm; selects share one aside-style field.
+    expect(src).toMatch(/\.pr-compare__left\s*\{[^}]*gap:\s*8px/);
+    expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*font-weight:\s*400/);
+    expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*color:\s*#ffffff/);
+    expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*background:\s*rgba\(42,\s*42,\s*42,\s*0\.41\)/);
+    expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*height:\s*28px/);
+    expect(src).toMatch(/\.pr-compare__k\s*\{[^}]*color:\s*#999999/);
+    // Aside chevron: masked glyph, CSS triangle hidden (bare 20px box looked broken).
+    expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev\)\s*\{[^}]*mask:\s*url\('\.\.\/icons\/chevron-down\.png'\)/);
+    expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev::before\)\s*\{[^}]*display:\s*none/);
+    expect(src).not.toMatch(/\.pr-compare__baseline/);
+    expect(src).not.toMatch(/\.pr-compare__select/);
+    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);
+    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*background:\s*#343434/);
+    // Compare action icons inherit the 6px base radius; the right group gaps 8px.
+    expect(src).not.toMatch(/\.pr-compare__right \.pr-toolbar__icon-btn/);
+    expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
+    expect(src).toMatch(/\.pr-compare__right\s*\{[^}]*gap:\s*8px/);
+    // Compare search pill uses the shared 190px / 4px / 32px tokens.
+    expect(searchSrc).toMatch(/\.pr-compare-search\s*\{[^}]*width:\s*190px/);
+    expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*width:\s*190px/);
+    expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*padding-left:\s*32px/);
+    expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*border-radius:\s*4px/);
+    expect(searchSrc).toMatch(/\.pr-compare-search input::placeholder\s*\{[^}]*color:\s*#999999/);
+    // Shared pill keeps its documented 190px / 4px for timeline and source.
+    expect(searchSrc).toMatch(/flex:\s*0 0 190px/);
+    expect(searchSrc).toMatch(/\.pr-toolbar__search input\s*\{[^}]*border-radius:\s*4px/);
+  });
+
+  it('PR-TOOLBAR-042: report and operator selectors list their options and emit a pick', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        locale: 'en-US',
+        activeTab: 'source' as const,
+        sourceTabEnabled: true,
+        compareMode: true,
+        primaryBaselineId: 'b1',
+        baselines: [
+          { id: 'b1', name: '', path: '/data/a.rep' },
+          { id: 'b2', name: '', path: '/data/b.rep' },
+        ],
+        compareOperators: [
+          { id: 'matmul', label: 'MatMul' },
+          { id: 'relu', label: 'Relu' },
+        ],
+        compareOperatorId: 'relu',
+      },
+    });
+    expect(wrapper.find('select').exists()).toBe(false);
+    const report = wrapper.get('[data-testid="compare-report-select"]');
+    expect(report.text()).toBe('a.rep');
+    expect(report.get('button').attributes('aria-label')).toContain('a.rep');
+
+    await report.get('button').trigger('click');
+    const reportOption = document.querySelector<HTMLElement>(
+      '[data-testid="compare-report-option-b2"]',
+    );
+    expect(reportOption?.textContent?.trim()).toBe('b.rep');
+    reportOption?.click();
+    await nextTick();
+    expect(wrapper.emitted('update:primaryBaselineId')?.[0]).toEqual(['b2']);
+
+    const operator = wrapper.get('[data-testid="compare-operator-select"]');
+    expect(operator.text()).toBe('Relu');
+    expect(operator.get('button').attributes('aria-label')).toContain('Relu');
+    await operator.get('button').trigger('click');
+    const operatorOption = document.querySelector<HTMLElement>(
+      '[data-testid="compare-operator-option-matmul"]',
+    );
+    expect(operatorOption?.textContent?.trim()).toBe('MatMul');
+    operatorOption?.click();
+    await nextTick();
+    expect(wrapper.emitted('update:compareOperatorId')?.[0]).toEqual(['matmul']);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLBAR-043: the compare entry is rendered but disabled without a comparable baseline', async () => {
+    const src = (await import('./ReportToolbar.vue?raw')).default as string;
+    const base = { ...defaultProps, activeTab: 'source' as const, sourceTabEnabled: true, compareMode: false };
+    const off = mount(ReportToolbar, { props: base });
+    const offBtn = off.get('[data-testid="compare-enter"]');
+    expect(offBtn.attributes('disabled')).toBeDefined();
+    expect(offBtn.classes()).toContain('pr-compare__btn--text');
+    off.unmount();
+
+    const on = mount(ReportToolbar, { props: { ...base, compareAvailable: true } });
+    expect(on.get('[data-testid="compare-enter"]').attributes('disabled')).toBeUndefined();
+    on.unmount();
+
+    expect(src).toMatch(/\.pr-compare__btn--text\s*\{[^}]*margin-right:\s*8px/);
+    expect(src).not.toMatch(/\.pr-compare__btn--text\s*\{[^}]*order:\s*1/);
+    expect(src).toMatch(/\.pr-compare__btn--text:disabled\s*\{[^}]*opacity:\s*0\.45/);
+    expect(src).toMatch(/\.pr-compare__btn--text:disabled\s*\{[^}]*cursor:\s*default/);
+    expect(src).toMatch(/\.pr-compare__btn--text:disabled:hover\s*\{[^}]*background:\s*#343434/);
   });
 
   it('PR-TOOLBAR-029: timeline-trace radios emit on select; hidden for 0–1 traces', async () => {

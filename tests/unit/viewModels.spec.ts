@@ -9,6 +9,7 @@ import {
 } from '../../src/adapters';
 import {
   buildMemoryTopology,
+  buildMemoryTopologyFromCategories,
   firstLabelledMemoryTopology,
   foldCubeL0cCorridorEdges,
   hasDrawableTopology,
@@ -576,7 +577,7 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(label('gm-l2-read')).toBeUndefined();
   });
 
-  it('PR-VM-023 (UI-49 / DATA-39): in-box Scalar/Vec/Cube badges are the block\'s own pipe ratio, NA stays blank', () => {
+  it('PR-VM-023 (UI-49 / DATA-39): in-box unit badges are the block\'s own pipe ratio, NA stays blank', () => {
     // The producer's `PipeUtilization` ratios are fractions of each unit's own busy time, so the
     // badge prints `ratio × 100` at the sketch's two decimals (the pipe rows round to integers).
     const memory: CsvTableModel = {
@@ -590,29 +591,94 @@ describe('PR-VM: report view-models (interim)', () => {
     };
     const pipe: CsvTableModel = {
       fileName: 'PipeUtilization.csv',
-      headers: ['block_id', 'aiv_scalar_ratio', 'aiv_vec_ratio', 'aic_cube_ratio'],
+      headers: [
+        'block_id',
+        'aiv_scalar_ratio',
+        'aiv_vec_ratio',
+        'aic_cube_ratio',
+        'aiv_simt_ratio',
+        'aic_scalar_ratio',
+      ],
       rows: [
         {
           block_id: '0',
           aiv_scalar_ratio: '0.5790',
           aiv_vec_ratio: '0.5606',
           aic_cube_ratio: '0.0218',
+          aiv_simt_ratio: '0.2150',
+          aic_scalar_ratio: '0.1042',
         },
-        { block_id: '1', aiv_scalar_ratio: 'NA', aiv_vec_ratio: '0.3', aic_cube_ratio: '' },
+        {
+          block_id: '1',
+          aiv_scalar_ratio: 'NA',
+          aiv_vec_ratio: '0.3',
+          aic_cube_ratio: '',
+          aiv_simt_ratio: 'NA',
+          aic_scalar_ratio: 'NA',
+        },
       ],
       blockIds: ['0', '1'],
     };
     const plates = (id: string) => buildMemoryTopology([memory, pipe], id)?.plates;
     expect(plates('0')).toEqual([
-      { node: 'aiv_scalar', label: '57.90%' },
-      { node: 'vec', label: '56.06%' },
-      { node: 'cube', label: '2.18%' },
+      { node: 'aiv_scalar', label: '57.90%', value: 57.9 },
+      { node: 'vec', label: '56.06%', value: 56.06 },
+      { node: 'cube', label: '2.18%', value: 2.18 },
+      { node: 'simt', label: '21.50%', value: 21.5 },
+      { node: 'aic_scalar', label: '10.42%', value: 10.42 },
+      // The AIV row's own Scalar box shows the same ratio as the combined badge.
+      { node: 'aiv_scalar_unit', label: '57.90%', value: 57.9 },
     ]);
     // `NA` / empty drop that unit's badge — an absent badge, never `NaN%` or a false `0.00%`.
-    expect(plates('1')).toEqual([{ node: 'vec', label: '30.00%' }]);
+    expect(plates('1')).toEqual([{ node: 'vec', label: '30.00%', value: 30 }]);
 
     // No PipeUtilization among the tables → no badges at all (the panel supplies that table).
     expect(buildMemoryTopology([memory], '0')?.plates).toBeUndefined();
+  });
+
+  it('PR-VM-029: plates expose the numeric percent their label prints, for baseline diffs', () => {
+    // Baseline comparison diffs two models' plates; parsing the formatted label would round first
+    // and break on hand-built models. `value` is the same number the label prints, sourced from
+    // the same PipeUtilization ratio, so the two can never disagree.
+    const memory: CsvTableModel = {
+      fileName: 'Memory.csv',
+      headers: ['block_id', 'aiv_ub_to_gm_bw(GB/s)'],
+      rows: [{ block_id: '0', 'aiv_ub_to_gm_bw(GB/s)': '8.38' }],
+      blockIds: ['0'],
+    };
+    const pipe: CsvTableModel = {
+      fileName: 'PipeUtilization.csv',
+      headers: [
+        'block_id',
+        'aiv_scalar_ratio',
+        'aiv_vec_ratio',
+        'aic_cube_ratio',
+        'aiv_simt_ratio',
+        'aic_scalar_ratio',
+      ],
+      rows: [
+        {
+          block_id: '0',
+          aiv_scalar_ratio: '0.579012345', // prints 57.90%; the raw × 100 carries float noise
+          aiv_vec_ratio: '0.5606',
+          aic_cube_ratio: '0.0218',
+          aiv_simt_ratio: '0.2150',
+          aic_scalar_ratio: '0.1042',
+        },
+      ],
+      blockIds: ['0'],
+    };
+    const plates = buildMemoryTopology([memory, pipe], '0')!.plates!;
+    expect(plates.map((p) => p.value)).toEqual([57.9, 56.06, 2.18, 21.5, 10.42, 57.9]);
+    // Label precision is the contract: every value equals the number its own label prints.
+    for (const plate of plates) expect(plate.value).toBe(Number(plate.label.replace('%', '')));
+
+    // The `All` summary-category path goes through the same builder, so it carries `value` too.
+    const fromCategories = buildMemoryTopologyFromCategories([
+      { id: 'Memory', title: 'Memory', fields: [{ key: 'aiv_ub_to_gm_bw(GB/s)', value: '8.38' }] },
+      { id: 'PipeUtilization', title: 'PipeUtilization', fields: [{ key: 'aiv_vec_ratio', value: '0.42' }] },
+    ]);
+    expect(fromCategories?.plates).toEqual([{ node: 'vec', label: '42.00%', value: 42 }]);
   });
 
   it('PR-VM-024 (DATA-43): the AIC-row corridor plate carries the producer\'s `GM -> UB` field', () => {
@@ -675,6 +741,15 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(l0a.rows).toBe(2);
     expect(l0a.blocks).toHaveLength(8);
     expect(l0a.blocks.filter((b) => b.state === 'withData').map((b) => b.index)).toEqual([0, 1]);
+    // #200: (8+8)=16 and (8+0)=8 → intensities 1 and 0.5 against view max 16.
+    expect(l0a.blocks[0].intensity).toBe(1);
+    expect(l0a.blocks[1].intensity).toBe(0.5);
+    // SA tip value = Read+Write per cell (#194); address = BaseAddress + index×CellSize.
+    expect(l0a.blocks[0].accessCount).toBe(16);
+    expect(l0a.blocks[1].accessCount).toBe(8);
+    expect(l0a.blocks[2].accessCount).toBe(0);
+    expect(l0a.cellSize).toBe(32);
+    expect(l0a.baseAddress).toBe(0);
     expect(l0a.totalBytes).toBe(256);
     expect(l0a.usedBytes).toBe(64);
     expect(l0a.freeBytes).toBe(192);
@@ -712,13 +787,17 @@ describe('PR-VM: report view-models (interim)', () => {
         'CoreId,CoreTypeId,MemoryType,CellRow,CellCol,ReadAddresses,WriteAddresses',
         '0.0,1.0,2.0,0,0,4,0',
         '0.0,1.0,2.0,0,1,0,0',
-        '0.0,1.0,2.0,9,9,1,1',
+        // Off-lattice traffic must not raise viewMax (legend scale is the in-grid max).
+        '0.0,1.0,2.0,9,9,100,0',
         // Missing coords still count toward Used N; no withData paint.
         '0.0,1.0,2.0,,,1,1',
       ].join('\n'),
     })!;
     const dottedView = dotted.units.find((u) => u.id === 'l0a')!.views[0];
     expect(dottedView.blocks.filter((b) => b.state === 'withData').map((b) => b.index)).toEqual([0]);
+    // In-grid 4 stays intensity 1 even though the off-lattice row is 100.
+    expect(dottedView.blocks[0].accessCount).toBe(4);
+    expect(dottedView.blocks[0].intensity).toBe(1);
     // Used = N * CellSize for all four Cells rows (zero-traffic + OOB + no-coords).
     expect(dottedView.usedBytes).toBe(64);
     // Free is unclamped — Used == Total here (4*16).
@@ -926,6 +1005,265 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(computeCard!.sides.find((s) => s.side === 'aic')!.measuredTflops).toBe(10);
   });
 
+  it('PR-VM-028: every OpBasicInfo row fills operatorRows; summary is the single-op fallback', () => {
+    const encoder = new TextEncoder();
+    const multi = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode(
+        [
+          'Op Name,Op Type,Demangled Name,Task Duration(us),Block Dim,Grid Size,Block Size',
+          'gather_2d_custom,vector,gather_2d_custom<float>,0.73,40,85.25,32',
+          'demo_bias_gelu,vector,,NA,20,90.01,16',
+        ].join('\n'),
+      ),
+    });
+    expect(multi.reportModel.operatorRows).toEqual([
+      {
+        opName: 'gather_2d_custom',
+        opType: 'vector',
+        demangledName: 'gather_2d_custom<float>',
+        taskDurationUs: 0.73,
+        blockDim: 40,
+        gridSize: 85.25,
+        blockSize: 32,
+      },
+      {
+        opName: 'demo_bias_gelu',
+        opType: 'vector',
+        demangledName: undefined,
+        taskDurationUs: undefined,
+        blockDim: 20,
+        gridSize: 90.01,
+        blockSize: 16,
+      },
+    ]);
+
+    const aliased = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode(
+        [
+          'Op Name,Op Type,DemangledName,Task Duration(us),Block Dim,Grid Dim,Block Num,Mix Block Dim',
+          'alias_op,vector,alias_op<int>,2.02,8,4,2,4',
+          'alias_zero,vector,,0.02,2,2,1,0',
+          'alias_na,vector,,NA,1,2,3,NA',
+          'void sig_op<float>(float*),vector,,1.00,4,5,6,0',
+        ].join('\n'),
+      ),
+    });
+    expect(aliased.reportModel.operatorRows).toEqual([
+      {
+        opName: 'alias_op',
+        opType: 'vector',
+        demangledName: 'alias_op<int>',
+        taskDurationUs: 2.02,
+        blockDim: 8,
+        mixBlockDim: 4,
+        gridSize: 4,
+        blockSize: 2,
+      },
+      {
+        opName: 'alias_zero',
+        opType: 'vector',
+        demangledName: undefined,
+        taskDurationUs: 0.02,
+        blockDim: 2,
+        mixBlockDim: undefined,
+        gridSize: 2,
+        blockSize: 1,
+      },
+      {
+        opName: 'alias_na',
+        opType: 'vector',
+        demangledName: undefined,
+        taskDurationUs: undefined,
+        blockDim: 1,
+        mixBlockDim: undefined,
+        gridSize: 2,
+        blockSize: 3,
+      },
+      {
+        opName: 'void sig_op<float>(float*)',
+        opType: 'vector',
+        demangledName: 'void sig_op<float>(float*)',
+        taskDurationUs: 1,
+        blockDim: 4,
+        mixBlockDim: undefined,
+        gridSize: 5,
+        blockSize: 6,
+      },
+    ]);
+
+    const absentIdentity = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode(
+        ['Op Name,Op Type,Task Duration(us)', 'NA,NA,0.5', ', ,0.6'].join('\n'),
+      ),
+    });
+    // Blank / NA clears the name cells. The rows and the row-0 duration stay.
+    const nameless = (taskDurationUs: number, opName?: string, opType?: string) => ({
+      opName,
+      opType,
+      taskDurationUs,
+      blockDim: undefined,
+      mixBlockDim: undefined,
+      demangledName: undefined,
+      gridSize: undefined,
+      blockSize: undefined,
+    });
+    expect(absentIdentity.reportModel.operatorRows).toEqual([
+      nameless(0.5),
+      nameless(0.6),
+    ]);
+    expect(absentIdentity.reportModel.summary.opName).toBeUndefined();
+    expect(absentIdentity.reportModel.summary.opType).toBeUndefined();
+    expect(absentIdentity.reportModel.summary.taskDurationUs).toBe(0.5);
+
+    const namedAfterNa = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode(
+        ['Op Name,Op Type,Task Duration(us)', 'NA,NA,9.5', 'gather,vector,1.2'].join('\n'),
+      ),
+    });
+    expect(namedAfterNa.reportModel.summary.opName).toBeUndefined();
+    expect(namedAfterNa.reportModel.summary.taskDurationUs).toBe(9.5);
+    expect(namedAfterNa.reportModel.operatorRows).toEqual([
+      nameless(9.5),
+      nameless(1.2, 'gather', 'vector'),
+    ]);
+
+    const single = adaptPayloads({
+      'Summary.jsonl': encoder.encode(
+        JSON.stringify({
+          category: 'OpInfoSummary',
+          'Op Name': 'gather_2d_custom',
+          'Op Type': 'vector',
+          'Task Duration(us)': 0.73,
+          'Block Dim': 40,
+        }) + '\n',
+      ),
+    });
+    expect(single.reportModel.operatorRows).toEqual([
+      {
+        opName: 'gather_2d_custom',
+        opType: 'vector',
+        taskDurationUs: 0.73,
+        blockDim: 40,
+      },
+    ]);
+
+    const signatureOnly = adaptPayloads({
+      'Summary.jsonl': encoder.encode(
+        JSON.stringify({
+          category: 'OpInfoSummary',
+          'Op Name': 'void gather_2d_custom<float>(float*)',
+          'Op Type': 'vector',
+          'Task Duration(us)': 1,
+          'Block Dim': 4,
+        }) + '\n',
+      ),
+    });
+    expect(signatureOnly.reportModel.operatorRows).toEqual([
+      {
+        opName: 'void gather_2d_custom<float>(float*)',
+        opType: 'vector',
+        demangledName: 'void gather_2d_custom<float>(float*)',
+        taskDurationUs: 1,
+        blockDim: 4,
+      },
+    ]);
+  });
+
+  it('PR-VM-028b: an NA OpBasicInfo row keeps its duration and takes the OpInfoSummary name', () => {
+    const encoder = new TextEncoder();
+    const adapted = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode('Op Name,Op Type,Task Duration(us)\nNA,NA,0.5\n'),
+      'Summary.jsonl': encoder.encode(
+        JSON.stringify({
+          category: 'OpInfoSummary',
+          'Op Name': 'gather_2d_custom',
+          'Op Type': 'vector',
+          'Task Duration(us)': 0.73,
+          'Block Dim': 40,
+          'Mix Block Dim': 4,
+        }) + '\n',
+      ),
+    });
+    expect(adapted.reportModel.summary.opName).toBe('gather_2d_custom');
+    expect(adapted.reportModel.summary.opType).toBe('vector');
+    expect(adapted.reportModel.summary.taskDurationUs).toBe(0.5);
+    expect(adapted.reportModel.summary.blockDim).toBe(40);
+    expect(adapted.reportModel.summary.mixBlockDim).toBe(4);
+    expect(adapted.reportModel.operatorRows).toEqual([
+      {
+        opName: undefined,
+        opType: undefined,
+        taskDurationUs: 0.5,
+        blockDim: undefined,
+        mixBlockDim: undefined,
+        demangledName: undefined,
+        gridSize: undefined,
+        blockSize: undefined,
+      },
+    ]);
+
+    const naIdentity = adaptPayloads({
+      'Summary.jsonl': encoder.encode(
+        JSON.stringify({
+          category: 'OpInfoSummary',
+          'Op Name': 'NA',
+          'Op Type': 'NA',
+          'Task Duration(us)': 0.5,
+          Pid: 'NA',
+        }) + '\n',
+      ),
+    });
+    expect(naIdentity.reportModel.summary.opName).toBeUndefined();
+    expect(naIdentity.reportModel.summary.opType).toBeUndefined();
+    expect(naIdentity.reportModel.summary.pid).toBeUndefined();
+
+    const mixOnly = adaptPayloads({
+      'Summary.jsonl': encoder.encode(
+        JSON.stringify({ category: 'OpInfoSummary', 'Mix Block Dim': 2 }) + '\n',
+      ),
+    });
+    expect(mixOnly.reportModel.operatorRows).toEqual([
+      {
+        opName: undefined,
+        opType: undefined,
+        demangledName: undefined,
+        taskDurationUs: undefined,
+        blockDim: undefined,
+        mixBlockDim: 2,
+      },
+    ]);
+    expect(naIdentity.reportModel.operatorRows).toEqual([{ taskDurationUs: 0.5 }]);
+  });
+
+  it('PR-VM-028: NA is absent, so the OpBasicInfo alias cascade falls through', () => {
+    const encoder = new TextEncoder();
+    const adapted = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode(
+        [
+          'Op Name,Op Type,Demangled Name,Grid Size,Grid Dim,Block Size,Block Num',
+          'void sig_op<float>(float*),vector,NA,NA,4,NA,8',
+          'add_custom,vector,add_custom<float>,85.25,4,32,8',
+        ].join('\n'),
+      ),
+    });
+    expect(adapted.reportModel.operatorRows).toEqual([
+      {
+        opName: 'void sig_op<float>(float*)',
+        opType: 'vector',
+        demangledName: 'void sig_op<float>(float*)',
+        gridSize: 4,
+        blockSize: 8,
+      },
+      {
+        opName: 'add_custom',
+        opType: 'vector',
+        demangledName: 'add_custom<float>',
+        gridSize: 85.25,
+        blockSize: 32,
+      },
+    ]);
+  });
+
   it('PR-VM-026: OpInfoSummary duration fields fill the 整体耗时 bar; 计算时间 is the remainder', () => {
     const encoder = new TextEncoder();
     const line = (obj: Record<string, unknown>) =>
@@ -1075,7 +1413,7 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(model.pipeOccupancy.find((p) => p.id === 'vector')?.ratio).toBeCloseTo(0.42, 6);
     expect(model.memoryTopology?.edges.find((e) => e.id === 'ub-l2')?.label).toBe('42.00 GB/s');
     // UI-49: the in-box badges read the same category (the producer's `NA` units stay absent).
-    expect(model.memoryTopology?.plates).toEqual([{ node: 'vec', label: '42.00%' }]);
+    expect(model.memoryTopology?.plates).toEqual([{ node: 'vec', label: '42.00%', value: 42 }]);
     expect(model.summaryCategories!.find((c) => c.id === 'PipeUtilization')!.fields).toContainEqual({
       key: 'aiv_vec_ratio',
       value: '0.42',
@@ -1111,6 +1449,60 @@ describe('PR-VM: report view-models (interim)', () => {
     // The category record is the All aggregate; the CSV mean would be 6e7 fops.
     expect(gm?.performance).toBeCloseTo(2e7 / 1 / 1e6, 6);
     expect(gm?.intensity).toBeCloseTo(2e7 / 1024 / 1024, 6);
+  });
+
+  it('PR-VM-009d: summary.jsonl Roofline yields points without FLOPs; HardwareInfo wins when both exist', () => {
+    const encoder = new TextEncoder();
+    const summaryRoof = {
+      category: 'Roofline',
+      aiv_simd_b32: { p_peak: 13516800000000, b_peak: 1600, w: 16384, t: 7.27e-6, q: 98304 },
+    };
+    const hardware = {
+      category: 'AI Core Information',
+      'ai cube count': 32,
+      'ai vector count': 64,
+      'ai cube frequency(MHZ)': 1650,
+      'ai vector frequency(MHZ)': 1650,
+    };
+    const summaryOnly = adaptPayloads({
+      'summary.jsonl': encoder.encode(
+        [
+          JSON.stringify(summaryRoof),
+          JSON.stringify({
+            category: 'AI Core Information',
+            ai_cube_count: 1,
+            ai_vector_count: 1,
+            'ai cube frequency(MHZ)': 100,
+            'ai vector frequency(MHZ)': 100,
+          }),
+        ].join('\n') + '\n',
+      ),
+      'HardwareInfo.jsonl': encoder.encode(`${JSON.stringify(hardware)}\n`),
+      'ArithmeticUtilization.csv': encoder.encode('block_id,aiv_time(us),aiv_vec_ratio\n0,5.5,0.09\n'),
+      'Memory.csv': encoder.encode(
+        'block_id,read_main_memory_datas(KB),write_main_memory_datas(KB)\n0,64.5,32\n',
+      ),
+    });
+    expect(summaryOnly.capabilities).toContain('roofline');
+    const point = summaryOnly.reportModel.roofline!.points.find((p) => p.id === 'aiv_simd_b32');
+    expect(point).toBeDefined();
+    expect(summaryOnly.reportModel.roofline!.points.some((p) => p.id === 'gm')).toBe(false);
+    expect(point!.intensity).toBeCloseTo(16384 / 98304, 6);
+    expect(point!.performance).toBeCloseTo(16384 / 7.27e-6 / 1e12, 6);
+    // Summary's AI Core line must not replace HardwareInfo §11.8.1 peaks.
+    const fp16 = summaryOnly.reportModel.roofline!.series.find((s) => s.id === 'aiv-fp16')!;
+    expect(fp16.peakComputeTops).toBeCloseTo((64 * 128 * 2 * 1650) / 1e6, 6);
+
+    const hwRoof = {
+      category: 'Roofline',
+      aiv_simt_b32: { p_peak: 2e13, b_peak: 800, w: 100, t: 1e-3, q: 50 },
+    };
+    const both = adaptPayloads({
+      'summary.jsonl': encoder.encode(`${JSON.stringify(summaryRoof)}\n`),
+      'HardwareInfo.jsonl': encoder.encode(`${JSON.stringify(hwRoof)}\n`),
+    });
+    expect(both.capabilities).toContain('roofline');
+    expect(both.reportModel.roofline!.points.map((p) => p.id)).toEqual(['aiv_simt_b32']);
   });
 
   it('PR-VM-020 (DATA-8/19): bandwidthCardsFromRows sums a block’s aic + aiv sides per direction', () => {
