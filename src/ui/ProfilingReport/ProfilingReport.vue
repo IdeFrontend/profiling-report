@@ -297,6 +297,8 @@ const sourceSession = ref(0);
 
 /** Last open-report workspace resolver, replayed when the operator changes. */
 let reportWorkspaceResolve: ResolveSourceFile | null = null;
+/** Measured EventTooltip size for the current hover id (avoid layout per pointermove). */
+let eventTipSizeCache: { id: string; w: number; h: number } | null = null;
 let reportWorkspaceFiles: SourceWorkspaceFile[] = [];
 /** Last baseline workspace resolver, replayed when the compare operator changes. */
 let baselineWorkspaceResolve: ResolveSourceFile | null = null;
@@ -2169,17 +2171,25 @@ function onHover(ev: SwimEvent | null, clientX: number, clientY: number) {
   // hover (the pointer left for the menu/scrim) — keep the target highlighted.
   if (contextMenuContext.value?.target && ev == null) return;
   const nextId = ev?.id ?? null;
-  if (ev) {
+  if (!ev || nextId == null) {
+    eventTipSizeCache = null;
+  } else {
     // Flip / clamp in the viewport so bottom-lane tips (e.g. Sub-Core utilization) are not cropped.
-    const measured =
-      typeof document !== 'undefined'
-        ? document.querySelector<HTMLElement>('[data-testid="event-tooltip"]')
-        : null;
+    // Measure once per hover target after the tip mounts; reuse on same-id moves (no layout thrash).
+    if (eventTipSizeCache?.id !== nextId) eventTipSizeCache = null;
+    if (!eventTipSizeCache && typeof document !== 'undefined') {
+      const measured = document.querySelector<HTMLElement>('[data-testid="event-tooltip"]');
+      const w = measured?.offsetWidth ?? 0;
+      const h = measured?.offsetHeight ?? 0;
+      if (w > 0 && h > 0) eventTipSizeCache = { id: nextId, w, h };
+    }
+    const tipW = eventTipSizeCache?.w ?? EVENT_TOOLTIP_EST_W;
+    const tipH = eventTipSizeCache?.h ?? EVENT_TOOLTIP_EST_H;
     const pos = placeFixedTip({
       x: clientX,
       y: clientY,
-      tipW: measured?.offsetWidth || EVENT_TOOLTIP_EST_W,
-      tipH: measured?.offsetHeight || EVENT_TOOLTIP_EST_H,
+      tipW,
+      tipH,
       viewportW: typeof window !== 'undefined' ? window.innerWidth : 1024,
       viewportH: typeof window !== 'undefined' ? window.innerHeight : 768,
     });
