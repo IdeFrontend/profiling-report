@@ -72,6 +72,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 
 ## Changelog
 
+- **2026-12-08** — Cross-Instruction Bank Conflicts uses `countBar` (same max-relative fill as Instructions Executed).
 - **2026-12-07** — Emulate optional Cross-Instruction Bank Conflicts column when present ([DATA-61](../../../docs/context/decisions/DATA.md) / #184).
 - **2026-12-02** — Hide metric columns that have no data in the current Source / SASS rows; a numeric 0 stays data (`PR-SOURCE-034`, [#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
 - **2026-12-01** — `bar` is 0..1 only (RelTime / Warp Occupancy); tick-style max-relative fills stay on `countBar`. Out-of-range `bar` labels clamp to 100%.

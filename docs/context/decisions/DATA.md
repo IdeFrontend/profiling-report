@@ -554,7 +554,7 @@ Format and statuses: [README.md](README.md).
 - **Was:** [#184](https://github.com/IdeFrontend/profiling-report/issues/184) (Emulate Cross-Instruction Bank Conflicts — data yes, UI no; no prior open-question row)
 - **Question:** How should emulate Cross-Instruction UB bank conflicts (`UbBankConflictsCross` / `UBCrossInstructionBankConflicts`) appear in the viewer?
 - **Decision:**
-  1. **Surface:** Source | SASS metric column **Cross-Instruction Bank Conflicts** (`ubCrossInstructionBankConflicts`, `number`) on both panes — not a dedicated conflict view.
+  1. **Surface:** Source | SASS metric column **Cross-Instruction Bank Conflicts** (`ubCrossInstructionBankConflicts`, `countBar`) on both panes — not a dedicated conflict view. Absolute conflict counts fill like Instructions Executed / Instruction Ticks (max-relative blue bar + numeric label; NULL unavailable; 0 stays blank).
   2. **Source fields:** `AsmMetrics.UBCrossInstructionBankConflicts` (by PC) and `SourceLineMetrics.UBCrossInstructionBankConflicts` (by FileId/LineNum). NULL → unavailable; numeric 0 stays 0 (same NULL/0 rule as [DATA-53](./DATA.md#data-53) MVP).
   3. **Presence:** Attach the column (and Navigate By id) only when at least one adapted asm or source metric row has a non-null value. Packs with the header absent or all cells empty omit the column.
   4. **Out of scope this slice:** `UbBankConflictsCross` detail rows (`ConflictInstrs` / `ConflictCount` / core ids) — no conflict-pair UI. Per-instruction scatter/gather `UBBankConflicts` and other richer AsmMetrics columns stay deferred ([DATA-53c](./interim/DATA.md#data-53c)).

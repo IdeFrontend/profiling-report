@@ -35,7 +35,7 @@ const SOURCE_COLUMNS_MVP: SourceMetricsColumn[] = [
 const CROSS_BANK_COLUMN: SourceMetricsColumn = {
   id: 'ubCrossInstructionBankConflicts',
   label: 'Cross-Instruction Bank Conflicts',
-  kind: 'number',
+  kind: 'countBar',
 };
 
 function sourceColumns(includeCross: boolean): SourceMetricsColumn[] {
