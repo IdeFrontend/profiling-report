@@ -286,7 +286,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - **2026-12-04** — A composing Escape does not close the filter (`PR-TOOLBAR-044`).
 - **2026-12-03** — Filter card names expose their full text in `title` (`PR-TOOLBAR-044`).
 - **2026-12-03** — Search query updates when an IME composition ends, not on the intermediate text (`PR-TOOLBAR-001`).
-- **2026-12-03** — A filter query that matches nothing shows `filterNoCards` (`PR-TOOLBAR-044`).
+- **2026-12-03** — An empty filter list shows `filterNoCards` (`PR-TOOLBAR-044`).
 - **2026-12-03** — Filter popup search sits above All and uses the timeline search pill, stretched to the panel width. A non-empty query renames All to All Matching and toggles only the listed rows. The panel width stays at the width it has when it opens. A card named `AIC_` / `AIV{n}_` with no `Core{id}.*` lane joins that core group (`PR-TOOLBAR-044`).
 - **2026-12-02** — Timeline filter popup lists cards under each core id; hidden pairs emit `update:hiddenCardCores` (`PR-TOOLBAR-044`).
 - **2026-11-29** — Compare report/operator selects share one aside-style field with `Report:` / `Operator:` captions (`PR-TOOLBAR-041`).
