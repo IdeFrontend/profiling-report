@@ -88,7 +88,7 @@ function measurementFrom(
     dpr,
     startedDpr,
     // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
-    fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
+    fontSize: deviceFont > 0 ? deviceFont / dpr : fallback.fontSize,
     fontFamily: editor.getFontFamily() || fallback.fontFamily,
   };
 }

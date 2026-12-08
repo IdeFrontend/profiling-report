@@ -347,7 +347,7 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
     expect(paneSrc).toContain('padding-left: 16px');
     expect(paneSrc).toContain('padding-right: 16px');
-    expect(paneSrc).toContain('deviceFont / (dpr || 1)');
+    expect(paneSrc).toContain('deviceFont / dpr');
   });
 
   it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {
