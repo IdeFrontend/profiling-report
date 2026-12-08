@@ -127,6 +127,12 @@ const CURVE_INSTANCE_FLOATS = 10;
 interface SubRowMesh {
   /** Content-space Y of this sub-row's lane band (lane.y + rowIndex * LANE_HEIGHT). */
   y: number;
+  /** Layout sub-row index (multi-height lanes). */
+  layoutRowIndex: number;
+  /** Optional 0..1 bar height (#181); omit = full band. */
+  utilization?: number;
+  /** Event ids in this mesh (emphasis / bright overlay lookup). */
+  eventIds: string[];
   /** Start-sorted encoded interval starts (same origin as `encodeIntervalPair`). */
   quadStarts: Float32Array;
   /** All events (including duration-0) — additive blend; metric from lane `useCountMetric`. */
@@ -137,6 +143,12 @@ interface SubRowMesh {
   brightChunks: MeshChunk[] | null;
   /** Selected / multi intervals: selected-state fill (overlay no longer 2D-lifts the set). */
   liftChunks: MeshChunk[] | null;
+}
+
+/** Mesh group key for optional utilization (full band when absent). */
+function utilMeshKey(utilization: number | undefined): string {
+  if (utilization == null || !Number.isFinite(utilization)) return '';
+  return String(Math.round(Math.max(0, Math.min(1, utilization)) * 1e4) / 1e4);
 }
 
 interface LaneMeshes {
@@ -937,7 +949,9 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         const { y: topRaw, h: bandHRaw } = eventBlockMetrics(
           collapseShiftY(row.y, this.collapse),
           scrollY,
+          row.utilization,
         );
+        if (bandHRaw <= 0) continue;
         const top = topRaw * dpr;
         const bandH = bandHRaw * dpr;
         const snapped = snapEventRect(0, top, 1, bandH);
@@ -1143,10 +1157,14 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         // ClearType titles do not linger on the expanded-base Y while blocks slide away.
         const labelAlpha = collapseAlpha(item.y, this.collapse);
         if (labelAlpha <= 0) continue;
-        const m = eventBlockMetrics(collapseShiftY(item.y, this.collapse), this.view.scrollY);
+        const m = eventBlockMetrics(
+          collapseShiftY(item.y, this.collapse),
+          this.view.scrollY,
+          ev.utilization,
+        );
         const y = m.y * dpr;
         const h = m.h * dpr;
-        if (y + h < 0 || y > devH) continue;
+        if (h <= 0 || y + h < 0 || y > devH) continue;
         const r = eventPaintRect(x, y, w, h, dpr);
         const matches = !hasSearch || ev.name.toLowerCase().includes(q);
         if (!matches) continue;
@@ -1277,24 +1295,43 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       // Folder lanes carry only summary bars — paint the whole mesh in the summary gray.
       const summary = allEvents.length > 0 && allEvents.every((e) => e.summary);
       const useCountMetric = summary ? false : laneUsesCountMetric(allEvents);
-      const rows: SubRowMesh[] = rowEvents.map((events, r) => {
-        const raw: number[] = [];
+      const rows: SubRowMesh[] = [];
+      for (let r = 0; r < rowEvents.length; r++) {
+        const events = rowEvents[r]!;
+        // #181: group by utilization so each mesh can use its own bar height.
+        const groups = new Map<string, LaidOutEvent[]>();
         for (const item of events) {
-          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
-          raw.push(a, b);
+          const key = utilMeshKey(item.event.utilization);
+          const list = groups.get(key) ?? [];
+          list.push(item);
+          groups.set(key, list);
         }
-        // Same-x degenerate ticks are one quad; length-AA pipes keep one quad per event.
-        const collapsed = useCountMetric ? collapseSameXTicks(raw) : null;
-        const pairs = collapsed?.pairs ?? raw;
-        return {
-          y: lane.y + r * LANE_HEIGHT,
-          quadStarts: encodedQuadStarts(pairs),
-          chunks: createChunksFromPairs(gl, pairs, collapsed?.hits),
-          emphasisLayers: null,
-          brightChunks: null,
-          liftChunks: null,
-        };
-      });
+        for (const [key, group] of groups) {
+          const raw: number[] = [];
+          for (const item of group) {
+            const [a, b] = encodeIntervalPair(
+              item.event.startTime,
+              item.event.duration,
+              this.timeBase,
+            );
+            raw.push(a, b);
+          }
+          // Same-x degenerate ticks are one quad; length-AA pipes keep one quad per event.
+          const collapsed = useCountMetric ? collapseSameXTicks(raw) : null;
+          const pairs = collapsed?.pairs ?? raw;
+          rows.push({
+            y: lane.y + r * LANE_HEIGHT,
+            layoutRowIndex: r,
+            utilization: key === '' ? undefined : group[0]!.event.utilization,
+            eventIds: group.map((e) => e.id),
+            quadStarts: encodedQuadStarts(pairs),
+            chunks: createChunksFromPairs(gl, pairs, collapsed?.hits),
+            emphasisLayers: null,
+            brightChunks: null,
+            liftChunks: null,
+          });
+        }
+      }
       let densityCap: TickDensityCap | null = null;
       if (useCountMetric) {
         const tickTimes: number[] = [];
@@ -1344,31 +1381,17 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     const hasSelection = sel != null;
     const hasMulti = multi.size > 0;
     const bright = this.neighborIds;
-    const byLane = new Map<number, Map<number, LaidOutEvent[]>>();
-    for (const ev of this.layout.events) {
-      let byRow = byLane.get(ev.laneIndex);
-      if (!byRow) {
-        byRow = new Map();
-        byLane.set(ev.laneIndex, byRow);
-      }
-      const list = byRow.get(ev.rowIndex) ?? [];
-      list.push(ev);
-      byRow.set(ev.rowIndex, list);
-    }
-
+    const eventsById = this.layout.eventsById;
     for (let idx = 0; idx < this.laneMeshes.length; idx++) {
       const meshes = this.laneMeshes[idx]!;
-      const byRow = byLane.get(idx);
-      if (!byRow) continue;
-      for (const [rowIndex, events] of byRow) {
-        const row = meshes.rows[rowIndex];
-        if (!row) continue;
+      for (const row of meshes.rows) {
         const byKey = new Map<
           string,
           { rgb: [number, number, number]; dim: number; pairs: number[] }
         >();
-        for (const item of events) {
-          if (item.summary) continue;
+        for (const id of row.eventIds) {
+          const item = eventsById.get(id) ?? this.layout.summaryById?.get(id);
+          if (!item || item.summary) continue;
           const matches = !hasSearch || item.event.name.toLowerCase().includes(q);
           const keepBright = isKeepBright(item.id, bright, null, multi);
           const { alpha, muted } = eventEmphasis(
@@ -1440,20 +1463,6 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       }
       (liftIds.has(id) ? entry.lift : entry.rest).push(item);
     }
-    const rowIntervalPairs = (
-      laneIndex: number,
-      rowIndex: number,
-    ): { pairs: number[]; giById: Map<string, number> } => {
-      const pairs: number[] = [];
-      const giById = new Map<string, number>();
-      for (const item of this.layout.eventsByLane[laneIndex] ?? []) {
-        if (item.summary || item.rowIndex !== rowIndex) continue;
-        giById.set(item.id, pairs.length / 2);
-        const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
-        pairs.push(a, b);
-      }
-      return { pairs, giById };
-    };
     const toChunks = (
       items: LaidOutEvent[],
       pairs: number[],
@@ -1470,11 +1479,25 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       return createChunksFromIndices(gl, pairs, indices);
     };
     for (const { laneIndex, rowIndex, rest, lift } of byRow.values()) {
-      const row = this.laneMeshes[laneIndex]?.rows[rowIndex];
-      if (!row) continue;
-      const { pairs, giById } = rowIntervalPairs(laneIndex, rowIndex);
-      row.brightChunks = toChunks(rest, pairs, giById);
-      row.liftChunks = toChunks(lift, pairs, giById);
+      const laneMeshes = this.laneMeshes[laneIndex];
+      if (!laneMeshes) continue;
+      for (const row of laneMeshes.rows) {
+        if (row.layoutRowIndex !== rowIndex) continue;
+        const idSet = new Set(row.eventIds);
+        const restPart = rest.filter((item) => idSet.has(item.id));
+        const liftPart = lift.filter((item) => idSet.has(item.id));
+        const pairs: number[] = [];
+        const giById = new Map<string, number>();
+        for (const id of row.eventIds) {
+          const item = this.layout.eventsById.get(id) ?? this.layout.summaryById?.get(id);
+          if (!item) continue;
+          giById.set(item.id, pairs.length / 2);
+          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
+          pairs.push(a, b);
+        }
+        row.brightChunks = toChunks(restPart, pairs, giById);
+        row.liftChunks = toChunks(liftPart, pairs, giById);
+      }
     }
   }
 

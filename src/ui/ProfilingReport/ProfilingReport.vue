@@ -89,6 +89,11 @@ import { t, archMetricModeLabel } from '../../i18n';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
 import EventTooltip from '../EventTooltip/EventTooltip.vue';
+import {
+  EVENT_TOOLTIP_EST_H,
+  EVENT_TOOLTIP_EST_W,
+  placeFixedTip,
+} from '../placeFixedTip';
 import MultiSelectSummary from '../MultiSelectSummary/MultiSelectSummary.vue';
 import OperatorOverview from '../OperatorOverview/OperatorOverview.vue';
 import PerformanceHintsDock from '../PerformanceHintsDock/PerformanceHintsDock.vue';
@@ -292,6 +297,8 @@ const sourceSession = ref(0);
 
 /** Last open-report workspace resolver, replayed when the operator changes. */
 let reportWorkspaceResolve: ResolveSourceFile | null = null;
+/** Measured EventTooltip size for the current hover id (avoid layout per pointermove). */
+let eventTipSizeCache: { id: string; w: number; h: number } | null = null;
 let reportWorkspaceFiles: SourceWorkspaceFile[] = [];
 /** Last baseline workspace resolver, replayed when the compare operator changes. */
 let baselineWorkspaceResolve: ResolveSourceFile | null = null;
@@ -382,7 +389,14 @@ let multiSelectDimTimer: ReturnType<typeof setTimeout> | null = null;
  * Fed back into slack math as `currentPreviewHeight` so wrap shrink stays consistent.
  */
 const marqueePreviewHeight = ref(DOCK_HEIGHT_MARQUEE_PREVIEW);
-const tooltipStyle = ref({ left: '0px', top: '0px' });
+const tooltipStyle = ref({
+  position: 'fixed' as const,
+  zIndex: '1000',
+  left: '0px',
+  top: '0px',
+  right: 'auto',
+  bottom: 'auto',
+});
 const localTimeDisplayMode = ref<TimeDisplayMode>(props.timeDisplayMode ?? 'time');
 const localDependencyMode = ref<DependencyMode>(props.dependencyMode);
 const localDependencyDepth = ref(normalizeDependencyDepth(props.dependencyDepth));
@@ -2157,10 +2171,42 @@ function onHover(ev: SwimEvent | null, clientX: number, clientY: number) {
   // hover (the pointer left for the menu/scrim) — keep the target highlighted.
   if (contextMenuContext.value?.target && ev == null) return;
   const nextId = ev?.id ?? null;
-  if (ev) {
+  if (!ev || nextId == null) {
+    eventTipSizeCache = null;
+  } else {
+    // Flip / clamp in the viewport so bottom-lane tips (e.g. Sub-Core utilization) are not cropped.
+    // Measure only once the mounted tip already shows this event (before `hovered` updates, the
+    // DOM still paints the previous event). First frame uses EVENT_TOOLTIP_EST_*; same-id moves reuse.
+    if (eventTipSizeCache?.id !== nextId) eventTipSizeCache = null;
+    if (
+      !eventTipSizeCache &&
+      hovered.value?.id === nextId &&
+      typeof document !== 'undefined'
+    ) {
+      const measured = document.querySelector<HTMLElement>('[data-testid="event-tooltip"]');
+      const w = measured?.offsetWidth ?? 0;
+      const h = measured?.offsetHeight ?? 0;
+      if (w > 0 && h > 0) eventTipSizeCache = { id: nextId, w, h };
+    }
+    const tipW = eventTipSizeCache?.w ?? EVENT_TOOLTIP_EST_W;
+    const tipH = eventTipSizeCache?.h ?? EVENT_TOOLTIP_EST_H;
+    const pos = placeFixedTip({
+      x: clientX,
+      y: clientY,
+      tipW,
+      tipH,
+      viewportW: typeof window !== 'undefined' ? window.innerWidth : 1024,
+      viewportH: typeof window !== 'undefined' ? window.innerHeight : 768,
+    });
+    // Inline fixed chrome so Teleport→body still paints if CSS is late/absent (CounterHoverTip parity).
+    // Flipped axes use right/bottom (near-edge anchor); clear unused sides to `auto`.
     tooltipStyle.value = {
-      left: `${clientX + 12}px`,
-      top: `${clientY + 12}px`,
+      position: 'fixed',
+      zIndex: '1000',
+      left: pos.left == null ? 'auto' : `${pos.left}px`,
+      right: pos.right == null ? 'auto' : `${pos.right}px`,
+      top: pos.top == null ? 'auto' : `${pos.top}px`,
+      bottom: pos.bottom == null ? 'auto' : `${pos.bottom}px`,
     };
   }
   // Same-id moves only chase the tooltip. Cloning viewState every pixel re-renders
@@ -3035,16 +3081,18 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       </div>
     </div>
 
-    <EventTooltip
-      v-if="hovered && showTimelineSurface"
-      :event="hovered"
-      :style-pos="tooltipStyle"
-      :time-display-mode="localTimeDisplayMode"
-      :clock-freq-m-hz="clockFreqMHz"
-      :time-origin="bounds.minTime"
-      :ns-per-px="nsPerPx"
-      :locale="locale"
-    />
+    <Teleport to="body">
+      <EventTooltip
+        v-if="hovered && showTimelineSurface"
+        :event="hovered"
+        :style-pos="tooltipStyle"
+        :time-display-mode="localTimeDisplayMode"
+        :clock-freq-m-hz="clockFreqMHz"
+        :time-origin="bounds.minTime"
+        :ns-per-px="nsPerPx"
+        :locale="locale"
+      />
+    </Teleport>
   </div>
 </template>
 

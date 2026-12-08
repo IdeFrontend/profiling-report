@@ -574,3 +574,20 @@ Format and statuses: [README.md](README.md).
   4. **Hide:** missing keys → omit those parameter rows ([DATA-30](./DATA.md)); do not invent zeros.
 - **Specs:** [event-details](../../views/event-details.md), [PipeTrace.json.md](../../formats/emulate/PipeTrace.json.md), [UBBankConflicts.csv.md](../../formats/emulate/UBBankConflicts.csv.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [UI-67](./UI.md)
 - **Source:** Product comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182#issuecomment-6686995061) (kirillp, 2026-11-06).
+
+---
+
+## DATA-63
+
+- **Resolved:** 2026-12-08
+- **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
+- **Question:** Which embeds fill Sub-Core Utilization variable-height swim bars, and how are samples turned into intervals?
+- **Decision:**
+  1. **Primary embed:** [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) (`Tick`, `Util`, `CoreId`, `CoreTypeId`) joined to [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md) for lane labels (AIC / AIV0 / AIV1).
+  2. **Time base:** Tick → ns via [`KernelInfo.csv`](../../formats/emulate/KernelInfo.csv.md) `frequency_ghz` (`ns/tick = 1/freq`), else `exec_time_ns / exec_time_ticks`. Missing tick scale → omit the card ([DATA-30](./DATA.md)).
+  3. **Intervals:** Same-`Tick` multi-rows keep **last** `Util`. Each **positive** sample is a step bar until the next sample tick (including a following `Util === 0` boundary). **`Util === 0` emits no bar** (idle stays empty). The last positive sample lasts the previous gap / 1 tick — **do not** stretch to swimlane `maxTime` (that invented long invisible/idle coverage on sparse AIC).
+  4. **Height:** `Util` is a fraction 0..1 (accept 0..100%); stored on `SwimEvent.utilization` ([UI-68](./UI.md)). Gelu AIC peaks at 0.5 — a ~68% gutter was a coverage bug, not producer util.
+  5. **Trace X:** `chromeTraceToSwimlane` also copies `args.utilization` / `vector_utilization` / `Utilization (%)` onto `SwimEvent.utilization` when present.
+  6. **Not CounterTracks:** Do not mirror UnitUtilization into overview or `#209` unit CounterTracks.
+- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-022, [UnitUtilization.csv.md](../../formats/emulate/UnitUtilization.csv.md), [UI-68](./UI.md)
+- **Source:** Product comment on #181 (2026-11-06); gelu UnitUtilization ↔ Trace `unit_utilization` parity.

@@ -3,6 +3,8 @@ import {
   clampFixedTipOrigin,
   COUNTER_HOVER_TIP_EST_H,
   COUNTER_HOVER_TIP_EST_W,
+  EVENT_TOOLTIP_EST_H,
+  EVENT_TOOLTIP_EST_W,
   FIXED_TIP_OFFSET_PX,
   FIXED_TIP_PAD_PX,
   placeFixedTip,
@@ -133,5 +135,28 @@ describe('placeFixedTip', () => {
     expect(clampFixedTipOrigin(-20, 200, 800, FIXED_TIP_PAD_PX)).toBe(FIXED_TIP_PAD_PX);
     expect(clampFixedTipOrigin(700, 200, 800, FIXED_TIP_PAD_PX)).toBe(800 - 200 - FIXED_TIP_PAD_PX);
     expect(clampFixedTipOrigin(100, 200, 800, FIXED_TIP_PAD_PX)).toBe(100);
+  });
+
+  it('PR-TOOLTIP-005: EventTooltip estimate flips above near the window bottom', () => {
+    const y = 700;
+    const pos = placeFixedTip({
+      x: 40,
+      y,
+      tipW: EVENT_TOOLTIP_EST_W,
+      tipH: EVENT_TOOLTIP_EST_H,
+      viewportW: 800,
+      viewportH: 720,
+    });
+    // Flipped axes use near-edge anchors (`bottom`), not `top = y - offset - tipH`.
+    expect(pos.top).toBeNull();
+    expect(pos.bottom).toBe(720 - (y - FIXED_TIP_OFFSET_PX));
+    expect(pos.left).toBe(40 + FIXED_TIP_OFFSET_PX);
+  });
+
+  it('PR-TOOLTIP-005: ProfilingReport wires placeFixedTip + Teleport to body', async () => {
+    const src = (await import('../../src/ui/ProfilingReport/ProfilingReport.vue?raw')).default as string;
+    expect(src).toContain('placeFixedTip');
+    expect(src).toContain('<Teleport to="body">');
+    expect(src).toContain('EventTooltip');
   });
 });

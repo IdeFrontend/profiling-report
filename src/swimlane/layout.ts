@@ -1340,11 +1340,25 @@ export function drawChunkQuadRange(
   return { count: (cHi - cLo) * 6, byteOffset: local * 6 * 2 };
 }
 
-/** Event block height and Y, vertically centered in the lane between row dividers. */
-export function eventBlockMetrics(laneY: number, scrollY: number): { y: number; h: number } {
-  const h = LANE_HEIGHT - LANE_PAD_Y * 2;
-  // -0.5: optical nudge so bars sit centered against the 1px gutter-aligned divider.
-  return { y: laneY - scrollY + (LANE_HEIGHT - h) / 2 - 0.5, h };
+/**
+ * Event block height and Y in the lane band between row dividers.
+ * Optional `utilization` (0..1, #181) scales height; bars bottom-align in the padded band.
+ * Full util (omit / 1) matches the historical centered full-height band.
+ */
+export function eventBlockMetrics(
+  laneY: number,
+  scrollY: number,
+  utilization?: number | null,
+): { y: number; h: number } {
+  const fullH = LANE_HEIGHT - LANE_PAD_Y * 2;
+  const u =
+    utilization == null || !Number.isFinite(utilization)
+      ? 1
+      : Math.max(0, Math.min(1, utilization));
+  const h = fullH * u;
+  // -0.5: optical nudge so bars sit against the 1px gutter-aligned divider.
+  const bandTop = laneY - scrollY + LANE_PAD_Y - 0.5;
+  return { y: bandTop + (fullH - h), h };
 }
 
 /** Content-space Y of an event block's vertical midpoint (pre-scroll). */
@@ -1441,8 +1455,15 @@ export function eventScreenRect(
   const span = Math.max(1, view.endTime - view.startTime);
   const x = ((item.event.startTime - view.startTime) / span) * widthDevice;
   const w = Math.max(2 * dpr, (item.event.duration / span) * widthDevice);
-  const m = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY);
-  return { x, y: m.y * dpr, w, h: m.h * dpr };
+  const m = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY, item.event.utilization);
+  let y = m.y * dpr;
+  let h = m.h * dpr;
+  if (item.event.utilization != null && h > 0) {
+    const snapped = snapEventRect(0, y, 1, h);
+    y = snapped.y;
+    h = snapped.h;
+  }
+  return { x, y, w, h };
 }
 
 /** Leaf lane id under canvas-local CSS Y, or null on folders / empty. */
@@ -1525,9 +1546,16 @@ export function hitTestLayout(
     if (ev.startTime + ev.duration < view.startTime || ev.startTime > view.endTime) continue;
     const ex = ((ev.startTime - view.startTime) / span) * widthDevice;
     const ew = Math.max(2 * dpr, (ev.duration / span) * widthDevice);
-    const m = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY);
-    const ey = m.y * dpr;
-    const eh = m.h * dpr;
+    const m = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY, ev.utilization);
+    let ey = m.y * dpr;
+    let eh = m.h * dpr;
+    if (eh <= 0) continue;
+    // Match paint's snapEventRect (min 1 device-px height) so low-util bars stay hittable.
+    if (ev.utilization != null) {
+      const snapped = snapEventRect(0, ey, 1, eh);
+      ey = snapped.y;
+      eh = snapped.h;
+    }
     if (x >= ex && x <= ex + ew && y >= ey && y <= ey + eh) {
       candidates.push({ id: item.id, duration: ev.duration });
     }
@@ -1599,7 +1627,16 @@ export function eventsIntersectingRect(
       if (item.summary) continue;
       if (collapseAlpha(item.y, fold) <= 0) continue;
       const ev = item.event;
-      const { y, h } = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY);
+      const m = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY, ev.utilization);
+      let y = m.y;
+      let h = m.h;
+      if (h <= 0) continue;
+      // Match hitTestLayout / paint snap so marquee still catches min-height util bars.
+      if (ev.utilization != null) {
+        const snapped = snapEventRect(0, y, 1, h);
+        y = snapped.y;
+        h = snapped.h;
+      }
       if (y > bottom || y + h < top) continue;
       const x = ((ev.startTime - view.startTime) / span) * w;
       const ew = Math.max(2, (ev.duration / span) * w);

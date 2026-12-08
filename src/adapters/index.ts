@@ -40,6 +40,11 @@ export {
   parseCoveragePercent,
   AICORE_UTIL_CARD_NAME,
   AICORE_UTIL_Y_MAX,
+  mergeSubCoreUtilization,
+  parseUtilizationArg,
+  samplesToUtilEvents,
+  unitUtilizationThreadsFromPayloads,
+  utilizationFromArgs,
 } from './adaptEmulate';
 export { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 export { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';

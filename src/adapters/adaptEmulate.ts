@@ -19,6 +19,7 @@ import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { mergeCounterTracksFromTrace } from './counterTracksEmulate';
 import { mergeAiCoreUtilizationCard } from './aicoreUtilizationEmulate';
+import { mergeSubCoreUtilization } from './unitUtilizationEmulate';
 import { parseCsv } from './parseCsv';
 import {
   csvTableFromPipeUtilizationHist,
@@ -49,6 +50,13 @@ export {
   AICORE_UTIL_CARD_NAME,
   AICORE_UTIL_Y_MAX,
 } from './aicoreUtilizationEmulate';
+export {
+  mergeSubCoreUtilization,
+  parseUtilizationArg,
+  samplesToUtilEvents,
+  unitUtilizationThreadsFromPayloads,
+  utilizationFromArgs,
+} from './unitUtilizationEmulate';
 
 /** Producer `manifest.json` only ([PROC-8]). */
 const MANIFEST_NAMES = ['manifest.json', 'Manifest.json'];
@@ -359,28 +367,49 @@ export function adaptEmulate(
     }
   }
 
-  // DATA-57: append Trace ph:C CounterTracks (generic CTEF counters; not overview).
-  // Catalog path still reads PipeTrace/native for counters.
-  if (swimlaneModel) {
-    if (counterTraceJson == null) {
-      const trace = findEmulateTracePayload(payloads);
-      if (trace) {
-        try {
-          counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
-        } catch {
-          throw new Error(
-            `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
-          );
-        }
+  // DATA-57 / #180 / #181: decorate every catalog swim model so CounterTracks, AICore Card,
+  // and Sub-Core bars survive `onTimelineTraceChange` (selected-only merge is not enough).
+  if (swimlaneModel && counterTraceJson == null) {
+    const trace = findEmulateTracePayload(payloads);
+    if (trace) {
+      try {
+        counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
+      } catch {
+        throw new Error(
+          `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
+        );
       }
     }
-    if (counterTraceJson != null) {
-      swimlaneModel = mergeCounterTracksFromTrace(swimlaneModel, counterTraceJson, {
-        sourceTimeUnit: 'us',
-      });
+  }
+
+  // CounterTracks come from PipeTrace/native Trace bytes — attach only to the selected
+  // catalog model (Communication / warp must not inherit PipeTrace ph:C). AICore + Sub-Core
+  // are pack-level cards and must survive every timeline switch.
+  const decorateSwimExtras = (
+    model: SwimlaneModel | null,
+    withCounters: boolean,
+  ): SwimlaneModel | null => {
+    let m = model;
+    if (withCounters && m && counterTraceJson != null) {
+      m = mergeCounterTracksFromTrace(m, counterTraceJson, { sourceTimeUnit: 'us' });
     }
     // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
-    swimlaneModel = mergeAiCoreUtilizationCard(swimlaneModel, payloads);
+    if (m) m = mergeAiCoreUtilizationCard(m, payloads);
+    // #181: Sub-Core utilization variable-height bars (UnitUtilization.csv, not CounterTracks).
+    return mergeSubCoreUtilization(m, payloads);
+  };
+
+  let timelineTraceModelsDecorated = catalog?.timelineTraceModels;
+  if (timelineTraceModelsDecorated) {
+    const sel = catalog!.selectedTimelineTraceId;
+    const next: Record<string, SwimlaneModel> = {};
+    for (const [id, model] of Object.entries(timelineTraceModelsDecorated)) {
+      next[id] = decorateSwimExtras(model, id === sel) ?? model;
+    }
+    timelineTraceModelsDecorated = next;
+    swimlaneModel = (sel && next[sel]) || decorateSwimExtras(swimlaneModel, true);
+  } else {
+    swimlaneModel = decorateSwimExtras(swimlaneModel, true);
   }
 
   // UI-55: prefer projected hist (aic_/aiv0_/aiv1_ *_ratio); omit raw PipesUtilization when hist exists.
@@ -474,13 +503,15 @@ export function adaptEmulate(
 
   // mergeCounterTracksFromTrace returns a new model. The catalog map still
   // holds the pre-merge object, and the trace selector installs that object.
+  // Prefer fully decorated catalog entries; keep selected identical to swimlaneModel.
   const timelineTraceModels =
-    catalog && swimlaneModel
+    timelineTraceModelsDecorated ??
+    (catalog && swimlaneModel
       ? {
           ...catalog.timelineTraceModels,
           [catalog.selectedTimelineTraceId]: swimlaneModel,
         }
-      : catalog?.timelineTraceModels;
+      : catalog?.timelineTraceModels);
 
   return {
     swimlaneModel,

@@ -268,6 +268,20 @@ Format and statuses: [README.md](README.md).
 
 ---
 
+## UI-68
+
+- **Resolved:** 2026-12-08
+- **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
+- **Question:** How should Sub-Core Utilization look relative to PIPE occupancy and CounterTracks?
+- **Decision:**
+  1. **Surface:** Swim-lane **interval bars** whose **height** is the utilization fraction (0..1), not CounterTracks and not the PIPE occupancy aside.
+  2. **Card:** Append a **Sub-Core utilization** process with AIC / AIV0 / AIV1 leaves when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts.
+  3. **Bar geometry:** Bottom-align within the lane band; omit/`1` keeps the historical full-height band; `0` is not hittable.
+  4. **Trace X path:** When interval args carry `utilization` / `vector_utilization` / `Utilization (%)`, set `SwimEvent.utilization` so any lane can paint variable height.
+  5. **Not #209:** unit util CounterTracks remain a later slice; do not route UnitUtilization through `counterTracksEmulate`.
+- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-63](./DATA.md)
+- **Source:** Product comment on #181 (2026-11-06): swim-lane with bar height from UnitUtilization / Trace util args.
+
 ## UI-61
 
 - **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers)

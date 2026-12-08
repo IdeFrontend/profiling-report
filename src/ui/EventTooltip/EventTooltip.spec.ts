@@ -114,4 +114,45 @@ describe('EventTooltip', () => {
     expect(text).not.toContain('Duration');
     expect(text).not.toContain('End');
   });
+
+  it('PR-TOOLTIP-005b: unscoped tip keeps position:fixed with inline stylePos (Teleport parity)', () => {
+    const wrapper = mount(EventTooltip, {
+      props: {
+        event: makeEvent(),
+        stylePos: { position: 'fixed', zIndex: '1000', left: '12px', top: '34px' },
+        timeDisplayMode: 'time' as const,
+      },
+      attachTo: document.body,
+    });
+    const tip = wrapper.find('[data-testid="event-tooltip"]');
+    expect(tip.exists()).toBe(true);
+    const style = tip.attributes('style') ?? '';
+    expect(style).toMatch(/position:\s*fixed/);
+    expect(style).toMatch(/left:\s*12px/);
+    expect(style).toMatch(/top:\s*34px/);
+    wrapper.unmount();
+  });
+
+  it('PR-TOOLTIP-006: shows utilization % when SwimEvent.utilization is set', () => {
+    const withUtil = mount(EventTooltip, {
+      props: {
+        event: makeEvent({ name: '', utilization: 1 / 3 }),
+        stylePos: { left: '0px', top: '0px' },
+        timeDisplayMode: 'time' as const,
+        locale: 'en',
+      },
+    });
+    expect(withUtil.find('[data-testid="event-tooltip-utilization"]').text()).toBe(
+      'Utilization: 33.33%',
+    );
+
+    const none = mount(EventTooltip, {
+      props: {
+        event: makeEvent(),
+        stylePos: { left: '0px', top: '0px' },
+        timeDisplayMode: 'time' as const,
+      },
+    });
+    expect(none.find('[data-testid="event-tooltip-utilization"]').exists()).toBe(false);
+  });
 });
