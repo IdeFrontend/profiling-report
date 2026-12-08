@@ -7,6 +7,7 @@ import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
 import SourceDiffPane from './SourceDiffPane.vue';
 import { deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
 import type { DiffRow } from './diffAlign';
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
@@ -17,6 +18,7 @@ const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
   lineHeight: (_born?: number, _serial?: number): number => 18,
+  fontSize: null as number | null,
   editors: 0,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
@@ -94,7 +96,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       dispose: vi.fn(),
       getDevicePixelRatio: () => sudu.dpr,
       getLineHeight: () => sudu.lineHeight(born, serial),
-      getFontSize: () => 12 * sudu.dpr,
+      getFontSize: () => sudu.fontSize ?? 12 * sudu.dpr,
       getFontFamily: () => 'monospace',
     };
   }),
@@ -149,6 +151,7 @@ describe('SourceDiffPane', () => {
     sudu.dpr = 1;
     sudu.editors = 0;
     sudu.lineHeight = () => 18;
+    sudu.fontSize = null;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
@@ -599,6 +602,47 @@ describe('SourceDiffPane', () => {
     const second = await mountPane(rows, 'left');
     expect(heightOf(second)).toBe(40 / dpr);
     second.unmount();
+  });
+
+  it('PR-DIFF-113: a zero editor font size falls back to the source tab font size', async () => {
+    // A ratio no other test uses, so the theme cache cannot serve the measurement.
+    const dpr = 9;
+    sudu.dpr = dpr;
+    sudu.fontSize = 0;
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { measurement: { fontSize: number } | null } };
+    }).$.setupState;
+    expect(state.measurement?.fontSize).toBe(SOURCE_TAB_EDITOR_FONT.size);
+    wrapper.unmount();
+  });
+
+  it('a metrics row click before the table is bound emits no scroll', async () => {
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { tableScrollEl: HTMLElement | null } };
+    }).$.setupState;
+    expect(state.tableScrollEl).toBeNull();
+    await wrapper.get('tr[data-line="1"]').trigger('click');
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 
   it('PR-DIFF-114: a zoom during the cold probe scrolls at the new ratio', async () => {

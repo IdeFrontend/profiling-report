@@ -607,6 +607,7 @@ function onRowClick(line: number): void {
   const css = Math.max(0, (line - 1) * rowH.value);
   setScrollCss(css);
   // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
+  if (!tableScrollEl.value) return;
   emitScrollDevice(getScrollCss());
 }
 
