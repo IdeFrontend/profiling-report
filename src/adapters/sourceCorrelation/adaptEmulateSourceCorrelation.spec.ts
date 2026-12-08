@@ -347,10 +347,11 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(model.files[0]!.metricsColumns.map((c) => c.id)).toContain(
       'ubCrossInstructionBankConflicts',
     );
-    expect(
-      model.assembly.metricsColumns.find((c) => c.id === 'ubCrossInstructionBankConflicts')
-        ?.label,
-    ).toBe('Cross-Instruction Bank Conflicts');
+    const crossCol = model.assembly.metricsColumns.find(
+      (c) => c.id === 'ubCrossInstructionBankConflicts',
+    );
+    expect(crossCol?.label).toBe('Cross-Instruction Bank Conflicts');
+    expect(crossCol?.kind).toBe('number');
     expect(model.navigateBy).toContain('ubCrossInstructionBankConflicts');
     expect(model.assembly.lines[0]!.values.ubCrossInstructionBankConflicts).toBe(3);
     expect(model.assembly.lines[1]!.values.ubCrossInstructionBankConflicts).toBe(0);
@@ -358,6 +359,51 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(model.files[0]!.lines.find((l) => l.line === 1)?.values.ubCrossInstructionBankConflicts).toBe(
       3,
     );
+  });
+
+  it('PR-SRC-020: attaches column from SourceLineMetrics when AsmMetrics omits the header', () => {
+    const model = adaptEmulateSourceCorrelation({
+      'AsmMetrics.csv': enc(
+        [
+          'PC,InstrName,ExecutionCount',
+          '0,ADD,10',
+          '4,MUL,0',
+        ].join('\n'),
+      ),
+      'SourceLineMetrics.csv': enc(
+        [
+          'FileId,LineNum,ExecutionCount,UBCrossInstructionBankConflicts',
+          '7,1,10,3',
+        ].join('\n'),
+      ),
+      'SourceFiles.csv': enc('SourceFileId,SourceFilePath\n7,/sdk/kernel.asc\n'),
+      'SourceInstructions.csv': enc(
+        [
+          'SourceInstrSection,SourceInstrAddr,SourceInstrText,DebugInfoId',
+          '0,0,ADD,1',
+          '0,4,MUL,2',
+        ].join('\n'),
+      ),
+      'DebugInfo.csv': enc(
+        [
+          'DebugInfoId,SourceLineId,SourceFileId,DebugInfoLineNum',
+          '1,,7,1',
+          '2,,7,2',
+        ].join('\n'),
+      ),
+    })!;
+    expect(model.assembly.metricsColumns.map((c) => c.id)).toContain(
+      'ubCrossInstructionBankConflicts',
+    );
+    expect(model.files[0]!.metricsColumns.map((c) => c.id)).toContain(
+      'ubCrossInstructionBankConflicts',
+    );
+    expect(model.navigateBy).toContain('ubCrossInstructionBankConflicts');
+    expect(model.files[0]!.lines.find((l) => l.line === 1)?.values.ubCrossInstructionBankConflicts).toBe(
+      3,
+    );
+    expect(model.assembly.lines[0]!.values.ubCrossInstructionBankConflicts).toBeNull();
+    expect(model.assembly.lines[1]!.values.ubCrossInstructionBankConflicts).toBeNull();
   });
 
   it('PR-SRC-020: omits Cross-Instruction Bank Conflicts when header is absent', () => {
@@ -390,8 +436,8 @@ describe('adaptEmulateSourceCorrelation', () => {
       'ubCrossInstructionBankConflicts',
     );
     expect(model.navigateBy).not.toContain('ubCrossInstructionBankConflicts');
-    expect(model.assembly.lines.every((l) => l.values.ubCrossInstructionBankConflicts == null)).toBe(
-      true,
-    );
+    for (const line of model.assembly.lines) {
+      expect(line.values.ubCrossInstructionBankConflicts).toBeNull();
+    }
   });
 });
