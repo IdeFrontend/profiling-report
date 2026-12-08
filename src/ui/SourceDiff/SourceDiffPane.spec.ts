@@ -6,6 +6,7 @@ import { nextTick } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
 import SourceDiffPane from './SourceDiffPane.vue';
+import { deviceScrollFromCss } from '../SourceView/editorTableSync';
 import type { DiffRow } from './diffAlign';
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
@@ -942,6 +943,38 @@ describe('SourceDiffPane', () => {
     // 120 device px at the live ratio 1 is 120 CSS px; the measured ratio 2 would halve it.
     expect(table.scrollTop).toBe(120);
     expect(listener).toHaveBeenLastCalledWith(120, 1);
+    wrapper.unmount();
+  });
+
+  it('forwards the clamped table offset to the sibling and canvas', async () => {
+    const dpr = 2;
+    sudu.dpr = dpr;
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // jsdom clamps nothing, so the setter models the table's own scroll range.
+    let stored = table.scrollTop;
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      get: () => stored,
+      set: (value: number) => {
+        stored = Math.min(value, 400);
+      },
+    });
+    const onEditorScroll = view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void;
+    // 1200 device px is 600 CSS px, past the table's 400 CSS px range.
+    onEditorScroll(deviceScrollFromCss(600, dpr));
+    const clampedDevice = deviceScrollFromCss(400, dpr);
+    expect(clampedDevice).toBe(800);
+    expect(listener).toHaveBeenLastCalledWith(clampedDevice, dpr);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(clampedDevice);
     wrapper.unmount();
   });
 
