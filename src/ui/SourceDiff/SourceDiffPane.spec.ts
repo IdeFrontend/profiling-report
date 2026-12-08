@@ -923,6 +923,28 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-235: onEditorScroll converts a device scroll at the live ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const onEditorScroll = view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void;
+    // The measurement stays at 2; the live ratio moves with no resize event to re-measure it.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    onEditorScroll(120);
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 120 device px at the live ratio 1 is 120 CSS px; the measured ratio 2 would halve it.
+    expect(table.scrollTop).toBe(120);
+    expect(listener).toHaveBeenLastCalledWith(120, 1);
+    wrapper.unmount();
+  });
+
   it('a no-op scroll restore does not swallow the next scroll', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
