@@ -434,8 +434,6 @@ Format and statuses: [README.md](README.md).
 
 ---
 
----
-
 ## DATA-37 (was: Q11)
 
 - **Resolved:** 2026-10-19 (revised 2026-11-27 — product Roofline object lives on `summary.jsonl`)

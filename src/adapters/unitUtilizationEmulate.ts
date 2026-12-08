@@ -39,7 +39,8 @@ function normalizeUtil(raw: number): number | null {
 
 /**
  * Parse Trace / JSON util args (`utilization`, `vector_utilization`, `Utilization (%)`).
- * Accepts `"68.81%"`, `68.81`, `0.6881`.
+ * Accepts `"68.81%"`, `68.81`, `0.6881`. A trailing `%` is always a labelled percent
+ * (`"0.5%"` → 0.005), never a bare fraction.
  */
 export function parseUtilizationArg(raw: unknown): number | null {
   if (typeof raw === 'number') return normalizeUtil(raw);
@@ -48,6 +49,11 @@ export function parseUtilizationArg(raw: unknown): number | null {
   if (!s) return null;
   const pct = s.endsWith('%');
   const n = Number(pct ? s.slice(0, -1).trim() : s);
+  if (!Number.isFinite(n) || n < 0) return null;
+  if (pct) {
+    if (n > 100) return null;
+    return n / 100;
+  }
   return normalizeUtil(n);
 }
 

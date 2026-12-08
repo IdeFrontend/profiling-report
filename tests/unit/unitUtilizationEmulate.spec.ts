@@ -38,6 +38,9 @@ describe('unitUtilizationEmulate', () => {
     expect(parseUtilizationArg(50)).toBe(0.5);
     expect(parseUtilizationArg('68.81%')).toBeCloseTo(0.6881, 4);
     expect(parseUtilizationArg('100.0%')).toBe(1);
+    // Labelled percent below 1% must not be treated as a 0..1 fraction.
+    expect(parseUtilizationArg('0.5%')).toBeCloseTo(0.005, 5);
+    expect(parseUtilizationArg('1%')).toBeCloseTo(0.01, 5);
     expect(parseUtilizationArg(-1)).toBeNull();
     expect(parseUtilizationArg('nope')).toBeNull();
   });

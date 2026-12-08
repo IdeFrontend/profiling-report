@@ -20,4 +20,4 @@
 | `CoreId` | `INTEGER` | Hardware / simulated core id. |
 | `CoreTypeId` | `INTEGER` | FK → CoreTypes (lane label AIC / AIV0 / AIV1). |
 
-**Viewer:** `mergeSubCoreUtilization` builds a **Sub-Core utilization** swim process; same-`Tick` keeps last `Util`. Not CounterTracks ([UI-62](../../context/decisions/UI.md)).
+**Viewer:** `mergeSubCoreUtilization` builds a **Sub-Core utilization** swim process; same-`Tick` keeps last `Util`. Not CounterTracks ([UI-68](../../context/decisions/UI.md)).
