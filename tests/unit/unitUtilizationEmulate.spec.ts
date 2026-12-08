@@ -53,7 +53,6 @@ describe('unitUtilizationEmulate', () => {
         { tick: 20, util: 1 },
       ],
       2, // ns/tick
-      100,
       't',
     );
     expect(events).toHaveLength(2);
@@ -71,12 +70,27 @@ describe('unitUtilizationEmulate', () => {
         { tick: 1001, util: 0 },
       ],
       1,
-      5000,
       't',
     );
     expect(events).toHaveLength(2);
     expect(events[0]).toMatchObject({ startTime: 0, duration: 10, utilization: 0.5 });
     expect(events[1]).toMatchObject({ startTime: 1000, duration: 1, utilization: 0.25 });
+  });
+
+  it('skips blank Tick cells (Number("") === 0 trap)', () => {
+    const payloads = {
+      'KernelInfo.csv': enc.encode(
+        'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1\nexec_time_ticks,100\nexec_time_ns,100\n',
+      ),
+      'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n'),
+      'UnitUtilization.csv': enc.encode(
+        'Tick,Util,CoreId,CoreTypeId\n,0.9,0,1\n5,0.5,0,1\n10,0,0,1\n',
+      ),
+    };
+    const threads = unitUtilizationThreadsFromPayloads(payloads);
+    expect(threads).toHaveLength(1);
+    expect(threads[0]!.events).toHaveLength(1);
+    expect(threads[0]!.events[0]).toMatchObject({ startTime: 5, utilization: 0.5 });
   });
 
   it('PR-ASIM-022: UnitUtilization.csv → Sub-Core utilization process with util heights', () => {
@@ -91,7 +105,7 @@ describe('unitUtilizationEmulate', () => {
         'Tick,Util,CoreId,CoreTypeId\n0,0.25,0,1\n10,0.5,0,1\n0,1,0,2\n10,0.75,0,2\n',
       ),
     };
-    const threads = unitUtilizationThreadsFromPayloads(payloads, 100);
+    const threads = unitUtilizationThreadsFromPayloads(payloads);
     expect(threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
     expect(threads[0]!.events[0]!.utilization).toBe(0.25);
     expect(threads[0]!.events[1]!.utilization).toBe(0.5);

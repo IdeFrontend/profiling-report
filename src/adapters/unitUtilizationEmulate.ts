@@ -118,7 +118,6 @@ type Sample = { tick: number; util: number };
 export function samplesToUtilEvents(
   samples: readonly Sample[],
   nsPerTick: number,
-  _endTimeNs: number | undefined,
   idPrefix: string,
   /** Tip title only — empty so bars do not paint a % (or other) in-lane label. */
   eventName = '',
@@ -166,7 +165,6 @@ export function samplesToUtilEvents(
 /** Build AIC / AIV0 / AIV1 leaves from UnitUtilization.csv (+ CoreTypes / KernelInfo). */
 export function unitUtilizationThreadsFromPayloads(
   payloads: Record<string, Uint8Array>,
-  endTimeNs?: number,
 ): SwimThread[] {
   const utilBytes = payloadByName(payloads, UNIT_UTIL_NAMES);
   if (!utilBytes) return [];
@@ -180,6 +178,8 @@ export function unitUtilizationThreadsFromPayloads(
   const { rows } = parseCsv(decodeUtf8(utilBytes));
   const byCore = new Map<string, Sample[]>();
   for (const row of rows) {
+    // Blank Tick → Number('') === 0 would invent a t=0 bar (AICore sibling skips empty cells).
+    if (!(row.Tick ?? '').trim()) continue;
     const tick = Number(row.Tick);
     const util = normalizeUtil(Number(row.Util));
     if (!Number.isFinite(tick) || util == null) continue;
@@ -201,7 +201,7 @@ export function unitUtilizationThreadsFromPayloads(
   ];
   for (const name of ordered) {
     // Empty event name: height shows util; no in-bar "33.3%" text (gutter has the core id).
-    const events = samplesToUtilEvents(byCore.get(name)!, nsPerTick, endTimeNs, `uu-${name}`, '');
+    const events = samplesToUtilEvents(byCore.get(name)!, nsPerTick, `uu-${name}`, '');
     if (events.length === 0) continue;
     threads.push({
       id: `t-subcore-${name}`,
@@ -220,7 +220,7 @@ export function mergeSubCoreUtilization(
   model: SwimlaneModel | null,
   payloads: Record<string, Uint8Array>,
 ): SwimlaneModel | null {
-  const threads = unitUtilizationThreadsFromPayloads(payloads, model?.maxTime);
+  const threads = unitUtilizationThreadsFromPayloads(payloads);
   if (threads.length === 0) return model;
 
   const proc: SwimProcess = {

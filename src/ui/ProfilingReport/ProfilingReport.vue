@@ -2175,9 +2175,14 @@ function onHover(ev: SwimEvent | null, clientX: number, clientY: number) {
     eventTipSizeCache = null;
   } else {
     // Flip / clamp in the viewport so bottom-lane tips (e.g. Sub-Core utilization) are not cropped.
-    // Measure once per hover target after the tip mounts; reuse on same-id moves (no layout thrash).
+    // Measure only once the mounted tip already shows this event (before `hovered` updates, the
+    // DOM still paints the previous event). First frame uses EVENT_TOOLTIP_EST_*; same-id moves reuse.
     if (eventTipSizeCache?.id !== nextId) eventTipSizeCache = null;
-    if (!eventTipSizeCache && typeof document !== 'undefined') {
+    if (
+      !eventTipSizeCache &&
+      hovered.value?.id === nextId &&
+      typeof document !== 'undefined'
+    ) {
       const measured = document.querySelector<HTMLElement>('[data-testid="event-tooltip"]');
       const w = measured?.offsetWidth ?? 0;
       const h = measured?.offsetHeight ?? 0;
