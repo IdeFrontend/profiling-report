@@ -823,36 +823,47 @@ describe('SourceDiffPane', () => {
   it('a second boot does not re-apply a consumed device seed', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
-    const wrapper = mount(SourceDiffPane, {
-      props: {
-        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
-        side: 'left',
-        metrics,
-        locale: 'en-US',
-        diffModel: sudu.diffModel,
-        workers: null,
-      },
+    const props = {
+      rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      side: 'left' as const,
+      metrics,
+      locale: 'en-US',
+      diffModel: sudu.diffModel,
+    };
+    const first = mount(SourceDiffPane, {
+      props: { ...props, workers: null },
       attachTo: document.body,
     });
-    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+    (first.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
       80,
       2,
     );
-    await wrapper.setProps({ workers: sudu.pool });
+    await first.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
-    const view = sudu.views.at(-1)!;
-    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
-    // The applied seed is cleared at boot, so a later boot cannot push it again.
-    const state = (wrapper.vm as unknown as { $: { setupState: { pendingScroll: unknown } } }).$.setupState;
+    const firstView = sudu.views.at(-1)!;
+    expect(firstView.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    // The applied seeds are cleared at boot, so a later boot cannot push them again.
+    const state = (first.vm as unknown as {
+      $: { setupState: { pendingScroll: unknown; pendingScrollCss: unknown } };
+    }).$.setupState;
     expect(state.pendingScroll).toBeNull();
-    await wrapper.setProps({ workers: null });
-    await nextTick();
-    await wrapper.setProps({ workers: sudu.pool });
+    expect(state.pendingScrollCss).toBeNull();
+    first.unmount();
+    // One view per mount, so the second mount is the second boot.
+    const second = mount(SourceDiffPane, {
+      props: { ...props, workers: sudu.pool },
+      attachTo: document.body,
+    });
     await flushPromises();
     await nextTick();
-    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
-    wrapper.unmount();
+    const secondView = sudu.views.at(-1)!;
+    expect(secondView).not.toBe(firstView);
+    const seeded = sudu.views
+      .flatMap((view) => view.setVScrollPos.mock.calls)
+      .filter(([pos]) => pos === 80);
+    expect(seeded).toHaveLength(1);
+    second.unmount();
   });
 
   it('converts a device seed at the ratio it was produced at when no resize event fires', async () => {

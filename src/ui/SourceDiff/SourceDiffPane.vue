@@ -677,6 +677,7 @@ async function boot(): Promise<void> {
       (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
     pendingScroll = null;
+    pendingScrollCss = null;
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) emitScrollDevice(getScrollCss());
     applySearchHighlights();
@@ -709,8 +710,8 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 
 function onViewportResize(): void {
   const currentDpr = window.devicePixelRatio || 1;
-  // A zoom before boot rebuilds the layout the seed was measured against, so a seed
-  // from another ratio is dropped. A resize that keeps the ratio keeps the seed.
+  // A zoom that fires a resize re-measures both panes, so a seed produced at another
+  // ratio is dropped. A resize that keeps the ratio keeps the seed.
   if (pendingScroll && pendingScroll.dpr !== currentDpr) pendingScroll = null;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in
