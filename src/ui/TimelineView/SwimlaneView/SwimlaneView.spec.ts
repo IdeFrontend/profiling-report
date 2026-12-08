@@ -1049,6 +1049,42 @@ describe('SwimlaneView', () => {
     expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
   });
 
+  it('PR-SWIMVIEW-028: showing the overview again keeps its scroll offset', async () => {
+    const processes = Array.from({ length: 8 }, (_, i) => ({
+      id: `card${i}`,
+      name: `Card${i}`,
+      threads: [{ id: `l${i}`, name: 'Lane', events: [] as { id: string; name: string; startTime: number; duration: number }[] }],
+    }));
+    const model = { minTime: 0, maxTime: 1000, processes };
+    const view = createViewState(model);
+    view.scrollY = 200;
+    const series = [{ id: 'CUBE', label: 'CUBE', points: [{ t: 0, v: 1 }] }];
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: processes.map((p) => ({ id: p.id, name: p.name, lanes: [{ id: p.threads[0]!.id, name: 'Lane', color: '#888' }] })),
+        collapsedIds: [],
+        showOverviewCharts: true,
+        overviewSeries: series,
+        model,
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    await nextTick();
+    const offset = () =>
+      (wrapper.get('.pr-body-overview').element as HTMLElement).style.transform;
+    expect(offset()).toBe('translateY(-200px)');
+    await wrapper.setProps({ showOverviewCharts: false });
+    await nextTick();
+    await wrapper.setProps({ showOverviewCharts: true });
+    await nextTick();
+    await nextTick();
+    expect(offset()).toBe('translateY(-200px)');
+    wrapper.unmount();
+  });
+
   it('PR-SWIMVIEW-029: pinned overview strip appears/disappears with a 200ms height transition', async () => {
     const src = (await import('./SwimlaneView.vue?raw')).default as string;
     expect(src).toMatch(

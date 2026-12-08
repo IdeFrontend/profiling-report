@@ -83,7 +83,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 25. **PR-SWIMVIEW-025** — Pinned strip appears/disappears over 200ms via `--pr-pinned-h` height transition; enter/leave collapse to `height: 0`; `prefers-reduced-motion: reduce` drops the transition.
 26. **PR-SWIMVIEW-026** — Collapsing/expanding a Card or folder slides the content: the canvas rows/events below the group shift up/down and the collapsing subtree fades (`collapseAnim` → `SwimlaneCanvas.setCollapseAnim`), Card strips below the collapsed Card shift with the same offset, and the gutter collapse wrapper animates height + opacity. Folder tweens also crossfade ghost `summaryEvents` (α = 1 − visible) with child events (α = visible). Dependency strokes to/from the animating subtree stay hidden for the tween; other connectors keep drawing. Driven by a 200ms `animateProgress` tween owned by `ProfilingReport`; a mid-tween re-click reverses from the current progress; instant under `prefers-reduced-motion: reduce`.
 27. **PR-SWIMVIEW-027** — Body content height, Card-strip Y, and the pinned-strip height all account for multi-row leaf `rowCount` (pinned strip sums `rowCount × LANE_HEIGHT` per pinned leaf, not a flat `LANE_HEIGHT`).
-28. **PR-SWIMVIEW-028** — Non-empty **pinnedOverviewIds** with matching `overviewSeries` renders sticky overview strip (`data-testid=pinned-overview-charts`) **above** the lane pin strip and above the scroll body, in pin order. `showOverviewCharts` false omits that strip with the scrolling block; the pin ids stay so turning the block back on restores it.
+28. **PR-SWIMVIEW-028** — Non-empty **pinnedOverviewIds** with matching `overviewSeries` renders sticky overview strip (`data-testid=pinned-overview-charts`) **above** the lane pin strip and above the scroll body, in pin order. `showOverviewCharts` false omits that strip with the scrolling block; the pin ids stay so turning the block back on restores it, and the scrolling block keeps the current scroll offset.
 29. **PR-SWIMVIEW-029** — Pinned overview strip appears/disappears over 200ms via `--pr-pinned-overview-h` height transition; enter/leave collapse to `height: 0`; incremental pin count changes animate the same way; `prefers-reduced-motion: reduce` drops the transition.
 30. **PR-SWIMVIEW-030** — A parent-driven change to `multiSelectedIds` (marquee commit) reaches the canvas: the local mirror stays in sync, so the dim survives the release.
 31. **PR-SWIMVIEW-031** — Wheel over the lane gutter is forwarded to the body canvas `handleWheel` (native gutter overflow does not scroll independently).
@@ -134,6 +134,7 @@ Stacking: pinned strip sits above the scrolling lane body and below Card strips 
 Design hierarchy: [`docs/ui/DESIGN_INDEX.md`](../../../../docs/ui/DESIGN_INDEX.md).
 
 ## Changelog
+- **2026-12-08** — Showing the overview block again keeps the current scroll offset (`PR-SWIMVIEW-028`).
 - **2026-12-04** — A shorter model clamps live scroll the same way a collapse does (`PR-SWIMVIEW-033`).
 - **2026-12-03** — A stored gutter metric that is no longer offered falls back to `defaultGutterMetric`, preferring utilization (`PR-SWIMVIEW-010`).
 - **2026-12-02** — Card strip close control emits `hide-card` without toggling the strip (`PR-SWIMVIEW-052`).

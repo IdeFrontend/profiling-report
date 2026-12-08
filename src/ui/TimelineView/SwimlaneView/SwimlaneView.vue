@@ -876,6 +876,16 @@ watch(
   },
 );
 
+/** The overview block is v-if'd, so a hide/show mounts a fresh node with no
+ * transform. Re-apply the live offset once that node exists. */
+watch(
+  () => scrollOverviewSeries.value.length,
+  async () => {
+    await nextTick();
+    syncScrollChromeFromY(liveScrollY.value);
+  },
+);
+
 function setGutterScrollTop(y: number): boolean {
   const el = gutterRef.value?.root;
   if (!el || Math.abs(el.scrollTop - y) <= 0.5) return false;
