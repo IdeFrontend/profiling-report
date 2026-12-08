@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 (CSV absent / empty; playground conflict UI uses timeline `args` — see [`gelu.README.md`](../../../data/gelu.README.md)) |
+| Gelu rows | 0 (CSV absent / empty; playground conflict UI uses timeline `args` — see [`simd_bank_conflicts.README.md`](../../../data/simd_bank_conflicts.README.md)) |
 | CSV file | `UBBankConflicts.csv` |
 | Role | Analyzer output: per-instruction UB read/write bank-conflict results (guide §10). *inferred* |
 
