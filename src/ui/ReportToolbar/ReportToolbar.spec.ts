@@ -1112,6 +1112,10 @@ describe('ReportToolbar', () => {
     (wrapper.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
     expect(fit.hasAttribute('inert')).toBe(false);
     expect(filter.hasAttribute('inert')).toBe(false);
+    expect(filter.parentElement?.classList.contains('pr-filter-wrap--pin')).toBe(true);
+    vi.spyOn(filter, 'getBoundingClientRect').mockReturnValue(rect(70, 98));
+    (wrapper.vm as { syncToolbarClipInert: () => void }).syncToolbarClipInert();
+    expect(filter.parentElement?.classList.contains('pr-filter-wrap--pin')).toBe(false);
     expect(measure.hasAttribute('inert')).toBe(true);
     expect(layers.hasAttribute('inert')).toBe(true);
     expect(aside.hasAttribute('inert')).toBe(true);

@@ -487,6 +487,13 @@ function onAllChange(checked: boolean) {
   display: inline-flex;
 }
 
+.pr-filter-wrap--pin {
+  position: absolute;
+  right: 0;
+  z-index: 1;
+  background: var(--pr-bg-deep, #1f1f1f);
+}
+
 .pr-filter__icon {
   width: 16px;
   height: 16px;

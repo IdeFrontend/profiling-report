@@ -473,13 +473,18 @@ let toolbarClipRo: ResizeObserver | null = null;
 function syncToolbarClipInert() {
   const bar = toolbarRef.value;
   if (!bar) return;
+  // Drop the pin before measuring. A pinned filter sits inside the bar, so
+  // reading it in place would unpin it on the next resize.
+  const filter = bar.querySelector<HTMLElement>('[data-testid="toggle-filter"]');
+  filter?.parentElement?.classList.remove('pr-filter-wrap--pin');
   const barRight = bar.getBoundingClientRect().right;
   for (const el of bar.querySelectorAll<HTMLElement>('[data-toolbar-clip]')) {
     const r = el.getBoundingClientRect();
     const clipped = r.width > 0 && r.right > barRight + 0.5;
-    // The filter is the only way to show a hidden card again, so a clipped
-    // toolbar must still leave it focusable.
+    // The filter is the only way to show a hidden card again. A clipped toolbar
+    // pins its wrap to the visible end of the bar and leaves it focusable.
     const keep = el.dataset.testid === 'toggle-filter';
+    if (keep && clipped) el.parentElement?.classList.add('pr-filter-wrap--pin');
     if (clipped && !keep) el.setAttribute('inert', '');
     else el.removeAttribute('inert');
   }
