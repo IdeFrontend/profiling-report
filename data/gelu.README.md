@@ -5,7 +5,7 @@ Sole committed emulate fixture and playground sample. Real producer pack from np
 | Item | Value |
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `1eeddc5134b07f9ff8f2dd4787373989104b7f579d4075af6e9b24c9bccf4b08` |
+| SHA-256 | `b5daf3813b1646d96b3fef8c1977257f17d2915c3798295bfb5add3a3e0ed4df` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184) / [DATA-61](../docs/context/decisions/DATA.md)) |
 | Contract DB objects | 124 (101 tables + 23 views), 162250 rows total |
 | Leaf embeds | `manifest.json` + **57** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
