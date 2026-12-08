@@ -351,7 +351,7 @@ describe('adaptEmulateSourceCorrelation', () => {
       (c) => c.id === 'ubCrossInstructionBankConflicts',
     );
     expect(crossCol?.label).toBe('Cross-Instruction Bank Conflicts');
-    expect(crossCol?.kind).toBe('number');
+    expect(crossCol?.kind).toBe('countBar');
     expect(model.navigateBy).toContain('ubCrossInstructionBankConflicts');
     expect(model.assembly.lines[0]!.values.ubCrossInstructionBankConflicts).toBe(3);
     expect(model.assembly.lines[1]!.values.ubCrossInstructionBankConflicts).toBe(0);
