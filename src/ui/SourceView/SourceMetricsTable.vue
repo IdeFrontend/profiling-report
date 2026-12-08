@@ -362,6 +362,15 @@ const barMaxByCol = computed(() => {
   return maxes;
 });
 
+/** File-wide sorted reason union so the same stall reason keeps one hue (UI-69). */
+const stallReasonPalette = computed(() => {
+  const set = new Set<string>();
+  for (const row of props.file.lines) {
+    for (const r of row.stallBreakdown ?? []) set.add(r.metric);
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+});
+
 function isBarKind(kind: string): boolean {
   return kind === 'bar' || kind === 'countBar' || kind === 'stackBar';
 }
@@ -535,9 +544,9 @@ function stackSegments(row: SourceLineMetrics | null, colId: string): { metric: 
   if (!row?.stallBreakdown?.length) return [];
   const totalWidth = barWidth(row, colId);
   if (totalWidth <= 0) return [];
-  const reasons = row.stallBreakdown.map((r) => r.metric);
   const sum = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   if (sum <= 0) return [];
+  const reasons = stallReasonPalette.value;
   return row.stallBreakdown.map((r) => ({
     metric: r.metric,
     widthPct: (r.value / sum) * totalWidth,

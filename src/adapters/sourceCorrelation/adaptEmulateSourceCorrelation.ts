@@ -11,7 +11,7 @@ import type {
   SourceLineMetrics,
   SourceMetricsColumn,
 } from '../../domain/types';
-import { parseCsv } from '../parseCsv';
+import { cell, csvRows } from './emulateCsvHelpers';
 import { readSimdStallsByPc, readSimdStallsBySourceLine } from './readSimdStallSampling';
 import { missingSourceEmbedText } from './resolveSourceFile';
 
@@ -59,53 +59,6 @@ function asmColumns(includeCross: boolean, includeSimdStall: boolean): SourceMet
     { id: 'assembly', label: 'Assembly', kind: 'text' },
     ...sourceColumns(includeCross, includeSimdStall),
   ];
-}
-
-function payloadByName(
-  payloads: Record<string, Uint8Array>,
-  names: readonly string[],
-): Uint8Array | undefined {
-  for (const name of names) {
-    if (payloads[name]) return payloads[name];
-  }
-  const lower = Object.fromEntries(
-    Object.entries(payloads).map(([k, v]) => [k.toLowerCase(), v]),
-  );
-  for (const name of names) {
-    const hit = lower[name.toLowerCase()];
-    if (hit) return hit;
-  }
-  return undefined;
-}
-
-function decodeUtf8(bytes: Uint8Array): string {
-  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-}
-
-function csvRows(
-  payloads: Record<string, Uint8Array>,
-  names: readonly string[],
-  options?: { trim?: boolean },
-): Record<string, string>[] {
-  const bytes = payloadByName(payloads, names);
-  if (!bytes || bytes.byteLength === 0) return [];
-  return parseCsv(decodeUtf8(bytes), options).rows;
-}
-
-function cell(row: Record<string, string>, ...keys: string[]): string {
-  for (const key of keys) {
-    const v = row[key];
-    if (v != null && v !== '') return v.trim();
-  }
-  // Case-insensitive header fallback (producer exports vary).
-  const lower = Object.fromEntries(
-    Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]),
-  );
-  for (const key of keys) {
-    const v = lower[key.toLowerCase()];
-    if (v != null && v !== '') return v.trim();
-  }
-  return '';
 }
 
 /** Like `cell`, but preserves leading / trailing whitespace (source text). */
@@ -277,7 +230,6 @@ export function adaptEmulateSourceCorrelation(
   const sourceMetricRows = csvRows(payloads, EMULATE_SOURCE_EMBED_NAMES.sourceLineMetrics);
   const simdStallsByPc = readSimdStallsByPc(payloads, asmMetricRows);
   const simdStallsBySourceLine = readSimdStallsBySourceLine(payloads, sourceMetricRows);
-  const includeSimdStall = simdStallsByPc.size > 0 || simdStallsBySourceLine.size > 0;
 
   const insns =
     instrRows.length > 0
@@ -478,14 +430,11 @@ export function adaptEmulateSourceCorrelation(
     if (hasCrossBankValue(metrics)) includeCrossBank = true;
   }
 
-  const paneColumns = sourceColumns(includeCrossBank, includeSimdStall);
-  const assemblyColumns = asmColumns(includeCrossBank, includeSimdStall);
-  const navigateBy = paneColumns.map((c) => c.id);
-
   // Source files. Current packs ship the complete text, so render it as a
   // normal full document and keep metric rows sparse. A partial line range
   // (legacy packs or a truncated SourceLines file) keeps the collapsed sparse
   // document (reported lines plus blank gap rows).
+  // metricsColumns filled after we know whether any rendered row has stalls.
   const files: SourceFileModel[] = [];
   for (const [fileId, meta] of filesById) {
     const texts = textByFileLine.get(fileId) ?? new Map();
@@ -562,7 +511,7 @@ export function adaptEmulateSourceCorrelation(
       path,
       language: languageFor(path),
       text,
-      metricsColumns: paneColumns,
+      metricsColumns: SOURCE_COLUMNS_MVP,
       lines,
       lineCount: maxLine,
       sparse: !fullText,
@@ -583,6 +532,17 @@ export function adaptEmulateSourceCorrelation(
     return a.id.localeCompare(b.id);
   });
 
+  const hasPositiveSimdStall = (lines: SourceLineMetrics[]) =>
+    lines.some((l) => {
+      const v = l.values.simdStallSampling;
+      return typeof v === 'number' && v > 0;
+    });
+  const includeSimdStall =
+    hasPositiveSimdStall(asmLines) || files.some((f) => hasPositiveSimdStall(f.lines));
+  const paneColumns = sourceColumns(includeCrossBank, includeSimdStall);
+  const assemblyColumns = asmColumns(includeCrossBank, includeSimdStall);
+  for (const f of files) f.metricsColumns = paneColumns;
+
   const assembly: SourceFileModel = {
     id: 'asm',
     path: 'Assembly[abi:emulate]',
@@ -596,7 +556,7 @@ export function adaptEmulateSourceCorrelation(
     files,
     assembly,
     asmToSource,
-    navigateBy,
+    navigateBy: paneColumns.map((c) => c.id),
     mock: false,
   };
 }

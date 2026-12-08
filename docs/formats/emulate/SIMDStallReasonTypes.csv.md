@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 4 |
 | CSV file | `SIMDStallReasonTypes.csv` |
 | Role | Stall-reason dictionary for SIMD sampling labels ([DATA-64](../../context/decisions/DATA.md)). Gelu ships a 4-row demo dictionary. |
 

@@ -514,6 +514,20 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(model.navigateBy).not.toContain('simdStallSampling');
   });
 
+  it('PR-SRC-021: omits SIMD Stall Sampling when stall PCs are outside the rendered listing', () => {
+    const stallsJson = (obj: Record<string, number>) =>
+      `"${JSON.stringify(obj).replace(/"/g, '""')}"`;
+    const model = adaptEmulateSourceCorrelation({
+      'AsmMetrics.csv': enc(['PC,InstrName,ExecutionCount', '100,ADD,1'].join('\n')),
+      'SIMDStallsByAddr.csv': enc(
+        ['SourceInstrAddr,StallsJson', `999999,${stallsJson({ Memory: 9 })}`].join('\n'),
+      ),
+    })!;
+    expect(model.assembly.metricsColumns.map((c) => c.id)).not.toContain('simdStallSampling');
+    expect(model.navigateBy).not.toContain('simdStallSampling');
+    expect(model.assembly.lines.every((l) => l.values.simdStallSampling == null)).toBe(true);
+  });
+
   it('PR-SRC-021: Source pane fills from SIMDStallsByLine', () => {
     const payloads = fullElfPayloads();
     const stallsJson = (obj: Record<string, number>) =>
