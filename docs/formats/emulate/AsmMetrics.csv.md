@@ -9,9 +9,9 @@
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 924 |
 | CSV file | `AsmMetrics.csv` |
-| Role | Per-PC aggregate metrics for Source \| SASS ([DATA-53](../../context/decisions/DATA.md); [source](../../views/source.md)). *inferred* |
+| Role | Per-PC aggregate metrics for Source \| SASS ([DATA-53](../../context/decisions/DATA.md); [source](../../views/source.md)). Gelu demo rows aggregated from `ExecutedInstructions` with `UBCrossInstructionBankConflicts` ([DATA-61](../../context/decisions/DATA.md) / #184). *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -26,8 +26,8 @@
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `InstrParams` | `VARCHAR(100)` | Instruction or DMA / matmul parameter. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
-| `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
-| `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
+| `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* (deferred; [DATA-53c](../../context/decisions/interim/DATA.md#data-53c)) |
+| `UBCrossInstructionBankConflicts` | `(unspecified)` | Cross-instruction UB bank-conflict counter → Source \| SASS column when any non-null value ([DATA-61](../../context/decisions/DATA.md)). *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |
 | `LiveGPRegisters` | `(unspecified)` | Register / SPR / predicate field. *inferred* |
 | `LiveSharedRegisters` | `(unspecified)` | Register / SPR / predicate field. *inferred* |

@@ -1339,6 +1339,17 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(ub.views.length).toBeGreaterThanOrEqual(1);
     expect(ub.views[0].totalBytes).toBeGreaterThan(0);
 
+    // #184 / DATA-61: demo AsmMetrics lights assembly-only Source + cross-conflict column.
+    expect(adapted.capabilities).toContain('sourceTab');
+    expect(adapted.reportModel.sourceCorrelation?.mock).toBe(false);
+    expect(adapted.reportModel.sourceCorrelation?.files).toEqual([]);
+    expect(adapted.reportModel.sourceCorrelation?.assembly.lines.length).toBe(924);
+    expect(
+      adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some(
+        (c) => c.id === 'ubCrossInstructionBankConflicts',
+      ),
+    ).toBe(true);
+
     // M4 performance-hints join: 25 instruction + 20 source-line + 8 kernel.
     expect(adapted.reportModel.performanceHints).toBeDefined();
     expect(adapted.reportModel.performanceHints!.length).toBe(53);

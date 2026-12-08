@@ -9,14 +9,14 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 12 |
 | CSV file | `UbBankConflictsCross.csv` |
-| Role | Contract DB object from npu_emulate export. *inferred* |
+| Role | Per-execution cross-instruction conflict detail from npu_emulate export. *inferred* UI for this slice uses the aggregate `UBCrossInstructionBankConflicts` column on AsmMetrics / SourceLineMetrics ([DATA-61](../../context/decisions/DATA.md)); detail rows stay data-only (no conflict-pair view). |
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `ExecInstrId` | `INTEGER` | FK → ExecutedInstructions. *inferred* |
-| `ConflictInstrs` | `VARCHAR(64)` | Bank / resource conflict counter. *inferred* |
-| `ConflictCount` | `INTEGER` | Count / cardinality. *inferred* |
+| `ConflictInstrs` | `VARCHAR(64)` | Conflicting instruction ids / labels. *inferred* (out of UI scope this slice) |
+| `ConflictCount` | `INTEGER` | Count / cardinality. *inferred* (out of UI scope this slice) |
 | `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
 | `CoreTypeId` | `INTEGER` | FK → CoreTypes. *inferred* |

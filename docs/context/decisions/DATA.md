@@ -392,13 +392,13 @@ Format and statuses: [README.md](README.md).
 - **Was:** open question DATA-53 (Emulate AsmMetrics / SourceFiles → Source tab)
 - **Question:** For emulate packs, which tables map into Source | SASS when an ELF / `--object-file` is present, how do PC ↔ source line joins populate `sourceToAsm` / `asmToSource`, and does gelu-without-ELF stay tab-absent?
 - **Decision:**
-  1. **Gate:** Light `'sourceTab'` when non-empty `SourceInstructions.csv` **or** non-empty `AsmMetrics.csv` with `PC` + instruction text. Do **not** light from `IPCAsmMetrics`, hint CSVs, or empty ELF tables alone. Gelu-without-ELF stays tab-absent ([UI-37](UI.md)).
+  1. **Gate:** Light `'sourceTab'` when non-empty `SourceInstructions.csv` **or** non-empty `AsmMetrics.csv` with `PC` + instruction text. Do **not** light from `IPCAsmMetrics`, hint CSVs, or empty ELF tables alone. Packs without those embeds stay tab-absent ([UI-37](UI.md)). *(Fixture note: committed `gelu.npu-rep` later gained demo AsmMetrics under [DATA-61](./DATA.md#data-61) / #184, so gelu now lights the tab assembly-only — the gate rule is unchanged.)*
   2. **Assembly-only OK (shared with compute):** `SourceFiles` / `SourceLines` are optional. Missing source text uses the same missing-embed placeholder path as compute; empty `files[]` is allowed when no file identity exists. Usable SASS pane remains.
   3. **Maps:** Build from `SourceInstructions` ⟕ `DebugInfo` ⟕ `SourceFiles` ⟕ `SourceLines`; when `DebugInfo` is absent, fall back to `SourceLineMetrics.DebugInfoId` and `AsmMetrics` `(FileId, LineNum)`. `asmToSource` uses the first valid `(FileId, LineNum)` with `LineNum > 0`; `sourceToAsm` is 1:N. Unmapped clears correlation; never invent line 1. Report/launch-relative PCs only (no `object_entry_pc` conversion for UI joins).
-  4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall.
+  4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall. Optional Cross-Instruction Bank Conflicts column: [DATA-61](./DATA.md#data-61).
   5. **Source text:** Current packs carry the complete file text in `SourceLines` (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) and render the full document with sparse metric rows; legacy 2-column packs keep the sparse mapped document. No automatic host read of absolute producer paths; optional `resolveMissingSourceFiles` may fill placeholders later ([DATA-53d](interim/DATA.md#data-53d)).
   6. **Adapter:** `adaptSourceCorrelation` → `adaptEmulateSourceCorrelation` after the compute-pack check. Attach only when `mock: false`.
-  7. **Deferred (interim):** stalls tooltip ([DATA-53a](interim/DATA.md#data-53a)), `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)).
+  7. **Deferred (interim):** stalls tooltip ([DATA-53a](interim/DATA.md#data-53a)), `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), remaining richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)).
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
 - **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement). Follow-up on [#301](https://github.com/IdeFrontend/profiling-report/pull/301) (2026-12-01): count columns render as `countBar`, not `number`.
 
@@ -547,6 +547,20 @@ Format and statuses: [README.md](README.md).
 - **Source:** Product 2026-12-03 (in scope; restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments) + `profiling_report_guide.md` §3 + gelu fixture check.
 
 ---
+
+## DATA-61
+
+- **Resolved:** 2026-12-07
+- **Was:** [#184](https://github.com/IdeFrontend/profiling-report/issues/184) (Emulate Cross-Instruction Bank Conflicts — data yes, UI no; no prior open-question row)
+- **Question:** How should emulate Cross-Instruction UB bank conflicts (`UbBankConflictsCross` / `UBCrossInstructionBankConflicts`) appear in the viewer?
+- **Decision:**
+  1. **Surface:** Source | SASS metric column **Cross-Instruction Bank Conflicts** (`ubCrossInstructionBankConflicts`, `number`) on both panes — not a dedicated conflict view.
+  2. **Source fields:** `AsmMetrics.UBCrossInstructionBankConflicts` (by PC) and `SourceLineMetrics.UBCrossInstructionBankConflicts` (by FileId/LineNum). NULL → unavailable; numeric 0 stays 0 (same NULL/0 rule as [DATA-53](./DATA.md#data-53) MVP).
+  3. **Presence:** Attach the column (and Navigate By id) only when at least one adapted asm or source metric row has a non-null value. Packs with the header absent or all cells empty omit the column.
+  4. **Out of scope this slice:** `UbBankConflictsCross` detail rows (`ConflictInstrs` / `ConflictCount` / core ids) — no conflict-pair UI. Per-instruction scatter/gather `UBBankConflicts` and other richer AsmMetrics columns stay deferred ([DATA-53c](./interim/DATA.md#data-53c)).
+  5. **Fixture:** Committed [`gelu.npu-rep`](../../../data/gelu.npu-rep) injects demo `AsmMetrics` (924 PCs from `ExecutedInstructions`) + a small `UbBankConflictsCross` sample so playground / `PR-ASIM-009` can exercise the column without a producer ELF pack.
+- **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [AsmMetrics](../../formats/emulate/AsmMetrics.csv.md), [SourceLineMetrics](../../formats/emulate/SourceLineMetrics.csv.md), [UbBankConflictsCross](../../formats/emulate/UbBankConflictsCross.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
+- **Source:** Product UI Spec on [#184](https://github.com/IdeFrontend/profiling-report/issues/184) (kirillp, 2026-11-06): per-instruction parameters → Source/Assembly column "Cross-Instruction Bank Conflicts".
 
 ## DATA-62
 

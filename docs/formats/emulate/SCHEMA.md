@@ -5,7 +5,7 @@
 
 **Profile:** `emulate` (npu_emulate contract SQLite / CSV export).
 
-Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=124`, tables=101, views=23, rows=161314).
+Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=124`, tables=101, views=23, rows=162250 after #184 AsmMetrics / UbBankConflictsCross demo inject).
 
 Descriptions marked *inferred* are guesses from column names and known product surfaces (MHTML §11.2.3 / Phase 1), **not** producer documentation. Empty export types are shown as `(unspecified)`.
 
@@ -1509,9 +1509,9 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 12 |
 | CSV file | `UbBankConflictsCross.csv` |
-| Role | Contract DB object from npu_emulate export. *inferred* |
+| Role | Per-execution cross-instruction conflict detail. UI uses AsmMetrics / SourceLineMetrics `UBCrossInstructionBankConflicts` ([DATA-61](../../context/decisions/DATA.md)); detail rows stay data-only this slice. Gelu ships a 12-row demo sample (#184). *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -1906,9 +1906,9 @@ Remaining gelu `manifest.json` tables.
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 924 |
 | CSV file | `AsmMetrics.csv` |
-| Role | Contract DB object from npu_emulate export. *inferred* |
+| Role | Per-PC Source \| SASS metrics ([DATA-53](../../context/decisions/DATA.md)). Gelu demo: 924 PCs from `ExecutedInstructions` + `UBCrossInstructionBankConflicts` ([DATA-61](../../context/decisions/DATA.md) / #184). *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|
@@ -1924,7 +1924,7 @@ Remaining gelu `manifest.json` tables.
 | `InstrParams` | `VARCHAR(100)` | Instruction or DMA / matmul parameter. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
 | `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
-| `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
+| `UBCrossInstructionBankConflicts` | `(unspecified)` | Cross-instruction UB bank-conflict counter → Source \| SASS column when any non-null value ([DATA-61](../../context/decisions/DATA.md)). *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |
 | `LiveGPRegisters` | `(unspecified)` | Register / SPR / predicate field. *inferred* |
 | `LiveSharedRegisters` | `(unspecified)` | Register / SPR / predicate field. *inferred* |
@@ -2174,7 +2174,7 @@ Remaining gelu `manifest.json` tables.
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
 | `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; DATA-53). |
 | `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
-| `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
+| `UBCrossInstructionBankConflicts` | `(unspecified)` | Cross-instruction UB bank-conflict counter → Source \| SASS column when any non-null value ([DATA-61](../../context/decisions/DATA.md)). *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |
 | `DmaSrcStride` | `(unspecified)` | DMA / memory-copy geometry parameter. *inferred* |
 | `DmaDstStride` | `(unspecified)` | DMA / memory-copy geometry parameter. *inferred* |

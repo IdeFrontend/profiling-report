@@ -45,7 +45,7 @@ Same host file (`.npu-rep`); leaf via [`manifest.json`](../formats/emulate/manif
 | 11.2.3.3 | AICore Utilization | [aicore-utilization](aicore-utilization.md) | **in** ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md); [#180](https://github.com/IdeFrontend/profiling-report/issues/180)) |
 | guide §10 | SIMD Bank Conflicts (Scatter/Gather) | [event-details](event-details.md) (Parameters) | **in** via producer event `args` `conflict_count` / `conflict_instructions` ([DATA-62](../context/decisions/DATA.md) / [UI-67](../context/decisions/UI.md); [#182](https://github.com/IdeFrontend/profiling-report/issues/182)) — not a dedicated surface; analyzer `UBBankConflicts` is not viewer-joined |
 | 11.2.3.7–8 | VF IPC / call stacks | _(reserved)_ | **out-of-scope** |
-| — | Source \| SASS (源码) | [source](source.md) | **in** when ELF `SourceInstructions` / `AsmMetrics` gate passes ([DATA-53](../context/decisions/DATA.md)); gelu-without-ELF **hide** |
+| — | Source \| SASS (源码) | [source](source.md) | **in** when ELF `SourceInstructions` / `AsmMetrics` gate passes ([DATA-53](../context/decisions/DATA.md)); gelu ships demo AsmMetrics ([DATA-61](../context/decisions/DATA.md)) |
 
 ## Related
 
