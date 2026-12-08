@@ -48,4 +48,3 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-218** Picking a file on either pane selects that path on the other pane when it exists. Replacing a correlation object without changing file ids or paths keeps the selection.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
 - **PR-DIFF-222** Both panes paint the search query on their own source text. An empty query clears those marks.
-- **PR-DIFF-235** A cross-pane scroll seed carries the device pixel ratio it was produced at. A ratio change with no resize event converts the seed at that producing ratio. A window resize clears the shared seed, so a pane that mounts afterwards opens at its own offset instead of the pre-zoom offset.
