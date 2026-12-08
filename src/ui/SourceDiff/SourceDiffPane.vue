@@ -813,7 +813,7 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, setScrollDevice, scrollToRow });
+defineExpose({ setScrollDevice, scrollToRow });
 </script>
 
 <template>

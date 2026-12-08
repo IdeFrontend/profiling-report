@@ -740,7 +740,7 @@ describe('SourceDiffPane', () => {
       },
       attachTo: document.body,
     });
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(40);
     expect(sudu.views).toHaveLength(0);
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
@@ -763,14 +763,14 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ scrollListener: listener });
 
     // Row 0 is already at the top: the restore writes the same value.
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(0);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(0);
     scroll.scrollTop = 240;
     scroll.dispatchEvent(new Event('scroll'));
     expect(listener).toHaveBeenLastCalledWith(240);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
 
     // A restore that did move the table must not swallow the user's next scroll either.
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(100);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(100);
     scroll.scrollTop = 300;
     scroll.dispatchEvent(new Event('scroll'));
     expect(listener).toHaveBeenLastCalledWith(300);
@@ -832,7 +832,7 @@ describe('SourceDiffPane', () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(40);
     view.setVScrollPos.mockClear();
     wrapper.get('[data-testid="source-metrics-scroll"]').element.dispatchEvent(new Event('scroll'));
     expect(view.setVScrollPos).not.toHaveBeenCalled();
