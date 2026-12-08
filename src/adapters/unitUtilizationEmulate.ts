@@ -178,8 +178,8 @@ export function unitUtilizationThreadsFromPayloads(
   const { rows } = parseCsv(decodeUtf8(utilBytes));
   const byCore = new Map<string, Sample[]>();
   for (const row of rows) {
-    // Blank Tick → Number('') === 0 would invent a t=0 bar (AICore sibling skips empty cells).
-    if (!(row.Tick ?? '').trim()) continue;
+    // Blank Tick/Util → Number('') === 0 invents t=0 bars / false idle cuts (AICore skips empties).
+    if (!(row.Tick ?? '').trim() || !(row.Util ?? '').trim()) continue;
     const tick = Number(row.Tick);
     const util = normalizeUtil(Number(row.Util));
     if (!Number.isFinite(tick) || util == null) continue;

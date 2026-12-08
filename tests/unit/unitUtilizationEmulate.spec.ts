@@ -77,20 +77,22 @@ describe('unitUtilizationEmulate', () => {
     expect(events[1]).toMatchObject({ startTime: 1000, duration: 1, utilization: 0.25 });
   });
 
-  it('skips blank Tick cells (Number("") === 0 trap)', () => {
+  it('skips blank Tick/Util cells (Number("") === 0 trap)', () => {
     const payloads = {
       'KernelInfo.csv': enc.encode(
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1\nexec_time_ticks,100\nexec_time_ns,100\n',
       ),
       'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n'),
       'UnitUtilization.csv': enc.encode(
-        'Tick,Util,CoreId,CoreTypeId\n,0.9,0,1\n5,0.5,0,1\n10,0,0,1\n',
+        // blank Tick; blank Util mid-run must not cut prior bar as util=0
+        'Tick,Util,CoreId,CoreTypeId\n,0.9,0,1\n0,0.5,0,1\n10,,0,1\n20,0.25,0,1\n30,0,0,1\n',
       ),
     };
     const threads = unitUtilizationThreadsFromPayloads(payloads);
     expect(threads).toHaveLength(1);
-    expect(threads[0]!.events).toHaveLength(1);
-    expect(threads[0]!.events[0]).toMatchObject({ startTime: 5, utilization: 0.5 });
+    expect(threads[0]!.events).toHaveLength(2);
+    expect(threads[0]!.events[0]).toMatchObject({ startTime: 0, duration: 20, utilization: 0.5 });
+    expect(threads[0]!.events[1]).toMatchObject({ startTime: 20, duration: 10, utilization: 0.25 });
   });
 
   it('PR-ASIM-022: UnitUtilization.csv → Sub-Core utilization process with util heights', () => {
