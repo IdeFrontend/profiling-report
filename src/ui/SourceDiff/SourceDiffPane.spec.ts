@@ -783,6 +783,36 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('drops a device seed recorded at an old ratio when no resize event fires', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(80);
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    scroll.scrollTop = 36;
+    // The ratio moves without a resize event: the stored device offset no longer maps to a row.
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    expect(scroll.scrollTop).toBe(36);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(36);
+    wrapper.unmount();
+  });
+
   it('a no-op scroll restore does not swallow the next scroll', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),

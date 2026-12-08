@@ -351,6 +351,8 @@ let mirroredScrollTop: number | null = null;
 let pendingScrollCss: number | null = null;
 /** Device-px scroll requested before the ratio is known; boot converts it once. */
 let pendingScrollDevice: number | null = null;
+/** Ratio `pendingScrollDevice` was recorded at; a zoom makes that device offset stale. */
+let pendingScrollDeviceDpr: number | null = null;
 
 const fileOptions = computed<SourceSelectOption[]>(() => {
   const files = props.files?.length ? props.files : [props.metrics];
@@ -535,6 +537,7 @@ function setScrollDevice(devicePos: number): void {
   const dpr = measurement.value?.dpr ?? 0;
   if (!view || !(dpr > 0)) {
     pendingScrollDevice = devicePos;
+    pendingScrollDeviceDpr = window.devicePixelRatio || 1;
     pendingScrollCss = null;
     return;
   }
@@ -672,12 +675,16 @@ async function boot(): Promise<void> {
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
     const dpr = measurement.value?.dpr ?? 0;
-    const seeded = pendingScrollCss != null || pendingScrollDevice != null;
+    // Only accept a device seed recorded at the live ratio: a zoom without a resize
+    // event would otherwise map the old device offset to the wrong row.
+    const deviceSeed =
+      pendingScrollDevice != null && pendingScrollDeviceDpr === (window.devicePixelRatio || 1)
+        ? pendingScrollDevice
+        : null;
+    const seeded = pendingScrollCss != null || deviceSeed != null;
     const initial =
       pendingScrollCss ??
-      (pendingScrollDevice != null && dpr > 0
-        ? cssScrollFromDevice(pendingScrollDevice, dpr)
-        : null) ??
+      (deviceSeed != null && dpr > 0 ? cssScrollFromDevice(deviceSeed, dpr) : null) ??
       (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
@@ -713,6 +720,7 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 function onViewportResize(): void {
   // A zoom before boot changes the ratio, so a device seed from the old one no longer maps to a row.
   pendingScrollDevice = null;
+  pendingScrollDeviceDpr = null;
   const currentDpr = window.devicePixelRatio || 1;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in
@@ -778,6 +786,7 @@ onBeforeUnmount(() => {
 function setScrollCss(css: number): void {
   pendingScrollCss = css;
   pendingScrollDevice = null;
+  pendingScrollDeviceDpr = null;
   const dpr = measurement.value?.dpr ?? 0;
   if (!view || !(dpr > 0)) return;
   pendingScrollCss = null;
