@@ -176,6 +176,26 @@ describe('cardCoreFilter', () => {
     }
   });
 
+  it('keeps a card whose surviving lanes sit under a folder', () => {
+    const source: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        card('c', 'C', [
+          {
+            id: 'c/folder',
+            name: '计算',
+            events: [],
+            children: [core('c/c0', 'Core0.Cube'), core('c/c1', 'Core1.Cube')],
+          },
+        ]),
+      ],
+    };
+    const filtered = filterSwimlaneCardCores(source, new Set([cardCoreKey('c', '1')]));
+    expect(filtered.processes.map((proc) => proc.id)).toEqual(['c']);
+    expect(filtered.processes[0]!.threads[0]!.children?.map((thread) => thread.name)).toEqual(['Core0.Cube']);
+  });
+
   it('groups AIC_ and AIV{n}_ cards by that prefix and drops only the hidden card', () => {
     const lane = (id: string): SwimThread => ({
       id,
