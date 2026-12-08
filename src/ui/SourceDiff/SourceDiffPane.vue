@@ -567,7 +567,7 @@ function onEditorScroll(vScrollPos: number): void {
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
   const dpr = window.devicePixelRatio || 1;
-  if (!view || !(dpr > 0) || !scroll) return;
+  if (!view || !scroll) return;
   if (mirroredScrollTop != null) {
     if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
       mirroredScrollTop = null;
@@ -676,6 +676,7 @@ async function boot(): Promise<void> {
       (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null) ??
       (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
+    pendingScroll = null;
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
     if (!seeded && initial) emitScrollDevice(getScrollCss());
     applySearchHighlights();
@@ -707,9 +708,10 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 }
 
 function onViewportResize(): void {
-  // A zoom before boot changes the ratio, so a device seed from the old one no longer maps to a row.
-  pendingScroll = null;
   const currentDpr = window.devicePixelRatio || 1;
+  // A zoom before boot rebuilds the layout the seed was measured against, so a seed
+  // from another ratio is dropped. A resize that keeps the ratio keeps the seed.
+  if (pendingScroll && pendingScroll.dpr !== currentDpr) pendingScroll = null;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in
   // startedDpr. Either ratio still needs a fresh measure.
@@ -772,10 +774,11 @@ onBeforeUnmount(() => {
 
 /** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
 function setScrollCss(css: number): void {
-  pendingScrollCss = css;
+  if (!view) {
+    pendingScrollCss = css;
+    return;
+  }
   const dpr = window.devicePixelRatio || 1;
-  if (!view || !(dpr > 0)) return;
-  pendingScrollCss = null;
   const scroll = tableScrollEl.value;
   if (scroll) {
     // Arm the echo sentinel only when the write moves the table: a no-op write
@@ -802,7 +805,7 @@ function scrollToRow(index: number): number | null {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
   if (!measurement.value) return null;
-  return deviceScrollFromCss(css, window.devicePixelRatio || 1);
+  return deviceScrollFromCss(getScrollCss(), window.devicePixelRatio || 1);
 }
 
 function getScrollCss(): number {

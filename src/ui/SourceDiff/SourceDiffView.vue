@@ -220,9 +220,10 @@ function onWindowKeydown(event: KeyboardEvent): void {
   emit('exit');
 }
 
-/** Browser zoom changes the device-pixel ratio, so the saved scroll seed no longer maps to a view row. */
+/** A browser zoom changes the device-pixel ratio, so a seed taken at the old ratio no longer names the same rows. */
 function onWindowResize(): void {
-  sharedScroll.value = null;
+  const seed = sharedScroll.value;
+  if (seed && seed.dpr !== (window.devicePixelRatio || 1)) sharedScroll.value = null;
 }
 
 onMounted(() => {

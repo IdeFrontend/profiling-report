@@ -571,6 +571,75 @@ describe('SourceDiffView', () => {
     }
   });
 
+  it('keeps the shared scroll seed when a window resize keeps the device ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      leftListener(72, 2);
+      // The ratio is unchanged, so the resize must keep the seed.
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // 72 device px at ratio 2 is 36 CSS px, the seed's own row.
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
+  });
+
+  it('clears the shared scroll seed when a window resize changes the device ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      leftListener(72, 2);
+      // A browser zoom rewrites the ratio before the baseline pane mounts.
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
+  });
+
   it('opens a later-mounted pane at its own offset after a window resize clears the shared seed', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });

@@ -789,6 +789,72 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('keeps a pre-boot device seed when a resize keeps the ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    // The ratio is unchanged, so the resize must not drop the seed.
+    window.dispatchEvent(new Event('resize'));
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    const view = sudu.views.at(-1)!;
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(80);
+    wrapper.unmount();
+  });
+
+  it('a second boot does not re-apply a consumed device seed', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    // The applied seed is cleared at boot, so a later boot cannot push it again.
+    const state = (wrapper.vm as unknown as { $: { setupState: { pendingScroll: unknown } } }).$.setupState;
+    expect(state.pendingScroll).toBeNull();
+    await wrapper.setProps({ workers: null });
+    await nextTick();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('converts a device seed at the ratio it was produced at when no resize event fires', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
@@ -1398,6 +1464,32 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
     sudu.dpr = 1;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: scrollToRow returns the table-clamped offset', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    let stored = table.scrollTop;
+    // jsdom clamps nothing, so the setter models a table that stops at 30 CSS px.
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      get: () => stored,
+      set: (value: number) => {
+        stored = Math.min(value, 30);
+      },
+    });
+    // Row 10 is 90 CSS px; the table keeps 30. The seed must name the applied row.
+    const result = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow(10);
+    expect(table.scrollTop).toBe(30);
+    expect(result).toBe(60);
+    wrapper.unmount();
   });
 
   it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
