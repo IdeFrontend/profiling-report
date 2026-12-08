@@ -1785,7 +1785,8 @@ describe('StatsAside', () => {
       new RegExp(`${selector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 
     const tip = rule(src, '\\.pr-stat-tip');
-    const eventTip = rule(timeline, '\\.pr-tooltip');
+    // EventTooltip teleports unscoped as `.pr-tooltip[data-testid=…]` (CounterHoverTip parity).
+    const eventTip = rule(timeline, "\\.pr-tooltip\\[data-testid='event-tooltip'\\]");
     /*
      * This is a deliberate lock, not an accident: the requirement is that the two popovers look
      * the same, so the shared declarations are listed once and both components are checked against
