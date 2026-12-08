@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, type CSSProperties } from 'vue';
 import {
   EVENT_TIME_SIGNIFICANT_DIGITS,
   formatDisplayTimeAuto,
@@ -11,14 +11,7 @@ import type { SwimEvent, TimeDisplayMode } from '../../domain/types';
 const props = withDefaults(
   defineProps<{
     event: SwimEvent;
-    stylePos: {
-      left: string;
-      top: string;
-      right?: string;
-      bottom?: string;
-      position?: string;
-      zIndex?: string | number;
-    };
+    stylePos: CSSProperties;
     timeDisplayMode: TimeDisplayMode;
     clockFreqMHz?: number;
     /** Display origin (usually model.minTime); start/end are relative to this. */
