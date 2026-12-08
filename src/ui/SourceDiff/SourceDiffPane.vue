@@ -527,14 +527,14 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
 
 /** Tell the sibling pane the same visual offset, in device px for its own ratio. */
 function emitScrollDevice(css: number): void {
-  const dpr = window.devicePixelRatio || measurement.value?.dpr || 0;
+  const dpr = window.devicePixelRatio || 1;
   if (!(dpr > 0)) return;
   props.scrollListener?.(deviceScrollFromCss(css, dpr));
 }
 
 /** Parent-driven scroll in device px: back to CSS for the table, or seed boot. */
 function setScrollDevice(devicePos: number): void {
-  const dpr = measurement.value?.dpr ?? 0;
+  const dpr = window.devicePixelRatio || 1;
   if (!view || !(dpr > 0)) {
     pendingScrollDevice = devicePos;
     pendingScrollDeviceDpr = window.devicePixelRatio || 1;
@@ -551,7 +551,7 @@ function onEditorScroll(vScrollPos: number): void {
     setScrollCss(getScrollCss());
     return;
   }
-  const dpr = measurement.value?.dpr ?? 0;
+  const dpr = window.devicePixelRatio || 1;
   if (!(dpr > 0)) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
   const scroll = tableScrollEl.value;
@@ -572,7 +572,7 @@ function onEditorScroll(vScrollPos: number): void {
 
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
-  const dpr = measurement.value?.dpr ?? 0;
+  const dpr = window.devicePixelRatio || 1;
   if (!view || !(dpr > 0) || !scroll) return;
   if (mirroredScrollTop != null) {
     if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
@@ -674,7 +674,7 @@ async function boot(): Promise<void> {
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
-    const dpr = measurement.value?.dpr ?? 0;
+    const dpr = window.devicePixelRatio || 1;
     // Only accept a device seed recorded at the live ratio: a zoom without a resize
     // event would otherwise map the old device offset to the wrong row.
     const deviceSeed =
@@ -785,8 +785,7 @@ onBeforeUnmount(() => {
 /** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
 function setScrollCss(css: number): void {
   pendingScrollCss = css;
-  pendingScrollDevice = null;
-  const dpr = measurement.value?.dpr ?? 0;
+  const dpr = window.devicePixelRatio || 1;
   if (!view || !(dpr > 0)) return;
   pendingScrollCss = null;
   const scroll = tableScrollEl.value;
@@ -814,9 +813,8 @@ function setScrollCss(css: number): void {
 function scrollToRow(index: number): number | null {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  const measuredDpr = measurement.value?.dpr ?? 0;
-  if (!(measuredDpr > 0)) return null;
-  return deviceScrollFromCss(css, window.devicePixelRatio || measuredDpr);
+  if (!measurement.value) return null;
+  return deviceScrollFromCss(css, window.devicePixelRatio || 1);
 }
 
 function getScrollCss(): number {

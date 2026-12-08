@@ -863,7 +863,7 @@ describe('SourceDiffPane', () => {
     table.scrollTop = 120;
     table.dispatchEvent(new Event('scroll'));
     // The sibling pane reads device px, so it must receive 120 at ratio 1, not 240 at ratio 2.
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(120);
     expect(listener).toHaveBeenLastCalledWith(120);
     wrapper.unmount();
   });
@@ -1244,6 +1244,47 @@ describe('SourceDiffPane', () => {
     await nextTick();
     // Line height 18 at ratio 2 is 9 CSS px; row 4 is 36 CSS px = 72 device px.
     expect(scrollToRow(4)).toBe(72);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: setScrollDevice converts at the live ratio, not the measured one', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // The measurement stays at 2; the live ratio moves without a resize event.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(300);
+    // 300 device px at ratio 1 is row offset 300, not 150 (the measured ratio 2).
+    expect(table.scrollTop).toBe(300);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(300);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: scrollToRow returns the offset at the live ratio, not the measured one', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Row height stays 9 CSS px from the ratio-2 measure; the live ratio is now 1.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    const result = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow(4);
+    // Row 4 is 36 CSS px; at the live ratio 1 that is 36 device px, not 72.
+    expect(result).toBe(table.scrollTop * 1);
+    expect(result).toBe(36);
+    expect(result).not.toBe(table.scrollTop * 2);
     wrapper.unmount();
     sudu.dpr = 1;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
