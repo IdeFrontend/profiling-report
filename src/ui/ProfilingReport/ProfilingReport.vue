@@ -2832,7 +2832,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :gutter-width="gutterWidth"
           :gutter-metric-by-card="gutterMetricByCard"
           :gutter-metric-options-by-card="gutterMetricOptionsByCard"
-          :filter-emptied="hiddenCardCores.length > 0 && (displaySwim?.processes.length ?? 0) === 0"
+          :filter-emptied="hiddenCardCores.length > 0 && (displaySwim?.processes.length ?? 0) === 0 && !showOverview"
           :prefer-renderer="preferRenderer ?? 'auto'"
           :locale="locale"
           @update:gutter-width="onGutterWidth"
