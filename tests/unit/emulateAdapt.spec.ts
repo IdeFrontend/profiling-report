@@ -1378,9 +1378,11 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const adapted = loadReportSource(
       new Uint8Array(readFileSync(resolve(__dirname, '../../data/simd_bank_conflicts.npu-rep'))),
     );
-    const walk = (threads: typeof adapted.swimlaneModel!.processes[number]['threads']): typeof adapted.swimlaneModel!.processes[number]['threads'][number]['events'] =>
+    const model = adapted.swimlaneModel!;
+    type Lane = (typeof model.processes)[number]['threads'][number];
+    const walk = (threads: Lane[]): Lane['events'] =>
       threads.flatMap((t) => [...t.events, ...(t.children ? walk(t.children) : [])]);
-    const conflictEvents = adapted.swimlaneModel!.processes
+    const conflictEvents = model.processes
       .flatMap((p) => walk(p.threads))
       .filter((e) => e.args?.conflict_count != null);
     expect(conflictEvents).toHaveLength(5);
