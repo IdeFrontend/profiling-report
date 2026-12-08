@@ -627,9 +627,10 @@ async function boot(): Promise<void> {
     editorHost.value.id = containerId;
     let measured = measureDiff(api, props.workers);
     if (isMeasurementPromise(measured)) measured = await measured;
-    // view is still null, so a zoom during this wait never entered
-    // onViewportResize. The editor's own ratio tracks the window, so compare
-    // against the ratio captured when the probe started.
+    // view is still null, so a zoom during this wait cleared the pending
+    // seed in onViewportResize but never reached the measure branch. The
+    // editor's own ratio tracks the window, so compare against the ratio
+    // captured when the probe started.
     // ponytail: PROBE_FRAMES retries. A ratio that is still moving is left
     // unfinished (dpr !== startedDpr) so the next resize measures again.
     let spins = 0;
