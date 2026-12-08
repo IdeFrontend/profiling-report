@@ -56,7 +56,7 @@ vi.mock('@sudu-ide/code-review', () => ({
   newEditor: vi.fn(() => ({
     dispose: vi.fn(),
     getDevicePixelRatio: () => sudu.dpr,
-    getLineHeight: () => 18,
+    getLineHeight: () => 18 * sudu.dpr,
     getFontSize: () => 12,
     getFontFamily: () => 'monospace',
   })),
@@ -608,6 +608,46 @@ describe('SourceDiffView', () => {
     }
   });
 
+  it("PR-DIFF-235: a zero seed does not overwrite a late pane’s own offset", async () => {
+    let release: () => void = () => {};
+    sudu.holdPool = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    resetSuduRuntimeForTests();
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      // A wheel at the top emits a zero device offset into the shared seed.
+      leftListener(0, 1);
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // The late pane already holds its own offset before its boot finishes.
+      rightTable.scrollTop = 36;
+      release();
+      sudu.holdPool = null;
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      release();
+      sudu.holdPool = null;
+      resetSuduRuntimeForTests();
+      wrapper.unmount();
+    }
+  });
+
   it('delivers a non-zero seed to a pane that mounts after the wheel', async () => {
     const wrapper = mount(SourceDiffView, {
       props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
@@ -630,6 +670,37 @@ describe('SourceDiffView', () => {
         .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
         .element as HTMLElement;
       expect(rightTable.scrollTop).toBe(54);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('PR-DIFF-235: a measured navigation jump seeds a pane that mounts later', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [{ line: 3, values: { cycles: 9 } }];
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([left]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      (wrapper.vm as unknown as { findNext: () => void }).findNext();
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // View row 2 at 18 CSS px is 36 device px at ratio 1.
+      expect(leftTable.scrollTop).toBe(36);
+      await wrapper.setProps({ baseline: correlation([file('cur', 'a\nb\nc', columns)]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(36);
     } finally {
       wrapper.unmount();
     }
@@ -659,8 +730,11 @@ describe('SourceDiffView', () => {
       const rightTable = wrapper
         .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
         .element as HTMLElement;
+      // The mock line height scales with the ratio, so a row is 18 CSS px on both panes.
+      const rowHeightCss = 18;
       // Produced at ratio 1, 72 device px stays 72 CSS px; the live ratio 2 would halve it.
-      expect(rightTable.scrollTop).toBe(72);
+      expect(leftTable.scrollTop / rowHeightCss).toBe(4);
+      expect(rightTable.scrollTop / rowHeightCss).toBe(4);
       expect(rightTable.scrollTop).toBe(leftTable.scrollTop);
     } finally {
       sudu.dpr = 1;

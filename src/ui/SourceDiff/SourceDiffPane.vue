@@ -528,7 +528,6 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
 /** Tell the sibling pane the same visual offset, in device px and the ratio that produced it. */
 function emitScrollDevice(css: number): void {
   const dpr = window.devicePixelRatio || 1;
-  if (!(dpr > 0)) return;
   props.scrollListener?.(deviceScrollFromCss(css, dpr), dpr);
 }
 
@@ -551,7 +550,6 @@ function onEditorScroll(vScrollPos: number): void {
     return;
   }
   const dpr = window.devicePixelRatio || 1;
-  if (!(dpr > 0)) return;
   const css = cssScrollFromDevice(vScrollPos, dpr);
   const scroll = tableScrollEl.value;
   if (scroll && Math.abs(scroll.scrollTop - css) >= 0.5) {
@@ -716,7 +714,6 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 function onViewportResize(): void {
   // A zoom before boot changes the ratio, so a device seed from the old one no longer maps to a row.
   pendingScrollDevice = null;
-  pendingScrollDeviceDpr = null;
   const currentDpr = window.devicePixelRatio || 1;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in

@@ -821,6 +821,51 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('drops a pre-boot CSS seed when a device seed from the parent arrives', async () => {
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const pane = wrapper.vm as unknown as {
+      scrollToRow: (index: number) => number | null;
+      setScrollDevice: (devicePos: number, dpr: number) => void;
+    };
+    // A navigation jump before boot leaves its CSS offset as the pending seed.
+    expect(pane.scrollToRow(2)).toBeNull();
+    pane.setScrollDevice(80, 2);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    const view = sudu.views.at(-1)!;
+    // The parent seed is device px, so the stale 36 CSS px jump seed must not win.
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
+  it('removes the window resize listener on unmount', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const resizeHandler = add.mock.calls.find(([type]) => type === 'resize')?.[1];
+    expect(resizeHandler).toBeTypeOf('function');
+    wrapper.unmount();
+    expect(remove).toHaveBeenCalledWith('resize', resizeHandler);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
   it('converts a device seed at its producing ratio through a zoom that returns to its ratio', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
