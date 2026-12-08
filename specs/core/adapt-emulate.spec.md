@@ -81,7 +81,8 @@ Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS labe
 
 ## Changelog
 - **2026-12-07** — gelu demo AsmMetrics + Cross-Instruction Bank Conflicts (DATA-61 / #184); PR-ASIM-009 asserts `sourceTab`.
-- **2026-12-08** — PR-ASIM-021: `simd_bank_conflicts.npu-rep` demo bank-conflict timeline `args` (#182 / DATA-62 / UI-67).- **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
+- **2026-12-08** — PR-ASIM-021: `simd_bank_conflicts.npu-rep` demo bank-conflict timeline `args` (#182 / DATA-62 / UI-67).
+- **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).
 - **2026-11-20** — PR-ASIM-016: unit-util CT counters → swim CounterTracks (#209 / DATA-57).
