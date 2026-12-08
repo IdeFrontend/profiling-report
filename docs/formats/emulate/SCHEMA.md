@@ -1495,7 +1495,7 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `UBBankConflicts.csv` |
-| Role | Contract DB object from npu_emulate export. *inferred* |
+| Role | Analyzer output (guide §10). Viewer UI is event `args`, not this CSV — see [`UBBankConflicts.csv.md`](UBBankConflicts.csv.md). *inferred* |
 
 | Column | Type | Description |
 |--------|------|-------------|

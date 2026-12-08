@@ -61,6 +61,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 19. **PR-ASIM-018** — Standalone `adaptChromeTrace` merges the same `ph:C` CounterTracks (DATA-57).
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
 21. **PR-ASIM-020** — `aicore_utilization.json` → **AICore utilization** Card with AIC/AIV0/AIV1 CounterTrack plateaus (coverage %); CSV+CoreTypes+freq fallback when JSON absent; when both embeds present prefer JSON; Occupancy without `frequency_ghz` → no Card (same as both absent); both absent → no Card (#180 / DATA-60 / UI-66).
+22. **PR-ASIM-021** — `simd_bank_conflicts.npu-rep` Trace carries five `ph:"X"` events with `conflict_count` + `conflict_instructions` (`instr_id` 434/769/774/903/1017) for SIMD Bank Conflicts Parameters (#182 / DATA-62 / UI-67); viewer does not join `UBBankConflicts.csv`.
 
 ## Edge Cases
 
@@ -79,6 +80,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS label): interim [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a).
 
 ## Changelog
+- **2026-12-08** — PR-ASIM-021: `simd_bank_conflicts.npu-rep` demo bank-conflict timeline `args` (#182 / DATA-62 / UI-67).
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).

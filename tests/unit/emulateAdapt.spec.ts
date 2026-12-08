@@ -1374,6 +1374,22 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect((memoryPayload.data as { memoryTopology: unknown }).memoryTopology).toBeDefined();
   });
 
+  it('PR-ASIM-021: simd_bank_conflicts.npu-rep ships conflict_count / conflict_instructions args (#182 / DATA-62)', () => {
+    const adapted = loadReportSource(
+      new Uint8Array(readFileSync(resolve(__dirname, '../../data/simd_bank_conflicts.npu-rep'))),
+    );
+    const walk = (threads: typeof adapted.swimlaneModel!.processes[number]['threads']): typeof adapted.swimlaneModel!.processes[number]['threads'][number]['events'] =>
+      threads.flatMap((t) => [...t.events, ...(t.children ? walk(t.children) : [])]);
+    const conflictEvents = adapted.swimlaneModel!.processes
+      .flatMap((p) => walk(p.threads))
+      .filter((e) => e.args?.conflict_count != null);
+    expect(conflictEvents).toHaveLength(5);
+    expect(conflictEvents.every((e) => Array.isArray(e.args?.conflict_instructions))).toBe(true);
+    expect(conflictEvents.map((e) => e.args?.instr_id).sort((a, b) => Number(a) - Number(b))).toEqual([
+      434, 769, 774, 903, 1017,
+    ]);
+  });
+
   it('PR-ASIM-007: native core_*_tracing_report_*.json used when PipeTrace.json absent', () => {
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(exportCatalogManifest()),

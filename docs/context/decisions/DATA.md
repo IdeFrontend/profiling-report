@@ -545,3 +545,18 @@ Format and statuses: [README.md](README.md).
   6. **Not** Compute AICore summary cards; **not** Trace `ph:C` memory CounterTracks ([DATA-57](./DATA.md)).
 - **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-66](./UI.md)
 - **Source:** Product 2026-12-03 (in scope; restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments) + `profiling_report_guide.md` §3 + gelu fixture check.
+
+---
+
+## DATA-62
+
+- **Resolved:** 2026-12-08
+- **Was:** Product UI Spec comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182) (no prior open-question row; guide §10 🟡 “data without visualization”)
+- **Question:** How does emulate SIMD Bank Conflicts (Scatter/Gather) reach the viewer — join `UBBankConflicts` / `SharedPatterns`, or another payload?
+- **Decision:**
+  1. **Delivery:** producer attaches `conflict_count` and `conflict_instructions` on the timeline event’s CTEF / `PipeTrace` (or merged tracing JSON) **`args`**. The swimlane adapter copies `args` through; no viewer join of [`UBBankConflicts.csv`](../../formats/emulate/UBBankConflicts.csv.md).
+  2. **Analyzer tables** (`UBBankConflicts`, `SharedPatterns`, `SgUbRwAcesses`) stay catalog / producer inputs. Gelu often omits / empties `UBBankConflicts`. Playground / unit smoke uses the tiny non-LFS pack [`simd_bank_conflicts.npu-rep`](../../../data/simd_bank_conflicts.npu-rep) (five events with demo `conflict_*` args — see [`simd_bank_conflicts.README.md`](../../../data/simd_bank_conflicts.README.md)).
+  3. **Not** a Source | SASS metric column in this slice (distinct from Cross-Instruction / [#184](https://github.com/IdeFrontend/profiling-report/issues/184), which lands as its own decision — do not reuse this id). Hint text that mentions bank conflicts stays on the performance-hints dock.
+  4. **Hide:** missing keys → omit those parameter rows ([DATA-30](./DATA.md)); do not invent zeros.
+- **Specs:** [event-details](../../views/event-details.md), [PipeTrace.json.md](../../formats/emulate/PipeTrace.json.md), [UBBankConflicts.csv.md](../../formats/emulate/UBBankConflicts.csv.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [UI-67](./UI.md)
+- **Source:** Product comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182#issuecomment-6686995061) (kirillp, 2026-11-06).

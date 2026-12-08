@@ -26,6 +26,11 @@ const FILE_FIXTURES = {
   gelu: { name: 'gelu.npu-rep', url: '/data/gelu.npu-rep' },
   /** #180 AICore utilization smoke (JSON + Occupancy CSV + short PipeTrace). */
   aicore_util: { name: 'aicore_util.npu-rep', url: '/data/aicore_util.npu-rep' },
+  /** #182 SIMD bank-conflict args on DetailParameter (tiny non-LFS pack). */
+  simd_bank_conflicts: {
+    name: 'simd_bank_conflicts.npu-rep',
+    url: '/data/simd_bank_conflicts.npu-rep',
+  },
   gather_2d: { name: 'gather_2d.npu-rep', url: '/data/gather_2d.npu-rep' },
   /** §11.8.2 PDF sample: HardwareInfo Roofline category with several w/t/q circles. */
   roofline_multi: { name: 'roofline_multi.npu-rep', url: '/data/roofline_multi.npu-rep' },
@@ -350,6 +355,10 @@ onMounted(async () => {
           :href="fixtureHref('aicore_util')"
           data-testid="fixture-aicore-util"
         >aicore_util.npu-rep</a>
+        <a
+          :href="fixtureHref('simd_bank_conflicts')"
+          data-testid="fixture-simd-bank-conflicts"
+        >simd_bank_conflicts.npu-rep</a>
         <a
           :href="fixtureHref('gather_2d')"
           data-testid="fixture-gather-2d"

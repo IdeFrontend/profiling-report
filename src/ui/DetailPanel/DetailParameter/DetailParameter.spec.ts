@@ -28,6 +28,27 @@ describe('DetailParameter', () => {
     expect(wrapper.text()).toContain('512');
   });
 
+  it('PR-DPARAM-006: renders emulate bank-conflict args keys verbatim', () => {
+    const wrapper = mount(DetailParameter, {
+      props: {
+        args: {
+          conflict_count: 3,
+          conflict_instructions: ['vadd', 'vld'],
+          Pc_addr: '0xf00103da',
+        },
+      },
+    });
+
+    expect(wrapper.findAll('.pr-detail-parameter__key').map((n) => n.text())).toEqual([
+      'conflict_count',
+      'conflict_instructions',
+      'Pc_addr',
+    ]);
+    expect(wrapper.text()).toContain('3');
+    expect(wrapper.text()).toContain('vadd');
+    expect(wrapper.text()).toContain('vld');
+  });
+
   it('PR-DPARAM-002: shows the empty note without usable args', () => {
     expect(mount(DetailParameter).find('[data-testid="detail-parameter-empty"]').exists()).toBe(
       true,

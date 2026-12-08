@@ -22,7 +22,7 @@ A value that `resolveSourceFrame` matches against **sourceFiles** is a button. A
 
 With no parameters at all the column shows an empty note rather than disappearing, so the three-column rhythm of the dock survives.
 
-Keys are not translated: they are producer field names (`Code`, `Pc_addr`, `Process_bytes` in the sketch) and renaming them would break the link back to the trace.
+Keys are not translated: they are producer field names (`Code`, `Pc_addr`, `Process_bytes` in the sketch; emulate bank-conflict keys `conflict_count` / `conflict_instructions` per [UI-67](../../../../docs/context/decisions/UI.md)) and renaming them would break the link back to the trace.
 
 `event_id` and `dependencies` are dropped: under [DATA-36a](../../../../docs/context/decisions/interim/DATA.md) they are the dependency transport, already shown as the Relevent graph, and the sketch's parameter list holds only producer fields. `cat` goes with them: the Chrome Trace adapter copies the event category into `args`, and DetailSummary already reads it for the type pill — it is not a producer parameter.
 
@@ -33,12 +33,14 @@ Keys are not translated: they are producer field names (`Code`, `Pc_addr`, `Proc
 1. **PR-DPARAM-003** — Path-like values render as links; an array value stacks its entries under a single key.
 1. **PR-DPARAM-004** — Drops the DATA-36a transport keys `event_id` and `dependencies` plus the adapter-injected `cat` from the list.
 1. **PR-DPARAM-005** — A frame whose basename is in `sourceFiles` is a button and emits `open-source`, including a bare path. The button text is `path` or `path:line`; an object frame's `title` stays the JSON. An object that does not match stays JSON, including its other fields. `"None:None"` and an unknown path do not.
+1. **PR-DPARAM-006** — Emulate SIMD Bank Conflicts ([UI-67](../../../../docs/context/decisions/UI.md) / [DATA-62](../../../../docs/context/decisions/DATA.md)): when `args` includes `conflict_count` and/or `conflict_instructions`, those keys appear as ordinary parameter rows (verbatim labels, values shown). No special chrome beyond the generic list.
 
 ## Visual
 
 Normative crop: [`visual/parameter-list.png`](./visual/parameter-list.png) — [`visual/provenance.yaml`](./visual/provenance.yaml).
 
 ## Changelog
+- **2026-12-08** — Emulate bank-conflict args keys documented + `PR-DPARAM-006` ([UI-67](../../../../docs/context/decisions/UI.md) / [#182](https://github.com/IdeFrontend/profiling-report/issues/182)).
 - **2026-10-23** — An unmatched object parameter stays JSON. A Source link's visible text is `path` or `path:line`, and its `title` keeps the JSON (`PR-DPARAM-005`).
 - **2026-10-23** — Matching Parameter frames are Source-tab buttons (`PR-DPARAM-005`). A bare path still matches; `"None:None"` and unknown paths stay text.
 - **2026-08-19** — `cat` hidden too: the Chrome Trace adapter injects it into `args` and the type pill already shows it.
