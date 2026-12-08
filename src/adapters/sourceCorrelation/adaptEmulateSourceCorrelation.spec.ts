@@ -360,11 +360,38 @@ describe('adaptEmulateSourceCorrelation', () => {
     );
   });
 
-  it('PR-SRC-020: omits Cross-Instruction Bank Conflicts when all values are null', () => {
+  it('PR-SRC-020: omits Cross-Instruction Bank Conflicts when header is absent', () => {
     const model = adaptEmulateSourceCorrelation(fullElfPayloads())!;
     expect(model.assembly.metricsColumns.map((c) => c.id)).not.toContain(
       'ubCrossInstructionBankConflicts',
     );
     expect(model.navigateBy).not.toContain('ubCrossInstructionBankConflicts');
+  });
+
+  it('PR-SRC-020: omits Cross-Instruction Bank Conflicts when header present but all values null', () => {
+    const payloads = fullElfPayloads();
+    payloads['AsmMetrics.csv'] = enc(
+      [
+        'PC,InstrName,FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,UBCrossInstructionBankConflicts',
+        '0,"ADD.X x0, x1",7,3,10,100,0.5,0.25,80,',
+        '4,"MUL.Y x2, x3",7,5,0,,,0,,',
+        '8,NOP,,,,,,,,',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,UBCrossInstructionBankConflicts',
+        '7,3,10,100,0.5,0.25,80,',
+        '7,5,0,,,0,,',
+      ].join('\n'),
+    );
+    const model = adaptEmulateSourceCorrelation(payloads)!;
+    expect(model.assembly.metricsColumns.map((c) => c.id)).not.toContain(
+      'ubCrossInstructionBankConflicts',
+    );
+    expect(model.navigateBy).not.toContain('ubCrossInstructionBankConflicts');
+    expect(model.assembly.lines.every((l) => l.values.ubCrossInstructionBankConflicts == null)).toBe(
+      true,
+    );
   });
 });

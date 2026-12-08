@@ -18,7 +18,6 @@ Legend: **M** = MVP must-have · **P2** = Phase 2+ · **H** = host (MSTT) respon
 | OP算子 / 概览 / 源码 tabs | M | **时间线** always; **概览** (Overview) only when the pack carries operator rows (`OpBasicInfo.csv` or the `OpInfoSummary` fallback) — operator table + 低利用率 (underutilization) dock; **源码** only when the pack has a real Source model ([UI-37](../context/decisions/UI.md)). Emulate lights when ELF Source* / AsmMetrics gate passes ([DATA-53](../context/decisions/DATA.md)); gelu ships demo AsmMetrics + Cross-Instruction Bank Conflicts ([DATA-61](../context/decisions/DATA.md) / #184). **详情** / **缓存** are not in the chrome. OP算子 = brand / multi-op selector. Compute packing / heat tint still open ([DATA-52](../context/questions/DATA.md), [UI-57](../context/questions/UI.md)–[UI-59](../context/questions/UI.md)). |
 | Host explorer / performance tree | H | `source/930/EntryPoint/screenshot.png` left rail |
 | Keep Insight for `.bin` | H | See formats comparison |
->>>>>>> 2bfdf0de (docs: restore collapsed markdown lines from rebase)
 
 ## Toolbar
 

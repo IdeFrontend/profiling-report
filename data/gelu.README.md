@@ -47,4 +47,3 @@ Heat CSVs added 2026-10-29 for playground / unit smoke of the Layout+Cells path:
 Mem util CounterTrack pipes injected 2026-11-18 into `core_0_tracing_report_0.json` (populated `*_UB/L0*/L1_UTILIZATION` + `memory_utilization` `ph:C`; util % + `Using Bytes (KB)` sized to gelu heat DeclaredSize; bursty fill/plateau/drain over the busy 1.8–6.4 µs window) for playground / #208 smoke.
 
 Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggregation: `AsmMetrics.csv` (924 PCs with `ExecutionCount` / `TickCount` / `RelTime` + non-null `UBCrossInstructionBankConflicts` on memory-ish PCs; `WarpOccupancy`, `VectorUtilization`, and `UBBankConflicts` left empty) and `UbBankConflictsCross.csv` (12 detail rows, data-only). Lights `'sourceTab'` (assembly-only — still no `SourceFiles` / `SourceLines`). [DATA-61](../docs/context/decisions/DATA.md) / #184.
->>>>>>> 2bfdf0de (docs: restore collapsed markdown lines from rebase)

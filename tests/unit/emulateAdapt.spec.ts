@@ -1339,7 +1339,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(ub.views.length).toBeGreaterThanOrEqual(1);
     expect(ub.views[0].totalBytes).toBeGreaterThan(0);
 
-    // #184 / DATA-59: demo AsmMetrics lights assembly-only Source + cross-conflict column.
+    // #184 / DATA-60: demo AsmMetrics lights assembly-only Source + cross-conflict column.
     expect(adapted.capabilities).toContain('sourceTab');
     expect(adapted.reportModel.sourceCorrelation?.mock).toBe(false);
     expect(adapted.reportModel.sourceCorrelation?.files).toEqual([]);
