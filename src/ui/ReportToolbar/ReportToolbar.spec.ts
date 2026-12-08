@@ -463,6 +463,39 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: a core stays mixed when the search hides its unchecked card', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [
+          {
+            kind: 'core',
+            coreId: '0',
+            cards: [
+              { id: 'a', name: 'Alpha' },
+              { id: 'b', name: 'Beta' },
+            ],
+          },
+        ],
+        hiddenCardCores: ['a\u00000'],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const search = document.querySelector<HTMLInputElement>('[data-testid="card-filter-search"]')!;
+    search.value = 'Beta';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+    const core = document.querySelector<HTMLInputElement>('[data-testid="card-filter-core"]')!;
+    expect(core.checked).toBe(false);
+    expect(core.indeterminate).toBe(true);
+    expect(core.getAttribute('aria-checked')).toBe('mixed');
+    core.click();
+    await flushPromises();
+    expect(wrapper.emitted('update:hiddenCardCores')?.at(-1)).toEqual([[]]);
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-044: a search that leaves one row keeps All Matching', async () => {
     const wrapper = mount(ReportToolbar, {
       props: {

@@ -81,9 +81,10 @@ const visibleEntries = computed((): CardFilterEntry[] => {
   return out;
 });
 
-function asGroup(entry: CardFilterEntry): CardCoreGroup {
-  return entry as CardCoreGroup;
-}
+/** Search rebuilds a core with only the matching cards. The checkbox still counts every card. */
+const coresById = computed(() => new Map(
+  props.entries.flatMap((entry) => (entry.kind === 'core' ? [[entry.coreId, entry] as const] : [])),
+));
 
 function positionPanel() {
   const trigger = triggerRef.value;
@@ -414,10 +415,10 @@ function onAllChange(checked: boolean) {
                     class="pr-filter__check-input"
                     data-testid="card-filter-core"
                     :data-core-id="entry.coreId"
-                    :checked="coreCheckState(asGroup(entry), hidden) === 'all'"
-                    :indeterminate="coreCheckState(asGroup(entry), hidden) === 'some'"
-                    :aria-checked="coreCheckState(asGroup(entry), hidden) === 'all' ? 'true' : coreCheckState(asGroup(entry), hidden) === 'some' ? 'mixed' : 'false'"
-                    @change="onCoreChange(asGroup(entry), ($event.target as HTMLInputElement).checked)"
+                    :checked="coreCheckState(coresById.get(entry.coreId)!, hidden) === 'all'"
+                    :indeterminate="coreCheckState(coresById.get(entry.coreId)!, hidden) === 'some'"
+                    :aria-checked="coreCheckState(coresById.get(entry.coreId)!, hidden) === 'all' ? 'true' : coreCheckState(coresById.get(entry.coreId)!, hidden) === 'some' ? 'mixed' : 'false'"
+                    @change="onCoreChange(coresById.get(entry.coreId)!, ($event.target as HTMLInputElement).checked)"
                   >
                   <span
                     class="pr-filter__check-dot"
