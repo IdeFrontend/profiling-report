@@ -820,6 +820,46 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('drops a pre-boot device seed when a resize raises the ratio', async () => {
+    // The seed was produced at ratio 1; a zoom to ratio 2 makes it stale.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      120,
+      1,
+    );
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { pendingScroll: unknown; pendingScrollCss: unknown } };
+    }).$.setupState;
+    expect(state.pendingScroll).toEqual({ devicePos: 120, dpr: 1 });
+    expect(sudu.views).toHaveLength(0);
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(state.pendingScroll).toBeNull();
+    expect(state.pendingScrollCss).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // A kept seed would boot as 240 device px: 120 CSS px at the live ratio 2.
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 240)).toHaveLength(0);
+    expect(state.pendingScroll).toBeNull();
+    expect(state.pendingScrollCss).toBeNull();
+    wrapper.unmount();
+  });
+
   it('a second boot does not re-apply a consumed device seed', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
