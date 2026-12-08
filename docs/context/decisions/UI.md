@@ -253,6 +253,21 @@ Format and statuses: [README.md](README.md).
 
 ---
 
+## UI-67
+
+- **Resolved:** 2026-12-08
+- **Was:** Product UI Spec comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182) (no prior open-question row; guide §10 asked for visualization)
+- **Question:** What UI surfaces emulate SIMD Bank Conflicts (Scatter/Gather) — timeline overlay, table, aside, or something else?
+- **Decision:**
+  1. **No dedicated surface** (no conflict lattice, table panel, overlay, or new capability).
+  2. **Chrome:** bottom **详情** dock **Parameters** column (**DetailParameter**). When the selected event’s `args` include `conflict_count` and/or `conflict_instructions`, render them as ordinary rows with producer keys **verbatim** (same path as `Pc_addr` / `Process_bytes`).
+  3. Empty / missing conflict keys → those rows omit; empty Parameters note only when no usable args remain ([PR-DPARAM-002](../../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md)).
+  4. Performance-hint messages about bank conflicts remain on the hints dock — not a substitute for, and not a replacement of, these args rows.
+- **Specs:** [event-details](../../views/event-details.md), [DetailParameter.spec.md](../../../src/ui/DetailPanel/DetailParameter/DetailParameter.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [product-sections](../../views/product-sections.md), [DATA-62](./DATA.md)
+- **Source:** Product comment on [#182](https://github.com/IdeFrontend/profiling-report/issues/182#issuecomment-6686995061) (kirillp, 2026-11-06).
+
+---
+
 ## UI-61
 
 - **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers)

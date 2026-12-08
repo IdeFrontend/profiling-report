@@ -47,6 +47,7 @@ const copies = [
   ['data/vector_muladd_plain.npu-rep', 'vector_muladd_plain.npu-rep'],
   ['data/gelu.npu-rep', 'gelu.npu-rep'],
   ['data/aicore_util.npu-rep', 'aicore_util.npu-rep'],
+  ['data/simd_bank_conflicts.npu-rep', 'simd_bank_conflicts.npu-rep'],
   ['data/gather_2d.npu-rep', 'gather_2d.npu-rep'],
   ['data/roofline_multi.npu-rep', 'roofline_multi.npu-rep'],
   ['data/simt_gather_1d_roofline.npu-rep', 'simt_gather_1d_roofline.npu-rep'],

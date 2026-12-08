@@ -93,6 +93,7 @@ Delivery: **M** = timeline MVP; **M1** = [roadmap M1](../process/roadmap/milesto
 | Feature | Phase | Notes / sketches |
 |---------|------:|------------------|
 | Name + start/duration/end | M | |
+| Producer `args` parameter rows (DetailParameter) | M | Verbatim keys; hides transport `event_id` / `dependencies` / `cat`. Emulate SIMD Bank Conflicts (guide §10 / [#182](https://github.com/IdeFrontend/profiling-report/issues/182)): `conflict_count` + `conflict_instructions` when present on the selected event — [UI-67](../context/decisions/UI.md) / [DATA-62](../context/decisions/DATA.md); [event-details](../views/event-details.md). No dedicated conflict lattice/table. |
 | Source paths / PC address | P2 | |
 | Dependency mini-graph + depth filters | P2 | `source/930/EntryPoint/screenshot.png` |
 

@@ -182,6 +182,7 @@ Packer checklist for the **currently lit** Asc Toolkit surfaces. Missing embeds 
 |---------------|-----------------|--------|
 | [`MemoryRWAccesses.csv`](MemoryRWAccesses.csv.md) | Memory Utilization Heatmap | **not used** — lattice SSOT is Layout+Cells ([DATA-50](../../context/decisions/DATA.md)); heat tabs are L1/UB/L0A/L0B/L0C only ([UI-60](../../context/decisions/UI.md)) |
 | compute `Memory*.csv` / `memoryDiagram` | Asc 内存负载 | n/a on emulate |
+| [`UBBankConflicts.csv`](UBBankConflicts.csv.md) (+ [`SharedPatterns`](SharedPatterns.csv.md) / [`UbRwAccesses`](UbRwAccesses.csv.md) inputs) | SIMD Bank Conflicts (Scatter/Gather) | **not viewer-joined** — Product UI is timeline event `args` `conflict_count` / `conflict_instructions` on [event-details](../../views/event-details.md) Parameters ([DATA-62](../../context/decisions/DATA.md) / [UI-67](../../context/decisions/UI.md); [#182](https://github.com/IdeFrontend/profiling-report/issues/182)). CSV remains analyzer / catalog. |
 | `VfIPC*.csv` / [`VfSimtIPC.csv`](VfSimtIPC.csv.md) | SIMD/SIMT VF IPC | out-of-scope |
 | Call* / CallGraph* | Call stacks | out-of-scope |
 | `Functions` / `ExecutedInstructions` / `VectorUtilizations` (raw) | Roofline upstream | **not used** by viewer — consume analyzer `Roofline*.csv` instead ([DATA-57a](../../context/decisions/interim/DATA.md#data-57a)) |
