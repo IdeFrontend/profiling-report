@@ -92,7 +92,8 @@ function positionPanel() {
   const rect = trigger.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
   if (openedWidth.value == null && box.width > 0) openedWidth.value = box.width;
-  const width = openedWidth.value ?? box.width;
+  const capW = Math.max(0, window.innerWidth - 2 * PANEL_MARGIN_PX);
+  const width = Math.min(openedWidth.value ?? box.width, capW);
   const height = box.height;
   let left = rect.right - width;
   const maxLeft = Math.max(PANEL_MARGIN_PX, window.innerWidth - width - PANEL_MARGIN_PX);
@@ -112,7 +113,7 @@ function positionPanel() {
     right: 'auto',
     zIndex: '1000',
     maxHeight: `${Math.max(0, cap)}px`,
-    ...(openedWidth.value != null ? { width: `${openedWidth.value}px` } : {}),
+    ...(width > 0 ? { width: `${width}px` } : {}),
   };
 }
 
