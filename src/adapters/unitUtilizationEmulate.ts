@@ -57,12 +57,32 @@ export function parseUtilizationArg(raw: unknown): number | null {
   return normalizeUtil(n);
 }
 
+/**
+ * `Utilization (%)` is a labelled percent arg (counter tip / overview parity): bare
+ * `0.5` means 0.5%, not a 0..1 fraction. Unsuffixed `utilization` / `vector_utilization`
+ * keep the fraction-or-percent heuristic via `parseUtilizationArg`.
+ */
+function parseUtilizationPercentArg(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0 || raw > 100) return null;
+    return raw / 100;
+  }
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+  const pct = s.endsWith('%');
+  const n = Number(pct ? s.slice(0, -1).trim() : s);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
+  return n / 100;
+}
+
 /** Read utilization from an interval event's args (product #181 Trace X path). */
 export function utilizationFromArgs(args: Record<string, unknown> | undefined): number | undefined {
   if (!args) return undefined;
   for (const key of ['utilization', 'vector_utilization', 'Utilization (%)'] as const) {
     if (!(key in args)) continue;
-    const u = parseUtilizationArg(args[key]);
+    const u =
+      key === 'Utilization (%)' ? parseUtilizationPercentArg(args[key]) : parseUtilizationArg(args[key]);
     if (u != null) return u;
   }
   return undefined;

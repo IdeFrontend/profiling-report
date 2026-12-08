@@ -144,6 +144,7 @@ describe('unitUtilizationEmulate', () => {
     });
     expect(vec.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.42, 5);
 
+    // `Utilization (%)` is a labelled percent key (not a 0..1 fraction).
     const pct = chromeTraceToSwimlane({
       traceEvents: [
         {
@@ -153,11 +154,25 @@ describe('unitUtilizationEmulate', () => {
           tid: 2,
           ts: 1,
           dur: 2,
-          args: { 'Utilization (%)': 0.81 },
+          args: { 'Utilization (%)': 81 },
         },
       ],
     });
     expect(pct.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.81, 5);
+    const pctFrac = chromeTraceToSwimlane({
+      traceEvents: [
+        {
+          ph: 'X',
+          name: 'AIV1',
+          pid: 0,
+          tid: 3,
+          ts: 1,
+          dur: 2,
+          args: { 'Utilization (%)': 0.5 },
+        },
+      ],
+    });
+    expect(pctFrac.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.005, 5);
   });
 
   it('eventBlockMetrics scales height and bottom-aligns; full util matches prior band', () => {
