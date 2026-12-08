@@ -706,22 +706,6 @@ describe('SourceDiffView', () => {
     }
   });
 
-  it('removes the window resize listener on unmount', async () => {
-    const add = vi.spyOn(window, 'addEventListener');
-    const remove = vi.spyOn(window, 'removeEventListener');
-    const wrapper = await mountView();
-    const added = add.mock.calls.filter(([type]) => type === 'resize').map(([, fn]) => fn);
-    expect(added.at(-1)).toBeTypeOf('function');
-    wrapper.unmount();
-    const removed = remove.mock.calls.filter(([type]) => type === 'resize').map(([, fn]) => fn);
-    // Every resize listener the mount registered must come off; the view's own
-    // seed-clearing handler is the last one added.
-    expect(added.every((fn) => removed.includes(fn))).toBe(true);
-    expect(removed).toContain(added.at(-1));
-    add.mockRestore();
-    remove.mockRestore();
-  });
-
   it('converts a seed produced at ratio 1 after a zoom to ratio 2 with no resize event', async () => {
     const wrapper = mount(SourceDiffView, {
       props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },

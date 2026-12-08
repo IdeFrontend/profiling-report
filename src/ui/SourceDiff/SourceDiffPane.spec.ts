@@ -867,7 +867,7 @@ describe('SourceDiffPane', () => {
     remove.mockRestore();
   });
 
-  it('converts a device seed at its producing ratio through a zoom that returns to its ratio', async () => {
+  it('converts a pre-boot device seed at its producing ratio, not the live ratio', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     const wrapper = mount(SourceDiffPane, {
@@ -885,20 +885,17 @@ describe('SourceDiffPane', () => {
       80,
       2,
     );
-    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
-    scroll.scrollTop = 36;
-    sudu.dpr = 1;
-    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
-    // No resize event: back at the seed's ratio, the seed still converts with the ratio that produced it.
-    sudu.dpr = 2;
-    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    // The live ratio moves before boot; the seed still carries the ratio that produced it.
+    sudu.dpr = 3;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
     const view = sudu.views.at(-1)!;
+    // 80 device px produced at ratio 2 is 40 CSS px, not the 80/3 the live ratio would give.
     expect(scroll.scrollTop).toBe(40);
-    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).not.toHaveLength(0);
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(80);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(120);
     wrapper.unmount();
   });
 
