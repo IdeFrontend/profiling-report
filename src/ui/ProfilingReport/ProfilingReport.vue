@@ -77,6 +77,11 @@ import { t, archMetricModeLabel } from '../../i18n';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
 import EventTooltip from '../EventTooltip/EventTooltip.vue';
+import {
+  EVENT_TOOLTIP_EST_H,
+  EVENT_TOOLTIP_EST_W,
+  placeFixedTip,
+} from '../placeFixedTip';
 import MultiSelectSummary from '../MultiSelectSummary/MultiSelectSummary.vue';
 import PerformanceHintsDock from '../PerformanceHintsDock/PerformanceHintsDock.vue';
 import {
@@ -282,7 +287,12 @@ let multiSelectDimTimer: ReturnType<typeof setTimeout> | null = null;
  * Fed back into slack math as `currentPreviewHeight` so wrap shrink stays consistent.
  */
 const marqueePreviewHeight = ref(DOCK_HEIGHT_MARQUEE_PREVIEW);
-const tooltipStyle = ref({ left: '0px', top: '0px' });
+const tooltipStyle = ref({
+  position: 'fixed' as const,
+  zIndex: '1000',
+  left: '0px',
+  top: '0px',
+});
 const localTimeDisplayMode = ref<TimeDisplayMode>(props.timeDisplayMode ?? 'time');
 const localDependencyMode = ref<DependencyMode>(props.dependencyMode);
 const localDependencyDepth = ref(normalizeDependencyDepth(props.dependencyDepth));
@@ -1585,9 +1595,25 @@ function onHover(ev: SwimEvent | null, clientX: number, clientY: number) {
   if (contextMenuContext.value?.target && ev == null) return;
   const nextId = ev?.id ?? null;
   if (ev) {
+    // Flip / clamp in the viewport so bottom-lane tips (e.g. Sub-Core utilization) are not cropped.
+    const measured =
+      typeof document !== 'undefined'
+        ? document.querySelector<HTMLElement>('[data-testid="event-tooltip"]')
+        : null;
+    const { left, top } = placeFixedTip({
+      x: clientX,
+      y: clientY,
+      tipW: measured?.offsetWidth || EVENT_TOOLTIP_EST_W,
+      tipH: measured?.offsetHeight || EVENT_TOOLTIP_EST_H,
+      viewportW: typeof window !== 'undefined' ? window.innerWidth : 1024,
+      viewportH: typeof window !== 'undefined' ? window.innerHeight : 768,
+    });
+    // Inline fixed chrome so Teleport→body still paints if CSS is late/absent (CounterHoverTip parity).
     tooltipStyle.value = {
-      left: `${clientX + 12}px`,
-      top: `${clientY + 12}px`,
+      position: 'fixed',
+      zIndex: '1000',
+      left: `${left}px`,
+      top: `${top}px`,
     };
   }
   // Same-id moves only chase the tooltip. Cloning viewState every pixel re-renders
@@ -2309,16 +2335,18 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       </div>
     </div>
 
-    <EventTooltip
-      v-if="hovered && showTimelineSurface"
-      :event="hovered"
-      :style-pos="tooltipStyle"
-      :time-display-mode="localTimeDisplayMode"
-      :clock-freq-m-hz="clockFreqMHz"
-      :time-origin="bounds.minTime"
-      :ns-per-px="nsPerPx"
-      :locale="locale"
-    />
+    <Teleport to="body">
+      <EventTooltip
+        v-if="hovered && showTimelineSurface"
+        :event="hovered"
+        :style-pos="tooltipStyle"
+        :time-display-mode="localTimeDisplayMode"
+        :clock-freq-m-hz="clockFreqMHz"
+        :time-origin="bounds.minTime"
+        :ns-per-px="nsPerPx"
+        :locale="locale"
+      />
+    </Teleport>
   </div>
 </template>
 

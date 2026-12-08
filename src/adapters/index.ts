@@ -34,6 +34,11 @@ export {
   memoryUtilToOverviewPercent,
   memoryUtilCounterThreadsFromTrace,
   mergeMemoryUtilCounterTracks,
+  mergeSubCoreUtilization,
+  parseUtilizationArg,
+  samplesToUtilEvents,
+  unitUtilizationThreadsFromPayloads,
+  utilizationFromArgs,
 } from './adaptEmulate';
 export { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 export { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';

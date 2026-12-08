@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   COUNTER_HOVER_TIP_EST_H,
   COUNTER_HOVER_TIP_EST_W,
+  EVENT_TOOLTIP_EST_H,
+  EVENT_TOOLTIP_EST_W,
   FIXED_TIP_OFFSET_PX,
   FIXED_TIP_PAD_PX,
   placeFixedTip,
@@ -94,5 +96,27 @@ describe('placeFixedTip', () => {
       viewportH: 60,
     });
     expect(pos.top).toBe(FIXED_TIP_PAD_PX);
+  });
+
+  it('PR-TOOLTIP-005: EventTooltip estimate flips above near the window bottom', () => {
+    const y = 700;
+    const pos = placeFixedTip({
+      x: 40,
+      y,
+      tipW: EVENT_TOOLTIP_EST_W,
+      tipH: EVENT_TOOLTIP_EST_H,
+      viewportW: 800,
+      viewportH: 720,
+    });
+    expect(pos.top).toBe(y - FIXED_TIP_OFFSET_PX - EVENT_TOOLTIP_EST_H);
+    expect(pos.top + EVENT_TOOLTIP_EST_H).toBeLessThanOrEqual(720 - FIXED_TIP_PAD_PX);
+    expect(pos.left).toBe(40 + FIXED_TIP_OFFSET_PX);
+  });
+
+  it('PR-TOOLTIP-005: ProfilingReport wires placeFixedTip + Teleport to body', async () => {
+    const src = (await import('../../src/ui/ProfilingReport/ProfilingReport.vue?raw')).default as string;
+    expect(src).toContain('placeFixedTip');
+    expect(src).toContain('<Teleport to="body">');
+    expect(src).toContain('EventTooltip');
   });
 });

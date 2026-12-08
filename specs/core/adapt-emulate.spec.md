@@ -26,6 +26,8 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Swim CounterTracks (#208 / [DATA-57](../../docs/context/decisions/DATA.md)).** When the Trace carries populated memory-utilization counter pipes (`<AIC|AIV0|AIV1>_<UB|L0A|L0B|L0C|L1>_UTILIZATION` with `ph:C` `memory_utilization`), append a **Memory utilization** process of CounterTrack leaves via `mergeMemoryUtilCounterTracks` ([UI-61](../../docs/context/decisions/UI.md)). `args["Utilization (%)"]` → point `v` (0..1 fractions ×100; values in (1, 100] stay as percent); optional finite `args["Using Bytes (KB)"]` → point `abs`; same-`ts` multi-`C` keeps **last** (whole sample); series `colorHex` `#E7434A`; empty util processes are skipped. Do **not** mirror Trace util pipes into `reportModel.overviewSeries` — 统计分析 stays Sampling-only ([DATA-32](../../docs/context/decisions/DATA.md) / [DATA-39](../../docs/context/decisions/DATA.md)).
 
+**Sub-Core Utilization (#181 / [DATA-59](../../docs/context/decisions/DATA.md) / [UI-62](../../docs/context/decisions/UI.md)).** When `UnitUtilization.csv` + KernelInfo tick scale are present, append a **Sub-Core utilization** process of AIC/AIV0/AIV1 leaves via `mergeSubCoreUtilization`. Positive-`Util` rows become step intervals until the next sample tick (`Util` → `SwimEvent.utilization`); `Util === 0` is idle (no bar); same-`Tick` keeps last; last positive bar is not stretched to model `maxTime`; bar height is utilization (not CounterTracks). Missing CSV or tick scale → omit. Trace X args `utilization` / `vector_utilization` also set `SwimEvent.utilization` in `chromeTraceToSwimlane`.
+
 **Roofline (DATA-57a).** When `AnalysisState` says `roofline` passed (or AnalysisState is absent) and `RooflinePoints` + compute/bandwidth peaks are packed, fill `reportModel.roofline` via `rooflineFromEmulatePayloads` (GOPS→TOps/s; per-unit dtype×bandwidth roofs matching producer HTML). `roofline.json` is fallback when CSVs are absent. Do **not** invent points from ExecutedInstructions / VectorUtilizations ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
 
 **Omit gap panels.** Do not populate `hardwareDetails` from invented compute CSVs. Do not invent FLOPS/BW summary cards. Do not invent overview series from PipeUtilization ratios or Trace util pipes.
@@ -55,6 +57,8 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 15. **PR-ASIM-014** — Without ELF Source* / AsmMetrics (IPC-only / gelu-shaped) → omit `sourceCorrelation` and `'sourceTab'`.
 16. **PR-ASIM-015** — Trace `ph:C` on `AIV0_UB_UTILIZATION` (etc.) → one swim CounterTrack leaf per populated pipe under **Memory utilization**; fraction util scaled to percent; optional `Using Bytes (KB)` → `abs`; same-`ts` keeps last (incl. abs); `colorHex` `#E7434A`; metadata-only util pids omitted; `overviewSeries` stays `[]`; no memory-util counters → no counter process (#208 / DATA-57).
 17. **PR-ASIM-016** — Passing `Roofline*.csv` (+ AnalysisState) → non-empty `roofline` + capability `roofline`; GOPS→TOps/s; dtype×bandwidth series include `aic-tf32-hf32`; AIC `fp32` maps to `aic-fp32` (not `aic-int32-fp32`) and sorts after `tf32_hf32`; failed AnalysisState omits; JSON fallback when CSVs absent ([DATA-57a](../../docs/context/decisions/interim/DATA.md#data-57a)).
+18. **PR-ASIM-017** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** process with AIC/AIV0/AIV1 step bars; `SwimEvent.utilization` from `Util`; same-Tick keeps last (#181 / DATA-59 / UI-62).
+19. **PR-ASIM-017b** — Without UnitUtilization (or tick scale) → no Sub-Core utilization process.
 
 ## Edge Cases
 
@@ -73,6 +77,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS label): interim [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a).
 
 ## Changelog
+- **2026-12-08** — PR-ASIM-017 / 017b: Sub-Core Utilization variable-height bars from UnitUtilization (#181 / DATA-59 / UI-62).
 - **2026-11-18** — PR-ASIM-015: memory-util CT counters → swim CounterTracks; optional `Using Bytes (KB)` → `abs`; `colorHex` `#E7434A` (#208 / DATA-57 / UI-61).
 - **2026-11-17** — Emulate Source | SASS via ELF CSVs (DATA-53): PR-ASIM-013 / PR-ASIM-014.
 - **2026-11-02** — Heat SSOT is Layout+Cells (DATA-50/51); no UbRw fallback.

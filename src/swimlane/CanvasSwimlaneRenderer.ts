@@ -165,10 +165,10 @@ function paintCollapseSummaries(
     if (ev.startTime + ev.duration < view.startTime || ev.startTime > view.endTime) continue;
     const x = ((ev.startTime - view.startTime) / span) * width;
     const w = Math.max(2, (ev.duration / span) * width);
-    const metrics = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY);
+    const metrics = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY, ev.utilization);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
-    if (y + h < 0 || y > height) continue;
+    if (h <= 0 || y + h < 0 || y > height) continue;
     const fr = eventPaintRect(x, y, w, h, dpr);
     const eventState = eventStateOf(item.id, selectedId, hoveredId);
     const fill = eventFill(item.color, eventState);
@@ -324,10 +324,10 @@ export class SwimlaneOverlayPainter {
     if (laneAlpha <= 0) return;
     const x = ((ev.startTime - this.view.startTime) / span) * this.width;
     const w = Math.max(2, (ev.duration / span) * this.width);
-    const metrics = eventBlockMetrics(laneY, this.view.scrollY);
+    const metrics = eventBlockMetrics(laneY, this.view.scrollY, ev.utilization);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
-    if (y + h < 0 || y > this.height) return;
+    if (h <= 0 || y + h < 0 || y > this.height) return;
     const r = eventPaintRect(x, y, w, h, dpr);
     const q = this.searchQuery;
     const hasSearch = q.length > 0;
@@ -385,10 +385,10 @@ export class SwimlaneOverlayPainter {
     if (laneAlpha <= 0) return;
     const x = ((ev.startTime - this.view.startTime) / span) * this.width;
     const w = Math.max(2, (ev.duration / span) * this.width);
-    const metrics = eventBlockMetrics(laneY, this.view.scrollY);
+    const metrics = eventBlockMetrics(laneY, this.view.scrollY, ev.utilization);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
-    if (y + h < 0 || y > this.height) return;
+    if (h <= 0 || y + h < 0 || y > this.height) return;
     const r = eventPaintRect(x, y, w, h, dpr);
     const state = eventStateOf(item.id, this.selectedId, this.hoveredId);
     const fill = eventFill(item.color, state);
@@ -801,10 +801,14 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
         }
         const x = ((ev.startTime - this.view.startTime) / span) * this.width;
         const w = Math.max(2, (ev.duration / span) * this.width);
-        const metrics = eventBlockMetrics(collapseShiftY(item.y, this.collapse), this.view.scrollY);
+        const metrics = eventBlockMetrics(
+          collapseShiftY(item.y, this.collapse),
+          this.view.scrollY,
+          ev.utilization,
+        );
         const y = metrics.y * dpr;
         const h = metrics.h * dpr;
-        if (y + h < 0 || y > this.height) continue;
+        if (h <= 0 || y + h < 0 || y > this.height) continue;
         const fr = eventPaintRect(x, y, w, h, dpr);
 
         // Summary bars: gray fill with a hover lift and a dimmed task-count label;

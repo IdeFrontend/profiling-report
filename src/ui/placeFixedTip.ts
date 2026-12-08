@@ -18,6 +18,11 @@ export const COUNTER_HOVER_TIP_EST_W = 180;
 /** Header + util row + optional Using row (+ padding). */
 export const COUNTER_HOVER_TIP_EST_H = 72;
 
+/** EventTooltip chrome estimate: min-width 180; name + util + start/dur/end (+ optional lane). */
+export const EVENT_TOOLTIP_EST_W = 220;
+/** Slightly tall so bottom-edge flip triggers before real content crops (incl. util row). */
+export const EVENT_TOOLTIP_EST_H = 128;
+
 export type PlaceFixedTipInput = {
   x: number;
   y: number;

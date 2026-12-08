@@ -11,11 +11,13 @@
 | Kind | table |
 | Gelu rows | 736 |
 | CSV file | `UnitUtilization.csv` |
-| Role | Performance / utilization telemetry. *inferred* |
+| Role | Sub-Core utilization time series → variable-height swim bars (#181 / [DATA-59](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `Tick` | `INTEGER` | Simulation time in ticks. *inferred* |
-| `Util` | `REAL` | Utilization ratio or percent. *inferred* |
-| `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
-| `CoreTypeId` | `INTEGER` | FK → CoreTypes. *inferred* |
+| `Tick` | `INTEGER` | Simulation time in ticks (→ ns via KernelInfo `frequency_ghz`). |
+| `Util` | `REAL` | Utilization fraction 0..1 (accept 0..100%). Bar height. |
+| `CoreId` | `INTEGER` | Hardware / simulated core id. |
+| `CoreTypeId` | `INTEGER` | FK → CoreTypes (lane label AIC / AIV0 / AIV1). |
+
+**Viewer:** `mergeSubCoreUtilization` builds a **Sub-Core utilization** swim process; same-`Tick` keeps last `Util`. Not CounterTracks ([UI-62](../../context/decisions/UI.md)).

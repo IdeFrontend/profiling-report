@@ -18,6 +18,7 @@ import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { mergeMemoryUtilCounterTracks } from './counterTracksEmulate';
+import { mergeSubCoreUtilization } from './unitUtilizationEmulate';
 import { parseCsv } from './parseCsv';
 import {
   csvTableFromPipeUtilizationHist,
@@ -40,6 +41,13 @@ export {
   mergeMemoryUtilCounterTracks,
   memoryUtilCounterThreadsFromTrace,
 } from './counterTracksEmulate';
+export {
+  mergeSubCoreUtilization,
+  parseUtilizationArg,
+  samplesToUtilEvents,
+  unitUtilizationThreadsFromPayloads,
+  utilizationFromArgs,
+} from './unitUtilizationEmulate';
 
 /** Producer `manifest.json` only ([PROC-8]). */
 const MANIFEST_NAMES = ['manifest.json', 'Manifest.json'];
@@ -350,24 +358,43 @@ export function adaptEmulate(
     }
   }
 
-  // #208 / DATA-57: append Memory utilization CounterTracks from Trace ph:C pipes.
-  // Catalog path still reads PipeTrace/native for counters (does not mirror into overview).
-  if (swimlaneModel) {
-    if (counterTraceJson == null) {
-      const trace = findEmulateTracePayload(payloads);
-      if (trace) {
-        try {
-          counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
-        } catch {
-          throw new Error(
-            `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
-          );
-        }
+  // #208 / DATA-57: CounterTracks from Trace ph:C. Catalog path still reads PipeTrace/native
+  // for counters (does not mirror into overview). Resolve JSON once for all swim models.
+  if (swimlaneModel && counterTraceJson == null) {
+    const trace = findEmulateTracePayload(payloads);
+    if (trace) {
+      try {
+        counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
+      } catch {
+        throw new Error(
+          `[profiling-report] adaptEmulate: ${trace.name} is not valid JSON`,
+        );
       }
     }
-    if (counterTraceJson != null) {
-      swimlaneModel = mergeMemoryUtilCounterTracks(swimlaneModel, counterTraceJson);
+  }
+
+  const decorateUtilTracks = (model: SwimlaneModel | null): SwimlaneModel | null => {
+    let m = model;
+    if (m && counterTraceJson != null) {
+      m = mergeMemoryUtilCounterTracks(m, counterTraceJson);
     }
+    // #181: Sub-Core utilization variable-height bars (UnitUtilization.csv, not CounterTracks).
+    return mergeSubCoreUtilization(m, payloads);
+  };
+
+  // Catalog entries are separate models — decorate every switch target so Sub-Core / Memory
+  // util survive `onTimelineTraceChange` (initial swimlaneModel alone is not enough).
+  let timelineTraceModels = catalog?.timelineTraceModels;
+  if (timelineTraceModels) {
+    const next: Record<string, SwimlaneModel> = {};
+    for (const [id, model] of Object.entries(timelineTraceModels)) {
+      next[id] = decorateUtilTracks(model) ?? model;
+    }
+    timelineTraceModels = next;
+    const sel = catalog!.selectedTimelineTraceId;
+    swimlaneModel = (sel && next[sel]) || decorateUtilTracks(swimlaneModel);
+  } else {
+    swimlaneModel = decorateUtilTracks(swimlaneModel);
   }
 
   // UI-55: prefer projected hist (aic_/aiv0_/aiv1_ *_ratio); omit raw PipesUtilization when hist exists.
@@ -467,7 +494,7 @@ export function adaptEmulate(
       ? {
           timelineTraces: catalog.timelineTraces,
           selectedTimelineTraceId: catalog.selectedTimelineTraceId,
-          timelineTraceModels: catalog.timelineTraceModels,
+          timelineTraceModels: timelineTraceModels ?? catalog.timelineTraceModels,
         }
       : {}),
   };

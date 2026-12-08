@@ -113,17 +113,18 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 |----------|-----------------|-------------|------------|
 | `SwimlaneModel` | §11.14 catalog when present; else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or native tracing JSON | _(same CTEF path)_ | Catalog replaces the native merge (µs, one model per file). Else `sourceTimeUnit: 'us'; multi-file native traces → `mergeNativeChromeTraces` (remap pids). Classic `trace.json` is not a menu row |
 | CounterTrack leaves | same Trace `ph:C` on mem util pipes | pipe id from `process_name` | `mergeMemoryUtilCounterTracks` — step-after area, per-track auto Y, pipe-id label ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)); unit/queue pipes later (#209/#206) |
-| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane` |
-| null swimlane | — | — | No trace embed → metrics-only report (no hard error) |
+| Sub-Core utilization bars | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 step intervals for **Util > 0** only (0 = idle gap); last bar not stretched to model `maxTime`; `SwimEvent.utilization` = `Util`; bar height from util ([UI-62](../context/decisions/UI.md) / [DATA-59](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
+| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane`; X args `utilization` / `vector_utilization` → `SwimEvent.utilization` |
+| null swimlane | — | — | No trace embed → metrics-only report (no hard error); UnitUtilization alone can still create a Sub-Core-only swimlane |
 
-Code: `adaptEmulate` + `findEmulateTracePayload` + `mergeMemoryUtilCounterTracks`.
+Code: `adaptEmulate` + `findEmulateTracePayload` + `mergeMemoryUtilCounterTracks` + `mergeSubCoreUtilization`.
 
 ## Adapter
 
 | Profile | Entry | Notes |
 |---------|-------|-------|
 | compute | `adaptCompute` / `adaptPayloads` | §11.14 catalog when present; else classic [`trace.json`](../formats/compute/trace.json.md) (ns) — [DATA-56](../context/decisions/DATA.md) |
-| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; mem util CounterTracks ([DATA-57](../context/decisions/DATA.md)); absent → null swimlane |
+| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; mem util CounterTracks ([DATA-57](../context/decisions/DATA.md)); Sub-Core util bars ([DATA-59](../context/decisions/DATA.md) / #181); absent → null swimlane |
 | CTEF-only | `adaptChromeTrace` | Empty report model ([PROC-3](../context/decisions/PROC.md)) |
 
 ## Related
@@ -132,4 +133,4 @@ Code: `adaptEmulate` + `findEmulateTracePayload` + `mergeMemoryUtilCounterTracks
 - FEATURE_MATRIX: Timeline / open `.npu-rep`
 - Specs: [ProfilingReport.spec.md](../../src/ui/ProfilingReport/ProfilingReport.spec.md), [SwimlaneCanvas.spec.md](../../src/ui/TimelineView/SwimlaneView/SwimlaneCanvas/SwimlaneCanvas.spec.md)
 - Product docx §: 11.2.2 (entry / OP), 11.2.8 (structure + binding)
-- Decisions: [DATA-46](../context/decisions/interim/DATA.md#data-46), [DATA-56](../context/decisions/DATA.md), [DATA-57](../context/decisions/DATA.md), [UI-61](../context/decisions/UI.md), [PROC-3](../context/decisions/PROC.md), [PROC-8](../context/decisions/PROC.md)
+- Decisions: [DATA-46](../context/decisions/interim/DATA.md#data-46), [DATA-56](../context/decisions/DATA.md), [DATA-57](../context/decisions/DATA.md), [DATA-59](../context/decisions/DATA.md), [UI-61](../context/decisions/UI.md), [UI-62](../context/decisions/UI.md), [PROC-3](../context/decisions/PROC.md), [PROC-8](../context/decisions/PROC.md)

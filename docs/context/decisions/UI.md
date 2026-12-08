@@ -224,3 +224,19 @@ Format and statuses: [README.md](README.md).
   8. **Hover tip:** when the pointer is on a memory CounterTrack lane with **no** interval event under it, show a raised tip (`--pr-surface-raised`) in OverviewCharts tip layout (label left / value right): **Utilization** → `{n}%` (`v`) and **Using** → `{n} KB` when `abs` is present (KB display capped at 2 decimal places); sample via step-after hold; paint a value-dot circle on the step-after hold at the pointer x. Clear when leaving the lane or when an interval `EventTooltip` wins.
 - **Specs:** [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [DATA-57](./DATA.md), [OverviewCharts.spec.md](../../../src/ui/TimelineView/OverviewCharts/OverviewCharts.spec.md) (Sampling-only)
 - **Source:** Product answers 2026-11-17 (1B placement, auto-Y, pipe-id labels, full path first, counter tracks not #181).
+
+---
+
+## UI-62
+
+- **Resolved:** 2026-12-08
+- **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
+- **Question:** How should Sub-Core Utilization look relative to PIPE occupancy and CounterTracks?
+- **Decision:**
+  1. **Surface:** Swim-lane **interval bars** whose **height** is the utilization fraction (0..1), not CounterTracks and not the PIPE occupancy aside.
+  2. **Card:** Append a **Sub-Core utilization** process with AIC / AIV0 / AIV1 leaves when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts.
+  3. **Bar geometry:** Bottom-align within the lane band; omit/`1` keeps the historical full-height band; `0` is not hittable.
+  4. **Trace X path:** When interval args carry `utilization` / `vector_utilization` / `Utilization (%)`, set `SwimEvent.utilization` so any lane can paint variable height.
+  5. **Not #209:** unit util CounterTracks remain a later slice; do not route UnitUtilization through `counterTracksEmulate`.
+- **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-59](./DATA.md)
+- **Source:** Product comment on #181 (2026-11-06): swim-lane with bar height from UnitUtilization / Trace util args.

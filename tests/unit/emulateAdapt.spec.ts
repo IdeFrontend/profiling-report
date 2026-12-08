@@ -747,6 +747,11 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(memUtil?.name).toBe('Memory utilization');
     expect(memUtil?.threads.length).toBeGreaterThanOrEqual(1);
     expect(memUtil?.threads.every((t) => (t.counter?.points.length ?? 0) > 0)).toBe(true);
+    // #181 / DATA-59: UnitUtilization → Sub-Core utilization variable-height bars.
+    const subCore = adapted.swimlaneModel!.processes.find((p) => p.id === 'p-subcore-util');
+    expect(subCore?.name).toBe('Sub-Core utilization');
+    expect(subCore?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    expect(subCore?.threads.every((t) => t.events.some((e) => e.utilization != null))).toBe(true);
     expect(adapted.reportModel.profile).toBe('emulate');
     expect(adapted.reportModel.summary).toEqual({});
     expect(adapted.reportModel.pipeOccupancy.length).toBeGreaterThan(0);
