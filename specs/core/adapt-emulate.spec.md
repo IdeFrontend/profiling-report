@@ -34,7 +34,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Omit gap panels.** Do not invent FLOPS/BW summary cards from compute CSVs. Do not invent overview series from PipeUtilization ratios or Trace util pipes.
 
-**Source | SASS (DATA-53).** `adaptEmulate` calls `adaptSourceCorrelation`. When ELF `SourceInstructions` / `AsmMetrics` gate passes, attach `sourceCorrelation` (`mock: false`) and advertise **`sourceTab`**. Assembly-only (no SourceFiles) is allowed. Gelu-without-ELF and IPCAsmMetrics-only packs omit the tab ([UI-37](../../docs/context/decisions/UI.md)).
+**Source | SASS (DATA-53 / DATA-61).** `adaptEmulate` calls `adaptSourceCorrelation`. When ELF `SourceInstructions` / `AsmMetrics` gate passes, attach `sourceCorrelation` (`mock: false`) and advertise **`sourceTab`**. Assembly-only (no SourceFiles) is allowed. IPCAsmMetrics-only packs omit the tab ([UI-37](../../docs/context/decisions/UI.md)). Committed gelu ships demo AsmMetrics (+ optional Cross-Instruction Bank Conflicts column) so the tab lights ([DATA-61](../../docs/context/decisions/DATA.md)).
 
 **Capabilities.** `dependencies` when present; **`archDiagram`** when ArchDiagramMetrics yields drawable `memoryTopology`; **`memoryHeatmap`** when a heat unit is drawable; **`sourceTab`** when a real (non-mock) Source model attaches. Do not set `memoryDiagram` for emulate (that flag is compute Asc 内存负载). **`roofline`** when emulate points exist.
 
@@ -51,12 +51,12 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 7. **PR-ASIM-007** — When `PipeTrace.json` is absent, every native `core_*_tracing_report_*.json` (non–critical-path) is merged into one swimlane; pids are remapped so cores that each use `pid: 0` stay distinct. Cores are ordered by numeric core index when the basename matches `core_<n>_…`.
 8. **PR-ASIM-008** — `ArchDiagramMetrics.csv` → drawable `memoryTopology` + capability **`archDiagram`**; empty/unmapped → omit (DATA-48a). Do not set `memoryDiagram` on emulate.
 9. **PR-ASIM-008b** — `ARCH_DIAGRAM_EDGE_MAP` edge ids ⊆ `TOPOLOGY_SLOT_EDGE_IDS`; every mapped corridor **base** is outside `ARCH_DIAGRAM_UNPLATED_HTML_BASES` (no `_gbs`/`_ratio`/`_cnt` in the map); a full ArchDiagramMetrics fixture labels all plated edges + L2 peak (AIV pairs **sum** for gbs/cnt; **unweighted average** for ratio); metric modes rebuild labels; EAV headers case-insensitive.
-10. **PR-ASIM-009** — gelu packs all five hint CSVs → `reportModel.performanceHints` joined (53 rows: 25 instruction + 20 source-line + 8 kernel) and capability **`performanceHints`**.
+10. **PR-ASIM-009** — gelu packs all five hint CSVs → `reportModel.performanceHints` joined (53 rows: 25 instruction + 20 source-line + 8 kernel) and capability **`performanceHints`**; demo AsmMetrics lights **`sourceTab`** (assembly-only) with Cross-Instruction Bank Conflicts ([DATA-61](../../docs/context/decisions/DATA.md)).
 11. **PR-ASIM-010** — No hint embeds (or unresolvable `HintMsgId`s) → `performanceHints` field omitted and capability absent ([DATA-30](../../docs/context/decisions/DATA.md)).
 12. **PR-ASIM-011** — RFC-4180 quoted `HintMessages` text with embedded commas survives `parseCsv` and the join resolves msg id 1 to the full text.
 13. **PR-ASIM-012** — `SourceLineHints` without `SourceLines` → raw `sourceLineId`, no invented line numbers; `KernelHints` rows have no pc/sourceLineId; `PC` kept as exact decimal string.
 14. **PR-ASIM-013** — ELF SourceInstructions / AsmMetrics → `sourceCorrelation.mock === false` and capability **`sourceTab`**.
-15. **PR-ASIM-014** — Without ELF Source* / AsmMetrics (IPC-only / gelu-shaped) → omit `sourceCorrelation` and `'sourceTab'`.
+15. **PR-ASIM-014** — Without ELF Source* / AsmMetrics (IPC-only synthetic) → omit `sourceCorrelation` and `'sourceTab'`.
 16. **PR-ASIM-015** — Trace `ph:C` with multi-arg samples → one process per pid; memory util → `memory_utilization` folder with `%` + KB children + `counterSeries`; default-collapsed; same-`ts` keeps last per series; empty shells omitted; `overviewSeries` stays `[]` (DATA-57).
 17. **PR-ASIM-016** — Unit-util `ph:C` → CounterTrack leaf named `unit_utilization` (arg in tip; no ×100); empty shells omitted.
 18. **PR-ASIM-017** — Queue-util `ph:C` (PUSHQ and other pipes) → CounterTracks named by `ph:C` name with depth auto-Y; empty shells omitted.
@@ -86,6 +86,7 @@ Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS labe
 ## Changelog
 - **2026-12-08** — PR-ASIM-022 / 023: Sub-Core Utilization variable-height bars from UnitUtilization (#181 / DATA-63 / UI-68).
 - **2026-12-08** — PR-ASIM-021: `simd_bank_conflicts.npu-rep` demo bank-conflict timeline `args` (#182 / DATA-62 / UI-67).
+- **2026-12-07** — gelu demo AsmMetrics + Cross-Instruction Bank Conflicts (DATA-61 / #184); PR-ASIM-009 asserts `sourceTab`.
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).

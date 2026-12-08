@@ -4,11 +4,11 @@ Sole committed emulate fixture and playground sample. Real producer pack from np
 
 | Item | Value |
 |------|--------|
-| Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.8 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `09ede0838c53cd75a3fa0c5dbf8619354b2396114c4f65b4b7d01f3e588ee732` |
-| Exported | `2026-09-21T12:05:51.821657+00:00` |
-| Contract DB objects | 124 (101 tables + 23 views), 161314 rows total |
-| Leaf embeds | `manifest.json` + **55** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
+| Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
+| SHA-256 | `b5daf3813b1646d96b3fef8c1977257f17d2915c3798295bfb5add3a3e0ed4df` |
+| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184) / [DATA-61](../docs/context/decisions/DATA.md)) |
+| Contract DB objects | 124 (101 tables + 23 views), 162250 rows total |
+| Leaf embeds | `manifest.json` + **57** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)
 
@@ -33,9 +33,9 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 
-## Packed embeds (58)
+## Packed embeds (60)
 
-55 contract CSVs + `manifest.json`, plus:
+57 contract CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`
@@ -45,3 +45,5 @@ Performance-hint CSVs in the pack: `HintMessages.csv`, `HintTypes.csv`, `Instruc
 Heat CSVs added 2026-10-29 for playground / unit smoke of the Layout+Cells path: `MemoryHeatmapLayout.csv`, `MemoryHeatmapCells.csv`.
 
 Mem util CounterTrack pipes injected 2026-11-18 into `core_0_tracing_report_0.json` (populated `*_UB/L0*/L1_UTILIZATION` + `memory_utilization` `ph:C`; util % + `Using Bytes (KB)` sized to gelu heat DeclaredSize; bursty fill/plateau/drain over the busy 1.8–6.4 µs window) for playground / #208 smoke.
+
+Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggregation: `AsmMetrics.csv` (924 PCs with `ExecutionCount` / `TickCount` / `RelTime` + non-null `UBCrossInstructionBankConflicts` on memory-ish PCs; `WarpOccupancy`, `VectorUtilization`, and `UBBankConflicts` left empty) and `UbBankConflictsCross.csv` (12 detail rows, data-only). Lights `'sourceTab'` (assembly-only — still no `SourceFiles` / `SourceLines`). [DATA-61](../docs/context/decisions/DATA.md) / #184.

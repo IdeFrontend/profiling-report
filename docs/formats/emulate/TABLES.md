@@ -15,20 +15,22 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Source DB | `0000_gelu_npu_emulated.db` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 124 / 101 / 23 |
-| `total_rows` (all objects) | 161314 |
-| Leaf embeds | `manifest.json` + **53** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
+| `total_rows` (all objects) | 162250 |
+| Leaf embeds | `manifest.json` + **57** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 
 **Export catalog marker.** `manifest.json` **is** the emulate detection signal ([PROC-8](../../context/decisions/PROC.md)): export-catalog shape or thin `{ profile: "emulate", schemaVersion }`. Timeline accepts producer `core_*_tracing_report_*.json` or normative **`PipeTrace.json`**.
 
 ---
 
-## 1. Packed embeds in `gelu.npu-rep` (53 CSVs)
+## 1. Packed embeds in `gelu.npu-rep` (57 CSVs)
 
 Row counts are data rows (header excluded). Object names match the manifest; link → SCHEMA for full columns.
 
 | Table / view | Kind | Rows | Notes |
 |---|---|---:|---|
+| [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); lights Source tab |
+| [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | Demo inject; detail rows data-only this slice |
 | [`MemoryRWAccesses`](MemoryRWAccesses.csv.md) | table | 34832 | Packed; **not** a heat source ([DATA-50](../../context/decisions/DATA.md)) |
 | [`UbRwAccesses`](UbRwAccesses.csv.md) | table | 34832 | Packed; **not** a heat source (Layout+Cells SSOT) |
 | [`SharedPatterns`](SharedPatterns.csv.md) | view | 34832 | Instr + shared address patterns |
@@ -106,7 +108,9 @@ Row counts are CSV data rows. `HintMessages`, `InstructionHints`, `KernelHints`,
 | [`PipeUtilizationHist`](PipeUtilizationHist.csv.md) | view | 24 | **yes** | Util hist |
 | [`Functions`](Functions.csv.md) | table | 0 | no (empty) | ELF VF names (analyzer input) |
 | [`VectorUtilizations`](VectorUtilizations.csv.md) | table | 480 | yes | Analyzer input (viewer: `Roofline*.csv`) |
-| [`SourceInstructions`](SourceInstructions.csv.md) | table | 0 | no (empty) | Source / analyzer join |
+| [`SourceInstructions`](SourceInstructions.csv.md) | table | 0 | no (empty) | Source / analyzer join (empty on gelu) |
+| [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | **yes** (demo) | Source \| SASS listing + metrics; lights `'sourceTab'` ([DATA-53](../../context/decisions/DATA.md) / [DATA-61](../../context/decisions/DATA.md)) |
+| [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | **yes** (demo) | Detail rows packed; UI uses AsmMetrics column ([DATA-61](../../context/decisions/DATA.md)) |
 | [`VfIPC`](VfIPC.csv.md) | table | 32 | yes | SIMD/SIMT VF IPC |
 | [`VfSimtIPC`](VfSimtIPC.csv.md) | table | 0 | no (empty) | needs SIMT IPC path |
 | Call* / [`CallGraph`](CallGraph.csv.md) … | table | 0 | no (empty) | Call stacks (ELF) |

@@ -22,8 +22,8 @@
 | `ExecutionCount` | `(unspecified)` | Count / cardinality. *inferred* |
 | `TickCount` | `(unspecified)` | Simulation time in ticks. *inferred* |
 | `RelTime` | `(unspecified)` | Relative time as a 0..1 fraction (UI `bar`; [DATA-53](../../context/decisions/DATA.md)). |
-| `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
-| `UBCrossInstructionBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* |
+| `UBBankConflicts` | `(unspecified)` | Bank / resource conflict counter. *inferred* (deferred; [DATA-53c](../../context/decisions/interim/DATA.md#data-53c)) |
+| `UBCrossInstructionBankConflicts` | `(unspecified)` | Cross-instruction UB bank-conflict counter → Source \| SASS column when any non-null value ([DATA-61](../../context/decisions/DATA.md)). *inferred* |
 | `VectorUtilization` | `(unspecified)` | Utilization ratio or percent. *inferred* |
 | `DmaSrcStride` | `(unspecified)` | DMA / memory-copy geometry parameter. *inferred* |
 | `DmaDstStride` | `(unspecified)` | DMA / memory-copy geometry parameter. *inferred* |
