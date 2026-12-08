@@ -220,24 +220,17 @@ function onWindowKeydown(event: KeyboardEvent): void {
   emit('exit');
 }
 
-/** Browser zoom changes the device-pixel ratio, so the saved scroll seed no longer maps to a view row. */
-function onWindowResize(): void {
-  sharedScroll.value = 0;
-}
-
 onMounted(() => {
   void rebuildDiffModel();
   // Entering compare removes the focused toolbar button, so focus starts on body.
   rootEl.value?.focus();
   window.addEventListener('keydown', onWindowKeydown);
-  window.addEventListener('resize', onWindowResize);
 });
 
 onBeforeUnmount(() => {
   disposed = true;
   modelGeneration += 1;
   window.removeEventListener('keydown', onWindowKeydown);
-  window.removeEventListener('resize', onWindowResize);
 });
 
 // Child panes dispose their views first; the pool is process-cached and never disposed.
@@ -248,20 +241,21 @@ onUnmounted(() => {
 
 const leftPane = ref<InstanceType<typeof SourceDiffPane> | null>(null);
 const rightPane = ref<InstanceType<typeof SourceDiffPane> | null>(null);
-const sharedScroll = ref(0);
+const sharedScroll = ref<{ devicePos: number; dpr: number } | null>(null);
 
-/** Mirror one pane's wheel into the other; the pane's own echo sentinel stops the bounce. */
+/** Mirror one pane's wheel into the other, carrying the ratio the device offset was produced at. */
 function syncScroll(side: 'left' | 'right') {
-  return (devicePos: number): void => {
-    sharedScroll.value = devicePos;
-    if (side === 'left') rightPane.value?.setScrollDevice(devicePos);
-    else leftPane.value?.setScrollDevice(devicePos);
+  return (devicePos: number, dpr: number): void => {
+    sharedScroll.value = { devicePos, dpr };
+    if (side === 'left') rightPane.value?.setScrollDevice(devicePos, dpr);
+    else leftPane.value?.setScrollDevice(devicePos, dpr);
   };
 }
 
 watch(rightPane, (pane) => {
   // A zero seed is not a real offset: it would overwrite the pane's boot scroll.
-  if (sharedScroll.value) pane?.setScrollDevice(sharedScroll.value);
+  const seed = sharedScroll.value;
+  if (seed?.devicePos) pane?.setScrollDevice(seed.devicePos, seed.dpr);
 });
 
 /** Move both panes to a view row. An unmeasured pane returns null and does not seed a later mount. */
@@ -269,7 +263,9 @@ function scrollToRow(index: number): void {
   const leftOffset = leftPane.value?.scrollToRow(index);
   const rightOffset = rightPane.value?.scrollToRow(index);
   const applied = leftOffset ?? rightOffset;
-  if (applied != null) sharedScroll.value = applied;
+  if (applied != null) {
+    sharedScroll.value = { devicePos: applied, dpr: window.devicePixelRatio || 1 };
+  }
 }
 
 /** Navigate By and search follow the focused pane, the way the Source tab does. */
