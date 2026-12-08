@@ -527,7 +527,7 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
 
 /** Tell the sibling pane the same visual offset, in device px for its own ratio. */
 function emitScrollDevice(css: number): void {
-  const dpr = measurement.value?.dpr ?? 0;
+  const dpr = window.devicePixelRatio || measurement.value?.dpr || 0;
   if (!(dpr > 0)) return;
   props.scrollListener?.(deviceScrollFromCss(css, dpr));
 }
@@ -786,7 +786,6 @@ onBeforeUnmount(() => {
 function setScrollCss(css: number): void {
   pendingScrollCss = css;
   pendingScrollDevice = null;
-  pendingScrollDeviceDpr = null;
   const dpr = measurement.value?.dpr ?? 0;
   if (!view || !(dpr > 0)) return;
   pendingScrollCss = null;
@@ -815,9 +814,9 @@ function setScrollCss(css: number): void {
 function scrollToRow(index: number): number | null {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  const dpr = measurement.value?.dpr ?? 0;
-  if (!(dpr > 0)) return null;
-  return deviceScrollFromCss(css, dpr);
+  const measuredDpr = measurement.value?.dpr ?? 0;
+  if (!(measuredDpr > 0)) return null;
+  return deviceScrollFromCss(css, window.devicePixelRatio || measuredDpr);
 }
 
 function getScrollCss(): number {

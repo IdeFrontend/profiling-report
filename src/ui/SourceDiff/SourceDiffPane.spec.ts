@@ -813,6 +813,61 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('drops a device seed through a zoom that fires a resize and returns to its ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(80);
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    scroll.scrollTop = 36;
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    // Back at the seed's ratio: only the resize clear keeps it from booting.
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    expect(scroll.scrollTop).toBe(36);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(72);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: a scroll after a ratio change without a resize emits at the live ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // The measurement stays at 2; the live ratio moves with no resize event to re-measure it.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    table.scrollTop = 120;
+    table.dispatchEvent(new Event('scroll'));
+    // The sibling pane reads device px, so it must receive 120 at ratio 1, not 240 at ratio 2.
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    expect(listener).toHaveBeenLastCalledWith(120);
+    wrapper.unmount();
+  });
+
   it('a no-op scroll restore does not swallow the next scroll', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
