@@ -114,7 +114,7 @@ function positionPanel() {
     right: 'auto',
     zIndex: '1000',
     maxHeight: `${Math.max(0, cap)}px`,
-    ...(width > 0 ? { width: `${width}px` } : {}),
+    ...(width > 0 ? { width: `${width}px`, minWidth: `${width}px` } : {}),
   };
 }
 
@@ -507,7 +507,8 @@ function onAllChange(checked: boolean) {
   display: flex;
   flex-direction: column;
   width: max-content;
-  min-width: 240px;
+  /* The 240px floor yields when the viewport is narrower than the panel plus its margins. */
+  min-width: min(240px, calc(100vw - 16px));
   max-width: 480px;
   max-height: calc(100vh - 16px);
   /* clip, not hidden: hidden is still a scrollport, so focusing a row scrolls

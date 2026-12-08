@@ -685,6 +685,33 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: the 240px floor yields on a narrower window', async () => {
+    const previous = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 200 });
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        cardFilterEntries: [
+          { kind: 'card', card: { id: 'long', name: 'A very long card name' } },
+          { kind: 'card', card: { id: 'z', name: 'Z' } },
+        ],
+      },
+      attachTo: document.body,
+    });
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    await flushPromises();
+    const panel = document.querySelector<HTMLElement>('[data-testid="card-filter"]')!;
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, right: 480, top: 40, bottom: 240, width: 480, height: 200, toJSON() { return {}; },
+    } as DOMRect);
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(panel.style.width).toBe('184px');
+    expect(panel.style.minWidth).toBe('184px');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: previous });
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-044: a scrolled filter list stays in view after a row toggle', async () => {
     const src = (await import('./CardFilterPicker.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-filter__check\s*\{[^}]*position:\s*relative/);
