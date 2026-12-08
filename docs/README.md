@@ -4,37 +4,38 @@ English documentation for the reusable Vue profiling-report library. Formal beha
 
 ## Reading order
 
-1. **[context/PROJECT_GOALS.md](context/PROJECT_GOALS.md)** — why this project exists, consumers, MVP vs later, success criteria
-2. **[context/DOMAIN_AND_USERS.md](context/DOMAIN_AND_USERS.md)** — OP developers, pain points, glossary, link to UX scenarios
-3. **[context/MARKET_AND_COMPETITORS.md](context/MARKET_AND_COMPETITORS.md)** — NVIDIA Nsight analogues, competitors, market frame
-4. **[context/questions/](context/questions/)** — open questions (DATA/UI/PROC/PKG ids). Resolved answers: **[context/decisions/](context/decisions/)**
-5. **[context/decisions/interim/](context/decisions/interim/)** — engineering defaults that unblock MVP coding (not Product-final)
-6. **[process/DEVELOPMENT.md](process/DEVELOPMENT.md)** — top-down workflow: docs → specs → tests → code
-7. **[process/roadmap/](process/roadmap/)** — delivery milestones to full UI (dates, tasks, blockers)
-7. **[process/PROJECT_STRUCTURE.md](process/PROJECT_STRUCTURE.md)** — canonical project layout: spec locations, per-component folders, test ID conventions, traceability
-8. **[process/TESTING.md](process/TESTING.md)** — Vitest / Playwright pyramid, fixtures, matrix → test ids
-9. **[process/DEFINITION_OF_READY.md](process/DEFINITION_OF_READY.md)** — checklist before implementing a slice
-10. **[formats/README.md](formats/README.md)** — **hub**: `.npu-rep` container + compute/emulate profile index
-11. **[formats/FORMATS_COMPARISON.md](formats/FORMATS_COMPARISON.md)** — Insight vs compute `.npu-rep` vs emulate `.npu-rep` vs PyPTO
-12. **[formats/compute/FORMAT.md](formats/compute/FORMAT.md)** — compute OP embed schemas
-13. **[formats/compute/METRICS_AND_TRACE.md](formats/compute/METRICS_AND_TRACE.md)** — compute embed column detail
-14. **[formats/emulate/FORMAT.md](formats/emulate/FORMAT.md)** — emulate contract + leaf pack
-15. **[formats/ADAPTERS.md](formats/ADAPTERS.md)** — detect profile → adapt
-16. **[formats/REP_FORMAT.md](formats/REP_FORMAT.md)** — classic `cann-rep` fixture only
-17. **[views/README.md](views/README.md)** — per-view packets (sketches + VM + compute/emulate fill)
-18. **[formats/VIEW_DATA_REQUIREMENTS.md](formats/VIEW_DATA_REQUIREMENTS.md)** — legacy redirect + unextracted surfaces
-19. **[ui/DESIGN_INDEX.md](ui/DESIGN_INDEX.md)** — design image hierarchy (sources → screens → component crops)
-20. **[ui/UI_OVERVIEW.md](ui/UI_OVERVIEW.md)** — layout regions mapped to design sketches
-21. **[views/product-sections.md](views/product-sections.md)** — product § → view-packet indexes (field/slot tables in packets)
-22. **[ui/COLOR_TOKENS.md](ui/COLOR_TOKENS.md)** — normative colors from sketches
-23. **[ui/LOCALIZATION.md](ui/LOCALIZATION.md)** — zh-CN / en catalog, host `locale`, lane `categoryKey`
-24. **[ui/UX_SPEC.md](ui/UX_SPEC.md)** — complete UX: scenarios (incl. S10 emulate), static vs interactive, sync model
-25. **[ui/FEATURE_MATRIX.md](ui/FEATURE_MATRIX.md)** — MVP vs Phase 2+ feature list
-26. **[ui/INTERACTIONS.md](ui/INTERACTIONS.md)** — hover, selection, multiselect, menus
-27. **[architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md)** — Vue library: shared UI + format adapters, modules, data flow
-28. **[architecture/COMPONENTS.md](architecture/COMPONENTS.md)** — reusable models, adapters, renderer, Vue component catalog
-29. **[architecture/MSTT_INTEGRATION.md](architecture/MSTT_INTEGRATION.md)** — how MSTT opens `.npu-rep` / `.json` beside Insight
-30. **[archive/research/SWIMLANE_IMPLEMENTATIONS.md](archive/research/SWIMLANE_IMPLEMENTATIONS.md)** — PyPTO Canvas vs Sudu WebGL vs hybrid
+1. **[context/ASCEND_DOMAIN_BRIEF.md](context/ASCEND_DOMAIN_BRIEF.md)** — Ascend / CANN ecosystem, AI Core architecture, metrics we display (onboarding)
+2. **[context/PROJECT_GOALS.md](context/PROJECT_GOALS.md)** — why this project exists, consumers, MVP vs later, success criteria
+3. **[context/DOMAIN_AND_USERS.md](context/DOMAIN_AND_USERS.md)** — OP developers, pain points, glossary, link to UX scenarios
+4. **[context/MARKET_AND_COMPETITORS.md](context/MARKET_AND_COMPETITORS.md)** — NVIDIA Nsight analogues, competitors, market frame
+5. **[context/questions/](context/questions/)** — open questions (DATA/UI/PROC/PKG ids). Resolved answers: **[context/decisions/](context/decisions/)**
+6. **[context/decisions/interim/](context/decisions/interim/)** — engineering defaults that unblock MVP coding (not Product-final)
+7. **[process/DEVELOPMENT.md](process/DEVELOPMENT.md)** — top-down workflow: docs → specs → tests → code
+8. **[process/roadmap/](process/roadmap/)** — delivery milestones to full UI (dates, tasks, blockers)
+9. **[process/PROJECT_STRUCTURE.md](process/PROJECT_STRUCTURE.md)** — canonical project layout: spec locations, per-component folders, test ID conventions, traceability
+10. **[process/TESTING.md](process/TESTING.md)** — Vitest / Playwright pyramid, fixtures, matrix → test ids
+11. **[process/DEFINITION_OF_READY.md](process/DEFINITION_OF_READY.md)** — checklist before implementing a slice
+12. **[formats/README.md](formats/README.md)** — **hub**: `.npu-rep` container + compute/emulate profile index
+13. **[formats/FORMATS_COMPARISON.md](formats/FORMATS_COMPARISON.md)** — Insight vs compute `.npu-rep` vs emulate `.npu-rep` vs PyPTO
+14. **[formats/compute/FORMAT.md](formats/compute/FORMAT.md)** — compute OP embed schemas
+15. **[formats/compute/METRICS_AND_TRACE.md](formats/compute/METRICS_AND_TRACE.md)** — compute embed column detail
+16. **[formats/emulate/FORMAT.md](formats/emulate/FORMAT.md)** — emulate contract + leaf pack
+17. **[formats/ADAPTERS.md](formats/ADAPTERS.md)** — detect profile → adapt
+18. **[formats/REP_FORMAT.md](formats/REP_FORMAT.md)** — classic `cann-rep` fixture only
+19. **[views/README.md](views/README.md)** — per-view packets (sketches + VM + compute/emulate fill)
+20. **[formats/VIEW_DATA_REQUIREMENTS.md](formats/VIEW_DATA_REQUIREMENTS.md)** — legacy redirect + unextracted surfaces
+21. **[ui/DESIGN_INDEX.md](ui/DESIGN_INDEX.md)** — design image hierarchy (sources → screens → component crops)
+22. **[ui/UI_OVERVIEW.md](ui/UI_OVERVIEW.md)** — layout regions mapped to design sketches
+23. **[views/product-sections.md](views/product-sections.md)** — product § → view-packet indexes (field/slot tables in packets)
+24. **[ui/COLOR_TOKENS.md](ui/COLOR_TOKENS.md)** — normative colors from sketches
+25. **[ui/LOCALIZATION.md](ui/LOCALIZATION.md)** — zh-CN / en catalog, host `locale`, lane `categoryKey`
+26. **[ui/UX_SPEC.md](ui/UX_SPEC.md)** — complete UX: scenarios (incl. S10 emulate), static vs interactive, sync model
+27. **[ui/FEATURE_MATRIX.md](ui/FEATURE_MATRIX.md)** — MVP vs Phase 2+ feature list
+28. **[ui/INTERACTIONS.md](ui/INTERACTIONS.md)** — hover, selection, multiselect, menus
+29. **[architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md)** — Vue library: shared UI + format adapters, modules, data flow
+30. **[architecture/COMPONENTS.md](architecture/COMPONENTS.md)** — reusable models, adapters, renderer, Vue component catalog
+31. **[architecture/MSTT_INTEGRATION.md](architecture/MSTT_INTEGRATION.md)** — how MSTT opens `.npu-rep` / `.json` beside Insight
+32. **[archive/research/SWIMLANE_IMPLEMENTATIONS.md](archive/research/SWIMLANE_IMPLEMENTATIONS.md)** — PyPTO Canvas vs Sudu WebGL vs hybrid
 
 End-user guide: [https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南](https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南).
 
@@ -42,6 +43,7 @@ End-user guide: [https://gitcode.com/opdevtools/plugin_release/blob/main/README.
 
 | Doc | Role |
 |-----|------|
+| [context/ASCEND_DOMAIN_BRIEF.md](context/ASCEND_DOMAIN_BRIEF.md) | Ascend / CANN / AI Core / metrics onboarding |
 | [context/PROJECT_GOALS.md](context/PROJECT_GOALS.md) | Goals, non-goals, consumers, success criteria |
 | [context/DOMAIN_AND_USERS.md](context/DOMAIN_AND_USERS.md) | Domain users, pain points, glossary → UX |
 | [context/MARKET_AND_COMPETITORS.md](context/MARKET_AND_COMPETITORS.md) | NVIDIA Nsight analogues and competitor landscape |

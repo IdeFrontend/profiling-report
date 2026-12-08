@@ -10,6 +10,7 @@ Start here: **[docs/README.md](docs/README.md)**
 
 | Area | Entry |
 |------|--------|
+| Ascend domain brief | [docs/context/ASCEND_DOMAIN_BRIEF.md](docs/context/ASCEND_DOMAIN_BRIEF.md) (ecosystem, AI Core, metrics) |
 | Goals & context | [docs/context/PROJECT_GOALS.md](docs/context/PROJECT_GOALS.md) |
 | Domain & users | [docs/context/DOMAIN_AND_USERS.md](docs/context/DOMAIN_AND_USERS.md) (pain points, glossary, UX link) |
 | Market & competitors | [docs/context/MARKET_AND_COMPETITORS.md](docs/context/MARKET_AND_COMPETITORS.md) (NVIDIA Nsight analogues) |

@@ -1,6 +1,6 @@
 # Domain Context — Users, Pain Points, and Glossary
 
-How Ascend / CANN **operator (OP) development** relates to this library’s design, UX scenarios, and vocabulary. Read after [PROJECT_GOALS.md](PROJECT_GOALS.md); pair with [UX_SPEC.md](../ui/UX_SPEC.md) for interaction detail and [FORMATS_COMPARISON.md](../formats/FORMATS_COMPARISON.md) for data semantics.
+How Ascend / CANN **operator (OP) development** relates to this library’s design, UX scenarios, and vocabulary. New to Ascend? Start with [ASCEND_DOMAIN_BRIEF.md](ASCEND_DOMAIN_BRIEF.md). Read after [PROJECT_GOALS.md](PROJECT_GOALS.md); pair with [UX_SPEC.md](../ui/UX_SPEC.md) for interaction detail and [FORMATS_COMPARISON.md](../formats/FORMATS_COMPARISON.md) for data semantics.
 
 ---
 
