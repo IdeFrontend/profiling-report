@@ -1354,6 +1354,16 @@ describe('npu-rep / loadReportSource profile routing', () => {
         (c) => c.id === 'ubCrossInstructionBankConflicts',
       ),
     ).toBe(true);
+    // #183 / DATA-64: SIMD Stall Sampling stackBar on Assembly from StallsJson.
+    expect(
+      adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some(
+        (c) => c.id === 'simdStallSampling' && c.kind === 'stackBar',
+      ),
+    ).toBe(true);
+    const stallHot = adapted.reportModel.sourceCorrelation?.assembly.lines.find(
+      (l) => (l.values.simdStallSampling as number) > 0,
+    );
+    expect(stallHot?.stallBreakdown?.length).toBeGreaterThan(1);
 
     // M4 performance-hints join: 25 instruction + 20 source-line + 8 kernel.
     expect(adapted.reportModel.performanceHints).toBeDefined();

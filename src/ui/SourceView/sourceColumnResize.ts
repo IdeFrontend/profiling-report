@@ -7,6 +7,7 @@ export const SOURCE_COL_WIDTH_DEFAULT: Record<string, number> = {
   assembly: 280,
   instructionsExecuted: 120,
   samplingStall: 120,
+  simdStallSampling: 140,
   warpOccupancy: 140,
 };
 

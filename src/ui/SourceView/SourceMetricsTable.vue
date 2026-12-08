@@ -16,6 +16,7 @@ import {
   SOURCE_COL_WIDTH_MIN,
   startSourceColBoundaryResize,
 } from './sourceColumnResize';
+import { colorForStallReason } from './simdStallColors';
 
 /** Above this, mount only the viewport window (large emulate asm / sparse source). */
 const VIRTUALIZE_AFTER = 300;
@@ -346,11 +347,11 @@ const bottomPadPx = computed(() => {
   return Math.max(0, (lineExtent.value - windowStart.value - shown) * rowH.value);
 });
 
-/** Maxima for `countBar` fills (avoid O(n) per cell). `bar` is always a 0..1 fraction. */
+/** Maxima for `countBar` / `stackBar` fills (avoid O(n) per cell). `bar` is always a 0..1 fraction. */
 const barMaxByCol = computed(() => {
   const maxes: Record<string, number> = {};
   for (const col of columns.value) {
-    if (col.kind !== 'countBar') continue;
+    if (col.kind !== 'countBar' && col.kind !== 'stackBar') continue;
     let max = 1;
     for (const row of props.file.lines) {
       const n = row.values[col.id];
@@ -362,7 +363,7 @@ const barMaxByCol = computed(() => {
 });
 
 function isBarKind(kind: string): boolean {
-  return kind === 'bar' || kind === 'countBar';
+  return kind === 'bar' || kind === 'countBar' || kind === 'stackBar';
 }
 
 /** Zero / missing → no stub (1130 Source metrics). */
@@ -451,7 +452,13 @@ function isTextCol(col: { id: string; kind: string }): boolean {
  * Text cols (Address / Assembly / #) stay on the default cell pad.
  */
 function isValueMetricKind(kind: string): boolean {
-  return kind === 'bar' || kind === 'countBar' || kind === 'percent' || kind === 'number';
+  return (
+    kind === 'bar' ||
+    kind === 'countBar' ||
+    kind === 'stackBar' ||
+    kind === 'percent' ||
+    kind === 'number'
+  );
 }
 
 const valueMetricColIds = computed(() =>
@@ -517,11 +524,29 @@ function barWidth(row: SourceLineMetrics | null, colId: string): number {
   if (typeof v !== 'number' || v <= 0) return 0;
   const col = props.file.metricsColumns.find((c) => c.id === colId);
   if (col?.kind === 'bar') return Math.min(100, Math.max(0, v) * 100);
-  if (col?.kind === 'countBar') {
+  if (col?.kind === 'countBar' || col?.kind === 'stackBar') {
     const max = barMaxByCol.value[colId] ?? 1;
     return Math.min(100, (v / max) * 100);
   }
   return 0;
+}
+
+function stackSegments(row: SourceLineMetrics | null, colId: string): { metric: string; widthPct: number; color: string }[] {
+  if (!row?.stallBreakdown?.length) return [];
+  const totalWidth = barWidth(row, colId);
+  if (totalWidth <= 0) return [];
+  const reasons = row.stallBreakdown.map((r) => r.metric);
+  const sum = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
+  if (sum <= 0) return [];
+  return row.stallBreakdown.map((r) => ({
+    metric: r.metric,
+    widthPct: (r.value / sum) * totalWidth,
+    color: colorForStallReason(r.metric, reasons),
+  }));
+}
+
+function showsStallTip(colId: string, row: SourceLineMetrics | null): boolean {
+  return !!row?.stallBreakdown?.length && (colId === 'samplingStall' || colId === 'simdStallSampling');
 }
 
 function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null) {
@@ -700,10 +725,29 @@ const styleVars = computed(() => {
                 },
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
               ]"
-              @mouseenter="col.id === 'samplingStall' ? onStallEnter($event, row.metrics) : undefined"
-              @mouseleave="col.id === 'samplingStall' ? onStallLeave() : undefined"
+              @mouseenter="showsStallTip(col.id, row.metrics) ? onStallEnter($event, row.metrics) : undefined"
+              @mouseleave="showsStallTip(col.id, row.metrics) ? onStallLeave() : undefined"
             >
               <template v-if="row.line == null" />
+              <template v-else-if="col.kind === 'stackBar'">
+                <!-- UI-69: stacked reason colors + total label; tip lists all values. -->
+                <span
+                  v-if="row.metrics != null && !isBlankRow(row) && hasBarValue(row.metrics, col.id)"
+                  class="pr-src-metrics__bar"
+                  data-testid="source-metric-stack-bar"
+                >
+                  <span class="pr-src-metrics__bar-track">
+                    <span
+                      v-for="seg in stackSegments(row.metrics, col.id)"
+                      :key="seg.metric"
+                      class="pr-src-metrics__bar-seg"
+                      :title="seg.metric"
+                      :style="{ width: `${seg.widthPct}%`, background: seg.color }"
+                    />
+                  </span>
+                  <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
+                </span>
+              </template>
               <template v-else-if="isBarKind(col.kind)">
                 <!-- 1130: left blue fill + right label; zero/missing stay blank. -->
                 <span
@@ -1013,7 +1057,9 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__bar-track {
-  display: block;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
   width: 100%;
   height: 16px;
   box-sizing: border-box;
@@ -1027,6 +1073,13 @@ const styleVars = computed(() => {
   height: 100%;
   border-radius: 4px 0 0 4px;
   background: #3f64ae;
+  flex: 0 0 auto;
+}
+
+.pr-src-metrics__bar-seg {
+  display: block;
+  height: 100%;
+  flex: 0 0 auto;
 }
 
 .pr-src-metrics__bar-label {

@@ -529,9 +529,11 @@ export interface SourceMetricsColumn {
   label: string;
   /**
    * `countBar`: absolute count with max-relative fill.
+   * `stackBar`: absolute count with max-relative stacked fills (one color per
+   *   `stallBreakdown` reason — emulate SIMD Stall Sampling).
    * `bar`: 0..1 fraction shown as % (e.g. RelTime, Warp Occupancy).
    */
-  kind: 'number' | 'percent' | 'bar' | 'countBar' | 'text';
+  kind: 'number' | 'percent' | 'bar' | 'countBar' | 'stackBar' | 'text';
 }
 
 export interface SourceStallBreakdown {

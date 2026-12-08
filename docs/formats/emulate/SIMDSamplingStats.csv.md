@@ -11,10 +11,10 @@
 | Kind | table |
 | Gelu rows | 256 |
 | CSV file | `SIMDSamplingStats.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Per-execution SIMD stall samples. Aggregated by `ExecutedInstructions.SourceInstrAddr` into Assembly **SIMD Stall Sampling** when `SIMDStallsByAddr.StallsJson` is empty ([DATA-64](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `ExecInstrId` | `INTEGER` | FK → ExecutedInstructions. *inferred* |
-| `StallReasonId` | `INTEGER` | Identifier for `StallReason`. *inferred* |
-| `StallCount` | `INTEGER` | Count / cardinality. *inferred* |
+| `ExecInstrId` | `INTEGER` | FK → ExecutedInstructions. |
+| `StallReasonId` | `INTEGER` | FK → `SIMDStallReasonTypes.StallReasonId` (label fallback = id string). |
+| `StallCount` | `INTEGER` | Sample count for that reason on the execution. |

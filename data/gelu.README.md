@@ -6,7 +6,7 @@ Sole committed emulate fixture and playground sample. Real producer pack from np
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
 | SHA-256 | `b5daf3813b1646d96b3fef8c1977257f17d2915c3798295bfb5add3a3e0ed4df` |
-| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184) / [DATA-61](../docs/context/decisions/DATA.md)) |
+| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184) / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md)) |
 | Contract DB objects | 124 (101 tables + 23 views), 162250 rows total |
 | Leaf embeds | `manifest.json` + **57** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
@@ -47,3 +47,5 @@ Heat CSVs added 2026-10-29 for playground / unit smoke of the Layout+Cells path:
 Mem util CounterTrack pipes injected 2026-11-18 into `core_0_tracing_report_0.json` (populated `*_UB/L0*/L1_UTILIZATION` + `memory_utilization` `ph:C`; util % + `Using Bytes (KB)` sized to gelu heat DeclaredSize; bursty fill/plateau/drain over the busy 1.8–6.4 µs window) for playground / #208 smoke.
 
 Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggregation: `AsmMetrics.csv` (924 PCs with `ExecutionCount` / `TickCount` / `RelTime` + non-null `UBCrossInstructionBankConflicts` on memory-ish PCs; `WarpOccupancy`, `VectorUtilization`, and `UBBankConflicts` left empty) and `UbBankConflictsCross.csv` (12 detail rows, data-only). Lights `'sourceTab'` (assembly-only — still no `SourceFiles` / `SourceLines`). [DATA-61](../docs/context/decisions/DATA.md) / #184.
+
+SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` filled with multi-reason `StallsJson` (totals from `SIMDSamplingStats`) + `SIMDStallReasonTypes.csv` so Assembly stack bars paint ([DATA-64](../docs/context/decisions/DATA.md) / #183).

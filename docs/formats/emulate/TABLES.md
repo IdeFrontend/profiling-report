@@ -51,7 +51,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`VectorUtilizations`](VectorUtilizations.csv.md) | table | 480 | Producer upstream for Roofline analyzer (viewer uses `Roofline*.csv`) |
 | [`VfPMUViewPerSubcore`](VfPMUViewPerSubcore.csv.md) | view | 430 | PMU by subcore |
 | [`SprWriteEvents`](SprWriteEvents.csv.md) | table | 350 | SPR writes |
-| [`SIMDSamplingStats`](SIMDSamplingStats.csv.md) | table | 256 | SIMD stall samples |
+| [`SIMDSamplingStats`](SIMDSamplingStats.csv.md) | table | 256 | SIMD stall samples → Assembly column ([DATA-64](../../context/decisions/DATA.md)) |
 | [`ArchDiagramMetrics`](ArchDiagramMetrics.csv.md) | table | 240 | Architecture diagram params |
 | [`VfPMUMetrics`](VfPMUMetrics.csv.md) | table | 215 | PMU metric dictionary |
 | [`PMUScalarCounters`](PMUScalarCounters.csv.md) | table | 141 | Scalar PMU counters |
@@ -80,7 +80,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`HintTypes`](HintTypes.csv.md) | table | 10 | Performance-hint type dictionary |
 | [`InstrQueueTypes`](InstrQueueTypes.csv.md) | table | 9 | Queue display names |
 | [`KernelHints`](KernelHints.csv.md) | table | 8 | Kernel-level performance hints (manifest `row_count` 0) |
-| [`SIMDStallsByAddr`](SIMDStallsByAddr.csv.md) | table | 8 | |
+| [`SIMDStallsByAddr`](SIMDStallsByAddr.csv.md) | table | 8 | Per-PC stall JSON → Assembly stackBar ([DATA-64](../../context/decisions/DATA.md) / #183) |
 | [`AiCoreOccupancy`](AiCoreOccupancy.csv.md) | view | 3 | AICore occupancy intervals |
 | [`CoreTypes`](CoreTypes.csv.md) | table | 3 | Core type names |
 | [`ICacheStartingPCs`](ICacheStartingPCs.csv.md) | table | 3 | |

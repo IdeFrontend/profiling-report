@@ -11,9 +11,9 @@
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `SIMDStallReasonTypes.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Stall-reason dictionary for SIMD sampling labels ([DATA-64](../../context/decisions/DATA.md)). Gelu ships a 4-row demo dictionary. |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `StallReasonId` | `INTEGER` | Identifier for `StallReason`. *inferred* |
-| `StallReasonName` | `VARCHAR(20)` | Human-readable name / label. *inferred* |
+| `StallReasonId` | `INTEGER` | Reason id (matches `SIMDSamplingStats.StallReasonId`). |
+| `StallReasonName` | `VARCHAR(20)` | Display / `StallsJson` key label. |

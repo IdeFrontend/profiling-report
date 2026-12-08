@@ -124,6 +124,53 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-030: paints stackBar segments and tip for SIMD Stall Sampling', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [
+            { id: 'simdStallSampling', label: 'SIMD Stall Sampling', kind: 'stackBar' },
+          ],
+          lines: [
+            {
+              line: 1,
+              values: { simdStallSampling: 50 },
+              stallBreakdown: [
+                { metric: 'Execution', value: 10, percent: 20 },
+                { metric: 'Memory', value: 40, percent: 80 },
+              ],
+            },
+            { line: 2, values: { simdStallSampling: 0 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"] td[data-col="simdStallSampling"]');
+    expect(hot.find('[data-testid="source-metric-stack-bar"]').exists()).toBe(true);
+    expect(hot.find('.pr-src-metrics__bar-label').text()).toBe('50');
+    const segs = hot.findAll('.pr-src-metrics__bar-seg');
+    expect(segs).toHaveLength(2);
+    expect(segs[0]!.attributes('style')).toContain('width: 20%');
+    expect(segs[1]!.attributes('style')).toContain('width: 80%');
+
+    expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-stack-bar"]').exists()).toBe(
+      false,
+    );
+
+    await hot.trigger('mouseenter', { clientX: 80, clientY: 80 });
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeTruthy();
+    await hot.trigger('mouseleave');
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
+
+    wrapper.unmount();
+  });
+
   it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {

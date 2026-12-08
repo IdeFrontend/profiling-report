@@ -60,6 +60,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 27. **PR-SOURCE-027** — Changing the Source file keeps the full shared SASS listing, including instructions mapped to other files. The selected file's instructions are highlighted. An empty assembly shows `asm-empty`.
 28. **PR-SOURCE-028** — Large metrics listings (>300 rows) virtualize the tbody (viewport window + pads).
 29. **PR-SOURCE-029** — DPR change keeps metrics row height.
+30. **PR-SOURCE-030** — SIMD Stall Sampling `stackBar` paints per-reason colored segments and shows `stall-tooltip` on hover ([UI-69](../../../docs/context/decisions/UI.md)).
 30. **PR-SOURCE-030** — The View picker (`source-view-select`) shows the caption `View` before the pill and offers Source, SASS, and Source and SASS; Source and SASS is the default. Each option renders only its panes: Source hides the SASS pane, SASS hides the Source pane, Source and SASS shows both. Picking a single pane also makes it the selected pane (`pr-source-view__pane--selected`); Source and SASS keeps that selection. An asm row chosen while Source is unmounted does not arm the echo gate, so the next source click moves the asm caret. Remounting SASS scrolls to the current asm line, or to the first file-match instruction when there is no caret.
 31. **PR-SOURCE-031** — The Source pane bar shows the workspace pick button (`source-workspace-pick`) only when `workspaceAvailable` is true. The button uses the pane-bar icon style and the `sourceWorkspacePick` label, and a click emits `pick-workspace` with no payload.
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
@@ -73,6 +74,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 ## Changelog
 
 - **2026-12-08** — Cross-Instruction Bank Conflicts uses `countBar` (same max-relative fill as Instructions Executed).
+- **2026-12-08** — Emulate SIMD Stall Sampling `stackBar` + tip ([DATA-64](../../../docs/context/decisions/DATA.md) / [UI-69](../../../docs/context/decisions/UI.md) / #183): `PR-SOURCE-030`.
 - **2026-12-07** — Emulate optional Cross-Instruction Bank Conflicts column when present ([DATA-61](../../../docs/context/decisions/DATA.md) / #184).
 - **2026-12-02** — Hide metric columns that have no data in the current Source / SASS rows; a numeric 0 stays data (`PR-SOURCE-034`, [#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
 - **2026-12-01** — `bar` is 0..1 only (RelTime / Warp Occupancy); tick-style max-relative fills stay on `countBar`. Out-of-range `bar` labels clamp to 100%.
