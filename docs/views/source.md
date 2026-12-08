@@ -81,7 +81,8 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 | `files[].sparse` | [`SourceLines.csv`](../formats/emulate/SourceLines.csv.md) + [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md) | line range / reported-line union | `false` for current packs with a complete `1..N` text range — the Source view shows the whole file and metrics stay sparse (unreported rows are blank). `true` for legacy packs or a truncated range: the view renders a mapped document of reported lines only, with two blank unnumbered rows between non-contiguous runs. Gap rows do not paint metric bars; a missing-embed banner stays on the first rendered row. A host-resolved full file also clears `sparse` |
 | `files[].lines` metrics | [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md) | `(FileId, LineNum)` | Sparse metric rows only (no dense zero-filled rows). Same MVP column ids as asm |
 | `sourceToAsm` (per file) / `asmToSource` | SourceInstructions ⟕ DebugInfo ⟕ SourceFiles | `LineNum > 0` + file present | Primary join is `DebugInfoId` → `DebugInfo`; if absent, `SourceLineMetrics.DebugInfoId`, then `AsmMetrics` `(FileId, LineNum)` by `PC`. 1:N source→asm; first valid map wins for asm→source. Unmapped clears selection (never invent line 1) |
-| `navigateBy` | — | — | `executionCount`, `tickCount`, `relTime`, `warpOccupancy`, `vectorUtilization` || `mock` | — | — | Always `false` when gate passes |
+| `navigateBy` | — | — | `executionCount`, `tickCount`, `relTime`, `warpOccupancy`, `vectorUtilization`, plus `ubCrossInstructionBankConflicts` when that column is attached |
+| `mock` | — | — | Always `false` when gate passes |
 
 **Address space:** launch-relative report PCs only (do not convert via `object_entry_pc` for UI joins).
 
