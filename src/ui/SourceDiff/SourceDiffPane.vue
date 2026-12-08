@@ -543,9 +543,8 @@ function setScrollDevice(devicePos: number): void {
 
 function onEditorScroll(vScrollPos: number): void {
   // SideDiff reveals the caret before its own layout, so its internal height is still 0.
-  const editorHeight = view?.getEditorHeight();
   // The guard holds while the editor has no height, so the boot offset cannot bounce.
-  if (editorHeight === 0) {
+  if (view?.getEditorHeight() === 0) {
     setScrollCss(getScrollCss());
     return;
   }
