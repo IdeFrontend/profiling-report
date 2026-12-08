@@ -235,6 +235,24 @@ Format and statuses: [README.md](README.md).
 
 ---
 
+## UI-66
+
+- **Resolved:** 2026-12-03
+- **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row; guide §3 “UI not available yet”)
+- **Question:** What chrome does emulate AICore Utilization use when there is no dedicated mockup?
+- **Decision:**
+  1. **Surface:** Normal **swimlane** Card (**AICore utilization**) merged into the timeline hierarchy (alongside other util Cards), not the aside / OverviewCharts.
+  2. **Lanes:** one leaf per component — **AIC**, **AIV0**, **AIV1** (gutter labels = those names).
+  3. **Ranges:** CSV path uses `TickStart`/`TickEnd` (converted to timeline µs per [DATA-60](./DATA.md)); JSON path uses `ph:"X"` `ts`/`dur` as start/length.
+  4. **Bar height:** coverage utilization (JSON `args.utilization`, or CSV-derived coverage %) as a fraction of the lane height — three bars, width = duration, height = coverage ([#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments).
+  5. **Paint encoding:** reuse CounterTrack step-after paint with a **synthetic two-point plateau** (`start → coverage%`, `end → 0`, fixed `yMax` 100). Those two points are adapter chrome only — the producer ships one span + one % per leaf ([DATA-60](./DATA.md)), not a multi-sample util series.
+  6. **Gutter:** Card-header **利用率** from [DATA-59](./DATA.md) / `counterUtilizationFraction` does **not** apply the same way as memory-util lanes. Leaf names `AIC` / `AIV0` / `AIV1` are not ratio keys (`isRatioUtilizationKey`), and a time-weighted mean of the synthetic plateau over `[minTime, maxTime]` would dilute coverage % with the post-span zero hold. Do **not** treat empty / 0% AICore gutter bars as a missing paint path; timeline bar height remains the SSOT for coverage. A dedicated gutter stamp (raw coverage %) needs a separate product call.
+  7. **Hide** the Card when data is absent ([DATA-30](./DATA.md)). Sketch gap is acknowledged; this decision + [aicore-utilization](../../views/aicore-utilization.md) are the UI SSOT until a mockup lands.
+- **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [DATA-60](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [utilization](../../../specs/core/utilization.spec.md)
+- **Source:** Product 2026-12-03 — restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments (kirillp).
+
+---
+
 ## UI-61
 
 - **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers)

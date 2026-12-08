@@ -1892,14 +1892,14 @@ Remaining gelu `manifest.json` tables.
 | Kind | view |
 | Gelu rows | 3 |
 | CSV file | `AiCoreOccupancy.csv` |
-| Role | AICore busy intervals for occupancy overlay (MHTML §11.2.3.3). |
+| Role | AICore first-to-last instruction intervals for utilization / coverage overlay (MHTML §11.2.3.3; guide §3). Gaps inside the span are included — not pipeline busy time. Viewer **in** ([DATA-60](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
 | `CoreId` | `INTEGER` | Hardware / simulated core id. *inferred* |
 | `CoreTypeId` | `INTEGER` | FK → CoreTypes. *inferred* |
-| `TickStart` | `(unspecified)` | Simulation time in ticks. *inferred* |
-| `TickEnd` | `(unspecified)` | Simulation time in ticks. *inferred* |
+| `TickStart` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
+| `TickEnd` | `(unspecified)` | Simulation time in ticks. Adapter parses as integer. *inferred* |
 
 ### `AsmMetrics` {#asmmetrics}
 

@@ -68,6 +68,8 @@ Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLo
 
 Stroke/fill from CTEF **`process_name`** via `colorForCounterProcess` ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)). Series 0 uses that hex; later series in a multi-series folder are L-lifted (`counterSeriesColor`). Paint alpha **0.45** (`counterLanePaint` `FILL_ALPHA`). A collapsed multi-series folder, including memory util `%` and KB, paints every series on one shared max; each expanded child uses its own `yMax`.
 
+AICore utilization coverage plateaus use fixed `AICORE_UTIL_COUNTER_COLOR` `#3B82F6` in `src/domain/laneColors.ts` ([UI-66](../context/decisions/UI.md) / [#180](https://github.com/IdeFrontend/profiling-report/issues/180)).
+
 | Source | Hex | Rule |
 |--------|-----|------|
 | Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#3D64AD` | Same as heatmap `HEAT_BLOCK_WITH_DATA` (`MEMORY_UTIL_COUNTER_COLOR`) |

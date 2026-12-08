@@ -101,7 +101,7 @@ Row counts are CSV data rows. `HintMessages`, `InstructionHints`, `KernelHints`,
 | [`MemoryRWAccesses`](MemoryRWAccesses.csv.md) | table | 34832 | yes | Packed; not used for heat ([DATA-50](../../context/decisions/DATA.md)) |
 | [`UbRwAccesses`](UbRwAccesses.csv.md) | table | 34832 | **yes** | Packed; not used for heat (Layout+Cells SSOT) |
 | [`MemoryHeatmapLayout.csv`](MemoryHeatmapLayout.csv.md) / [`MemoryHeatmapCells.csv`](MemoryHeatmapCells.csv.md) | csv | — | **yes** (gelu) | Memory Utilization Heatmap lattice + capacity ([FORMAT Viewer packer](FORMAT.md#viewer-packer-sept-30); [DATA-50](../../context/decisions/DATA.md) / [DATA-51](../../context/decisions/DATA.md)) |
-| [`AiCoreOccupancy`](AiCoreOccupancy.csv.md) | view | 3 | **yes** | AICore utilization overlay (out of scope) |
+| [`AiCoreOccupancy`](AiCoreOccupancy.csv.md) | view | 3 | **yes** | AICore utilization overlay ([aicore-utilization](../../views/aicore-utilization.md); [DATA-60](../../context/decisions/DATA.md)) |
 | [`PipesUtilization`](PipesUtilization.csv.md) | table | 24 | **yes** | PIPE occupancy / CSV tab |
 | [`PipeUtilizationHist`](PipeUtilizationHist.csv.md) | view | 24 | **yes** | Util hist |
 | [`Functions`](Functions.csv.md) | table | 0 | no (empty) | ELF VF names (analyzer input) |

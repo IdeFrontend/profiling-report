@@ -24,6 +24,8 @@ const FILE_FIXTURES = {
   npu160: { name: 'example160.rep', url: '/data/example160.rep' },
   vector_muladd: { name: 'vector_muladd_plain.npu-rep', url: '/data/vector_muladd_plain.npu-rep' },
   gelu: { name: 'gelu.npu-rep', url: '/data/gelu.npu-rep' },
+  /** #180 AICore utilization smoke (JSON + Occupancy CSV + short PipeTrace). */
+  aicore_util: { name: 'aicore_util.npu-rep', url: '/data/aicore_util.npu-rep' },
   gather_2d: { name: 'gather_2d.npu-rep', url: '/data/gather_2d.npu-rep' },
   /** §11.8.2 PDF sample: HardwareInfo Roofline category with several w/t/q circles. */
   roofline_multi: { name: 'roofline_multi.npu-rep', url: '/data/roofline_multi.npu-rep' },
@@ -344,6 +346,10 @@ onMounted(async () => {
           :href="fixtureHref('gelu')"
           data-testid="fixture-gelu"
         >gelu.npu-rep</a>
+        <a
+          :href="fixtureHref('aicore_util')"
+          data-testid="fixture-aicore-util"
+        >aicore_util.npu-rep</a>
         <a
           :href="fixtureHref('gather_2d')"
           data-testid="fixture-gather-2d"

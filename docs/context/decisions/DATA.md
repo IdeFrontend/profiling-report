@@ -529,3 +529,19 @@ Format and statuses: [README.md](README.md).
 - **Specs:** [gutter-metrics](../../../specs/core/gutter-metrics.spec.md), [utilization](../../../specs/core/utilization.spec.md), [LaneGutter.spec.md](../../../src/ui/TimelineView/SwimlaneView/LaneGutter/LaneGutter.spec.md), [SwimlaneView.spec.md](../../../src/ui/TimelineView/SwimlaneView/SwimlaneView.spec.md), [DATA-57](./DATA.md), [UI-62](./UI.md)
 - **Source:** Product chat 2026-11-25 (average util for ratio series; hide bar + selector when no metric).
 
+---
+
+## DATA-60
+
+- **Resolved:** 2026-12-03
+- **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row); previously Sept 30 **out-of-scope**
+- **Question:** Is emulate AICore Utilization (MHTML §11.2.3.3 / guide §3) in scope, and which embeds / formulas fill it?
+- **Decision:**
+  1. **In scope** for the emulate viewer. Surface packet [aicore-utilization](../../views/aicore-utilization.md).
+  2. **Meaning:** `AiCoreOccupancy` = first-to-last instruction interval per core/component; gaps inside the span are included — **not** pipeline busy time. `aicore_utilization.json` `%` = component span ÷ overall first-to-last span (time **coverage**).
+  3. **Source shape — one span per component.** JSON: **one** `ph:"X"` per leaf (`ts`/`dur` + a single `args.utilization`). CSV: **one** envelope (`min TickStart` / `max TickEnd`) per resolved CoreType label — `AiCoreOccupancy` is keyed `CoreId,CoreTypeId`, so multi-core packs may emit several rows per type; collapse those to the component envelope before overall / coverage. This is **not** a Trace `ph:C` multi-sample time series ([DATA-57](./DATA.md)); gelu ships exactly three coverage values (AIC / AIV0 / AIV1). Duplicate JSON labels collapse to the **last** `ph:"X"`; duplicate CSV labels for the same CoreType collapse via **min/max** ticks.
+  4. **Source priority:** prefer [`aicore_utilization.json`](../../formats/emulate/aicore_utilization.json.md) when present; else [`AiCoreOccupancy.csv`](../../formats/emulate/AiCoreOccupancy.csv.md) + [`CoreTypes.csv`](../../formats/emulate/CoreTypes.csv.md). CSV tick→µs via `KernelInfo.frequency_ghz` (`µs = ticks / (frequency_ghz × 1000)`); missing frequency → omit CSV path. Ignore misleading JSON `displayTimeUnit: "ns"` (µs axis; [DATA-46](./interim/DATA.md#data-46) class).
+  5. **Labels:** AIC / AIV0 / AIV1 via `CoreTypes.csv` when present; else default map `CoreTypeId` `1`/`2`/`3` → those names (gelu). Hide Card when neither embed yields usable rows ([DATA-30](./DATA.md)).
+  6. **Not** Compute AICore summary cards; **not** Trace `ph:C` memory CounterTracks ([DATA-57](./DATA.md)).
+- **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [UI-66](./UI.md)
+- **Source:** Product 2026-12-03 (in scope; restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments) + `profiling_report_guide.md` §3 + gelu fixture check.
