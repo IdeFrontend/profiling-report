@@ -711,6 +711,8 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 }
 
 function onViewportResize(): void {
+  // A zoom before boot changes the ratio, so a device seed from the old one no longer maps to a row.
+  pendingScrollDevice = null;
   const currentDpr = window.devicePixelRatio || 1;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in
