@@ -198,7 +198,7 @@ describe('unitUtilizationEmulate', () => {
   });
 
   it('catalog timelineTraceModels each get Sub-Core utilization merged', () => {
-    const payloads = {
+    const payloads: Record<string, Uint8Array> = {
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),
       'CoreTypes.csv': enc.encode('CoreTypeId,CoreTypeName\n1,AIC\n'),
@@ -206,13 +206,13 @@ describe('unitUtilizationEmulate', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1\nexec_time_ticks,100\nexec_time_ns,100\n',
       ),
       'UnitUtilization.csv': enc.encode('Tick,Util,CoreId,CoreTypeId\n0,0.5,0,1\n10,0,0,1\n'),
+      // Communication sibling so the §11.14 catalog exposes ≥2 switchable models.
+      'Communication.json': enc.encode(
+        JSON.stringify({
+          traceEvents: [{ ph: 'X', name: 'comm', pid: 1, tid: 1, ts: 0, dur: 50 }],
+        }),
+      ),
     };
-    // Communication sibling so the §11.14 catalog exposes ≥2 switchable models.
-    payloads['Communication.json'] = enc.encode(
-      JSON.stringify({
-        traceEvents: [{ ph: 'X', name: 'comm', pid: 1, tid: 1, ts: 0, dur: 50 }],
-      }),
-    );
     const adapted = adaptEmulate(payloads);
     expect(adapted.swimlaneModel?.processes.some((p) => p.id === 'p-subcore-util')).toBe(true);
     const models = adapted.timelineTraceModels ?? {};
