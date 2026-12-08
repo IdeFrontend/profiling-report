@@ -2936,6 +2936,7 @@ describe('SwimlaneView', () => {
     await wrapper.setProps({ model: { ...model, processes: processes.slice(0, 1) } });
     await nextTick();
     expect(gutter.scrollTop).toBeLessThan(10_000);
+    expect(wrapper.emitted('update:scrollY')?.at(-1)).toEqual([gutter.scrollTop]);
     wrapper.unmount();
   });
 

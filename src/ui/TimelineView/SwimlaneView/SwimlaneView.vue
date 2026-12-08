@@ -867,6 +867,7 @@ function clampLiveScrollToContent(): void {
   if (liveScrollY.value <= maxY) return;
   liveScrollY.value = maxY;
   syncScrollChromeFromY(maxY);
+  emit('update:scrollY', maxY);
 }
 
 watch(
