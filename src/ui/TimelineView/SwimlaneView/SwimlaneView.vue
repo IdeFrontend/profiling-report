@@ -1655,6 +1655,10 @@ defineExpose({
 }
 
 .pr-swim-filter-empty {
+  /* Column 2 is the timeline. Centering on the whole row includes the gutter
+     and lands the message left of the time axis. */
+  grid-column: 2;
+  grid-row: 1;
   position: absolute;
   inset: 0;
   z-index: 10;

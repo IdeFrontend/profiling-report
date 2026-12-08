@@ -5817,6 +5817,8 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.get('[data-testid="card-strip-card1"] [data-testid="card-strip-hide"]').trigger('click');
     await flushPromises();
     expect(wrapper.get('[data-testid="swim-filter-empty"]').text()).toContain(t('filterAllHidden'));
+    const emptyCss = (await import('../TimelineView/SwimlaneView/SwimlaneView.vue?raw')).default as string;
+    expect(emptyCss).toMatch(/\.pr-swim-filter-empty\s*\{[^}]*grid-column:\s*2/);
     expect(wrapper.get('[data-testid="toggle-filter"]').classes()).toContain('pr-toolbar__icon-btn--on');
     await wrapper.get('[data-testid="swim-filter-show-all"]').trigger('click');
     await flushPromises();
