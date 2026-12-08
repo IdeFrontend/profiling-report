@@ -54,6 +54,7 @@ function onInput(event: Event) {
 }
 
 function onEnter(event: KeyboardEvent) {
+  if (composing || event.isComposing) return;
   event.preventDefault();
   emit('submit');
 }

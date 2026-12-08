@@ -39,6 +39,30 @@ describe('ReportToolbar', () => {
     expect(wrapper.emitted('update:searchQuery')).toEqual([['核心']]);
   });
 
+  it('PR-TOOLBAR-001: a composing Enter does not submit the search', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: {
+        ...defaultProps,
+        activeTab: 'source',
+        sourceTabEnabled: true,
+        compareMode: true,
+        primaryBaselineId: 'b1',
+        baselines: [{ id: 'b1', name: '', path: '/data/a.rep' }],
+        compareOperators: [{ id: 'matmul', label: 'MatMul' }],
+        compareOperatorId: 'matmul',
+      },
+    });
+    const input = wrapper.get('[data-testid="compare-search"]').element as HTMLInputElement;
+    input.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(wrapper.emitted('compare-find-search')).toBeUndefined();
+    input.dispatchEvent(new Event('compositionend', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(wrapper.emitted('compare-find-search')).toEqual([[]]);
+  });
+
   it('PR-TOOLBAR-026: 概览 first, 时间线 default, 源码 gated; 详情 / 缓存 absent', async () => {
     const wrapper = mount(ReportToolbar, {
       props: { ...defaultProps, overviewTabEnabled: true },

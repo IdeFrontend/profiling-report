@@ -210,7 +210,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 
 ## Acceptance Criteria
 
-1. **PR-TOOLBAR-001** — Emits update:searchQuery on text input. An IME composition does not emit until it ends.
+1. **PR-TOOLBAR-001** — Emits update:searchQuery on text input. An IME composition does not emit until it ends, and Enter during that composition does not submit the search.
 2. **PR-TOOLBAR-002** — Emits zoom-in on button click.
 3. **PR-TOOLBAR-003** — Emits `zoom-out` on button click.
 4. **PR-TOOLBAR-004** — Emits `zoom-to-fit` on button click.
@@ -276,6 +276,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
+- **2026-12-08** — Enter during an IME composition does not submit the search (`PR-TOOLBAR-001`).
 - **2026-12-04** — A search that leaves one row keeps All Matching (`PR-TOOLBAR-044`).
 - **2026-12-04** — The filter trigger keeps its active style while any card is hidden (`PR-TOOLBAR-044`).
 - **2026-12-04** — A filter query that matches nothing shows `filterNoMatches`, not the empty-report copy (`PR-TOOLBAR-044`).
