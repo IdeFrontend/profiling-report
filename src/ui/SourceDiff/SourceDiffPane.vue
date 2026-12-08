@@ -311,20 +311,6 @@ type CodeMapBg = {
   $excludedColor?: { $a?: number };
 };
 
-/** Private EditorComponent fields on SideDiff (no public geometry API). */
-type SideDiffEditor = {
-  $size6?: { $y?: number };
-};
-
-/**
- * ponytail: private `$w4.$rootView0.$editor3` (same path as setVScrollVisible /
- * code-map hide). SideDiffView exposes no height accessor.
- */
-function sideDiffEditor(sideDiff: SideDiffView | null): SideDiffEditor | undefined {
-  return (sideDiff as { $w4?: { $rootView0?: { $editor3?: SideDiffEditor } } }).$w4
-    ?.$rootView0?.$editor3;
-}
-
 /**
  * Sudu draws a ~15px diff texture over the vertical scrollbar when a DiffModel
  * is present. There is no public hide API; theme indices 25–29 are no-ops.
@@ -557,8 +543,8 @@ function setScrollDevice(devicePos: number): void {
 
 function onEditorScroll(vScrollPos: number): void {
   // SideDiff reveals the caret before its own layout, so its internal height is still 0.
-  const editorHeight = sideDiffEditor(view)?.$size6?.$y;
-  // shortcut: private Sudu $size6.$y; a rename silently disables this guard and the boot offset returns.
+  const editorHeight = view?.getEditorHeight();
+  // The guard holds while the editor has no height, so the boot offset cannot bounce.
   if (editorHeight === 0) {
     setScrollCss(getScrollCss());
     return;
