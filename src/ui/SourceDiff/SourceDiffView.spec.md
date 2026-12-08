@@ -12,7 +12,7 @@ Sudu `SideDiff` views fed by one shared diff model.
   either text or language changes, and the previous model is disposed after the panes
   adopt the replacement. Unmount disposes the current model; the pool stays cached.
 - Removed and inserted lines come from the native editor; the view paints no tint layer.
-- Scroll sync is always on: one pane's wheel is mirrored into the other through `setScrollDevice` in device pixels. A navigation jump before a pane has measured its ratio does not seed a pane that mounts later.
+- Scroll sync is always on: one pane's wheel is mirrored into the other through `setScrollDevice` in device pixels, carrying the pixel ratio the offset was produced at. A window resize (browser zoom) clears the shared seed, so a pane that mounts afterwards opens at its own offset. A ratio change with no resize event keeps the seed and converts it at its producing ratio. A navigation jump before a pane has measured its ratio does not seed a pane that mounts later.
 - Navigation mirrors the Source tab and follows the focused pane: find next/previous
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
@@ -48,3 +48,4 @@ Sudu `SideDiff` views fed by one shared diff model.
 - **PR-DIFF-218** Picking a file on either pane selects that path on the other pane when it exists. Replacing a correlation object without changing file ids or paths keeps the selection.
 - **PR-DIFF-219** Search and Navigate By read the focused pane. A string that exists only on the unfocused pane is not a match. A search hit does not move the Navigate By cursor.
 - **PR-DIFF-222** Both panes paint the search query on their own source text. An empty query clears those marks.
+- **PR-DIFF-235** A cross-pane scroll seed carries the device pixel ratio it was produced at. A ratio change with no resize event converts the seed at that producing ratio. A window resize clears the shared seed, so a pane that mounts afterwards opens at its own offset instead of the pre-zoom offset.

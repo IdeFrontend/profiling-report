@@ -751,7 +751,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('converts a pre-boot device seed at its producing ratio after a resize to a new ratio', async () => {
+  it("drops a pre-boot device seed after a resize and opens at the pane's own offset", async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     const wrapper = mount(SourceDiffPane, {
@@ -780,10 +780,11 @@ describe('SourceDiffPane', () => {
     await flushPromises();
     await nextTick();
     const view = sudu.views.at(-1)!;
-    // The seed was produced at ratio 2, so 80 device px is 40 CSS px, not 80.
-    expect(scroll.scrollTop).toBe(40);
+    // The resize cleared the seed, so boot keeps the pane's own 36 CSS px offset
+    // instead of the seed's 40.
+    expect(scroll.scrollTop).toBe(36);
     expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
-    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(36);
     wrapper.unmount();
   });
 
@@ -842,8 +843,7 @@ describe('SourceDiffPane', () => {
     scroll.scrollTop = 36;
     sudu.dpr = 1;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
-    window.dispatchEvent(new Event('resize'));
-    // Back at the seed's ratio, the seed still converts with the ratio that produced it.
+    // No resize event: back at the seed's ratio, the seed still converts with the ratio that produced it.
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     await wrapper.setProps({ workers: sudu.pool });

@@ -220,17 +220,24 @@ function onWindowKeydown(event: KeyboardEvent): void {
   emit('exit');
 }
 
+/** Browser zoom changes the device-pixel ratio, so the saved scroll seed no longer maps to a view row. */
+function onWindowResize(): void {
+  sharedScroll.value = null;
+}
+
 onMounted(() => {
   void rebuildDiffModel();
   // Entering compare removes the focused toolbar button, so focus starts on body.
   rootEl.value?.focus();
   window.addEventListener('keydown', onWindowKeydown);
+  window.addEventListener('resize', onWindowResize);
 });
 
 onBeforeUnmount(() => {
   disposed = true;
   modelGeneration += 1;
   window.removeEventListener('keydown', onWindowKeydown);
+  window.removeEventListener('resize', onWindowResize);
 });
 
 // Child panes dispose their views first; the pool is process-cached and never disposed.

@@ -571,7 +571,7 @@ describe('SourceDiffView', () => {
     }
   });
 
-  it('converts a shared seed at the ratio it was produced at after a window resize', async () => {
+  it('opens a later-mounted pane at its own offset after a window resize clears the shared seed', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     const wrapper = mount(SourceDiffView, {
@@ -598,8 +598,9 @@ describe('SourceDiffView', () => {
       const rightTable = wrapper
         .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
         .element as HTMLElement;
-      // The seed was produced at ratio 2, so 72 device px is 36 CSS px, not 0.
-      expect(rightTable.scrollTop).toBe(36);
+      // The resize cleared the pre-zoom seed, so the late pane opens at its own offset 0
+      // instead of the seed's 36 CSS px.
+      expect(rightTable.scrollTop).toBe(0);
     } finally {
       sudu.dpr = 1;
       Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
