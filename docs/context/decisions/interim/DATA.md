@@ -254,13 +254,8 @@ Reuse compute edge `from`/`to` node ids from `memoryTopology.ts`. Set capability
 
 **Status:** `interim`
 **Question:** [DATA-53](../DATA.md) (resolved; deferred slice)
-<<<<<<< HEAD
-**Interim:** Out of the first emulate Source slice: richer metric columns (DMA, cache, live regs, branch efficiency, …), function / basic-block decorations, call-stack dock, and summary charts (`InstrTypeHist*`, pipe util hist, …). **Scatter/Gather bank conflicts** are **not** a deferred Source column — they surface as timeline event `args` on [event-details](../../../views/event-details.md) ([DATA-62](../DATA.md) / [UI-67](../UI.md); [#182](https://github.com/IdeFrontend/profiling-report/issues/182)). Cross-instruction conflicts remain a separate Source-column question ([#184](https://github.com/IdeFrontend/profiling-report/issues/184)). AICore occupancy is in-scope as a swim Card ([DATA-60](../DATA.md) / [UI-66](../UI.md)). Performance hints stay on the existing hints dock, not inside SourceView.
-**Implement / test as:** MVP five columns only in `adaptEmulateSourceCorrelation`; SourceView dock remains absent (PR-SOURCE-010)
-=======
-**Interim:** Out of the first emulate Source slice: richer metric columns (~~cross-instruction bank conflicts~~ → shipped [DATA-61](../DATA.md#data-61); remaining bank conflicts / DMA / cache / live regs / branch efficiency, …), function / basic-block decorations, call-stack dock, and summary charts (`InstrTypeHist*`, pipe util hist, AiCore occupancy, …). Performance hints stay on the existing hints dock, not inside SourceView.
+**Interim:** Out of the first emulate Source slice: richer metric columns (~~cross-instruction bank conflicts~~ → shipped [DATA-61](../DATA.md#data-61); remaining DMA / cache / live regs / branch efficiency, …), function / basic-block decorations, call-stack dock, and summary charts (`InstrTypeHist*`, pipe util hist, …). **Scatter/Gather bank conflicts** are **not** a deferred Source column — they surface as timeline event `args` on [event-details](../../../views/event-details.md) ([DATA-62](../DATA.md) / [UI-67](../UI.md); [#182](https://github.com/IdeFrontend/profiling-report/issues/182)). AICore occupancy is in-scope as a swim Card ([DATA-60](../DATA.md) / [UI-66](../UI.md)). Performance hints stay on the existing hints dock, not inside SourceView.
 **Implement / test as:** MVP five columns + optional Cross-Instruction Bank Conflicts ([DATA-61](../DATA.md#data-61)) in `adaptEmulateSourceCorrelation`; SourceView dock remains absent (PR-SOURCE-010)
->>>>>>> ebe649b9 (feat: show Cross-Instruction Bank Conflicts on emulate Source)
 **Superseded when:** Product prioritizes a follow-on Source chrome / metric slice
 
 <a id="data-53d"></a>
