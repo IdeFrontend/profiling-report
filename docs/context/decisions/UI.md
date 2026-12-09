@@ -270,17 +270,20 @@ Format and statuses: [README.md](README.md).
 
 ## UI-68
 
-- **Resolved:** 2026-12-08
+- **Resolved:** 2026-12-08 (revised 2026-12-09 — CounterTrack surface)
 - **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
 - **Question:** How should Sub-Core Utilization look relative to PIPE occupancy and CounterTracks?
 - **Decision:**
-  1. **Surface:** Swim-lane **interval bars** whose **height** is the utilization fraction (0..1), not CounterTracks and not the PIPE occupancy aside.
-  2. **Card:** Append a **Sub-Core utilization** process with AIC / AIV0 / AIV1 leaves when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts.
-  3. **Bar geometry:** Bottom-align within the lane band; omit/`1` keeps the historical full-height band; `0` is not hittable.
-  4. **Trace X path:** When interval args carry `utilization` / `vector_utilization` / `Utilization (%)`, set `SwimEvent.utilization` so any lane can paint variable height.
-  5. **Not #209:** unit util CounterTracks remain a later slice; do not route UnitUtilization through `counterTracksEmulate`.
+  1. **Surface:** Swim **CounterTrack** Card (step-after area + stroke), same paint path as Trace util CounterTracks ([UI-61](./UI.md)) and AICore coverage plateaus ([UI-66](./UI.md)) — not variable-height interval bars, not the PIPE occupancy aside.
+  2. **Card:** Append **Sub-Core utilization** with AIC / AIV0 / AIV1 CounterTrack leaves when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts ([DATA-63](./DATA.md)).
+  3. **Y scale:** Fixed **`yMax` 100**; sample `v` is util %. Color = scalar unit-util green ([UI-61](./UI.md)).
+  4. **Tips / markers:** Shared CounterHoverTip + dual markers (UI-61). Tip value key `Utilization (%)`.
+  5. **Trace X path (optional):** Interval args `utilization` / `vector_utilization` / `Utilization (%)` may still set `SwimEvent.utilization` for variable-height **instruction** bars — orthogonal to the Sub-Core Card.
+  6. **Not** `mergeCounterTracksFromTrace` / overview: UnitUtilization is adapter-built CounterTrack chrome (AICore pattern), not a Trace `ph:C` merge.
 - **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-63](./DATA.md)
-- **Source:** Product comment on #181 (2026-11-06): swim-lane with bar height from UnitUtilization / Trace util args.
+- **Source:** Product comment on #181 (2026-11-06); revised 2026-12-09 to reuse CounterTrack paint.
+
+---
 
 ## UI-61
 
@@ -294,12 +297,14 @@ Format and statuses: [README.md](README.md).
   4. **Labels:** Card = CTEF `process_name`; lane = `ph:C` / `thread_name`; series = numeric **arg keys** (children when N>1).
   5. **Multi-series:** Collapsed folder paints all series overlaid (shared Y); expand → chevron-only folder + one child chart per arg (overlay gone). Multi folders **default-collapsed**.
   6. **LOD:** draw the **full** step path first; Chrome `skipDistance` only if zoom-out janks later.
-  7. **Not #181:** these are counter tracks, not variable-height instruction bars.
+  7. **Distinct from #181:** Trace `ph:C` CounterTracks here; Sub-Core UnitUtilization is a separate adapter-built CounterTrack Card ([UI-68](./UI.md)).
   8. **Color:** `colorForCounterProcess(process_name)` base; multi-series siblings get L-lifted variants (`counterSeriesColor`). Memory util → `#3D64AD`; PUSHQ → vector; unit util → scalar; MTE/CUBE/FIXP queues → durable-pipe hues; else `colorForThread`. No Trace `cname`.
   9. **Hover tip / markers:** Shared tip (Time + arg rows). Markers: **white empty outline** at step-after sample (**8px** / **10px** active, ring **1.5** / **2**) + **opaque series-colored** hold disc that fits the outline’s inner hole (white 1px outer ring, no black halo) at pointer x / same `v` + **white** hold link between outer edges. **Collapsed** multi-series: markers on every series, tip row for the nearest/hovered series bold + color swatch (OverviewCharts parity). **Expanded**: markers + tip only for the hovered child leaf (no sibling multi-hover). Recompute on zoom/view change. OverviewCharts uses the same dual-marker chrome. Clear when leaving the lane or when an interval `EventTooltip` wins.
   10. **Lane height:** CounterTrack leaves and **collapsed** counter folders use **`COUNTER_LANE_HEIGHT` = 26px**; expanded counter folders and interval lanes stay **`LANE_HEIGHT` = 22px**.
 - **Specs:** [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [DATA-57](./DATA.md), [OverviewCharts.spec.md](../../../src/ui/TimelineView/OverviewCharts/OverviewCharts.spec.md) (Sampling-only)
 - **Source:** Product answers 2026-11-17; revised 2026-11-20 (generic tips/colors/26px); revised 2026-11-23 (Chrome hierarchy, memory multi-series, white dual markers, Overview parity).
+
+---
 
 ## UI-63
 

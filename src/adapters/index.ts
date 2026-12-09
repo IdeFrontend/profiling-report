@@ -42,9 +42,12 @@ export {
   AICORE_UTIL_Y_MAX,
   mergeSubCoreUtilization,
   parseUtilizationArg,
-  samplesToUtilEvents,
+  samplesToUtilCounterPoints,
   unitUtilizationThreadsFromPayloads,
   utilizationFromArgs,
+  SUBCORE_UTIL_CARD_ID,
+  SUBCORE_UTIL_CARD_NAME,
+  SUBCORE_UTIL_Y_MAX,
 } from './adaptEmulate';
 export { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 export { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';

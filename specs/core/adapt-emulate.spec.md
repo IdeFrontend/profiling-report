@@ -28,7 +28,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **AICore utilization (#180 / [DATA-60](../../docs/context/decisions/DATA.md) / [UI-66](../../docs/context/decisions/UI.md)).** When a swimlane exists, append an **AICore utilization** Card via `mergeAiCoreUtilizationCard`. Prefer `aicore_utilization.json` `ph:"X"` (`ts`/`dur` µs, `args.utilization` coverage %); else `AiCoreOccupancy.csv` + `CoreTypes` with tick→µs via `KernelInfo.frequency_ghz`. Duplicate CSV rows per CoreType collapse to `min TickStart` / `max TickEnd`. Leaves AIC / AIV0 / AIV1 as CounterTrack plateaus (`yMax` 100, height = coverage %). Absent both → no Card.
 
-**Sub-Core Utilization (#181 / [DATA-63](../../docs/context/decisions/DATA.md) / [UI-68](../../docs/context/decisions/UI.md)).** When `UnitUtilization.csv` + KernelInfo tick scale are present, append a **Sub-Core utilization** process of AIC/AIV0/AIV1 leaves via `mergeSubCoreUtilization`. Positive-`Util` rows become step intervals until the next sample tick (`Util` → `SwimEvent.utilization`); `Util === 0` is idle (no bar); same-`Tick` keeps last; last positive bar is not stretched to model `maxTime`; bar height is utilization (not CounterTracks). Missing CSV or tick scale → omit. Trace X args `utilization` / `vector_utilization` also set `SwimEvent.utilization` in `chromeTraceToSwimlane`.
+**Sub-Core Utilization (#181 / [DATA-63](../../docs/context/decisions/DATA.md) / [UI-68](../../docs/context/decisions/UI.md)).** When `UnitUtilization.csv` + KernelInfo tick scale are present, append a **Sub-Core utilization** CounterTrack Card via `mergeSubCoreUtilization` (AIC/AIV0/AIV1 leaves, fixed `yMax` 100, step-after paint — AICore / Trace util CounterTrack parity). Same-`Tick` keeps last; each sample (incl. `Util === 0`) is a counter point at `Tick × ns/tick` with `v = Util × 100`. Missing CSV or tick scale → omit. Trace X args may still set `SwimEvent.utilization` on interval events (optional variable-height instruction bars).
 
 **Roofline (DATA-57a).** When `AnalysisState` says `roofline` passed (or AnalysisState is absent) and `RooflinePoints` + compute/bandwidth peaks are packed, fill `reportModel.roofline` via `rooflineFromEmulatePayloads` (GOPS→TOps/s; per-unit dtype×bandwidth roofs matching producer HTML). `roofline.json` is fallback when CSVs are absent. Do **not** invent points from ExecutedInstructions / VectorUtilizations ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
 
@@ -64,7 +64,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 20. **PR-ASIM-019** — `Roofline*.csv` (or `roofline.json` fallback) → `reportModel.roofline` + capability when AnalysisState allows (DATA-57a).
 21. **PR-ASIM-020** — `aicore_utilization.json` → **AICore utilization** Card with AIC/AIV0/AIV1 CounterTrack plateaus (coverage %); CSV+CoreTypes+freq fallback when JSON absent; when both embeds present prefer JSON; Occupancy without `frequency_ghz` → no Card (same as both absent); both absent → no Card (#180 / DATA-60 / UI-66).
 22. **PR-ASIM-021** — `simd_bank_conflicts.npu-rep` Trace carries five `ph:"X"` events with `conflict_count` + `conflict_instructions` (`instr_id` 434/769/774/903/1017) for SIMD Bank Conflicts Parameters (#182 / DATA-62 / UI-67); viewer does not join `UBBankConflicts.csv`.
-23. **PR-ASIM-022** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** process with AIC/AIV0/AIV1 step bars; `SwimEvent.utilization` from `Util`; same-Tick keeps last (#181 / DATA-63 / UI-68).
+23. **PR-ASIM-022** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** CounterTrack Card (AIC/AIV0/AIV1 leaves, `yMax` 100); same-Tick keeps last (#181 / DATA-63 / UI-68).
 24. **PR-ASIM-023** — Without UnitUtilization (or tick scale) → no Sub-Core utilization process.
 
 ## Edge Cases
@@ -84,7 +84,8 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (stalls / IPC / richer metrics / tick→ns / SASS label): interim [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a).
 
 ## Changelog
-- **2026-12-08** — PR-ASIM-022 / 023: Sub-Core Utilization variable-height bars from UnitUtilization (#181 / DATA-63 / UI-68).
+- **2026-12-08** — PR-ASIM-022 / 023: Sub-Core Utilization from UnitUtilization (#181 / DATA-63 / UI-68).
+- **2026-12-09** — PR-ASIM-022: Sub-Core Card uses CounterTrack step-after (not variable-height interval bars).
 - **2026-12-08** — PR-ASIM-021: `simd_bank_conflicts.npu-rep` demo bank-conflict timeline `args` (#182 / DATA-62 / UI-67).
 - **2026-12-07** — gelu demo AsmMetrics + Cross-Instruction Bank Conflicts (DATA-61 / #184); PR-ASIM-009 asserts `sourceTab`.
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
