@@ -1167,7 +1167,7 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `SIMDStallsByLine.csv` |
-| Role | Per-source-line stall JSON for Source pane ([DATA-63](../../context/decisions/DATA.md)). |
+| Role | Per-source-line stall JSON for Source pane ([DATA-64](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
