@@ -398,7 +398,7 @@ Format and statuses: [README.md](README.md).
   4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall. Optional Cross-Instruction Bank Conflicts column: [DATA-61](./DATA.md#data-61).
   5. **Source text:** Current packs carry the complete file text in `SourceLines` (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) and render the full document with sparse metric rows; legacy 2-column packs keep the sparse mapped document. No automatic host read of absolute producer paths; optional `resolveMissingSourceFiles` may fill placeholders later ([DATA-53d](interim/DATA.md#data-53d)).
   6. **Adapter:** `adaptSourceCorrelation` → `adaptEmulateSourceCorrelation` after the compute-pack check. Attach only when `mock: false`.
-  7. **Deferred (interim):** stalls tooltip ([DATA-53a](interim/DATA.md#data-53a)), `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), remaining richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)).
+  7. **Deferred (interim):** `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), remaining richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)). Stall sampling shipped as [DATA-64](./DATA.md#data-64) ([DATA-53a](interim/DATA.md#data-53a) superseded).
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
 - **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement). Follow-up on [#301](https://github.com/IdeFrontend/profiling-report/pull/301) (2026-12-01): count columns render as `countBar`, not `number`.
 
@@ -590,3 +590,18 @@ Format and statuses: [README.md](README.md).
   5. **Not** Trace X → `SwimEvent.utilization` / variable-height instruction bars (withdrawn with the CounterTrack surface — [UI-68](./UI.md)).
 - **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-022, [UnitUtilization.csv.md](../../formats/emulate/UnitUtilization.csv.md), [UI-68](./UI.md)
 - **Source:** Product comment on #181 (2026-11-06); revised 2026-12-09 to reuse CounterTrack paint (AICore / Trace util parity).
+
+## DATA-64
+
+- **Resolved:** 2026-12-08
+- **Was:** [#183](https://github.com/IdeFrontend/profiling-report/issues/183) (Emulate SIMD Stall Sampling — data yes, UI no; no prior open-question row)
+- **Question:** How should emulate SIMD Stall Sampling (`SIMDSamplingStats` / `SIMDStallsByAddr` / `SIMDStallReasonTypes` / `SIMDStallsByLine`) appear in the viewer?
+- **Decision:**
+  1. **Surface:** Source | SASS metric column **SIMD Stall Sampling** (`simdStallSampling`, `stackBar`) — Assembly pane is the primary Product surface ([#183](https://github.com/IdeFrontend/profiling-report/issues/183) comment); Source pane attaches the same column when `SIMDStallsByLine` (or `SourceLineMetrics.SIMDStallsJson`) has data.
+  2. **Values:** cell total = sum of per-reason sample counts; `stallBreakdown` carries `{ metric, value, percent }` for the stacked bar and hover tip.
+  3. **Join / precedence:** non-empty `SIMDStallsByAddr.StallsJson` (reason-name → count JSON) wins per PC; else aggregate `SIMDSamplingStats` ⟕ `ExecutedInstructions.SourceInstrAddr` (reason labels from `SIMDStallReasonTypes`, else the reason id string). `AsmMetrics.SIMDStallsJson` fills remaining PCs. Source lines: `SIMDStallsByLine.StallsJson`, else `SourceLineMetrics.SIMDStallsJson`. Empty `{}` / missing → no sample for that key.
+  4. **Presence:** attach the column (and Navigate By id) only when at least one asm or source row has a positive total. Omit otherwise ([DATA-30](./DATA.md)).
+  5. **Out of scope this slice:** timeline overlay / dedicated stall view; inventing compute-style `samplingStall` from empty packs.
+  6. **Fixture:** [`gelu.npu-rep`](../../../data/gelu.npu-rep) ships multi-reason `SIMDStallsByAddr.StallsJson` (totals from producer `SIMDSamplingStats`) + `SIMDStallReasonTypes` so playground stack bars paint.
+- **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [SIMDStallsByAddr](../../formats/emulate/SIMDStallsByAddr.csv.md), [SIMDSamplingStats](../../formats/emulate/SIMDSamplingStats.csv.md), [SIMDStallReasonTypes](../../formats/emulate/SIMDStallReasonTypes.csv.md), [SIMDStallsByLine](../../formats/emulate/SIMDStallsByLine.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [UI-69](./UI.md)
+- **Source:** Product UI Spec on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06): Assembly column with multi-color horizontal bars per stall reason + hover tip.

@@ -234,6 +234,25 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-223: a stackBar header uses the value-metric pad', async () => {
+    const file: SourceFileModel = {
+      ...metrics,
+      metricsColumns: [
+        { id: 'simdStallSampling', label: 'SIMD Stall Sampling', kind: 'stackBar' },
+      ],
+    };
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1 })],
+      'left',
+      file,
+    );
+    const th = wrapper.get('[data-testid="source-diff-head"] th[title="SIMD Stall Sampling"]');
+    expect(th.classes()).toContain('pr-src-diff-pane__metric-th--pad');
+    expect(th.classes()).toContain('pr-src-diff-pane__metric-th--first');
+    expect(th.classes()).toContain('pr-src-diff-pane__metric-th--last');
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-104: header row labels #, Source and every metric column', async () => {
     const wrapper = await mountPane([row({ kind: 'same', leftLine: 1, rightLine: 1 })], 'left');
     const labels = wrapper

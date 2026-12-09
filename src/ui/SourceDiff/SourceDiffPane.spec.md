@@ -50,6 +50,7 @@ source-line metrics table for that side.
 - **PR-DIFF-102** An `onlyLeft` row stays with the left pane; both panes receive the shared model, and the right pane shows the native spacer without an overlay.
 - **PR-DIFF-103** Aligned rows drive the metrics table, and the native editor owns gutter numbers and filler spacers. A source `lineCount` shorter than the view-row list does not drop the tail rows.
 - **PR-DIFF-104** The pane header labels the gutter `#`, the source column `Source`, and every metric column with its model label.
+- **PR-DIFF-223** A `stackBar` metric (SIMD Stall Sampling) is a value metric: its compare header gets `pr-src-diff-pane__metric-th--pad` and the first/last rail, the same set as `bar` / `countBar` / `percent` / `number`.
 - **PR-DIFF-105** No tint overlay renders in the pane; the native `SideDiff` view paints row backgrounds inside the code plane.
 - **PR-DIFF-106** Each pane is a `region` whose accessible name states its side.
 - **PR-DIFF-107** A row this side lacks paints no overlay, and its metrics row stays blank: no capsule, no divider, no separator.

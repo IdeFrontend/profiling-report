@@ -11,9 +11,9 @@
 | Kind | table |
 | Gelu rows | 8 |
 | CSV file | `SIMDStallsByAddr.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Per-PC SIMD stall sample map for Source \| SASS **SIMD Stall Sampling** ([DATA-64](../../context/decisions/DATA.md) / [UI-69](../../context/decisions/UI.md)). Gelu ships multi-reason demo JSON (totals from `SIMDSamplingStats`). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `SourceInstrAddr` | `INTEGER` | Memory or instruction address. *inferred* |
-| `StallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `SourceInstrAddr` | `INTEGER` | Report PC (join to AsmMetrics / SourceInstructions). |
+| `StallsJson` | `TEXT` | JSON object reason-name → sample count. Non-empty object wins over `SIMDSamplingStats` aggregation for that PC; `{}` / empty → fall back to stats. |

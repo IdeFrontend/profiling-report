@@ -414,7 +414,13 @@ const metricColIds = computed(() => metricColumns.value.map((col) => col.id));
 
 /** Same value-metric set as SourceMetricsTable / SuduCodePane — 16px outer / 12px between. */
 function isValueMetricKind(kind: string): boolean {
-  return kind === 'bar' || kind === 'countBar' || kind === 'percent' || kind === 'number';
+  return (
+    kind === 'bar' ||
+    kind === 'countBar' ||
+    kind === 'stackBar' ||
+    kind === 'percent' ||
+    kind === 'number'
+  );
 }
 
 const valueMetricColIds = computed(() =>

@@ -124,6 +124,74 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-035: paints stackBar segments and tip for SIMD Stall Sampling', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [
+            { id: 'simdStallSampling', label: 'SIMD Stall Sampling', kind: 'stackBar' },
+          ],
+          lines: [
+            {
+              line: 1,
+              values: { simdStallSampling: 72 },
+              stallBreakdown: [
+                { metric: 'Execution', value: 24, percent: (24 / 72) * 100 },
+                { metric: 'Memory', value: 48, percent: (48 / 72) * 100 },
+              ],
+            },
+            {
+              line: 2,
+              values: { simdStallSampling: 688 },
+              stallBreakdown: [
+                { metric: 'Execution', value: 200, percent: (200 / 688) * 100 },
+                { metric: 'InstrFetch', value: 88, percent: (88 / 688) * 100 },
+                { metric: 'Memory', value: 400, percent: (400 / 688) * 100 },
+              ],
+            },
+            { line: 3, values: { simdStallSampling: 0 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"] td[data-col="simdStallSampling"]');
+    expect(hot.find('[data-testid="source-metric-stack-bar"]').exists()).toBe(true);
+    expect(hot.find('.pr-src-metrics__bar-label').text()).toBe('72');
+    const segs = hot.findAll('.pr-src-metrics__bar-seg');
+    expect(segs).toHaveLength(2);
+    // File-wide sorted union: Execution, InstrFetch, Memory → Memory is index 2 (#C75050).
+    expect(segs[1]!.attributes('style')).toContain('background: #C75050');
+
+    const richer = wrapper.find('tr[data-line="2"] td[data-col="simdStallSampling"]');
+    const richerSegs = richer.findAll('.pr-src-metrics__bar-seg');
+    expect(richerSegs).toHaveLength(3);
+    const memorySeg = richerSegs.find((s) => s.attributes('style')?.includes('background: #C75050'));
+    expect(memorySeg).toBeTruthy();
+
+    expect(wrapper.find('tr[data-line="3"] [data-testid="source-metric-stack-bar"]').exists()).toBe(
+      false,
+    );
+
+    await hot.trigger('mouseenter', { clientX: 80, clientY: 80 });
+    const tip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(tip).toBeTruthy();
+    const tipFills = tip!.querySelectorAll('.pr-src-metrics__bar-fill');
+    expect(tipFills.length).toBe(2);
+    // Same file-wide palette as the cell: Execution index 0, Memory index 2.
+    expect(tipFills[0]!.getAttribute('style')).toContain('background: #B868F8');
+    expect(tipFills[1]!.getAttribute('style')).toContain('background: #C75050');
+    await hot.trigger('mouseleave');
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
+
+    wrapper.unmount();
+  });
+
   it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {
