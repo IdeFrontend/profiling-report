@@ -668,7 +668,7 @@ export interface AdaptedReport {
   /** Currently selected operator id (multi-op only; defaults to the first). */
   selectedOperatorId?: string;
   /**
-   * Present §11.14 catalog timeline embeds (Communication / PipeTrace / SimtWarp).
+   * Present §11.14 catalog timeline embeds (Communication / Occupancy / PipeTrace / SimtWarp).
    * Omit when empty. Toolbar shows the radio selector only when length > 1.
    */
   timelineTraces?: TimelineTraceOption[];

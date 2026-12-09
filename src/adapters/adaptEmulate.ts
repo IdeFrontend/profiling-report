@@ -342,7 +342,7 @@ export function adaptEmulate(
     },
   );
 
-  // Trace optional: §11.14 catalog (PipeTrace / Communication / SimtWarp) when
+  // Trace optional: §11.14 catalog (PipeTrace / Communication / Occupancy / SimtWarp) when
   // present; else PipeTrace.json or native core_*_tracing_report_*.json merge.
   // Absent → null swimlane; corrupt → throw. Values are µs (DATA-46); override
   // misleading displayTimeUnit:"ns" on native emulate traces.
@@ -384,8 +384,8 @@ export function adaptEmulate(
   }
 
   // CounterTracks come from PipeTrace/native Trace bytes — attach only to the selected
-  // catalog model (Communication / warp must not inherit PipeTrace ph:C). AICore + Sub-Core
-  // are pack-level cards and must survive every timeline switch.
+  // catalog model (Communication / occupancy / warp must not inherit PipeTrace ph:C).
+  // AICore + Sub-Core are pack-level cards and must survive every timeline switch.
   const decorateSwimExtras = (
     model: SwimlaneModel | null,
     withCounters: boolean,
