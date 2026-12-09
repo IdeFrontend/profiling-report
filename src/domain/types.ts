@@ -647,7 +647,7 @@ export interface ReportOperator {
  * §11.14 multi-timeline catalog kinds (流水视图显示). `stat` is omitted until a
  * matched embed exists (DATA-56).
  */
-export type TimelineTraceKind = 'communication' | 'warpOccupy' | 'pipeTrace';
+export type TimelineTraceKind = 'communication' | 'occupancy' | 'warpOccupy' | 'pipeTrace';
 
 /** A selectable CTEF timeline embed present in the leaf pack. */
 export interface TimelineTraceOption {
