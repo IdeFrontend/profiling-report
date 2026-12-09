@@ -1,9 +1,15 @@
 /**
- * Emulate Sub-Core Utilization (#181) — UnitUtilization → variable-height swim bars.
- * Distinct from CounterTracks (#209 / UI-61).
+ * Emulate Sub-Core Utilization (#181) — UnitUtilization → swim CounterTrack leaves.
+ * Same step-after paint path as Trace util CounterTracks / AICore coverage (#180).
  */
 
-import type { SwimEvent, SwimlaneModel, SwimProcess, SwimThread } from '../domain/types';
+import { LANE_COLOR_HEX } from '../domain/laneColors';
+import type {
+  SwimCounterPoint,
+  SwimlaneModel,
+  SwimProcess,
+  SwimThread,
+} from '../domain/types';
 import { parseCsv } from './parseCsv';
 import { idNameMap } from './pipeOccupancyEmulate';
 
@@ -12,6 +18,18 @@ const CORE_TYPE_NAMES = ['CoreTypes.csv', 'coretypes.csv'];
 const KERNEL_INFO_NAMES = ['KernelInfo.csv', 'kernelinfo.csv'];
 
 const CORE_ORDER = ['AIC', 'AIV0', 'AIV1'] as const;
+
+/** Tip key so `formatCounterArgValue` appends `%` (leaf names are AIC/AIV*). */
+const UTIL_VALUE_KEY = 'Utilization (%)';
+
+/** Fixed 0–100 domain so step height = util % of the lane (AICore CounterTrack parity). */
+export const SUBCORE_UTIL_Y_MAX = 100;
+
+/** Unit-util scalar green (UI-61 unit util → scalar). */
+export const SUBCORE_UTIL_COUNTER_COLOR = LANE_COLOR_HEX.scalar;
+
+export const SUBCORE_UTIL_CARD_ID = 'p-subcore-util';
+export const SUBCORE_UTIL_CARD_NAME = 'Sub-Core utilization';
 
 function decodeUtf8(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes);
@@ -37,57 +55,6 @@ function normalizeUtil(raw: number): number | null {
   return raw;
 }
 
-/**
- * Parse Trace / JSON util args (`utilization`, `vector_utilization`, `Utilization (%)`).
- * Accepts `"68.81%"`, `68.81`, `0.6881`. A trailing `%` is always a labelled percent
- * (`"0.5%"` → 0.005), never a bare fraction.
- */
-export function parseUtilizationArg(raw: unknown): number | null {
-  if (typeof raw === 'number') return normalizeUtil(raw);
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (!s) return null;
-  const pct = s.endsWith('%');
-  const n = Number(pct ? s.slice(0, -1).trim() : s);
-  if (!Number.isFinite(n) || n < 0) return null;
-  if (pct) {
-    if (n > 100) return null;
-    return n / 100;
-  }
-  return normalizeUtil(n);
-}
-
-/**
- * `Utilization (%)` is a labelled percent arg (counter tip / overview parity): bare
- * `0.5` means 0.5%, not a 0..1 fraction. Unsuffixed `utilization` / `vector_utilization`
- * keep the fraction-or-percent heuristic via `parseUtilizationArg`.
- */
-function parseUtilizationPercentArg(raw: unknown): number | null {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw) || raw < 0 || raw > 100) return null;
-    return raw / 100;
-  }
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (!s) return null;
-  const pct = s.endsWith('%');
-  const n = Number(pct ? s.slice(0, -1).trim() : s);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
-  return n / 100;
-}
-
-/** Read utilization from an interval event's args (product #181 Trace X path). */
-export function utilizationFromArgs(args: Record<string, unknown> | undefined): number | undefined {
-  if (!args) return undefined;
-  for (const key of ['utilization', 'vector_utilization', 'Utilization (%)'] as const) {
-    if (!(key in args)) continue;
-    const u =
-      key === 'Utilization (%)' ? parseUtilizationPercentArg(args[key]) : parseUtilizationArg(args[key]);
-    if (u != null) return u;
-  }
-  return undefined;
-}
-
 /** ns per tick from KernelInfo (`frequency_ghz` or exec_time_ns / exec_time_ticks). */
 export function nsPerTickFromKernelInfo(payload?: Uint8Array): number | null {
   if (!payload) return null;
@@ -109,19 +76,15 @@ export function nsPerTickFromKernelInfo(payload?: Uint8Array): number | null {
 type Sample = { tick: number; util: number };
 
 /**
- * Collapse same-tick samples (keep last) and emit step intervals until the next tick.
+ * Collapse same-tick samples (keep last) → CounterTrack step points (v = util %).
  *
- * `Util === 0` samples are boundaries only (no bar) so idle holds stay empty and do not
- * inflate gutter coverage. The last *positive* sample lasts one prior gap / 1 tick — never
- * stretched to the swimlane `maxTime` (that invented a tall AIC phantom on gelu).
+ * Includes `Util === 0` so the step drops to idle (Chrome CounterTrack hold). No invented
+ * end→0 plateau and no stretch to swimlane `maxTime`.
  */
-export function samplesToUtilEvents(
+export function samplesToUtilCounterPoints(
   samples: readonly Sample[],
   nsPerTick: number,
-  idPrefix: string,
-  /** Tip title only — empty so bars do not paint a % (or other) in-lane label. */
-  eventName = '',
-): SwimEvent[] {
+): SwimCounterPoint[] {
   if (samples.length === 0 || !(nsPerTick > 0)) return [];
   const sorted = [...samples].sort((a, b) => a.tick - b.tick);
   const collapsed: Sample[] = [];
@@ -133,36 +96,19 @@ export function samplesToUtilEvents(
     }
   }
 
-  const events: SwimEvent[] = [];
-  for (let i = 0; i < collapsed.length; i++) {
-    const cur = collapsed[i]!;
-    if (!(cur.util > 0)) continue;
-    const startTime = cur.tick * nsPerTick;
-    let end: number;
-    if (i + 1 < collapsed.length) {
-      end = collapsed[i + 1]!.tick * nsPerTick;
-    } else if (i > 0) {
-      const prevStart = collapsed[i - 1]!.tick * nsPerTick;
-      const gap = startTime - prevStart;
-      end = startTime + (gap > 0 ? gap : nsPerTick);
-    } else {
-      end = startTime + nsPerTick;
-    }
-    const duration = end - startTime;
-    if (!(duration > 0)) continue;
-    events.push({
-      id: `${idPrefix}-${i}`,
-      name: eventName,
-      startTime,
-      duration,
-      utilization: cur.util,
-      args: { utilization: `${(cur.util * 100).toFixed(2)}%` },
+  const points: SwimCounterPoint[] = [];
+  for (const cur of collapsed) {
+    const pct = cur.util * 100;
+    points.push({
+      t: cur.tick * nsPerTick,
+      v: pct,
+      values: { [UTIL_VALUE_KEY]: pct },
     });
   }
-  return events;
+  return points;
 }
 
-/** Build AIC / AIV0 / AIV1 leaves from UnitUtilization.csv (+ CoreTypes / KernelInfo). */
+/** Build AIC / AIV0 / AIV1 CounterTrack leaves from UnitUtilization.csv (+ CoreTypes / KernelInfo). */
 export function unitUtilizationThreadsFromPayloads(
   payloads: Record<string, Uint8Array>,
 ): SwimThread[] {
@@ -178,7 +124,7 @@ export function unitUtilizationThreadsFromPayloads(
   const { rows } = parseCsv(decodeUtf8(utilBytes));
   const byCore = new Map<string, Sample[]>();
   for (const row of rows) {
-    // Blank Tick/Util → Number('') === 0 invents t=0 bars / false idle cuts (AICore skips empties).
+    // Blank Tick/Util → Number('') === 0 invents t=0 / false util (AICore skips empties).
     if (!(row.Tick ?? '').trim() || !(row.Util ?? '').trim()) continue;
     const tick = Number(row.Tick);
     const util = normalizeUtil(Number(row.Util));
@@ -200,20 +146,24 @@ export function unitUtilizationThreadsFromPayloads(
     ...[...byCore.keys()].filter((n) => !(CORE_ORDER as readonly string[]).includes(n)).sort(),
   ];
   for (const name of ordered) {
-    // Empty event name: height shows util; no in-bar "33.3%" text (gutter has the core id).
-    const events = samplesToUtilEvents(byCore.get(name)!, nsPerTick, `uu-${name}`, '');
-    if (events.length === 0) continue;
+    const points = samplesToUtilCounterPoints(byCore.get(name)!, nsPerTick);
+    if (points.length === 0) continue;
     threads.push({
       id: `t-subcore-${name}`,
       name,
-      events,
+      events: [],
+      counter: {
+        points,
+        yMax: SUBCORE_UTIL_Y_MAX,
+        colorHex: SUBCORE_UTIL_COUNTER_COLOR,
+      },
     });
   }
   return threads;
 }
 
 /**
- * Append (or create) a **Sub-Core utilization** process of variable-height bars (#181).
+ * Append a **Sub-Core utilization** CounterTrack Card (#181).
  * Hide when UnitUtilization / tick scale is missing (DATA-30).
  */
 export function mergeSubCoreUtilization(
@@ -224,28 +174,36 @@ export function mergeSubCoreUtilization(
   if (threads.length === 0) return model;
 
   const proc: SwimProcess = {
-    id: 'p-subcore-util',
-    name: 'Sub-Core utilization',
+    id: SUBCORE_UTIL_CARD_ID,
+    name: SUBCORE_UTIL_CARD_NAME,
     threads,
   };
 
   let minTime = Number.POSITIVE_INFINITY;
-  let maxTime = Number.NEGATIVE_INFINITY;
+  let lastSampleT = Number.NEGATIVE_INFINITY;
   for (const t of threads) {
-    for (const e of t.events) {
-      minTime = Math.min(minTime, e.startTime);
-      maxTime = Math.max(maxTime, e.startTime + e.duration);
+    for (const p of t.counter?.points ?? []) {
+      minTime = Math.min(minTime, p.t);
+      lastSampleT = Math.max(lastSampleT, p.t);
     }
   }
+  // Step-after only holds *after* a sample. Pad past the last tick only when that
+  // sample is at/after the current end (otherwise the prior model already gives hold width).
+  const span =
+    Number.isFinite(lastSampleT) && lastSampleT > minTime ? lastSampleT - minTime : 1;
+  const pad = Math.max(span * 0.01, 1);
 
   if (!model) {
-    return { processes: [proc], minTime, maxTime };
+    return { processes: [proc], minTime, maxTime: lastSampleT + pad };
   }
+
+  const baseMax = Math.max(model.maxTime, lastSampleT);
+  const maxTime = baseMax > lastSampleT ? baseMax : lastSampleT + pad;
 
   return {
     ...model,
     minTime: Math.min(model.minTime, minTime),
-    maxTime: Math.max(model.maxTime, maxTime),
+    maxTime,
     processes: [...model.processes, proc],
   };
 }

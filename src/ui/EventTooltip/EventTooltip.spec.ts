@@ -133,26 +133,4 @@ describe('EventTooltip', () => {
     wrapper.unmount();
   });
 
-  it('PR-TOOLTIP-006: shows utilization % when SwimEvent.utilization is set', () => {
-    const withUtil = mount(EventTooltip, {
-      props: {
-        event: makeEvent({ name: '', utilization: 1 / 3 }),
-        stylePos: { left: '0px', top: '0px' },
-        timeDisplayMode: 'time' as const,
-        locale: 'en',
-      },
-    });
-    expect(withUtil.find('[data-testid="event-tooltip-utilization"]').text()).toBe(
-      'Utilization: 33.33%',
-    );
-
-    const none = mount(EventTooltip, {
-      props: {
-        event: makeEvent(),
-        stylePos: { left: '0px', top: '0px' },
-        timeDisplayMode: 'time' as const,
-      },
-    });
-    expect(none.find('[data-testid="event-tooltip-utilization"]').exists()).toBe(false);
-  });
 });

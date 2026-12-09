@@ -175,7 +175,7 @@ function paintCollapseSummaries(
     if (ev.startTime + ev.duration < view.startTime || ev.startTime > view.endTime) continue;
     const x = ((ev.startTime - view.startTime) / span) * width;
     const w = Math.max(2, (ev.duration / span) * width);
-    const metrics = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY, ev.utilization);
+    const metrics = eventBlockMetrics(collapseShiftY(item.y, collapse), view.scrollY);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
     if (h <= 0 || y + h < 0 || y > height) continue;
@@ -340,7 +340,7 @@ export class SwimlaneOverlayPainter {
     if (laneAlpha <= 0) return;
     const x = ((ev.startTime - this.view.startTime) / span) * this.width;
     const w = Math.max(2, (ev.duration / span) * this.width);
-    const metrics = eventBlockMetrics(laneY, this.view.scrollY, ev.utilization);
+    const metrics = eventBlockMetrics(laneY, this.view.scrollY);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
     if (h <= 0 || y + h < 0 || y > this.height) return;
@@ -401,7 +401,7 @@ export class SwimlaneOverlayPainter {
     if (laneAlpha <= 0) return;
     const x = ((ev.startTime - this.view.startTime) / span) * this.width;
     const w = Math.max(2, (ev.duration / span) * this.width);
-    const metrics = eventBlockMetrics(laneY, this.view.scrollY, ev.utilization);
+    const metrics = eventBlockMetrics(laneY, this.view.scrollY);
     const y = metrics.y * dpr;
     const h = metrics.h * dpr;
     if (h <= 0 || y + h < 0 || y > this.height) return;
@@ -952,7 +952,6 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
         const metrics = eventBlockMetrics(
           collapseShiftY(item.y, this.collapse),
           this.view.scrollY,
-          ev.utilization,
         );
         const y = metrics.y * dpr;
         const h = metrics.h * dpr;

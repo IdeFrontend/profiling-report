@@ -6,8 +6,6 @@ import type {
   SwimProcess,
   SwimThread,
 } from '../domain/types';
-import { utilizationFromArgs } from './unitUtilizationEmulate';
-
 export interface ChromeTraceEvent {
   ph?: string;
   name?: string;
@@ -213,7 +211,6 @@ export function chromeTraceToSwimlane(
     let id = stable !== undefined && !usedIds.has(stable) ? stable : seqId;
     while (usedIds.has(id)) id = `e-${eventSeq++}`;
     usedIds.add(id);
-    const utilization = utilizationFromArgs(e.args);
     const ev: SwimEvent = {
       id,
       name: e.name ?? 'event',
@@ -221,7 +218,6 @@ export function chromeTraceToSwimlane(
       duration,
       args: e.args,
     };
-    if (utilization != null) ev.utilization = utilization;
     const deps = dependencyIds(e.args);
     if (deps.length > 0) {
       declaredDeps.push({ event: ev, targets: deps });

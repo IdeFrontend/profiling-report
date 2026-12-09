@@ -52,10 +52,11 @@ export {
 } from './aicoreUtilizationEmulate';
 export {
   mergeSubCoreUtilization,
-  parseUtilizationArg,
-  samplesToUtilEvents,
+  samplesToUtilCounterPoints,
   unitUtilizationThreadsFromPayloads,
-  utilizationFromArgs,
+  SUBCORE_UTIL_CARD_ID,
+  SUBCORE_UTIL_CARD_NAME,
+  SUBCORE_UTIL_Y_MAX,
 } from './unitUtilizationEmulate';
 
 /** Producer `manifest.json` only ([PROC-8]). */
@@ -395,7 +396,7 @@ export function adaptEmulate(
     }
     // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
     if (m) m = mergeAiCoreUtilizationCard(m, payloads);
-    // #181: Sub-Core utilization variable-height bars (UnitUtilization.csv, not CounterTracks).
+    // #181: Sub-Core utilization CounterTrack Card (UnitUtilization.csv → step-after).
     return mergeSubCoreUtilization(m, payloads);
   };
 

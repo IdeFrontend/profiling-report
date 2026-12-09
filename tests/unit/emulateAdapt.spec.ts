@@ -1317,11 +1317,12 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(aicoreDemo?.threads[0]?.counter?.points[0]?.v).toBeCloseTo(68.81, 1);
     expect(aicoreDemo?.threads[0]?.counter?.yMax).toBe(100);
     expect(aicoreDemo?.threads[0]?.counter?.colorHex).toBe('#3B82F6');
-    // #181 / DATA-63: UnitUtilization → Sub-Core utilization variable-height bars.
+    // #181 / DATA-63: UnitUtilization → Sub-Core utilization CounterTrack Card.
     const subCore = adapted.swimlaneModel!.processes.find((p) => p.id === 'p-subcore-util');
     expect(subCore?.name).toBe('Sub-Core utilization');
     expect(subCore?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
-    expect(subCore?.threads.every((t) => t.events.some((e) => e.utilization != null))).toBe(true);
+    expect(subCore?.threads.every((t) => t.counter != null && t.events.length === 0)).toBe(true);
+    expect(subCore?.threads[0]?.counter?.yMax).toBe(100);
     expect(adapted.reportModel.profile).toBe('emulate');
     expect(adapted.reportModel.summary).toEqual({});
     expect(adapted.reportModel.pipeOccupancy.length).toBeGreaterThan(0);

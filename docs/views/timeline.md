@@ -113,9 +113,9 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 |----------|-----------------|-------------|------------|
 | `SwimlaneModel` | §11.14 catalog when present; else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or native tracing JSON | _(same CTEF path)_ | Catalog replaces the native merge (µs, one model per file). Else `sourceTimeUnit: 'us'; multi-file native traces → `mergeNativeChromeTraces` (remap pids). Classic `trace.json` is not a menu row |
 | CounterTrack leaves | Trace `ph:C` (all numeric args) | process = `process_name`; leaf = arg key | `mergeCounterTracksFromTrace` — step-after area, per-track auto Y, data-driven tip rows ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)) |
-| Sub-Core utilization bars | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 step intervals for **Util > 0** only (0 = idle gap); last bar not stretched to model `maxTime`; `SwimEvent.utilization` = `Util`; bar height from util ([UI-68](../context/decisions/UI.md) / [DATA-63](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
+| Sub-Core utilization CounterTracks | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 **CounterTrack** leaves (step-after, `yMax` 100, `v = Util × 100`); same paint as Trace util / AICore ([UI-68](../context/decisions/UI.md) / [DATA-63](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
 | AICore utilization Card | [`aicore_utilization.json`](../formats/emulate/aicore_utilization.json.md) / [`AiCoreOccupancy.csv`](../formats/emulate/AiCoreOccupancy.csv.md) | CoreTypes / component `name` | Coverage bars — see [aicore-utilization](aicore-utilization.md) ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) |
-| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane`; X args `utilization` / `vector_utilization` → `SwimEvent.utilization` |
+| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane` |
 | null swimlane | — | — | No trace embed → metrics-only report (no hard error); UnitUtilization alone can still create a Sub-Core-only swimlane; AICore Card omitted without a base swimlane |
 
 Code: `adaptEmulate` / `adaptChromeTrace` + `mergeCounterTracksFromTrace` + `mergeSubCoreUtilization` (+ AICore utilization merge).
@@ -125,7 +125,7 @@ Code: `adaptEmulate` / `adaptChromeTrace` + `mergeCounterTracksFromTrace` + `mer
 | Profile | Entry | Notes |
 |---------|-------|-------|
 | compute | `adaptCompute` / `adaptPayloads` | §11.14 catalog when present; else classic [`trace.json`](../formats/compute/trace.json.md) (ns) — [DATA-56](../context/decisions/DATA.md) |
-| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; CounterTracks ([DATA-57](../context/decisions/DATA.md)); Sub-Core util bars ([DATA-63](../context/decisions/DATA.md) / #181); AICore utilization Card ([DATA-60](../context/decisions/DATA.md)); absent trace → null swimlane |
+| emulate | `adaptEmulate` | Requires [`manifest.json`](../formats/emulate/manifest.json.md); catalog or [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md)/native merge; CounterTracks ([DATA-57](../context/decisions/DATA.md)); Sub-Core util CounterTrack Card ([DATA-63](../context/decisions/DATA.md) / #181); AICore utilization Card ([DATA-60](../context/decisions/DATA.md)); absent trace → null swimlane |
 | CTEF-only | `adaptChromeTrace` | Empty report model ([PROC-3](../context/decisions/PROC.md)) |
 
 ## Related
