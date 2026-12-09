@@ -404,16 +404,16 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-56
 
-- **Resolved:** 2026-11-12
+- **Resolved:** 2026-11-12 (amended 2026-12-09 — preferred producer basenames + `occupancy` kind)
 - **Question:** Which CTEF embeds feed 流水视图显示, and how does the viewer switch among them?
 - **Decision:**
-  1. Catalog (µs CTEF): `Communication.json` → **communication 通信**; `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json` → **warp occupy**; `PipeTrace.json` → **pipe trace**.
+  1. Catalog (µs CTEF): preferred `CommunicationTrace.json` (legacy `Communication.json`) → **communication 通信**; preferred `SimtWarpOccupancy.json` (legacy `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json`) → **warp occupy**; `Occupancy.json` → **occupancy** (task / block; distinct from warp occupy and PIPE 占用率); `PipeTrace.json` → **pipe trace**.
   2. Menu is **single-select** (times are inconsistent across traces). Show the toolbar control only when ≥2 catalog files are present; omit unmatched options (including design **stat** until a matched embed exists).
   3. Default selection prefers **pipeTrace** when present.
   4. Classic `trace.json` (ns) remains the legacy fallback when the catalog is empty — not a menu row.
-  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **warpOccupy** hides the charts even when Sampling counters exist.
-- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md)
-- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19).
+  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **occupancy** / **warpOccupy** hides the charts even when Sampling counters exist.
+- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19); producer Section/file rename inventory [#364](https://github.com/IdeFrontend/profiling-report/issues/364) (2026-12-09).
 
 ---
 

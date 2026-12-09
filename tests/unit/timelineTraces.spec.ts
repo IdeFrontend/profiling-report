@@ -46,6 +46,36 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(warpAlias.map((t) => t.embedName)).toEqual(['simt_warp_occupancy.json']);
   });
 
+  it('PR-TLTRACE-006: prefers CommunicationTrace / SimtWarpOccupancy / Occupancy basenames', () => {
+    const preferred = discoverTimelineTraces({
+      'CommunicationTrace.json': enc.encode(minimalCtefUs('comm')),
+      'Occupancy.json': enc.encode(minimalCtefUs('occ')),
+      'SimtWarpOccupancy.json': enc.encode(minimalCtefUs('warp')),
+      'PipeTrace.json': enc.encode(minimalCtefUs('pipe')),
+    });
+    expect(preferred.map((t) => t.id)).toEqual([
+      'communication',
+      'occupancy',
+      'warpOccupy',
+      'pipeTrace',
+    ]);
+    expect(preferred.map((t) => t.embedName)).toEqual([
+      'CommunicationTrace.json',
+      'Occupancy.json',
+      'SimtWarpOccupancy.json',
+      'PipeTrace.json',
+    ]);
+
+    // When both preferred and legacy communication names exist, preferred wins.
+    const bothComm = discoverTimelineTraces({
+      'CommunicationTrace.json': enc.encode(minimalCtefUs('new')),
+      'Communication.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(bothComm).toEqual([
+      { id: 'communication', embedName: 'CommunicationTrace.json' },
+    ]);
+  });
+
   it('PR-TLTRACE-002: omits unmatched kinds (no stat)', () => {
     const traces = discoverTimelineTraces({
       'PipeTrace.json': enc.encode(minimalCtefUs('pipe')),

@@ -10,10 +10,11 @@ Discover and adapt §11.14 catalog CTEF embeds so the toolbar can switch among p
 
 **Catalog.** Present leaf embeds (case-insensitive aliases) map to kinds:
 
-| Kind | Aliases |
+| Kind | Aliases (preferred first) |
 |------|---------|
-| `communication` | `Communication.json` |
-| `warpOccupy` | `SimtWarpOccpy.json`, `SimtWarpOccupy.json`, `simt_warp_occupancy.json` |
+| `communication` | `CommunicationTrace.json`, `Communication.json` |
+| `occupancy` | `Occupancy.json` |
+| `warpOccupy` | `SimtWarpOccupancy.json`, `SimtWarpOccpy.json`, `SimtWarpOccupy.json`, `simt_warp_occupancy.json` |
 | `pipeTrace` | `PipeTrace.json`, `pipetrace.json` |
 
 Unmatched kinds (including design **stat**) are omitted until a matched embed exists ([DATA-56](../../docs/context/decisions/DATA.md)).
@@ -22,7 +23,7 @@ Unmatched kinds (including design **stat**) are omitted until a matched embed ex
 
 **Fallback.** When the catalog is empty, compute uses classic `trace.json` (ns); emulate uses PipeTrace-or-native-merge as before. Classic `trace.json` is never a menu row.
 
-**统计分析.** `overviewSeries` from Sampling.json shows only while the active catalog id is **pipeTrace**, or when the catalog is absent. Communication / warpOccupy hide the charts ([DATA-56](../../docs/context/decisions/DATA.md)).
+**统计分析.** `overviewSeries` from Sampling.json shows only while the active catalog id is **pipeTrace**, or when the catalog is absent. Communication / occupancy / warpOccupy hide the charts ([DATA-56](../../docs/context/decisions/DATA.md)).
 
 ## Acceptance Criteria
 
@@ -31,7 +32,8 @@ Unmatched kinds (including design **stat**) are omitted until a matched embed ex
 3. **PR-TLTRACE-003** — Default prefers pipeTrace.
 4. **PR-TLTRACE-004** — Builds one swimlane per file.
 5. **PR-TLTRACE-005** — adaptPayloads exposes multi-trace fields.
+6. **PR-TLTRACE-006** — Prefers new Communication / SimtWarp / Occupancy basenames.
 
 ## Related
 
-[view-models](./view-models.spec.md), [adapt-emulate](./adapt-emulate.spec.md), [timeline](../../docs/views/timeline.md), [ReportToolbar](../../src/ui/ReportToolbar/ReportToolbar.spec.md).
+[view-models](./view-models.spec.md), [adapt-emulate](./adapt-emulate.spec.md), [timeline](../../docs/views/timeline.md), [COLLECTION_SECTIONS](../../docs/formats/compute/COLLECTION_SECTIONS.md), [ReportToolbar](../../src/ui/ReportToolbar/ReportToolbar.spec.md).

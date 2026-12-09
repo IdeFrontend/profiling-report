@@ -151,6 +151,7 @@ const emit = defineEmits<{
 
 const TIMELINE_TRACE_LABEL_KEY: Record<TimelineTraceKind, MessageKey> = {
   communication: 'timelineTraceCommunication',
+  occupancy: 'timelineTraceOccupancy',
   warpOccupy: 'timelineTraceWarpOccupy',
   pipeTrace: 'timelineTracePipeTrace',
 };

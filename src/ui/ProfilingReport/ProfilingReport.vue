@@ -577,7 +577,7 @@ const clockFreqMHz = computed(() => resolveClockFreqMHz(report.value?.summary));
 /**
  * 统计分析 from Sampling.json — only with the pipe-trace timeline (or legacy
  * classic `trace.json` when the §11.14 catalog is absent). Hide when the
- * catalog selector is on communication / warpOccupy ([DATA-56]).
+ * catalog selector is on communication / occupancy / warpOccupy ([DATA-56]).
  */
 const showOverview = computed(() => {
   if ((report.value?.overviewSeries?.length ?? 0) === 0) return false;

@@ -35,7 +35,7 @@ Do **not** invent compute CSVs from emulate tables ([DATA-45](../context/decisio
 
 | Capability / surface | View packet | Compute | Emulate Sept 30 |
 |----------------------|-------------|---------|-----------------|
-| Timeline | [timeline](../views/timeline.md) | [`PipeTrace.json`](compute/PipeTrace.json.md) / [`trace.json`](compute/trace.json.md) | [`PipeTrace.json`](emulate/PipeTrace.json.md) (µs) when present; else null swimlane |
+| Timeline | [timeline](../views/timeline.md) | §11.14 catalog ([`CommunicationTrace.json`](compute/CommunicationTrace.json.md) / [`Occupancy.json`](compute/Occupancy.json.md) / [`SimtWarpOccupancy.json`](compute/SimtWarpOccupancy.json.md) / [`PipeTrace.json`](compute/PipeTrace.json.md) + legacy aliases) or classic [`trace.json`](compute/trace.json.md); Section matrix: [COLLECTION_SECTIONS](compute/COLLECTION_SECTIONS.md) | Same catalog when present; else [`PipeTrace.json`](emulate/PipeTrace.json.md) (µs) or null swimlane |
 | Summary cards | [report-summary](../views/report-summary.md) | [`OpBasicInfo.csv`](compute/OpBasicInfo.csv.md) + [`summary.jsonl`](compute/summary.jsonl.md) | **out** ([DATA-47](../context/decisions/DATA.md)) |
 | PIPE bars | [pipe-occupancy](../views/pipe-occupancy.md) | [`PipeUtilization.csv`](compute/PipeUtilization.csv.md) | [`PipesUtilization.csv`](emulate/PipesUtilization.csv.md) / [`PipeUtilizationHist.csv`](emulate/PipeUtilizationHist.csv.md) **in** |
 | Overview | [overview-charts](../views/overview-charts.md) | [`Sampling.json`](compute/Sampling.json.md) | **hide** (no Sampling; Trace `ph:C` counters → swim CounterTracks ([DATA-57](../context/decisions/DATA.md))) |
