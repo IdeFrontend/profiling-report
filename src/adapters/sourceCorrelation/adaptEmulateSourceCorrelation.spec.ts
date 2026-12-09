@@ -545,7 +545,7 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(line.stallBreakdown?.map((r) => r.metric)).toEqual(['Memory', 'Sync']);
   });
 
-  it('PR-SRC-021: StallsJson overrides stats and AsmMetrics; AsmMetrics fills the rest', () => {
+  it('PR-SRC-021: StallsJson overrides stats and AsmMetrics; stats beat AsmMetrics; AsmMetrics fills the rest', () => {
     const stallsJson = (obj: Record<string, number>) =>
       `"${JSON.stringify(obj).replace(/"/g, '""')}"`;
     const model = adaptEmulateSourceCorrelation({
@@ -554,13 +554,14 @@ describe('adaptEmulateSourceCorrelation', () => {
           'PC,InstrName,ExecutionCount,SIMDStallsJson',
           `100,ADD,1,${stallsJson({ Memory: 99 })}`,
           `104,MUL,1,${stallsJson({ Sync: 4 })}`,
+          `108,NOP,1,${stallsJson({ InstrFetch: 7 })}`,
         ].join('\n'),
       ),
       'ExecutedInstructions.csv': enc(
-        ['ExecInstrId,SourceInstrAddr,ExecInstrName', '1,100,ADD'].join('\n'),
+        ['ExecInstrId,SourceInstrAddr,ExecInstrName', '1,100,ADD', '2,108,NOP'].join('\n'),
       ),
       'SIMDSamplingStats.csv': enc(
-        ['ExecInstrId,StallReasonId,StallCount', '1,6,9'].join('\n'),
+        ['ExecInstrId,StallReasonId,StallCount', '1,6,9', '2,1,3'].join('\n'),
       ),
       'SIMDStallReasonTypes.csv': enc('StallReasonId,StallReasonName\n6,Memory\n1,Execution\n'),
       'SIMDStallsByAddr.csv': enc(
@@ -575,6 +576,65 @@ describe('adaptEmulateSourceCorrelation', () => {
     const filled = model.assembly.lines[1]!;
     expect(filled.values.simdStallSampling).toBe(4);
     expect(filled.stallBreakdown?.[0]).toMatchObject({ metric: 'Sync', value: 4 });
+    const statsOverAsm = model.assembly.lines[2]!;
+    expect(statsOverAsm.values.simdStallSampling).toBe(3);
+    expect(statsOverAsm.stallBreakdown).toEqual([
+      expect.objectContaining({ metric: 'Execution', value: 3, percent: 100 }),
+    ]);
+  });
+
+  it('PR-SRC-021: all-zero StallsJson blanks lower sources; {} falls through', () => {
+    const stallsJson = (obj: Record<string, number>) =>
+      `"${JSON.stringify(obj).replace(/"/g, '""')}"`;
+    const model = adaptEmulateSourceCorrelation({
+      'AsmMetrics.csv': enc(
+        [
+          'PC,InstrName,ExecutionCount,SIMDStallsJson',
+          `100,ADD,1,${stallsJson({ Sync: 4 })}`,
+          '104,MUL,1,',
+        ].join('\n'),
+      ),
+      'ExecutedInstructions.csv': enc(
+        ['ExecInstrId,SourceInstrAddr,ExecInstrName', '1,100,ADD', '2,104,MUL'].join('\n'),
+      ),
+      'SIMDSamplingStats.csv': enc(
+        ['ExecInstrId,StallReasonId,StallCount', '1,6,9', '2,6,2'].join('\n'),
+      ),
+      'SIMDStallReasonTypes.csv': enc('StallReasonId,StallReasonName\n6,Memory\n'),
+      'SIMDStallsByAddr.csv': enc(
+        ['SourceInstrAddr,StallsJson', `100,${stallsJson({ Memory: 0 })}`, '104,{}'].join('\n'),
+      ),
+    })!;
+    expect(model.assembly.lines[0]!.values.simdStallSampling).toBeNull();
+    expect(model.assembly.lines[0]!.stallBreakdown).toBeUndefined();
+    expect(model.assembly.lines[1]!.values.simdStallSampling).toBe(2);
+    expect(model.assembly.lines[1]!.stallBreakdown?.[0]).toMatchObject({ metric: 'Memory', value: 2 });
+  });
+
+  it('PR-SRC-021: all-zero SIMDStallsByLine blanks SourceLineMetrics', () => {
+    const payloads = fullElfPayloads();
+    const stallsJson = (obj: Record<string, number>) =>
+      `"${JSON.stringify(obj).replace(/"/g, '""')}"`;
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,SIMDStallsJson',
+        `7,3,10,100,0.5,0.25,80,${stallsJson({ Memory: 9 })}`,
+        `7,5,0,,,0,,${stallsJson({ Sync: 2 })}`,
+      ].join('\n'),
+    );
+    payloads['SIMDStallsByLine.csv'] = enc(
+      [
+        'SourceFileId,DebugInfoLineNum,StallsJson',
+        `7,3,${stallsJson({ Memory: 0 })}`,
+      ].join('\n'),
+    );
+    const model = adaptEmulateSourceCorrelation(payloads)!;
+    const line3 = model.files[0]!.lines.find((l) => l.line === 3)!;
+    expect(line3.values.simdStallSampling).toBeNull();
+    expect(line3.stallBreakdown).toBeUndefined();
+    const line5 = model.files[0]!.lines.find((l) => l.line === 5)!;
+    expect(line5.values.simdStallSampling).toBe(2);
+    expect(line5.stallBreakdown?.[0]).toMatchObject({ metric: 'Sync', value: 2 });
   });
 
   it('PR-SRC-021: SIMDStallsByLine wins; SourceLineMetrics fills lines it omits', () => {

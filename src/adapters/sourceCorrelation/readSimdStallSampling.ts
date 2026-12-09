@@ -1,9 +1,10 @@
 /**
  * Emulate SIMD Stall Sampling → per-PC / per-line totals + reason breakdown (DATA-64).
  *
- * Prefer non-empty `StallsJson` maps; else aggregate `SIMDSamplingStats` via
- * `ExecutedInstructions.SourceInstrAddr`. Reason labels from `SIMDStallReasonTypes`
- * when present.
+ * Non-empty `StallsJson` wins per PC / source line. An all-zero map blanks that
+ * key. `{}` and missing fall through to the stats aggregate
+ * (`ExecutedInstructions.SourceInstrAddr`), then `*Metrics.SIMDStallsJson` fills
+ * keys still empty. Reason labels from `SIMDStallReasonTypes` when present.
  */
 import type { SourceStallBreakdown } from '../../domain/types';
 import { cell, csvRows } from './emulateCsvHelpers';
@@ -43,6 +44,24 @@ function parseJsonMap(raw: string): Record<string, number> | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Non-empty JSON claims `key` (DATA-64 §3). A positive breakdown replaces any
+ * lower sample; an all-zero map blanks it. `{}` / missing do not claim.
+ */
+function applyJsonClaim<K>(
+  out: Map<K, SimdStallSample>,
+  claimed: Set<K>,
+  key: K,
+  raw: string,
+): void {
+  const map = parseJsonMap(raw);
+  if (!map) return;
+  claimed.add(key);
+  const sample = toBreakdown(map);
+  if (sample) out.set(key, sample);
+  else out.delete(key);
 }
 
 function toBreakdown(counts: Record<string, number>): SimdStallSample | null {
@@ -103,14 +122,15 @@ function aggregateByAddr(payloads: Record<string, Uint8Array>): Map<number, Reco
 
 /**
  * Per-PC stall samples for Assembly. Non-empty `SIMDStallsByAddr.StallsJson`
- * overrides the stats aggregate for that address. `AsmMetrics.SIMDStallsJson`
- * fills remaining PCs when present on the row.
+ * overrides the stats aggregate for that address (all-zero blanks it).
+ * `AsmMetrics.SIMDStallsJson` fills remaining PCs when present on the row.
  */
 export function readSimdStallsByPc(
   payloads: Record<string, Uint8Array>,
   asmMetricRows: Record<string, string>[],
 ): Map<number, SimdStallSample> {
   const out = new Map<number, SimdStallSample>();
+  const claimed = new Set<number>();
   const aggregated = aggregateByAddr(payloads);
 
   for (const [pc, counts] of aggregated) {
@@ -121,15 +141,12 @@ export function readSimdStallsByPc(
   for (const row of csvRows(payloads, SIMD_STALL_EMBED_NAMES.stallsByAddr)) {
     const pc = parsePc(cell(row, 'SourceInstrAddr', 'PC'));
     if (pc == null) continue;
-    const map = parseJsonMap(cell(row, 'StallsJson', 'SIMDStallsJson'));
-    if (!map) continue;
-    const sample = toBreakdown(map);
-    if (sample) out.set(pc, sample);
+    applyJsonClaim(out, claimed, pc, cell(row, 'StallsJson', 'SIMDStallsJson'));
   }
 
   for (const row of asmMetricRows) {
     const pc = parsePc(cell(row, 'PC', 'SourceInstrAddr'));
-    if (pc == null || out.has(pc)) continue;
+    if (pc == null || out.has(pc) || claimed.has(pc)) continue;
     const map = parseJsonMap(cell(row, 'SIMDStallsJson', 'StallsJson'));
     if (!map) continue;
     const sample = toBreakdown(map);
@@ -145,16 +162,14 @@ export function readSimdStallsBySourceLine(
   sourceMetricRows: Record<string, string>[],
 ): Map<string, SimdStallSample> {
   const out = new Map<string, SimdStallSample>();
+  const claimed = new Set<string>();
   const key = (fileId: string, line: number) => `${fileId}:${line}`;
 
   for (const row of csvRows(payloads, SIMD_STALL_EMBED_NAMES.stallsByLine)) {
     const fileId = cell(row, 'SourceFileId', 'FileId');
     const line = Number(cell(row, 'DebugInfoLineNum', 'LineNum'));
     if (!fileId || !Number.isFinite(line) || line <= 0) continue;
-    const map = parseJsonMap(cell(row, 'StallsJson', 'SIMDStallsJson'));
-    if (!map) continue;
-    const sample = toBreakdown(map);
-    if (sample) out.set(key(fileId, line), sample);
+    applyJsonClaim(out, claimed, key(fileId, line), cell(row, 'StallsJson', 'SIMDStallsJson'));
   }
 
   for (const row of sourceMetricRows) {
@@ -162,7 +177,7 @@ export function readSimdStallsBySourceLine(
     const line = Number(cell(row, 'LineNum'));
     if (!fileId || !Number.isFinite(line) || line <= 0) continue;
     const k = key(fileId, line);
-    if (out.has(k)) continue;
+    if (out.has(k) || claimed.has(k)) continue;
     const map = parseJsonMap(cell(row, 'SIMDStallsJson', 'StallsJson'));
     if (!map) continue;
     const sample = toBreakdown(map);
