@@ -10,9 +10,9 @@ import CannworkReportIcon from '../CannworkReportIcon.vue';
 /**
  * One scope's CANNWork action buttons, driven purely by the host-pushed session
  * state (scope state machine, design doc §7.2):
- * - idle    — no session yet (or host never pushed sessions): 分析.
- * - running — session status `running`: 正在分析, stop click emits stop.
- * - settled — session finished (completed / stopped / error / unknown): 分析.
+ * Analysis stays visible until the host gets a session ID. The current button
+ * is disabled while its start or stop request is in flight. Reference is always
+ * available, and View follows the latest session ID.
  *
  * `data-testid="cannbot-{scope}"` always lands on the button existing tests click
  * (the idle 分析 button, the running stop button, or the settled 分析 button);
@@ -33,27 +33,22 @@ const emit = defineEmits<{
 }>();
 
 const session = computed(() => props.sessions?.[props.scope]);
-const isRunning = computed(() => session.value?.status === 'running');
-const isSettled = computed(() => !!session.value && session.value.status !== 'running');
-
-// 屏蔽原因：1130cannwork业务无法提供对应api，需要1209再开放联调
-// Enable after 1209 API integration passes; restore reference/view click and host-forwarding tests.
-// Tracking: https://github.com/IdeFrontend/profiling-report/pull/236#issuecomment-6972781842
-const REFERENCE_AND_VIEW_ENABLED = false;
+const isAnalyzing = computed(() => session.value?.status === 'running' || session.value?.status === 'stopping');
 </script>
 
 <template>
   <div
     class="pr-cannbot-actions"
-    :class="{ 'pr-cannbot-actions--running': isRunning }"
+    :class="{ 'pr-cannbot-actions--running': isAnalyzing }"
   >
     <button
-      v-if="isRunning"
+      v-if="isAnalyzing"
       type="button"
       class="pr-cannbot-actions__btn pr-cannbot-actions__stop"
       :data-testid="`cannbot-${scope}`"
       :aria-label="t('cannbotStop', locale)"
       :title="t('cannbotStop', locale)"
+      :disabled="session?.status === 'stopping'"
       @click="emit('open-cannbot-stop', scope)"
     >
       <CannworkStopIcon />
@@ -66,12 +61,12 @@ const REFERENCE_AND_VIEW_ENABLED = false;
       :data-testid="`cannbot-${scope}`"
       :aria-label="t('cannbotAsk', locale)"
       :title="t('cannbotAsk', locale)"
+      :disabled="session?.status === 'starting'"
       @click="emit('open-cannbot', scope)"
     >
       <CannworkAnalyseIcon />
     </button>
     <button
-      v-if="REFERENCE_AND_VIEW_ENABLED"
       type="button"
       class="pr-cannbot-actions__btn"
       :data-testid="`cannbot-${scope}-reference`"
@@ -82,7 +77,7 @@ const REFERENCE_AND_VIEW_ENABLED = false;
       <CannworkReferenceIcon />
     </button>
     <button
-      v-if="REFERENCE_AND_VIEW_ENABLED && isSettled"
+      v-if="session?.sessionId.trim()"
       type="button"
       class="pr-cannbot-actions__btn"
       :data-testid="`cannbot-${scope}-view`"
@@ -119,6 +114,11 @@ const REFERENCE_AND_VIEW_ENABLED = false;
 
 .pr-cannbot-actions__btn:hover {
   opacity: 1;
+}
+
+.pr-cannbot-actions__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Join adjacent buttons when the reference and view actions are enabled. */
