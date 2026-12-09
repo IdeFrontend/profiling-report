@@ -364,6 +364,29 @@ describe('createBaselinesHost', () => {
     expect(computeVecRatios.size, 'compute details vary per baseline').toBeGreaterThan(1);
   });
 
+  it('drops the open report SOL carrier from demo operator packs', () => {
+    const pack = withDemoOperatorPack({
+      reportModel: {
+        ...emptyReportViewModel(),
+        // A full three-bar pack: a guard that only drops small models would
+        // still fail this assertion.
+        speedOfLight: {
+          bars: [
+            { id: 'cube', ratio: 0.5 },
+            { id: 'vector', ratio: 0.4 },
+            { id: 'memory', ratio: 0.3 },
+          ],
+        },
+      },
+      swimlaneModel: null,
+    });
+    for (const adapted of Object.values(pack.operatorReports ?? {})) {
+      // The SOL view is open-report-only: a baseline pack must not clone the
+      // open report's bars.
+      expect(adapted.reportModel.speedOfLight).toBeUndefined();
+    }
+  });
+
   it('synthesizes eight operators with distinct metrics on every card family', () => {
     const pack = withDemoOperatorPack({
       reportModel: emptyReportViewModel(),

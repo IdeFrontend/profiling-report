@@ -16,6 +16,7 @@ import type {
   MemoryTopologyModel,
   ReportViewModel,
   RooflineViewModel,
+  SpeedOfLightModel,
 } from '../../domain/types';
 import { loadOutRepBytes } from '../../../tests/helpers/fixtures';
 import { t } from '../../i18n';
@@ -5099,5 +5100,433 @@ describe('StatsAside comparison wiring — topology + memory 详情 (PR-STATS-05
     expect(plain.findComponent(SummaryCategoryList).props('baselineCategories')).toBeUndefined();
     expect(plain.findAll('.pr-diff')).toHaveLength(0);
     plain.unmount();
+  });
+
+  it('PR-STATS-071: Roofline section passes speedOfLight through; section gate keeps tabs', async () => {
+    const roofline: RooflineViewModel = {
+      points: [
+        {
+          id: 'gm',
+          label: 'GM',
+          intensity: 1,
+          performance: 1,
+          style: 'solid',
+          color: '#32BE8C',
+        },
+      ],
+      mixLabels: [],
+      series: [],
+    };
+
+    const withSol = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1 },
+          roofline,
+          speedOfLight: {
+            bars: [
+              { id: 'cube', ratio: 0.5 },
+              { id: 'vector', ratio: 0.3 },
+              { id: 'memory', ratio: 0.16, achieved: 2, peak: 1600, level: 'GM' },
+            ],
+          },
+        }),
+      },
+    });
+    expect(withSol.find('[data-testid="stats-roofline"]').exists()).toBe(true);
+    expect(withSol.findAll('[data-testid="roofline-tabs"] [role="tab"]')).toHaveLength(2);
+    await withSol.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect(withSol.find('[data-testid="sol-card"]').exists()).toBe(true);
+    expect(withSol.findAll('[data-testid="sol-pct"]').map((node) => node.text())).toEqual([
+      '50%',
+      '30%',
+      '16%',
+    ]);
+    withSol.unmount();
+
+    // Roofline points without SOL keep the single-chart chrome.
+    const noSol = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({ summary: { taskDurationUs: 1 }, roofline }),
+      },
+    });
+    expect(noSol.find('[data-testid="stats-roofline"]').exists()).toBe(true);
+    expect(noSol.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+    noSol.unmount();
+
+    // The section mount gate wins: no points means no section and no tabs.
+    const noPoints = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { taskDurationUs: 1 },
+          speedOfLight: { bars: [{ id: 'cube', ratio: 0.5 }] },
+        }),
+      },
+    });
+    expect(noPoints.find('[data-testid="stats-roofline"]').exists()).toBe(false);
+    expect(noPoints.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+  });
+
+  it('PR-STATS-071b: a report change resets Throughput; drill-in closes the SOL tip', async () => {
+    const roofline: RooflineViewModel = {
+      points: [
+        {
+          id: 'gm',
+          label: 'GM',
+          intensity: 1,
+          performance: 1,
+          style: 'solid',
+          color: '#32BE8C',
+        },
+      ],
+      mixLabels: [],
+      series: [],
+    };
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.5 },
+        { id: 'memory', ratio: 0.25, achieved: 400, peak: 1600, level: 'GM' },
+      ],
+    };
+    const wrapper = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1 },
+          roofline,
+          speedOfLight: sol,
+        }),
+      },
+    });
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="sol-pct"]').map((node) => node.text())).toEqual([
+      '50%',
+      '25%',
+    ]);
+
+    // A report prop change (new epoch) while Throughput is active resets the tab.
+    await wrapper.setProps({
+      report: report({
+        summary: { opType: 'vector', taskDurationUs: 2 },
+        roofline,
+        speedOfLight: sol,
+      }),
+    });
+    await nextTick();
+    expect(
+      wrapper.get('[data-testid="roofline-tab-roofline"]').attributes('aria-selected'),
+    ).toBe('true');
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).not.toBe('none');
+
+    // Drill-in (asideSurface change) closes an open SOL tip.
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="cube"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeTruthy();
+    await wrapper.get('[data-testid="stats-aside-more"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="stats-hardware-details"]').exists()).toBe(true);
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
+  });
+
+  it('PR-STATS-014b: SOL follows the block scope — block rows replace every compute bar', async () => {
+    const wrapper = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1, gmBwTheoreticalGBs: 1600 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+          roofline: {
+            points: [
+              {
+                id: 'gm',
+                label: 'GM',
+                intensity: 1,
+                performance: 1,
+                style: 'solid',
+                color: '#32BE8C',
+              },
+              // Chip-level point keeps the section mounted for a picked block.
+              {
+                id: 'chip',
+                label: 'Chip',
+                intensity: 2,
+                performance: 2,
+                style: 'solid',
+                color: '#8C78F0',
+              },
+            ],
+            mixLabels: [],
+            series: [],
+          },
+          // All scope must not leak under the picked block label.
+          speedOfLight: {
+            bars: [
+              { id: 'cube', ratio: 0.1 },
+              { id: 'vector', ratio: 0.2 },
+              { id: 'memory', ratio: 0.05, achieved: 80, peak: 1600, level: 'GM All' },
+            ],
+          },
+          computeTables: [
+            {
+              fileName: 'PipeUtilization.csv',
+              headers: ['block_id', 'aic_cube_ratio', 'aiv_vec_ratio'],
+              rows: [
+                { block_id: '0', aic_cube_ratio: '0.2', aiv_vec_ratio: '0.3' },
+                { block_id: '1', aic_cube_ratio: '0.6', aiv_vec_ratio: '0.7' },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+          memoryTables: [
+            {
+              fileName: 'Memory.csv',
+              headers: ['block_id', 'aic_main_mem_read_bw_usage_rate(%)'],
+              rows: [
+                { block_id: '0', 'aic_main_mem_read_bw_usage_rate(%)': '40' },
+                { block_id: '1', 'aic_main_mem_read_bw_usage_rate(%)': '80' },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+        }),
+      },
+    });
+
+    await pickPipeBlock(wrapper, '1');
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="sol-pct"]').map((node) => node.text())).toEqual([
+      '60%',
+      '70%',
+      '80%',
+    ]);
+    // Memory basis is the block's own winning level, shown as a readable name
+    // (the raw column id stays in levelId), never the All level.
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="memory"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    const tip = document.querySelector('[data-testid="roofline-tooltip"]');
+    expect(tip?.textContent).toContain('aic main mem read');
+    expect(tip?.textContent).not.toContain('_bw_usage_rate(%)');
+    expect(tip?.textContent).not.toContain('GM All');
+    wrapper.unmount();
+  });
+
+  it('PR-STATS-014e: a block with no SOL rows hides the Throughput tab, never the All value', async () => {
+    const allSol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.1 },
+        { id: 'vector', ratio: 0.2 },
+        { id: 'memory', ratio: 0.05, achieved: 80, peak: 1600, level: 'GM All' },
+      ],
+    };
+
+    const compute = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+          roofline: {
+            points: [
+              {
+                id: 'gm',
+                label: 'GM',
+                intensity: 1,
+                performance: 1,
+                style: 'solid',
+                color: '#32BE8C',
+              },
+              // Chip-level point keeps the section mounted for a picked block.
+              {
+                id: 'chip',
+                label: 'Chip',
+                intensity: 2,
+                performance: 2,
+                style: 'solid',
+                color: '#8C78F0',
+              },
+            ],
+            mixLabels: [],
+            series: [],
+          },
+          speedOfLight: allSol,
+          computeTables: [
+            {
+              fileName: 'PipeUtilization.csv',
+              headers: ['block_id', 'aic_cube_ratio', 'aiv_vec_ratio'],
+              rows: [{ block_id: '0', aic_cube_ratio: '0.2', aiv_vec_ratio: '0.3' }],
+              blockIds: ['0', '1'],
+            },
+          ],
+          memoryTables: [
+            {
+              fileName: 'Memory.csv',
+              headers: ['block_id', 'aic_main_mem_read_bw_usage_rate(%)'],
+              rows: [
+                { block_id: '0', 'aic_main_mem_read_bw_usage_rate(%)': '40' },
+                // Block 1 keeps a row (so the Roofline chart stays) but has no
+                // usable SOL path — the Throughput tab must disappear, not fall back.
+                { block_id: '1' },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+        }),
+      },
+    });
+    expect(compute.find('[data-testid="roofline-tabs"]').exists()).toBe(true);
+    await pickPipeBlock(compute, '1');
+    expect(compute.find('[data-testid="stats-roofline"]').exists()).toBe(true);
+    expect(compute.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+    compute.unmount();
+
+    // Emulate is All only: a picked block must not rebuild the SOL rows.
+    const emulate = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          profile: 'emulate',
+          summary: { opType: 'vector', taskDurationUs: 1 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+          roofline: {
+            points: [
+              {
+                id: 'gm',
+                label: 'GM',
+                intensity: 1,
+                performance: 1,
+                style: 'solid',
+                color: '#32BE8C',
+              },
+              // Chip-level point keeps the section mounted for a picked block.
+              {
+                id: 'chip',
+                label: 'Chip',
+                intensity: 2,
+                performance: 2,
+                style: 'solid',
+                color: '#8C78F0',
+              },
+            ],
+            mixLabels: [],
+            series: [],
+          },
+          speedOfLight: allSol,
+          computeTables: [
+            {
+              fileName: 'PipeUtilization.csv',
+              headers: ['block_id', 'aic_cube_ratio', 'aiv_vec_ratio'],
+              rows: [{ block_id: '0', aic_cube_ratio: '0.2', aiv_vec_ratio: '0.3' }],
+              blockIds: ['0', '1'],
+            },
+          ],
+          // A picked-block Memory.csv row keeps the Roofline section mounted;
+          // emulate SOL stays the All model regardless (DATA-65 scope).
+          memoryTables: [
+            {
+              fileName: 'Memory.csv',
+              headers: ['block_id'],
+              rows: [{ block_id: '0' }, { block_id: '1' }],
+              blockIds: ['0', '1'],
+            },
+          ],
+        }),
+      },
+    });
+    await pickPipeBlock(emulate, '1');
+    await emulate.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect(emulate.findAll('[data-testid="sol-pct"]').map((node) => node.text())).toEqual([
+      '10%',
+      '20%',
+      '5%',
+    ]);
+    // Emulate bandwidth is GiB/s; the compute profile renders the same figure as GB/s.
+    await emulate
+      .get('[data-testid="sol-track"][data-bar-id="memory"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')?.textContent).toContain('GiB/s');
+    emulate.unmount();
+  });
+
+  it('PR-STATS-014e: a picked block reads SOL pipes from PipeUtilization.csv when hist ships', async () => {
+    const wrapper = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1, gmBwTheoreticalGBs: 1600 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+          roofline: {
+            points: [
+              {
+                id: 'gm',
+                label: 'GM',
+                intensity: 1,
+                performance: 1,
+                style: 'solid',
+                color: '#32BE8C',
+              },
+              {
+                id: 'chip',
+                label: 'Chip',
+                intensity: 2,
+                performance: 2,
+                style: 'solid',
+                color: '#8C78F0',
+              },
+            ],
+            mixLabels: [],
+            series: [],
+          },
+          // UI-55 ships the hist projection as the only compute detail tab…
+          computeTables: [
+            {
+              fileName: 'PipeUtilizationHist.csv',
+              headers: ['aic_cube_ratio', 'aiv0_vec_ratio', 'aiv1_vec_ratio'],
+              rows: [{ aic_cube_ratio: '0.2', aiv0_vec_ratio: '0.3', aiv1_vec_ratio: '0.35' }],
+              blockIds: [],
+            },
+          ],
+          // …while the block-scope SOL pipes still read the raw PipeUtilization.csv.
+          csvTexts: {
+            'PipeUtilization.csv': 'block_id,aic_cube_ratio,aiv_vec_ratio\n0,0.5,0.4',
+          },
+          memoryTables: [
+            {
+              fileName: 'Memory.csv',
+              headers: ['block_id', 'aic_main_mem_read_bw_usage_rate(%)'],
+              rows: [
+                { block_id: '0', 'aic_main_mem_read_bw_usage_rate(%)': '40' },
+                { block_id: '1' },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+        }),
+      },
+    });
+    await pickPipeBlock(wrapper, '0');
+    // The raw-text fallback is SOL-only: the details PIPE occupancy keeps reading the
+    // hist-only table set, so the picked block's PIPE list stays blank (never the parsed CSV).
+    expect(wrapper.findAll('.pr-pipe-row')).toHaveLength(0);
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect(wrapper.findAll('[data-testid="sol-pct"]').map((node) => node.text())).toEqual([
+      '50%',
+      '40%',
+      '40%',
+    ]);
+    wrapper.unmount();
   });
 });

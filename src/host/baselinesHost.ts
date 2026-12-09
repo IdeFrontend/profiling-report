@@ -617,6 +617,10 @@ export function withDemoOperatorPack(report: AdaptedReport, variationKey = ''): 
   const operatorReports: Record<string, AdaptedReport> = {};
   DEMO_BASELINE_OPERATORS.forEach((name, i) => {
     const model = structuredClone(base);
+    // The SOL view is open-report-only (StatsAside passes the open model), so a
+    // baseline pack must not inherit the open report's bars. A future
+    // per-operator SOL model has to be seeded here like pipeOccupancy.
+    delete model.speedOfLight;
     varyDemoSourceCorrelation(model, seed, i);
     scaleMeasuredMetrics(model, DEMO_OPERATOR_SCALES[i], seed);
     ensureDemoBlockTopology(model, seed, i);
