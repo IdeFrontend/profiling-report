@@ -692,12 +692,12 @@ export interface AdaptedReport {
   /** Currently selected operator id (multi-op only; defaults to the first). */
   selectedOperatorId?: string;
   /**
-   * Present timeline sources: §11.14 catalog embeds (Communication / PipeTrace /
-   * SimtWarp), or the emulate native trace as the single `pipeTrace` row. Omit
-   * when the selector list is empty (no §11.14 catalog embed and no emulate
-   * native trace); a classic `trace.json` leaf renders a timeline but no row.
-   * Toolbar shows the radio selector whenever the list is non-empty (a single
-   * file included).
+   * Present timeline sources: §11.14 catalog embeds (Communication / Occupancy /
+   * PipeTrace / SimtWarp), or the emulate native trace as the single `pipeTrace`
+   * row. Omit when the selector list is empty (no §11.14 catalog embed and no
+   * emulate native trace); a classic `trace.json` leaf renders a timeline but no
+   * row. Toolbar shows the radio selector whenever the list is non-empty (a
+   * single file included).
    */
   timelineTraces?: TimelineTraceOption[];
   /** Active timeline id (when `timelineTraces` is set). */

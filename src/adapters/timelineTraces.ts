@@ -1,6 +1,7 @@
 /**
  * Multi-timeline catalog (§11.14 多流水显示): discover Communication / Occupancy /
- * PipeTrace / SimtWarp CTEF embeds and build one SwimlaneModel per present file.
+ * PipeTrace / SimtWarp CTEF embeds and build one SwimlaneModel per present file
+ * (preferred basenames + legacy aliases per TIMELINE_TRACE_CATALOG).
  */
 
 import type {
