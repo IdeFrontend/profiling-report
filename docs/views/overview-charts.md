@@ -29,7 +29,7 @@ Cube/Vector (or counter-named) overview series above the swimlane — sampling c
 
 No `OverviewSeries` → **hide** the chart region entirely ([DATA-32](../context/decisions/DATA.md)). Do **not** invent series from PipeUtilization ratios.
 
-When 流水视图显示 is active ([DATA-56](../context/decisions/DATA.md)): show 统计分析 only for **pipeTrace** (or when the catalog is absent / legacy classic swimlane). Hide while **communication** or **warpOccupy** is selected, even if `overviewSeries` is non-empty.
+When 流水视图显示 is active ([DATA-56](../context/decisions/DATA.md)): show 统计分析 only for **pipeTrace** (or when the catalog is absent / legacy classic swimlane). Hide while **communication**, **occupancy**, or **warpOccupy** is selected, even if `overviewSeries` is non-empty.
 
 ## Compute fill
 
