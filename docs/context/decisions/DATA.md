@@ -605,3 +605,29 @@ Format and statuses: [README.md](README.md).
   6. **Fixture:** [`gelu.npu-rep`](../../../data/gelu.npu-rep) ships multi-reason `SIMDStallsByAddr.StallsJson` (totals from producer `SIMDSamplingStats`) + `SIMDStallReasonTypes` so playground stack bars paint.
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [SIMDStallsByAddr](../../formats/emulate/SIMDStallsByAddr.csv.md), [SIMDSamplingStats](../../formats/emulate/SIMDSamplingStats.csv.md), [SIMDStallReasonTypes](../../formats/emulate/SIMDStallReasonTypes.csv.md), [SIMDStallsByLine](../../formats/emulate/SIMDStallsByLine.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [UI-69](./UI.md)
 - **Source:** Product UI Spec on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06): Assembly column with multi-color horizontal bars per stall reason + hover tip.
+
+## DATA-65
+
+- **Resolved:** 2026-12-09
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-65; board [#366](https://github.com/IdeFrontend/profiling-report/issues/366)
+- **Question:** What are the authoritative `summary.db` table name(s) and columns for Section **SourceCounter**, and how do they join Source / SASS (PC key)?
+- **Decision:**
+  1. **Table:** Section **SourceCounter** writes one SQLite table in [`summary.db`](../../formats/compute/summary.db.md). Prefer name **`source_counter`**; also accept **`SourceCounter`** (same dual-spelling pattern as `pc_sampling` / `PcSampling`). Distinct from PC-sampling stall tables; both may coexist in one DB.
+  2. **Join key:** column **`Address`** (integer PC). Normalize to hex `pcOffset` the same way as `PcSampling.address` for joins to [`objdump.txt`](../../formats/compute/objdump.txt.md) / symbolizer.
+  3. **Columns → Source | SASS metrics** (producer display / prose names):
+
+     | Producer field | Fills |
+     |---|---|
+     | Instruction executed | Instructions Executed |
+     | Instruction time | Instruction time |
+     | Instruction type | Instruction type (asm) |
+     | live register | live register |
+     | avg.cache_lines_num | Cache line count |
+     | avg.cache_line_utilization (percent) | Cache line Utilization |
+     | ub bank conflict | UB bank conflict count (SIMT SourceCounter; not emulate Cross-Instruction) |
+     | active threads | SIMT active thread count |
+
+  4. **Stalls / warp occupancy stay elsewhere:** Sampling Stall = sum of `pc_sampling` / `PcSampling` counters. Warp occupancy remains on the SIMT Occupancy / hibit path, not this table. Open [DATA-55](../questions/DATA.md) stays `partial` for warp occupancy / branch efficiency / register status / fixtures.
+  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. Reader implementation is a follow-on slice; this decision is the normative schema.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** npu-compute性能优化 §11.4.2.3 + SourceCounter collection sections + SourceCounter grid screenshot; [#366](https://github.com/IdeFrontend/profiling-report/issues/366).

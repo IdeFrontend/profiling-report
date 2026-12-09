@@ -307,4 +307,4 @@ CCU channel records carry average / minimum / maximum transfer latency, which ca
 
 ## `summary.db`
 
-§11.9. Each metric CSV is also a table of the same name in `summary.db`. `PerformanceHints` is added on `Summary.jsonl`, not as one of those CSV mirrors. Producer also writes **PmSampling** / **SourceCounter** tables and a **单位映射** (unit mapping) table into the same embed when those Sections complete — see [`summary.db.md`](summary.db.md) and [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md). SourceCounter / unit-map column schemas are open ([DATA-65](../../context/questions/DATA.md) / [DATA-66](../../context/questions/DATA.md)).
+§11.9. Each metric CSV is also a table of the same name in `summary.db`. `PerformanceHints` is added on `Summary.jsonl`, not as one of those CSV mirrors. Producer also writes **PmSampling** / **SourceCounter** tables and a **单位映射** (unit mapping) table into the same embed when those Sections complete — see [`summary.db.md`](summary.db.md) and [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md). SourceCounter schema: [DATA-65](../../context/decisions/DATA.md); unit-map still open ([DATA-66](../../context/questions/DATA.md)).

@@ -29,7 +29,7 @@ Hardware limits force multiple passes (replays) to collect every requested Secti
 | **PmSampling** | SIMT instruction addresses + sampled state counts; disassembly / function info | `full` | kernel | [`summary.db`](summary.db.md), [`objdump.txt`](objdump.txt.md), [`symbolizer.json`](symbolizer.json.md) |
 | **ResourceConflictRatio** | Pipeline wait vs Vector resource conflicts | `full` | kernel | [`ResourceConflictRatio.csv`](ResourceConflictRatio.csv.md) |
 | **Roofline** | Theoretical compute / bandwidth + kernel work / traffic / duration | `full` | kernel | [`summary.jsonl`](summary.jsonl.md) (`Roofline` category) / [`HardwareInfo.jsonl`](HardwareInfo.jsonl.md) |
-| **SourceCounter** | Instruction execution count, SIMT active threads, SIMT GM Pattern, SIMT/SIMD VF UB Bank conflicts | `full` | kernel | [`summary.db`](summary.db.md) (SourceCounter tables — [DATA-65](../../context/questions/DATA.md)), [`objdump.txt`](objdump.txt.md) |
+| **SourceCounter** | Instruction execution count, SIMT active threads, SIMT GM Pattern, SIMT/SIMD VF UB Bank conflicts | `full` | kernel | [`summary.db`](summary.db.md) (`source_counter` / `SourceCounter` — [DATA-65](../../context/decisions/DATA.md)), [`objdump.txt`](objdump.txt.md) |
 
 ## Report files tied to Sections (highlights)
 
@@ -39,7 +39,7 @@ Hardware limits force multiple passes (replays) to collect every requested Secti
 | [`CommunicationTrace.json`](CommunicationTrace.json.md) | Communication | application | Chrome Trace (µs) communication + compute timeline. Preferred §11.14 **communication** catalog name; legacy [`Communication.json`](Communication.json.md). |
 | [`Occupancy.json`](Occupancy.json.md) | Any **kernel** Section | kernel | Task / block occupancy Chrome Trace (µs). Catalog kind **`occupancy`** — not the Occupancy Section’s warp file. |
 | [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) | Occupancy | kernel | SIMT Warp activity Chrome Trace (µs). Preferred **warp occupy** catalog name; legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md). |
-| [`summary.db`](summary.db.md) | CSV-producing Sections, **PmSampling**, and/or **SourceCounter** | kernel | Tables for mirrored CSV metrics, PC sampling, SourceCounter, and unit mapping ([DATA-65](../../context/questions/DATA.md) / [DATA-66](../../context/questions/DATA.md)). |
+| [`summary.db`](summary.db.md) | CSV-producing Sections, **PmSampling**, and/or **SourceCounter** | kernel | Tables for mirrored CSV metrics, PC sampling, SourceCounter ([DATA-65](../../context/decisions/DATA.md)), and unit mapping ([DATA-66](../../context/questions/DATA.md)). |
 | [`PipeTrace.json`](PipeTrace.json.md) | Pipeline | kernel | Pipeline Chrome Trace (µs). |
 | [`HardwareInfo.jsonl`](HardwareInfo.jsonl.md) | Any supported Section | kernel or application | Host / NPU hardware info. |
 | [`summary.jsonl`](summary.jsonl.md) | Any supported Section | kernel or application | Kernel summaries / hints; application mode emits base call summaries. Roofline category lives here. |
