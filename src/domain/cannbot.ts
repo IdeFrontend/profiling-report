@@ -15,14 +15,14 @@ export type CannbotSessionStatus = 'running' | 'completed' | 'stopped' | 'error'
 export interface CannbotSessionState {
   scope: CannbotScope;
   sessionId: string;
-  status: CannbotSessionStatus;
+  /** `starting` and `stopping` represent requests still in flight at the host. */
+  status: CannbotSessionStatus | 'starting' | 'stopping';
 }
 
 /**
  * Latest session per scope for the open report, pushed by the host. A missing
- * key means the scope never started a session (idle button state). Any status
- * other than `running` counts as settled. Action availability follows the
- * current release's CANNWork API support.
+ * key means the scope has no session or pending request. A session ID enables
+ * View. Running sessions show Stop. Requests in flight disable the button.
  */
 export type CannbotSessions = Partial<Record<CannbotScope, Pick<CannbotSessionState, 'sessionId' | 'status'>>>;
 
@@ -51,6 +51,25 @@ export interface CannbotPayload {
   collected_at: string;
   data: Record<string, unknown>;
   prompt: string;
+}
+
+export type CannbotReferenceContext = Pick<
+  CannbotPayload,
+  'report_name' | 'report_path' | 'op_name' | 'collected_at' | 'baseline_comparisons'
+>;
+
+export function buildCannbotReferenceContext(
+  report?: ReportViewModel | null,
+  meta?: CannbotReportMeta,
+  baselineComparisons?: CannbotBaselineContext[],
+): CannbotReferenceContext {
+  return {
+    report_name: meta?.name ?? '',
+    report_path: meta?.path ?? '',
+    op_name: report?.summary.opName ?? '',
+    ...(baselineComparisons?.length ? { baseline_comparisons: baselineComparisons } : {}),
+    collected_at: meta?.collectedAt ?? '',
+  };
 }
 
 export const CANNBOT_PROMPT = `【你能看到的数据边界（必须严格遵守）】
@@ -114,12 +133,8 @@ export function buildCannbotPayload(
   return {
     version: '1.0',
     scope,
-    report_name: meta?.name ?? '',
     report_id: meta?.id ?? meta?.name ?? '',
-    report_path: meta?.path ?? '',
-    op_name: report?.summary.opName ?? '',
-    ...(baselineComparisons?.length ? { baseline_comparisons: baselineComparisons } : {}),
-    collected_at: meta?.collectedAt ?? '',
+    ...buildCannbotReferenceContext(report, meta, baselineComparisons),
     data,
     prompt: CANNBOT_PROMPT,
   };
