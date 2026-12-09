@@ -545,14 +545,14 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(line.stallBreakdown?.map((r) => r.metric)).toEqual(['Memory', 'Sync']);
   });
 
-  it('PR-SRC-021: non-empty StallsJson overrides stats; AsmMetrics fills the rest', () => {
+  it('PR-SRC-021: StallsJson overrides stats and AsmMetrics; AsmMetrics fills the rest', () => {
     const stallsJson = (obj: Record<string, number>) =>
       `"${JSON.stringify(obj).replace(/"/g, '""')}"`;
     const model = adaptEmulateSourceCorrelation({
       'AsmMetrics.csv': enc(
         [
           'PC,InstrName,ExecutionCount,SIMDStallsJson',
-          '100,ADD,1,',
+          `100,ADD,1,${stallsJson({ Memory: 99 })}`,
           `104,MUL,1,${stallsJson({ Sync: 4 })}`,
         ].join('\n'),
       ),
