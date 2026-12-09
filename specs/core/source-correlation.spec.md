@@ -37,6 +37,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
   - Rows keep DB order; there is no sorting.
   - Missing / failed sql.js init, and corrupt / unsupported DBs, are ignored (warn + zero stalls); they do not abort report load.
   - Instructions Executed (count) and Warp Occupancy (0–1 fraction) stay 0 unless the table also has `Instructions_Executed` and `Warp_Occupancy`. Sample packs include them; gather_2d does not ([DATA-55](../../docs/context/questions/DATA.md)). Mapped source lines sum stall and instructions and average occupancy.
+  - Section **SourceCounter** may also write `source_counter` / `SourceCounter` in the same `summary.db` ([DATA-65](../../docs/context/decisions/DATA.md)): join on `Address` (integer PC → hex `pcOffset`). Columns fill Instruction executed / time / type, live register, cache-line count / utilization, ub bank conflict, and active threads. **Not adapted yet** — schema is normative; a dedicated reader is a follow-on slice.
 - Optional PC→source sites from `symbolizer.json`; `Line <= 0` is treated as unmapped ([DATA-54](../../docs/context/questions/DATA.md)).
 - Source text from a payload whose basename matches the symbolizer `FileName` (e.g. `gather_2d.asc`). Each distinct basename is its own file, in first-seen order; that file's id is the basename used in `asmToSource` hits.
 - When that pack text is absent, adapt still emits the file with a `// missing source embed: …` placeholder sized to the grown metrics line count and keeps mapped stall / instr / occupancy rollups so a host `resolveSourceFile` can fill the editor later without dropping them ([#175](https://github.com/IdeFrontend/profiling-report/issues/175)).
@@ -88,7 +89,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Dependencies
 
-[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md), [DATA-61](../../docs/context/decisions/DATA.md), [DATA-64](../../docs/context/decisions/DATA.md), [UI-69](../../docs/context/decisions/UI.md).
+[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md), [DATA-61](../../docs/context/decisions/DATA.md), [DATA-64](../../docs/context/decisions/DATA.md), [DATA-65](../../docs/context/decisions/DATA.md), [UI-69](../../docs/context/decisions/UI.md).
 
 ## Changelog
 

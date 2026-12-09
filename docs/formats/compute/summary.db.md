@@ -9,8 +9,8 @@
 | **Replay mode** | kernel |
 | **Index** | [FORMAT.md](FORMAT.md) |
 | **View** | [source](../../views/source.md) |
-| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling only today |
-| **Open** | [DATA-55](../../context/questions/DATA.md) (extra PC metric columns); [DATA-65](../../context/questions/DATA.md) SourceCounter; [DATA-66](../../context/questions/DATA.md) unit mapping |
+| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling only today; SourceCounter reader is a follow-on ([DATA-65](../../context/decisions/DATA.md)) |
+| **Open** | [DATA-55](../../context/questions/DATA.md) (remaining compute Source metrics / fixtures); [DATA-66](../../context/questions/DATA.md) unit mapping |
 
 SQLite. Generated when valid CSV data is written to the database, or when a **PmSampling** or **SourceCounter** collection completes. Metric CSVs may also appear as same-named tables ([SCHEMA.md](SCHEMA.md) § `summary.db`).
 
@@ -107,17 +107,33 @@ Reader normalizes `address` to hex `pcOffset` for joins against [`objdump.txt`](
 - Alternate fixture spelling: [pc_sampling](summary.db.md#pc_sampling)
 - Embed rules: [summary.db](summary.db.md)
 
-## SourceCounter tables {#sourcecounter}
+## SourceCounter / `source_counter` {#sourcecounter}
 
 | | |
 |--|--|
 | **Parent embed** | [`summary.db`](summary.db.md) |
+| **Table name** | Prefer `source_counter`; also accept `SourceCounter` ([DATA-65](../../context/decisions/DATA.md)) |
 | **Producer Section** | **SourceCounter** (Set `full`, kernel) |
-| **Open** | [DATA-65](../../context/questions/DATA.md) · board [#366](https://github.com/IdeFrontend/profiling-report/issues/366) |
+| **Index** | [FORMAT.md](FORMAT.md) |
+| **Decision** | [DATA-65](../../context/decisions/DATA.md) |
 
-Producer metrics named for this Section: instruction execution count, SIMT active thread count, SIMT GM Pattern, and SIMT/SIMD VF instruction UB Bank conflicts. **Table name(s) and columns are not locked** — do not invent a reader until DATA-65 lands (sample DB or `CREATE TABLE`). Distinct from [`pc_sampling`](summary.db.md#pc_sampling) / [`PcSampling`](summary.db.md#PcSampling).
+Distinct from [`pc_sampling`](summary.db.md#pc_sampling) / [`PcSampling`](summary.db.md#PcSampling); both may coexist in one DB. Pairs with [`objdump.txt`](objdump.txt.md) when SourceCounter (or PmSampling) is collected.
 
-Also pairs with [`objdump.txt`](objdump.txt.md) when SourceCounter (or PmSampling) is collected.
+**Join:** column **`Address`** (integer PC) → hex `pcOffset` (same normalization as `PcSampling.address`) for joins against [`objdump.txt`](objdump.txt.md) / symbolizer.
+
+| Column (producer display / prose) | Source \| SASS fill |
+|-----------------------------------|---------------------|
+| `Address` | Join key (not a metric column) |
+| Instruction executed | Instructions Executed |
+| Instruction time | Instruction time |
+| Instruction type | Instruction type (asm) |
+| live register | live register |
+| avg.cache_lines_num | Cache line count |
+| avg.cache_line_utilization (percent) | Cache line Utilization |
+| ub bank conflict | UB bank conflict count (SIMT SourceCounter; not emulate Cross-Instruction) |
+| active threads | SIMT active thread count |
+
+Readers match columns case-insensitively after normalizing spaces / dots / underscores. **Not adapted yet** — `readPcSamplingDb` ignores this table until a SourceCounter reader lands; until then compute non-stall columns stay 0 / omitted ([DATA-55](../../context/questions/DATA.md)).
 
 ## Unit mapping table {#unit-mapping}
 

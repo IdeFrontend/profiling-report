@@ -40,7 +40,7 @@ Time units in CSVs are typically **microseconds** (`*(us)`). Bandwidth columns u
 | [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
 | [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog; Occupancy Section |
 | [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | — (schema open [DATA-64](../../context/questions/DATA.md)) | Application Communication per-device times |
-| [`summary.db`](summary.db.md) | Source PC sampling today; SourceCounter / unit map open ([DATA-65](../../context/questions/DATA.md) / [DATA-66](../../context/questions/DATA.md)) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
+| [`summary.db`](summary.db.md) | Source PC sampling today; SourceCounter schema [DATA-65](../../context/decisions/DATA.md) (reader follow-on); unit map open ([DATA-66](../../context/questions/DATA.md)) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
 
 Sketches: [`docs/ui/`](../../ui/), [`1130/pipeline-display-filter`](../../ui/source/1130/PipelineDisplayFilter/screenshot.png).
 

@@ -605,6 +605,7 @@ Format and statuses: [README.md](README.md).
   6. **Fixture:** [`gelu.npu-rep`](../../../data/gelu.npu-rep) ships multi-reason `SIMDStallsByAddr.StallsJson` (totals from producer `SIMDSamplingStats`) + `SIMDStallReasonTypes` so playground stack bars paint.
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [SIMDStallsByAddr](../../formats/emulate/SIMDStallsByAddr.csv.md), [SIMDSamplingStats](../../formats/emulate/SIMDSamplingStats.csv.md), [SIMDStallReasonTypes](../../formats/emulate/SIMDStallReasonTypes.csv.md), [SIMDStallsByLine](../../formats/emulate/SIMDStallsByLine.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [UI-69](./UI.md)
 - **Source:** Product UI Spec on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06): Assembly column with multi-color horizontal bars per stall reason + hover tip.
+
 ## DATA-65
 
 - **Resolved:** 2026-12-11 (re-resolved for issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384); supersedes the 2026-12-02 Roofline → Throughput tab lock from issue [#328](https://github.com/IdeFrontend/profiling-report/issues/328))
@@ -619,3 +620,28 @@ Format and statuses: [README.md](README.md).
   7. **Localization.** zh-CN shows the **光速（SOL）[%]** title and **Cube / Vector / 内存** rows; en keeps **Speed Of Light (SOL) [%]** and **Cube / Vector / Memory**. `Cube` / `Vector` stay English in both locales.
 - **Specs:** [speed-of-light](../../views/speed-of-light.md), [view-models](../../../specs/core/view-models.spec.md) PR-VM-030 / PR-VM-030b / PR-VM-030c, [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-024, [SpeedOfLightPanel.spec.md](../../../src/ui/StatsAside/SpeedOfLightPanel/SpeedOfLightPanel.spec.md) PR-SOL-001 / PR-SOL-002 / PR-SOL-003, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-071, [SpeedOfLightData.csv](../../formats/emulate/SpeedOfLightData.csv.md), [COMPONENTS](../../architecture/COMPONENTS.md)
 - **Source:** Issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) (npu-emulate team) against the npu-simulator SOL data contract; supersedes the 2026-12-02 product lock for the 1130 Roofline → Throughput tab (issue [#328](https://github.com/IdeFrontend/profiling-report/issues/328)).
+
+## DATA-68
+
+- **Resolved:** 2026-12-09 (registry id assigned 2026-12-16 — board [#366](https://github.com/IdeFrontend/profiling-report/issues/366) originally asked this as DATA-65, which `master` already owns for Speed Of Light)
+- **Was:** board [#366](https://github.com/IdeFrontend/profiling-report/issues/366) (no prior open-question row)
+- **Question:** What are the authoritative `summary.db` table name(s) and columns for Section **SourceCounter**, and how do they join Source / SASS (PC key)?
+- **Decision:**
+  1. **Table:** Section **SourceCounter** writes one SQLite table in [`summary.db`](../../formats/compute/summary.db.md). Prefer name **`source_counter`**; also accept **`SourceCounter`** (same dual-spelling pattern as `pc_sampling` / `PcSampling`). Distinct from PC-sampling stall tables; both may coexist in one DB.
+  2. **Join key:** column **`address`** (integer PC; also accept `Address`). Normalize to hex `pcOffset` the same way as `PcSampling.address` for joins to [`objdump.txt`](../../formats/compute/objdump.txt.md) / symbolizer.
+  3. **Producer `CREATE TABLE` → Source | SASS metrics.** Authoritative columns are the producer SQLite schema (`address`, `avg_cache_lines_num`, `avg_cache_line_utilization`, `ub_bank_conflict`, `instructions_executed`, `active_threads`). Issue [#366](https://github.com/IdeFrontend/profiling-report/issues/366) named SIMT GM Pattern and SIMT/SIMD VF UB Bank conflicts; those map onto this table, they are not extra columns:
+
+     | Producer column | Issue #366 name | Fills |
+     |---|---|---|
+     | `instructions_executed` | instruction execution count | Instructions Executed |
+     | `active_threads` | SIMT active thread count | SIMT active thread count |
+     | `avg_cache_lines_num` | SIMT GM Pattern | Cache line count (GM Pattern) |
+     | `avg_cache_line_utilization` | SIMT GM Pattern | Cache line Utilization (%) |
+     | `ub_bank_conflict` | SIMT/SIMD VF UB Bank conflicts | UB bank conflict count (one column; producer does not split SIMT vs SIMD VF). Distinct from emulate Cross-Instruction ([DATA-61](./DATA.md#data-61)) |
+
+     Instruction time, instruction type, and live register are **not** SourceCounter columns; they stay on objdump / SASS / other Source fields.
+
+  4. **Stalls / warp occupancy stay elsewhere:** Sampling Stall = sum of `pc_sampling` / `PcSampling` counters. Warp occupancy remains on the SIMT Occupancy / hibit path, not this table. Open [DATA-55](../questions/DATA.md) stays `partial` for warp occupancy / branch efficiency / register status / fixtures.
+  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. Reader implementation is a follow-on slice; this decision is the normative schema.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** npu-compute SourceCounter SQLite writer (`CREATE TABLE SourceCounter…`); [#366](https://github.com/IdeFrontend/profiling-report/issues/366).
