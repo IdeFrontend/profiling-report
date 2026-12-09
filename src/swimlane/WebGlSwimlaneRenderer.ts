@@ -129,8 +129,6 @@ interface SubRowMesh {
   y: number;
   /** Layout sub-row index (multi-height lanes). */
   layoutRowIndex: number;
-  /** Optional 0..1 bar height (#181); omit = full band. */
-  utilization?: number;
   /** Event ids in this mesh (emphasis / bright overlay lookup). */
   eventIds: string[];
   /** Start-sorted encoded interval starts (same origin as `encodeIntervalPair`). */
@@ -143,12 +141,6 @@ interface SubRowMesh {
   brightChunks: MeshChunk[] | null;
   /** Selected / multi intervals: selected-state fill (overlay no longer 2D-lifts the set). */
   liftChunks: MeshChunk[] | null;
-}
-
-/** Mesh group key for optional utilization (full band when absent). */
-function utilMeshKey(utilization: number | undefined): string {
-  if (utilization == null || !Number.isFinite(utilization)) return '';
-  return String(Math.round(Math.max(0, Math.min(1, utilization)) * 1e4) / 1e4);
 }
 
 interface LaneMeshes {
@@ -949,7 +941,6 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         const { y: topRaw, h: bandHRaw } = eventBlockMetrics(
           collapseShiftY(row.y, this.collapse),
           scrollY,
-          row.utilization,
         );
         if (bandHRaw <= 0) continue;
         const top = topRaw * dpr;
@@ -1160,7 +1151,6 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         const m = eventBlockMetrics(
           collapseShiftY(item.y, this.collapse),
           this.view.scrollY,
-          ev.utilization,
         );
         const y = m.y * dpr;
         const h = m.h * dpr;
@@ -1295,43 +1285,30 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       // Folder lanes carry only summary bars — paint the whole mesh in the summary gray.
       const summary = allEvents.length > 0 && allEvents.every((e) => e.summary);
       const useCountMetric = summary ? false : laneUsesCountMetric(allEvents);
-      const rows: SubRowMesh[] = [];
-      for (let r = 0; r < rowEvents.length; r++) {
-        const events = rowEvents[r]!;
-        // #181: group by utilization so each mesh can use its own bar height.
-        const groups = new Map<string, LaidOutEvent[]>();
+      const rows: SubRowMesh[] = rowEvents.map((events, r) => {
+        const raw: number[] = [];
         for (const item of events) {
-          const key = utilMeshKey(item.event.utilization);
-          const list = groups.get(key) ?? [];
-          list.push(item);
-          groups.set(key, list);
+          const [a, b] = encodeIntervalPair(
+            item.event.startTime,
+            item.event.duration,
+            this.timeBase,
+          );
+          raw.push(a, b);
         }
-        for (const [key, group] of groups) {
-          const raw: number[] = [];
-          for (const item of group) {
-            const [a, b] = encodeIntervalPair(
-              item.event.startTime,
-              item.event.duration,
-              this.timeBase,
-            );
-            raw.push(a, b);
-          }
-          // Same-x degenerate ticks are one quad; length-AA pipes keep one quad per event.
-          const collapsed = useCountMetric ? collapseSameXTicks(raw) : null;
-          const pairs = collapsed?.pairs ?? raw;
-          rows.push({
-            y: lane.y + r * LANE_HEIGHT,
-            layoutRowIndex: r,
-            utilization: key === '' ? undefined : group[0]!.event.utilization,
-            eventIds: group.map((e) => e.id),
-            quadStarts: encodedQuadStarts(pairs),
-            chunks: createChunksFromPairs(gl, pairs, collapsed?.hits),
-            emphasisLayers: null,
-            brightChunks: null,
-            liftChunks: null,
-          });
-        }
-      }
+        // Same-x degenerate ticks are one quad; length-AA pipes keep one quad per event.
+        const collapsed = useCountMetric ? collapseSameXTicks(raw) : null;
+        const pairs = collapsed?.pairs ?? raw;
+        return {
+          y: lane.y + r * LANE_HEIGHT,
+          layoutRowIndex: r,
+          eventIds: events.map((e) => e.id),
+          quadStarts: encodedQuadStarts(pairs),
+          chunks: createChunksFromPairs(gl, pairs, collapsed?.hits),
+          emphasisLayers: null,
+          brightChunks: null,
+          liftChunks: null,
+        };
+      });
       let densityCap: TickDensityCap | null = null;
       if (useCountMetric) {
         const tickTimes: number[] = [];

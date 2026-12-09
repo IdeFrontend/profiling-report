@@ -3,25 +3,14 @@
  * @see specs/core/adapt-emulate.spec.md PR-ASIM-022
  */
 import { describe, expect, it } from 'vitest';
-import { adaptEmulate, chromeTraceToSwimlane } from '../../src/index';
+import { adaptEmulate } from '../../src/index';
 import {
   mergeSubCoreUtilization,
-  parseUtilizationArg,
   samplesToUtilCounterPoints,
   SUBCORE_UTIL_COUNTER_COLOR,
   SUBCORE_UTIL_Y_MAX,
   unitUtilizationThreadsFromPayloads,
 } from '../../src/adapters/unitUtilizationEmulate';
-import {
-  eventBlockMetrics,
-  hitTestLayout,
-  LANE_HEIGHT,
-  LANE_PAD_Y,
-  rebuildLayout,
-  snapEventRect,
-} from '../../src/swimlane/layout';
-import type { SwimlaneModel } from '../../src/domain/types';
-
 const enc = new TextEncoder();
 
 function emulateManifest(): string {
@@ -35,18 +24,6 @@ function minimalTraceUs(): string {
 }
 
 describe('unitUtilizationEmulate', () => {
-  it('parseUtilizationArg accepts fraction, percent, and % strings', () => {
-    expect(parseUtilizationArg(0.5)).toBe(0.5);
-    expect(parseUtilizationArg(50)).toBe(0.5);
-    expect(parseUtilizationArg('68.81%')).toBeCloseTo(0.6881, 4);
-    expect(parseUtilizationArg('100.0%')).toBe(1);
-    // Labelled percent below 1% must not be treated as a 0..1 fraction.
-    expect(parseUtilizationArg('0.5%')).toBeCloseTo(0.005, 5);
-    expect(parseUtilizationArg('1%')).toBeCloseTo(0.01, 5);
-    expect(parseUtilizationArg(-1)).toBeNull();
-    expect(parseUtilizationArg('nope')).toBeNull();
-  });
-
   it('samplesToUtilCounterPoints collapses same-tick last and keeps util=0 steps', () => {
     const points = samplesToUtilCounterPoints(
       [
@@ -130,13 +107,11 @@ describe('unitUtilizationEmulate', () => {
         'Tick,Util,CoreId,CoreTypeId\n0,0.5,0,1\n10,0,0,1\n',
       ),
     };
-    // Last sample at model end → need pad so trailing step has hold width.
     const flush = mergeSubCoreUtilization(
       { minTime: 0, maxTime: 10, processes: [] },
       payloads,
     )!;
     expect(flush.maxTime).toBeGreaterThan(10);
-    // Model already past last sample → keep prior end (do not lengthen).
     const roomy = mergeSubCoreUtilization(
       { minTime: 0, maxTime: 1000, processes: [] },
       payloads,
@@ -144,110 +119,6 @@ describe('unitUtilizationEmulate', () => {
     expect(roomy.maxTime).toBe(1000);
     const alone = mergeSubCoreUtilization(null, payloads)!;
     expect(alone.maxTime).toBeGreaterThan(10);
-  });
-
-  it('chromeTraceToSwimlane maps args.utilization onto SwimEvent.utilization', () => {
-    const model = chromeTraceToSwimlane({
-      traceEvents: [
-        {
-          ph: 'X',
-          name: 'AIC',
-          pid: 0,
-          tid: 1,
-          ts: 1,
-          dur: 2,
-          args: { utilization: '68.81%' },
-        },
-      ],
-    });
-    expect(model.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.6881, 4);
-  });
-
-  it('chromeTraceToSwimlane reads vector_utilization and Utilization (%) args', () => {
-    const vec = chromeTraceToSwimlane({
-      traceEvents: [
-        {
-          ph: 'X',
-          name: 'AIV0',
-          pid: 0,
-          tid: 1,
-          ts: 1,
-          dur: 2,
-          args: { vector_utilization: 42 },
-        },
-      ],
-    });
-    expect(vec.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.42, 5);
-
-    // `Utilization (%)` is a labelled percent key (not a 0..1 fraction).
-    const pct = chromeTraceToSwimlane({
-      traceEvents: [
-        {
-          ph: 'X',
-          name: 'AIV1',
-          pid: 0,
-          tid: 2,
-          ts: 1,
-          dur: 2,
-          args: { 'Utilization (%)': 81 },
-        },
-      ],
-    });
-    expect(pct.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.81, 5);
-    const pctFrac = chromeTraceToSwimlane({
-      traceEvents: [
-        {
-          ph: 'X',
-          name: 'AIV1',
-          pid: 0,
-          tid: 3,
-          ts: 1,
-          dur: 2,
-          args: { 'Utilization (%)': 0.5 },
-        },
-      ],
-    });
-    expect(pctFrac.processes[0]!.threads[0]!.events[0]!.utilization).toBeCloseTo(0.005, 5);
-  });
-
-  it('eventBlockMetrics scales height and bottom-aligns; full util matches prior band', () => {
-    // Trace X path still uses SwimEvent.utilization for optional interval bar height.
-    const full = eventBlockMetrics(100, 0);
-    const half = eventBlockMetrics(100, 0, 0.5);
-    const expectedFullH = LANE_HEIGHT - LANE_PAD_Y * 2;
-    expect(full.h).toBe(expectedFullH);
-    expect(half.h).toBe(expectedFullH / 2);
-    expect(half.y + half.h).toBeCloseTo(full.y + full.h, 5);
-    expect(eventBlockMetrics(100, 0, 1)).toEqual(full);
-  });
-
-  it('hitTestLayout matches snapEventRect min height for low-util bars', () => {
-    const model: SwimlaneModel = {
-      minTime: 0,
-      maxTime: 1000,
-      processes: [
-        {
-          id: 'p',
-          name: 'instr',
-          threads: [
-            {
-              id: 't',
-              name: 'AIC',
-              events: [{ id: 'u-low', name: '', startTime: 0, duration: 100, utilization: 0.01 }],
-            },
-          ],
-        },
-      ],
-    };
-    const layout = rebuildLayout(model);
-    const view = { startTime: 0, endTime: 1000, scrollY: 0 };
-    const item = layout.eventsById.get('u-low')!;
-    const m = eventBlockMetrics(item.y, 0, 0.01);
-    expect(m.h).toBeLessThan(1);
-    const snapped = snapEventRect(0, m.y, 1, m.h);
-    expect(snapped.h).toBe(1);
-    expect(hitTestLayout(layout, view, 400, 1, snapped.y + 0.5)).toBe('u-low');
-    expect(hitTestLayout(layout, view, 400, 1, snapped.y - 1)).toBeNull();
   });
 
   it('catalog timelineTraceModels each get Sub-Core utilization merged', () => {

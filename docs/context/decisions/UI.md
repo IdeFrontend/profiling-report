@@ -278,7 +278,7 @@ Format and statuses: [README.md](README.md).
   2. **Card:** Append **Sub-Core utilization** with AIC / AIV0 / AIV1 CounterTrack leaves when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts ([DATA-63](./DATA.md)).
   3. **Y scale:** Fixed **`yMax` 100**; sample `v` is util %. Color = scalar unit-util green ([UI-61](./UI.md)).
   4. **Tips / markers:** Shared CounterHoverTip + dual markers (UI-61). Tip value key `Utilization (%)`.
-  5. **Trace X path (optional):** Interval args `utilization` / `vector_utilization` / `Utilization (%)` may still set `SwimEvent.utilization` for variable-height **instruction** bars — orthogonal to the Sub-Core Card.
+  5. **Not** Trace X → `SwimEvent.utilization` / variable-height instruction bars (that #359 path is withdrawn).
   6. **Not** `mergeCounterTracksFromTrace` / overview: UnitUtilization is adapter-built CounterTrack chrome (AICore pattern), not a Trace `ph:C` merge.
 - **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [DATA-63](./DATA.md)
 - **Source:** Product comment on #181 (2026-11-06); revised 2026-12-09 to reuse CounterTrack paint.

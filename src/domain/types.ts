@@ -16,11 +16,6 @@ export interface SwimEvent {
   name: string;
   startTime: number;
   duration: number;
-  /**
-   * Optional bar-height fraction 0..1 (Trace X util args; Sub-Core Card is CounterTrack).
-   * Omit or 1 → full lane band; renderer bottom-aligns partial heights.
-   */
-  utilization?: number;
   /** Omit when both lists would be empty. */
   dependencies?: EventDependencies;
   args?: Record<string, unknown>;

@@ -587,6 +587,6 @@ Format and statuses: [README.md](README.md).
   2. **Time base:** Tick → ns via [`KernelInfo.csv`](../../formats/emulate/KernelInfo.csv.md) `frequency_ghz` (`ns/tick = 1/freq`), else `exec_time_ns / exec_time_ticks`. Missing tick scale → omit the card ([DATA-30](./DATA.md)).
   3. **CounterTrack points:** Same-`Tick` multi-rows keep **last** `Util`. Each sample (including `Util === 0`) is a step point at `t = Tick × ns/tick`, `v = Util × 100` (fixed `yMax` 100). Blank `Tick`/`Util` cells are skipped (`Number('') === 0` trap). No stretch to swimlane `maxTime`; Chrome step-after holds the last sample.
   4. **Not overview:** Do not mirror UnitUtilization into `overviewSeries`.
-  5. **Trace X (optional):** `chromeTraceToSwimlane` may still copy `args.utilization` / `vector_utilization` / `Utilization (%)` onto `SwimEvent.utilization` for variable-height **interval** bars on instruction lanes — separate from the Sub-Core CounterTrack Card ([UI-68](./UI.md)).
+  5. **Not** Trace X → `SwimEvent.utilization` / variable-height instruction bars (withdrawn with the CounterTrack surface — [UI-68](./UI.md)).
 - **Specs:** [timeline](../../views/timeline.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-022, [UnitUtilization.csv.md](../../formats/emulate/UnitUtilization.csv.md), [UI-68](./UI.md)
 - **Source:** Product comment on #181 (2026-11-06); revised 2026-12-09 to reuse CounterTrack paint (AICore / Trace util parity).

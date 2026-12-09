@@ -52,10 +52,8 @@ export {
 } from './aicoreUtilizationEmulate';
 export {
   mergeSubCoreUtilization,
-  parseUtilizationArg,
   samplesToUtilCounterPoints,
   unitUtilizationThreadsFromPayloads,
-  utilizationFromArgs,
   SUBCORE_UTIL_CARD_ID,
   SUBCORE_UTIL_CARD_NAME,
   SUBCORE_UTIL_Y_MAX,

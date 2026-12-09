@@ -55,60 +55,6 @@ function normalizeUtil(raw: number): number | null {
   return raw;
 }
 
-/**
- * Parse Trace / JSON util args (`utilization`, `vector_utilization`, `Utilization (%)`).
- * Accepts `"68.81%"`, `68.81`, `0.6881`. A trailing `%` is always a labelled percent
- * (`"0.5%"` → 0.005), never a bare fraction.
- */
-export function parseUtilizationArg(raw: unknown): number | null {
-  if (typeof raw === 'number') return normalizeUtil(raw);
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (!s) return null;
-  const pct = s.endsWith('%');
-  const n = Number(pct ? s.slice(0, -1).trim() : s);
-  if (!Number.isFinite(n) || n < 0) return null;
-  if (pct) {
-    if (n > 100) return null;
-    return n / 100;
-  }
-  return normalizeUtil(n);
-}
-
-/**
- * `Utilization (%)` is a labelled percent arg (counter tip / overview parity): bare
- * `0.5` means 0.5%, not a 0..1 fraction. Unsuffixed `utilization` / `vector_utilization`
- * keep the fraction-or-percent heuristic via `parseUtilizationArg`.
- */
-function parseUtilizationPercentArg(raw: unknown): number | null {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw) || raw < 0 || raw > 100) return null;
-    return raw / 100;
-  }
-  if (typeof raw !== 'string') return null;
-  const s = raw.trim();
-  if (!s) return null;
-  const pct = s.endsWith('%');
-  const n = Number(pct ? s.slice(0, -1).trim() : s);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return null;
-  return n / 100;
-}
-
-/**
- * Read utilization from an interval event's args (Trace X path).
- * Still sets `SwimEvent.utilization` for optional variable-height instruction bars.
- */
-export function utilizationFromArgs(args: Record<string, unknown> | undefined): number | undefined {
-  if (!args) return undefined;
-  for (const key of ['utilization', 'vector_utilization', 'Utilization (%)'] as const) {
-    if (!(key in args)) continue;
-    const u =
-      key === 'Utilization (%)' ? parseUtilizationPercentArg(args[key]) : parseUtilizationArg(args[key]);
-    if (u != null) return u;
-  }
-  return undefined;
-}
-
 /** ns per tick from KernelInfo (`frequency_ghz` or exec_time_ns / exec_time_ticks). */
 export function nsPerTickFromKernelInfo(payload?: Uint8Array): number | null {
   if (!payload) return null;

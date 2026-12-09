@@ -51,19 +51,6 @@ const title = computed(() => {
   return name;
 });
 
-/**
- * Optional Sub-Core / Trace util (#181): `SwimEvent.utilization` is 0..1.
- * Format like CounterHoverTip — integers bare, else up to 2 dp.
- */
-const utilizationLabel = computed(() => {
-  const u = props.event.utilization;
-  if (u == null || !Number.isFinite(u) || u < 0) return null;
-  const pct = u <= 1 ? u * 100 : u;
-  if (!(pct >= 0) || pct > 100) return null;
-  const text = Number.isInteger(pct) ? String(pct) : String(Number(pct.toFixed(2)));
-  return `${t('counterTipUtilization', props.locale)}: ${text}%`;
-});
-
 /** Instant ticks (`duration === 0`) show a bare formatted time instead of Start/Dur/End. */
 const isInstantTick = computed(() => props.event.duration === 0);
 </script>
@@ -86,12 +73,6 @@ const isInstantTick = computed(() => props.event.duration === 0);
       data-testid="event-tooltip-lane"
     >
       {{ event.laneName }}
-    </div>
-    <div
-      v-if="utilizationLabel"
-      data-testid="event-tooltip-utilization"
-    >
-      {{ utilizationLabel }}
     </div>
     <template v-if="isInstantTick">
       <div data-testid="event-tooltip-timestamp">

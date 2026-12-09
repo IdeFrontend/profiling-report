@@ -115,7 +115,7 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 | CounterTrack leaves | Trace `ph:C` (all numeric args) | process = `process_name`; leaf = arg key | `mergeCounterTracksFromTrace` — step-after area, per-track auto Y, data-driven tip rows ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)) |
 | Sub-Core utilization CounterTracks | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 **CounterTrack** leaves (step-after, `yMax` 100, `v = Util × 100`); same paint as Trace util / AICore ([UI-68](../context/decisions/UI.md) / [DATA-63](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
 | AICore utilization Card | [`aicore_utilization.json`](../formats/emulate/aicore_utilization.json.md) / [`AiCoreOccupancy.csv`](../formats/emulate/AiCoreOccupancy.csv.md) | CoreTypes / component `name` | Coverage bars — see [aicore-utilization](aicore-utilization.md) ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) |
-| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane`; X args `utilization` / `vector_utilization` → `SwimEvent.utilization` |
+| events / lanes | same as compute CTEF | — | `chromeTraceToSwimlane` |
 | null swimlane | — | — | No trace embed → metrics-only report (no hard error); UnitUtilization alone can still create a Sub-Core-only swimlane; AICore Card omitted without a base swimlane |
 
 Code: `adaptEmulate` / `adaptChromeTrace` + `mergeCounterTracksFromTrace` + `mergeSubCoreUtilization` (+ AICore utilization merge).
