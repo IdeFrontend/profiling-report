@@ -65,7 +65,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 34. **PR-SOURCE-034** — Empty metric columns hide in Source and SASS; zero is data. A column holding only zeros stays visible but is not listed in Navigate By, because navigation has no row to step through.
-35. **PR-SOURCE-035** — SIMD Stall Sampling `stackBar` paints per-reason colored segments (stable hues from the file-wide sorted reason union) and shows `stall-tooltip` on hover ([UI-69](../../../docs/context/decisions/UI.md)).
+35. **PR-SOURCE-035** — SIMD Stall Sampling `stackBar` paints per-reason colored segments (stable hues from the file-wide sorted reason union) and shows `stall-tooltip` on hover; tip percentage bars use the same reason hues ([UI-69](../../../docs/context/decisions/UI.md)).
 
 ## Design sketches
 

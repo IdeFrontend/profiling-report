@@ -106,7 +106,7 @@ const tip = ref<{
   x: number;
   y: number;
   title: string;
-  rows: SourceStallBreakdown[];
+  rows: (SourceStallBreakdown & { color?: string })[];
 } | null>(null);
 
 /** Pointer gap; matches StatsAside / timeline hover tips. */
@@ -558,17 +558,23 @@ function showsStallTip(colId: string, row: SourceLineMetrics | null): boolean {
   return !!row?.stallBreakdown?.length && (colId === 'samplingStall' || colId === 'simdStallSampling');
 }
 
-function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null) {
+function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: string) {
   if (!row?.stallBreakdown?.length) return;
   const total = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
   const box = el?.getBoundingClientRect();
+  // SIMD tip bars match stackBar segment hues; compute Sampling Stall stays blue.
+  const reasonColors = colId === 'simdStallSampling';
+  const palette = stallReasonPalette.value;
   // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
     title: `Total Sample Count: ${total}`,
-    rows: row.stallBreakdown,
+    rows: row.stallBreakdown.map((r) => ({
+      ...r,
+      ...(reasonColors ? { color: colorForStallReason(r.metric, palette) } : {}),
+    })),
   };
 }
 
@@ -734,7 +740,7 @@ const styleVars = computed(() => {
                 },
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
               ]"
-              @mouseenter="showsStallTip(col.id, row.metrics) ? onStallEnter($event, row.metrics) : undefined"
+              @mouseenter="showsStallTip(col.id, row.metrics) ? onStallEnter($event, row.metrics, col.id) : undefined"
               @mouseleave="showsStallTip(col.id, row.metrics) ? onStallLeave() : undefined"
             >
               <template v-if="row.line == null" />
@@ -844,12 +850,15 @@ const styleVars = computed(() => {
                 {{ r.value }}
               </td>
               <td class="pr-src-metrics__tip-pct">
-                <!-- Same 1130 bar chrome as table cells: blue fill + % label. -->
+                <!-- 1130 chrome; SIMD tip fill matches the cell stackBar segment hue. -->
                 <span class="pr-src-metrics__bar pr-src-metrics__tip-bar">
                   <span class="pr-src-metrics__bar-track">
                     <span
                       class="pr-src-metrics__bar-fill"
-                      :style="{ width: `${Math.min(100, Math.max(0, r.percent))}%` }"
+                      :style="{
+                        width: `${Math.min(100, Math.max(0, r.percent))}%`,
+                        ...(r.color ? { background: r.color } : {}),
+                      }"
                     />
                   </span>
                   <span class="pr-src-metrics__bar-label">{{ r.percent.toFixed(2) }}%</span>

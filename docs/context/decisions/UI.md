@@ -292,7 +292,7 @@ Format and statuses: [README.md](README.md).
 - **Decision:**
   1. **Column:** **SIMD Stall Sampling** (`stackBar`) beside other Source | SASS metrics ([DATA-64](./DATA.md)).
   2. **Chrome:** max-relative horizontal **stacked** bar — one segment color per stall reason (`SIMD_STALL_SEGMENT_COLORS`, indexed by the file-wide sorted reason-name union); absolute total label on the right (same 1130 label chrome as `countBar`).
-  3. **Hover:** existing stall tooltip lists every reason with value + percent (`stall-tooltip`); title `Total Sample Count: {sum}`.
+  3. **Hover:** existing stall tooltip lists every reason with value + percent (`stall-tooltip`); tip percentage bars use the same reason hues as the cell segments; title `Total Sample Count: {sum}`.
   4. **Empty:** zero / missing totals stay blank (no stub track); column hides when every row is empty ([#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
   5. Compute **Sampling Stall** stays a single blue `countBar` (tooltip only) — do not restyle it in this slice.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [source](../../views/source.md), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [DATA-64](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)

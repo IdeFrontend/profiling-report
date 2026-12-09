@@ -179,7 +179,13 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     );
 
     await hot.trigger('mouseenter', { clientX: 80, clientY: 80 });
-    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeTruthy();
+    const tip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(tip).toBeTruthy();
+    const tipFills = tip!.querySelectorAll('.pr-src-metrics__bar-fill');
+    expect(tipFills.length).toBe(2);
+    // Same file-wide palette as the cell: Execution index 0, Memory index 2.
+    expect(tipFills[0]!.getAttribute('style')).toContain('background: #B868F8');
+    expect(tipFills[1]!.getAttribute('style')).toContain('background: #C75050');
     await hot.trigger('mouseleave');
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
 
