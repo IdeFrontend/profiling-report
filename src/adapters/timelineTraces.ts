@@ -39,21 +39,22 @@ function decodeUtf8(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** Case-insensitive payload lookup (same rules as adaptRep `payloadByName`). */
+/**
+ * Preferred alias first. An exact or case-insensitive hit wins before the next
+ * alias, so `communicationtrace.json` beats an exact `Communication.json`.
+ */
 function payloadEntry(
   payloads: Record<string, Uint8Array>,
   names: readonly string[],
 ): { name: string; bytes: Uint8Array } | undefined {
-  for (const name of names) {
-    const exact = payloads[name];
-    if (exact) return { name, bytes: exact };
-  }
   const lower = new Map(
     Object.entries(payloads).map(([k]) => [k.toLowerCase(), k] as const),
   );
   for (const name of names) {
+    const exact = payloads[name];
+    if (exact) return { name, bytes: exact };
     const key = lower.get(name.toLowerCase());
-    if (key) return { name: key, bytes: payloads[key] };
+    if (key) return { name: key, bytes: payloads[key]! };
   }
   return undefined;
 }
