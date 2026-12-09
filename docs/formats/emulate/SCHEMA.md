@@ -1124,27 +1124,27 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 256 |
 | CSV file | `SIMDSamplingStats.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Per-execution SIMD stall samples → Assembly **SIMD Stall Sampling** when `StallsJson` empty ([DATA-64](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `ExecInstrId` | `INTEGER` | FK → ExecutedInstructions. *inferred* |
-| `StallReasonId` | `INTEGER` | Identifier for `StallReason`. *inferred* |
-| `StallCount` | `INTEGER` | Count / cardinality. *inferred* |
+| `ExecInstrId` | `INTEGER` | FK → ExecutedInstructions. |
+| `StallReasonId` | `INTEGER` | FK → `SIMDStallReasonTypes`. |
+| `StallCount` | `INTEGER` | Sample count. |
 
 ### `SIMDStallReasonTypes` {#simdstallreasontypes}
 
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 0 |
+| Gelu rows | 4 (demo dictionary; producer often 0) |
 | CSV file | `SIMDStallReasonTypes.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Stall-reason labels for SIMD sampling ([DATA-64](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `StallReasonId` | `INTEGER` | Identifier for `StallReason`. *inferred* |
-| `StallReasonName` | `VARCHAR(20)` | Human-readable name / label. *inferred* |
+| `StallReasonId` | `INTEGER` | Reason id. |
+| `StallReasonName` | `VARCHAR(20)` | Display / JSON key label. |
 
 ### `SIMDStallsByAddr` {#simdstallsbyaddr}
 
@@ -1153,12 +1153,12 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 8 |
 | CSV file | `SIMDStallsByAddr.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Per-PC reason→count JSON for Assembly **SIMD Stall Sampling** ([DATA-64](../../context/decisions/DATA.md) / [UI-69](../../context/decisions/UI.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `SourceInstrAddr` | `INTEGER` | Memory or instruction address. *inferred* |
-| `StallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `SourceInstrAddr` | `INTEGER` | Report PC. |
+| `StallsJson` | `TEXT` | JSON reason-name → sample count; non-empty wins over stats aggregate. |
 
 ### `SIMDStallsByLine` {#simdstallsbyline}
 
@@ -1167,13 +1167,13 @@ Remaining gelu `manifest.json` tables.
 | Kind | table |
 | Gelu rows | 0 |
 | CSV file | `SIMDStallsByLine.csv` |
-| Role | SIMD/SIMT sampling or execution metadata. *inferred* |
+| Role | Per-source-line stall JSON for Source pane ([DATA-64](../../context/decisions/DATA.md)). |
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `SourceFileId` | `INTEGER` | Identifier for `SourceFile`. *inferred* |
-| `DebugInfoLineNum` | `INTEGER` | Source line number or id. *inferred* |
-| `StallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `SourceFileId` | `INTEGER` | FK → SourceFiles. |
+| `DebugInfoLineNum` | `INTEGER` | 1-based source line. |
+| `StallsJson` | `TEXT` | JSON reason-name → sample count. |
 
 ### `SIMTExecutionMasks` {#simtexecutionmasks}
 

@@ -65,6 +65,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 32. **PR-SOURCE-032** — The whole pill label toggles the dropdown: a label click opens the menu (`aria-expanded="true"`) and a second label click closes it; the chevron button toggles once, not twice. The label text is not selectable.
 33. **PR-SOURCE-033** — The metrics scroller does not rubber-band, so a fling that hits the top or bottom stays aligned with the editor. The same scroller is used in source diff.
 34. **PR-SOURCE-034** — Empty metric columns hide in Source and SASS; zero is data. A column holding only zeros stays visible but is not listed in Navigate By, because navigation has no row to step through.
+35. **PR-SOURCE-035** — SIMD Stall Sampling `stackBar` paints per-reason colored segments (stable hues from the file-wide sorted reason union) and shows `stall-tooltip` on hover; tip percentage bars use the same reason hues ([UI-69](../../../docs/context/decisions/UI.md)).
 
 ## Design sketches
 
@@ -73,6 +74,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 ## Changelog
 
 - **2026-12-08** — Cross-Instruction Bank Conflicts uses `countBar` (same max-relative fill as Instructions Executed).
+- **2026-12-08** — Emulate SIMD Stall Sampling `stackBar` + tip ([DATA-64](../../../docs/context/decisions/DATA.md) / [UI-69](../../../docs/context/decisions/UI.md) / #183): `PR-SOURCE-035`.
 - **2026-12-07** — Emulate optional Cross-Instruction Bank Conflicts column when present ([DATA-61](../../../docs/context/decisions/DATA.md) / #184).
 - **2026-12-02** — Hide metric columns that have no data in the current Source / SASS rows; a numeric 0 stays data (`PR-SOURCE-034`, [#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
 - **2026-12-01** — `bar` is 0..1 only (RelTime / Warp Occupancy); tick-style max-relative fills stay on `countBar`. Out-of-range `bar` labels clamp to 100%.

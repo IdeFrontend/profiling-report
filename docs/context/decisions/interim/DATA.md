@@ -232,11 +232,10 @@ Reuse compute edge `from`/`to` node ids from `memoryTopology.ts`. Set capability
 
 ### DATA-53a — Emulate Source stall tooltip / SIMDStallsJson
 
-**Status:** `interim`
+**Status:** `superseded` (2026-12-08) by [DATA-64](../DATA.md#data-64) / [UI-69](../UI.md#ui-69) / [#183](https://github.com/IdeFrontend/profiling-report/issues/183)
 **Question:** [DATA-53](../DATA.md) (resolved; deferred slice)
-**Interim:** Do **not** map `AsmMetrics.SIMDStallsJson` / `SourceLineMetrics.SIMDStallsJson` into Source | SASS in this slice. Keep the SourceView stall tooltip hard-wired to compute `samplingStall` + `stallBreakdown`. Emulate MVP does **not** invent a Sampling Stall column.
-**Implement / test as:** `adaptEmulateSourceCorrelation` omits stall columns; no `stallBreakdown` on emulate rows; PR-SRC-012…017
-**Superseded when:** Product defines emulate stall column id(s) and tooltip schema (genericize beyond `samplingStall`)
+**Was interim:** Do **not** map `AsmMetrics.SIMDStallsJson` / `SourceLineMetrics.SIMDStallsJson` into Source | SASS; no Sampling Stall column on emulate.
+**Now:** Emulate **SIMD Stall Sampling** column (`simdStallSampling`, `stackBar`) from `SIMDStallsByAddr` / `SIMDSamplingStats` / `SIMDStallsByLine` (+ optional `*Metrics.SIMDStallsJson` fill). Compute `samplingStall` tooltip path unchanged.
 
 <a id="data-53b"></a>
 
@@ -255,7 +254,7 @@ Reuse compute edge `from`/`to` node ids from `memoryTopology.ts`. Set capability
 **Status:** `interim`
 **Question:** [DATA-53](../DATA.md) (resolved; deferred slice)
 **Interim:** Out of the first emulate Source slice: richer metric columns (~~cross-instruction bank conflicts~~ → shipped [DATA-61](../DATA.md#data-61); remaining DMA / cache / live regs / branch efficiency, …), function / basic-block decorations, call-stack dock, and summary charts (`InstrTypeHist*`, pipe util hist, …). **Scatter/Gather bank conflicts** are **not** a deferred Source column — they surface as timeline event `args` on [event-details](../../../views/event-details.md) ([DATA-62](../DATA.md) / [UI-67](../UI.md); [#182](https://github.com/IdeFrontend/profiling-report/issues/182)). AICore occupancy is in-scope as a swim Card ([DATA-60](../DATA.md) / [UI-66](../UI.md)). Performance hints stay on the existing hints dock, not inside SourceView.
-**Implement / test as:** MVP five columns + optional Cross-Instruction Bank Conflicts ([DATA-61](../DATA.md#data-61)) in `adaptEmulateSourceCorrelation`; SourceView dock remains absent (PR-SOURCE-010)
+**Implement / test as:** MVP five columns + optional Cross-Instruction Bank Conflicts ([DATA-61](../DATA.md#data-61)) + optional SIMD Stall Sampling ([DATA-64](../DATA.md#data-64)) in `adaptEmulateSourceCorrelation`; SourceView dock remains absent (PR-SOURCE-010)
 **Superseded when:** Product prioritizes a follow-on Source chrome / metric slice
 
 <a id="data-53d"></a>
