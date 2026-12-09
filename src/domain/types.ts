@@ -668,7 +668,7 @@ export interface ReportOperator {
  * 流水视图显示 timeline kinds (DATA-56). `stat` is omitted until a matched embed
  * exists; `pipeTrace` also carries the emulate native fallback.
  */
-export type TimelineTraceKind = 'communication' | 'warpOccupy' | 'pipeTrace';
+export type TimelineTraceKind = 'communication' | 'occupancy' | 'warpOccupy' | 'pipeTrace';
 
 /** A selectable timeline source present in the leaf pack. */
 export interface TimelineTraceOption {

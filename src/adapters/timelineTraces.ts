@@ -1,6 +1,6 @@
 /**
- * Multi-timeline catalog (§11.14 多流水显示): discover Communication / PipeTrace /
- * SimtWarp CTEF embeds and build one SwimlaneModel per present file.
+ * Multi-timeline catalog (§11.14 多流水显示): discover Communication / Occupancy /
+ * PipeTrace / SimtWarp CTEF embeds and build one SwimlaneModel per present file.
  */
 
 import type {
@@ -18,10 +18,19 @@ export const TIMELINE_TRACE_CATALOG: ReadonlyArray<{
   id: TimelineTraceKind;
   names: readonly string[];
 }> = [
-  { id: 'communication', names: ['Communication.json', 'communication.json'] },
+  {
+    id: 'communication',
+    names: ['CommunicationTrace.json', 'Communication.json', 'communication.json'],
+  },
+  { id: 'occupancy', names: ['Occupancy.json', 'occupancy.json'] },
   {
     id: 'warpOccupy',
-    names: ['SimtWarpOccpy.json', 'SimtWarpOccupy.json', 'simt_warp_occupancy.json'],
+    names: [
+      'SimtWarpOccupancy.json',
+      'SimtWarpOccpy.json',
+      'SimtWarpOccupy.json',
+      'simt_warp_occupancy.json',
+    ],
   },
   { id: 'pipeTrace', names: ['PipeTrace.json', 'pipetrace.json'] },
 ];
