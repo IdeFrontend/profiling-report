@@ -35,9 +35,12 @@ Time units in CSVs are typically **microseconds** (`*(us)`). Bandwidth columns u
 | [`L2Cache.csv`](L2Cache.csv.md) | — | Cache tab / L2 hit-rate panels |
 | [`ResourceConflictRatio.csv`](ResourceConflictRatio.csv.md) | — | Stall/conflict insights in details |
 | [`trace.json`](trace.json.md) | Swimlane lanes and event intervals (legacy when no §11.14 catalog file) | Dependency overlays if args provide them; markers |
-| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
-| [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog |
-| [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog |
+| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / Occupancy / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
+| [`CommunicationTrace.json`](CommunicationTrace.json.md) / legacy [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog; Communication Section (application) |
+| [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
+| [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog; Occupancy Section |
+| [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | — (schema open [DATA-64](../../context/questions/DATA.md)) | Application Communication per-device times |
+| [`summary.db`](summary.db.md) | Source PC sampling today; SourceCounter schema [DATA-65](../../context/decisions/DATA.md) (reader follow-on); unit map open ([DATA-66](../../context/questions/DATA.md)) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
 
 Sketches: [`docs/ui/`](../../ui/), [`1130/pipeline-display-filter`](../../ui/source/1130/PipelineDisplayFilter/screenshot.png).
 

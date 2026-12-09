@@ -41,7 +41,8 @@ No real Source pack adapted → omit `sourceCorrelation` and `'sourceTab'` ([DAT
 | VM field | Source embed(s) | Join key(s) | Derivation |
 |----------|-----------------|-------------|------------|
 | `assembly.lines` | [`objdump.txt`](../formats/compute/objdump.txt.md) | PC address | Parse insn rows; address + text columns |
-| `assembly` / source stall metrics | [`summary.db`](../formats/compute/summary.db.md) ([`pc_sampling`](../formats/compute/summary.db.md#pc_sampling) or [`PcSampling`](../formats/compute/summary.db.md#PcSampling)) | PC ↔ [`objdump.txt`](../formats/compute/objdump.txt.md) PC | Sampling Stall = sum of stall counters; optional instr / occupancy columns |
+| `assembly` / source stall metrics | [`summary.db`](../formats/compute/summary.db.md) ([`pc_sampling`](../formats/compute/summary.db.md#pc_sampling) or [`PcSampling`](../formats/compute/summary.db.md#PcSampling)) | PC ↔ [`objdump.txt`](../formats/compute/objdump.txt.md) PC | Sampling Stall = sum of stall counters; optional `Instructions_Executed` / `Warp_Occupancy` columns when present |
+| `assembly` / source SourceCounter metrics | [`summary.db`](../formats/compute/summary.db.md) ([`source_counter`](../formats/compute/summary.db.md#sourcecounter) / `SourceCounter`) | `Address` ↔ [`objdump.txt`](../formats/compute/objdump.txt.md) PC ([DATA-65](../context/decisions/DATA.md)) | Instruction executed / time / type, live register, cache-line count / utilization, ub bank conflict, active threads — **schema locked; reader follow-on** |
 | `files[].path` / `id` | [`symbolizer.json`](../formats/compute/symbolizer.json.md) | `Symbol.FileName` basename | One file per distinct basename; `id` = basename |
 | `sourceToAsm` (per file) / `asmToSource` | [`symbolizer.json`](../formats/compute/symbolizer.json.md) + [`objdump.txt`](../formats/compute/objdump.txt.md) | PC + `Line > 0` | Unmapped when `Line <= 0` ([DATA-54](../context/questions/DATA.md)) |
 | `files[].text` | [`.asc` / `.cpp` / `.h`](../formats/compute/symbolizer.json.md#source-text) pack embed | basename match to `FileName` | Else missing-embed placeholder; host may `resolveSourceFile` |
@@ -110,7 +111,7 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 
 ## Open
 
-DATA-52 (pack `.asc` rule / single JSON), DATA-54 (`Line: 0`), DATA-55 (extra compute metric columns), UI-57–59 (dock / heat tint). Emulate Cross-Instruction Bank Conflicts ([DATA-61](../context/decisions/DATA.md)) and SIMD Stall Sampling ([DATA-64](../context/decisions/DATA.md) / [UI-69](../context/decisions/UI.md)) shipped; remaining emulate Source follow-ons ride interim [DATA-53b](../context/decisions/interim/DATA.md#data-53b)–[DATA-53e](../context/decisions/interim/DATA.md#data-53e) / [UI-53a](../context/decisions/interim/UI.md#ui-53a).
+DATA-52 (pack `.asc` rule / single JSON), DATA-54 (`Line: 0`), DATA-55 (remaining compute Source metrics / fixtures), [DATA-65](../context/decisions/DATA.md) (SourceCounter schema; reader follow-on), UI-57–59 (dock / heat tint). Emulate Cross-Instruction Bank Conflicts ([DATA-61](../context/decisions/DATA.md)) and SIMD Stall Sampling ([DATA-64](../context/decisions/DATA.md) / [UI-69](../context/decisions/UI.md)) shipped; remaining emulate Source follow-ons ride interim [DATA-53b](../context/decisions/interim/DATA.md#data-53b)–[DATA-53e](../context/decisions/interim/DATA.md#data-53e) / [UI-53a](../context/decisions/interim/UI.md#ui-53a).
 
 ## Specs / code
 

@@ -5,6 +5,7 @@
 Flat list of leaf embeds (one markdown file per pack section). File name is `{section}.md` — strip `.md` to get the exact FileInfo / payload basename.
 
 Shared container: [formats README](../README.md). Emulate: [../emulate/FORMAT.md](../emulate/FORMAT.md).
+Producer collection Sections (Sets / Replay Mode): [COLLECTION_SECTIONS.md](COLLECTION_SECTIONS.md).
 Producer field catalog notes: [SCHEMA.md](SCHEMA.md). UI fill crosswalk: [METRICS_AND_TRACE.md](METRICS_AND_TRACE.md). View packets: [../../views/](../../views/).
 
 ## Sections
@@ -12,6 +13,7 @@ Producer field catalog notes: [SCHEMA.md](SCHEMA.md). UI fill crosswalk: [METRIC
 | Section |
 |---------|
 | [`ArithmeticUtilization.csv`](ArithmeticUtilization.csv.md) |
+| [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) |
 | [`HardwareInfo.jsonl`](HardwareInfo.jsonl.md) |
 | [`L2Cache.csv`](L2Cache.csv.md) |
 | [`Memory.csv`](Memory.csv.md) |
@@ -19,9 +21,12 @@ Producer field catalog notes: [SCHEMA.md](SCHEMA.md). UI fill crosswalk: [METRIC
 | [`MemoryL1.csv`](MemoryL1.csv.md) |
 | [`MemoryUB.csv`](MemoryUB.csv.md) |
 | [`objdump.txt`](objdump.txt.md) |
+| [`Occupancy.json`](Occupancy.json.md) |
 | [`OpBasicInfo.csv`](OpBasicInfo.csv.md) |
 | [`PipeTrace.json`](PipeTrace.json.md) |
+| [`CommunicationTrace.json`](CommunicationTrace.json.md) |
 | [`Communication.json`](Communication.json.md) |
+| [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) |
 | [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) |
 | [`PipeUtilization.csv`](PipeUtilization.csv.md) |
 | [`ResourceConflictRatio.csv`](ResourceConflictRatio.csv.md) |
@@ -33,7 +38,8 @@ Producer field catalog notes: [SCHEMA.md](SCHEMA.md). UI fill crosswalk: [METRIC
 
 ## Notes
 
-- §11.14 流水视图显示 catalog embeds (`Communication.json` / `PipeTrace.json` / `SimtWarpOccpy.json`, µs) win over classic [`trace.json`](trace.json.md) when present ([DATA-56](../../context/decisions/DATA.md)).
+- §11.14 流水视图显示 catalog embeds (preferred: [`CommunicationTrace.json`](CommunicationTrace.json.md) / [`Occupancy.json`](Occupancy.json.md) / [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / [`PipeTrace.json`](PipeTrace.json.md); legacy: [`Communication.json`](Communication.json.md) / [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md); µs) win over classic [`trace.json`](trace.json.md) when present ([DATA-56](../../context/decisions/DATA.md)).
 - Optional Ascend C / C++ source text embeds (`.asc` / `.cpp` / `.h`) have **variable** basenames; matching rules live under [`symbolizer.json.md`](symbolizer.json.md#source-text).
-- Nested SQLite tables `pc_sampling` / `PcSampling` are specified **inside** [`summary.db.md`](summary.db.md), not as separate files.
+- Nested SQLite tables (`pc_sampling` / `PcSampling`, SourceCounter, unit mapping) are specified **inside** [`summary.db.md`](summary.db.md), not as separate files.
 - Lookup accepts `Summary.jsonl` / `SUMMARY.jsonl` as the same embed; only [`summary.jsonl.md`](summary.jsonl.md) is kept.
+- Producer Section / Set / Replay Mode matrix: [`COLLECTION_SECTIONS.md`](COLLECTION_SECTIONS.md).

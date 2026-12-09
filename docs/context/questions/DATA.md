@@ -87,9 +87,9 @@ Open **DATA** questions (file/field/formula data mapping). Status enum, prefix t
 
 **Question:** Which pack embeds fill the Source / SASS metric columns named in `npu-compute性能优化` §11.4.2.3 — Instruction executed, Instruction time, sampling stall (+ reason breakdown), warp occupancy, Cache line count / utilization, live register, branch efficiency (asm also: Instruction type, register status)? Confirm Sampling Stall = sum of `pc_sampling` counters.
 
-**Answer so far:** Spec lists stall reasons matching `summary.db` (`IBuf empty`, `Nop cycles`, `Scoreboard not ready`, … — § / PC Sampling). Warp occupancy via hibit SIMT API (doc §11.7). gather_2d pack today only ships stall counters in `summary.db`. Interim: `samplingStall` = sum of those columns (+ tooltip breakdown); other columns stay `0` / omitted until embeds exist.
+**Answer so far:** Spec lists stall reasons matching `summary.db` (`IBuf empty`, `Nop cycles`, `Scoreboard not ready`, … — § / PC Sampling). Sampling Stall = sum of those counters (tooltip breakdown). **SourceCounter** table in the same embed fills Instruction executed / time / type, live register, cache-line count / utilization, ub bank conflict, and active threads when present ([DATA-65](../decisions/DATA.md)). Warp occupancy via hibit SIMT API (doc §11.7 / Occupancy Section) — not SourceCounter. Still open: branch efficiency, register status, and fixtures that ship those columns; gather_2d today only ships stall counters. Until a SourceCounter reader lands, non-stall compute columns stay `0` / omitted.
 
-**Specs when answered:** [source-correlation](../../../specs/core/source-correlation.spec.md), [compute/FORMAT](../../formats/compute/FORMAT.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md).
+**Specs when answered:** [source-correlation](../../../specs/core/source-correlation.spec.md), [compute/FORMAT](../../formats/compute/FORMAT.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [`summary.db.md`](../../formats/compute/summary.db.md).
 
 <a id="data-58"></a>
 
@@ -104,3 +104,23 @@ Open **DATA** questions (file/field/formula data mapping). Status enum, prefix t
 **Answer so far (2026-11-17):** Prefer packed `Roofline*.csv` gated by `AnalysisState` `roofline` passed; convert Y/peaks GOPS → TOps/s (`/1000`); draw the producer HTML all-on roof set (per-unit compute×bandwidth cross-product); new series id `aic-tf32-hf32`; point color by execution-mode heuristic; `roofline.json` fallback only. Point tip labels keep the full `FunctionName` (no 45-char truncate). See DATA-57a.
 
 **Specs when answered:** [roofline](../../views/roofline.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-016, [view-models](../../../specs/core/view-models.spec.md), [RooflinePanel.spec.md](../../../src/ui/StatsAside/RooflinePanel/RooflinePanel.spec.md).
+
+### DATA-64 — `app_communication_summary.jsonl` schema and UI
+
+**Status:** `open`
+
+**Question:** What is the exact record shape of producer `app_communication_summary.jsonl` (field names, types, time units), and should the viewer feed **new summary cards**, only **augment/replace** the existing `OpInfoSummary` duration-breakdown bar ([UI-33](../decisions/UI.md)), or both?
+
+**Context:** Communication Section, application replay, no Set. Producer text: per-device computation / communication / overlap times when devices are identified. Inventory: [`app_communication_summary.jsonl.md`](../../formats/compute/app_communication_summary.jsonl.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md). Board: [#365](https://github.com/IdeFrontend/profiling-report/issues/365) (`needs-decision`, parent [#364](https://github.com/IdeFrontend/profiling-report/issues/364)).
+
+**Specs when answered:** [`app_communication_summary.jsonl.md`](../../formats/compute/app_communication_summary.jsonl.md), [report-summary](../../views/report-summary.md), [view-models](../../../specs/core/view-models.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md).
+
+### DATA-66 — `summary.db` unit mapping table
+
+**Status:** `open`
+
+**Question:** What is the producer **单位映射表** (unit mapping table) inside `summary.db` — name, columns — and which UI surface consumes it? Do not confuse with Memory* CSV → topology `EDGE_MAP`.
+
+**Context:** Called out with SourceCounter / expanded `summary.db` role. Stub: [`summary.db.md#unit-mapping`](../../formats/compute/summary.db.md#unit-mapping). Board: [#367](https://github.com/IdeFrontend/profiling-report/issues/367).
+
+**Specs when answered:** [`summary.db.md`](../../formats/compute/summary.db.md), owning view packet once Product names the surface.

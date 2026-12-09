@@ -7,6 +7,7 @@ Hub for profiling-report **on-disk inputs** (shared **`.npu-rep` container**, pa
 |-----|------|
 | **This file** (`README.md`) | Container binary + profile index + detection |
 | [compute/FORMAT.md](compute/FORMAT.md) | Compute profile — flat `filename.md` section inventory |
+| [compute/COLLECTION_SECTIONS.md](compute/COLLECTION_SECTIONS.md) | Compute producer Sections → Set / Replay Mode → embeds |
 | [compute/SCHEMA.md](compute/SCHEMA.md) | Compute field catalog (producer PDF, 2026-10-23) |
 | [compute/METRICS_AND_TRACE.md](compute/METRICS_AND_TRACE.md) | Compute embed column detail (UI fills: [../views/](../views/)) |
 | [emulate/FORMAT.md](emulate/FORMAT.md) | Emulate profile — flat `filename.md` section inventory |

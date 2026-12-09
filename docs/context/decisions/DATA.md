@@ -404,16 +404,16 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-56
 
-- **Resolved:** 2026-11-12
+- **Resolved:** 2026-11-12 (amended 2026-12-09 — preferred producer basenames + `occupancy` kind)
 - **Question:** Which CTEF embeds feed 流水视图显示, and how does the viewer switch among them?
 - **Decision:**
-  1. Catalog (µs CTEF): `Communication.json` → **communication 通信**; `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json` → **warp occupy**; `PipeTrace.json` → **pipe trace**.
+  1. Catalog (µs CTEF): preferred `CommunicationTrace.json` (legacy `Communication.json`) → **communication 通信**; preferred `SimtWarpOccupancy.json` (legacy `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json`) → **warp occupy**; `Occupancy.json` → **occupancy** (task / block; distinct from warp occupy and PIPE 占用率); `PipeTrace.json` → **pipe trace**.
   2. Menu is **single-select** (times are inconsistent across traces). Show the toolbar control only when ≥2 catalog files are present; omit unmatched options (including design **stat** until a matched embed exists).
   3. Default selection prefers **pipeTrace** when present.
   4. Classic `trace.json` (ns) remains the legacy fallback when the catalog is empty — not a menu row.
-  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **warpOccupy** hides the charts even when Sampling counters exist.
-- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md)
-- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19).
+  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **occupancy** / **warpOccupy** hides the charts even when Sampling counters exist.
+- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19); producer Section/file rename inventory [#364](https://github.com/IdeFrontend/profiling-report/issues/364) (2026-12-09).
 
 ---
 
@@ -605,3 +605,29 @@ Format and statuses: [README.md](README.md).
   6. **Fixture:** [`gelu.npu-rep`](../../../data/gelu.npu-rep) ships multi-reason `SIMDStallsByAddr.StallsJson` (totals from producer `SIMDSamplingStats`) + `SIMDStallReasonTypes` so playground stack bars paint.
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [SIMDStallsByAddr](../../formats/emulate/SIMDStallsByAddr.csv.md), [SIMDSamplingStats](../../formats/emulate/SIMDSamplingStats.csv.md), [SIMDStallReasonTypes](../../formats/emulate/SIMDStallReasonTypes.csv.md), [SIMDStallsByLine](../../formats/emulate/SIMDStallsByLine.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [UI-69](./UI.md)
 - **Source:** Product UI Spec on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06): Assembly column with multi-color horizontal bars per stall reason + hover tip.
+
+## DATA-65
+
+- **Resolved:** 2026-12-09
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-65; board [#366](https://github.com/IdeFrontend/profiling-report/issues/366)
+- **Question:** What are the authoritative `summary.db` table name(s) and columns for Section **SourceCounter**, and how do they join Source / SASS (PC key)?
+- **Decision:**
+  1. **Table:** Section **SourceCounter** writes one SQLite table in [`summary.db`](../../formats/compute/summary.db.md). Prefer name **`source_counter`**; also accept **`SourceCounter`** (same dual-spelling pattern as `pc_sampling` / `PcSampling`). Distinct from PC-sampling stall tables; both may coexist in one DB.
+  2. **Join key:** column **`Address`** (integer PC). Normalize to hex `pcOffset` the same way as `PcSampling.address` for joins to [`objdump.txt`](../../formats/compute/objdump.txt.md) / symbolizer.
+  3. **Columns → Source | SASS metrics** (producer display / prose names):
+
+     | Producer field | Fills |
+     |---|---|
+     | Instruction executed | Instructions Executed |
+     | Instruction time | Instruction time |
+     | Instruction type | Instruction type (asm) |
+     | live register | live register |
+     | avg.cache_lines_num | Cache line count |
+     | avg.cache_line_utilization (percent) | Cache line Utilization |
+     | ub bank conflict | UB bank conflict count (SIMT SourceCounter; not emulate Cross-Instruction) |
+     | active threads | SIMT active thread count |
+
+  4. **Stalls / warp occupancy stay elsewhere:** Sampling Stall = sum of `pc_sampling` / `PcSampling` counters. Warp occupancy remains on the SIMT Occupancy / hibit path, not this table. Open [DATA-55](../questions/DATA.md) stays `partial` for warp occupancy / branch efficiency / register status / fixtures.
+  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. Reader implementation is a follow-on slice; this decision is the normative schema.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** npu-compute性能优化 §11.4.2.3 + SourceCounter collection sections + SourceCounter grid screenshot; [#366](https://github.com/IdeFrontend/profiling-report/issues/366).

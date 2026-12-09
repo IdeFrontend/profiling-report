@@ -1227,7 +1227,7 @@ export function adaptPayloads(payloads: Record<string, Uint8Array>): AdaptedRepo
     'CoreTypes.csv': coreTypes ? decodeUtf8(coreTypes) : undefined,
   });
   if (memoryHeatmap) reportModel.memoryHeatmap = memoryHeatmap;
-  // §11.14 catalog (Communication / PipeTrace / SimtWarp) wins over classic trace.json.
+  // §11.14 catalog (Communication / Occupancy / PipeTrace / SimtWarp) wins over classic trace.json.
   const catalog = buildTimelineTraceBundle(payloads, reportModel.pipeOccupancy);
   const swimlaneModel =
     catalog?.swimlaneModel ?? swimlaneFromClassicTraceJson(payloads, reportModel.pipeOccupancy);

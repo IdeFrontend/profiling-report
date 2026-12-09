@@ -1,16 +1,22 @@
-# `summary.db` (PC sampling)
+# `summary.db` (PC sampling + SourceCounter)
 
 | | |
 |--|--|
 | **Embed** | `summary.db` |
 | **FileInfo `type` (160-byte)** | `5` (sqlite3) |
 | **Required for Source tab?** | One of [symbolizer.json](symbolizer.json.md) / summary.db |
+| **Producer Sections** | CSV-producing Sections, **PmSampling**, and/or **SourceCounter** ([COLLECTION_SECTIONS](COLLECTION_SECTIONS.md)) |
+| **Replay mode** | kernel |
 | **Index** | [FORMAT.md](FORMAT.md) |
 | **View** | [source](../../views/source.md) |
-| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) |
-| **Open** | [DATA-55](../../context/questions/DATA.md) (extra metric columns) |
+| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling only today; SourceCounter reader is a follow-on ([DATA-65](../../context/decisions/DATA.md)) |
+| **Open** | [DATA-55](../../context/questions/DATA.md) (remaining compute Source metrics / fixtures); [DATA-66](../../context/questions/DATA.md) unit mapping |
 
-SQLite. Reader accepts **exactly one** of two producer schemas (no mixing; case-significant column names). Prefer [`pc_sampling`](summary.db.md#pc_sampling) when both table names exist.
+SQLite. Generated when valid CSV data is written to the database, or when a **PmSampling** or **SourceCounter** collection completes. Metric CSVs may also appear as same-named tables ([SCHEMA.md](SCHEMA.md) § `summary.db`).
+
+## PC sampling (adapted)
+
+Reader accepts **exactly one** of two producer schemas (no mixing; case-significant column names). Prefer [`pc_sampling`](summary.db.md#pc_sampling) when both table names exist.
 
 **Sampling Stall** on a PC = sum of present stall counters (tooltip breakdown). Mapped source lines: sum stall + instructions; average occupancy. Hosts must `await ensurePcSamplingSql()` (or use ProfilingReport’s load path) before adapting packs with `summary.db`. Corrupt / missing sql.js → warn + zero stalls; report still loads.
 
@@ -100,3 +106,41 @@ Reader normalizes `address` to hex `pcOffset` for joins against [`objdump.txt`](
 
 - Alternate fixture spelling: [pc_sampling](summary.db.md#pc_sampling)
 - Embed rules: [summary.db](summary.db.md)
+
+## SourceCounter / `source_counter` {#sourcecounter}
+
+| | |
+|--|--|
+| **Parent embed** | [`summary.db`](summary.db.md) |
+| **Table name** | Prefer `source_counter`; also accept `SourceCounter` ([DATA-65](../../context/decisions/DATA.md)) |
+| **Producer Section** | **SourceCounter** (Set `full`, kernel) |
+| **Index** | [FORMAT.md](FORMAT.md) |
+| **Decision** | [DATA-65](../../context/decisions/DATA.md) |
+
+Distinct from [`pc_sampling`](summary.db.md#pc_sampling) / [`PcSampling`](summary.db.md#PcSampling); both may coexist in one DB. Pairs with [`objdump.txt`](objdump.txt.md) when SourceCounter (or PmSampling) is collected.
+
+**Join:** column **`Address`** (integer PC) → hex `pcOffset` (same normalization as `PcSampling.address`) for joins against [`objdump.txt`](objdump.txt.md) / symbolizer.
+
+| Column (producer display / prose) | Source \| SASS fill |
+|-----------------------------------|---------------------|
+| `Address` | Join key (not a metric column) |
+| Instruction executed | Instructions Executed |
+| Instruction time | Instruction time |
+| Instruction type | Instruction type (asm) |
+| live register | live register |
+| avg.cache_lines_num | Cache line count |
+| avg.cache_line_utilization (percent) | Cache line Utilization |
+| ub bank conflict | UB bank conflict count (SIMT SourceCounter; not emulate Cross-Instruction) |
+| active threads | SIMT active thread count |
+
+Readers match columns case-insensitively after normalizing spaces / dots / underscores. **Not adapted yet** — `readPcSamplingDb` ignores this table until a SourceCounter reader lands; until then compute non-stall columns stay 0 / omitted ([DATA-55](../../context/questions/DATA.md)).
+
+## Unit mapping table {#unit-mapping}
+
+| | |
+|--|--|
+| **Parent embed** | [`summary.db`](summary.db.md) |
+| **Producer name** | 单位映射表 (unit mapping) |
+| **Open** | [DATA-66](../../context/questions/DATA.md) · board [#367](https://github.com/IdeFrontend/profiling-report/issues/367) |
+
+Table name, columns, and consuming UI surface are **open**. Not the viewer’s Memory* CSV → topology `EDGE_MAP`. Stub only until DATA-66.
