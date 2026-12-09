@@ -92,6 +92,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Changelog
 
+- **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.
 - **2026-12-08** — Optional SIMD Stall Sampling stackBar (DATA-64 / UI-69 / #183): PR-SRC-021.
 - **2026-12-07** — Optional Cross-Instruction Bank Conflicts column (DATA-61 / #184): PR-SRC-020.
 - **2026-11-26** — Emulate adapter uses the current `SourceLines` layout (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) as complete file text, with `AsmMetrics` / `SourceLineMetrics` mapping fallbacks (`PR-SRC-019`). Legacy 2-column packs keep the collapsed view.
