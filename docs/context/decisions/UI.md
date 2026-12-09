@@ -400,7 +400,7 @@ Format and statuses: [README.md](README.md).
 ## UI-69
 
 - **Resolved:** 2026-12-02
-- **Was:** Issue report (no prior open-question row)
+- **Was:** Issue report (no prior open-question row). Filed on this branch as UI-66; master has since used UI-66 for AICore utilization (#180), so this entry is UI-69.
 - **Question:** How should the Assembly view make instruction names, instruction types, and operands easier to scan ([#299](https://github.com/IdeFrontend/profiling-report/issues/299))?
 - **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.6:1 on every row plane.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-035`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
