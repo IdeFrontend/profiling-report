@@ -34,18 +34,20 @@ The library also owns the **session state types** the host pushes down to drive 
 
 ```ts
 type CannbotSessionStatus = 'running' | 'completed' | 'stopped' | 'error' | 'unknown'
-type CannbotSessions = Partial<Record<CannbotScope, { sessionId: string; status: CannbotSessionStatus }>>
+type CannbotSessions = Partial<Record<CannbotScope, { sessionId: string; status: CannbotSessionStatus | 'starting' | 'stopping' }>>
 ```
 
 **`CannbotSessionStatus` mirrors the cannwork companion extension's `SessionStatus`.** The mapping record is `reportPath → scope → latest session` on the host side; the library only ever receives the **flattened latest-per-scope snapshot** for the open report (`CannbotSessions`), never the full history — the host guarantees "only the latest sessionId is kept" per (report, scope).
 
-**Three-state derivation (the scope state machine).** For each scope the UI derives exactly one button state from `sessions[scope]`:
+**Button state by section.** The UI reads `sessions[scope]` to decide which button appears and whether it is enabled:
 
-- no key (never started, or the host never pushed sessions) → **idle**, which shows 分析.
-- `status === 'running'` → **running**, which shows 正在分析. Clicking it asks the host to stop the session.
-- a key with any **non-`running`** status (`completed` / `stopped` / `error` / **`unknown`**) → **settled**, which shows 分析.
+- no key (no session or pending request) → **idle**, which shows 分析.
+- `starting` → shows disabled 分析 until the host receives a session ID or the request fails.
+- `running` → shows 正在分析. Clicking it requests Stop for the session.
+- `stopping` → keeps 正在分析 disabled while the stop request is in flight. A confirmed stop restores 分析. If the session is still running after a failed stop, 正在分析 becomes clickable again.
+- `completed`, `stopped`, `error` or `unknown` → **settled**, which shows 分析.
 
-The stats aside hides 引用 and 查看 for 1130 pending CANNWork API integration in 1209.
+The stats aside always shows **引用** in each action group. **查看** requires a nonblank session ID for that scope and is available during analysis as well as after it ends.
 
 `unknown` counts as settled on purpose: an unreadable status still proves a session existed, and a settled row stays clickable. States are **per-scope independent** — one scope running never changes another scope's buttons. The component layer renders this contract in [`CannbotActions`](../../src/ui/StatsAside/CannbotActions.vue) (see [StatsAside](../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-044); this spec owns the derivation rule itself.
 
@@ -53,7 +55,7 @@ The stats aside hides 引用 and 查看 for 1130 pending CANNWork API integratio
 
 1. **PR-CANNBOT-001** — Fixed fields and meta fallbacks.
 2. **PR-CANNBOT-002** — Scope data mapping reuses view model.
-3. **PR-CANNBOT-003** — Session three-state derivation: missing key → idle; `running` → running; every other status (`completed` / `stopped` / `error` / `unknown`) → settled; scopes derive independently of each other.
+3. **PR-CANNBOT-003** — Requests in flight disable controls.
 
 ## Edge Cases
 
@@ -63,8 +65,8 @@ The stats aside hides 引用 and 查看 for 1130 pending CANNWork API integratio
 | report null / undefined | `op_name` `''`; `data` is `{}` |
 | csvTexts has no file matching the scope's tables | `csvTexts` key omitted |
 | Optional section absent | That key omitted; always-present keys stay |
-| `sessions` missing / scope key missing | That scope is idle and shows 分析 |
-| `status: 'unknown'` | That scope is settled and shows 分析 |
+| `sessions` missing / scope key missing | That scope shows 分析 and 引用 |
+| `status: 'unknown'` with a session ID | That scope shows 分析, 引用 and 查看 |
 
 ## Dependencies
 

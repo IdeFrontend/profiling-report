@@ -66,9 +66,10 @@ import {
   type TimeDisplayMode,
   type ViewFullCsvPayload,
 } from '../../domain/types';
-import { buildCannbotPayload } from '../../domain/cannbot';
+import { buildCannbotPayload, buildCannbotReferenceContext } from '../../domain/cannbot';
 import type {
   CannbotPayload,
+  CannbotReferenceContext,
   CannbotReportMeta,
   CannbotScope,
   CannbotSessions,
@@ -264,7 +265,7 @@ const emit = defineEmits<{
   'open-pipe-details': [];
   'cannbot-request': [payload: CannbotPayload];
   'open-cannbot-stop': [scope: CannbotScope];
-  'cannbot-reference': [scope: CannbotScope];
+  'cannbot-reference': [scope: CannbotScope, context: CannbotReferenceContext];
   'cannbot-view': [scope: CannbotScope];
   'perform-optimization': [payload: { report_path: string; op_name: string }];
   'open-cannwork': [];
@@ -2528,23 +2529,35 @@ function onOpenPerformanceHints() {
   hintsDockOpen.value = true;
 }
 
-/** cannbot 防抖（所有图标共享一把 1s 冷却锁）：首击立即触发，窗口内的后续点击（误操作连点）不再 emit。 */
 const CANNBOT_EMIT_COOLDOWN_MS = 1000;
+const lastCannbotClickByScope = new Map<CannbotScope, number>();
 
-const emitCannbot = cooldown(
-  (scope: CannbotScope) =>
-    emit('cannbot-request', buildCannbotPayload(scope, report.value, props.reportMeta, asideRef.value?.cannbotBaselines)),
-  CANNBOT_EMIT_COOLDOWN_MS,
+// 分析和停止占用同一个按钮位置。切换后仍拦截这次连点的下一击。
+function cooldownCannbotButton(action: (scope: CannbotScope) => void): (scope: CannbotScope) => void {
+  const emitAfterCooldown = cooldown((scope: CannbotScope) => {
+    lastCannbotClickByScope.set(scope, Date.now());
+    action(scope);
+  }, CANNBOT_EMIT_COOLDOWN_MS);
+
+  return (scope) => {
+    if (Date.now() - (lastCannbotClickByScope.get(scope) ?? -Infinity) >= CANNBOT_EMIT_COOLDOWN_MS) {
+      emitAfterCooldown(scope);
+    }
+  };
+}
+
+const emitCannbot = cooldownCannbotButton((scope) =>
+  emit('cannbot-request', buildCannbotPayload(scope, report.value, props.reportMeta, asideRef.value?.cannbotBaselines)),
 );
 
-/* R9 防连点：本次新增的全部用户按钮沿用同一把 1s 冷却锁（首击放行，冷却期内忽略重复点击）。 */
-const emitCannbotStop = cooldown(
-  (scope: CannbotScope) => emit('open-cannbot-stop', scope),
-  CANNBOT_EMIT_COOLDOWN_MS,
-);
+const emitCannbotStop = cooldownCannbotButton((scope) => emit('open-cannbot-stop', scope));
 
 const emitCannbotReference = cooldown(
-  (scope: CannbotScope) => emit('cannbot-reference', scope),
+  (scope: CannbotScope) => emit(
+    'cannbot-reference',
+    scope,
+    buildCannbotReferenceContext(report.value, props.reportMeta, asideRef.value?.cannbotBaselines),
+  ),
   CANNBOT_EMIT_COOLDOWN_MS,
 );
 

@@ -2805,7 +2805,8 @@ describe('StatsAside', () => {
     expect(titleBtn.find('.pr-stack-section__title').exists()).toBe(true);
     expect(titleBtn.find('svg').exists()).toBe(true);
     const actions = head.get('.pr-pipe-head__actions');
-    expect(actions.findAll('button').map((b) => b.attributes('data-testid'))).toEqual(['cannbot-memory']);
+    expect(actions.findAll('button').map((b) => b.attributes('data-testid')))
+      .toEqual(['cannbot-memory', 'cannbot-memory-reference']);
     // The bar's 全屏 is the aside's only fullscreen control (MemoryTopologyPanel PR-MEMTOP-014);
     // it sits inside the panel, after the zoom controls, and only when the aside asks for it.
     const bar = withTopo.get('[data-testid="topology-controls"]');
@@ -3912,7 +3913,7 @@ describe('StatsAside', () => {
     expect(rooflineActions.parentElement!.classList.contains('pr-pipe-head__actions')).toBe(true);
     const rooflineSection = wrapper.get('[data-testid="stats-roofline"]');
     expect(rooflineSection.element.contains(rooflineActions)).toBe(true);
-    expect(rooflineActions.querySelectorAll('button')).toHaveLength(1);
+    expect(rooflineActions.querySelectorAll('button')).toHaveLength(2);
 
     const empty = mount(StatsAside, { props: { report: report({}) } });
     expect(empty.find('[data-testid="cannbot-summary"]').exists()).toBe(true);
@@ -3967,7 +3968,7 @@ describe('StatsAside', () => {
     expect(csvOnly.emitted('open-cannbot')).toEqual([['compute'], ['memory']]);
   });
 
-  it('PR-STATS-044d: each scope shows analysis or stop without reference and view', () => {
+  it('PR-STATS-044d: each scope shows Reference and only its own View', () => {
     const wrapper = mount(StatsAside, {
       props: {
         report: cannbotEntryReport(),
@@ -3980,8 +3981,13 @@ describe('StatsAside', () => {
       },
     });
 
-    expect(wrapper.findAll('.pr-cannbot-actions button').map((button) => button.attributes('data-testid')).sort())
-      .toEqual(['cannbot-compute', 'cannbot-memory', 'cannbot-roofline', 'cannbot-summary']);
+    for (const scope of ['summary', 'compute', 'memory', 'roofline']) {
+      const button = wrapper.get(`[data-testid="cannbot-${scope}"]`);
+      const actions = button.element.parentElement!;
+      const ids = [`cannbot-${scope}`, `cannbot-${scope}-reference`];
+      if (scope !== 'memory') ids.push(`cannbot-${scope}-view`);
+      expect(Array.from(actions.querySelectorAll('button'), (action) => action.dataset.testid)).toEqual(ids);
+    }
     const stopBtn = wrapper.get('[data-testid="cannbot-compute"]');
     expect(stopBtn.text()).toContain(t('cannbotAnalyzing'));
     expect(wrapper.get('[data-testid="cannbot-summary"]').attributes('aria-label')).toBe(t('cannbotAsk'));
@@ -4795,7 +4801,7 @@ describe('StatsAside', () => {
           memoryTopology: topologyFromArchDiagramMetrics(archCsv),
         }),
       ),
-    ).toEqual(['cannbot-compute', 'cannbot-memory']);
+    ).toEqual(['cannbot-compute', 'cannbot-compute-reference', 'cannbot-memory', 'cannbot-memory-reference']);
 
     // Compute-only emulate pack: the compute group still rides in the PIPE head.
     expect(
@@ -4808,12 +4814,12 @@ describe('StatsAside', () => {
           computeTables: [computeTable],
         }),
       ),
-    ).toEqual(['cannbot-compute']);
+    ).toEqual(['cannbot-compute', 'cannbot-compute-reference']);
 
     // CSV-only emulate pack (no PIPE / topology): the memory list keeps its group.
     expect(
       anchors(report({ profile: 'emulate', memoryTables: [memoryTable] })),
-    ).toEqual(['cannbot-memory']);
+    ).toEqual(['cannbot-memory', 'cannbot-memory-reference']);
 
     // DATA-47: emulate drives no summary chrome, so there is no summary anchor to host one.
     expect(

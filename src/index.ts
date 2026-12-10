@@ -68,6 +68,7 @@ export { buildCannbotPayload, CANNBOT_PROMPT } from './domain/cannbot';
 export type {
   CannbotBaselineContext,
   CannbotPayload,
+  CannbotReferenceContext,
   CannbotReportMeta,
   CannbotScope,
   CannbotSessionState,

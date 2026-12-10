@@ -4,7 +4,7 @@
 |----------------|
 | PR-STATS-*   |
 
-Right-side analytics panel: shell chrome (title, title-row **性能分析** link when hints exist, title-row **执行优化** pill, close on the report shell only, meta, 更多), stacked 报告统计 scroll (duration, roofline, PIPE, topology), and full-panel overlays for compute CSV, memory CSV, and hardware details. Each report section's CANNWork action entry is a **three-state button group** ([CannbotActions](./CannbotActions.vue)) driven by the host-pushed session state.
+Right-side analytics panel: shell chrome (title, title-row **性能分析** link when hints exist, title-row **执行优化** pill, close on the report shell only, meta, 更多), stacked 报告统计 scroll (duration, roofline, PIPE, topology), and full-panel overlays for compute CSV, memory CSV, and hardware details. Each report section's CANNWork action entry is a **button group** ([CannbotActions](./CannbotActions.vue)) driven by the host-pushed session state.
 
 ## Inputs
 
@@ -23,7 +23,7 @@ Right-side analytics panel: shell chrome (title, title-row **性能分析** link
 - **open-topology-fullscreen** — the panel bar's **全屏** control (`title`/`aria-label` **全屏** / Full screen, `MemoryTopologyPanel` **showFullscreen**), re-emitted for the parent, which covers `.pr-root` with the current topology model. Does not open the memory CSV overlay. Carries an optional second argument: the §11.2.3.2 **heat unit** clicked on the stacked diagram (PR-STATS-043), so the parent opens 全屏 already showing that unit — 点击一个 memory 进来则直接对应显示相应的内容.
 - **open-cannbot** — the scope's 分析 button click (idle or settled state) carries the section scope (summary/compute/memory/roofline).
 - **open-cannbot-stop** — the scope's **正在分析** button click (running state): host stops the session. The button itself is `data-testid="cannbot-{scope}"`, so the same selector that clicks idle 分析 clicks running 停止.
-- **cannbot-reference** / **cannbot-view** — retained host events for the scope's **引用** / **查看** actions. Both entries are hidden in every scope for 1130 pending CANNWork API integration in 1209.
+- **cannbot-reference** / **cannbot-view** — carry the section scope for **引用** / **查看**. Reference is always visible in the group. View appears once the host has a session ID for the scope, including while the analysis is running.
 
 ## Behavior
 
@@ -33,10 +33,12 @@ Localized **summary** title with decorative chart icon (L-axis + sparkline). Whe
 
 Overlay surfaces replace the stacked report: header title becomes **计算负载分析** / **内存负载分析** / **硬件信息详情**; the back control returns to the stack. Close and the **性能分析** link are **omitted** on overlay headers so × cannot dismiss the whole aside while drilled in. No mode-tab switcher on the stacked report. Header stays pinned; stacked body and overlay lists scroll in the remaining height.
 
-**cannbot entries (three-state button group, [`CannbotActions`](./CannbotActions.vue)).** One group per scope at the four anchors: right end of the meta row (summary), right of the section head on the compute, memory and roofline sections. Each follows its host — summary with the meta row, compute with the PIPE panel, memory with the memory panel, roofline with the Roofline card; the memory group stays even when that head has no drill-in entry. Button state is **per-scope independent**, derived only from `cannbotSessions[scope]`:
+**cannbot entries ([`CannbotActions`](./CannbotActions.vue)).** One group per scope at the four anchors: right end of the meta row (summary), right of the section head on the compute, memory and roofline sections. Each follows its host — summary with the meta row, compute with the PIPE panel, memory with the memory panel, roofline with the Roofline card; the memory group stays even when that head has no drill-in entry. Button state is **per-scope independent**, derived only from `cannbotSessions[scope]`:
 
 - **idle** (no key) shows the multi-colour **分析** icon. Clicking it emits **open-cannbot**.
-- **running** (`status === 'running'`) shows a stop glyph and the blue **正在分析** label. Clicking it emits **open-cannbot-stop**.
+- **starting** keeps **分析** visible and disabled while the host waits for a session ID.
+- **running** shows a stop glyph and the blue **正在分析** label. Clicking it emits **open-cannbot-stop**.
+- **stopping** shows the same stop button disabled while the host waits for the stop result.
 - **settled** (completed / stopped / error / unknown) shows **分析**. Clicking it emits **open-cannbot** to start another analysis.
 
 The `data-testid="cannbot-{scope}"` slot always lands on whichever button exists in the current state (idle 分析 / running 停止 / settled 分析), so the same selector reaches the primary action in every state. Clicking only emits — no overlay, no request; the invoking is the host's job.
@@ -134,10 +136,10 @@ Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX 
 30. **PR-STATS-025c** — Summary card grid shares the stack column with grey islands (no horizontal well inset; bottom pad `8px` only).
 31. **PR-STATS-026** — CANNWork actions render at the four section anchors and on compute/memory list titles in CSV-only mode. Compute and memory require payload tables. Roofline requires a visible Roofline section.
 32. **PR-STATS-027** — The idle / settled 分析 button click emits open-cannbot with the scope (`cannbot-{scope}` testid in both states).
-32b. **PR-STATS-044** — One action per session state. Idle and settled show **分析**. Running shows **正在分析**.
-32c. **PR-STATS-044b** — Analysis and stop emit with scope.
-32d. **PR-STATS-044c** — Missing session defaults to analysis.
-32e. **PR-STATS-044d** — Scopes render and emit independently. Both **引用** and **查看** are hidden.
+32b. **PR-STATS-044** — Reference persists and View follows session ID.
+32c. **PR-STATS-044b** — Actions emit with section scope.
+32d. **PR-STATS-044c** — View requires its own session.
+32e. **PR-STATS-044d** — Scopes render and emit independently.
 32f. **PR-STATS-045** — The **执行优化** pill (icon + localized label, `perform-optimization-trigger`) renders in the title row immediately left of close × and emits **perform-optimization** on click; it is not gated on capabilities or report content.
 32g. **PR-STATS-046** — The 详情 entry is the section **title + chevron button** (`pipe-details` / `topology-details`): title text, chevron and the gap between them all trigger it. Its click carries a **1s cooldown** (R9 防抖): the first click opens the overlay and emits immediately; repeats inside the window are swallowed; the next click after the window behaves normally.
 32h. **PR-STATS-047** — Emulate packs keep **分析** in the compute and memory sections they render. Emulate packs omit the summary section (DATA-47 / PR-STATS-007).
