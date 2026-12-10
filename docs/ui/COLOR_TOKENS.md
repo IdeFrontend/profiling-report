@@ -42,7 +42,7 @@ Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
 ## Assembly syntax (#299)
 
-The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-035`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.6:1 on every row plane it can land on — `#1E1E1E` (base), `#242424` (hover), `#2A2A2A` (current), `#252830` (correlated), `#2E323A` (correlated + current) and `#323232` (current hover). The lowest is the type ink at 4.61:1 on `#323232`; punctuation is 4.90:1 there.
+The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-036`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.6:1 on every row plane it can land on — `#1E1E1E` (base), `#242424` (hover), `#2A2A2A` (current), `#252830` (correlated), `#2E323A` (correlated + current) and `#323232` (current hover). The lowest is the type ink at 4.61:1 on `#323232`; punctuation is 4.90:1 there.
 
 | Token | Hex | Role |
 |-------|-----|------|
