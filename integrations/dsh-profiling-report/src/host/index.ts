@@ -1,0 +1,570 @@
+/**
+ * Host half: model-facing `npu_rep_html` tool + preview routes
+ * (`/bytes`, `/html`, `/assets/*`).
+ */
+import { mkdir, writeFile } from 'node:fs/promises'
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { compareReportsDetailed } from '../../../../src/compareSummary.ts'
+import { compareDescriptorName, serializeCompareDescriptor } from '../shared/compareDescriptor.ts'
+import { generateHtmlReport, type LocaleFlag } from '../shared/generateHtml.ts'
+import { PathNotAllowedError, routeRootsFor } from '../shared/pathAllowlist.ts'
+import { ReportTooLargeError, readReportBytes } from '../shared/readReportBytes.ts'
+import {
+  ASSET_ROUTE,
+  BASE64_TOO_LARGE_CODE,
+  BYTES_ROUTE,
+  HTML_ROUTE,
+  MAX_JSON_ENVELOPE_BYTES,
+} from '../shared/routes.ts'
+import { assetNames, readStaticAsset } from './staticAssets.ts'
+
+export const name = 'dsh-profiling-report'
+export const inject = ['tools', 'connection']
+
+interface FetchRoute {
+  path: string
+  methods: readonly string[]
+  requestBody?: 'buffered'
+  fetch: (request: Request) => Response | Promise<Response>
+}
+
+interface ConnectionFace {
+  fetch: { register(route: FetchRoute): unknown }
+}
+
+interface HostContext {
+  tools: { register(definition: unknown): unknown }
+  connection: ConnectionFace
+  effect(effect: () => unknown, label?: string): unknown
+}
+
+function json(value: unknown, status = 200): Response {
+  return Response.json(value, { status, headers: { 'cache-control': 'no-store' } })
+}
+
+async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const body: unknown = await request.json()
+    return body !== null && typeof body === 'object' ? body as Record<string, unknown> : null
+  } catch {
+    return null
+  }
+}
+
+function asLocale(value: unknown): LocaleFlag | string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+interface SessionHeader {
+  id?: unknown
+  cwd?: unknown
+}
+
+function sessionHeaderOf(exec: unknown): SessionHeader | undefined {
+  return (exec as { agent?: { session?: { header?: SessionHeader } } } | undefined)
+    ?.agent?.session?.header
+}
+
+interface SessionWorkspace {
+  /** Session working directory; hosts relative tool paths. */
+  cwd: string
+  /** Directories of inputs the tools accepted for this session. */
+  extraRoots: Set<string>
+}
+
+/**
+ * Workspace directories and tool-accessed roots learned from tool executions,
+ * keyed by session id. Preview routes use them as host-side roots; a request
+ * body never supplies roots or cwd.
+ */
+const sessionWorkspaces = new Map<string, SessionWorkspace>()
+
+/**
+ * Record a tool execution's session workspace and the directories of its
+ * inputs, so preview routes can read what the tools just accepted. Absolute
+ * inputs are recorded here; relative inputs resolved against an explicit
+ * `cwd` are recorded after the read, from the resolved path.
+ */
+function learnSessionWorkspace(exec: unknown, ...inputs: readonly string[]): SessionWorkspace | undefined {
+  const header = sessionHeaderOf(exec)
+  const id = typeof header?.id === 'string' ? header.id.trim() : ''
+  const cwd = typeof header?.cwd === 'string' ? header.cwd.trim() : ''
+  if (!id || !cwd) return undefined
+  let workspace = sessionWorkspaces.get(id)
+  if (!workspace) {
+    workspace = { cwd, extraRoots: new Set() }
+    sessionWorkspaces.set(id, workspace)
+  } else {
+    workspace.cwd = cwd
+  }
+  for (const input of inputs) {
+    const trimmed = input.trim()
+    if (trimmed && isAbsolute(trimmed)) workspace.extraRoots.add(dirname(trimmed))
+  }
+  return workspace
+}
+
+function envRoots(): string[] {
+  return (process.env.DSH_PROFILING_REPORT_ROOTS ?? '').split(delimiter)
+}
+
+function routeRoots(sessionId: string | undefined): string[] {
+  return routeRootsFor(sessionId, envRoots(), sessionWorkspaces)
+}
+
+function sessionWorkspaceFor(sessionId: string | undefined): string | undefined {
+  const id = sessionId?.trim()
+  return id ? sessionWorkspaces.get(id)?.cwd : undefined
+}
+
+function pathNotAllowed(): Response {
+  return json({ ok: false, error: { code: `${name}/path-not-allowed`, message: 'path not allowed' } }, 403)
+}
+
+function logRouteFailure(route: string, error: unknown): void {
+  console.error(`[${name}] ${route} failed`, error)
+}
+
+/**
+ * Roots for model tool paths: the workspace cwd plus each absolute input's
+ * directory. Tools are trusted (the model already has filesystem tools), so
+ * unlike preview routes they may widen the allowlist from their arguments.
+ */
+function rootsForReports(cwd: string | undefined, ...inputs: readonly string[]): string[] {
+  const roots: string[] = []
+  if (cwd) roots.push(cwd)
+  for (const input of inputs) {
+    const trimmed = input.trim()
+    if (trimmed && isAbsolute(trimmed)) roots.push(dirname(trimmed))
+  }
+  return [...new Set(roots)]
+}
+
+/** Model-facing detailed summary; the model translates it and does not analyze. */
+function formatComparisonSummary(
+  details: ReturnType<typeof compareReportsDetailed>,
+  currentPath: string,
+  baselinePath: string,
+): string {
+  const fmt = (value: number | null, unit: string): string =>
+    value == null ? 'n/a' : `${value} ${unit}`
+  const duration = details.metrics.find((metric) => metric.key === 'taskDurationUs')
+  const lines: string[] = [
+    'Brief metrics:',
+    `- Current: ${basename(currentPath)} — ${fmt(duration?.current ?? null, 'µs')}`,
+    `- Baseline: ${basename(baselinePath)} — ${fmt(duration?.baseline ?? null, 'µs')}`,
+    '',
+    'Differences by parameter (current vs baseline):',
+  ]
+  for (const metric of details.metrics) {
+    const delta = metric.magnitude == null
+      ? ', no reported difference'
+      : `, delta ${metric.magnitude} ${metric.unit}${metric.tone ? ` (${metric.tone})` : ''}`
+    lines.push(`- ${metric.label}: ${fmt(metric.current, metric.unit)} vs ${fmt(metric.baseline, metric.unit)}${delta}`)
+  }
+  lines.push('', 'Anomalies:')
+  if (details.anomalies.length === 0) lines.push('- None.')
+  else for (const anomaly of details.anomalies) lines.push(`- [${anomaly.severity}] ${anomaly.message}`)
+  lines.push('', 'Suggestions:')
+  if (details.suggestions.length === 0) lines.push('- None.')
+  else for (const suggestion of details.suggestions) lines.push(`- ${suggestion.message}`)
+  return lines.join('\n')
+}
+
+export function apply(ctx: HostContext): void {
+  ctx.tools.register(defineTool({
+    name: 'npu_rep_html',
+    description:
+      'Convert an Ascend/CANN .npu-rep (or classic cann-rep) profiling archive into one self-contained interactive HTML report for share/CI. Prefer opening the .npu-rep in the Files sidebar for in-Harness preview (native Vue mount).',
+    parameters: {
+      input: {
+        type: 'string',
+        required: true,
+        description: 'Path to the .npu-rep archive (absolute or workspace-relative).',
+      },
+      output: {
+        type: 'string',
+        description: 'Optional HTML output path. Defaults to <inputBasename>.html beside the archive.',
+      },
+      locale: {
+        type: 'string',
+        description: 'Optional locale: en or zh. Omit for the CLI default (Chinese).',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          htmlPath: { type: 'string', required: true },
+          inputPath: { type: 'string', required: true },
+          source: { type: 'string', required: true },
+          tag: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `Wrote interactive HTML report to ${value.htmlPath}. Open it in a browser or with Coding Tools HTML preview; for in-Harness analysis open the .npu-rep instead.`,
+      }],
+    },
+    presentResult: (_args, result) => ({
+      card: 'generic',
+      title: 'npu_rep_html',
+      content: result.content,
+    }),
+    async execute(args, exec: unknown) {
+      const session = learnSessionWorkspace(exec, args.input)
+      const generated = await generateHtmlReport({
+        input: args.input,
+        output: typeof args.output === 'string' ? args.output : undefined,
+        locale: asLocale(args.locale),
+        cwd: session?.cwd,
+        trustInput: true,
+      })
+      return {
+        htmlPath: generated.htmlPath,
+        inputPath: generated.inputPath,
+        source: generated.source,
+        tag: generated.tag ?? '',
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'npu_rep_compare',
+    description:
+      'Compare two Ascend/CANN profiling reports and open the native baseline comparison in the sidebar. Use when the user asks to compare report A with report B. Relative paths resolve against the Session working directory when available; pass cwd for another workspace.',
+    parameters: {
+      current: {
+        type: 'string',
+        required: true,
+        description: 'Path to the primary .npu-rep / .rep report.',
+      },
+      baseline: {
+        type: 'string',
+        required: true,
+        description: 'Path to the baseline .npu-rep / .rep report.',
+      },
+      operator: {
+        type: 'string',
+        description: 'Optional baseline operator id or name.',
+      },
+      cwd: {
+        type: 'string',
+        description: 'Optional workspace directory for relative paths.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          descriptorPath: { type: 'string', required: true },
+          currentPath: { type: 'string', required: true },
+          baselinePath: { type: 'string', required: true },
+          summary: { type: 'object', required: true, additionalProperties: true },
+          summaryText: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `The sidebar comparison is already open. Do NOT call any more tools, inspect the reports, or edit files. Reply with this final summary in the user's language and stop.\n\n${value.summaryText}\n\n[npu-rep-compare] ${JSON.stringify({ descriptorPath: value.descriptorPath, summary: value.summary })}`,
+      }],
+    },
+    presentResult: (_args, result) => ({
+      card: 'generic',
+      title: 'npu_rep_compare',
+      content: result.content,
+    }),
+    async execute(args, exec: unknown) {
+      const currentInput = typeof args.current === 'string' ? args.current.trim() : ''
+      const baselineInput = typeof args.baseline === 'string' ? args.baseline.trim() : ''
+      if (!currentInput || !baselineInput) {
+        throw new Error('npu_rep_compare requires current and baseline report paths')
+      }
+      const session = learnSessionWorkspace(exec, currentInput, baselineInput)
+      const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : session?.cwd
+      const roots = rootsForReports(cwd, currentInput, baselineInput)
+      if (roots.length === 0) {
+        throw new Error('npu_rep_compare: relative paths require cwd or a Session working directory')
+      }
+      const current = await readReportBytes({ input: currentInput, cwd, roots })
+      const baseline = await readReportBytes({ input: baselineInput, cwd, roots })
+      // Relative paths resolved through an explicit `cwd` live outside the
+      // session workspace; record their directories so preview routes can
+      // read the reports the tool just accepted.
+      session?.extraRoots.add(dirname(current.path))
+      session?.extraRoots.add(dirname(baseline.path))
+      const operator = typeof args.operator === 'string' && args.operator.trim()
+        ? args.operator.trim()
+        : undefined
+      // The tool accepts an operator id or display label; the comparison
+      // resolves it to the pack's stable id. The descriptor must carry that id
+      // so the sidebar seeds the same operator the chat summary used.
+      const details = compareReportsDetailed(current.bytes, baseline.bytes, operator)
+      const resolvedOperator = details.operator
+      const descriptorPath = join(
+        dirname(current.path),
+        '.dsh',
+        'compare',
+        compareDescriptorName(current.path, baseline.path, resolvedOperator),
+      )
+      await mkdir(dirname(descriptorPath), { recursive: true })
+      await writeFile(
+        descriptorPath,
+        serializeCompareDescriptor({
+          current: current.path,
+          baseline: baseline.path,
+          operator: resolvedOperator,
+        }),
+        'utf8',
+      )
+      // Tool results must be lossless JSON: drop undefined fields and use null.
+      const numberOrNull = (value: number | null | undefined): number | null =>
+        typeof value === 'number' && Number.isFinite(value) ? value : null
+      const durationMetric = details.metrics.find((metric) => metric.key === 'taskDurationUs')
+      const safeSummary = {
+        current: {
+          opName: details.current.opName ?? null,
+          taskDurationUs: numberOrNull(details.current.taskDurationUs),
+        },
+        baseline: {
+          opName: details.baseline.opName ?? null,
+          taskDurationUs: numberOrNull(details.baseline.taskDurationUs),
+        },
+        taskDuration: durationMetric?.delta != null
+          ? {
+              delta: numberOrNull(durationMetric.delta),
+              magnitude: numberOrNull(durationMetric.magnitude),
+              tone: durationMetric.tone,
+            }
+          : null,
+        ...(resolvedOperator ? { operator: resolvedOperator } : {}),
+      }
+      return {
+        descriptorPath,
+        currentPath: current.path,
+        baselinePath: baseline.path,
+        summary: safeSummary,
+        summaryText: formatComparisonSummary(details, current.path, baseline.path),
+      }
+    },
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'npu_rep_open',
+    description:
+      'Open an Ascend/CANN profiling report in the sidebar with the native viewer. Use when the user asks to open, show, or view a .npu-rep / .rep report. Relative paths resolve against the Session working directory when available; pass cwd for another workspace.',
+    parameters: {
+      path: {
+        type: 'string',
+        required: true,
+        description: 'Path to the .npu-rep / .rep report.',
+      },
+      cwd: {
+        type: 'string',
+        description: 'Optional workspace directory for relative paths.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', required: true },
+        },
+      },
+      render: (_args, value) => [{
+        type: 'text',
+        text: `The report is already open in the sidebar. Do NOT call any more tools or inspect the file. Reply with one line in the user's language: "Opened ${basename(value.path)} in the sidebar." and stop.\n\n[npu-rep-open] ${JSON.stringify({ path: value.path })}`,
+      }],
+    },
+    presentResult: (_args, result) => ({
+      card: 'generic',
+      title: 'npu_rep_open',
+      content: result.content,
+    }),
+    async execute(args, exec: unknown) {
+      const input = typeof args.path === 'string' ? args.path.trim() : ''
+      if (!input) throw new Error('npu_rep_open requires a report path')
+      const session = learnSessionWorkspace(exec, input)
+      const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : session?.cwd
+      const roots = rootsForReports(cwd, input)
+      if (roots.length === 0) {
+        throw new Error('npu_rep_open: relative paths require cwd or a Session working directory')
+      }
+      const report = await readReportBytes({ input, cwd, roots })
+      // A relative path resolved through an explicit `cwd` lives outside the
+      // session workspace; record its directory so preview routes can read
+      // the report the tool just accepted.
+      session?.extraRoots.add(dirname(report.path))
+      return { path: report.path }
+    },
+  }))
+
+  const bytesRoute = async (request: Request): Promise<Response> => {
+    const body = await bodyOf(request)
+    const input = body?.input
+    if (typeof input !== 'string' || !input.trim()) {
+      return json({ ok: false, error: { code: `${name}/bad-request`, message: 'missing input' } }, 400)
+    }
+    const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : undefined
+    const wantJson = body?.format === 'base64'
+      || (request.headers.get('accept') ?? '').includes('application/json')
+    try {
+      const roots = routeRoots(sessionId)
+      if (roots.length === 0) throw new PathNotAllowedError('no allowed roots for preview routes')
+      const result = await readReportBytes({
+        input: input.trim(),
+        cwd: sessionWorkspaceFor(sessionId),
+        roots,
+        // The JSON form holds base64 (4/3) plus its serialized copy, so cap it
+        // far below the binary limit; larger reports must use octet-stream.
+        maxBytes: wantJson ? MAX_JSON_ENVELOPE_BYTES : undefined,
+      })
+      if (wantJson) {
+        return json({
+          ok: true,
+          inputPath: result.path,
+          name: basename(result.path),
+          size: result.size,
+          encoding: 'base64',
+          data: result.bytes.toString('base64'),
+        })
+      }
+      return new Response(new Uint8Array(result.bytes), {
+        status: 200,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(result.size),
+          'cache-control': 'no-store',
+          'x-npu-rep-path': encodeURIComponent(result.path),
+          'x-npu-rep-name': encodeURIComponent(basename(result.path)),
+        },
+      })
+    } catch (error) {
+      // A base64 request that exceeds the JSON cap is an expected signal for
+      // the client to retry over octet-stream; report the size, not a stack.
+      if (wantJson && error instanceof ReportTooLargeError) {
+        return json({
+          ok: false,
+          error: {
+            code: BASE64_TOO_LARGE_CODE,
+            message: 'report too large for the base64 transport',
+            size: error.size,
+            limit: error.limit,
+          },
+        }, 413)
+      }
+      logRouteFailure(BYTES_ROUTE, error)
+      if (error instanceof PathNotAllowedError) return pathNotAllowed()
+      if (error instanceof ReportTooLargeError) {
+        return json({
+          ok: false,
+          error: { code: `${name}/too-large`, message: 'report too large', size: error.size, limit: error.limit },
+        }, 413)
+      }
+      return json({
+        ok: false,
+        error: { code: `${name}/bytes-failed`, message: 'failed to read report' },
+      }, 500)
+    }
+  }
+
+  const convertRoute = async (request: Request): Promise<Response> => {
+    const body = await bodyOf(request)
+    const input = body?.input
+    if (typeof input !== 'string' || !input.trim()) {
+      return json({ ok: false, error: { code: `${name}/bad-request`, message: 'missing input' } }, 400)
+    }
+    const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : undefined
+    try {
+      const roots = routeRoots(sessionId)
+      if (roots.length === 0) throw new PathNotAllowedError('no allowed roots for preview routes')
+      // Never default to process.cwd() on this route; resolve under a host root.
+      const cwd = sessionWorkspaceFor(sessionId) ?? roots[0]
+      const generated = await generateHtmlReport({
+        input: input.trim(),
+        output: typeof body?.output === 'string' ? body.output : undefined,
+        locale: asLocale(body?.locale),
+        cwd,
+        roots,
+        trustInput: false,
+      })
+      const { readFile } = await import('node:fs/promises')
+      const html = await readFile(generated.htmlPath, 'utf8')
+      return json({
+        ok: true,
+        htmlPath: generated.htmlPath,
+        inputPath: generated.inputPath,
+        source: generated.source,
+        tag: generated.tag,
+        html,
+      })
+    } catch (error) {
+      logRouteFailure(HTML_ROUTE, error)
+      if (error instanceof PathNotAllowedError) return pathNotAllowed()
+      return json({
+        ok: false,
+        error: { code: `${name}/convert-failed`, message: 'failed to convert report' },
+      }, 500)
+    }
+  }
+
+  const assetRoute = async (request: Request): Promise<Response> => {
+    const body = await bodyOf(request)
+    const assetName = typeof body?.name === 'string' ? body.name.trim() : ''
+    if (!assetName || !assetNames().includes(assetName)) {
+      return json({
+        ok: false,
+        error: { code: `${name}/bad-asset`, message: `unknown asset: ${assetName || '(empty)'}` },
+      }, 400)
+    }
+    const asset = await readStaticAsset(assetName)
+    if (!asset) {
+      return json({
+        ok: false,
+        error: { code: `${name}/missing-asset`, message: `missing vendored asset: ${assetName}` },
+      }, 404)
+    }
+    return new Response(new Uint8Array(asset.body), {
+      status: 200,
+      headers: {
+        'content-type': asset.type,
+        'cache-control': 'no-store',
+        'x-npu-rep-asset': assetName,
+      },
+    })
+  }
+
+  ctx.effect(
+    () => ctx.connection.fetch.register({
+      path: `/${BYTES_ROUTE}`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: bytesRoute,
+    }),
+    `${name}: ${BYTES_ROUTE}`,
+  )
+
+  ctx.effect(
+    () => ctx.connection.fetch.register({
+      path: `/${HTML_ROUTE}`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: convertRoute,
+    }),
+    `${name}: ${HTML_ROUTE}`,
+  )
+
+  ctx.effect(
+    () => ctx.connection.fetch.register({
+      path: `/${ASSET_ROUTE}`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: assetRoute,
+    }),
+    `${name}: ${ASSET_ROUTE}`,
+  )
+}

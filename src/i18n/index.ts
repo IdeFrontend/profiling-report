@@ -77,7 +77,7 @@ const messages = {
     durationOverlapTime: '通算重叠时间',
     durationOverheadTime: '头开销时间',
     freq: '频率',
-    noTimeline: '无时间线事件',
+    noTimeline: '无时间线事件：该报告未包含 trace 数据（trace.json / PipeTrace.json），仅有算子指标。',
     overviewStats: '统计分析',
     start: 'Start',
     dur: 'Duration',
@@ -385,7 +385,8 @@ const messages = {
     durationOverlapTime: 'Comm-compute overlap',
     durationOverheadTime: 'Overhead time',
     freq: 'Freq',
-    noTimeline: 'No timeline events',
+    noTimeline:
+      'No timeline events: this report has no trace data (trace.json / PipeTrace.json) — only operator metrics.',
     overviewStats: 'Statistical analysis',
     start: 'Start',
     dur: 'Duration',

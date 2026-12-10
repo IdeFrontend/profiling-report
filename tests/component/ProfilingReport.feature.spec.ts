@@ -291,7 +291,11 @@ describe('PR-UI: ProfilingReport feature contract', () => {
     expect(wrapper.find('[data-testid="swimlane"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="pipe-occupancy"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="no-timeline"]').exists()).toBe(true);
+    const empty = wrapper.find('[data-testid="no-timeline"]');
+    expect(empty.exists()).toBe(true);
+    // The notice names the missing source: msprof op CSVs carry no events.
+    expect(empty.text()).toContain('trace.json');
+    expect(empty.text()).toContain('PipeTrace.json');
   });
 
   it('DATA-39: product Sampling.json shows overview chart tracks for all counters', async () => {

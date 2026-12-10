@@ -35,7 +35,8 @@ English documentation for the reusable Vue profiling-report library. Formal beha
 29. **[architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md)** — Vue library: shared UI + format adapters, modules, data flow
 30. **[architecture/COMPONENTS.md](architecture/COMPONENTS.md)** — reusable models, adapters, renderer, Vue component catalog
 31. **[architecture/MSTT_INTEGRATION.md](architecture/MSTT_INTEGRATION.md)** — how MSTT opens `.npu-rep` / `.json` beside Insight
-32. **[archive/research/SWIMLANE_IMPLEMENTATIONS.md](archive/research/SWIMLANE_IMPLEMENTATIONS.md)** — PyPTO Canvas vs Sudu WebGL vs hybrid
+32. **[architecture/DSH_INTEGRATION.md](architecture/DSH_INTEGRATION.md)** — DeepSeek Harness Cordis plugin: native `.npu-rep` preview, install, desktop/web verification
+33. **[archive/research/SWIMLANE_IMPLEMENTATIONS.md](archive/research/SWIMLANE_IMPLEMENTATIONS.md)** — PyPTO Canvas vs Sudu WebGL vs hybrid
 
 End-user guide: [https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南](https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南).
 

@@ -99,7 +99,7 @@ Sample `data/out.rep` contains:
 | `ResourceConflictRatio.csv` | csv | default | Wait / conflict ratios |
 | `trace.json` | json | profile | Chrome Trace Event Format timeline |
 
-Future reports may add or omit files. The parser must tolerate missing optional CSVs. When `trace.json` (or an equivalent swimlane source) is absent, the report adapts to a **metrics-only** view: the swimlane is `null` and the aside (PIPE / memory / hardware / CSV tabs) still renders — this is not a hard error.
+Future reports may add or omit files. The parser must tolerate missing optional CSVs. When `trace.json` (or an equivalent swimlane source) is absent, the report adapts to a **metrics-only** view: the swimlane is `null` and the aside (PIPE / memory / hardware / CSV tabs) still renders — this is not a hard error. 时间线 shows a notice naming the missing trace source. `visualize_data.bin` is the MSTT OP-view payload (per-block tables), **not** a timeline source.
 
 ## Versioning
 
