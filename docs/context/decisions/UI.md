@@ -394,3 +394,14 @@ Format and statuses: [README.md](README.md).
   7. **Late packs.** A pair seeded automatically upgrades when a matching baseline pack arrives later. It stops upgrading after the user picks a different report or an operator.
 - **Specs:** [ProfilingReport.spec.md](../../../src/ui/ProfilingReport/ProfilingReport.spec.md) (PR-ROOT-071..071h, PR-DIFF-204), [ReportToolbar.spec.md](../../../src/ui/ReportToolbar/ReportToolbar.spec.md) (PR-TOOLBAR-040, PR-TOOLBAR-042), [SourceDiffView.spec.md](../../../src/ui/SourceDiff/SourceDiffView.spec.md) (PR-DIFF-216, PR-DIFF-217), [MSTT_INTEGRATION](../../architecture/MSTT_INTEGRATION.md), [source](../../views/source.md).
 - **Source:** Product answers 2026-11-26.
+
+---
+
+## UI-70
+
+- **Resolved:** 2026-12-02
+- **Was:** Issue report (no prior open-question row). Filed on this branch as UI-66, then UI-69; master uses UI-66 for AICore utilization (#180) and UI-69 for SIMD Stall Sampling (#183), so this entry is UI-70.
+- **Question:** How should the Assembly view make instruction names, instruction types, and operands easier to scan ([#299](https://github.com/IdeFrontend/profiling-report/issues/299))?
+- **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.6:1 on every row plane.
+- **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-036`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
+- **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).

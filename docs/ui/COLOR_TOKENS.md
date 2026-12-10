@@ -38,6 +38,25 @@ Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MST
 
 Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
 
+<a id="assembly-syntax"></a>
+
+## Assembly syntax (#299)
+
+The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-036`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.6:1 on every row plane it can land on — `#1E1E1E` (base), `#242424` (hover), `#2A2A2A` (current), `#252830` (correlated), `#2E323A` (correlated + current) and `#323232` (current hover). The lowest is the type ink at 4.61:1 on `#323232`; punctuation is 4.90:1 there.
+
+| Token | Hex | Role |
+|-------|-----|------|
+| `--pr-asm-mnemonic` | `#4EC9B0` | Instruction name (`LDG`, `ADD`, `MOV`) |
+| `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
+| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
+| `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
+| `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
+| `--pr-asm-punct` | `#A0A0A0` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
+
+The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` (`#688AEC`; 5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill). It is declared once in `tokens.css` and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
+
+Source-pane text is **not** covered: it stays the Sudu editor's own rendering.
+
 ## PIPE occupancy + category keys
 
 Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLoadAnalysis/screenshot.png) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar.
@@ -131,6 +150,13 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-axis-tick: #313131;
   --pr-axis-tick-muted: #313131;
   --pr-axis-band-muted: #1b1b1b;
+  --pr-asm-mnemonic: #4ec9b0;
+  --pr-asm-type: #c586c0;
+  --pr-asm-register: #9cdcfe;
+  --pr-asm-number: #b5cea8;
+  --pr-asm-operand: #d4d4d4;
+  --pr-asm-punct: #a0a0a0;
+  --pr-field-match-ink: #688aec;
 }
 ```
 
