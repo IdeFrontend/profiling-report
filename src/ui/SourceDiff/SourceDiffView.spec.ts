@@ -3,11 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { SourceCorrelationModel, SourceFileModel, SourceMetricsColumn } from '../../domain/types';
 import { t } from '../../i18n';
+import { resetSuduRuntimeForTests } from '../SourceView/suduRuntime';
 import SourceDiffPane from './SourceDiffPane.vue';
 import SourceDiffView from './SourceDiffView.vue';
 
 const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
+  dpr: 1,
+  holdPool: null as Promise<void> | null,
   diffModels: [] as {
     dispose: ReturnType<typeof vi.fn>;
     getLinesInfo: () => Promise<unknown>;
@@ -17,12 +20,16 @@ const sudu = vi.hoisted(() => ({
   sides: [] as boolean[],
   views: [] as {
     setModel: ReturnType<typeof vi.fn>;
+    setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
   }[],
 }));
 
 vi.mock('@sudu-ide/code-review', () => ({
-  newWorkerPool: vi.fn(async () => sudu.pool),
+  newWorkerPool: vi.fn(async () => {
+    if (sudu.holdPool) await sudu.holdPool;
+    return sudu.pool;
+  }),
   newDiffModel: vi.fn(() => {
     const model = {
       dispose: vi.fn(),
@@ -48,8 +55,8 @@ vi.mock('@sudu-ide/code-review', () => ({
   // Measurement-only editor: the pane never attaches or scrolls it.
   newEditor: vi.fn(() => ({
     dispose: vi.fn(),
-    getDevicePixelRatio: () => 1,
-    getLineHeight: () => 18,
+    getDevicePixelRatio: () => sudu.dpr,
+    getLineHeight: () => 18 * sudu.dpr,
     getFontSize: () => 12,
     getFontFamily: () => 'monospace',
   })),
@@ -99,6 +106,8 @@ describe('SourceDiffView', () => {
     sudu.ranges.length = 0;
     sudu.sides.length = 0;
     sudu.views.length = 0;
+    sudu.dpr = 1;
+    sudu.holdPool = null;
   });
 
   it('rows follow the library ranges once the worker diff lands', async () => {
@@ -209,15 +218,15 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-link-left"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-diff-link-right"]').exists()).toBe(false);
 
-    type ScrollPane = { setScrollCss: (css: number) => void };
-    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollCss');
-    const leftListener = panes[0]!.props('scrollListener') as (css: number) => void;
-    const rightListener = panes[1]!.props('scrollListener') as (css: number) => void;
-    leftListener(126);
-    expect(rightSetScroll).toHaveBeenLastCalledWith(126);
-    rightListener(54);
-    expect(leftSetScroll).toHaveBeenLastCalledWith(54);
+    type ScrollPane = { setScrollDevice: (devicePos: number, dpr?: number) => void };
+    const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftSetScroll = vi.spyOn(panes[0]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
+    const leftListener = panes[0]!.props('scrollListener') as (devicePos: number, dpr: number) => void;
+    const rightListener = panes[1]!.props('scrollListener') as (devicePos: number, dpr: number) => void;
+    leftListener(126, 2);
+    expect(rightSetScroll).toHaveBeenLastCalledWith(126, 2);
+    rightListener(54, 2);
+    expect(leftSetScroll).toHaveBeenLastCalledWith(54, 2);
     wrapper.unmount();
   });
 
@@ -502,5 +511,304 @@ describe('SourceDiffView', () => {
     expect(panes()[0]!.props('highlightColumn')).toBe('relTime');
     expect(panes()[1]!.props('highlightColumn')).toBe('relTime');
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: a jump before measurement does not seed a baseline that appears later', async () => {
+    let release: () => void = () => {};
+    sudu.holdPool = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    resetSuduRuntimeForTests();
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc\nd\ne', columns);
+    left.lines = [{ line: 5, values: { cycles: 9 } }];
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([left]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await nextTick();
+      const leftScroll = vi.spyOn(
+        wrapper.findAllComponents(SourceDiffPane)[0]!.vm.$.exposed as unknown as {
+          scrollToRow: (index: number) => number | null;
+        },
+        'scrollToRow',
+      );
+      (wrapper.vm as unknown as { findNext: () => void }).findNext();
+      // rowH is still 18, so index 4 is 72 CSS px. The old `dpr ?? 1` path returned 72.
+      expect(leftScroll).toHaveReturnedWith(null);
+
+      release();
+      sudu.holdPool = null;
+      await flushPromises();
+      await nextTick();
+      await wrapper.setProps({
+        baseline: correlation([file('cur', 'a\nb\nc\nd\ne', columns)]),
+      });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+
+      const rightView = sudu.views[sudu.sides.lastIndexOf(false)];
+      const deviceCalls = (rightView?.setVScrollPos as ReturnType<typeof vi.fn> | undefined)?.mock.calls.map(
+        (call) => call[0],
+      );
+      expect(deviceCalls ?? []).not.toContain(72);
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      release();
+      sudu.holdPool = null;
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      resetSuduRuntimeForTests();
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps the shared scroll seed when a window resize keeps the device ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      leftListener(72, 2);
+      // The ratio is unchanged, so the resize must keep the seed.
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // 72 device px at ratio 2 is 36 CSS px, the seed's own row.
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
+  });
+
+  it('clears the shared scroll seed when a window resize changes the device ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      leftListener(72, 2);
+      // A browser zoom rewrites the ratio before the baseline pane mounts.
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
+  });
+
+  it('opens a later-mounted pane at its own offset after a window resize clears the shared seed', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      leftListener(72, 2);
+      // A browser zoom rewrites the ratio before the baseline pane mounts.
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // The resize cleared the pre-zoom seed, so the late pane opens at its own offset 0
+      // instead of the seed's 36 CSS px.
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
+  });
+
+  it("PR-DIFF-235: a zero seed does not overwrite a late pane’s own offset", async () => {
+    let release: () => void = () => {};
+    sudu.holdPool = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    resetSuduRuntimeForTests();
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await nextTick();
+      const leftListener = wrapper.findAllComponents(SourceDiffPane)[0]!.props('scrollListener') as (
+        devicePos: number,
+        dpr: number,
+      ) => void;
+      // A wheel at the top emits a zero device offset into the shared seed.
+      leftListener(0, 1);
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // The late pane already holds its own offset before its boot finishes.
+      rightTable.scrollTop = 36;
+      release();
+      sudu.holdPool = null;
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      release();
+      sudu.holdPool = null;
+      resetSuduRuntimeForTests();
+      wrapper.unmount();
+    }
+  });
+
+  it('delivers a non-zero seed to a pane that mounts after the wheel', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      leftTable.scrollTop = 54;
+      leftTable.dispatchEvent(new Event('scroll'));
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(54);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('PR-DIFF-235: a measured navigation jump seeds a pane that mounts later', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [{ line: 3, values: { cycles: 9 } }];
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([left]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      (wrapper.vm as unknown as { findNext: () => void }).findNext();
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // View row 2 at 18 CSS px is 36 device px at ratio 1.
+      expect(leftTable.scrollTop).toBe(36);
+      await wrapper.setProps({ baseline: correlation([file('cur', 'a\nb\nc', columns)]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('converts a seed produced at ratio 1 after a zoom to ratio 2 with no resize event', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: { current: correlation([file('cur', LEFT_LINES.join('\n'))]), locale: 'en-US' },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      leftTable.scrollTop = 72;
+      leftTable.dispatchEvent(new Event('scroll'));
+      // Zoom to ratio 2 without a resize event; the baseline pane mounts late.
+      sudu.dpr = 2;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+      await wrapper.setProps({ baseline: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await flushPromises();
+      await nextTick();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await nextTick();
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      // The mock line height scales with the ratio, so a row is 18 CSS px on both panes.
+      const rowHeightCss = 18;
+      // Produced at ratio 1, 72 device px stays 72 CSS px; the live ratio 2 would halve it.
+      expect(leftTable.scrollTop / rowHeightCss).toBe(4);
+      expect(rightTable.scrollTop / rowHeightCss).toBe(4);
+      expect(rightTable.scrollTop).toBe(leftTable.scrollTop);
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+      wrapper.unmount();
+    }
   });
 });

@@ -88,7 +88,7 @@ function measurementFrom(
     dpr,
     startedDpr,
     // getFontSize() is device pixels; the gutter measures in CSS px (SuduCodePane divides too).
-    fontSize: deviceFont > 0 ? deviceFont / (dpr || 1) : fallback.fontSize,
+    fontSize: deviceFont > 0 ? deviceFont / dpr : fallback.fontSize,
     fontFamily: editor.getFontFamily() || fallback.fontFamily,
   };
 }
@@ -244,8 +244,8 @@ const props = withDefaults(
     /** Sibling files offered by the pane header; defaults to `metrics` alone. */
     files?: SourceFileModel[];
     activeFileId?: string;
-    /** Vertical scroll in CSS px (parent mirrors it into the other pane). */
-    scrollListener?: (cssScroll: number) => void;
+    /** Vertical scroll in device px, with the ratio it was produced at (parent mirrors it). */
+    scrollListener?: (devicePos: number, dpr: number) => void;
     /** Metric column emphasized by Navigate By. */
     highlightColumn?: string | null;
     /** Whether this pane owns the focus ring. */
@@ -349,6 +349,8 @@ let pendingEcho = -1;
 let mirroredScrollTop: number | null = null;
 /** Scroll requested before SideDiff has booted. Applied at the end of boot. */
 let pendingScrollCss: number | null = null;
+/** Device-px scroll and its producing ratio, requested before boot; boot converts once. */
+let pendingScroll: { devicePos: number; dpr: number } | null = null;
 
 const fileOptions = computed<SourceSelectOption[]>(() => {
   const files = props.files?.length ? props.files : [props.metrics];
@@ -527,9 +529,30 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   e.stopPropagation();
 }
 
+/** Tell the sibling pane the same visual offset, in device px and the ratio that produced it. */
+function emitScrollDevice(css: number): void {
+  const dpr = window.devicePixelRatio || 1;
+  props.scrollListener?.(deviceScrollFromCss(css, dpr), dpr);
+}
+
+/** Parent-driven scroll in device px: back to CSS at the producing ratio, or seed boot. */
+function setScrollDevice(devicePos: number, dpr = window.devicePixelRatio || 1): void {
+  if (!view) {
+    pendingScroll = { devicePos, dpr };
+    pendingScrollCss = null;
+    return;
+  }
+  setScrollCss(cssScrollFromDevice(devicePos, dpr));
+}
+
 function onEditorScroll(vScrollPos: number): void {
-  const dpr = measurement.value?.dpr ?? 0;
-  if (!(dpr > 0)) return;
+  // SideDiff reveals the caret before its own layout, so its internal height is still 0.
+  // The guard holds while the editor has no height, so the boot offset cannot bounce.
+  if (view?.getEditorHeight() === 0) {
+    setScrollCss(getScrollCss());
+    return;
+  }
+  const dpr = window.devicePixelRatio || 1;
   const css = cssScrollFromDevice(vScrollPos, dpr);
   const scroll = tableScrollEl.value;
   if (scroll && Math.abs(scroll.scrollTop - css) >= 0.5) {
@@ -544,13 +567,13 @@ function onEditorScroll(vScrollPos: number): void {
   }
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
-  props.scrollListener?.(applied);
+  emitScrollDevice(applied);
 }
 
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
-  const dpr = measurement.value?.dpr ?? 0;
-  if (!view || !(dpr > 0) || !scroll) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (!view || !scroll) return;
   if (mirroredScrollTop != null) {
     if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
       mirroredScrollTop = null;
@@ -565,7 +588,7 @@ function onTableScroll(): void {
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = scroll.scrollTop;
-  props.scrollListener?.(scroll.scrollTop);
+  emitScrollDevice(scroll.scrollTop);
 }
 
 /** Bind the canvas document and remember the text those lines were built from. */
@@ -590,7 +613,8 @@ function onRowClick(line: number): void {
   const css = Math.max(0, (line - 1) * rowH.value);
   setScrollCss(css);
   // setScrollCss swallows its own table echo, so the sibling pane must be told directly.
-  props.scrollListener?.(getScrollCss());
+  if (!tableScrollEl.value) return;
+  emitScrollDevice(getScrollCss());
 }
 
 function bindTableScroll(): void {
@@ -610,9 +634,10 @@ async function boot(): Promise<void> {
     editorHost.value.id = containerId;
     let measured = measureDiff(api, props.workers);
     if (isMeasurementPromise(measured)) measured = await measured;
-    // view is still null, so a zoom during this wait never entered
-    // onViewportResize. The editor's own ratio tracks the window, so compare
-    // against the ratio captured when the probe started.
+    // view is still null, so a zoom during this wait cleared the pending
+    // seed in onViewportResize but never reached the measure branch. The
+    // editor's own ratio tracks the window, so compare against the ratio
+    // captured when the probe started.
     // ponytail: PROBE_FRAMES retries. A ratio that is still moving is left
     // unfinished (dpr !== startedDpr) so the next resize measures again.
     let spins = 0;
@@ -651,11 +676,18 @@ async function boot(): Promise<void> {
     view.setVScrollListener(onEditorScroll);
     bindTableScroll();
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
-    const seeded = pendingScrollCss != null;
-    const initial = pendingScrollCss ?? (tableScrollEl.value ? getScrollCss() : null);
+    // The seed carries its producing ratio: a zoom without a resize event must not
+    // reinterpret the device offset at the live ratio.
+    const seeded = pendingScrollCss != null || pendingScroll != null;
+    const initial =
+      pendingScrollCss ??
+      (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null) ??
+      (tableScrollEl.value ? getScrollCss() : null);
     if (initial != null) setScrollCss(initial);
+    pendingScroll = null;
+    pendingScrollCss = null;
     // An adopted table offset is a user scroll; mirror it to the sibling pane.
-    if (!seeded && initial) props.scrollListener?.(getScrollCss());
+    if (!seeded && initial) emitScrollDevice(getScrollCss());
     applySearchHighlights();
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
@@ -686,6 +718,9 @@ function applyZoomMeasurement(measured: DiffMeasurement, topRow: number): void {
 
 function onViewportResize(): void {
   const currentDpr = window.devicePixelRatio || 1;
+  // A zoom that fires a resize re-measures both panes, so a seed produced at another
+  // ratio is dropped. A resize that keeps the ratio keeps the seed.
+  if (pendingScroll && pendingScroll.dpr !== currentDpr) pendingScroll = null;
   if (!view || !suduApi || !props.workers) return;
   // A cap-tripped probe stores the live ratio in dpr and the older one in
   // startedDpr. Either ratio still needs a fresh measure.
@@ -748,10 +783,11 @@ onBeforeUnmount(() => {
 
 /** Parent-driven scroll (keeps pane A's wheel in sync with pane B). */
 function setScrollCss(css: number): void {
-  pendingScrollCss = css;
-  const dpr = measurement.value?.dpr ?? 0;
-  if (!view || !(dpr > 0)) return;
-  pendingScrollCss = null;
+  if (!view) {
+    pendingScrollCss = css;
+    return;
+  }
+  const dpr = window.devicePixelRatio || 1;
   const scroll = tableScrollEl.value;
   if (scroll) {
     // Arm the echo sentinel only when the write moves the table: a no-op write
@@ -769,18 +805,23 @@ function setScrollCss(css: number): void {
   scrollCss.value = applied;
 }
 
-/** Jump to a view row (change navigation). */
-function scrollToRow(index: number): number {
+/**
+ * Jump to a view row (change navigation).
+ * Returns the device-px offset for a later pane, or null before the ratio is measured
+ * so a CSS offset is not stored as device px.
+ */
+function scrollToRow(index: number): number | null {
   const css = Math.max(0, index * rowH.value);
   setScrollCss(css);
-  return css;
+  if (!measurement.value) return null;
+  return deviceScrollFromCss(getScrollCss(), window.devicePixelRatio || 1);
 }
 
 function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, scrollToRow });
+defineExpose({ setScrollDevice, scrollToRow });
 </script>
 
 <template>

@@ -12,7 +12,7 @@ Sudu `SideDiff` views fed by one shared diff model.
   either text or language changes, and the previous model is disposed after the panes
   adopt the replacement. Unmount disposes the current model; the pool stays cached.
 - Removed and inserted lines come from the native editor; the view paints no tint layer.
-- Scroll sync is always on: one pane's wheel is mirrored into the other through `setScrollCss`.
+- Scroll sync is always on: one pane's wheel is mirrored into the other through `setScrollDevice` in device pixels, carrying the pixel ratio the offset was produced at. A window resize that changes the pixel ratio (browser zoom) clears the shared seed, so a pane that mounts afterwards opens at its own offset. A ratio change with no resize event keeps the seed and converts it at its producing ratio. A navigation jump before a pane has measured its ratio does not seed a pane that mounts later.
 - Navigation mirrors the Source tab and follows the focused pane: find next/previous
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that

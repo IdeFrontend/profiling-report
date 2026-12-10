@@ -6,6 +6,8 @@ import { nextTick } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
 import SourceDiffPane from './SourceDiffPane.vue';
+import { deviceScrollFromCss } from '../SourceView/editorTableSync';
+import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
 import type { DiffRow } from './diffAlign';
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
@@ -16,6 +18,7 @@ const sudu = vi.hoisted(() => ({
   pool: { getNumThreads: () => 3 },
   dpr: 1,
   lineHeight: (_born?: number, _serial?: number): number => 18,
+  fontSize: null as number | null,
   editors: 0,
   args: [] as Record<string, unknown>[],
   diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel & {
@@ -29,6 +32,7 @@ const sudu = vi.hoisted(() => ({
     setVScrollPos: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    getEditorHeight: ReturnType<typeof vi.fn>;
     $w4: {
       $rootView0: {
         $editor3: {
@@ -61,6 +65,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       setVScrollPos: vi.fn(),
       highlightRanges: vi.fn(),
       dispose: vi.fn(),
+      getEditorHeight: vi.fn(() => 360),
       $w4: {
         $rootView0: {
           $editor3: {
@@ -91,7 +96,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       dispose: vi.fn(),
       getDevicePixelRatio: () => sudu.dpr,
       getLineHeight: () => sudu.lineHeight(born, serial),
-      getFontSize: () => 12 * sudu.dpr,
+      getFontSize: () => sudu.fontSize ?? 12 * sudu.dpr,
       getFontFamily: () => 'monospace',
     };
   }),
@@ -146,6 +151,7 @@ describe('SourceDiffPane', () => {
     sudu.dpr = 1;
     sudu.editors = 0;
     sudu.lineHeight = () => 18;
+    sudu.fontSize = null;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
@@ -363,7 +369,7 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
     expect(paneSrc).toContain('padding-left: 16px');
     expect(paneSrc).toContain('padding-right: 16px');
-    expect(paneSrc).toContain('deviceFont / (dpr || 1)');
+    expect(paneSrc).toContain('deviceFont / dpr');
   });
 
   it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {
@@ -617,6 +623,47 @@ describe('SourceDiffPane', () => {
     second.unmount();
   });
 
+  it('PR-DIFF-113: a zero editor font size falls back to the source tab font size', async () => {
+    // A ratio no other test uses, so the theme cache cannot serve the measurement.
+    const dpr = 9;
+    sudu.dpr = dpr;
+    sudu.fontSize = 0;
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { measurement: { fontSize: number } | null } };
+    }).$.setupState;
+    expect(state.measurement?.fontSize).toBe(SOURCE_TAB_EDITOR_FONT.size);
+    wrapper.unmount();
+  });
+
+  it('a metrics row click before the table is bound emits no scroll', async () => {
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { tableScrollEl: HTMLElement | null } };
+    }).$.setupState;
+    expect(state.tableScrollEl).toBeNull();
+    await wrapper.get('tr[data-line="1"]').trigger('click');
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-114: a zoom during the cold probe scrolls at the new ratio', async () => {
     const start = 6;
     const zoomed = 7;
@@ -757,7 +804,7 @@ describe('SourceDiffPane', () => {
       },
       attachTo: document.body,
     });
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(40);
     expect(sudu.views).toHaveLength(0);
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
@@ -765,6 +812,346 @@ describe('SourceDiffPane', () => {
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenCalledWith(40);
     // The parent seed is authoritative; boot must not echo it back to the sibling.
     expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("drops a pre-boot device seed after a resize and opens at the pane's own offset", async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    scroll.scrollTop = 36;
+    // A browser zoom while the pane is still booting rewrites the device ratio.
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // The resize cleared the seed, so boot keeps the pane's own 36 CSS px offset
+    // instead of the seed's 40.
+    expect(scroll.scrollTop).toBe(36);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(36);
+    wrapper.unmount();
+  });
+
+  it('keeps a pre-boot device seed when a resize keeps the ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    // The ratio is unchanged, so the resize must not drop the seed.
+    window.dispatchEvent(new Event('resize'));
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    const view = sudu.views.at(-1)!;
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(80);
+    wrapper.unmount();
+  });
+
+  it('drops a pre-boot device seed when a resize raises the ratio', async () => {
+    // The seed was produced at ratio 1; a zoom to ratio 2 makes it stale.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      120,
+      1,
+    );
+    const state = (wrapper.vm as unknown as {
+      $: { setupState: { pendingScroll: unknown; pendingScrollCss: unknown } };
+    }).$.setupState;
+    expect(state.pendingScroll).toEqual({ devicePos: 120, dpr: 1 });
+    expect(sudu.views).toHaveLength(0);
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(state.pendingScroll).toBeNull();
+    expect(state.pendingScrollCss).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // A kept seed would boot as 240 device px: 120 CSS px at the live ratio 2.
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 240)).toHaveLength(0);
+    expect(state.pendingScroll).toBeNull();
+    expect(state.pendingScrollCss).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('a second boot does not re-apply a consumed device seed', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const props = {
+      rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      side: 'left' as const,
+      metrics,
+      locale: 'en-US',
+      diffModel: sudu.diffModel,
+    };
+    const first = mount(SourceDiffPane, {
+      props: { ...props, workers: null },
+      attachTo: document.body,
+    });
+    (first.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    await first.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const firstView = sudu.views.at(-1)!;
+    expect(firstView.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    // The applied seeds are cleared at boot, so a later boot cannot push them again.
+    const state = (first.vm as unknown as {
+      $: { setupState: { pendingScroll: unknown; pendingScrollCss: unknown } };
+    }).$.setupState;
+    expect(state.pendingScroll).toBeNull();
+    expect(state.pendingScrollCss).toBeNull();
+    first.unmount();
+    // One view per mount, so the second mount is the second boot.
+    const second = mount(SourceDiffPane, {
+      props: { ...props, workers: sudu.pool },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const secondView = sudu.views.at(-1)!;
+    expect(secondView).not.toBe(firstView);
+    const seeded = sudu.views
+      .flatMap((view) => view.setVScrollPos.mock.calls)
+      .filter(([pos]) => pos === 80);
+    expect(seeded).toHaveLength(1);
+    second.unmount();
+  });
+
+  it('converts a device seed at the ratio it was produced at when no resize event fires', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    scroll.scrollTop = 36;
+    // The ratio moves without a resize event: the producing ratio stays with the seed.
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
+  it('drops a pre-boot CSS seed when a device seed from the parent arrives', async () => {
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const pane = wrapper.vm as unknown as {
+      scrollToRow: (index: number) => number | null;
+      setScrollDevice: (devicePos: number, dpr: number) => void;
+    };
+    // A navigation jump before boot leaves its CSS offset as the pending seed.
+    expect(pane.scrollToRow(2)).toBeNull();
+    pane.setScrollDevice(80, 2);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    const view = sudu.views.at(-1)!;
+    // The parent seed is device px, so the stale 36 CSS px jump seed must not win.
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
+  it('removes the window resize listener on unmount', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const resizeHandler = add.mock.calls.find(([type]) => type === 'resize')?.[1];
+    expect(resizeHandler).toBeTypeOf('function');
+    wrapper.unmount();
+    expect(remove).toHaveBeenCalledWith('resize', resizeHandler);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
+  it('converts a pre-boot device seed at its producing ratio, not the live ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      80,
+      2,
+    );
+    // The live ratio moves before boot; the seed still carries the ratio that produced it.
+    sudu.dpr = 3;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
+    const view = sudu.views.at(-1)!;
+    // 80 device px produced at ratio 2 is 40 CSS px, not the 80/3 the live ratio would give.
+    expect(scroll.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(120);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: a scroll after a ratio change without a resize emits at the live ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // The measurement stays at 2; the live ratio moves with no resize event to re-measure it.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    table.scrollTop = 120;
+    table.dispatchEvent(new Event('scroll'));
+    // The sibling pane reads device px, so it must receive 120 at ratio 1, not 240 at ratio 2.
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(120);
+    expect(listener).toHaveBeenLastCalledWith(120, 1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: onEditorScroll converts a device scroll at the live ratio', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const onEditorScroll = view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void;
+    // The measurement stays at 2; the live ratio moves with no resize event to re-measure it.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    onEditorScroll(120);
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 120 device px at the live ratio 1 is 120 CSS px; the measured ratio 2 would halve it.
+    expect(table.scrollTop).toBe(120);
+    expect(listener).toHaveBeenLastCalledWith(120, 1);
+    wrapper.unmount();
+  });
+
+  it('forwards the clamped table offset to the sibling and canvas', async () => {
+    const dpr = 2;
+    sudu.dpr = dpr;
+    Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // jsdom clamps nothing, so the setter models the table's own scroll range.
+    let stored = table.scrollTop;
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      get: () => stored,
+      set: (value: number) => {
+        stored = Math.min(value, 400);
+      },
+    });
+    const onEditorScroll = view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void;
+    // 1200 device px is 600 CSS px, past the table's 400 CSS px range.
+    onEditorScroll(deviceScrollFromCss(600, dpr));
+    const clampedDevice = deviceScrollFromCss(400, dpr);
+    expect(clampedDevice).toBe(800);
+    expect(listener).toHaveBeenLastCalledWith(clampedDevice, dpr);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(clampedDevice);
     wrapper.unmount();
   });
 
@@ -780,17 +1167,17 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ scrollListener: listener });
 
     // Row 0 is already at the top: the restore writes the same value.
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(0);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(0);
     scroll.scrollTop = 240;
     scroll.dispatchEvent(new Event('scroll'));
-    expect(listener).toHaveBeenLastCalledWith(240);
+    expect(listener).toHaveBeenLastCalledWith(240, 1);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
 
     // A restore that did move the table must not swallow the user's next scroll either.
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(100);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(100);
     scroll.scrollTop = 300;
     scroll.dispatchEvent(new Event('scroll'));
-    expect(listener).toHaveBeenLastCalledWith(300);
+    expect(listener).toHaveBeenLastCalledWith(300, 1);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(300);
     wrapper.unmount();
   });
@@ -819,7 +1206,7 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(54);
     // The adopted offset is a real scroll, so the sibling pane must follow it.
-    expect(listener).toHaveBeenLastCalledWith(54);
+    expect(listener).toHaveBeenLastCalledWith(54, 1);
     wrapper.unmount();
   });
 
@@ -849,7 +1236,7 @@ describe('SourceDiffPane', () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(40);
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(40);
     view.setVScrollPos.mockClear();
     wrapper.get('[data-testid="source-metrics-scroll"]').element.dispatchEvent(new Event('scroll'));
     expect(view.setVScrollPos).not.toHaveBeenCalled();
@@ -1056,5 +1443,238 @@ describe('SourceDiffPane', () => {
       { startLineNumber: 5, startColumn: 1, endLineNumber: 5, endColumn: 6 },
     ]);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: the pane mirror crosses the boundary in device pixels', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    table.scrollTop = 120;
+    table.dispatchEvent(new Event('scroll'));
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    expect(listener).toHaveBeenLastCalledWith(240, 2);
+
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(300);
+    expect(table.scrollTop).toBe(150);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(300);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror is applied once the ratio is measured', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const setScrollDevice = (
+      wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }
+    ).setScrollDevice;
+    setScrollDevice(80);
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    expect(table.scrollTop).toBe(40);
+    expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: a navigation jump before the ratio is measured returns no device offset', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    // rowH is still 18. `dpr ?? 1` would hand back 72 CSS px through the device-px contract.
+    expect(scrollToRow(4)).toBeNull();
+
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    // Line height 18 at ratio 2 is 9 CSS px; row 4 is 36 CSS px = 72 device px.
+    expect(scrollToRow(4)).toBe(72);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: setScrollDevice converts at the ratio the offset was produced at', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // The measurement stays at 2; the live ratio moves without a resize event.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number, dpr: number) => void }).setScrollDevice(
+      300,
+      2,
+    );
+    // 300 device px produced at ratio 2 is row offset 150, not 300 (the live ratio 1).
+    expect(table.scrollTop).toBe(150);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(150);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: scrollToRow returns the offset at the live ratio, not the measured one', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Row height stays 9 CSS px from the ratio-2 measure; the live ratio is now 1.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    const result = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow(4);
+    // Row 4 is 36 CSS px; at the live ratio 1 that is 36 device px, not 72.
+    expect(result).toBe(table.scrollTop * 1);
+    expect(result).toBe(36);
+    expect(result).not.toBe(table.scrollTop * 2);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-235: scrollToRow returns the table-clamped offset', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    let stored = table.scrollTop;
+    // jsdom clamps nothing, so the setter models a table that stops at 30 CSS px.
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      get: () => stored,
+      set: (value: number) => {
+        stored = Math.min(value, 30);
+      },
+    });
+    // Row 10 is 90 CSS px; the table keeps 30. The seed must name the applied row.
+    const result = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow(10);
+    expect(table.scrollTop).toBe(30);
+    expect(result).toBe(60);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    (wrapper.vm as unknown as { setScrollDevice: (devicePos: number) => void }).setScrollDevice(80);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
+  it('PR-DIFF-236: a notification before the editor has height is dropped', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Boot already called setVScrollPos(0). A non-zero table offset and a cleared
+    // mock make a deleted snap fail, and a snap that follows the notification fail.
+    table.scrollTop = 40;
+    view.getEditorHeight.mockReturnValue(0);
+    view.setVScrollPos.mockClear();
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(246);
+
+    expect(table.scrollTop).toBe(40);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).toHaveBeenCalledTimes(1);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    pane.unmount();
+  });
+
+  it('PR-DIFF-236: a notification at normal editor height moves the table', async () => {
+    const listener = vi.fn();
+    const pane = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { scrollListener: listener },
+    );
+    const view = sudu.views.at(-1)!;
+    const table = pane.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    view.getEditorHeight.mockReturnValue(360);
+
+    const notify = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    notify(120);
+
+    expect(table.scrollTop).toBe(120);
+    expect(listener).toHaveBeenLastCalledWith(120, 1);
+    pane.unmount();
   });
 });
