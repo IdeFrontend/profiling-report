@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import {
   emptyReportViewModel,
+  isNpuRep,
   ProfilingReport,
   type PickSourceWorkspace,
   type SourceCorrelationModel,
 } from '../../src/index';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import { t } from '../../src/i18n';
+import App from '../../playground/App.vue';
 import { GELU_SOURCE_PATHS, geluSourceCorrelation } from '../../playground/geluSourceManifest';
 
 // Boot never settles: the Source pane only paints the placeholder card here, and a
@@ -26,8 +29,24 @@ const REAL_TEXTS = Object.fromEntries(
   GELU_SOURCE_PATHS.map((path) => [path, readFileSync(path, 'utf8')]),
 );
 
+const GELU_REP = resolve(__dirname, '../../data/gelu.npu-rep');
+
+/**
+ * The fixture is Git LFS: a checkout without the payload keeps a small text
+ * pointer, so the App mount case must skip instead of failing on a bad parse.
+ */
+function geluRepBytes(): Uint8Array | null {
+  try {
+    const bytes = new Uint8Array(readFileSync(GELU_REP));
+    return isNpuRep(bytes) ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
 describe('PR-PLAYGROUND: gelu demo Source tab', () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -94,4 +113,54 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
     );
     wrapper.unmount();
   });
+
+  it(
+    'PR-PLAYGROUND-002: App mounts the gelu fixture and wires its demo source manifest',
+    { timeout: 30_000 },
+    async () => {
+      const bytes = geluRepBytes();
+      if (!bytes) {
+        console.info(
+          '[playground] PR-PLAYGROUND-002 skipped: data/gelu.npu-rep is not the Git LFS payload',
+        );
+        return;
+      }
+      console.info(
+        '[playground] PR-PLAYGROUND-002 running: data/gelu.npu-rep LFS payload present',
+      );
+
+      // App reads the query at setup and fetches the fixture URL on mount.
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, arrayBuffer: async () => bytes.buffer })),
+      );
+      window.history.replaceState({}, '', '/?fixture=gelu');
+
+      const wrapper = mount(App);
+      await flushPromises();
+      await vi.waitFor(
+        () => {
+          expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(true);
+        },
+        { timeout: 10_000 },
+      );
+
+      // 1. App's gelu branch attaches the capability + the manifest correlation.
+      await wrapper.get('[data-testid="tab-source"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
+
+      // 2. The file select lists the manifest paths, in order.
+      await wrapper.get('[data-testid="source-file-select"]').trigger('click');
+      await nextTick();
+      const optionEls = [
+        ...document.querySelectorAll<HTMLElement>('[data-testid="source-file-select-option"]'),
+      ];
+      expect(optionEls.map((option) => option.textContent?.trim())).toEqual([...GELU_SOURCE_PATHS]);
+
+      // 3. The no-content card still exposes the workspace pick.
+      expect(wrapper.find('[data-testid="source-view-workspace-pick"]').exists()).toBe(true);
+      wrapper.unmount();
+    },
+  );
 });
