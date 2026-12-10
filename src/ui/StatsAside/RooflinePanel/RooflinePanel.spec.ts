@@ -11,7 +11,7 @@ import {
   ROOFLINE_TOPS_GAP_ABOVE_PLOT,
   ROOFLINE_X_TICK_BELOW_PLOT,
 } from './rooflineLayout';
-import type { RooflineViewModel } from '../../../domain/types';
+import type { RooflineViewModel, SpeedOfLightModel } from '../../../domain/types';
 
 /** Teleported tip must leave `document.body` with its mount. */
 enableAutoUnmount(afterEach);
@@ -769,6 +769,525 @@ describe('RooflinePanel', () => {
     expect(Math.max(...cxs) - Math.min(...cxs)).toBeGreaterThan(10);
     expect(wrapper.findAll('.pr-roofline__tick').map((n) => n.text())).toEqual(
       expect.arrayContaining(['0.0001', '0.001']),
+    );
+  });
+
+  it('PR-ROOF-015: Roofline | Throughput tabs — default, visibility, keyboard', async () => {
+    // No SOL model → the old single-chart chrome, no tab strip.
+    const plain = mount(RooflinePanel, { props: { model: sample } });
+    expect(plain.find('[data-testid="roofline-panel"]').exists()).toBe(true);
+    expect(plain.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+    expect(plain.find('[data-testid="roofline-chart"]').exists()).toBe(true);
+    plain.unmount();
+
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.5 },
+        { id: 'vector', ratio: 0.3 },
+        { id: 'memory', ratio: 0.16, achieved: 3.12, peak: 19.5, level: 'HBM' },
+      ],
+    };
+    // Attach to the document so the panel's `.focus()` actually moves activeElement.
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const wrapper = mount(RooflinePanel, {
+      attachTo: host,
+      props: { model: sample, speedOfLight: sol },
+    });
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs).toHaveLength(2);
+    // Both cards are tabpanels owned by their tab (PR-ROOF-014).
+    expect(wrapper.get('.pr-roofline__card').attributes('role')).toBe('tabpanel');
+    expect(wrapper.get('.pr-roofline__card').attributes('aria-labelledby')).toBe(
+      wrapper.get('[data-tab="roofline"]').attributes('id'),
+    );
+    expect(wrapper.get('[data-testid="sol-card"]').attributes('role')).toBe('tabpanel');
+    expect(wrapper.get('[data-testid="sol-card"]').attributes('aria-labelledby')).toBe(
+      wrapper.get('[data-tab="throughput"]').attributes('id'),
+    );
+    expect(wrapper.get('[data-testid="roofline-tabs"]').attributes('role')).toBe('tablist');
+    expect(tabs[0]!.text()).toBe('Roofline');
+    expect(tabs[1]!.text()).toBe('吞吐量');
+    // Default Roofline: chart visible, SOL card mounted but hidden (v-show keeps
+    // the tab's aria-controls IDREF valid).
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    expect(tabs[1]!.attributes('aria-selected')).toBe('false');
+    const chartCard = wrapper.get('.pr-roofline__card').element as HTMLElement;
+    expect(chartCard.style.display).not.toBe('none');
+    const solCard = wrapper.get('[data-testid="sol-card"]').element as HTMLElement;
+    expect(solCard.style.display).toBe('none');
+
+    // Switching swaps the cards; the chart stays mounted (no re-render side effect).
+    await tabs[1]!.trigger('click');
+    expect(tabs[0]!.attributes('aria-selected')).toBe('false');
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true');
+    expect(solCard.style.display).not.toBe('none');
+    expect(wrapper.get('.pr-roofline__card').element).toBe(chartCard);
+    expect(chartCard.style.display).toBe('none');
+
+    // Arrow keys move selection and the single roving tab stop (keyboard activation).
+    await wrapper.get('[data-testid="roofline-tabs"]').trigger('keydown', { key: 'ArrowLeft' });
+    await nextTick();
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    expect(tabs[0]!.attributes('tabindex')).toBe('0');
+    expect(tabs[1]!.attributes('tabindex')).toBe('-1');
+    expect(chartCard.style.display).not.toBe('none');
+    await wrapper.get('[data-testid="roofline-tabs"]').trigger('keydown', { key: 'ArrowRight' });
+    await nextTick();
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true');
+    expect(tabs[1]!.attributes('tabindex')).toBe('0');
+    expect(tabs[0]!.attributes('tabindex')).toBe('-1');
+    // PR-ROOF-014: focus follows the selected tab (the handler schedules it on the next tick).
+    await nextTick();
+    expect(document.activeElement).toBe(tabs[1]!.element);
+
+    // Left from the first tab wraps to the last (the right wrap is covered below).
+    await wrapper.get('[data-testid="roofline-tabs"]').trigger('keydown', { key: 'ArrowLeft' });
+    await nextTick();
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    await wrapper.get('[data-testid="roofline-tabs"]').trigger('keydown', { key: 'ArrowLeft' });
+    await nextTick();
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true');
+    expect(tabs[1]!.attributes('tabindex')).toBe('0');
+
+    // Modified chords (Alt+Left = Back, …) stay with the browser.
+    await wrapper.get('[data-testid="roofline-tabs"]').trigger('keydown', {
+      key: 'ArrowLeft',
+      altKey: true,
+    });
+    await nextTick();
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabs[1]!.element);
+
+    // A report swap (view epoch bump) resets the tab to Roofline — and, because
+    // focus was in the strip, moves it to the newly selected tab with the -1 stop.
+    await wrapper.setProps({ viewEpoch: 1 });
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(tabs[0]!.element);
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    expect(solCard.style.display).toBe('none');
+
+    // A bar inside the hidden Throughput view moves focus to the chart on a swap.
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    (wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]').element as HTMLElement).focus();
+    expect(document.activeElement).toBe(
+      wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]').element,
+    );
+    await wrapper.setProps({ viewEpoch: 2 });
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(chartCard);
+
+    // Empty SOL bars unmount the strip; focus on a tab lands on the remaining card.
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    (wrapper.get('[data-testid="roofline-tab-throughput"]').element as HTMLElement).focus();
+    expect(document.activeElement).toBe(
+      wrapper.get('[data-testid="roofline-tab-throughput"]').element,
+    );
+    await wrapper.setProps({ speedOfLight: { bars: [] } });
+    await nextTick();
+    expect(document.activeElement).toBe(chartCard);
+    expect(wrapper.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sol-card"]').exists()).toBe(false);
+    expect(chartCard.style.display).not.toBe('none');
+    wrapper.unmount();
+    host.remove();
+  });
+
+  it('PR-ROOF-015b: SOL card chrome, layout, and design tokens', async () => {
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.5 },
+        { id: 'vector', ratio: 0.3 },
+        { id: 'memory', ratio: 0.16, achieved: 3.12, peak: 19.5, level: 'HBM' },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, {
+      props: { model: sample, speedOfLight: sol },
+    });
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+
+    expect(wrapper.get('[data-testid="sol-card"]').text()).toContain(
+      '光速（SOL）[%]',
+    );
+    expect(wrapper.findAll('.pr-sol__axis span').map((node) => node.text())).toEqual([
+      '0%',
+      '20%',
+      '40%',
+      '60%',
+      '80%',
+      '100%',
+    ]);
+    const rows = wrapper.findAll('[data-testid="sol-row"]');
+    expect(rows.map((row) => row.attributes('data-bar-id'))).toEqual([
+      'cube',
+      'vector',
+      'memory',
+    ]);
+    expect(rows.map((row) => row.get('.pr-sol__label').text())).toEqual([
+      'Cube',
+      'Vector',
+      '内存',
+    ]);
+
+    const src = (await import('./RooflinePanel.vue?raw')).default as string;
+    // Card 448×168: 16px inset, 8px radius, the aside's raised-panel ground.
+    expect(src).toMatch(/\.pr-sol\s*\{[^}]*padding:\s*16px/s);
+    expect(src).toMatch(/\.pr-sol\s*\{[^}]*border-radius:\s*8px/s);
+    expect(src).toMatch(/\.pr-sol\s*\{[^}]*background:\s*var\(--pr-bg-panel/s);
+    // 168 only in the full three-row state; an omitted row shrinks the card.
+    expect(src).toMatch(/\.pr-sol--full\s*\{[^}]*min-height:\s*168px/s);
+    expect(wrapper.get('[data-testid="sol-card"]').classes()).toContain('pr-sol--full');
+    expect(src).toMatch(/\.pr-sol__title\s*\{[^}]*font-size:\s*12px/s);
+    expect(src).toMatch(/\.pr-sol__title\s*\{[^}]*color:\s*#b3b3b3/s);
+    expect(src).toMatch(/\.pr-sol__label\s*\{[^}]*width:\s*64px/s);
+    expect(src).toMatch(/\.pr-sol__track\s*\{[^}]*height:\s*16px/s);
+    expect(src).toMatch(/repeating-linear-gradient\(/);
+    // Hatch: 4px period, 2px dark / 2px light (1130 bar images).
+    expect(src).toMatch(/var\(--sol-hatch-dark\)\s*0\s*2px/s);
+    expect(src).toMatch(/var\(--sol-hatch-light\)\s*2px\s*4px/s);
+    // Four dashed grid lines at 20/40/60/80, one overlay over rows + gaps.
+    const grid = wrapper.get('[data-testid="sol-grid"]');
+    expect(grid.findAll('span').map((node) => (node.element as HTMLElement).style.left)).toEqual([
+      '20%',
+      '40%',
+      '60%',
+      '80%',
+    ]);
+    expect(src).toMatch(/\.pr-sol__grid\s*\{[^}]*inset:\s*0 0 0 64px/s);
+    expect(src).toMatch(/border-left:\s*1px dashed rgba\(255, 255, 255, 0\.122\)/);
+    // Percent label sits 3px inside the track (in-bar left edge), not right-aligned.
+    expect(src).toMatch(/\.pr-sol__pct\s*\{[^}]*left:\s*3px/s);
+    // Tab strip tokens: design #26000000 / #26FFFFFF alpha written as rgba; 13px text.
+    expect(src).toMatch(/\.pr-roofline__tabs\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0\.149\)/s);
+    expect(src).toMatch(
+      /\.pr-roofline__tab--active\s*\{[^}]*background:\s*rgba\(255, 255, 255, 0\.149\)/s,
+    );
+    expect(src).toMatch(/\.pr-roofline__tab\s*\{[^}]*font-size:\s*13px/s);
+    // Design fills + hatch pairs (1130/RooflineThroughput DSL / bar images).
+    for (const token of [
+      '#3f64ae',
+      '#007566',
+      '#7456a7',
+      '#4066b314',
+      '#8ca5ce1f',
+      '#00736614',
+      '#63ada51f',
+      '#7359a614',
+      '#ad9cc51f',
+    ]) {
+      expect(src.toLowerCase()).toContain(token);
+    }
+  });
+
+  it('PR-ROOF-011: SOL values clamp to 0–100%, omit missing bars, raw tooltip basis', async () => {
+    const sol: SpeedOfLightModel = {
+      bars: [
+        // Raw ratios above/below range still paint a clamped bar.
+        { id: 'cube', ratio: 1.5 },
+        { id: 'memory', ratio: -0.2, achieved: 3.12, peak: 19.5, level: 'HBM' },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, {
+      props: { model: sample, speedOfLight: sol },
+    });
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+
+    // A missing Vector bar is omitted entirely.
+    const rows = wrapper.findAll('[data-testid="sol-row"]');
+    expect(rows.map((row) => row.attributes('data-bar-id'))).toEqual(['cube', 'memory']);
+    const pct = wrapper.findAll('[data-testid="sol-pct"]').map((node) => node.text());
+    expect(pct).toEqual(['100%', '0%']);
+    const fillWidths = wrapper
+      .findAll('[data-testid="sol-fill"]')
+      .map((node) => (node.element as HTMLElement).style.width);
+    expect(fillWidths).toEqual(['100%', '0%']);
+    // Bar aria labels carry the clamped value.
+    expect(wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]').attributes('aria-label')).toBe(
+      'Cube 100%',
+    );
+    // Axis ticks share the gridlines' exact anchors, not equal flex gutters.
+    expect(
+      wrapper.findAll('.pr-sol__axis span').map((node) => (node.element as HTMLElement).style.left),
+    ).toEqual(['0%', '20%', '40%', '60%', '80%', '100%']);
+
+    // Memory raw basis: achieved / peak + winning level, compute unit GB/s.
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="memory"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    let tip = document.querySelector('[data-testid="roofline-tooltip"]');
+    expect(tip?.getAttribute('data-tip-kind')).toBe('sol');
+    // zh-CN is the default locale here: assert the localized label, not just the
+    // Latin parenthetical that an untranslated literal would also pass.
+    expect(tip?.textContent).toContain('达到带宽');
+    expect(tip?.textContent).toContain('3.12 / 19.50 GB/s');
+    expect(tip?.textContent).toContain('HBM');
+
+    // Cube raw basis is pipe active / elapsed, unclamped.
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="cube"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    tip = document.querySelector('[data-testid="roofline-tooltip"]');
+    expect(tip?.textContent).toContain('流水线活跃');
+    expect(tip?.textContent).toContain('150.00%');
+
+    // Emulate memory reads GiB/s. Unmount first so the document has one tip.
+    wrapper.unmount();
+    const emu = mount(RooflinePanel, {
+      props: {
+        model: sample,
+        profile: 'emulate',
+        speedOfLight: {
+          bars: [{ id: 'memory', ratio: 0.5, achieved: 8, peak: 16, level: 'L2' }],
+        },
+      },
+    });
+    await emu.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    await emu
+      .get('[data-testid="sol-track"][data-bar-id="memory"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')?.textContent).toContain(
+      '8.00 / 16.00 GiB/s',
+    );
+  });
+
+  it('PR-ROOF-011: non-finite ratios and unknown bar ids are omitted', () => {
+    const sol = {
+      bars: [
+        { id: 'cube', ratio: Number.NaN },
+        { id: 'vector', ratio: 0.5 },
+        { id: 'bogus', ratio: 0.4 },
+        { id: 'memory', ratio: Number.POSITIVE_INFINITY },
+      ],
+    } as unknown as SpeedOfLightModel;
+    const wrapper = mount(RooflinePanel, {
+      props: { model: sample, speedOfLight: sol },
+    });
+    expect(
+      wrapper.findAll('[data-testid="sol-row"]').map((row) => row.attributes('data-bar-id')),
+    ).toEqual(['vector']);
+  });
+
+  it('PR-ROOF-012: bars vanish while Throughput is active, epoch reset, block-scope preserve', async () => {
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.5 },
+        { id: 'memory', ratio: 0.16, achieved: 2.56, peak: 16, level: 'GM' },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, { props: { model: sample, speedOfLight: sol } });
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).toBe('none');
+
+    // Removing the bars falls back to Roofline and removes the whole strip.
+    await wrapper.setProps({ speedOfLight: { bars: [] } });
+    await nextTick();
+    expect(wrapper.find('[data-testid="roofline-tabs"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sol-card"]').exists()).toBe(false);
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).not.toBe('none');
+
+    // A new report epoch resets the tab and drops an open SOL tip.
+    await wrapper.setProps({ speedOfLight: sol });
+    await nextTick();
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="cube"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeTruthy();
+    await wrapper.setProps({ viewEpoch: 1 });
+    await nextTick();
+    expect(
+      wrapper.get('[data-testid="roofline-tab-roofline"]').attributes('aria-selected'),
+    ).toBe('true');
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).not.toBe('none');
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
+
+    // A block-scope model swap (same report) keeps the tab while bars remain.
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    await wrapper.setProps({ model: { ...sample, mixLabels: [] } });
+    await nextTick();
+    expect(
+      wrapper.get('[data-testid="roofline-tab-throughput"]').attributes('aria-selected'),
+    ).toBe('true');
+
+    // StatsAside's drill-in calls the exposed close; the SOL tip must go.
+    await wrapper
+      .get('[data-testid="sol-track"][data-bar-id="memory"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeTruthy();
+    (wrapper.vm as unknown as { closePointTip: () => void }).closePointTip();
+    await nextTick();
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
+    wrapper.unmount();
+
+    // SOL bars alone never mount the panel: the chart points gate wins (DATA-65).
+    const noPoints = mount(RooflinePanel, {
+      props: {
+        model: { points: [], mixLabels: [], series: [] },
+        speedOfLight: sol,
+      },
+    });
+    expect(noPoints.find('[data-testid="roofline-panel"]').exists()).toBe(false);
+  });
+
+  it('PR-ROOF-013: SOL tooltip keeps the raw value and dismisses on every exit path', async () => {
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 1.5 },
+        { id: 'vector', ratio: 0.3 },
+        { id: 'memory', ratio: 0.16, achieved: 3.12, peak: 19.5, level: 'HBM' },
+      ],
+    };
+    const host = document.createElement('div');
+    host.className = 'pr-aside__body';
+    document.body.appendChild(host);
+    const wrapper = mount(RooflinePanel, {
+      attachTo: host,
+      props: { model: sample, speedOfLight: sol },
+    });
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    const cube = wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]');
+    const vector = wrapper.get('[data-testid="sol-track"][data-bar-id="vector"]');
+    const tip = () => document.querySelector('[data-testid="roofline-tooltip"]');
+
+    // The bar paints 100% while the tip keeps the raw 150.00%.
+    expect(wrapper.get('[data-testid="sol-pct"]').text()).toBe('100%');
+    await cube.trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(tip()?.textContent).toContain('SOL: 150.00%');
+    expect(tip()?.textContent).toContain('流水线活跃');
+
+    // One tip at a time: hovering another bar moves the same single tip.
+    await vector.trigger('mouseenter', { clientX: 50, clientY: 90 });
+    expect(document.querySelectorAll('[data-testid="roofline-tooltip"]')).toHaveLength(1);
+    expect(tip()?.textContent).toContain('SOL: 30.00%');
+
+    // Leave, Escape, blur, aside scroll, resize, pointercancel, tab switch, epoch.
+    await vector.trigger('mouseleave');
+    expect(tip()).toBeNull();
+    await cube.trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(tip()).toBeTruthy();
+    await cube.trigger('pointercancel');
+    expect(tip()).toBeNull();
+    await cube.trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(tip()).toBeTruthy();
+    await cube.trigger('pointerleave');
+    expect(tip()).toBeNull();
+
+    await cube.trigger('focus');
+    expect(tip()).toBeTruthy();
+    await cube.trigger('keydown', { key: 'Escape' });
+    expect(tip()).toBeNull();
+
+    await cube.trigger('focus');
+    expect(tip()).toBeTruthy();
+    await cube.trigger('blur');
+    expect(tip()).toBeNull();
+
+    await cube.trigger('focus');
+    expect(tip()).toBeTruthy();
+    host.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(tip()).toBeNull();
+
+    await cube.trigger('focus');
+    expect(tip()).toBeTruthy();
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(tip()).toBeNull();
+
+    await cube.trigger('focus');
+    expect(tip()).toBeTruthy();
+    await wrapper.get('[data-testid="roofline-tab-roofline"]').trigger('click');
+    expect(tip()).toBeNull();
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).not.toBe('none');
+
+    // Near the bottom-right viewport edge the tip flips to `right` / `bottom`.
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    await cube.trigger('mouseenter', {
+      clientX: window.innerWidth - 1,
+      clientY: window.innerHeight - 1,
+    });
+    const flipped = tip() as HTMLElement | null;
+    expect(flipped).toBeTruthy();
+    expect(flipped!.style.right).not.toBe('');
+    expect(flipped!.style.bottom).not.toBe('');
+    wrapper.unmount();
+    host.remove();
+  });
+
+  it('PR-ROOF-014: SOL card accessibility — tabs, roving focus, describedby, focus ring', async () => {
+    const sol: SpeedOfLightModel = {
+      bars: [
+        { id: 'cube', ratio: 0.5 },
+        { id: 'vector', ratio: 0.3 },
+        { id: 'memory', ratio: 0.16, achieved: 3.12, peak: 19.5, level: 'HBM' },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, { props: { model: sample, speedOfLight: sol } });
+    const tablist = wrapper.get('[data-testid="roofline-tabs"]');
+    expect(tablist.attributes('role')).toBe('tablist');
+    expect(tablist.attributes('aria-label')).toBe('Roofline / 吞吐量');
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs).toHaveLength(2);
+    // Both tabpanels are keyboard reachable; the chart card is the other one.
+    expect(wrapper.get('.pr-roofline__card').attributes('tabindex')).toBe('0');
+    // aria-controls always references a mounted panel (v-show, not v-if).
+    for (const tab of tabs) {
+      const id = tab.attributes('aria-controls') ?? '';
+      expect(id).not.toBe('');
+      expect(wrapper.find(`#${id}`).exists()).toBe(true);
+    }
+
+    // Roving tab stop + Home/End with ArrowRight wrapping.
+    await tablist.trigger('keydown', { key: 'End' });
+    await nextTick();
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true');
+    expect(tabs[1]!.attributes('tabindex')).toBe('0');
+    expect(tabs[0]!.attributes('tabindex')).toBe('-1');
+    await tablist.trigger('keydown', { key: 'ArrowRight' });
+    await nextTick();
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    await tablist.trigger('keydown', { key: 'End' });
+    await nextTick();
+    await tablist.trigger('keydown', { key: 'Home' });
+    await nextTick();
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+
+    // Inactive view is display:none (not tabbable / not readable by AT).
+    await wrapper.get('[data-testid="roofline-tab-throughput"]').trigger('click');
+    expect((wrapper.get('.pr-roofline__card').element as HTMLElement).style.display).toBe('none');
+    expect((wrapper.get('[data-testid="sol-card"]').element as HTMLElement).style.display).not.toBe('none');
+    // The tabpanel itself is keyboard reachable (Tab from the tab strip).
+    expect(wrapper.get('[data-testid="sol-card"]').attributes('tabindex')).toBe('0');
+
+    // Axis ticks are decorative; the row label + percent text carry the values.
+    expect(wrapper.get('.pr-sol__axis').attributes('aria-hidden')).toBe('true');
+    // The track's role=img name carries the label + percent; the visible label is silent.
+    expect(wrapper.get('.pr-sol__label').attributes('aria-hidden')).toBe('true');
+    const cube = wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]');
+    const vector = wrapper.get('[data-testid="sol-track"][data-bar-id="vector"]');
+    expect(cube.attributes('tabindex')).toBe('0');
+    expect(cube.attributes('aria-label')).toBe('Cube 50%');
+
+    // aria-describedby only on the owning bar while the SOL tip is mounted.
+    expect(cube.attributes('aria-describedby')).toBeUndefined();
+    await cube.trigger('focus');
+    const tip = document.querySelector('[data-testid="roofline-tooltip"]') as HTMLElement | null;
+    expect(tip).toBeTruthy();
+    expect(cube.attributes('aria-describedby')).toBe(tip!.id);
+    expect(vector.attributes('aria-describedby')).toBeUndefined();
+    await cube.trigger('blur');
+    expect(cube.attributes('aria-describedby')).toBeUndefined();
+
+    // No native title; focus ring CSS is the aside pattern.
+    expect(wrapper.find('.pr-sol [title]').exists()).toBe(false);
+    const src = (await import('./RooflinePanel.vue?raw')).default as string;
+    expect(src).toMatch(
+      /\.pr-sol__track:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--pr-accent, #3078f0\)/s,
+    );
+    expect(wrapper.get('[data-testid="roofline-tab-throughput"]').attributes('title')).toBe(
+      undefined,
     );
   });
 

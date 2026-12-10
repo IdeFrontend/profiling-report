@@ -11,6 +11,16 @@
  * producer tables need multi-line records (HintMessages row 1 is the only
  * quoted field in the committed fixtures, and it is single-line).
  */
+/** First alias present in the first row's keys — one spelling per CSV column family. */
+export function firstPresentColumn(
+  rows: Record<string, string>[],
+  aliases: readonly string[],
+): string | undefined {
+  const keys = rows[0];
+  if (!keys) return undefined;
+  return aliases.find((c) => Object.prototype.hasOwnProperty.call(keys, c));
+}
+
 export interface ParseCsvOptions {
   /**
    * Trim cell values (default `true`). Source text needs `false` so leading
