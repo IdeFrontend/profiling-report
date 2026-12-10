@@ -54,6 +54,7 @@ vi.mock('@sudu-ide/code-review', () => ({
       getLineHeight: () => 18,
       getEditorHeight: () => 200,
       getMaxVScrollPos: () => 0,
+      getVScrollPos: () => 0,
       getNumLines: () => 10,
       getFontSize: () => 12,
       getFontFamily: () => 'monospace',
@@ -61,6 +62,32 @@ vi.mock('@sudu-ide/code-review', () => ({
     };
   }),
   newTextModel: vi.fn(() => ({ dispose: vi.fn() })),
+  newSideDiff: vi.fn(() => {
+    let caretLine = 1;
+    return {
+      setModel: vi.fn(),
+      setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
+      setVScrollVisible: vi.fn(),
+      setVScrollListener: vi.fn(),
+      setVScrollPos: vi.fn(),
+      setCaretPos: vi.fn((position: { lineNumber: number }) => {
+        caretLine = position.lineNumber;
+      }),
+      setCaretListener: vi.fn(),
+      highlightRanges: vi.fn(),
+      dispose: vi.fn(),
+      getCaretPos: () => ({ lineNumber: caretLine, column: 1 }),
+      getLineHeight: () => 18,
+      getViewportRows: () => 20,
+      getEditorHeight: () => 200,
+      getVScrollPos: () => 0,
+      getMaxVScrollPos: () => 0,
+      getDevicePixelRatio: () => 1,
+      getFontSize: () => 12,
+      getFontFamily: () => 'monospace',
+    };
+  }),
 }));
 
 /** Two linked events, so the dock mounts its Relevent column. */
@@ -3791,6 +3818,45 @@ describe('ProfilingReport scaffold', () => {
     expect(css).not.toMatch(/\.pr-root\[data-theme=['"]light['"]\]/);
   });
 
+  it('PR-DIFF-230: compare-nav-highest reaches SourceDiffView.navHighest', async () => {
+    const navHighest = vi.fn();
+    const SourceDiffStub = defineComponent({
+      name: 'SourceDiffView',
+      setup(_props, { expose }) {
+        expose({ navHighest });
+        return () => h('div', { 'data-testid': 'source-diff-stub' });
+      },
+    });
+    const correlation = { ...mockSourceCorrelation(), mock: false };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-compare-nav',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: correlation },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+      global: { stubs: { SourceDiffView: SourceDiffStub } },
+    });
+    await nextTick();
+
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-stub"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="compare-nav-highest"]').trigger('click');
+    expect(navHighest).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-204: compare mode pairs the open report with the checked saved baseline and resets on tab change', async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const baselineCorrelation = { ...correlation };
@@ -4573,20 +4639,21 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     const vm = wrapper.vm as unknown as {
       report: { sourceCorrelation: SourceCorrelationModel | null };
-      reportSourceNeedsResolve: boolean;
     };
-    expect(vm.reportSourceNeedsResolve).toBe(true);
-    // Real button in SourceView's pane bar, not the handler behind it.
+    // Real button over the placeholder canvas, not the handler behind it.
     await wrapper.find('[data-testid="tab-source"]').trigger('click');
     await flushPromises();
-    const workspaceButton = wrapper.find('[data-testid="source-workspace-pick"]');
+    // The placeholder shows the card pick; the pane-bar chip hides (PR-SOURCE-040).
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    const workspaceButton = wrapper.find('[data-testid="source-view-workspace-pick"]');
     expect(workspaceButton.exists()).toBe(true);
     await workspaceButton.trigger('click');
     await flushPromises();
     expect(pick).toHaveBeenCalledWith([{ fileName: path, basename: 'kernel.asc' }]);
     expect(vm.report.sourceCorrelation!.files[0]!.text).toContain('float gather_2d');
-    expect(vm.reportSourceNeedsResolve).toBe(false);
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    // The chip follows the hook, so a resolved report keeps it and drops the card.
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
     await wrapper.find('[data-testid="tab-timeline"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="export-html"]').exists()).toBe(true);
@@ -4678,16 +4745,17 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    // Both panes follow the hook, so the packed left file keeps its pick too.
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
     const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
     expect(baseline.files[0]!.text).toContain('int baseline()');
     const open = wrapper.findComponent(SourceDiffView).props('current') as SourceCorrelationModel;
     expect(open.files[0]!.text).toContain('int main()');
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     // Republishing the same pack object keeps the fill.
     await wrapper.setProps({ baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } } });
     await nextTick();
@@ -4701,7 +4769,7 @@ describe('ProfilingReport scaffold', () => {
       },
     });
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4741,12 +4809,13 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     expect(
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
     ).toContain('int first()');
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    // A resolved pack keeps the chip while the hook exists.
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
 
     // b-2 ships the same basename as a placeholder: it must not inherit b-1's text.
     await wrapper.get('[data-testid="compare-report-select"]').get('button').trigger('click');
@@ -4756,7 +4825,7 @@ describe('ProfilingReport scaffold', () => {
     expect(
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
     ).toContain(MISSING_SOURCE_EMBED_PREFIX);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4819,7 +4888,7 @@ describe('ProfilingReport scaffold', () => {
 
     const baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
     expect(baseline.files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -4925,13 +4994,16 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-058: the baseline workspace button is hidden when the pack text is real', async () => {
+  it('PR-ROOT-058: a fully resolved pack still shows the baseline workspace button', async () => {
     const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
     const real = correlationWith('/build/kernel.asc', 'int baseline() { return 1; }\n');
     const pack: AdaptedReport = {
       swimlaneModel: null,
       reportModel: { ...emptyReportViewModel(), sourceCorrelation: real },
     };
+    const pick = vi.fn(async () => ({
+      files: [{ path: 'kernel.asc', text: 'int swapped() { return 2; }\n' }],
+    }));
     const wrapper = mount(ProfilingReport, {
       props: {
         title: 'workspace-baseline-real',
@@ -4941,7 +5013,7 @@ describe('ProfilingReport scaffold', () => {
         baselines: [{ id: 'b-1', name: '', path: '/data/a.rep' }],
         baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
         baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
-        pickSourceWorkspace: vi.fn(async () => null),
+        pickSourceWorkspace: pick,
       },
     });
     await nextTick();
@@ -4949,8 +5021,16 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    // The hook decides, not the text: packed source keeps both picks.
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
+    await flushPromises();
+    expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
+    // Packed text is requested too, but only placeholders are replaced.
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
+    ).toContain('int baseline()');
     wrapper.unmount();
   });
 
@@ -4984,8 +5064,8 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-diff-view"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -5006,7 +5086,7 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="tab-source"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-workspace-pick"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -5256,10 +5336,16 @@ describe('ProfilingReport scaffold', () => {
       swimlaneModel: null,
       reportModel: { ...emptyReportViewModel(), sourceCorrelation: twoFiles },
     };
-    const pick = vi.fn(async (request: { basename: string }[]) => {
-      const name = request[0]!.basename;
-      return { files: [{ path: name, text: `int ${name.replace('.asc', '')}() {}\n` }] };
-    });
+    // The picker answers for the files this test wants filled, one round at a time.
+    let wanted = ['a.asc'];
+    const pick = vi.fn(async (request: { basename: string }[]) => ({
+      files: request
+        .filter((req) => wanted.includes(req.basename))
+        .map((req) => ({
+          path: req.basename,
+          text: `int ${req.basename.replace('.asc', '')}() {}\n`,
+        })),
+    }));
     const wrapper = mount(ProfilingReport, {
       props: {
         title: 'workspace-baseline-accumulate',
@@ -5278,15 +5364,19 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
 
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     let baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
     expect(baseline.files[0]!.text).toContain('int a()');
     expect(baseline.files[1]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
 
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    wanted = ['a.asc', 'b.asc'];
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
-    expect(pick).toHaveBeenLastCalledWith([{ fileName: '/build/b.asc', basename: 'b.asc' }]);
+    expect(pick).toHaveBeenLastCalledWith([
+      { fileName: '/build/a.asc', basename: 'a.asc' },
+      { fileName: '/build/b.asc', basename: 'b.asc' },
+    ]);
     baseline = wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel;
     expect(baseline.files[0]!.text).toContain('int a()');
     expect(baseline.files[1]!.text).toContain('int b()');
@@ -5325,7 +5415,7 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     const filled = () =>
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text;
@@ -5339,7 +5429,7 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(filled().startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -5385,7 +5475,7 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
     const filled = () =>
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text;
@@ -5496,8 +5586,11 @@ describe('ProfilingReport scaffold', () => {
 
     await vm.onPickReportSourceWorkspace();
     await flushPromises();
-    // Only the still-missing file is requested; the host-filled file is not.
-    expect(pick).toHaveBeenLastCalledWith([{ fileName: bPath, basename: 'b.asc' }]);
+    // Every file with a path is requested; the host-filled file stays filled.
+    expect(pick).toHaveBeenLastCalledWith([
+      { fileName: aPath, basename: 'a.asc' },
+      { fileName: bPath, basename: 'b.asc' },
+    ]);
     expect(resolveSourceFile.mock.calls.filter(([req]) => req.fileName === aPath)).toHaveLength(1);
     wrapper.unmount();
   });
@@ -5569,7 +5662,7 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    await wrapper.find('[data-testid="source-diff-workspace-right"]').trigger('click');
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await nextTick();
     // A new pack arrives mid-dialog and re-seeds the compare pair.
     await wrapper.setProps({ baselineReports: { 'b-1': { baselineId: 'b-1', report: pack() } } });

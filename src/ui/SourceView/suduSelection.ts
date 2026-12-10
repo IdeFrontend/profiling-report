@@ -1,11 +1,12 @@
 /**
  * Selected text from a Sudu EditorView.
  *
- * ponytail: @sudu-ide/code-review 0.0.132-ascendc stubs setExternalContextMenuProvider,
- * executeMenuAction, and EditorViewController.getSelection. Walk TeaVM
- * `$editor0.$model.$selection` (0-based `$line` / `$charPos`) and slice `getText()`
- * (lines joined with `\n`). Ceiling: the same UTF-16 code units Sudu stores.
- * Upgrade path: a public selection API on EditorView.
+ * ponytail: @sudu-ide/code-review 0.0.134-ascendc8 stubs setExternalContextMenuProvider,
+ * executeMenuAction, and EditorViewController.getSelection. Runtime positions use
+ * 0-based `$line1` / `$charPos`; `findSuduEditor` finds the editor that owns
+ * `$model.$selection`, and `getText()` (lines joined with `\n`) is sliced. Ceiling:
+ * the same UTF-16 code units Sudu stores. Upgrade path: a public selection API on
+ * EditorView.
  */
 export function selectedTextFromSudu(editor: object | null): string | null {
   if (!editor) return null;
@@ -14,8 +15,8 @@ export function selectedTextFromSudu(editor: object | null): string | null {
     $editor0?: {
       $model?: {
         $selection?: {
-          $startPos?: { $line?: number; $charPos?: number };
-          $endPos?: { $line?: number; $charPos?: number };
+          $startPos?: SuduPos;
+          $endPos?: SuduPos;
         };
       };
     };
@@ -46,11 +47,54 @@ export function selectedTextFromSudu(editor: object | null): string | null {
   return parts.join('\n');
 }
 
-function readPos(
-  pos: { $line?: number; $charPos?: number } | undefined,
-): { line: number; char: number } | null {
-  if (!pos || typeof pos.$line !== 'number' || typeof pos.$charPos !== 'number') return null;
-  return { line: pos.$line, char: pos.$charPos };
+/**
+ * The editor node under `root` that owns `$model`, i.e. the `$editorN` value
+ * `selectedTextFromSudu` expects as `$editor0`. Sudu keeps its shared editor at
+ * `$w4.$rootView0.$editorN`, where `editorN` is a field name of a different
+ * TeaVM class in 0.0.134-ascendc8. A library field rename breaks a pinned
+ * index, so walk for the object that owns the model instead.
+ */
+export function findSuduEditor(
+  root: object | null,
+  maxDepth = 4,
+  maxNodes = 2000,
+): object | null {
+  const seen = new Set<unknown>();
+  const queue: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
+  let visited = 0;
+  while (queue.length > 0 && visited < maxNodes) {
+    const { node, depth } = queue.shift()!;
+    if (node == null || typeof node !== 'object' || seen.has(node)) continue;
+    seen.add(node);
+    visited += 1;
+    const model = (node as { $model?: { $selection?: object } }).$model;
+    if (model?.$selection) return node;
+    if (depth >= maxDepth) continue;
+    for (const key of Object.keys(node)) {
+      try {
+        queue.push({ node: (node as Record<string, unknown>)[key], depth: depth + 1 });
+      } catch {
+        // A TeaVM getter may throw; it cannot hide the model either way.
+      }
+    }
+  }
+  return null;
+}
+
+/** Sudu runtime positions use `$line1`/`$charPos`; older dumps use `$line`/`$char`. */
+interface SuduPos {
+  $line?: number;
+  $line1?: number;
+  $char?: number;
+  $charPos?: number;
+}
+
+function readPos(pos: SuduPos | undefined): { line: number; char: number } | null {
+  if (!pos) return null;
+  const line = pos.$line ?? pos.$line1;
+  const char = pos.$char ?? pos.$charPos;
+  if (line == null || char == null || !Number.isFinite(line) || !Number.isFinite(char)) return null;
+  return { line, char };
 }
 
 function posBefore(

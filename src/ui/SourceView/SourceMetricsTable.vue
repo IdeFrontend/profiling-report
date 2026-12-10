@@ -1159,6 +1159,27 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;
+  /* Keep the row line on both planes; the accent below adds the non-colour cue. */
+  box-shadow: inset 0 -1px 0 #353535;
+}
+
+/* Non-colour cue for the current row on the plain Source tab. The diff plane
+   marks the current line with the Sudu caret band, so the toned table drops
+   this bar below. */
+.pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
+}
+
+/* One cursor marker per pane: the toned cell keeps the 0.08 line while the
+   pane's caret band carries the code-plane cue. The plain plane keeps
+   #353535. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Toned first cell drops the #c8c8c8 accent whatever the rule order. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__row--correlated td {
@@ -1192,7 +1213,7 @@ tr:hover td {
   tbody
   tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
-  ):hover
+  ):not(.pr-src-metrics__row--current):hover
   td {
   background: transparent;
 }
@@ -1222,9 +1243,26 @@ tr:hover td {
       .pr-src-metrics__row--removed
     ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
       .pr-src-metrics__row--blank
-    )
+    ):not(.pr-src-metrics__row--current)
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/*
+ * PR-SOURCE-039: 1px row line on tinted metrics rows only. Untinted text cells stay clear
+ * (PR-DIFF-111); their bar cells keep the 1130 chrome line above. Blank spacer
+ * rows skip it. The current row draws its own line and left accent. The line is
+ * inset so it does not add a pixel to the measured row height.
+ */
+.pr-src-metrics
+  tbody
+  tr[data-line]:not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current):is(
+    .pr-src-metrics__row--removed,
+    .pr-src-metrics__row--added,
+    .pr-src-metrics__row--modified
+  )
+  td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */
@@ -1233,15 +1271,59 @@ tr:hover td {
   background: #4a3924;
 }
 
+/* Diff plane: lighten the tint so Navigate By / click current stays visible over
+   band fills (band rules above would otherwise win). */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
+  background: #3a3a3a;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
+  td {
+  background: #794144;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
+  td {
+  background: #406c40;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
+  td {
+  background: #705a3b;
+}
+
 .pr-src-metrics__filler,
 .pr-src-metrics__filler td {
   pointer-events: none;
   cursor: default;
 }
 
-/* Blank separator between sparse source runs — not a reported line. */
+/* Gap is a sparse-run separator. A blank row is inert only on the toned diff
+   plane; a plain Source blank row is a real line with no samples and emits
+   row-click, so it keeps the pointer cursor. */
 .pr-src-metrics__row--gap,
-.pr-src-metrics__row--gap td {
+.pr-src-metrics__row--gap td,
+.pr-src-metrics--toned .pr-src-metrics__row--blank,
+.pr-src-metrics--toned .pr-src-metrics__row--blank td {
   cursor: default;
 }
 

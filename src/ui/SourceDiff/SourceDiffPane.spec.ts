@@ -4,13 +4,21 @@ import { resolve } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import type { ITextDiffModel } from '@sudu-ide/code-review';
+import { newSideDiff } from '@sudu-ide/code-review';
 import type { SourceFileModel } from '../../domain/types';
+import { missingSourceEmbedText } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import { t } from '../../i18n';
 import SourceDiffPane from './SourceDiffPane.vue';
 import { deviceScrollFromCss } from '../SourceView/editorTableSync';
 import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
-import type { DiffRow } from './diffAlign';
+import { rowsFromRanges, type DiffRow } from './diffAlign';
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
+type SelectionShape = {
+  $startPos: { $line1: number; $charPos: number };
+  $endPos: { $line1: number; $charPos: number };
+  $active: boolean;
+};
 const paneSrc = readFileSync(resolve(__dirname, 'SourceDiffPane.vue'), 'utf8');
 const tableSrc = readFileSync(resolve(__dirname, '../SourceView/SourceMetricsTable.vue'), 'utf8');
 
@@ -30,24 +38,29 @@ const sudu = vi.hoisted(() => ({
     setVScrollVisible: ReturnType<typeof vi.fn>;
     setVScrollListener: ReturnType<typeof vi.fn>;
     setVScrollPos: ReturnType<typeof vi.fn>;
+    setCaretPos: ReturnType<typeof vi.fn>;
+    setCaretListener: ReturnType<typeof vi.fn>;
     highlightRanges: ReturnType<typeof vi.fn>;
+    setTheme: ReturnType<typeof vi.fn>;
+    setCodeMapVisible: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    calls: string[];
+    caretLine: number;
+    scrollPos: number;
+    editorHeight: number;
+    /** Range Sudu paints while the pointer drags; a caret write collapses it on the next move. */
+    selection: SelectionShape | null;
+    scrollListener: ((pos: number) => void) | null;
+    caretListener: ((lineNumber: number) => void) | null;
+    getCaretPos: () => { lineNumber: number; column: number };
+    getLineHeight: () => number;
+    getViewportRows: () => number;
     getEditorHeight: ReturnType<typeof vi.fn>;
-    $w4: {
-      $rootView0: {
-        $editor3: {
-          $colors: {
-            $codeMapBg: {
-              $deletedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $insertedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $editedColor: { $r: number; $g1: number; $b: number; $a: number };
-              $editedColor2: { $r: number; $g1: number; $b: number; $a: number };
-              $excludedColor: { $r: number; $g1: number; $b: number; $a: number };
-            };
-          };
-        };
-      };
-    };
+    getVScrollPos: () => number;
+    getMaxVScrollPos: () => number;
+    getDevicePixelRatio: () => number;
+    getFontSize: () => number;
+    getFontFamily: () => string;
   }[],
 }));
 
@@ -57,31 +70,87 @@ vi.mock('@sudu-ide/code-review', () => ({
   newSideDiff: vi.fn((args: Record<string, unknown>, left: boolean) => {
     sudu.args.push(args);
     sudu.sides.push(left);
-    const opaque = { $r: 56, $g1: 85, $b: 112, $a: 255 };
     const view = {
       setModel: vi.fn(),
       setVScrollVisible: vi.fn(),
       setVScrollListener: vi.fn(),
       setVScrollPos: vi.fn(),
+      setCaretPos: vi.fn(),
+      setCaretListener: vi.fn(),
       highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
       dispose: vi.fn(),
-      getEditorHeight: vi.fn(() => 360),
-      $w4: {
-        $rootView0: {
-          $editor3: {
-            $colors: {
-              $codeMapBg: {
-                $deletedColor: { ...opaque },
-                $insertedColor: { ...opaque },
-                $editedColor: { ...opaque },
-                $editedColor2: { ...opaque },
-                $excludedColor: { ...opaque },
-              },
-            },
-          },
-        },
+      calls: [] as string[],
+      caretLine: 1,
+      caretColumn: 1,
+      scrollPos: 0,
+      editorHeight: 360,
+      selection: null as SelectionShape | null,
+      scrollListener: null as ((pos: number) => void) | null,
+      caretListener: null as ((lineNumber: number) => void) | null,
+      getCaretPos: () => ({ lineNumber: view.caretLine, column: view.caretColumn }),
+      getLineHeight: () => sudu.lineHeight(),
+      getViewportRows: () => {
+        const lineHeight = sudu.lineHeight();
+        return lineHeight > 0 ? Math.floor(view.editorHeight / lineHeight) : 0;
       },
+      getEditorHeight: vi.fn(() => view.editorHeight),
+      getVScrollPos: () => view.scrollPos,
+      getMaxVScrollPos: () => 10_000,
+      getDevicePixelRatio: () => sudu.dpr,
+      getFontSize: () => 12 * sudu.dpr,
+      getFontFamily: () => 'monospace',
     };
+    view.setTheme.mockImplementation(() => {
+      view.calls.push('theme');
+    });
+    view.setModel.mockImplementation(() => {
+      view.calls.push('model');
+      // Sudu resets the notified caret line and reports the new one.
+      const lineChanged = view.caretLine !== 1;
+      view.caretLine = 1;
+      view.caretColumn = 1;
+      if (lineChanged) view.caretListener?.(1);
+    });
+    view.setCodeMapVisible.mockImplementation(() => {
+      view.calls.push('codeMap');
+    });
+    view.setVScrollListener.mockImplementation((listener: ((pos: number) => void) | null) => {
+      view.scrollListener = listener;
+    });
+    view.setCaretListener.mockImplementation(
+      (listener: ((lineNumber: number) => void) | null) => {
+        view.caretListener = listener;
+      },
+    );
+    view.setVScrollPos.mockImplementation((pos: number) => {
+      view.scrollPos = pos;
+    });
+    view.setCaretPos.mockImplementation((pos: { lineNumber: number; column: number }) => {
+      const lineChanged = pos.lineNumber !== view.caretLine;
+      view.caretLine = pos.lineNumber;
+      view.caretColumn = pos.column;
+      // Sudu keeps $startPos, moves only $endPos and clears the started flag, so
+      // the range collapses on the next drag move, not at once.
+      if (view.selection) {
+        view.selection.$endPos = { $line1: pos.lineNumber - 1, $charPos: pos.column - 1 };
+        view.selection.$active = false;
+      }
+      // Sudu scrolls a caret outside the viewport into view; a silent pane mark
+      // must restore the offset instead of dragging the metrics table.
+      const lineHeight = sudu.lineHeight();
+      const rows = view.getViewportRows();
+      if (lineHeight > 0 && rows > 0) {
+        const top = Math.floor(view.scrollPos / lineHeight);
+        if (pos.lineNumber <= top || pos.lineNumber > top + rows) {
+          view.scrollPos = Math.max(0, (pos.lineNumber - 1) * lineHeight);
+          view.scrollListener?.(view.scrollPos);
+        }
+      }
+      // Mirror Sudu: the caret listener reports a line change, never a column move.
+      if (lineChanged) view.caretListener?.(pos.lineNumber);
+    });
     sudu.views.push(view);
     return view;
   }),
@@ -118,6 +187,13 @@ function row(over: Partial<DiffRow>): DiffRow {
   return { kind: 'same', leftLine: null, rightLine: null, leftText: '', rightText: '', ...over };
 }
 
+/** Rows the view produces for a blanked placeholder side: same grid, blank left text. */
+function blankedRows(count: number): DiffRow[] {
+  return Array.from({ length: count }, (_, i) =>
+    row({ leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: `line ${i + 1}` }),
+  );
+}
+
 async function mountPane(
   rows: DiffRow[],
   side: 'left' | 'right',
@@ -138,9 +214,23 @@ async function mountPane(
   });
   await flushPromises();
   await nextTick();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  // The pane settles a measured line height only when the ratio held for two
+  // frames, so boot needs two.
+  await nextFrames(2);
+  await flushPromises();
   await nextTick();
   return wrapper;
+}
+
+/** Let queued animation frames and the Vue update they schedule run. */
+async function nextFrames(count: number): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  // A settled geometry read resolves inside its frame; let its `.then` and the
+  // Vue render it schedules run before the assertions.
+  await flushPromises();
+  await nextTick();
 }
 
 describe('SourceDiffPane', () => {
@@ -149,7 +239,6 @@ describe('SourceDiffPane', () => {
     sudu.views.length = 0;
     sudu.args.length = 0;
     sudu.dpr = 1;
-    sudu.editors = 0;
     sudu.lineHeight = () => 18;
     sudu.fontSize = null;
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
@@ -240,7 +329,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-223: a stackBar header uses the value-metric pad', async () => {
+  it('PR-DIFF-232: a stackBar header uses the value-metric pad', async () => {
     const file: SourceFileModel = {
       ...metrics,
       metricsColumns: [
@@ -316,7 +405,7 @@ describe('SourceDiffPane', () => {
     ];
 
     const right = await mountPane(rows, 'right', file);
-    const theme = (sudu.args.at(-1) as { theme: Record<number, unknown> }).theme;
+    const theme = (sudu.args.at(-1) as { theme: Record<number, string> }).theme;
     // Index 15 = current-only (added) green; 17 = baseline-only (removed) red.
     expect(theme[15]).toBe('#224332');
     expect(theme[17]).toBe('#432224');
@@ -324,6 +413,11 @@ describe('SourceDiffPane', () => {
     expect(theme[23]).toBe('#463520');
     // Index 24 is the edited-token overlay; match 23 so word bands stay yellow.
     expect(theme[24]).toBe('#463520');
+    // 46-49 repeat the idle band values, so no caret band shows before a mark.
+    expect(theme[46]).toBe('#224332');
+    expect(theme[47]).toBe('#432224');
+    expect(theme[48]).toBe('#463520');
+    expect(theme[49]).toBe('#463520');
     expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
     expect(right.get('tr[data-line="4"]').classes()).toContain('pr-src-metrics__row--removed');
     // onlyLeft is a spacer on this side, so its metrics row stays untinted.
@@ -336,6 +430,63 @@ describe('SourceDiffPane', () => {
     expect(left.get('tr[data-line="3"]').classes()).toContain('pr-src-metrics__row--added');
     expect(left.get('tr[data-line="4"]').classes()).not.toContain('pr-src-metrics__row--removed');
     left.unmount();
+  });
+
+  it('PR-DIFF-111: the caret-line theme keys are lighter than their row bands', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'changed', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'b' })],
+      'right',
+      metrics,
+      { currentViewRow: 1 },
+    );
+    const theme = sudu.views.at(-1)!.setTheme.mock.calls.at(-1)![0] as unknown as Record<
+      number,
+      string
+    >;
+    expect([theme[46], theme[47], theme[48], theme[49]]).toEqual([
+      '#365746',
+      '#573638',
+      '#5a4934',
+      '#5a4934',
+    ]);
+    const channels = (hex: string): number[] =>
+      [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const delta = (caret: number, band: number): number[] =>
+      channels(theme[caret]!).map((v, i) => v - channels(theme[band]!)[i]);
+    // The caret band must read as a lighter row, so every channel adds 0x14.
+    for (const [caret, band] of [
+      [46, 15],
+      [47, 17],
+      [48, 23],
+      [49, 24],
+    ] as const) {
+      expect(delta(caret, band)).toEqual([0x14, 0x14, 0x14]);
+      expect(theme[caret]).not.toBe(theme[band]);
+    }
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-117: an edition range tints its identical line like the canvas band', async () => {
+    // Sudu paints every cell of a type-3 range, even a paired line whose text matches.
+    const text = ['a', '  // shared line', 'c'];
+    const rows = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 3, $fromR: 0, $lenR: 3, $type: 3 }],
+      text,
+      text,
+    )!;
+    expect(rows.map((r) => r.kind)).toEqual(['changed', 'changed', 'changed']);
+    const file: SourceFileModel = {
+      ...metrics,
+      lines: [1, 2, 3].map((line) => ({ line, values: { cycles: line } })),
+    };
+
+    const left = await mountPane(rows, 'left', file);
+    expect(left.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
+    left.unmount();
+
+    const right = await mountPane(rows, 'right', file);
+    expect(right.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--modified');
+    right.unmount();
   });
 
   it('PR-DIFF-111: plane divider and inset row separators match the design CSS', () => {
@@ -356,9 +507,13 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
     expect(tableSrc).toContain('.pr-src-metrics__row--blank');
     expect(tableSrc).not.toContain('box-shadow: none;');
+    // Inset line does not add a pixel to the measured row height, draws on tinted rows only, and skips blank/current rows.
+    expect(tableSrc).toMatch(
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\);/,
+    );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
-      /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):hover[\s\S]*?background: transparent;/,
+      /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--current\):hover[\s\S]*?background: transparent;/,
     );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
@@ -369,7 +524,15 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
     expect(paneSrc).toContain('padding-left: 16px');
     expect(paneSrc).toContain('padding-right: 16px');
-    expect(paneSrc).toContain('deviceFont / dpr');
+    expect(paneSrc).toContain('deviceFont / (dpr || 1)');
+    // The pane draws no current-row layer; the metrics row is the only marker.
+    // The toned metrics table adds no accent of its own, so nothing doubles it.
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\)/,
+    );
+    expect(tableSrc).not.toMatch(
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*#c8c8c8/,
+    );
   });
 
   it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {
@@ -412,9 +575,12 @@ describe('SourceDiffPane', () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     window.dispatchEvent(new Event('resize'));
-    await nextTick();
+    // Sudu recomputes its device line height in its own resize handler; the pane
+    // reads the settled geometry on the next frame.
+    await nextFrames(2);
 
     // The row height halves, but the table still starts at the same source row.
+
     expect(rowHeight()).toBe(9);
     expect(scroll.scrollTop).toBe(topRow * rowHeight());
     expect(Math.floor(scroll.scrollTop / rowHeight())).toBe(topRow);
@@ -423,7 +589,7 @@ describe('SourceDiffPane', () => {
     // A second resize at the same ratio must not re-measure or re-scroll.
     const calls = view.setVScrollPos.mock.calls.length;
     window.dispatchEvent(new Event('resize'));
-    await nextTick();
+    await nextFrames(2);
     expect(view.setVScrollPos).toHaveBeenCalledTimes(calls);
 
     wrapper.unmount();
@@ -460,15 +626,14 @@ describe('SourceDiffPane', () => {
     window.dispatchEvent(new Event('resize'));
     expect(rowHeight()).toBe(20 / start);
 
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await nextTick();
+    await nextFrames(2);
     expect(rowHeight()).toBe(36 / zoomed);
     expect(scroll.scrollTop).toBe(topRow * rowHeight());
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(topRow * rowHeight() * zoomed));
     wrapper.unmount();
   });
 
-  it('PR-DIFF-110: a second zoom during the first probe keeps the later row', async () => {
+  it('PR-DIFF-110: a second zoom during a pending read keeps the later row', async () => {
     const start = 10;
     const mid = 11;
     const end = 12;
@@ -486,110 +651,77 @@ describe('SourceDiffPane', () => {
     scroll.scrollTop = 40;
     scroll.dispatchEvent(new Event('scroll'));
 
-    sudu.lineHeight = (born) => (born === end ? 30 : 0);
+    let reads = 0;
+    sudu.lineHeight = () => {
+      reads += 1;
+      return reads === 1 ? 0 : 30;
+    };
     sudu.dpr = mid;
     Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
     window.dispatchEvent(new Event('resize'));
     sudu.dpr = end;
     Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
     window.dispatchEvent(new Event('resize'));
-    await nextTick();
+    await nextFrames(2);
     // 30/12 is 2.5, not the pre-zoom 20/10. Device scroll moves with the ratio.
     expect(rowHeight()).toBe(30 / end);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(Math.round(20 * (30 / end) * end));
     const calls = view.setVScrollPos.mock.calls.length;
 
-    for (let i = 0; i < 12; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-    await nextTick();
+    await nextFrames(12);
     expect(rowHeight()).toBe(30 / end);
     expect(view.setVScrollPos).toHaveBeenCalledTimes(calls);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-110: zooming back does not apply the probe a later zoom replaced', async () => {
-    const start = 30;
-    const mid = 31;
-    const end = 32;
-    sudu.dpr = start;
+  it('PR-DIFF-110: zooming back re-reads the current ratio', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     sudu.lineHeight = () => 20;
-    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
-    const wrapper = await mountPane(
-      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
-      'left',
-    );
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
     const rowHeight = () => parseFloat(rowEl.style.height);
-    const oldSerial = sudu.editors;
-    let releaseOld = false;
-    sudu.lineHeight = (born, serial) => {
-      if (serial === oldSerial) return releaseOld ? 80 : 0;
-      if (born === end) return 16;
-      if (born === mid) return 62;
-      return 20;
+    const zoom = async (dpr: number): Promise<void> => {
+      sudu.dpr = dpr;
+      Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
+      window.dispatchEvent(new Event('resize'));
+      await nextFrames(2);
     };
-
-    sudu.dpr = mid;
-    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
-    window.dispatchEvent(new Event('resize'));
-    sudu.dpr = end;
-    Object.defineProperty(window, 'devicePixelRatio', { value: end, configurable: true });
-    window.dispatchEvent(new Event('resize'));
-    await nextTick();
-    expect(rowHeight()).toBe(16 / end);
-
-    const editorsBeforeBack = sudu.editors;
-    sudu.dpr = mid;
-    Object.defineProperty(window, 'devicePixelRatio', { value: mid, configurable: true });
-    window.dispatchEvent(new Event('resize'));
-    await nextTick();
-    expect(sudu.editors).toBe(editorsBeforeBack + 1);
-    expect(rowHeight()).toBe(62 / mid);
-
-    releaseOld = true;
-    for (let i = 0; i < 4; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-    await nextTick();
-    expect(rowHeight()).toBe(62 / mid);
+    scroll.scrollTop = 200;
+    scroll.dispatchEvent(new Event('scroll'));
+    expect(rowHeight()).toBe(20);
+    await zoom(2);
+    expect(rowHeight()).toBe(10);
+    // Row 10 stays at the top; the CSS offset follows the new row height.
+    expect(scroll.scrollTop).toBe(100);
+    await zoom(1);
+    expect(rowHeight()).toBe(20);
+    expect(scroll.scrollTop).toBe(200);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(200);
     wrapper.unmount();
   });
 
   it('PR-DIFF-113: a zero first line-height read does not stick the row at 18px', async () => {
-    // The theme cache keeps one ratio. 4 is not a ratio an earlier test left
-    // behind, and 35/4 is an exact CSS px so the style string round-trips.
+    // 35/4 is an exact CSS px so the style string round-trips.
     const dpr = 4;
     let reads = 0;
     sudu.dpr = dpr;
     sudu.lineHeight = () => {
       reads += 1;
-      if (reads === 1) {
-        const host = document.querySelector('[id^="pr-src-diff-measure-"]');
-        const box = host as HTMLElement | null;
-        expect(box?.getAttribute('aria-hidden')).toBe('true');
-        expect(box?.hasAttribute('inert')).toBe(true);
-        expect(box?.style.pointerEvents).toBe('none');
-        expect(box?.style.display).toBe('');
-        expect(box?.style.width).toBe('64px');
-        expect(box?.style.height).toBe('64px');
-        return 0;
-      }
-      return 35;
+      return reads === 1 ? 0 : 35;
     };
     Object.defineProperty(window, 'devicePixelRatio', { value: dpr, configurable: true });
     const wrapper = await mountPane(
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
       'left',
     );
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await nextTick();
+    await nextFrames(2);
     const height = parseFloat(
       (wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height,
     );
     expect(height).toBe(35 / dpr);
     expect(height).not.toBe(18);
-    expect(document.querySelector('[id^="pr-src-diff-measure-"]')).toBeNull();
     wrapper.unmount();
   });
 
@@ -603,17 +735,8 @@ describe('SourceDiffPane', () => {
     const heightOf = (wrapper: { get: (selector: string) => { element: Element } }) =>
       parseFloat((wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height);
     const first = await mountPane(rows, 'left');
-    for (
-      let i = 0;
-      i < 20 && document.querySelector('[id^="pr-src-diff-measure-"]');
-      i += 1
-    ) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-    await nextTick();
-    // The probe finished (host removed) on a string of zeros, so 18 is the
-    // fallback rather than the row's initial value, and it was not cached.
-    expect(document.querySelector('[id^="pr-src-diff-measure-"]')).toBeNull();
+    await nextFrames(10);
+    // The font never resolved, so 18 is the fallback and it is not cached.
     expect(heightOf(first)).toBe(18);
     first.unmount();
 
@@ -669,7 +792,7 @@ describe('SourceDiffPane', () => {
     const zoomed = 7;
     let reads = 0;
     sudu.dpr = start;
-    sudu.lineHeight = (born) => {
+    sudu.lineHeight = () => {
       reads += 1;
       if (reads === 1) {
         const scroll = document.querySelector('[data-testid="source-metrics-scroll"]') as HTMLElement | null;
@@ -678,85 +801,100 @@ describe('SourceDiffPane', () => {
         Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
         return 0;
       }
-      // The editor created before the zoom keeps 35 device px. The editor
-      // created at the new ratio reports 28, so reusing the old one fails.
-      return born === start ? 35 : 28;
+      return 28;
     };
     Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
     const wrapper = await mountPane(
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
       'left',
     );
+    await nextFrames(2);
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
     expect(parseFloat(rowEl.style.height)).toBe(28 / zoomed);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(Math.round(40 * zoomed));
     wrapper.unmount();
   });
 
-  async function mountRetriedPane() {
-    const base = 20;
-    const seen = new Set<number>();
-    sudu.dpr = base;
-    Object.defineProperty(window, 'devicePixelRatio', { value: base, configurable: true });
-    sudu.lineHeight = (born = base) => {
-      if (!seen.has(born)) {
-        seen.add(born);
-        const next = (window.devicePixelRatio || 1) + 1;
-        sudu.dpr = next;
-        Object.defineProperty(window, 'devicePixelRatio', { value: next, configurable: true });
-        return 0;
+  it('PR-DIFF-114: a line height read at the ratio before a zoom is not applied', async () => {
+    const start = 1;
+    const zoomed = 2;
+    let reads = 0;
+    sudu.dpr = start;
+    Object.defineProperty(window, 'devicePixelRatio', { value: start, configurable: true });
+    // Per-ratio line height: 20 device px at ratio 1, 40 at ratio 2. The first read
+    // is the frame the zoom lands on, so it still carries the ratio-1 height.
+    sudu.lineHeight = () => {
+      reads += 1;
+      if (reads === 1) {
+        sudu.dpr = zoomed;
+        Object.defineProperty(window, 'devicePixelRatio', { value: zoomed, configurable: true });
+        return 20;
       }
-      return 22;
+      return 40;
     };
-    const before = sudu.views.length;
-    const wrapper = mount(SourceDiffPane, {
-      props: {
-        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
-        side: 'left',
-        metrics,
-        locale: 'en-US',
-        diffModel: sudu.diffModel,
-        workers: sudu.pool,
-      },
-      attachTo: document.body,
-    });
-    await flushPromises();
-    for (let i = 0; i < 40 && sudu.views.length === before; i += 1) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      await flushPromises();
-    }
-    expect(sudu.views.length).toBe(before + 1);
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await nextFrames(2);
     const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
-    return {
-      wrapper,
-      rowEl,
-      stale: parseFloat(rowEl.style.height),
-      live: window.devicePixelRatio || 1,
-    };
-  }
-
-  it('PR-DIFF-114: exhausting the cold-probe retry still remeasures on the next resize', async () => {
-    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
-    // An exact CSS px so the style string round-trips. The stale row is 22 / live.
-    sudu.lineHeight = () => live * 2;
-    sudu.dpr = live;
-    window.dispatchEvent(new Event('resize'));
-    await nextTick();
-    expect(parseFloat(rowEl.style.height)).toBe(2);
-    expect(stale).not.toBe(2);
+    // The stale 20 under ratio 2 would read as 10px; the settled read is 40/2 = 20px.
+    expect(parseFloat(rowEl.style.height)).toBe(40 / zoomed);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-114: a resize back at the probe start ratio remeasures after the cap', async () => {
-    const { wrapper, rowEl, stale, live } = await mountRetriedPane();
-    const started = live - 1;
-    sudu.lineHeight = () => started * 3;
-    sudu.dpr = started;
-    Object.defineProperty(window, 'devicePixelRatio', { value: started, configurable: true });
+  it('PR-DIFF-114: a boot that never resolves its line height falls back to 18px', async () => {
+    sudu.dpr = 20;
+    sudu.lineHeight = () => 0;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 20, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await nextFrames(10);
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(18);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-114: a resize after a boot without geometry re-measures', async () => {
+    sudu.dpr = 20;
+    sudu.lineHeight = () => 0;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 20, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await nextFrames(10);
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(18);
+
+    sudu.lineHeight = () => 40;
+    sudu.dpr = 21;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 21, configurable: true });
     window.dispatchEvent(new Event('resize'));
-    await nextTick();
-    expect(parseFloat(rowEl.style.height)).toBe(3);
-    expect(stale).not.toBe(3);
+    await nextFrames(2);
+    expect(parseFloat(rowEl.style.height)).toBeCloseTo(40 / 21);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-114: a resize at the capped ratio re-measures a fallback read', async () => {
+    sudu.dpr = 20;
+    sudu.lineHeight = () => 0;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 20, configurable: true });
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    await nextFrames(10);
+    const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+    expect(parseFloat(rowEl.style.height)).toBe(18);
+
+    // Ratio unchanged: the capped read was unsettled, so resize must re-measure.
+    sudu.lineHeight = () => 40;
+    window.dispatchEvent(new Event('resize'));
+    await nextFrames(2);
+    expect(parseFloat(rowEl.style.height)).toBeCloseTo(40 / 20);
     wrapper.unmount();
   });
 
@@ -809,6 +947,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Boot settles its line height only on the second stable-ratio frame.
+    await nextFrames(2);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenCalledWith(40);
     // The parent seed is authoritative; boot must not echo it back to the sibling.
     expect(listener).not.toHaveBeenCalled();
@@ -843,6 +983,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // The seed is applied after geometry settles on the second stable-ratio frame.
+    await nextFrames(2);
     const view = sudu.views.at(-1)!;
     // The resize cleared the seed, so boot keeps the pane's own 36 CSS px offset
     // instead of the seed's 40.
@@ -876,6 +1018,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the seed applies after it.
+    await nextFrames(2);
     const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
     const view = sudu.views.at(-1)!;
     expect(scroll.scrollTop).toBe(40);
@@ -944,6 +1088,8 @@ describe('SourceDiffPane', () => {
     await first.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the seed applies after it.
+    await nextFrames(2);
     const firstView = sudu.views.at(-1)!;
     expect(firstView.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(1);
     // The applied seeds are cleared at boot, so a later boot cannot push them again.
@@ -995,6 +1141,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the seed applies after it.
+    await nextFrames(2);
     const view = sudu.views.at(-1)!;
     expect(scroll.scrollTop).toBe(40);
     expect(view.setVScrollPos.mock.calls.filter(([pos]) => pos === 80)).toHaveLength(0);
@@ -1024,6 +1172,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the seed applies after it.
+    await nextFrames(2);
     const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
     const view = sudu.views.at(-1)!;
     // The parent seed is device px, so the stale 36 CSS px jump seed must not win.
@@ -1071,6 +1221,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the seed applies after it.
+    await nextFrames(2);
     const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
     const view = sudu.views.at(-1)!;
     // 80 device px produced at ratio 2 is 40 CSS px, not the 80/3 the live ratio would give.
@@ -1182,6 +1334,47 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-237: a model swap writes the silent caret for the marked row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left', metrics, {
+      currentViewRow: 2,
+      currentViewRowOrigin: 'caret',
+    });
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos.mockClear();
+    // A new document drops the caret; the swap must write it for sideLine(2).
+    await wrapper.setProps({ diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('keeps the pane scroll when a baseline rebuilds the model', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    scroll.scrollTop = 240;
+    scroll.dispatchEvent(new Event('scroll'));
+    expect(scroll.scrollTop).toBe(240);
+
+    // Real SideDiff.setModel resets vScrollPos and echoes 0 to its listener.
+    const echo = view.setVScrollListener.mock.calls.at(-1)?.[0] as (pos: number) => void;
+    view.setModel.mockImplementationOnce(() => echo(0));
+    await wrapper.setProps({ diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel });
+    await nextTick();
+
+    expect(scroll.scrollTop).toBe(240);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(240);
+    wrapper.unmount();
+  });
+
   it('a table scroll before boot is applied once SideDiff boots', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const listener = vi.fn();
@@ -1204,13 +1397,15 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Boot settles its line height only on the second stable-ratio frame.
+    await nextFrames(2);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(54);
     // The adopted offset is a real scroll, so the sibling pane must follow it.
     expect(listener).toHaveBeenLastCalledWith(54, 1);
     wrapper.unmount();
   });
 
-  it('a metrics row click asks the sibling pane to follow', async () => {
+  it('PR-DIFF-225: a metrics row click marks both panes without scrolling either plane', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const listener = vi.fn();
     const wrapper = mount(SourceDiffPane, {
@@ -1227,8 +1422,832 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     await nextTick();
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    scroll.scrollTop = 36;
+    const view = sudu.views.at(-1)!;
+    view.setVScrollPos.mockClear();
     await wrapper.get('tr[data-line="1"]').trigger('click');
-    expect(listener).toHaveBeenCalled();
+    expect(scroll.scrollTop).toBe(36);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1, 'table']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-234: a filler metrics row is not clickable and never current', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left');
+    await flushPromises();
+    await nextTick();
+    const filler = wrapper.get('tr[data-line="2"]');
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    scroll.scrollTop = 36;
+    await filler.trigger('click');
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    expect(scroll.scrollTop).toBe(36);
+    expect(filler.classes()).not.toContain('pr-src-metrics__row--current');
+
+    // A parent mark on the same filler row marks no metrics row current.
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(filler.classes()).not.toContain('pr-src-metrics__row--current');
+
+    // A blank metrics row has no line either: the toned plane keeps the default cursor.
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned \.pr-src-metrics__row--blank td\s*\{\s*cursor:\s*default;/,
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: currentViewRow paints metrics current and a silent SideDiff caret', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+        rowsFromModel: false,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const bootTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(bootTheme[13]).toBe('#1a1a1a');
+    expect(bootTheme[14]).toBe('#1a1a1a');
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    const rangeCalls = view.highlightRanges.mock.calls.length;
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    // rowsFromModel does not gate the caret; only a blanked side does.
+    expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
+    expect(view.getCaretPos().lineNumber).toBe(2);
+    await wrapper.setProps({ rowsFromModel: true });
+    await nextTick();
+    // The search query is empty, so no range is painted after the mark; the
+    // diff fill is library-side and the mock cannot observe it.
+    const markCalls = view.highlightRanges.mock.calls.slice(rangeCalls);
+    expect(markCalls.length).toBeGreaterThan(0);
+    for (const call of markCalls) expect(call[0]).toBeNull();
+    const caretTheme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
+    expect(caretTheme[13]).toBe('#2a2a2a');
+    expect(caretTheme[14]).toBe('#2a2a2a');
+    expect(caretTheme[15]).toBe('#224332');
+
+    await wrapper.setProps({ currentViewRow: null });
+    await nextTick();
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
+    );
+    expect(wrapper.find('.source-diff-current-line').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-228: the blanked placeholder side paints no gutter numbers', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const base = {
+      rows,
+      side: 'left' as const,
+      locale: 'en-US',
+      diffModel: sudu.diffModel,
+      workers: sudu.pool,
+      currentViewRow: null,
+    };
+    const blanked = mount(SourceDiffPane, {
+      props: { ...base, metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) } },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const blankedTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(blankedTheme[19]).toBe('#1a1a1a');
+    expect(blankedTheme[21]).toBe('#1a1a1a');
+    // A blanked side has no source line at the row, so no metrics row is current.
+    await blanked.setProps({ currentViewRow: 1 });
+    await nextTick();
+    expect(blanked.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    // A workspace fill swaps the placeholder for real text and restores numbers.
+    await blanked.setProps({ metrics: { ...metrics, text: 'int main() { return 0; }\n' } });
+    await nextTick();
+    const filledView = sudu.views.at(-1)!;
+    expect(filledView.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 19: '#575757', 21: '#575757' }),
+    );
+    blanked.unmount();
+
+    const real = mount(SourceDiffPane, {
+      props: { ...base, metrics: { ...metrics, text: 'int main() { return 0; }\n' } },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const realTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
+    expect(realTheme[19]).toBe('#575757');
+
+    // The reverse direction hides the numbers again when the fill is replaced.
+    await real.setProps({
+      metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) },
+    });
+    await nextTick();
+    expect(sudu.views.at(-1)!.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 19: '#1a1a1a', 21: '#1a1a1a' }),
+    );
+    real.unmount();
+  });
+
+  it('PR-DIFF-237: a placeholder swap re-applies the current row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 2,
+        currentViewRowOrigin: 'caret',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // The blanked boot paints the idle theme and writes no caret.
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    view.setTheme.mockClear();
+    // Real text replaces the placeholder; the marked row must be re-applied.
+    await wrapper.setProps({ metrics: { ...metrics, text: 'int main() {\n  return 0;\n}\n' } });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
+    expect(theme[13]).toBe('#2a2a2a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a boot failure keeps the error text', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const broken = {
+      setModel: vi.fn(),
+      setVScrollVisible: () => {
+        throw new Error('boom');
+      },
+      setVScrollListener: vi.fn(),
+      setVScrollPos: vi.fn(),
+      setCaretListener: vi.fn(),
+      highlightRanges: vi.fn(),
+      setTheme: vi.fn(),
+      setCodeMapVisible: vi.fn(),
+      dispose: vi.fn(),
+      getCaretPos: () => ({ lineNumber: 1, column: 1 }),
+      getEditorHeight: () => 360,
+    };
+    vi.mocked(newSideDiff).mockImplementationOnce(() => broken as never);
+
+    const failed = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    expect(failed.get('.pr-src-diff-pane__error').text()).toContain('boom');
+    failed.unmount();
+  });
+
+  it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td,[\s\S]*?background:\s*#3a3a3a/,
+    );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#794144/,
+    );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--added\.pr-src-metrics__row--current[\s\S]*?background:\s*#406c40/,
+    );
+    expect(tableSrc).toMatch(
+      /tr\.pr-src-metrics__row--modified\.pr-src-metrics__row--current[\s\S]*?background:\s*#705a3b/,
+    );
+    expect(tableSrc).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
+  });
+
+  it('PR-SOURCE-039: tinted metrics rows draw the 0.08 line, untinted text cells stay clear', () => {
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/,
+    );
+    // The current row keeps its line on both planes; the bar paint excludes it.
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current\)\s*td\.pr-src-metrics__bar-cell/,
+    );
+    expect(tableSrc).toMatch(
+      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:\s*inset 2px 0 0 #c8c8c8/,
+    );
+    expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
+  });
+
+  it('PR-DIFF-223: canvas mousedown emits the clicked caret row, not a preset one', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+            { line: 3, values: { cycles: 30 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // Capture old caret, then simulate SideDiff moveCaret before host mousedown.
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    view.setCaretPos({ lineNumber: 3, column: 1 });
+    await host.trigger('mousedown', { button: 0 });
+    // The caret listener marks the new line and the pointer fallback marks it again;
+    // the parent mark is idempotent, so both emits name the same row.
+    expect(wrapper.emitted('select-view-row')).toEqual([[3, 'caret'], [3, 'caret']]);
+    await host.trigger('mousedown', { button: 2 });
+    expect(wrapper.emitted('select-view-row')).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-229: a hidden code map takes no mouse input, so a right-edge press is not cancelled', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    expect(view.setCodeMapVisible).toHaveBeenCalledWith(false);
+    const host = wrapper.get('.pr-src-diff-pane__editor').element as HTMLElement;
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
+      right: 200,
+      left: 0,
+      top: 0,
+      bottom: 100,
+      width: 200,
+      height: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    // No capture guard is installed; a hidden map takes no pointer input.
+    const inside = new MouseEvent('mousedown', { button: 0, clientX: 190, bubbles: true, cancelable: true });
+    host.dispatchEvent(inside);
+    expect(inside.defaultPrevented).toBe(false);
+    const outside = new MouseEvent('mousedown', { button: 0, clientX: 180, bubbles: true, cancelable: true });
+    host.dispatchEvent(outside);
+    expect(outside.defaultPrevented).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: canvas click marks the row and scrolls only at the viewport edge', async () => {
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((t, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: t, rightText: t }),
+    );
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: rows.map((_, i) => ({ line: i + 1, values: { cycles: (i + 1) * 10 } })),
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    // Geometry settles on the second stable-ratio frame; the caret needs it.
+    await nextFrames(2);
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // A three-row viewport: a click on an already visible row must not jump.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    // View row 2 is on screen, so the click only marks it.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    await host.trigger('pointerdown', { button: 0 });
+    // View row 6 is below the viewport: scroll it to the bottom edge.
+    view.setCaretPos({ lineNumber: 6, column: 1 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(table.scrollTop).toBe(5 * 18 + 18 - 3 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(5 * 18 + 18 - 3 * 18);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith(5 * 18 + 18 - 3 * 18, 1);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: canvas click maps document caret past a filler to the view row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    // Left doc line 2 (0-based 1) is view row 3 after the onlyRight filler.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: caret-static click on the marked row marks without scrolling', async () => {
+    const rows = [1, 2, 3, 4, 5].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 4,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const clickAt = (y: number): void => {
+      const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+      Object.defineProperty(event, 'offsetY', { value: y });
+      host.element.dispatchEvent(event);
+    };
+    // Five rows in a three-row viewport: a two-row scroll is within the real maximum.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    Object.defineProperty(table, 'scrollHeight', { value: 5 * 18, configurable: true });
+    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(2 * 18);
+    expect(table.scrollTop).toBe(2 * 18);
+    view.setVScrollPos.mockClear();
+    listener.mockClear();
+    // The click lands on the line the caret already sits on: the mark stays put.
+    view.setCaretPos({ lineNumber: 4, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    clickAt(1 * 18 + 2);
+    expect(table.scrollTop).toBe(2 * 18);
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    expect(listener).not.toHaveBeenCalled();
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([4, 'caret']);
+    expect(view.getCaretPos().lineNumber).toBe(4);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a filler-row click does not scroll back to the marked row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 4, leftText: 'd', rightText: 'd' }),
+    ];
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    Object.defineProperty(table, 'scrollHeight', { value: 4 * 18, configurable: true });
+    // The browser scroll is pending: only scrollTop moved, the scroll event has not run.
+    table.scrollTop = 1 * 18;
+    expect(table.scrollTop).toBe(1 * 18);
+    view.setVScrollPos.mockClear();
+    listener.mockClear();
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    // Scrolled by one row, y 0 is view row 2 — filler on this side: the mark moves to row 2, the caret stays on row 1.
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: 2 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    expect(table.scrollTop).toBe(1 * 18);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a canvas click after a metrics mark sets the clicked row current', async () => {
+    const rows = [1, 2, 3, 4, 5].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 5 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // Row 5 was clicked first: it is current and holds the caret.
+    view.setCaretPos({ lineNumber: 5, column: 1 });
+    // A metrics row 2 click moves the shared mark and the silent caret to row 2.
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(2);
+    // Back on canvas row 5: a code-map or scrollbar click leaves the caret on
+    // row 2, so the click must mark the pointer row, not the caret line.
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: 4 * 18 + 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([5, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a canvas click below the last row keeps the current row', async () => {
+    const rows = [1, 2, 3, 4, 5].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 5 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.setCaretPos({ lineNumber: 5, column: 1 });
+    const emitted = wrapper.emitted('select-view-row')?.length ?? 0;
+    await host.trigger('pointerdown', { button: 0 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: 5 * 18 + 2 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')?.length ?? 0).toBe(emitted);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: first canvas click on the boot caret line still marks', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: caret-static click marks the caret line over a filler current', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        // Filler on this side — caret stays on the previous document line.
+        currentViewRow: 2,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    await host.trigger('mousedown', { button: 0 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: filler view rows keep the caret and clear the previous highlight', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    const view = sudu.views.at(-1)!;
+    expect(view.getCaretPos().lineNumber).toBe(1);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    view.highlightRanges.mockClear();
+    view.setTheme.mockClear();
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    // Filler has no left line: caret stays put, no range is painted.
+    expect(view.getCaretPos().lineNumber).toBe(1);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 13: '#1a1a1a', 14: '#1a1a1a' }),
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a sibling caret mark on an unchanged row writes the caret and its theme', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right');
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    view.setCaretPos.mockClear();
+    // The sibling marks row 2 while this pane's caret still sits on line 1.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    expect(wrapper.get('tr[data-line="2"]').classes()).toContain('pr-src-metrics__row--current');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a table row that holds the caret restores the caret theme after an idle write', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    // Row 2 is a filler on this side, so the sibling caret mark writes the idle theme.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    const idle = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(idle[13]).toBe('#1a1a1a');
+    // The table row that holds this pane's caret must get its band back.
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 1, currentViewRowOrigin: 'table' });
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: the current-row caret write keeps the caret column', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    // The operator left the caret at column 9 on line 1.
+    view.setCaretPos({ lineNumber: 1, column: 9 });
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 3 });
+    await nextTick();
+    // setCaretPos resets the column and clamps horizontal scroll, so a write of
+    // column 1 would move the caret sideways; the pane sends the current column.
+    expect(view.setCaretPos).toHaveBeenLastCalledWith({ lineNumber: 3, column: 9 });
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-224: a caret line change marks the mapped row and scrolls only at the edge', async () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: rows.map((_, index) => ({ line: index + 1, values: { cycles: (index + 1) * 10 } })),
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: 1,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    // Geometry settles on a later frame; the scroll writes need its ratio.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    await flushPromises();
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // A three-row viewport: row 2 is already visible, so the caret step must not scroll.
+    Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
+    // The mock has no key handling, so a caret write stands in for the move Sudu
+    // commits after the key: ArrowRight at the end of row 1 wraps to row 2.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    expect(view.setCaretListener).toHaveBeenCalledTimes(1);
+    expect(table.scrollTop).toBe(0);
+    expect(listener).not.toHaveBeenCalled();
+    // Row 6 sits past the viewport bottom, so the table scrolls to reveal it.
+    view.setCaretPos({ lineNumber: 6, column: 1 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6, 'caret']);
+    expect(table.scrollTop).toBe(3 * 18);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(3 * 18);
+    expect(listener).toHaveBeenLastCalledWith(3 * 18, 1);
+    // ArrowUp brings an above row back to the top of the table.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    expect(table.scrollTop).toBe(1 * 18);
+    // SideDiff reveals its own caret; the pane mirrors that offset, it does not set it.
+    expect(view.getVScrollPos()).toBe(1 * 18);
+    expect(listener).toHaveBeenLastCalledWith(1 * 18, 1);
+    // Ctrl+PageDown moves the caret to the last visible line.
+    view.setCaretPos({ lineNumber: 6, column: 1 });
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6, 'caret']);
+    expect(table.scrollTop).toBe(3 * 18);
+    expect(listener).toHaveBeenLastCalledWith(3 * 18, 1);
+    wrapper.unmount();
+    expect(view.setCaretListener).toHaveBeenLastCalledWith(null);
+  });
+
+  it('PR-DIFF-224: a column move and a parent caret write emit nothing', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'caret']]);
+    // Same line, new column: Sudu reports no line change, so the mark stays.
+    view.setCaretPos({ lineNumber: 2, column: 9 });
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'caret']]);
+    // The parent write moves the caret but must not echo a second emit.
+    await wrapper.setProps({ currentViewRow: 3 });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(3);
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'caret']]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-224: a replaced diff model marks no row', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
+    const view = sudu.views.at(-1)!;
+    // The caret sits on line 2, so setModel's reset to line 1 is a line change.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'caret']]);
+    // A file switch replaces the model; Sudu then reports caret line 1.
+    await wrapper.setProps({ diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel });
+    await flushPromises();
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(1);
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'caret']]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a replaced diff model repaints the theme', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    // The boot apply records the row, so this is the caret theme line 717 picks.
+    const appliedTheme = view.setTheme.mock.calls.at(-1)![0];
+    view.setTheme.mockClear();
+    await wrapper.setProps({ diffModel: { dispose: vi.fn() } as unknown as ITextDiffModel });
+    await flushPromises();
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalled();
+    expect(view.setTheme).toHaveBeenLastCalledWith(appliedTheme);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: caret uses the document line after a filler above', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'onlyRight', leftLine: null, rightLine: 2, leftText: '', rightText: 'b' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 3, leftText: 'c', rightText: 'c' }),
+    ];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics: {
+          ...metrics,
+          lines: [
+            { line: 1, values: { cycles: 10 } },
+            { line: 2, values: { cycles: 20 } },
+          ],
+        },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+        currentViewRow: null,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    view.highlightRanges.mockClear();
+    await wrapper.setProps({ currentViewRow: 3 });
+    await nextTick();
+    // View row 3 → left document line 2 → caret 1; no range, the caret band marks it.
+    expect(view.getCaretPos().lineNumber).toBe(2);
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
     wrapper.unmount();
   });
 
@@ -1254,10 +2273,10 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-112: workspace pick button follows availability and emits', async () => {
+  it('PR-DIFF-112: the pick is the last pane-bar control, after Navigate By, and emits', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1 })];
     const bare = await mountPane(rows, 'left');
-    expect(bare.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(false);
+    expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
     bare.unmount();
 
     const wrapper = mount(SourceDiffPane, {
@@ -1274,30 +2293,193 @@ describe('SourceDiffPane', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    const button = wrapper.find('[data-testid="source-diff-workspace-right"]');
-    expect(button.exists()).toBe(true);
+    const button = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
+    const bar = wrapper.get('.pr-src-diff-pane__bar');
+    expect(button.element.closest('.pr-src-diff-pane__bar')).not.toBeNull();
+    expect(bar.element.lastElementChild).toBe(button.element);
+    expect(button.element.previousElementSibling?.classList.contains('pr-src-diff-pane__nav')).toBe(
+      true,
+    );
+    // No canvas overlay: the pick is a header control only.
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
     expect(button.attributes('aria-label')).toBe('Pick baseline source workspace');
-    expect(button.classes()).toContain('pr-src-diff-pane__icon-btn');
+    expect(button.classes()).toContain('pr-src-diff-pane__workspace-pick');
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-115: the SideDiff code-map palette is cleared before setModel', async () => {
+  it('PR-DIFF-112: an empty workspace title hides the pick and leaves no unnamed bar button', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1 })];
+    const wrapper = await mountPane(rows, 'right', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
+
+    await wrapper.setProps({ workspaceTitle: '' });
+    await flushPromises();
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
+    for (const button of wrapper.findAll('.pr-src-diff-pane__bar button')) {
+      const label = button.attributes('aria-label') ?? button.text().trim();
+      expect(label).not.toBe('');
+    }
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-226: the pane-bar pick hides for a placeholder and a load error', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+
+    const bare = await mountPane(rows, 'left', placeholder);
+    expect(bare.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    bare.unmount();
+
+    const real = await mountPane(rows, 'left', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick source workspace',
+    });
+    expect(real.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(true);
+    expect(real.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
+    real.unmount();
+
+    const wrapper = await mountPane(rows, 'right', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    // The placeholder pick lives in the code-plane card; the bar control is hidden.
+    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(
+      wrapper.findAll(
+        '[data-testid="source-diff-workspace-pick-right"], [data-testid="source-diff-workspace-right"]',
+      ),
+    ).toHaveLength(1);
+    const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
+    expect(pick.text()).toBe('');
+    expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
+    expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
+    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
+    // The metrics table stays beside the code plane.
+    expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*height:\s*28px/);
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
+    expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__workspace\s*\{/);
+  });
+
+  it('PR-DIFF-226: a pane-level boot error hides the pick button', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+    vi.mocked(newSideDiff).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const wrapper = await mountPane(rows, 'left', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick source workspace',
+    });
+    expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-231: a placeholder pane shows the code-plane card and moves the pick into it', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+    const wrapper = await mountPane(rows, 'right', placeholder, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    const card = wrapper.get('[data-testid="source-diff-no-content-right"]');
+    expect(card.classes()).toContain('pr-src-diff__empty');
+    expect(card.element.closest('.pr-src-diff-pane__code')).not.toBeNull();
+    expect(card.text()).toBe(t('sourceDiffNoContent', 'en-US'));
+    // The bar pick is hidden while the card stands in for the blank canvas.
+    expect(
+      wrapper
+        .find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]')
+        .exists(),
+    ).toBe(false);
+    const pick = card.get('[data-testid="source-diff-workspace-pick-right"]');
+    expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
+    expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
+    await pick.trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+    wrapper.unmount();
+
+    const real = await mountPane(rows, 'right', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick baseline source workspace',
+    });
+    expect(real.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(false);
+    expect(
+      real.find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]').exists(),
+    ).toBe(true);
+    real.unmount();
+  });
+
+  it('PR-DIFF-115: the pane hides the code map through the public API after setModel', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = await mountPane(rows, 'left');
     const view = sudu.views.at(-1)!;
-    const mapBg = view.$w4.$rootView0.$editor3.$colors.$codeMapBg;
-    for (const key of [
-      '$deletedColor',
-      '$insertedColor',
-      '$editedColor',
-      '$editedColor2',
-      '$excludedColor',
-    ] as const) {
-      expect(mapBg[key].$a).toBe(0);
-    }
     expect(view.setModel).toHaveBeenCalledWith(sudu.diffModel);
+    expect(view.setCodeMapVisible).toHaveBeenCalledWith(false);
+    // The hide follows the model write, which redraws the map.
+    const modelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[modelAt + 1]).toBe('codeMap');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-115: the code map stays hidden after every theme and model update', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = await mountPane(rows, 'left');
+    const view = sudu.views.at(-1)!;
+    const modelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[modelAt + 1]).toBe('codeMap');
+    // setTheme redraws the map, so the hide must follow it.
+    await wrapper.setProps({ currentViewRow: 1 });
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalled();
+    const themeAt = view.calls.lastIndexOf('theme');
+    expect(view.calls[themeAt + 1]).toBe('codeMap');
+    // A later model swap redraws the map too.
+    const nextModel = { dispose: vi.fn() } as unknown as ITextDiffModel;
+    await wrapper.setProps({ diffModel: nextModel });
+    await nextTick();
+    expect(view.setModel).toHaveBeenLastCalledWith(nextModel);
+    const lastModelAt = view.calls.lastIndexOf('model');
+    expect(view.calls[lastModelAt + 1]).toBe('codeMap');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-115: a model-less boot still hides the code map', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = mount(SourceDiffPane, {
+      props: { rows, side: 'left', metrics, locale: 'en-US', workers: sudu.pool },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    // No setModel ran, so the boot call and the boot theme are the only hides.
+    expect(view.setModel).not.toHaveBeenCalled();
+    expect(view.calls[0]).toBe('codeMap');
+    const bootThemeAt = view.calls.lastIndexOf('theme');
+    expect(view.calls[bootThemeAt + 1]).toBe('codeMap');
     wrapper.unmount();
   });
 
@@ -1381,6 +2563,38 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-221: only the generated placeholder banner is chrome, not marker text in a real file', async () => {
+    const text = missingSourceEmbedText('/home/build/gather_2d.asc', 3);
+    const rows = Array.from({ length: 3 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: '', rightText: '' }),
+    );
+    const wrapper = await mountPane(
+      rows,
+      'left',
+      { ...metrics, text },
+      { searchQuery: 'missing source embed' },
+    );
+    const view = sudu.views.at(-1)!;
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+
+    // The embedded path also sits on the banner line, so it is chrome as well.
+    await wrapper.setProps({ searchQuery: 'gather_2d' });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    wrapper.unmount();
+
+    // A real file that quotes the marker is not the placeholder: its first line paints.
+    const quoted = await mountPane(
+      rows,
+      'left',
+      { ...metrics, text: `// missing source embed: x\nalpha\nbeta\n` },
+      { searchQuery: 'missing source embed' },
+    );
+    expect(sudu.views.at(-1)!.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 1, startColumn: 4, endLineNumber: 1, endColumn: 24 },
+    ]);
+    quoted.unmount();
+  });
+
   it('PR-DIFF-221: search paints this side through highlightRanges and clears when empty', async () => {
     const wrapper = await mountPane(
       [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
@@ -1409,6 +2623,27 @@ describe('SourceDiffPane', () => {
     expect(view.highlightRanges).toHaveBeenCalledTimes(1);
     expect(view.highlightRanges).toHaveBeenLastCalledWith([
       { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 6 },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-221: the search matches survive a current-row change', async () => {
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'Alpha', rightText: 'nope' })],
+      'left',
+      { ...metrics, text: 'Alpha\nkeep' },
+      { searchQuery: 'keep', currentViewRow: null },
+    );
+    const view = sudu.views.at(-1)!;
+    await wrapper.setProps({ currentViewRow: 1 });
+    // The current line is the caret band, so only the search match is a range.
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
+    ]);
+
+    await wrapper.setProps({ currentViewRow: null });
+    expect(view.highlightRanges).toHaveBeenLastCalledWith([
+      { startLineNumber: 2, startColumn: 1, endLineNumber: 2, endColumn: 5 },
     ]);
     wrapper.unmount();
   });
@@ -1495,6 +2730,8 @@ describe('SourceDiffPane', () => {
     await wrapper.setProps({ workers: sudu.pool });
     await flushPromises();
     await nextTick();
+    // Geometry settles on the second stable-ratio frame; the mirror applies after it.
+    await nextFrames(2);
     const view = sudu.views.at(-1)!;
     const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
     expect(table.scrollTop).toBe(40);
@@ -1676,5 +2913,1115 @@ describe('SourceDiffPane', () => {
     expect(table.scrollTop).toBe(120);
     expect(listener).toHaveBeenLastCalledWith(120, 1);
     pane.unmount();
+  });
+
+  it('PR-DIFF-227: a click on visible line 6 marks row 6, not the LCS filler row', async () => {
+    const rows = blankedRows(310);
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
+    };
+    const wrapper = await mountPane(rows, 'right', placeholder, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // The card covers the editor host, so the click must pass through it.
+    expect(wrapper.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(true);
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    await host.trigger('pointerdown', { button: 0 });
+    view.setCaretPos({ lineNumber: 6, column: 1 });
+    await host.trigger('mousedown', { button: 0 });
+    // The blanked map pairs by index, so document line 6 is view row 6.
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: the no-content card is transparent to the pointer', () => {
+    // jsdom cannot hit-test; pin the two declarations that keep the card transparent.
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__no-content\s*\{[^}]*pointer-events:\s*none/s);
+    expect(paneSrc).toMatch(/\.pr-src-diff__empty-btn\s*\{[^}]*pointer-events:\s*auto/s);
+  });
+
+  it('PR-DIFF-227: current row 6 writes caret line 6 only on the non-blanked pane', async () => {
+    const rows = blankedRows(310);
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
+    };
+    const left = await mountPane(rows, 'left', placeholder, { currentViewRow: 1 });
+    const leftView = sudu.views.at(-1)!;
+    const right = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const rightView = sudu.views.at(-1)!;
+    await left.setProps({ currentViewRow: 6 });
+    await right.setProps({ currentViewRow: 6 });
+    await nextTick();
+    // A blanked side writes no caret; the real side still marks document line 6.
+    expect(leftView.getCaretPos().lineNumber).toBe(1);
+    expect(rightView.getCaretPos().lineNumber).toBe(6);
+    left.unmount();
+    right.unmount();
+  });
+
+  it('PR-DIFF-227: rowsFromModel false still writes the caret on a non-blanked side', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 1),
+    };
+    const left = await mountPane(rows, 'left', placeholder, {
+      currentViewRow: 1,
+      rowsFromModel: false,
+    });
+    const leftView = sudu.views.at(-1)!;
+    expect(leftView.setCaretPos).not.toHaveBeenCalled();
+    expect((leftView.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#1a1a1a');
+    left.unmount();
+
+    const right = await mountPane(rows, 'right', metrics, {
+      currentViewRow: 1,
+      rowsFromModel: false,
+    });
+    const rightView = sudu.views.at(-1)!;
+    // The boot caret already sits on row 1, so a later row proves the write.
+    await right.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(rightView.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    expect((rightView.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#2a2a2a');
+    right.unmount();
+  });
+
+  it('PR-DIFF-237: a drag writes no caret and no theme on a row change', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    await host.trigger('pointermove', { buttons: 1, clientY: 30 });
+    view.setCaretPos.mockClear();
+    view.setTheme.mockClear();
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a pointermove with no button held is not a drag', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    // A released button reports a move with buttons 0: the pane must not latch a drag.
+    await host.trigger('pointermove', { buttons: 0, clientY: 30 });
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(2);
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a press before the first pointermove writes no caret and no theme', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    view.setCaretPos.mockClear();
+    view.setTheme.mockClear();
+    // The caret notification reaches the pane before any pointermove.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a table-origin row while the button is held paints only the mark', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    // Boot applies null, so the idle theme is the last write before the press.
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    view.setCaretPos.mockClear();
+    const themeWrites = view.setTheme.mock.calls.length;
+    // The table row arrives while the button is held, before any pointermove.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme.mock.calls.length).toBe(themeWrites);
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#1a1a1a');
+    expect(wrapper.get('tr[data-line="2"]').classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a drag that starts on a new row keeps its range', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.selection = {
+      $startPos: { $line1: 1, $charPos: 0 },
+      $endPos: { $line1: 1, $charPos: 0 },
+      $active: false,
+    };
+    await host.trigger('pointerdown', { button: 0, clientY: 20 });
+    // Sudu moves the caret to row 2 on press, then the drag paints a range.
+    view.setCaretPos({ lineNumber: 2, column: 1 });
+    view.selection.$startPos = { $line1: 1, $charPos: 0 };
+    view.selection.$endPos = { $line1: 1, $charPos: 3 };
+    view.selection.$active = true;
+    view.setCaretPos.mockClear();
+    // The parent applies the caret-origin row change after the range exists.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    await host.trigger('pointermove', { buttons: 1, clientY: 30 });
+    window.dispatchEvent(new Event('pointerup'));
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.selection.$active).toBe(true);
+    expect(view.selection.$startPos).not.toEqual(view.selection.$endPos);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-225: a metrics-row click still writes the caret', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos.mockClear();
+    await wrapper.get('tr[data-line="2"]').trigger('click');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'table']);
+    // The parent applies the table-origin row change: this one writes the caret.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(2);
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a table-origin apply writes the caret exactly once', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a repeat apply of the applied row writes no second caret theme', async () => {
+    const rows = [1, 2].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 2 });
+    const view = sudu.views.at(-1)!;
+    // The table-origin apply wrote the caret theme for row 2.
+    expect((view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#2a2a2a');
+    const writes = view.setTheme.mock.calls.length;
+    const marks = view.highlightRanges.mock.calls.length;
+    // The same row arrives with a caret origin: the repeat guard returns at once.
+    await wrapper.setProps({ currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalledTimes(writes);
+    // The guard is what keeps the repeat from repainting the mark too; without it
+    // the caret branch repaints and, once the later caret-on-row guard is gone,
+    // rewrites the theme.
+    expect(view.highlightRanges).toHaveBeenCalledTimes(marks);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: the caret write echo arrives inside the suppression window', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    await wrapper.get('tr[data-line="2"]').trigger('click');
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    // Sudu calls the caret observer inside setCaretPos, while applyingCaret is set,
+    // so the write leaves the table-origin emit alone.
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    expect(wrapper.emitted('select-view-row')).toEqual([[2, 'table']]);
+    // The suppression covers that call only; a later real line change still emits.
+    view.caretListener?.(3);
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([3, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a plain click releases the drag guard and the next table-origin row applies the caret', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    view.setCaretPos.mockClear();
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    window.dispatchEvent(new Event('pointerup'));
+    // Sudu moves its own caret on press and the pane emits a caret origin, so the click writes nothing.
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    view.setTheme.mockClear();
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    expect(view.setCaretPos.mock.calls.at(-1)?.[0]).toMatchObject({ lineNumber: 2 });
+    expect(view.setTheme).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a plain canvas click paints the caret theme on the clicked row', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)!;
+    view.setTheme.mockClear();
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    // Sudu moves its own caret and reports it with a caret origin; the press holds the theme.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    // The press landed on a text row, so Sudu moved its own caret to that row.
+    view.caretLine = 2;
+    window.dispatchEvent(new Event('pointerup'));
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a release after a caret-static click keeps the idle theme', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await flushPromises();
+    view.setCaretPos.mockClear();
+    // The press hit the code map, the gutter or the scrollbar, so the caret stays on line 1.
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    // The press marks row 2 with a caret origin; this pane's caret is still on line 1.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    view.setTheme.mockClear();
+    window.dispatchEvent(new Event('pointerup'));
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#1a1a1a');
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: an unchanged sibling row applies the caret theme without a press', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right');
+    const view = sudu.views.at(-1)!;
+    view.setCaretPos({ lineNumber: 1, column: 1 });
+    // The sibling marks row 2 while this pane's caret still sits on line 1.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    const themeWrites = view.setTheme.mock.calls.length;
+    // The other pane's press released on window; this pane never saw a pointerdown.
+    window.dispatchEvent(new Event('pointerup'));
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalledTimes(themeWrites);
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a metrics-row click on the marked row keeps a live range', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 2 });
+    const view = sudu.views.at(-1)!;
+    view.selection = {
+      $startPos: { $line1: 0, $charPos: 0 },
+      $endPos: { $line1: 0, $charPos: 3 },
+      $active: true,
+    };
+    // The shared mark moves to this row with a caret origin, so the pane only paints it.
+    await wrapper.setProps({ currentViewRowOrigin: 'caret' });
+    await nextTick();
+    view.setCaretPos.mockClear();
+    await wrapper.get('tr[data-line="2"]').trigger('click');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'table']);
+    // The parent applies the table-origin mark; the caret already sits on row 2.
+    await wrapper.setProps({ currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.selection.$active).toBe(true);
+    expect(view.selection.$startPos).not.toEqual(view.selection.$endPos);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a table-origin row before any applied row keeps a live range', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    // Boot applies null, so no row is recorded even though the caret sits on row 1.
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)!;
+    view.selection = {
+      $startPos: { $line1: 0, $charPos: 0 },
+      $endPos: { $line1: 0, $charPos: 3 },
+      $active: true,
+    };
+    view.setCaretPos.mockClear();
+    await wrapper.get('tr[data-line="1"]').trigger('click');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1, 'table']);
+    // The caret already sits on the target row, so the apply writes nothing.
+    await wrapper.setProps({ currentViewRow: 1, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.selection.$active).toBe(true);
+    expect(view.selection.$startPos).not.toEqual(view.selection.$endPos);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a metrics-row click on the caret row keeps a range after another row was marked', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'l1', rightText: 'l1' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'l2', rightText: 'L2' }),
+      row({ kind: 'same', leftLine: 3, rightLine: 3, leftText: 'l3', rightText: 'l3' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    view.selection = {
+      $startPos: { $line1: 0, $charPos: 0 },
+      $endPos: { $line1: 0, $charPos: 3 },
+      $active: true,
+    };
+    // A sibling drag marks changed row 2 with a caret origin: this pane paints
+    // the mark, leaves its own caret on row 1 and writes the idle theme.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    // Let the earlier mark's theme write settle before the spy is cleared.
+    await flushPromises();
+    view.setCaretPos.mockClear();
+    view.setTheme.mockClear();
+    await wrapper.get('tr[data-line="1"]').trigger('click');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([1, 'table']);
+    // The parent applies the table-origin mark; the clicked row is the caret row.
+    await wrapper.setProps({ currentViewRow: 1, currentViewRowOrigin: 'table' });
+    await nextTick();
+    // The idle write left no band, so the caret row needs its theme back; the
+    // caret write stays skipped so the dragged range survives.
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 13: '#2a2a2a', 14: '#2a2a2a' }),
+    );
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.selection.$active).toBe(true);
+    expect(view.selection.$startPos).not.toEqual(view.selection.$endPos);
+    expect(wrapper.get('tr[data-line="1"]').classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: an unchanged sibling row writes the caret before its own caret lands', async () => {
+    const rows = [1, 2].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    // The sibling marks row 2 while this pane's caret still sits on row 1: the
+    // unchanged row writes this pane's caret and bands it.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    expect((view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#2a2a2a');
+    // This pane's own caret then lands on the already-marked row.
+    view.caretLine = 2;
+    view.caretListener?.(2);
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([2, 'caret']);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a changed caret-origin row leaves the idle theme until a table origin bands it', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'l1', rightText: 'l1' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'l2', rightText: 'L2' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    // A changed caret-origin row this pane's caret does not hold writes the idle theme.
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect((view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#1a1a1a');
+    // The caret reaches the same row, then the origin flips to table for that row.
+    view.caretLine = 2;
+    await wrapper.setProps({ currentViewRowOrigin: 'table' });
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#2a2a2a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a blanked placeholder swap under a marked row keeps the idle theme', async () => {
+    const rows = [1, 2].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 2 });
+    const view = sudu.views.at(-1)!;
+    // The marked row holds the caret, so its theme is the caret one.
+    expect((view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#2a2a2a');
+    // The side drops to the blanked placeholder; the model swap resets Sudu's
+    // caret to line 1, so the marked row can no longer be painted.
+    const swappedModel = { dispose: vi.fn() } as unknown as ITextDiffModel & {
+      dispose: ReturnType<typeof vi.fn>;
+    };
+    await wrapper.setProps({
+      diffModel: swappedModel,
+      metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) },
+    });
+    await nextTick();
+    const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>;
+    expect(theme[13]).toBe('#1a1a1a');
+    expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: unmount during the geometry wait reads no line height afterwards', async () => {
+    const rows = [1, 2].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: `l${line}`, rightText: `l${line}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'right',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    // Stop before the first animation frame, so the geometry wait is still pending.
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    const lineHeight = vi.spyOn(view, 'getLineHeight');
+    wrapper.unmount();
+    await nextFrames(2);
+    expect(lineHeight).not.toHaveBeenCalled();
+  });
+
+  it('PR-DIFF-238: the Copy menu writes the live SideDiff selection', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    // The lookup takes the editor that owns `$model` under `$w4.$rootView0`.
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    const item = document.querySelector<HTMLButtonElement>(
+      '[data-testid="source-diff-context-copy"]',
+    );
+    expect(item).not.toBeNull();
+    item!.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    expect(document.querySelector('[data-testid="source-diff-context-menu"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: a right-press snapshots the selection before the menu opens', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const selection = {
+      $startPos: { $line: 0, $charPos: 0 },
+      $endPos: { $line: 0, $charPos: 1 },
+    };
+    view.$w4 = { $rootView0: { $editor3: { $model: { $selection: selection } } } };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    // Even if the range clears after the press, the snapshot already holds it.
+    selection.$endPos = { $line: 0, $charPos: 0 };
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    const item = document.querySelector<HTMLButtonElement>(
+      '[data-testid="source-diff-context-copy"]',
+    );
+    expect(item).not.toBeNull();
+    item!.click();
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: a plain right-click with no selection copies nothing', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    document.querySelector<HTMLButtonElement>('[data-testid="source-diff-context-copy"]')!.click();
+    await flushPromises();
+    expect(writeText).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C copies the live Sudu range', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C matches the physical KeyC on a Cyrillic layout', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // A Cyrillic layout sends key 'с'; only the physical code identifies C.
+    await host.trigger('keydown', { ctrlKey: true, key: 'с', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C walks the editor once per copy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const editor = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    let w4Reads = 0;
+    Object.defineProperty(view, '$w4', {
+      configurable: true,
+      enumerable: true,
+      get: () => {
+        w4Reads += 1;
+        return editor;
+      },
+    });
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    expect(w4Reads).toBe(1);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C copies a runtime-shaped range with $line1 and $charPos', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line1: 0, $charPos: 0 },
+              $endPos: { $line1: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C with a collapsed caret and no range writes nothing', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line1: 1, $charPos: 0 },
+              $endPos: { $line1: 1, $charPos: 0 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+Alt+C keeps the platform shortcut', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const event = new KeyboardEvent('keydown', {
+      key: 'C',
+      ctrlKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    host.element.dispatchEvent(event);
+    await flushPromises();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+Shift+C keeps the platform shortcut', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 0, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    const event = new KeyboardEvent('keydown', {
+      key: 'C',
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    host.element.dispatchEvent(event);
+    await flushPromises();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: closing the menu drops the snapshot before the next Ctrl+C', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const selection = {
+      $startPos: { $line: 0, $charPos: 0 },
+      $endPos: { $line: 0, $charPos: 1 },
+    };
+    view.$w4 = { $rootView0: { $editor3: { $model: { $selection: selection } } } };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    // A right-press snapshots line 1, then the menu opens.
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="source-diff-context-menu"]')).toBeNull();
+    // A new drag selects line 2; Ctrl+C must copy it, not the old line 1 text.
+    selection.$startPos = { $line: 1, $charPos: 0 };
+    selection.$endPos = { $line: 1, $charPos: 1 };
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('b');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: Ctrl+C while the Copy menu is open copies the snapshot', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const selection = {
+      $startPos: { $line: 0, $charPos: 0 },
+      $endPos: { $line: 0, $charPos: 1 },
+    };
+    view.$w4 = { $rootView0: { $editor3: { $model: { $selection: selection } } } };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    // The live range moves after the snapshot; the open menu must still write line 1.
+    selection.$startPos = { $line: 1, $charPos: 0 };
+    selection.$endPos = { $line: 1, $charPos: 1 };
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('a');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: an outside pointerdown drops the menu snapshot', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const selection = {
+      $startPos: { $line: 0, $charPos: 0 },
+      $endPos: { $line: 0, $charPos: 1 },
+    };
+    view.$w4 = { $rootView0: { $editor3: { $model: { $selection: selection } } } };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect(document.querySelector('[data-testid="source-diff-context-menu"]')).toBeNull();
+    selection.$startPos = { $line: 1, $charPos: 0 };
+    selection.$endPos = { $line: 1, $charPos: 1 };
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('b');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: a scroll drops the menu snapshot', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    const selection = {
+      $startPos: { $line: 0, $charPos: 0 },
+      $endPos: { $line: 0, $charPos: 1 },
+    };
+    view.$w4 = { $rootView0: { $editor3: { $model: { $selection: selection } } } };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, clientX: 10, clientY: 10 });
+    await host.trigger('contextmenu', { clientX: 10, clientY: 10 });
+    await nextTick();
+    window.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(document.querySelector('[data-testid="source-diff-context-menu"]')).toBeNull();
+    selection.$startPos = { $line: 1, $charPos: 0 };
+    selection.$endPos = { $line: 1, $charPos: 1 };
+    await host.trigger('keydown', { ctrlKey: true, key: 'c', code: 'KeyC' });
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('b');
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-238: a left click and a drag write nothing to the clipboard', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics);
+    const view = sudu.views.at(-1)! as unknown as { $w4?: unknown };
+    view.$w4 = {
+      $rootView0: {
+        $editor3: {
+          $model: {
+            $selection: {
+              $startPos: { $line: 0, $charPos: 0 },
+              $endPos: { $line: 1, $charPos: 1 },
+            },
+          },
+        },
+      },
+    };
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    window.dispatchEvent(new Event('pointerup'));
+    await flushPromises();
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    await host.trigger('pointermove', { buttons: 1, clientY: 30 });
+    window.dispatchEvent(new Event('pointerup'));
+    await flushPromises();
+    expect(writeText).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: scrollToRow returns the offset the table adopted, not the request', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics);
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    let adopted = 0;
+    Object.defineProperty(table, 'scrollTop', {
+      get: () => adopted,
+      set: (value: number) => {
+        adopted = Math.min(value, 5 * 18);
+      },
+      configurable: true,
+    });
+    const exposed = wrapper.vm as unknown as { scrollToRow: (index: number) => number };
+    // The table stops at row 5, so the returned device offset must be 90, not 540.
+    expect(exposed.scrollToRow(30)).toBe(5 * 18);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: scrollToRow before the pane boots returns null so the caller keeps its shared offset', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    // No view or ratio yet: setScrollCss defers, so the deferred write returns null.
+    const exposed = wrapper.vm as unknown as { scrollToRow: (index: number) => number | null };
+    expect(exposed.scrollToRow(3)).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-225: a metrics row click on a distant row keeps the pre-write offset', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Caret sits on row 1 and both planes park three rows down; the fake holds 20 rows.
+    table.scrollTop = 3 * 18;
+    view.setVScrollPos(3 * 18);
+    const before = view.getVScrollPos();
+    view.setVScrollPos.mockClear();
+    await wrapper.get('tr[data-line="40"]').trigger('click');
+    expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([40, 'table']);
+    // The parent applies the clicked row: the caret write would scroll row 40 into
+    // view, so the pane must restore the offset the table already adopted.
+    await wrapper.setProps({ currentViewRow: 40, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(40);
+    expect(view.getVScrollPos()).toBe(before);
+    expect(view.setVScrollPos).toHaveBeenCalledWith(before);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-225: a silent caret write restores the offset the table adopted', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: null });
+    const view = sudu.views.at(-1)!;
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // Park the pane three rows down so a caret jump to row 40 has an offset to restore.
+    table.scrollTop = 3 * 18;
+    view.setVScrollPos(3 * 18);
+    view.setVScrollPos.mockClear();
+    // The fake viewport holds 20 rows, so Sudu scrolls caret line 40 to 39 * 18
+    // and the silent write must put the pre-write offset back.
+    await wrapper.setProps({ currentViewRow: 40 });
+    await nextTick();
+    expect(view.getCaretPos().lineNumber).toBe(40);
+    expect(view.getVScrollPos()).toBe(3 * 18);
+    expect(view.setVScrollPos).toHaveBeenCalledWith(3 * 18);
+    expect(table.scrollTop).toBe(3 * 18);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a canvas click below the last row emits no mark', async () => {
+    const rows = [1, 2, 3].map((line) =>
+      row({ kind: 'same', leftLine: line, rightLine: line, leftText: 'x', rightText: 'x' }),
+    );
+    const wrapper = await mountPane(rows, 'left', metrics, { currentViewRow: 1 });
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0 });
+    const event = new MouseEvent('mousedown', { button: 0, bubbles: true });
+    Object.defineProperty(event, 'offsetY', { value: rows.length * 18 + 2 });
+    host.element.dispatchEvent(event);
+    expect(wrapper.emitted('select-view-row')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a drag release repaints the caret theme without moving the caret', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, clientY: 2 });
+    await host.trigger('pointermove', { buttons: 1, clientY: 30 });
+    // The shared mark moves while the drag is held: the pane drops the write.
+    await wrapper.setProps({ currentViewRow: 2 });
+    await nextTick();
+    view.setCaretPos.mockClear();
+    view.setTheme.mockClear();
+    window.dispatchEvent(new Event('pointerup'));
+    await nextTick();
+    // Release repaints only the caret theme for the row the mark moved to.
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({ 46: '#365746', 47: '#573638', 48: '#5a4934', 49: '#5a4934' }),
+    );
+    expect(wrapper.get('tr[data-line="2"]').classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+    wrapper.unmount();
   });
 });

@@ -142,9 +142,9 @@ describe('rowsFromRanges', () => {
     const left = ['a', 'b', 'c'];
     const right = ['a', 'B', 'c'];
     const ranges = [
-      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
-      { $fromL: 1, $lenL: 1, $fromR: 1, $lenR: 1 },
-      { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 1 },
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 1, $fromR: 1, $lenR: 1, $type: 3 },
+      { $fromL: 2, $lenL: 1, $fromR: 2, $lenR: 1, $type: 0 },
     ];
     const rows = rowsFromRanges(ranges, left, right)!;
     expect(rows.map((row) => row.kind)).toEqual(['same', 'changed', 'same']);
@@ -157,8 +157,8 @@ describe('rowsFromRanges', () => {
     // The library pairs 'b' with 'c' inside one hunk; excess stays changed (edition).
     const rows = rowsFromRanges(
       [
-        { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 },
-        { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1 },
+        { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+        { $fromL: 1, $lenL: 2, $fromR: 1, $lenR: 1, $type: 3 },
       ],
       left,
       right,
@@ -169,8 +169,13 @@ describe('rowsFromRanges', () => {
   });
 
   it('pads the shorter side with filler rows; edition excess is changed', () => {
-    const rows = rowsFromRanges([{ $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 1 }], ['a', 'b'], ['a'])!;
-    expect(rows.map((row) => row.kind)).toEqual(['same', 'changed']);
+    // The whole edition hunk is yellow, so its identical first cell is changed.
+    const rows = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 2, $fromR: 0, $lenR: 1, $type: 3 }],
+      ['a', 'b'],
+      ['a'],
+    )!;
+    expect(rows.map((row) => row.kind)).toEqual(['changed', 'changed']);
     expect(rows[1]).toMatchObject({ leftLine: 2, rightLine: null, rightText: '' });
   });
 
@@ -191,6 +196,22 @@ describe('rowsFromRanges', () => {
     expect(deleted.map((row) => row.kind)).toEqual(['onlyLeft', 'onlyLeft']);
   });
 
+  it('PR-DIFF-117: a $type 3 range reports its identical middle line as changed', () => {
+    const rows = rowsFromRanges(
+      [{ $fromL: 0, $lenL: 3, $fromR: 0, $lenR: 3, $type: 3 }],
+      ['a', '  // shared line', 'c'],
+      ['A', '  // shared line', 'C'],
+    )!;
+    // The canvas paints the whole range, so the metrics tone follows on both sides.
+    expect(rows.map((row) => row.kind)).toEqual(['changed', 'changed', 'changed']);
+    expect(rows[1]).toMatchObject({
+      leftLine: 2,
+      rightLine: 2,
+      leftText: '  // shared line',
+      rightText: '  // shared line',
+    });
+  });
+
   it('returns null when the ranges do not partition both texts', () => {
     expect(rowsFromRanges([{ $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 }], ['a', 'b'], ['a'])).toBeNull();
     expect(rowsFromRanges([], ['a'], [])).toBeNull();
@@ -201,7 +222,7 @@ describe('diffRowsFromModel', () => {
   it('reads the library ranges once the worker diff lands', () => {
     const model = {
       $javaModel0: {
-        $diffModel0: { $ranges: { data: [{ $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1 }] } },
+        $diffModel0: { $ranges: { data: [{ $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 }] } },
       },
     };
     expect(diffRowsFromModel(model, ['a'], ['a'])).toEqual([
