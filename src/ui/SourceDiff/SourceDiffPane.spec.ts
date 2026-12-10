@@ -2300,8 +2300,8 @@ describe('SourceDiffPane', () => {
     expect(button.element.previousElementSibling?.classList.contains('pr-src-diff-pane__nav')).toBe(
       true,
     );
-    // No canvas overlay: the pick is a header control only.
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
+    // No canvas overlay: the no-content card (the in-plane pick host) stays out.
+    expect(wrapper.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(false);
     expect(button.attributes('aria-label')).toBe('Pick baseline source workspace');
     expect(button.classes()).toContain('pr-src-diff-pane__workspace-pick');
     await button.trigger('click');
@@ -2353,7 +2353,12 @@ describe('SourceDiffPane', () => {
       workspaceTitle: 'Pick baseline source workspace',
     });
     // The placeholder pick lives in the code-plane card; the bar control is hidden.
-    expect(wrapper.find('[data-testid="source-diff-workspace-overlay-right"]').exists()).toBe(false);
+    const card = wrapper.get('[data-testid="source-diff-no-content-right"]');
+    expect(card.element.closest('.pr-src-diff-pane__code')).not.toBeNull();
+    expect(card.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
+    expect(wrapper.find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]').exists()).toBe(
+      false,
+    );
     expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     expect(
       wrapper.findAll(

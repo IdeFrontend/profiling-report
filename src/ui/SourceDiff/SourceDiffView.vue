@@ -416,10 +416,13 @@ watch(displayRows, (rows) => {
   navCursor.value = markCursor.value;
 });
 
-/** A switch to another file must not carry the mark across. */
+/** A switch to another file must not carry the mark or either cursor across. */
 watch([leftFileId, rightFileId], () => {
   markCursor.value = -1;
   markLine.value = null;
+  // Declared after the display-rows restore, so this reset runs last in the flush.
+  navCursor.value = -1;
+  searchCursor.value = -1;
 });
 
 /** A pane switch keeps the mark, so Next resumes from it; no mark resets the cursor. */

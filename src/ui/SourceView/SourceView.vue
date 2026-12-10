@@ -687,8 +687,22 @@ function refreshChromeHost() {
 }
 
 watch(
-  () => [selectedFileId.value, props.model.assembly.path, sourceNavigateBy.value, asmNavigateBy.value],
-  () => { void nextTick(syncPaneBars); },
+  () => [
+    selectedFileId.value,
+    props.model.assembly.path,
+    sourceNavigateBy.value,
+    asmNavigateBy.value,
+    props.workspaceAvailable,
+    suduLoadError.value,
+    sourceNoContentCard.value,
+  ],
+  () => {
+    // The pick mounts or unmounts with these sources, so re-observe it too.
+    void nextTick(() => {
+      syncPaneBars();
+      bindPaneBarObserver();
+    });
+  },
 );
 
 /** Scroll a just-mounted SASS pane to the caret, or the file-match row when there is none. */

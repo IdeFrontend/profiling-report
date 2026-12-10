@@ -1335,6 +1335,42 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-223b: a file switch sends Next to the new file data, not the old row', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const first = file('one', 'a\nb\nc', columns);
+    first.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const second = file('two', 'a\nb\nc', columns);
+    second.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 5 } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([first, second]),
+        baseline: correlation([file('one', 'a\nb\nc', columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    await vi.waitFor(() => expect(panes[0]!.props('rowsFromModel')).toBe(true));
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+
+    // Same text and line count: no display-rows rebuild clears the old cursor.
+    panes[0]!.vm.$emit('select-file', 'two');
+    await nextTick();
+    const leftScroll = vi.spyOn(
+      panes[0]!.vm.$.exposed as { scrollToRow: (index: number) => void },
+      'scrollToRow',
+    );
+    (wrapper.vm as unknown as { findNext: () => void }).findNext();
+    await nextTick();
+    expect(leftScroll).toHaveBeenLastCalledWith(0);
+    expect(panes[0]!.props('currentViewRow')).toBe(1);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-233: a keyboard caret move marks the current row in both panes', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
     const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);

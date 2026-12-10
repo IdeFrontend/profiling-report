@@ -454,8 +454,9 @@ describe('SourceView', () => {
     expect(
       button.element.previousElementSibling?.querySelector('[data-testid="source-navigate-by"]'),
     ).not.toBeNull();
-    // The canvas carries no overlay any more.
-    expect(wrapper.find('[data-testid="source-workspace-overlay"]').exists()).toBe(false);
+    // The canvas carries no overlay any more: one pick, in the pane bar.
+    expect(wrapper.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(1);
+    expect(wrapper.find('.pr-sudu-pane__code [data-testid="source-workspace-hint"]').exists()).toBe(false);
     expect(button.text()).toBe(t('sourceWorkspacePick'));
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
@@ -684,6 +685,68 @@ describe('SourceView', () => {
     };
     // The id did not change, so the queued line survives the text swap.
     expect(editor.setPosition).toHaveBeenCalledWith({ lineNumber: 3, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-015b: a failed file swap releases the caret gate for the next file', async () => {
+    const { newTextModel } = await import('@sudu-ide/code-review');
+    const mk = (id: string): SourceFileModel => ({
+      id,
+      path: `/tmp/${id}`,
+      language: 'ascend-c',
+      text: 'a\nb\nc\n',
+      metricsColumns: [],
+      lines: [],
+    });
+    const wrapper = mount(SuduCodePane, { props: { file: mk('a.cpp'), workerUrl: '/w.js' } });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(true);
+
+    vi.mocked(newTextModel).mockImplementationOnce(() => {
+      throw new Error('model failed');
+    });
+    await wrapper.setProps({ file: mk('b.cpp') });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="sudu-fallback"]').exists()).toBe(true);
+    expect(wrapper.emitted('update:loadError')?.at(-1)).toEqual(['model failed']);
+
+    await wrapper.setProps({ file: mk('c.cpp') });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="sudu-fallback"]').exists()).toBe(false);
+    await wrapper.setProps({ currentLine: 2 });
+    await flushPromises();
+    // The caret listener must emit again; a stuck ignoreCaret swallows it.
+    expect(wrapper.emitted('update:currentLine')?.at(-1)).toEqual([2]);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-038b: a boot error on a placeholder still shows the fallback text', async () => {
+    const { newWorkerPool } = await import('@sudu-ide/code-review');
+    let rejectPool!: (error: Error) => void;
+    const gate = new Promise<never>((_, reject) => {
+      rejectPool = reject;
+    });
+    vi.mocked(newWorkerPool).mockImplementationOnce(() => gate);
+    const mk = (id: string, text: string): SourceFileModel => ({
+      id,
+      path: `/tmp/${id}`,
+      language: 'ascend-c',
+      text,
+      metricsColumns: [],
+      lines: [],
+    });
+    const wrapper = mount(SuduCodePane, {
+      props: { file: mk('a.cpp', 'a\nb\nc\n'), workerUrl: '/w.js' },
+    });
+    await flushPromises();
+    // The first boot is still waiting on the pool when the file turns into a placeholder.
+    await wrapper.setProps({
+      file: mk('missing.cpp', '// missing source embed: /home/build/k.asc\n'),
+    });
+    rejectPool(new Error('pool failed'));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="sudu-fallback"]').text()).toContain('missing source embed');
     wrapper.unmount();
   });
 
@@ -1906,6 +1969,52 @@ describe('SourceView', () => {
     const twoLineNav = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLineNav?.[1]).toMatch(/max-width:\s*calc\(100% - 48px\)/);
     wrapper.unmount();
+  });
+
+  it('PR-SOURCE-022b: a mounting pick re-measures the pane bars without a resize', async () => {
+    const range = vi.spyOn(document, 'createRange').mockReturnValue({
+      selectNodeContents: vi.fn(),
+      getBoundingClientRect: () => ({ width: 240 }) as DOMRect,
+    } as unknown as Range);
+    try {
+      const wrapper = mount(SourceView, {
+        props: { model: mockSourceCorrelation() },
+        attachTo: document.body,
+      });
+      await flushPromises();
+      const bars = wrapper.findAll('[data-testid="source-pane-bar"]').map((b) => b.element);
+      expect(bars).toHaveLength(2);
+
+      function box(el: Element, width: number, which: 'client' | 'rect') {
+        if (which === 'client') {
+          Object.defineProperty(el, 'clientWidth', { configurable: true, value: width });
+          return;
+        }
+        Object.defineProperty(el, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => ({ width }) as DOMRect,
+        });
+      }
+
+      for (const bar of bars) {
+        box(bar, 600, 'client');
+        box(bar.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'rect');
+        box(bar.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'rect');
+      }
+      // Both bars fit while no pick is present.
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
+
+      // The pick mounts; its width must reach the measure without a host resize.
+      await wrapper.setProps({ workspaceAvailable: true });
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+      wrapper.unmount();
+    } finally {
+      range.mockRestore();
+    }
   });
 
   it('PR-SOURCE-029: device pixel ratio change refreshes metrics row height', async () => {

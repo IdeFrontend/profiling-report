@@ -864,23 +864,25 @@ watch(
     // Before the await, so a currentLine watch cannot move the old document.
     ignoreCaret = true;
     caretDocRow.value = null;
-    const api = await loadSuduApi();
-    if (disposed || !editor || !pool || !model) {
-      ignoreCaret = false;
-      return;
-    }
-    const prev = model;
-    model = createModel(api, file);
-    // setModel resets lastNotifiedCaretLine and always notifies line 1.
-    // That echo would undo a file-switch clear (PR-SOURCE-015).
-    ignoreCaret = true;
     try {
+      const api = await loadSuduApi();
+      if (disposed || !editor || !pool || !model) return;
+      const prev = model;
+      model = createModel(api, file);
+      // setModel resets lastNotifiedCaretLine and always notifies line 1.
+      // That echo would undo a file-switch clear (PR-SOURCE-015).
+      ignoreCaret = true;
       editor.setModel(model);
       prev.dispose();
       readGeom();
       applySearchHighlights();
       if (props.currentLine != null) setLine(props.currentLine);
       else clearLine();
+    } catch (e) {
+      // A failed swap must release the gate and the old document for the next file.
+      disposeEditor();
+      loadError.value = e instanceof Error ? e.message : String(e);
+      ready.value = true;
     } finally {
       ignoreCaret = false;
     }
@@ -1070,7 +1072,7 @@ defineExpose({
       <div class="pr-sudu-pane__body">
         <div class="pr-sudu-pane__code">
           <div
-            v-if="!missingSource"
+            v-if="!missingSource || loadError"
             ref="editorHost"
             class="pr-sudu-pane__editor"
             data-testid="sudu-editor-host"
