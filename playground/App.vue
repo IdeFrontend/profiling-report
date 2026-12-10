@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { emptyReportViewModel, ProfilingReport } from '../src/index';
+import { emptyReportViewModel, loadReportSource, ProfilingReport } from '../src/index';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
   stressSwimlaneStats,
   type StressSwimlanePreset,
 } from '../src/domain/generateStressSwimlane';
-import type { ReportViewModel, SwimlaneModel } from '../src/domain/types';
+import type { ReportCapability, ReportViewModel, SwimlaneModel } from '../src/domain/types';
 import {
   createBaselinesHost,
   DEMO_RECENT_BASELINES,
@@ -15,6 +15,7 @@ import {
 } from '../src/host/baselinesHost';
 import { pickSourceWorkspace } from '../src/host/sourceWorkspaceHost';
 import { depsTraceFixture } from './depsFixture';
+import { geluSourceCorrelation } from './geluSourceManifest';
 import { hydrateSampleRep } from './hydrateSampleRep';
 
 const FILE_FIXTURES = {
@@ -71,6 +72,23 @@ const stressReport = computed<ReportViewModel | null>(() => {
     gridSize: p.threads.length,
   }));
   return { ...emptyReportViewModel(), operatorRows };
+});
+
+/** Host-managed pack for fixtures whose Source model the playground fakes. */
+type HostReportPack = {
+  swimlaneModel: SwimlaneModel | null;
+  reportModel?: ReportViewModel;
+  capabilities?: ReportCapability[];
+};
+const geluPack = shallowRef<HostReportPack | null>(null);
+const hostPack = computed<HostReportPack | null>(() => {
+  if (stressModel.value) {
+    return {
+      swimlaneModel: stressModel.value,
+      reportModel: stressReport.value ?? undefined,
+    };
+  }
+  return geluPack.value;
 });
 const error = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -202,11 +220,15 @@ async function hydrateRepBytes(bytes: Uint8Array): Promise<Uint8Array> {
   return hydrateSampleRep(bytes);
 }
 
-async function loadUrl(url: string, opts?: { hydrateSample?: boolean }): Promise<void> {
+async function loadUrl(
+  url: string,
+  opts?: { hydrateSample?: boolean; demoSources?: boolean },
+): Promise<void> {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
+  geluPack.value = null;
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) {
     throw new Error(`Failed to fetch ${url}: ${res.status}`);
@@ -215,7 +237,21 @@ async function loadUrl(url: string, opts?: { hydrateSample?: boolean }): Promise
   if (opts?.hydrateSample) {
     bytes = await hydrateRepBytes(bytes);
   }
-  source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  if (opts?.demoSources) {
+    // Demo-only: gelu carries no SourceFiles, so attach path-only placeholders.
+    const adapted = loadReportSource(bytes);
+    const caps = adapted.capabilities ?? [];
+    geluPack.value = {
+      swimlaneModel: adapted.swimlaneModel,
+      reportModel: {
+        ...adapted.reportModel,
+        sourceCorrelation: geluSourceCorrelation(),
+      },
+      capabilities: caps.includes('sourceTab') ? caps : [...caps, 'sourceTab'],
+    };
+  } else {
+    source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  }
   loadToken.value += 1;
   status.value = 'ready';
 }
@@ -224,6 +260,7 @@ function loadStress(preset: StressSwimlanePreset): void {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
+  geluPack.value = null;
   openedName.value = null;
   // Defer so the loading chrome can paint before a large sync generate.
   requestAnimationFrame(() => {
@@ -244,6 +281,7 @@ function loadDeps(): void {
   status.value = 'loading';
   error.value = null;
   stressModel.value = null;
+  geluPack.value = null;
   const bytes = new TextEncoder().encode(JSON.stringify(depsTraceFixture()));
   source.value = bytes.buffer.slice(0) as ArrayBuffer;
   loadToken.value += 1;
@@ -260,7 +298,10 @@ async function loadFixture(kind: FixtureKind): Promise<void> {
     loadDeps();
     return;
   }
-  await loadUrl(FILE_FIXTURES[kind].url, kind === 'sample' ? { hydrateSample: true } : undefined);
+  await loadUrl(FILE_FIXTURES[kind].url, {
+    hydrateSample: kind === 'sample',
+    demoSources: kind === 'gelu',
+  });
 }
 
 function onOpenFileClick(e: MouseEvent): void {
@@ -278,6 +319,7 @@ async function onFileChosen(e: Event): Promise<void> {
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
+  geluPack.value = null;
   try {
     let bytes = new Uint8Array(await file.arrayBuffer());
     if (/\.(rep|npu-rep|ncrep)$/i.test(file.name)) {
@@ -521,11 +563,12 @@ onMounted(async () => {
         @update:baseline-rows="onBaselineRows"
       />
       <ProfilingReport
-        v-else-if="stressModel"
-        :key="`stress-${loadToken}-${preferRenderer}`"
+        v-else-if="hostPack"
+        :key="`host-${loadToken}-${preferRenderer}`"
         :title="title"
-        :swimlane-model="stressModel"
-        :report-model="stressReport ?? undefined"
+        :swimlane-model="hostPack.swimlaneModel ?? undefined"
+        :report-model="hostPack.reportModel"
+        :capabilities="hostPack.capabilities"
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"
