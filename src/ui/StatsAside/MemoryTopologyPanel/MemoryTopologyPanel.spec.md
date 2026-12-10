@@ -98,8 +98,8 @@ The export's slots were sized for its own 27.6-unit placeholders. Real values ar
 |------|-------------------------------|-------|
 | `gm-l2-read` / `gm-l2-write` | x≈55.75 … x≈94 | 35.4 |
 | `l2-l1-read` / `l2-ub` / `ub-l2` | x≈133.75 … x≈188 (L2↔row corridor) | 49.0 |
-| `ub-vec` | x≈315 … x≈361 | 37.9 |
-| `vec-ub` | x≈315 … x≈361 | 37.7 |
+| `ub-vec` | x≈315 … x≈356 | 37.1 |
+| `vec-ub` | x≈315 … x≈356 | 37.3 |
 | `l1-l0a` / `l1-l0b` | x≈217 … x≈262 | 41.1 / 40.3 |
 | `l0a-cube` / `l0b-cube` | x≈282 … x≈322 | 36.7 / 34.7 |
 | `cube-l0c` | x≈353 … x≈394 | 37.5 |
@@ -107,15 +107,15 @@ The export's slots were sized for its own 27.6-unit placeholders. Real values ar
 
 **Every** slot carries its own bound (`SLOT_MAX_W`): the row stack's inner corridors are far tighter than the pillars' (L0B↔Cube is 34.7 against L2↔row's 49.0), so no single bound serves them all. A slot the table forgets falls back to the **tightest** bound (34.7) — a generous fallback would silently overflow a narrow corridor. A value whose natural width exceeds its bound is drawn at `bound / natural × 6.3px` — the same strokes, scaled down — so e.g. `504.00 GB/s` (43.2 units) lands at 5.17px inside the GM↔L2 link and at 5.06px inside L0B↔Cube. Widths come from the rendered label's own metrics (`getComputedTextLength`), so they follow the platform font; where metrics are unavailable — a non-browser DOM, or a mount inside a hidden container, where text has no layout and measures 0 — the panel keeps the base size.
 
-**In-box badges** measure against their **box**, not a corridor (`PLATE_MAX_W`, passed as the bound table to the same `fitFontSize`): the `Scalar` and `Cube` boxes are ~30 units wide, the `Vec` box only ~22 — the sketch's own `2.18%` badge already fills 17 of them — so the bound is the box's inner width minus a small margin:
+**In-box badges** measure against their **box**, not a corridor (`PLATE_MAX_W`, passed as the bound table to the same `fitFontSize`): the `Scalar` and `Cube` boxes are ~30 units wide, and the equal SIMT / SIMD boxes are 27 — so the bound is the box's inner width minus a small margin:
 
 | Plate | Box (walls, chrome units) | Bound |
 |-------|---------------------------|-------|
 | `aiv_scalar` | x≈256 … x≈308 | 26.5 |
-| `vec` | x≈361.5 … x≈382.5 | 18.5 |
+| `vec` / `simt` | x≈356 … x≈383 | 21 |
 | `cube` | x≈322 … x≈354 | 28.5 |
 
-A `100.00%` badge (31.1 units) therefore shrinks in all three boxes, the `Vec` one the most; a `2.18%` badge shrinks only in `Vec`. The corridor table is untouched — the two kinds of slot never share bounds.
+A `100.00%` badge (31.1 units) shrinks in every box, most in the 21-unit SIMT and SIMD boxes. A badge the box holds keeps the base size. The corridor table is untouched — the two kinds of slot never share bounds.
 
 **No slot —** `l0c-l1` / `l0c-l2` (L0C→L1 / L0C→GM data volumes, KB) have no plate in the export, which carries no KB values; they stay in the Memory.csv 详情 tabs. The same is true of the AIV0/AIV1 SIMT in/out pair, the four in-row SIMT links per AIV row, the UB→VEC run, the two rotated AIV↔AIC trunk labels, AIC `L1→MTE1#3→BT`, `FixP→rail`, the FixP-routed lower L2↔AIC corridor (`l2-l1-write`, pending [UI-48](../../../../docs/context/questions/UI.md)), and the **four** in-box badge positions with no producer field (UI-49, below). Several of these slotless positions **do** carry a value in the sketch, and three corridors carry more values than the export has plates for — that sketch-ward audit is [DATA-42](../../../../docs/context/decisions/DATA.md) (**resolved** 2026-09-15): the producer gives every unplated link position `字段: NA`, so there is no field to read and the **13 plated corridors above are the complete set**.
 
@@ -207,6 +207,8 @@ Chrome: [`memory-topology.svg`](./memory-topology.svg) — official export, stat
 DATA-20 (L2 Peak, resolved), DATA-21, DATA-22, DATA-23, DATA-24, DATA-25, DATA-28 (unit ratios), DATA-40 (GM↔L2 plates = aic + aiv summed, resolved), DATA-41 (AIC-row link values, partial), DATA-42 (sketch stack with no export plate, resolved), DATA-43 (DATA-39 row 24 = the `l2-l1-read` plate's field, row 32 = the summed Main Write; resolved), DATA-44 (DATA-39 rows 21/22 Cube↔L0C direction, open), DATA-51 (capacity fields, open — heat unit tooltip), UI-35, UI-38, UI-48, UI-49 (in-box unit badges, resolved), [view-models](../../../../specs/core/view-models.spec.md), [memory-topology](../../../../docs/views/memory-topology.md#edge-field-source), [memory-topology § Memory Utilization Heatmap](../../../../docs/views/memory-topology.md) (the heat surface this selection drives).
 
 ## Changelog
+- **2026-12-10** — UB↔SIMD arrows meet the SIMT and SIMD boxes (the dotted VEC frame is only a group outline). The corridor wall is the box edge (x≈356); the fit bound is 37.1.
+- **2026-12-10** — SIMT and SIMD are the same 27×40 box, stacked inside a dotted VEC frame. The frame uses the scheme's 8-unit inset (the same inset UB uses around Scalar). The VEC title sits in the frame's upper right, its top level with the SIMT box. Both boxes share the 21-unit in-box text bound.
 - **2026-11-25** — Review fix: the hover column exists even when row 0's delta is zero (the inline badge is absent but row 1 must stay reachable), the CURRENT row is styled by index so a zero-delta baseline row keeps the shared value column, and the fixed popup closes on the user's wheel gesture (capture) or resize — never on a programmatic scroll-into-view (PR-MEMTOP-029 restated).
 - **2026-11-25** — Product request: a compared block carries ONE transparent hover column over its painted rows — title word, percentage value, arrow badge and the gaps between them — so the popup opens on hovering the block and does not flicker when the pointer moves between its parts (PR-MEMTOP-029); the column is the ONLY live part, so the control's cover and the rest of the box stay click-through and the heat unit underneath keeps its hover/click (PR-MEMTOP-021).
 - **2026-11-25** — Review fixes: the unit-control covers stay **click-through** for the heat hit boxes (a nested unit such as the AIV Scalar box no longer punches a hole in the UB target), the comparison badge carries **no native `<title>`** (the custom popup is the only tooltip), and the popup's tone badge uses the shared `diff-up` / `diff-down` mask icons instead of a font arrow.

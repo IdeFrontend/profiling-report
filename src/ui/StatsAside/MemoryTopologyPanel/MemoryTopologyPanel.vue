@@ -23,7 +23,7 @@ export const BASE_FONT_PX = 6.3;
  *  (L1↔L0A/B, L0A/B↔Cube, Cube↔L0C, UB↔SIMD) are far tighter than the pillars' and have no
  *  common bound. Measured walls at the value's own height band:
  *  `gm-l2-*` x≈55.75/x≈94; `l2-l1-read` / `l2-ub` / `ub-l2` x≈133.75/x≈188 (L2↔row corridor);
- *  `ub-vec`/`vec-ub` x≈315/x≈361; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
+ *  `ub-vec`/`vec-ub` x≈315/x≈356; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
  *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; the L2 in-box plate spans the 40-unit pillar. */
 export const SLOT_MAX_W: Record<string, number> = {
   'gm-l2-read': 35.4,
@@ -31,8 +31,8 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l2-ub': 49.0,
   'ub-l2': 49.0,
   'l2-l1-read': 49.0,
-  'ub-vec': 37.9,
-  'vec-ub': 37.7,
+  'ub-vec': 37.1,
+  'vec-ub': 37.3,
   'l1-l0a': 41.1,
   'l1-l0b': 40.3,
   'l0a-cube': 36.7,
@@ -71,7 +71,7 @@ const DIFF_BADGE_FRAME_BOTTOM: Record<TopologyPlateNodeId | 'peak', number> = {
   aiv_scalar: 336,
   vec: 376,
   cube: 123,
-  simt: 333.5,
+  simt: 333,
   aic_scalar: 197,
   aiv_scalar_unit: 268,
   peak: 238.9,
@@ -102,16 +102,16 @@ export function diffBadgeGeometry(
 /**
  * Room an in-box badge has inside its own unit box before it touches a wall, in chrome units,
  * measured off the export at the badge's height band. Unlike the corridors these are box
- * interiors: Scalar and Cube are ~30 units wide, Vec only ~22 — the sketch's own `2.18%` badge
- * fills 17 of them — so a value is scaled down per box (`fitFontSize`) instead of spilling over
+ * interiors: Scalar and Cube are ~30 units wide, and the equal SIMT / SIMD boxes are 27.
+ * A value is scaled down per box (`fitFontSize`) instead of spilling over
  * the box outline. Keyed by the same `TopologyPlateNodeId` as `PLATE_SLOTS`, so plating a new
  * unit fails typecheck until it has a bound here as well as coordinates there.
  */
 export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
   aiv_scalar: 26.5,
-  vec: 18.5,
+  vec: 21,
   cube: 28.5,
-  simt: 28.5,
+  simt: 21,
   aic_scalar: 28.5,
   aiv_scalar_unit: 28.5,
 };
@@ -548,8 +548,8 @@ interface UnitControlConfig {
 }
 
 const UNIT_CONTROLS: UnitControlConfig[] = [
-  { id: 'simt', node: 'simt', box: { x: 356, y: 293, w: 27, h: 53, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 316.57 },
-  { id: 'vec', node: 'vec', box: { x: 356, y: 348, w: 27, h: 28, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 359.07 },
+  { id: 'simt', node: 'simt', box: { x: 356, y: 293, w: 27, h: 40, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 316.57 },
+  { id: 'vec', node: 'vec', box: { x: 356, y: 336, w: 27, h: 40, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 359.07 },
   { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 28, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07 },
   { id: 'cube', node: 'cube', box: { x: 322, y: 54, w: 32, h: 69, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 84.57 },
   { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 164, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 174.99 },
@@ -1376,29 +1376,6 @@ onBeforeUnmount(stopZoomAnim);
                 />
               </g>
 
-              <!-- The SIMT and SIMD boxes grew 5 units to the LEFT over the export arrowheads
-                 that pointed at their old edge; redraw the SAME export head glyphs, shifted 5
-                 units so their tips land on the new left border. -->
-              <g
-                class="pr-topo__edge-head"
-                transform="translate(-5 0)"
-              >
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,305)"
-                  fill="rgb(128,128,128)"
-                />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,318)"
-                  fill="rgb(128,128,128)"
-                />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,353)"
-                  fill="rgb(57,121,249)"
-                />
-              </g>
               <!-- AIC Scalar moved 2 down: erase the old export head under the new bottom border,
                  then redraw the SAME glyph with its tip on the new bottom border. -->
               <rect
