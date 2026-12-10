@@ -28,6 +28,7 @@ This directory contains behavioral specifications for all modules in the profili
 | [operator-name](./core/operator-name.spec.md) | `PR-OPN-*` | MVP | `src/domain/operatorName.ts` | `tests/unit/operatorName.spec.ts` |
 | [swimlane-renderer](./core/swimlane-renderer.spec.md) | `PR-RENDER-*` | MVP | `src/swimlane/CanvasSwimlaneRenderer.ts` | `tests/unit/canvasRenderer.spec.ts` |
 | [stress-swimlane](./core/stress-swimlane.spec.md) | `PR-STRESS-*` | Dev | `src/domain/generateStressSwimlane.ts` | `tests/unit/generateStressSwimlane.spec.ts` |
+| [playground-gelu-source](./core/playground-gelu-source.spec.md) | `PR-PLAYGROUND-*` | Dev | `playground/geluSourceManifest.ts` | `tests/component/PlaygroundGeluSource.spec.ts` |
 | [load-report-source](./core/load-report-source.spec.md) | `PR-JSON-*` | MVP | `src/adapters/loadReportSource.ts` | `tests/unit/loadReportSource.spec.ts` |
 | [npu-rep](./core/npu-rep.spec.md) | `PR-NPU-*` | MVP | `src/adapters/parseNpuRep.ts`, `src/adapters/loadReportSource.ts` | `tests/unit/parseNpuRep.spec.ts`, `tests/unit/loadReportSource.spec.ts` |
 | [utilization](./core/utilization.spec.md) | `PR-UTIL-*` | MVP | `src/domain/utilization.ts` | `tests/unit/utilization.spec.ts` |
