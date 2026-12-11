@@ -302,22 +302,15 @@ export type SpeedOfLightBarId = 'cube' | 'vector' | 'memory';
 
 export interface SpeedOfLightBar {
   id: SpeedOfLightBarId;
-  /** Raw fraction (achieved / peak or pipe busy); may exceed 1 — display clamps. */
+  /** Raw fraction (`SolThroughput / 100`); may exceed 1 — display clamps. */
   ratio: number;
-  /** Raw achieved value (GB/s or GiB/s) when the row is bandwidth-based. */
-  achieved?: number;
-  /** Raw peak in the same unit as `achieved`. */
-  peak?: number;
-  /** Human-readable winning memory level (e.g. `GM → UB`, `CUBE-L0`), for the tooltip. */
-  level?: string;
-  /** Raw winning usage-rate column id when it differs from `level`. */
-  levelId?: string;
 }
 
 /**
- * DATA-65: Speed Of Light view (Roofline → Throughput tab). Cube/Vector are
- * pipe-active ratios (Nsight Compute analogue); Memory is achieved/peak
- * bandwidth, max over memory levels (Nsight Memory analogue). Omit when empty.
+ * DATA-65: Speed Of Light view. Bars come straight from the producer's
+ * `SpeedOfLightData.csv` (Cube / Vector / Memory, each metric calculated
+ * independently) — never derived from Roofline metrics. Emulate-only: the
+ * npu-compute profile carries no SOL and always omits it. Omit when empty.
  */
 export interface SpeedOfLightModel {
   bars: SpeedOfLightBar[];
@@ -519,7 +512,7 @@ export interface ReportViewModel {
   computeCard?: ComputeCardModel;
   /** Interim DATA-37*; omit when no GM point. */
   roofline?: RooflineViewModel;
-  /** DATA-65 Speed Of Light (Roofline → Throughput); omit when no usable row. */
+  /** DATA-65 Speed Of Light (standalone section); emulate-only, omit for npu-compute / no usable row. */
   speedOfLight?: SpeedOfLightModel;
   /** Interim DATA-34a; omit when empty. */
   hardwareDetails?: HardwareDetailsModel;

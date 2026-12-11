@@ -32,12 +32,6 @@ import {
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromRows } from './roofline';
-import {
-  speedOfLightFromPipeOccupancy,
-  speedOfLightMemoryFromComputeRows,
-  speedOfLightMemoryFromGm,
-  speedOfLightModelFromBars,
-} from './speedOfLight';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export { rooflineFromRows } from './roofline';
@@ -1094,39 +1088,11 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
     }
     return pipeOccupancyPreferHist(histPayloadBytes, pipesPayload, utilDicts);
   })();
-  // DATA-65: a real per-path `*_bw_usage_rate(%)` cell outranks the GM fallback
-  // even when it is far lower. The All scope reads the summary `Memory` category;
-  // only when that category is absent (classic `.rep`) may the CSV path rates
-  // speak, and the summary GM values then win before the CSV GM means under the
-  // summary chip peak (DATA-19 `All` cascade).
-  const speedMemoryBar =
-    speedOfLightMemoryFromComputeRows(summaryMem, { allowGmFallback: false }) ??
-    (summaryMem.length === 0
-      ? speedOfLightMemoryFromComputeRows(memCsvRows, { allowGmFallback: false })
-      : undefined) ??
-    speedOfLightMemoryFromGm(
-      summary.gmReadBw,
-      summary.gmWriteBw,
-      summary.gmBwTheoreticalGBs,
-    ) ??
-    speedOfLightMemoryFromComputeRows(memCsvRows, {
-      // GM-only: a present summary `Memory` category must keep the CSV path
-      // rates out even when every category cell is `NA`. The classic `.rep`
-      // fallback must still honour the summary chip peak.
-      peakGBs: summary.gmBwTheoreticalGBs,
-      gmOnly: true,
-    });
-  // UI-55 assigns PipeUtilizationHist to emulate only: compute SOL pipes must agree with
-  // the same block's PipeUtilization.csv row, so they read the summary category or that
-  // CSV — never the hist projection the detail-panel cascade prefers.
-  const solPipeOccupancy =
-    summaryPipeOccupancy.length > 0
-      ? summaryPipeOccupancy
-      : pipeOccupancyFromCsv(payloadByName(payloads, ['PipeUtilization.csv']));
-  const speedOfLight = speedOfLightModelFromBars([
-    ...speedOfLightFromPipeOccupancy(solPipeOccupancy),
-    speedMemoryBar,
-  ]);
+  // DATA-65 / #384: npu-compute reports carry no SOL. The producer emits
+  // `SpeedOfLightData.csv` only for the emulate profile (npu_emulate), so this
+  // adapter never reads it or derives bars from Roofline / pipe / memory rows —
+  // the SOL section stays hidden for npu-compute. The emulate reader lives in
+  // adaptEmulate.
   return {
     summary,
     ...(operatorRows.length > 0 ? { operatorRows } : {}),
@@ -1140,7 +1106,6 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
     ...(bandwidthCards.length > 0 ? { bandwidthCards } : {}),
     ...(computeCard ? { computeCard } : {}),
     ...(roofline ? { roofline } : {}),
-    ...(speedOfLight ? { speedOfLight } : {}),
     ...(hardwareDetails ? { hardwareDetails } : {}),
     ...(memoryTopology ? { memoryTopology } : {}),
     ...(performanceHints.length > 0 ? { performanceHints } : {}),

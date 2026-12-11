@@ -19,157 +19,13 @@ import type {
   RooflinePoint,
   RooflineSeries,
   RooflineViewModel,
-  SpeedOfLightBar,
-  SpeedOfLightBarId,
-  SpeedOfLightModel,
 } from '../../../domain/types';
-import { formatAsidePct, formatAsideValue } from '../asideValueFormat';
+import { formatAsidePct } from '../asideValueFormat';
 
 const props = defineProps<{
   model: RooflineViewModel;
-  /** DATA-65 Throughput-tab carrier; omitted/empty keeps the single-chart chrome. */
-  speedOfLight?: SpeedOfLightModel | null;
-  /** Compute bandwidth fields are GB/s; emulate fields are GiB/s. */
-  profile?: 'compute' | 'emulate';
   locale?: string;
-  /** StatsAside bumps this on report change; the panel resets to Roofline then. */
-  viewEpoch?: number;
 }>();
-
-/**
- * Roofline | Throughput tabs are the panel's chrome (DATA-65), outside the raised
- * card. Default Roofline; no usable SOL row means no tab strip at all.
- */
-type SolTab = 'roofline' | 'throughput';
-const TABS: { id: SolTab; labelKey: 'rooflineTabRoofline' | 'rooflineTabThroughput' }[] = [
-  { id: 'roofline', labelKey: 'rooflineTabRoofline' },
-  { id: 'throughput', labelKey: 'rooflineTabThroughput' },
-];
-const activeTab = ref<SolTab>('roofline');
-const tabsEl = ref<HTMLElement | null>(null);
-const tabsId = useId();
-const chartPanelId = `${tabsId}-chart`;
-const solPanelId = `${tabsId}-sol`;
-
-const SOL_ORDER: SpeedOfLightBarId[] = ['cube', 'vector', 'memory'];
-const SOL_AXIS = [0, 20, 40, 60, 80, 100];
-/** Dashed grid overlay lines at 20/40/60/80% of the track (1130/RooflineThroughput). */
-const SOL_GRID = [20, 40, 60, 80];
-const SOL_LABEL: Record<SpeedOfLightBarId, 'solCube' | 'solVector' | 'solMemory'> = {
-  cube: 'solCube',
-  vector: 'solVector',
-  memory: 'solMemory',
-};
-
-/** Displayed percent is clamped to 0..100; the stored ratio stays raw (DATA-65). */
-function displayPct(ratio: number): number {
-  return Math.min(100, Math.max(0, ratio * 100));
-}
-
-type SolRow = { id: SpeedOfLightBarId; bar: SpeedOfLightBar; labelKey: 'solCube' | 'solVector' | 'solMemory'; pct: number };
-
-/** Canonical Cube / Vector / Memory order; a row without a usable bar is omitted. */
-const solRows = computed((): SolRow[] => {
-  const bars = props.speedOfLight?.bars ?? [];
-  return SOL_ORDER.flatMap((id) => {
-    const bar = bars.find((candidate) => candidate.id === id);
-    if (!bar || !Number.isFinite(bar.ratio)) return [];
-    return [{ id, bar, labelKey: SOL_LABEL[id], pct: displayPct(bar.ratio) }];
-  });
-});
-const hasSol = computed(() => solRows.value.length > 0);
-const memoryUnit = computed(() => (props.profile === 'emulate' ? 'GiB/s' : 'GB/s'));
-
-function solAria(row: SolRow): string {
-  return `${t(row.labelKey, props.locale)} ${Math.round(row.pct)}%`;
-}
-
-/** Raw basis for the hover detail — not the clamped bar paint. */
-function solTipLines(row: SolRow): string[] {
-  const locale = props.locale;
-  const rawPct = formatAsidePct(row.bar.ratio * 100);
-  // The raw percent is always shown (unclamped — a 150% ratio keeps 150.00%).
-  const lines = [`${t('solPercent', locale)}: ${rawPct}`];
-  if (row.id === 'memory') {
-    const { achieved, peak, level } = row.bar;
-    // A per-path percent row has no achieved/peak — show percent + level only.
-    if (achieved != null && peak != null) {
-      lines.push(
-        `${t('solAchievedPeak', locale)}: ${formatAsideValue(achieved)} / ${formatAsideValue(peak)} ${memoryUnit.value}`,
-      );
-    }
-    if (level) lines.push(`${t('solLevel', locale)}: ${level}`);
-  } else {
-    // The percent line above already carries the raw pipe-active ratio.
-    lines.push(t('solPipeBasis', locale));
-  }
-  return lines;
-}
-
-function selectTab(tab: SolTab) {
-  if (activeTab.value === tab) return;
-  activeTab.value = tab;
-  // A teleported chart tip must not outlive the chart it describes.
-  closePointTip();
-}
-
-function onTabsKeydown(e: KeyboardEvent) {
-  // Modified chords (Alt+Left = Back, …) belong to the browser, not the tabs.
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
-  const current = TABS.findIndex((tab) => tab.id === activeTab.value);
-  let next = -1;
-  if (e.key === 'ArrowRight') next = (current + 1) % TABS.length;
-  else if (e.key === 'ArrowLeft') next = (current + TABS.length - 1) % TABS.length;
-  else if (e.key === 'Home') next = 0;
-  else if (e.key === 'End') next = TABS.length - 1;
-  if (next < 0) return;
-  e.preventDefault();
-  const target = TABS[next]!;
-  selectTab(target.id);
-  void nextTick(() => {
-    tabsEl.value?.querySelector<HTMLButtonElement>(`[data-tab="${target.id}"]`)?.focus();
-  });
-}
-
-watch(hasSol, (ok) => {
-  if (!ok) {
-    // The strip and the SOL card unmount with the bars; a keyboard user inside
-    // either must land on the remaining chart, not on <body>.
-    const hadInsideFocus =
-      (tabsEl.value?.contains(document.activeElement) ||
-        solCardEl.value?.contains(document.activeElement)) ??
-      false;
-    selectTab('roofline');
-    if (hadInsideFocus) {
-      void nextTick(() => chartCardEl.value?.focus());
-    }
-  }
-});
-
-/**
- * Report change (not a block-scope model swap) resets the tab. StatsAside bumps
- * `viewEpoch` from its report watcher; watching `model` here would also reset on
- * a block change, which must keep the tab while bars remain.
- */
-watch(
-  () => props.viewEpoch,
-  () => {
-    // Keep the roving tab stop and the focus together: a keyboard user on the
-    // Throughput button or inside its card must not be stranded on the tab this
-    // reset de-selects (or on a bar the reset hides).
-    const hadTabFocus = tabsEl.value?.contains(document.activeElement) ?? false;
-    const hadSolFocus = solCardEl.value?.contains(document.activeElement) ?? false;
-    activeTab.value = 'roofline';
-    closePointTip();
-    if (hadTabFocus) {
-      void nextTick(() => {
-        tabsEl.value?.querySelector<HTMLButtonElement>('[data-tab="roofline"]')?.focus();
-      });
-    } else if (hadSolFocus) {
-      void nextTick(() => chartCardEl.value?.focus());
-    }
-  },
-);
 
 const plotW = W - PAD.l - PAD.r;
 const plotH = H - PAD.t - PAD.b;
@@ -196,15 +52,10 @@ const opsY = plotBottomY;
  * `closeTip` contract so a fixed box cannot strand.
  */
 const rootEl = ref<HTMLElement | null>(null);
-const chartCardEl = ref<HTMLElement | null>(null);
-const solCardEl = ref<HTMLElement | null>(null);
 const legendScrollEl = ref<HTMLElement | null>(null);
 const tipEl = ref<HTMLElement | null>(null);
 const tipId = useId();
-type HoverTip =
-  | { kind: 'point'; id: string }
-  | { kind: 'knee'; id: string }
-  | { kind: 'sol'; id: SpeedOfLightBarId };
+type HoverTip = { kind: 'point'; id: string } | { kind: 'knee'; id: string };
 const hoverTip = ref<HoverTip | null>(null);
 const tipPos = ref<{
   left: string;
@@ -502,11 +353,6 @@ const mixParts = computed(() =>
 const tipBody = computed((): { name: string; lines: string[]; pointId?: string } | null => {
   const tip = hoverTip.value;
   if (!tip) return null;
-  if (tip.kind === 'sol') {
-    const row = solRows.value.find((candidate) => candidate.id === tip.id);
-    if (!row) return null;
-    return { name: t(row.labelKey, props.locale), lines: solTipLines(row) };
-  }
   if (tip.kind === 'point') {
     const p = props.model.points.find((pt) => pt.id === tip.id);
     if (!p) return null;
@@ -647,39 +493,6 @@ function onKneeLeave() {
   seriesHoverId.value = null;
 }
 
-function onSolEnter(e: MouseEvent, id: SpeedOfLightBarId) {
-  seriesHoverId.value = null;
-  hoverTip.value = { kind: 'sol', id };
-  placeTipAt(e.clientX, e.clientY);
-}
-
-function onSolMove(e: MouseEvent) {
-  if (hoverTip.value?.kind === 'sol') placeTipAt(e.clientX, e.clientY);
-}
-
-function onSolLeave() {
-  if (hoverTip.value?.kind === 'sol') dismissTip();
-}
-
-/** Keyboard parity (PR-ROOF-014): focus opens the tip from the row's own rect. */
-function onSolFocus(e: FocusEvent, row: SolRow) {
-  seriesHoverId.value = null;
-  hoverTip.value = { kind: 'sol', id: row.id };
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  placeTipAt(rect.left, rect.bottom || rect.top);
-}
-
-function onSolBlur() {
-  if (hoverTip.value?.kind === 'sol') dismissTip();
-}
-
-function onSolKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && hoverTip.value?.kind === 'sol') {
-    e.stopPropagation();
-    dismissTip();
-  }
-}
-
 function onLegendEnter(id: string) {
   const s = seriesList.value.find((series) => series.id === id);
   if (s && !groupVisible.value[s.group]) return;
@@ -747,47 +560,7 @@ onBeforeUnmount(() => {
     class="pr-roofline"
     data-testid="roofline-panel"
   >
-    <!--
-      DATA-65 chrome: tabs sit on the section shell, outside the raised cards.
-      No usable SOL row keeps the old single-chart chrome (no strip).
-    -->
-    <div
-      v-if="hasSol"
-      ref="tabsEl"
-      class="pr-roofline__tabs"
-      role="tablist"
-      data-testid="roofline-tabs"
-      :aria-label="t('rooflineTabsLabel', locale)"
-      @keydown="onTabsKeydown"
-    >
-      <button
-        v-for="tab in TABS"
-        :id="`${tabsId}-tab-${tab.id}`"
-        :key="tab.id"
-        type="button"
-        role="tab"
-        class="pr-roofline__tab"
-        :class="{ 'pr-roofline__tab--active': activeTab === tab.id }"
-        :data-testid="`roofline-tab-${tab.id}`"
-        :data-tab="tab.id"
-        :aria-selected="activeTab === tab.id"
-        :aria-controls="tab.id === 'roofline' ? chartPanelId : solPanelId"
-        :tabindex="activeTab === tab.id ? 0 : -1"
-        @click="selectTab(tab.id)"
-      >
-        {{ t(tab.labelKey, locale) }}
-      </button>
-    </div>
-
-    <div
-      v-show="activeTab === 'roofline'"
-      :id="chartPanelId"
-      ref="chartCardEl"
-      class="pr-roofline__card"
-      :role="hasSol ? 'tabpanel' : undefined"
-      :tabindex="hasSol ? 0 : -1"
-      :aria-labelledby="hasSol ? `${tabsId}-tab-roofline` : undefined"
-    >
+    <div class="pr-roofline__card">
       <div class="pr-roofline__card-head">
         <!--
           Scroll on a wrapper, not the grid: overflow-x:auto + overflow-y:hidden
@@ -889,8 +662,8 @@ onBeforeUnmount(() => {
         :width="W"
         :height="H"
         :viewBox="`0 0 ${W} ${H}`"
-        :role="activeTab === 'roofline' ? 'img' : undefined"
-        :aria-label="activeTab === 'roofline' ? t('roofline', locale) : undefined"
+        role="img"
+        :aria-label="t('roofline', locale)"
       >
         <defs>
           <!--
@@ -1129,98 +902,6 @@ onBeforeUnmount(() => {
     </div>
 
     <!--
-      DATA-65 Throughput tab: Speed Of Light card (1130/RooflineThroughput).
-      The chart stays mounted behind v-show so switching tabs has no chart
-      re-render side effects; only the visible card swaps.
-    -->
-    <section
-      v-if="hasSol"
-      v-show="activeTab === 'throughput'"
-      :id="solPanelId"
-      ref="solCardEl"
-      class="pr-sol"
-      :class="{ 'pr-sol--full': solRows.length === 3 }"
-      role="tabpanel"
-      :tabindex="hasSol ? 0 : undefined"
-      :aria-labelledby="`${tabsId}-tab-throughput`"
-      data-testid="sol-card"
-    >
-      <div class="pr-sol__title">
-        {{ t('solTitle', locale) }}
-      </div>
-      <div class="pr-sol__body">
-        <div
-          class="pr-sol__axis"
-          aria-hidden="true"
-        >
-          <span
-            v-for="tick in SOL_AXIS"
-            :key="tick"
-            :style="{ left: `${tick}%` }"
-          >{{ tick }}%</span>
-        </div>
-        <div class="pr-sol__rows">
-          <div
-            v-for="row in solRows"
-            :key="row.id"
-            class="pr-sol__row"
-            :class="`pr-sol__row--${row.id}`"
-            data-testid="sol-row"
-            :data-bar-id="row.id"
-          >
-            <!-- The track's role=img name already carries the label + percent. -->
-            <span
-              class="pr-sol__label"
-              aria-hidden="true"
-            >{{ t(row.labelKey, locale) }}</span>
-            <div
-              class="pr-sol__track"
-              role="img"
-              tabindex="0"
-              :aria-label="solAria(row)"
-              :aria-describedby="
-                hoverTip?.kind === 'sol' && hoverTip.id === row.id ? tipId : undefined
-              "
-              data-testid="sol-track"
-              :data-bar-id="row.id"
-              @mouseenter="onSolEnter($event, row.id)"
-              @mousemove="onSolMove"
-              @mouseleave="onSolLeave"
-              @pointerleave="onSolLeave"
-              @pointercancel="onSolLeave"
-              @focus="onSolFocus($event, row)"
-              @blur="onSolBlur"
-              @keydown="onSolKeydown"
-            >
-              <span
-                class="pr-sol__fill"
-                data-testid="sol-fill"
-                :data-bar-id="row.id"
-                :style="{ width: `${row.pct}%` }"
-              />
-              <span
-                class="pr-sol__pct"
-                data-testid="sol-pct"
-              >{{ Math.round(row.pct) }}%</span>
-            </div>
-          </div>
-          <!-- One overlay across rows + gaps; above fills/hatch, below nothing interactive. -->
-          <div
-            class="pr-sol__grid"
-            data-testid="sol-grid"
-            aria-hidden="true"
-          >
-            <span
-              v-for="pct in SOL_GRID"
-              :key="pct"
-              :style="{ left: `${pct}%` }"
-            />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!--
       Teleported like EventTooltip / StatsAside card tips — aside overflow and the
       timeline stacking context must not crop a pointer-following box.
     -->
@@ -1256,228 +937,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-}
-
-/*
- * DATA-65 tab strip (1130/RooflineThroughput): segmented slider on the section
- * shell, outside the raised cards. Design tokens #26000000 (black 14.9%) track
- * and #26FFFFFF (white 14.9%) active thumb, written as rgba for CSS (#AARRGGBB
- * in the DSL is not CSS 8-digit hex).
- */
-.pr-roofline__tabs {
-  display: flex;
-  align-self: flex-start;
-  padding: 2px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.149);
-  min-width: 0;
-  max-width: 100%;
-}
-
-.pr-roofline__tab {
-  appearance: none;
-  border: 0;
-  margin: 0;
-  padding: 4px 16px;
-  height: 28px;
-  border-radius: 4px;
-  background: transparent;
-  color: #b3b3b3;
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.pr-roofline__tab:hover {
-  color: #ffffff;
-}
-
-.pr-roofline__tab--active {
-  background: rgba(255, 255, 255, 0.149);
-  color: #ffffff;
-}
-
-.pr-roofline__tab:focus-visible {
-  outline: 1px solid var(--pr-accent, #3078f0);
-  outline-offset: 2px;
-}
-
-/* Speed Of Light card: 448×168 in the design with all three rows; --pr-bg-panel
-   is the same composite as the export's #0DFFFFFF over the aside ground. The
-   card shrinks when a row is omitted, so the floor is scoped to the full state. */
-.pr-sol {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  box-sizing: border-box;
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--pr-bg-panel, #262626);
-  min-width: 0;
-}
-
-.pr-sol--full {
-  min-height: 168px;
-}
-
-.pr-sol:focus-visible {
-  outline: 1px solid var(--pr-accent, #3078f0);
-  outline-offset: 2px;
-}
-
-.pr-sol__title {
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  color: #b3b3b3;
-  text-align: center;
-}
-
-.pr-sol__body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-self: stretch;
-  min-width: 0;
-}
-
-/* Axis spans the track area, not the 64px label column. Ticks share the
-   gridlines' exact 0/20/40/60/80/100% anchor, so a label never drifts left
-   of its own line (space-between made the gutters equal, not the centers). */
-.pr-sol__axis {
-  position: relative;
-  margin-left: 64px;
-  height: 16px;
-  font-size: 12px;
-  line-height: 16px;
-  color: #999999;
-}
-
-.pr-sol__axis span {
-  position: absolute;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-/* Pin the ends so neither label paints outside the measured track. */
-.pr-sol__axis span:first-child {
-  transform: none;
-}
-
-.pr-sol__axis span:last-child {
-  transform: translateX(-100%);
-}
-
-.pr-sol__rows {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* 64px label column + a fluid track, so 448/352 are never hardcoded. */
-.pr-sol__row {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  min-height: 16px;
-  min-width: 0;
-}
-
-/* Design draws the Cube row 20px tall with its 16px bar 2px below the row top. */
-.pr-sol__row--cube {
-  min-height: 20px;
-}
-
-.pr-sol__label {
-  width: 64px;
-  font-size: 13px;
-  line-height: 16px;
-  color: #999999;
-  white-space: nowrap;
-}
-
-/*
- * Solid fill + hatched remainder. Hatch colours and the 2px/2px stripe pairs
- * are sampled from the export's bar images (#4066B314 / #8CA5CE1F and siblings).
- */
-.pr-sol__row--cube {
-  --sol-fill: #3f64ae;
-  --sol-hatch-dark: #4066b314;
-  --sol-hatch-light: #8ca5ce1f;
-}
-
-.pr-sol__row--vector {
-  --sol-fill: #007566;
-  --sol-hatch-dark: #00736614;
-  --sol-hatch-light: #63ada51f;
-}
-
-.pr-sol__row--memory {
-  --sol-fill: #7456a7;
-  --sol-hatch-dark: #7359a614;
-  --sol-hatch-light: #ad9cc51f;
-}
-
-.pr-sol__track {
-  position: relative;
-  height: 16px;
-  min-width: 0;
-  border-radius: 2px;
-  overflow: hidden;
-  /* Design remainder: 45° stripes, 4px period, 2px dark / 2px light. */
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--sol-hatch-dark) 0 2px,
-    var(--sol-hatch-light) 2px 4px
-  );
-  /* Export paints a 1px fill-colour ring around the whole track. */
-  box-shadow: inset 0 0 0 1px var(--sol-fill);
-}
-
-.pr-sol__track:focus-visible {
-  outline: 1px solid var(--pr-accent, #3078f0);
-  outline-offset: 2px;
-}
-
-.pr-sol__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--sol-fill);
-}
-
-.pr-sol__pct {
-  position: absolute;
-  top: 0;
-  left: 3px;
-  z-index: 1;
-  font-size: 12px;
-  line-height: 16px;
-  color: #ffffff;
-}
-
-/*
- * One dashed grid overlay across the whole rows column (rows + the 16px gaps),
- * above fills/hatch — unlike PIPE's per-row grid.
- */
-.pr-sol__grid {
-  position: absolute;
-  inset: 0 0 0 64px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.pr-sol__grid span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-left: 1px dashed rgba(255, 255, 255, 0.122);
 }
 
 /* Whole card (header + plot + tick gutters) — sketch uniform #262626.

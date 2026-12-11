@@ -66,7 +66,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 22. **PR-ASIM-021** — `simd_bank_conflicts.npu-rep` Trace carries five `ph:"X"` events with `conflict_count` + `conflict_instructions` (`instr_id` 434/769/774/903/1017) for SIMD Bank Conflicts Parameters (#182 / DATA-62 / UI-67); viewer does not join `UBBankConflicts.csv`.
 23. **PR-ASIM-022** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** CounterTrack Card (AIC/AIV0/AIV1 leaves, `yMax` 100); same-Tick keeps last (#181 / DATA-63 / UI-68).
 24. **PR-ASIM-023** — Without UnitUtilization (or tick scale) → no Sub-Core utilization process.
-25. **PR-ASIM-024** — Emulate `reportModel.speedOfLight` (DATA-65): Cube/Vector from PIPE occupancy (AIV0/AIV1 max, never average) and Memory from the duration-weighted `Unit` + `MemoryLevel` join of `RooflinePoints` / `RooflineBandwidthPeaks` (positive peaks only); the Memory bar alone follows the packed-`AnalysisState` roofline gate (DATA-57a); rows without data or a positive peak are omitted, and no usable bar omits the model.
+25. **PR-ASIM-024** — Emulate `reportModel.speedOfLight` (DATA-65 / #384) is read straight from the packed `SpeedOfLightData.csv` (`SolType` / `SolThroughput`): Cube / Vector / Memory rows in canonical order, `ratio = SolThroughput / 100`, absent / `NA` / non-numeric / negative rows omitted, a real 0 kept, and no usable row omits the model. Emulate never derives SOL from `PipeUtilizationHist` / `PipesUtilization`, `RooflinePoints`, `RooflineBandwidthPeaks`, or `roofline.json`. A packed `AnalysisState.csv` gates the snapshot (the latest `speed_of_light` row must have `AnalysisPassed = 1`; absent AnalysisState still adapts). No `speedOfLight` capability is added. This is the **only** producer of SOL: the npu-compute adapter never emits it (the view-models spec's npu-compute SOL AC).
 
 ## Edge Cases
 
@@ -92,6 +92,7 @@ Emulate Source follow-ons (IPC / richer metrics / tick→ns / SASS label): inter
 - **2026-12-08** — gelu SIMD Stall Sampling stack bars (DATA-64 / #183); PR-ASIM-009 asserts `simdStallSampling`.
 - **2026-12-07** — gelu demo AsmMetrics + Cross-Instruction Bank Conflicts (DATA-61 / #184); PR-ASIM-009 asserts `sourceTab`.
 - **2026-12-02** — PR-ASIM-024 DATA-65 Speed Of Light model: Cube/Vector pipe occupancy (AIV0/AIV1 max) + duration-weighted Roofline memory join.
+- **2026-12-11** — PR-ASIM-024 re-resolved for issue #384: SOL comes only from `SpeedOfLightData.csv`, with the packed `speed_of_light` AnalysisState gate; the PIPE / Roofline derivation is removed. SOL is emulate-only — the npu-compute adapter never emits it (PR-VM-030c).
 - **2026-11-23** — PR-ASIM-019 Roofline AC registered (was orphan under Open after stack rebase onto master).
 - **2026-11-20** — DATA-57 generic `ph:C` CounterTracks; PR-ASIM-015…018 (standalone + emulate; multi-arg leaves; memory util one KB-Y chart; no util-specific readers).
 - **2026-11-20** — PR-ASIM-017: queue-util CT counters → swim CounterTracks with depth auto-Y (#206 / DATA-57).

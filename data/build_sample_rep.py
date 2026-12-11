@@ -19,7 +19,9 @@ Layout (little-endian), matches `src/adapters/parseNpuRep160.ts` /
   type 1 = nested operator archive; 2 = json; 3 = jsonl; 4 = csv; 5 = sqlite3; 7 = txt.
 
 Both operators embed a four-file Ascend C Source pack (objdump + symbolizer + summary.db),
-a HardwareInfo Roofline category, and UbRwAccesses rows. op1 Code frames point at those files.
+a HardwareInfo Roofline category, and UbRwAccesses rows. No `SpeedOfLightData.csv`:
+SOL is emulate-only, so an npu-compute demo pack must not carry it (issue #384).
+op1 Code frames point at those files.
 summary.db is pc_sampling; Sampling Stall on Source / SASS comes from those counters.
 
 Operators:

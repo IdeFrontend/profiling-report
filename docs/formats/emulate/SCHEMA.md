@@ -1068,6 +1068,7 @@ Not in the committed [`gelu.npu-rep`](../../../data/gelu.npu-rep) `manifest.json
 - [`RooflineComputePeaks`](#rooflinecomputepeaks)
 - [`RooflineMetadata`](#rooflinemetadata)
 - [`RooflinePoints`](#rooflinepoints)
+- [`SpeedOfLightData`](#speedoflightdata) — `sol` analyzer, packed when non-empty ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384))
 
 ### `RooflineBandwidthPeaks` {#rooflinebandwidthpeaks}
 
@@ -2318,3 +2319,19 @@ Remaining gelu `manifest.json` tables.
 - **Hub join.** Most fact tables join on `ExecInstrId` → `ExecutedInstructions`.
 - **Dictionaries.** `CoreTypes`, `InstrTypes`, `InstrQueueTypes`, `HintTypes`, and similar are name lookups; often present in DB but omitted from slim packs — see [TABLES.md](TABLES.md).
 - **ELF / flag gated.** Call*, Source*, Functions, DebugInfo, BasicBlocks, many SIMT/VfSimt*, TraceBubble* stay at 0 rows unless analyzers / `--object-file` run.
+
+### `SpeedOfLightData` {#speedoflightdata}
+
+| | |
+|--|--|
+| Kind | table |
+| Gelu rows | absent (`sol` analyzer) |
+| CSV file | `SpeedOfLightData.csv` |
+| Role | Producer-calculated Cube / Vector / Memory SOL percentages, consumed directly by the viewer — never derived from Roofline or PIPE rows. Emulate-only: npu-compute reports never carry it, so their SOL section stays hidden ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). |
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `SolType` | `VARCHAR(8)` | Metric identifier: `CUBE` / `VECTOR` / `MEMORY` (primary key). |
+| `SolThroughput` | `REAL` | Percentage of the corresponding hardware peak; a metric that could not be computed has no row. |
+
+Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simulator/blob/master/npusim/prof/docs/sol_data_format.md). Flat doc: [`SpeedOfLightData.csv.md`](SpeedOfLightData.csv.md).

@@ -141,7 +141,7 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 
 **Data loading.** When `source` is provided (without pre-parsed models), the component calls `loadReportSource`, which detects `.rep` (magic bytes) vs standalone CTEF JSON. A `.rep` binary produces a full report with swimlane, summary, and pipe occupancy. Standalone CTEF produces swimlane only — the report model's `summary` is empty and `pipeOccupancy` is `[]`.
 
-**Aside availability.** `asideAvailable` is true when duration, I/O bandwidth cards (DATA-8), PIPE, CSV tables, hardware details, or labelled topology exist — plus roofline points only when the `roofline` capability is present (adapter-derived when points exist). Name/type alone do not open the aside. Missing `bandwidthCards` on a host-managed model is treated as empty.
+**Aside availability.** `asideAvailable` is true when duration, I/O bandwidth cards (DATA-8), PIPE, CSV tables, hardware details, labelled topology, or SOL bars exist — plus roofline points only when the `roofline` capability is present (adapter-derived when points exist). The SOL carrier has no capability flag (DATA-65). Name/type alone do not open the aside. Missing `bandwidthCards` on a host-managed model is treated as empty.
 
 **State ownership.** ProfilingReport owns a single `SwimlaneViewState` object holding viewport bounds, selection (single and marquee), hover, search, playhead, and aside visibility. Children receive state as read-only props and emit events upward. All mutations create new object references to trigger Vue reactivity.
 
@@ -161,7 +161,7 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 
 **Resizable panels.** Lane gutter width (`--pr-gutter-width`, default 280, clamp 180–480) and aside width (`--pr-aside-width`, default **480**, clamp **280–720**) are session-only. Drag handles: gutter/timeline seam and aside left seam. Narrow hosts run `fitPanelWidths` (aside shrinks first, then gutter) so the swimlane track keeps ≥320px — no horizontal scroll. Clamps: [`ReportLayout.spec.md`](../ReportLayout/ReportLayout.spec.md).
 
-**Aside auto-open.** Initial `asideVisible` follows `reportHasAsideContent` — duration, bandwidth cards, PIPE, CSV tables, hardware, or labelled topology, plus roofline only while the `roofline` capability is passed (same gate as the toolbar toggle). Switching operators keeps the current `asideVisible` (closing the sidebar then changing OP does not reopen it) and the session gutter/aside widths (a manual resize does not snap back to 480).
+**Aside auto-open.** Initial `asideVisible` follows `reportHasAsideContent` — duration, bandwidth cards, PIPE, CSV tables, hardware, labelled topology, or SOL bars, plus roofline only while the `roofline` capability is passed (same gate as the toolbar toggle). Switching operators keeps the current `asideVisible` (closing the sidebar then changing OP does not reopen it) and the session gutter/aside widths (a manual resize does not snap back to 480).
 
 **Multi-operator packs.** An `npu-rep` container with nested operator archives renders a top-left OP selector in the toolbar. Switching operators swaps the swimlane + report models from the pre-adapted per-operator reports (no re-parse) and resets the viewport, selection, and Source-tab frame caret like a fresh load, while preserving aside visibility and panel widths. Re-selecting the already-active operator is a no-op (no reset).
 
