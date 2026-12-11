@@ -1,6 +1,6 @@
 # gelu — npu_emulate export sample
 
-Sole committed emulate fixture and playground sample. Real producer pack from npu_emulate (`0000_gelu_npu_emulated.db`). Timeline uses the producer basename `core_0_tracing_report_0.json` (adapter also accepts normative `PipeTrace.json`).
+Primary committed emulate fixture and playground sample (sibling [`gelu_workspace.npu-rep`](gelu_workspace.npu-rep) covers the UI-64 pick-workspace path). Real producer pack from npu_emulate (`0000_gelu_npu_emulated.db`). Timeline uses the producer basename `core_0_tracing_report_0.json` (adapter also accepts normative `PipeTrace.json`).
 
 | Item | Value |
 |------|--------|
@@ -33,9 +33,9 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 
-## Packed embeds (60)
+## Packed embeds (61)
 
-57 contract CSVs + `manifest.json`, plus:
+61 contract CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`
