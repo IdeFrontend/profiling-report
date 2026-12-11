@@ -1,0 +1,10 @@
+# Host-only local overlay. From a deepseek-harness source checkout:
+#
+#   node -e "console.log(require('node:url').pathToFileURL('<ABS>/integrations/dsh-profiling-report/src/host/index.ts').href)"
+#   pnpm dsh web --patch <ABS>/integrations/dsh-profiling-report/dev/cordis.yml
+#
+# Replace the name below with that file:// URL. Overlay does not load the
+# browser half — use `dsh plugin --profile web add .` for full GUI testing.
+- insert:
+    - id: dsh-profiling-report
+      name: 'file:///ABS/PATH/integrations/dsh-profiling-report/src/host/index.ts'

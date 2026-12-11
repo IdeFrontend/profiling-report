@@ -1192,7 +1192,9 @@ describe('ProfilingReport scaffold', () => {
     });
 
     // No swimlaneModel → timeline absent; DATA-33a keeps the hints-only aside closed.
+    // The empty state names the missing trace source rather than a bare title.
     expect(wrapper.find('[data-testid="no-timeline"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="no-timeline"]').text()).toContain('trace.json');
     expect(wrapper.find('[data-testid="dock"]').exists()).toBe(false);
     await nextTick(); // first render opens the aside (default state); onMounted's DATA-33a reset closes it.
     expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(false);

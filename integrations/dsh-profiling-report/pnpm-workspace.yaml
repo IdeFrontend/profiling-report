@@ -1,0 +1,6 @@
+# Isolate this package from a parent monorepo workspace (e.g. deepseek-harness).
+packages: []
+# pnpm reads toolchain overrides from this file (pnpm 10+); vite's esbuild is
+# pinned so the committed viewer bundle stays byte-reproducible.
+overrides:
+  vite>esbuild: 0.28.1

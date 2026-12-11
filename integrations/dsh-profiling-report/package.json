@@ -1,0 +1,98 @@
+{
+  "name": "dsh-profiling-report",
+  "version": "0.2.1",
+  "description": "DeepSeek Harness plugin: open Ascend/CANN .npu-rep archives natively in the sidebar (Vue viewer mount) and optionally export interactive HTML.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "plugin",
+    "npu-rep",
+    "profiling-report",
+    "ascend",
+    "cann"
+  ],
+  "license": "MIT",
+  "icon": "icon.svg",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": "^20.18.0 || ^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./vendor/viewer/*": "./vendor/viewer/*",
+    "./vendor/assets/*": "./vendor/assets/*"
+  },
+  "files": [
+    "icon.svg",
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "skills/**",
+    "vendor/npu-rep-html.mjs",
+    "vendor/viewer/**",
+    "vendor/assets/**",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:viewer": "node scripts/build-viewer.mjs",
+    "build": "node scripts/build.mjs",
+    "build:all": "pnpm run build:viewer && pnpm run build",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "check": "pnpm run typecheck && pnpm test && pnpm run build && pnpm run vendor:check",
+    "verify:skill": "node scripts/verify-skill-dropin.mjs",
+    "e2e:smoke": "node --import tsx scripts/e2e-smoke.mjs",
+    "vendor:check": "node scripts/vendor-check.mjs",
+    "register": "dsh plugin --profile web add .",
+    "unregister": "dsh plugin --profile web remove dsh-profiling-report",
+    "prepare": "pnpm run build:all",
+    "pack:bundle": "pnpm pack --pack-destination ."
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-connection"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@sudu-ide/code-review": "0.0.134-ascendc8",
+    "@sudu-ide/types": "0.0.134-ascendc8",
+    "@types/node": "^22.20.0",
+    "@types/react": "^18.3.31",
+    "@types/sql.js": "^1.4.11",
+    "@vitejs/plugin-vue": "6.0.8",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "sql.js": "1.15.0",
+    "tsx": "^4.20.5",
+    "typescript": "~5.9.0",
+    "vite": "7.3.6",
+    "vue": "3.5.40",
+    "vue-tsc": "3.3.9"
+  }
+}

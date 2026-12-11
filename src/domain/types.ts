@@ -823,6 +823,14 @@ export interface Baseline {
    */
   operators?: ReportOperator[];
   /**
+   * Demo data marker: the host seeds this entry from its synthetic fixtures
+   * (the bundled demo list, or a demo host's browsed pick), so the web host
+   * fills the demo operators and reseeds comparison values. A real report
+   * opened from any path — `/data/...` is an ordinary absolute path on Linux
+   * too — leaves it unset. The fact lives on the entry, never in the path.
+   */
+  demo?: true;
+  /**
    * Pick timestamp in epoch ms (a host mtime or the pick moment). Drives the
    * derived display title (`baselineDisplayTitle`). Only a REAL positive
    * instant counts: `0` is the unknown-mtime sentinel, NaN/negative are

@@ -47,6 +47,8 @@ const FILE_FIXTURES = {
   /** 源码对比 demo: three leaves whose source differs pairwise (baseline switching). */
   'source-diff': { name: 'source-diff-demo.npu-rep', url: '/data/source-diff/demo.npu-rep' },
   ffn_dense: { name: 'ffn_dense.trace.json', url: '/data/ffn_dense.trace.json' },
+  /** Metrics-only `msprof op` pack (issue #349): PMU CSVs + OpBasicInfo, no trace embed. */
+  exp: { name: 'exp-optimized.rep', url: '/data/exp-optimized.rep' },
 } as const;
 
 type FileFixtureKind = keyof typeof FILE_FIXTURES;
@@ -90,7 +92,12 @@ const {
   onBaselineRows,
   onFileChosen: onBaselineFileChosen,
   onPickCancel: onBaselinePickCancel,
-} = createBaselinesHost(() => baselineInputRef.value);
+  // The playground is the demo host: a browsed pick is demo data too, so the
+  // host stamps `demo: true` on it and the aside's Operator select lists the
+  // demo operators (the e2e compares every demo operator on a browsed pack).
+  // Real hosts (MSTT, the exported HTML shell, the DSH preview) keep picks
+  // measured by leaving the option off.
+} = createBaselinesHost(() => baselineInputRef.value, { demoPicks: true });
 
 /**
  * The "baselines" link opens the picker popover — the same trigger the toolbar
@@ -392,6 +399,10 @@ onMounted(async () => {
           :href="fixtureHref('ffn_dense')"
           data-testid="fixture-ffn-dense"
         >ffn_dense.trace.json</a>
+        <a
+          :href="fixtureHref('exp')"
+          data-testid="fixture-exp"
+        >exp-optimized.rep (metrics-only)</a>
         <a
           href="#"
           data-testid="baselines-link"

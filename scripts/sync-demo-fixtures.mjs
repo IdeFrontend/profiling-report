@@ -45,6 +45,9 @@ const copies = [
   ['data/sample.lite.rep', 'sample.lite.rep'],
   ['data/ffn_dense.trace.json', 'ffn_dense.trace.json'],
   ['data/vector_muladd_plain.npu-rep', 'vector_muladd_plain.npu-rep'],
+  // Metrics-only `msprof op` packs (issue #349): PMU CSVs, no trace embed.
+  ['data/exp-optimized.rep', 'exp-optimized.rep'],
+  ['data/exp-baseline.rep', 'exp-baseline.rep'],
   ['data/gelu.npu-rep', 'gelu.npu-rep'],
   ['data/gelu_workspace.npu-rep', 'gelu_workspace.npu-rep'],
   ['data/aicore_util.npu-rep', 'aicore_util.npu-rep'],

@@ -62,3 +62,41 @@ jobs:
 
       - name: Feature e2e
         run: npm run test:e2e:feature
+
+  dsh-profiling-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: integrations/dsh-profiling-report
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: integrations/dsh-profiling-report/pnpm-lock.yaml
+
+      - name: Install dependencies
+        # prepare rebuilds vendor/viewer; skip lifecycle scripts so the vendor
+        # drift check compares a fresh build with the bundle this branch ships.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Build bundles
+        run: pnpm run build
+
+      - name: Vendor drift
+        run: pnpm run vendor:check

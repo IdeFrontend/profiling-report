@@ -22,6 +22,9 @@ export default tseslint.config(
       'docs/ui/source/**/tailwind-play.js',
       'playground/public/sudu/**',
       'playground/public/sqljs/**',
+      // DSH plugin build output: bundled viewer/CLI/wasm/worker (lib/ is gitignored)
+      'integrations/dsh-profiling-report/lib/**',
+      'integrations/dsh-profiling-report/vendor/**',
     ],
   },
   eslint.configs.recommended,

@@ -2,6 +2,7 @@ import { ref, watch } from 'vue';
 import type { Ref } from 'vue';
 import { loadReportSource } from '../adapters/loadReportSource';
 import { MEMORY_TOPOLOGY_NODE_DEFS } from '../adapters/memoryTopology';
+import { newBaselineId } from '../domain/baselineId';
 import type {
   AdaptedReport,
   Baseline,
@@ -28,8 +29,8 @@ export interface BaselinesHost {
 
 /**
  * Demo operator names for the aside's Operator dropdown — the web hosts have no
- * pack metadata behind them, so every baseline carries the same eight demo
- * operators the way MSTT would carry the pack's real ones.
+ * pack metadata behind them, so the demo fixture list carries the same eight
+ * demo operators the way MSTT would carry the pack's real ones.
  */
 const DEMO_BASELINE_OPERATORS = [
   'matmul',
@@ -42,15 +43,24 @@ const DEMO_BASELINE_OPERATORS = [
   'conv2d',
 ] as const;
 
-/** Fill missing `operators` with the demo records; real operators pass through. */
+/**
+ * Fill missing `operators` with the demo records on demo entries only.
+ * `demo: true` is stamped by the host that owns the list (the fixture list
+ * below, or a demo host's browsed pick), never inferred from the path — `/data/`
+ * is also an ordinary absolute path on Linux. A real baseline passes through
+ * untouched: the aside then lists the adapted pack's own operators instead of
+ * demo names its bytes never had.
+ */
 export function withDemoBaselineOperators(baselines: Baseline[]): Baseline[] {
   return baselines.map((b) =>
     b.operators && b.operators.length > 0
       ? b
-      : {
-          ...b,
-          operators: DEMO_BASELINE_OPERATORS.map((name) => ({ id: name, label: name })),
-        });
+      : b.demo !== true
+        ? b
+        : {
+            ...b,
+            operators: DEMO_BASELINE_OPERATORS.map((name) => ({ id: name, label: name })),
+          });
 }
 
 /** Per-operator metric scales for the demo multi-operator packs — ops below the
@@ -639,12 +649,17 @@ export function withDemoOperatorPack(report: AdaptedReport, variationKey = ''): 
  * supplies its live Performance results tree. Names follow the real opprof
  * runId format the plugin lists (`OPPROF_<YYYYMMDDHHMMSS>_<16 random uppercase
  * letters>`, one folder per run under `<workspaceRoot>/.vscode/opprof/`).
+ *
+ * Every entry carries `demo: true`: these are synthetic fixture packs, and the
+ * marker (unlike a `/data/` path prefix) can never misclassify a real report
+ * opened from a `/data/...` directory on Linux.
  */
 export const DEMO_RECENT_BASELINES: Baseline[] = [
   {
     id: 'demo-recent-1',
     name: 'OPPROF_20261108142517_QKWFPLXZVTRNBGMA',
     path: '/data/out.rep',
+    demo: true,
     // The OPPROF run id embeds the stamp; carried explicitly so the derived
     // title (filename + timestamp) never depends on parsing (review PR #234).
     pickedAt: new Date(2026, 10, 8, 14, 25, 17).getTime(),
@@ -653,24 +668,28 @@ export const DEMO_RECENT_BASELINES: Baseline[] = [
     id: 'demo-recent-2',
     name: 'OPPROF_20261109111842_MJNHEYSDCQXVBRUW',
     path: '/data/example.rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 9, 11, 18, 42).getTime(),
   },
   {
     id: 'demo-recent-3',
     name: 'OPPROF_20261109152306_ZAXWQPLOKMNJIUHY',
     path: '/data/gelu.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 9, 15, 23, 6).getTime(),
   },
   {
     id: 'demo-recent-4',
     name: 'OPPROF_20261110100955_BGTRFVEDCWSXQAZP',
     path: '/data/gather_2d.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 10, 10, 9, 55).getTime(),
   },
   {
     id: 'demo-recent-5',
     name: 'OPPROF_20261110135206_HYGTFRDESWQAZXCV',
     path: '/data/roofline_multi.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 10, 13, 52, 6).getTime(),
   },
   // Source-diff packs: each carries its own `sourceCorrelation`, so the 源码对比
@@ -682,18 +701,21 @@ export const DEMO_RECENT_BASELINES: Baseline[] = [
     id: 'demo-recent-6',
     name: 'source-diff mid',
     path: '/data/source-diff/mid.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 11, 9, 25).getTime(),
   },
   {
     id: 'demo-recent-7',
     name: 'source-diff right',
     path: '/data/source-diff/right.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 11, 9, 30).getTime(),
   },
   {
     id: 'demo-recent-8',
     name: 'source-diff paths only',
     path: '/data/source-diff/demo.npu-rep',
+    demo: true,
     pickedAt: new Date(2026, 10, 11, 9, 35).getTime(),
   },
 ];
@@ -708,8 +730,33 @@ export const DEMO_RECENT_BASELINES: Baseline[] = [
  * A real host (MSTT) persists through its own storage via the same
  * `update:baselines` / `update:baselineRows` emits.
  */
+/** One baseline supplied by a host before the first render (chat / deep link). */
+export interface InitialBaseline {
+  name: string;
+  /** Host-meaningful path; defaults to the display name. */
+  path?: string;
+  bytes: ArrayBuffer | Uint8Array;
+  pickedAt?: number;
+  /** Baseline operator id; empty resolves like a picked row. */
+  operatorId?: string;
+}
+
+export interface CreateBaselinesHostOptions {
+  initial?: InitialBaseline;
+  /**
+   * Every file browsed through this host is DEMO data: the host stamps
+   * `demo: true` on the picked entries, so the adapt watcher seeds them with
+   * the synthetic demo packs and the aside lists the demo operators. Set by
+   * the playground, whose whole point is the demo comparison; real hosts
+   * (MSTT, the exported HTML shell, the DSH preview) leave it off so a browsed
+   * report is compared exactly as measured.
+   */
+  demoPicks?: boolean;
+}
+
 export function createBaselinesHost(
   input: () => HTMLInputElement | null,
+  options: CreateBaselinesHostOptions = {},
 ): BaselinesHost {
   const baselines = ref<Baseline[]>([]);
   /** Comparison rows (report + operator per row); row 0 is the aside's primary. */
@@ -725,6 +772,13 @@ export function createBaselinesHost(
 
   /** Picked File by pseudo-path — the browser cannot reopen a path, so the bytes live here. */
   const filesByPath = new Map<string, File>();
+
+  /**
+   * Pseudo-paths browsed through this host on a demo host (`demoPicks`).
+   * A demo host's picks are synthetic demo data, and the entry must carry
+   * that fact itself: its pseudo-path looks like any other display path.
+   */
+  const demoPickedPaths = new Set<string>();
 
   /**
    * Bumped on every resolved pick, even when the path dedupes onto an already
@@ -746,12 +800,39 @@ export function createBaselinesHost(
    */
   let lastPickedPath: string | null = null;
 
-  /** Bytes behind a baseline entry: a retained File, or the demo fixture URL. */
+  const initial = options.initial;
+  if (initial) {
+    const path = initial.path?.trim() || initial.name;
+    const pickedAt = initial.pickedAt ?? Date.now();
+    // Copy a typed-array view into a fresh ArrayBuffer: BlobPart rejects a
+    // view whose buffer may be a SharedArrayBuffer.
+    const bytes: BlobPart = initial.bytes instanceof Uint8Array
+      ? new Uint8Array(initial.bytes)
+      : initial.bytes;
+    filesByPath.set(path, new File([bytes], initial.name, {
+      type: 'application/octet-stream',
+      lastModified: pickedAt,
+    }));
+    const baselineId = newBaselineId();
+    baselines.value = [{ id: baselineId, name: initial.name, path, pickedAt }];
+    baselineRows.value = [{
+      id: newBaselineId(),
+      baselineId,
+      operatorId: initial.operatorId ?? '',
+    }];
+  }
+
+  /**
+   * Bytes behind a baseline entry: a retained File, or the demo fixture URL.
+   * Only `demo: true` entries are fetched by URL (the fixture list's paths are
+   * fixture URLs); a real host's absolute path — even one under `/data/` on
+   * Linux — is never treated as a URL. A browsed File always wins.
+   */
   async function bytesFor(entry: Baseline): Promise<Uint8Array | null> {
     const file = filesByPath.get(entry.path);
     try {
       if (file) return new Uint8Array(await file.arrayBuffer());
-      if (entry.path.startsWith('/data/') && typeof fetch === 'function') {
+      if (entry.demo === true && typeof fetch === 'function') {
         // Demo entries carry the playground fixture URLs as their path —
         // no retained File, so the glue fetches the bytes itself.
         // ponytail: this only resolves where the host actually serves the
@@ -800,6 +881,10 @@ export function createBaselinesHost(
         if (next[id] && !refresh.has(id)) continue;
         const entry = list.find((b) => b.id === id);
         if (!entry) continue;
+        // Demo packs are synthetic seeds (the demo-diff rule needs every
+        // element to move); a real report keeps its measured values and its
+        // own operators. The flag rides on the entry — never the path.
+        const demo = entry.demo === true;
         const bytes = await bytesFor(entry);
         if (gen !== adaptGen) return; // a newer run superseded this one
         if (!bytes) continue;
@@ -808,7 +893,7 @@ export function createBaselinesHost(
             bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
           );
           if (gen !== adaptGen) return;
-          next[id] = { baselineId: id, report: withDemoOperatorPack(report, id) };
+          next[id] = { baselineId: id, report: demo ? withDemoOperatorPack(report, id) : report };
           baselineReports.value = { ...next };
         } catch (err) {
           // Corrupt/unsupported baseline degrades to "no comparison" for that
@@ -821,7 +906,16 @@ export function createBaselinesHost(
   );
 
   function onBaselinesUpdate(next: Baseline[]): void {
-    baselines.value = next;
+    // The library's picker mints the browsed entry; the host owns the list, so
+    // it stamps the demo fact here. Carrying it on the entry (not parsing the
+    // path) is what keeps a real `/data/...` report out of the demo seed.
+    baselines.value = demoPickedPaths.size === 0
+      ? next
+      : next.map((entry) =>
+          demoPickedPaths.has(entry.path) && entry.demo !== true
+            ? { ...entry, demo: true }
+            : entry,
+        );
   }
 
   function onBaselineRows(next: BaselineRow[]): void {
@@ -867,6 +961,10 @@ export function createBaselinesHost(
     // see this.
     const path = `${file.name} (${file.size} B, ${file.lastModified})`;
     filesByPath.set(path, file);
+    // A demo host's picks are synthetic demo data; remember the path so the
+    // entry the picker mints for it gets stamped `demo: true` (see
+    // `onBaselinesUpdate`). A real host leaves every pick measured.
+    if (options.demoPicks) demoPickedPaths.add(path);
     // The watcher re-adapts this path's entry only (see `lastPickedPath`).
     lastPickedPath = path;
     pickNonce.value += 1;

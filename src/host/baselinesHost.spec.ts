@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
-import { createBaselinesHost, DEMO_RECENT_BASELINES, withDemoOperatorPack } from './baselinesHost';
+import {
+  createBaselinesHost,
+  DEMO_RECENT_BASELINES,
+  withDemoBaselineOperators,
+  withDemoOperatorPack,
+} from './baselinesHost';
 import { baselineDisplayTitle } from '../domain/baselineTitle';
 import { loadOutRepBuffer, loadOutRepBytes, loadSampleRepBytes } from '../../tests/helpers/fixtures';
 import { buildMemoryTopology } from '../adapters/memoryTopology';
@@ -39,9 +44,9 @@ function realFileEvent(name: string, bytes: Uint8Array, lastModified = 123): Eve
 
 /** A host whose hidden input exists — a pick only settles while the input is
  *  there (a missing input resolves null at once, see the pending-pick test). */
-function pickHost() {
+function pickHost(options: { demoPicks?: boolean } = {}) {
   const el = document.createElement('input');
-  return createBaselinesHost(() => el);
+  return createBaselinesHost(() => el, options);
 }
 
 describe('createBaselinesHost', () => {
@@ -67,6 +72,34 @@ describe('createBaselinesHost', () => {
     expect(fresh.baselineRows.value).toEqual([]);
     expect(fresh.baselineReports.value).toEqual({});
   });
+
+  // Adapting the 543 KB sample through the watcher exceeds the 5 s default on
+  // a loaded CI runner.
+  it('seeds an initial baseline and its primary row from supplied bytes', async () => {
+    const bytes = loadSampleRepBytes();
+    const host = createBaselinesHost(() => null, {
+      initial: {
+        name: 'initial-baseline.rep',
+        path: '/workspace/initial-baseline.rep',
+        bytes,
+        operatorId: '',
+      },
+    });
+
+    expect(host.baselines.value).toHaveLength(1);
+    expect(host.baselines.value[0]).toMatchObject({
+      name: 'initial-baseline.rep',
+      path: '/workspace/initial-baseline.rep',
+    });
+    expect(host.baselineRows.value).toHaveLength(1);
+    expect(host.baselineRows.value[0]!.baselineId).toBe(host.baselines.value[0]!.id);
+    expect(host.baselineRows.value[0]!.operatorId).toBe('');
+
+    await flushPromises();
+    const report = host.baselineReports.value[host.baselines.value[0]!.id];
+    expect(report).toBeTruthy();
+    expect(report!.baselineId).toBe(host.baselines.value[0]!.id);
+  }, 15_000);
 
   it('resolves the pick with a disambiguated pseudo-path; cancel resolves null', async () => {
     const host = pickHost();
@@ -154,14 +187,82 @@ describe('createBaselinesHost', () => {
     expect(host.baselineReports.value['b1']).toBeUndefined();
   });
 
+  it('a real host keeps a browsed baseline measured and without demo operators', async () => {
+    // No `demoPicks`: the exported shell / DSH preview hosts compare a browsed
+    // report exactly as measured, with its own operator list.
+    const host = pickHost();
+    const pending = host.pickBaselineFile();
+    host.onFileChosen(realFileEvent('out.rep', loadOutRepBytes()));
+    const pick = await pending;
+    host.onBaselinesUpdate([{ id: 'b1', name: 'out.rep', path: pick!.path }]);
+    host.onBaselineRows([{ id: 'r1', baselineId: 'b1', operatorId: '' }]);
+    await flushPromises();
+    // The entry stays unmarked, so the aside never fills demo operators for it.
+    expect(host.baselines.value[0]!.demo).toBeUndefined();
+    expect(withDemoBaselineOperators(host.baselines.value)[0]!.operators).toBeUndefined();
+
+    const direct = loadReportSource(loadOutRepBytes()).reportModel;
+    const adapted = host.baselineReports.value['b1']!.report;
+    // The file's own Task Duration (1.800036 µs), never a demo seed (800+ µs).
+    expect(direct.summary.taskDurationUs).toBeCloseTo(1.800036);
+    expect(adapted.reportModel.summary.taskDurationUs).toBe(direct.summary.taskDurationUs);
+    expect(adapted.reportModel.summary.opName).toBe('add_custom');
+    // A flat pack exposes no synthetic operator map: the aside falls back to
+    // the pack's `opName` instead of listing demo operators the bytes lack.
+    expect(adapted.operators).toBeUndefined();
+    expect(adapted.operatorReports).toBeUndefined();
+  });
+
+  it('withDemoBaselineOperators seeds demo operators from the demo flag, never the path', () => {
+    const entries = withDemoBaselineOperators([
+      { id: 'demo-recent-1', name: 'OPPROF_20261108142517_QKWFPLXZVTRNBGMA', path: '/data/out.rep', demo: true },
+      // A demo host's browsed pick carries a pseudo-path, not a /data/ URL.
+      { id: 'demo-pick', name: 'picked.rep', path: 'picked.rep (9203 B, 1764683820000)', demo: true },
+      // A REAL report opened from a /data/ directory is an ordinary absolute
+      // path on Linux — it must not be classified as a demo fixture.
+      { id: 'b1', name: 'exp-baseline.rep', path: '/data/reports/exp-baseline.rep' },
+      {
+        id: 'b2',
+        name: 'declared.rep',
+        path: 'C:\\reports\\declared.rep',
+        operators: [{ id: 'exp_kernel', label: 'exp_kernel' }],
+      },
+    ]);
+    // Demo entries get the demo operator rows the seeded packs synthesize.
+    expect(entries[0]!.operators?.map((o) => o.id)).toHaveLength(8);
+    expect(entries[1]!.operators?.map((o) => o.id)).toHaveLength(8);
+    // A real report keeps its pack's operators (here: none declared, so the
+    // viewer resolves the adapted pack's own list) — even at a /data/ path.
+    expect(entries[2]!.operators).toBeUndefined();
+    // Host-declared real operators always pass through.
+    expect(entries[3]!.operators).toEqual([{ id: 'exp_kernel', label: 'exp_kernel' }]);
+  });
+
   it('a row whose entry has no retained bytes degrades to no comparison', async () => {
     const host = createBaselinesHost(() => null);
     // Non-demo entry without retained bytes: in the list, referenced by a row,
-    // but never picked through Browse (path outside /data — no fetch fallback).
+    // but never picked through Browse — an absolute path is not a demo URL.
     host.onBaselinesUpdate([{ id: 'other-1', name: 'OPPROF_X', path: '/opprof/x' }]);
     host.onBaselineRows([{ id: 'r1', baselineId: 'other-1', operatorId: '' }]);
     await flushPromises();
     expect(host.baselineReports.value['other-1']).toBeUndefined();
+  });
+
+  it('a real /data/ path is not fetched as a demo fixture URL', async () => {
+    // The reviewed failure: /data/ is an ordinary absolute path on Linux, so a
+    // real report opened from /data/reports must never be classified as a demo
+    // fixture (nor have its path fetched as a URL).
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(loadOutRepBytes().buffer as ArrayBuffer, { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const host = createBaselinesHost(() => null);
+    host.onBaselinesUpdate([{ id: 'real-1', name: 'x.rep', path: '/data/reports/x.rep' }]);
+    host.onBaselineRows([{ id: 'r1', baselineId: 'real-1', operatorId: '' }]);
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(host.baselineReports.value['real-1']).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it('a demo entry fetches its fixture bytes and adapts them', async () => {
@@ -170,23 +271,57 @@ describe('createBaselinesHost', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     const host = createBaselinesHost(() => null);
-    host.onBaselinesUpdate([{ id: 'demo-recent-1', name: 'OPPROF_A', path: '/data/out.rep' }]);
+    host.onBaselinesUpdate([
+      { id: 'demo-recent-1', name: 'OPPROF_A', path: '/data/out.rep', demo: true },
+    ]);
     host.onBaselineRows([{ id: 'r1', baselineId: 'demo-recent-1', operatorId: '' }]);
     await flushPromises();
     expect(fetchMock).toHaveBeenCalledWith('/data/out.rep');
     const adapted = host.baselineReports.value['demo-recent-1'];
     expect(adapted?.baselineId).toBe('demo-recent-1');
     expect(adapted?.report.reportModel).toBeDefined();
+    // Fixture-list entries are seeded: the demo multi-operator pack (a flat
+    // out.rep adapts with no operators of its own) and its reseeded duration.
+    expect(adapted?.report.operators?.map((o) => o.id)).toHaveLength(8);
+    expect(
+      adapted?.report.operatorReports?.['matmul']?.reportModel.summary.taskDurationUs,
+    ).toBeGreaterThanOrEqual(800);
     vi.unstubAllGlobals();
 
     // A 404 (e.g. the exported HTML shell has no /data files) degrades.
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
     const miss = createBaselinesHost(() => null);
-    miss.onBaselinesUpdate([{ id: 'demo-recent-1', name: 'OPPROF_A', path: '/data/out.rep' }]);
+    miss.onBaselinesUpdate([
+      { id: 'demo-recent-1', name: 'OPPROF_A', path: '/data/out.rep', demo: true },
+    ]);
     miss.onBaselineRows([{ id: 'r1', baselineId: 'demo-recent-1', operatorId: '' }]);
     await flushPromises();
     expect(miss.baselineReports.value['demo-recent-1']).toBeUndefined();
     vi.unstubAllGlobals();
+  });
+
+  it('a demo host stamps a browsed pick demo:true and adapts it as demo data', async () => {
+    // The playground host (demoPicks): a browsed real fixture is demo data —
+    // the aside lists the demo operators and the pack is the synthetic demo
+    // one, which is what PR-E2E-021 / PR-E2E-023 assert end to end.
+    const host = pickHost({ demoPicks: true });
+    const pending = host.pickBaselineFile();
+    host.onFileChosen(realFileEvent('out.rep', loadOutRepBytes()));
+    const pick = await pending;
+    host.onBaselinesUpdate([{ id: 'b1', name: 'out.rep', path: pick!.path }]);
+    host.onBaselineRows([{ id: 'r1', baselineId: 'b1', operatorId: '' }]);
+    await flushPromises();
+
+    expect(host.baselines.value[0]!.demo).toBe(true);
+    // The aside fills the eight demo operators from the entry's own flag…
+    expect(withDemoBaselineOperators(host.baselines.value)[0]!.operators?.map((o) => o.id))
+      .toHaveLength(8);
+    // …and the comparison pack is the synthetic demo multi-operator pack.
+    const adapted = host.baselineReports.value['b1']!.report;
+    expect(adapted.operators?.map((o) => o.id)).toHaveLength(8);
+    expect(
+      adapted.operatorReports?.['matmul']?.reportModel.summary.taskDurationUs,
+    ).toBeGreaterThanOrEqual(800);
   });
 
   it('a corrupt file degrades with a warning, never an error state', async () => {
