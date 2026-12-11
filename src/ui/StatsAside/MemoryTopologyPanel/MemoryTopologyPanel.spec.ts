@@ -1420,12 +1420,12 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     // The sketch's nine in-box badges; only the plated three get a slot (UI-49), and each has to
     // stay inside its own box wall — these are box interiors, not the corridors between pillars.
     // Walls measured off the export at each badge's height band: AIV × 2 `Scalar` x256–308,
-    // equal SIMT and SIMD boxes x356–383, AIC `Cube` x322–354.
+    // equal SIMT and SIMD boxes x356–383 (badge painted at cx 369.5), AIC `Cube` x322–354.
     const BOXES: Record<TopologyPlateNodeId, [number, number, number]> = {
       aiv_scalar: [256, 282.2, 308],
-      vec: [356, 372.1, 383],
+      vec: [356, 369.5, 383],
       cube: [322, 338.1, 354],
-      simt: [356, 372.2, 383],
+      simt: [356, 369.5, 383],
       aic_scalar: [294, 310.05, 326],
       aiv_scalar_unit: [294, 310.05, 326],
     };
