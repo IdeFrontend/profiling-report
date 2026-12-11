@@ -16,20 +16,23 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 124 / 101 / 23 |
 | `total_rows` (all objects) | 162250 |
-| Leaf embeds | `manifest.json` + **57** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
+| Leaf embeds | `manifest.json` + **61** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 
 **Export catalog marker.** `manifest.json` **is** the emulate detection signal ([PROC-8](../../context/decisions/PROC.md)): export-catalog shape or thin `{ profile: "emulate", schemaVersion }`. Timeline accepts producer `core_*_tracing_report_*.json` or normative **`PipeTrace.json`**.
 
 ---
 
-## 1. Packed embeds in `gelu.npu-rep` (57 CSVs)
+## 1. Packed embeds in `gelu.npu-rep` (61 CSVs)
 
 Row counts are data rows (header excluded). Object names match the manifest; link → SCHEMA for full columns.
 
 | Table / view | Kind | Rows | Notes |
 |---|---|---:|---|
-| [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); lights Source tab |
+| [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); FileId/LineNum maps; lights Source tab |
+| [`SourceFiles`](SourceFiles.csv.md) | table | 1 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); AscendC-ish `gelu_custom.cpp` |
+| [`SourceLines`](SourceLines.csv.md) | table | 72 | Demo inject; source text for Source pane |
+| [`SourceLineMetrics`](SourceLineMetrics.csv.md) | table | 48 | Demo inject; sparse line metrics incl. cross-conflicts |
 | [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | Demo inject; detail rows data-only this slice |
 | [`MemoryRWAccesses`](MemoryRWAccesses.csv.md) | table | 34832 | Packed; **not** a heat source ([DATA-50](../../context/decisions/DATA.md)) |
 | [`UbRwAccesses`](UbRwAccesses.csv.md) | table | 34832 | Packed; **not** a heat source (Layout+Cells SSOT) |
@@ -110,6 +113,7 @@ Row counts are CSV data rows. `HintMessages`, `InstructionHints`, `KernelHints`,
 | [`VectorUtilizations`](VectorUtilizations.csv.md) | table | 480 | yes | Analyzer input (viewer: `Roofline*.csv`) |
 | [`SourceInstructions`](SourceInstructions.csv.md) | table | 0 | no (empty) | Source / analyzer join (empty on gelu) |
 | [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | **yes** (demo) | Source \| SASS listing + metrics; lights `'sourceTab'` ([DATA-53](../../context/decisions/DATA.md) / [DATA-61](../../context/decisions/DATA.md)) |
+| [`SourceFiles`](SourceFiles.csv.md) / [`SourceLines`](SourceLines.csv.md) / [`SourceLineMetrics`](SourceLineMetrics.csv.md) | table | 1 / 72 / 48 | **yes** (demo) | Source pane text + line metrics; AsmMetrics FileId/LineNum maps ([DATA-61](../../context/decisions/DATA.md)) |
 | [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | **yes** (demo) | Detail rows packed; UI uses AsmMetrics column ([DATA-61](../../context/decisions/DATA.md)) |
 | [`VfIPC`](VfIPC.csv.md) | table | 32 | yes | SIMD/SIMT VF IPC |
 | [`VfSimtIPC`](VfSimtIPC.csv.md) | table | 0 | no (empty) | needs SIMT IPC path |
@@ -140,7 +144,7 @@ Four performance-hint tables are packed **despite** manifest `row_count` 0 / `fi
 
 | Name | Notes |
 |---|---|
-| [`SourceFiles`](SourceFiles.csv.md) / [`SourceLines`](SourceLines.csv.md) / [`DebugInfo`](DebugInfo.csv.md) / [`BasicBlocks`](BasicBlocks.csv.md) / [`Functions`](Functions.csv.md) | ELF / `--object-file` |
+| [`DebugInfo`](DebugInfo.csv.md) / [`BasicBlocks`](BasicBlocks.csv.md) / [`Functions`](Functions.csv.md) | ELF / `--object-file` (SourceFiles/Lines/LineMetrics are demo-packed on gelu — see §1 / [DATA-61](../../context/decisions/DATA.md)) |
 | [`TraceBubbles`](TraceBubbles.csv.md) / [`TraceBubbleSummary`](TraceBubbleSummary.csv.md) | `--bubble` |
 | [`VfSimtIPC`](VfSimtIPC.csv.md)* / [`VfSimtInvocations`](VfSimtInvocations.csv.md) | SIMT IPC path |
 | Call* | Call stacks (ELF) |

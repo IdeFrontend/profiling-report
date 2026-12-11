@@ -1345,10 +1345,16 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(ub.views.length).toBeGreaterThanOrEqual(1);
     expect(ub.views[0].totalBytes).toBeGreaterThan(0);
 
-    // #184 / DATA-61: demo AsmMetrics lights assembly-only Source + cross-conflict column.
+    // #184 / DATA-61: demo AsmMetrics + SourceFiles/Lines light Source | SASS with cross-conflict column.
     expect(adapted.capabilities).toContain('sourceTab');
     expect(adapted.reportModel.sourceCorrelation?.mock).toBe(false);
-    expect(adapted.reportModel.sourceCorrelation?.files).toEqual([]);
+    expect(adapted.reportModel.sourceCorrelation?.files.length).toBe(1);
+    expect(adapted.reportModel.sourceCorrelation?.files[0]?.sparse).toBe(false);
+    expect(
+      adapted.reportModel.sourceCorrelation?.files[0]?.metricsColumns.some(
+        (c) => c.id === 'ubCrossInstructionBankConflicts',
+      ),
+    ).toBe(true);
     expect(adapted.reportModel.sourceCorrelation?.assembly.lines.length).toBe(924);
     expect(
       adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some(
