@@ -1,0 +1,4 @@
+interface:
+  display_name: "HTML 润色"
+  short_description: "识别 PC 或移动端并润色 HTML，移动页面自适应至 Pad，默认限宽 768px"
+  default_prompt: "使用 $html-polish，帮我润色和完善这个 HTML。"
