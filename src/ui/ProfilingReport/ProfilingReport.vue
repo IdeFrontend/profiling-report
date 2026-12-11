@@ -16,6 +16,7 @@ import {
   resolveSourceFrame,
   type SourceFrameTarget,
 } from '../../adapters/sourceCorrelation/resolveSourceFrame';
+import { slashPath } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { nextCompareBaselineId } from './compareBaselines';
 import {
   applyWindow,
@@ -1504,8 +1505,11 @@ function unionRequests(models: Array<SourceCorrelationModel | null | undefined>)
   for (const model of models) {
     if (!model || model.mock) continue;
     for (const request of sourceResolveRequests(model)) {
-      if (seen.has(request.fileName)) continue;
-      seen.add(request.fileName);
+      // Same slash-normalized key as `sourceResolveRequests`, so two models that
+      // spell one file `/a/b` and `\a\b` request it once.
+      const key = slashPath(request.fileName);
+      if (seen.has(key)) continue;
+      seen.add(key);
       requests.push(request);
     }
   }
@@ -1560,8 +1564,8 @@ async function onPickReportSourceWorkspace() {
   // files still belong to this report: merge them and fill the new operator.
   reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
-  // Fill the overlay-aware model the renderer shows, so text a host resolve
-  // already placed is not requested from the picker again.
+  // Fill the overlay-aware model the renderer shows: only placeholders change,
+  // text a host resolve already placed stays untouched.
   await fillReportSourceFiles(
     report.value?.sourceCorrelation,
     ++sourceResolveGen,

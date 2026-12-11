@@ -76,7 +76,8 @@ export type PickSourceWorkspace = (
   request: ResolveSourceFileRequest[],
 ) => Promise<SourceWorkspacePick | null>;
 
-function slashPath(path: string): string {
+/** One key per file: `\` folded to `/`, so both separators dedupe alike. */
+export function slashPath(path: string): string {
   return path.replace(/\\/g, '/');
 }
 

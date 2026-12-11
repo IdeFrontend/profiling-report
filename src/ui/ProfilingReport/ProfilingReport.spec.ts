@@ -4606,14 +4606,26 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  /** Single-file correlation with the text the test wants (real text or a placeholder). */
-  function correlationWith(path: string, text: string): SourceCorrelationModel {
+  /** Multi-file correlation with the text the test wants (real text or a placeholder). */
+  function correlationWithFiles(
+    files: Array<{ path: string; text: string }>,
+  ): SourceCorrelationModel {
     const base = mockSourceCorrelation();
     return {
       ...base,
       mock: false,
-      files: [{ ...base.files[0]!, id: path.split('/').pop() ?? path, path, text }],
+      files: files.map((file) => ({
+        ...base.files[0]!,
+        id: file.path.split(/[\\/]/).pop() ?? file.path,
+        path: file.path,
+        text: file.text,
+      })),
     };
+  }
+
+  /** Single-file correlation with the text the test wants (real text or a placeholder). */
+  function correlationWith(path: string, text: string): SourceCorrelationModel {
+    return correlationWithFiles([{ path, text }]);
   }
 
   it('PR-ROOT-056: workspace pick fills open-report placeholders and the export carries the text', async () => {
@@ -4769,6 +4781,11 @@ describe('ProfilingReport scaffold', () => {
       },
     });
     await nextTick();
+    // The fresh pack drops the overlay, so the placeholder text returns while the
+    // chip follows the hook and stays.
+    expect(
+      (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text.startsWith(MISSING_SOURCE_EMBED_PREFIX),
+    ).toBe(true);
     expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -4996,7 +5013,11 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-058: a fully resolved pack still shows the baseline workspace button', async () => {
     const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
-    const real = correlationWith('/build/kernel.asc', 'int baseline() { return 1; }\n');
+    // Two files, so the request list proves one request per file, not per pack.
+    const real = correlationWithFiles([
+      { path: '/build/kernel.asc', text: 'int baseline() { return 1; }\n' },
+      { path: '/build/gather.asc', text: 'int gather() { return 2; }\n' },
+    ]);
     const pack: AdaptedReport = {
       swimlaneModel: null,
       reportModel: { ...emptyReportViewModel(), sourceCorrelation: real },
@@ -5026,11 +5047,63 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
-    expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
+    expect(pick).toHaveBeenCalledWith([
+      { fileName: '/build/kernel.asc', basename: 'kernel.asc' },
+      { fileName: '/build/gather.asc', basename: 'gather.asc' },
+    ]);
     // Packed text is requested too, but only placeholders are replaced.
     expect(
       (wrapper.findComponent(SourceDiffView).props('baseline') as SourceCorrelationModel).files[0]!.text,
     ).toContain('int baseline()');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: one picker request per file across models with both path separators', async () => {
+    const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
+    const slashed = correlationWith('/build/kernel.asc', 'int kernel() { return 1; }\n');
+    const backslashed = correlationWith('\\build\\kernel.asc', 'int kernel() { return 1; }\n');
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: slashed },
+      operatorReports: {
+        kernel: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: slashed },
+        },
+        aux: {
+          swimlaneModel: null,
+          reportModel: { ...emptyReportViewModel(), sourceCorrelation: backslashed },
+        },
+      },
+    };
+    const pick = vi.fn(async () => ({ files: [] }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-path-separators',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{
+          id: 'b-1',
+          name: '',
+          path: '/data/a.rep',
+          operators: [{ id: 'kernel', label: 'Kernel' }],
+        }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: 'kernel' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    // The baseline model and the other operator model name one file with `/` and
+    // `\`: the picker must receive it once, keyed by the slash-normalized path.
+    await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
+    await flushPromises();
+    expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
     wrapper.unmount();
   });
 

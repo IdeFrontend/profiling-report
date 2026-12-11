@@ -1676,7 +1676,43 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-227: a missing-source placeholder keeps its line count and pairs rows by index', async () => {
+  it('PR-DIFF-240: search on a blanked placeholder side finds no banner row', async () => {
+    const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 3));
+    placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    placeholder.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([placeholder]),
+        locale: 'en-US',
+        searchQuery: 'gather_2d',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    // The grid still carries the raw banner internally, as the baseline-empty
+    // path builds it, but the canvas paints no text there.
+    expect((panes[0]!.props('rows') as DiffRow[])[0]!.leftText).toContain('missing source embed');
+    const leftScroll = vi.spyOn(
+      panes[0]!.vm.$.exposed as { scrollToRow: (index: number) => void },
+      'scrollToRow',
+    );
+
+    (wrapper.vm as unknown as { findSearch: (dir: 1 | -1) => void }).findSearch(1);
+
+    expect(leftScroll).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-227: a missing-source placeholder keeps its lines and follows the canvas ranges', async () => {
+    // The real library split for a blank 310-line side against this text: insert
+    // lines 1-5, match the empty line 6, then edit the remaining 309 vs 304.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 5, $type: 2 },
+      { $fromL: 0, $lenL: 1, $fromR: 5, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 309, $fromR: 6, $lenR: 304, $type: 3 },
+    );
     const real = Array.from({ length: 310 }, (_, i) => (i === 5 ? '' : `line ${i + 1}`));
     const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 310));
     placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
@@ -1692,14 +1728,57 @@ describe('SourceDiffView', () => {
     await flushPromises();
     await nextTick();
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
-    // Pairing by index, not LCS: the metrics grid keeps every placeholder line.
-    expect(rows).toHaveLength(placeholder.lines.length);
-    expect(rows[5]).toMatchObject({ leftLine: 6, rightLine: 6, leftText: '' });
-    expect(rows.at(-1)!.rightLine).toBe(310);
-    // Blank against real text is changed; blank against the real empty line 6 is same.
-    expect(rows[0]!.kind).toBe('changed');
-    expect(rows[5]!.kind).toBe('same');
+    // Grid mapping comes from the canvas ranges, not index pairing: the five
+    // inserted real lines carry no left line, and blank line 1 pairs right line 6.
+    expect(rows).toHaveLength(5 + 1 + 309);
+    expect(rows.slice(0, 5).map((row) => row.kind)).toEqual(Array(5).fill('onlyRight'));
+    expect(rows[5]).toMatchObject({ kind: 'same', leftLine: 1, rightLine: 6, leftText: '' });
+    expect(rows[6]).toMatchObject({ kind: 'changed', leftLine: 2, rightLine: 7 });
+    expect(rows.at(-1)).toMatchObject({ kind: 'changed', leftLine: 310, rightLine: null });
+    // Every placeholder line keeps a row, so the metrics grid loses none.
+    expect(rows.flatMap((row) => row.leftLine ?? [])).toEqual(Array.from({ length: 310 }, (_, i) => i + 1));
     expect(wrapper.findAll('tr.pr-src-metrics__row--modified').length).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-239: a blanked grid takes kind and row mapping from the canvas ranges, not the index', async () => {
+    // Real library output for blank left lines against right text whose line 6 is
+    // empty: insert 5, equal 1, edit 9 vs 4. Index pairing would call row 1
+    // changed with leftLine 1, while the canvas paints a right-only insert.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 5, $type: 2 },
+      { $fromL: 0, $lenL: 1, $fromR: 5, $lenR: 1, $type: 0 },
+      { $fromL: 1, $lenL: 9, $fromR: 6, $lenR: 4, $type: 3 },
+    );
+    const real = Array.from({ length: 10 }, (_, i) => (i === 5 ? '' : `line ${i + 1}`));
+    const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 10));
+    placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    placeholder.lines = real.map((_, i) => ({ line: i + 1, values: { cycles: i } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([placeholder]),
+        baseline: correlation([file('cur', real.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as DiffRow[];
+    expect(rows).toHaveLength(5 + 1 + 9);
+    expect(rows.slice(0, 5)).toEqual(
+      Array.from({ length: 5 }, (_, i) => ({
+        kind: 'onlyRight',
+        leftLine: null,
+        rightLine: i + 1,
+        leftText: '',
+        rightText: `line ${i + 1}`,
+      })),
+    );
+    expect(rows[5]).toMatchObject({ kind: 'same', leftLine: 1, rightLine: 6, leftText: '', rightText: '' });
+    expect(rows[6]).toMatchObject({ kind: 'changed', leftLine: 2, rightLine: 7 });
+    expect(rows[10]).toMatchObject({ kind: 'changed', leftLine: 6, rightLine: null, leftText: '' });
+    expect(rows[14]).toMatchObject({ kind: 'changed', leftLine: 10, rightLine: null });
     wrapper.unmount();
   });
 

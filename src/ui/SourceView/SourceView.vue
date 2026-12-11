@@ -73,6 +73,8 @@ type PaneApi = {
   stepSearch?: (dir: 1 | -1) => void;
 };
 
+/** Assembly-only model: no Source pane, no View option that names it. */
+const hasSourceFiles = computed(() => props.model.files.length > 0);
 const selectedFileId = ref(props.model.files[0]?.id ?? '');
 /** Sudu boot error; the pane bar hides its workspace pick while it is set. */
 const suduLoadError = ref<string | null>(null);
@@ -96,12 +98,12 @@ const asmPane = ref<PaneApi | null>(null);
 const searchQuery = ref('');
 type SourceViewMode = 'source' | 'asm' | 'both';
 /** Which panes the toolbar View picker shows. `both` on load and on reset. */
-const sourceView = ref<SourceViewMode>('both');
+const sourceView = ref<SourceViewMode>(hasSourceFiles.value ? 'both' : 'asm');
 /**
  * Which dual pane owns chrome actions (search / navigate). Always one of the two;
  * defaults to Source. Clicks outside the panes do not clear it.
  */
-const selectedPane = ref<'source' | 'asm'>('source');
+const selectedPane = ref<'source' | 'asm'>(hasSourceFiles.value ? 'source' : 'asm');
 /**
  * Which pane initiated the latest cross-pane sync. Cleared when the echo is
  * absorbed — no timer (timers raced real Sudu caret/paint).
@@ -180,7 +182,9 @@ watch(
     searchQuery.value = '';
     syncOrigin.value = null;
     showFileMatch.value = false;
-    sourceView.value = 'both';
+    // An assembly-only model has no Source pane and no View mode that names it.
+    sourceView.value = m.files.length > 0 ? 'both' : 'asm';
+    if (m.files.length === 0) selectedPane.value = 'asm';
     appliedFocusKey = '';
     applyFocus();
   },
@@ -551,15 +555,19 @@ function openUserGuide() {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-const sourceViewOptions: { id: SourceViewMode; label: string }[] = [
-  { id: 'source', label: 'Source' },
-  { id: 'asm', label: 'SASS' },
-  { id: 'both', label: 'Source and SASS' },
-];
+const sourceViewOptions = computed<{ id: SourceViewMode; label: string }[]>(() =>
+  hasSourceFiles.value
+    ? [
+        { id: 'source', label: 'Source' },
+        { id: 'asm', label: 'SASS' },
+        { id: 'both', label: 'Source and SASS' },
+      ]
+    : [{ id: 'asm', label: 'SASS' }],
+);
 
 /** Picking a single pane also makes it the chrome target (search / Navigate By). */
 function setSourceView(id: string) {
-  const mode = sourceViewOptions.find((o) => o.id === id)?.id;
+  const mode = sourceViewOptions.value.find((o) => o.id === id)?.id;
   if (!mode) return;
   sourceView.value = mode;
   if (mode !== 'both') selectedPane.value = mode;
@@ -873,7 +881,7 @@ onBeforeUnmount(() => {
       class="pr-source-view__panes"
     >
       <div
-        v-if="sourceView !== 'asm'"
+        v-if="hasSourceFiles && sourceView !== 'asm'"
         class="pr-source-view__pane"
         :class="{ 'pr-source-view__pane--selected': selectedPane === 'source' }"
         data-testid="source-pane-source"
@@ -1094,10 +1102,12 @@ onBeforeUnmount(() => {
   max-width: calc(100% - 48px);
 }
 
-/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row. */
+/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row.
+   The 8px top margin matches the nav row so both sit on the same baseline. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
   min-width: 0;
+  margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -25,19 +25,27 @@ export const ASCEND_C_LANG = 'ascend-c';
  * `rm -rf node_modules/.vite`.
  */
 export function loadSuduApi(): Promise<SuduApi> {
-  return (apiPromise ??= import('@sudu-ide/code-review').then((mod) => {
-    const g = globalThis as typeof globalThis & Partial<SuduApi>;
-    return new Proxy(mod, {
-      get(target, prop, receiver) {
-        const fromMod = Reflect.get(target, prop, receiver);
-        if (fromMod != null) return fromMod;
-        if (typeof prop === 'string' && prop in g) {
-          return (g as Record<string, unknown>)[prop];
-        }
-        return fromMod;
-      },
-    }) as SuduApi;
-  }));
+  if (!apiPromise) {
+    const pending = import('@sudu-ide/code-review').then((mod) => {
+      const g = globalThis as typeof globalThis & Partial<SuduApi>;
+      return new Proxy(mod, {
+        get(target, prop, receiver) {
+          const fromMod = Reflect.get(target, prop, receiver);
+          if (fromMod != null) return fromMod;
+          if (typeof prop === 'string' && prop in g) {
+            return (g as Record<string, unknown>)[prop];
+          }
+          return fromMod;
+        },
+      }) as SuduApi;
+    });
+    apiPromise = pending;
+    // A rejected import must not stick: clear the slot so the next boot retries.
+    void pending.catch(() => {
+      if (apiPromise === pending) apiPromise = null;
+    });
+  }
+  return apiPromise;
 }
 
 export function getSuduWorkerPool(
@@ -47,8 +55,13 @@ export function getSuduWorkerPool(
   const key = `${workerUrl}::${numThreads}`;
   let p = pools.get(key);
   if (!p) {
-    p = loadSuduApi().then((api) => api.newWorkerPool(workerUrl, numThreads));
-    pools.set(key, p);
+    // Same retry rule as the API import: a failed pool build is not cached.
+    const pending = loadSuduApi().then((api) => api.newWorkerPool(workerUrl, numThreads));
+    pools.set(key, pending);
+    void pending.catch(() => {
+      if (pools.get(key) === pending) pools.delete(key);
+    });
+    p = pending;
   }
   return p;
 }

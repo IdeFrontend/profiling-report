@@ -1693,6 +1693,51 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-041: an assembly-only model drops the Source pane and its View options', async () => {
+    const base = mockSourceCorrelation();
+    const assemblyOnly: SourceCorrelationModel = { ...base, files: [] };
+    const wrapper = mount(SourceView, {
+      props: { model: assemblyOnly, workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    // No Source pane: no empty file pick, no Source Navigate By, no Sudu boot.
+    expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-file-select"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-navigate-by"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+    // The View picker lists only the pane that exists.
+    const values = () =>
+      [...document.querySelectorAll('[data-testid="source-view-select-menu"] [data-value]')].map(
+        (el) => el.getAttribute('data-value'),
+      );
+    await wrapper.get('[data-testid="source-view-select"]').trigger('click');
+    expect(values()).toEqual(['asm']);
+    expect(wrapper.get('[data-testid="source-view-select-label"]').text()).toBe('SASS');
+    await wrapper.get('[data-testid="source-view-select"]').trigger('click');
+    wrapper.unmount();
+
+    // A model swap in both directions keeps the panes and the picker consistent.
+    const swapped = mount(SourceView, {
+      props: { model: base, workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    await swapped.setProps({ model: assemblyOnly });
+    await flushPromises();
+    expect(swapped.find('[data-testid="source-pane-source"]').exists()).toBe(false);
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('SASS');
+    await swapped.setProps({ model: base });
+    await flushPromises();
+    expect(swapped.find('[data-testid="source-pane-source"]').exists()).toBe(true);
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    swapped.unmount();
+  });
+
   it('PR-SOURCE-030: remounting SASS scrolls to the stored asm line', async () => {
     const base = mockSourceCorrelation();
     const sharpen = base.files[0]!;
@@ -1965,6 +2010,8 @@ describe('SourceView', () => {
     expect(twoLinePick?.[1]).toMatch(/flex:\s*1 1 0/);
     expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
+    // The pick shares the nav row's 8px top offset, so both sit on one baseline.
+    expect(twoLinePick?.[1]).toMatch(/margin-top:\s*8px/);
     // Nav reserves the gap and a visible pick, so the row cannot wrap again.
     const twoLineNav = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLineNav?.[1]).toMatch(/max-width:\s*calc\(100% - 48px\)/);

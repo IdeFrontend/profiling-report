@@ -136,7 +136,7 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
   }));
 }
 
-/** Blanked canvas side: keep its line count and pair rows by index, not by LCS. */
+/** Fallback before the model lands: keep the padded line count, pair by index. */
 const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
 /** One row per padded line, with the kind the canvas diff gives that cell. */
 function blankedSideRows(
@@ -179,7 +179,9 @@ const rows = computed<DiffRow[]>(() => {
   const blankLeft = blankSides.value.left;
   const blankRight = blankSides.value.right;
   if (blankLeft || blankRight)
-    return blankedSideRows(leftLines.value, rightLines.value, blankLeft, blankRight);
+    // The canvas diff pairs a blank side with its real neighbors; index pairing
+    // would split the hunks differently and disagree on kind and row mapping.
+    return modelRows.value ?? blankedSideRows(leftLines.value, rightLines.value, blankLeft, blankRight);
   return modelRows.value ?? alignSourceLines(leftLines.value, rightLines.value);
 });
 
@@ -198,10 +200,16 @@ const diffModel = shallowRef<DiffModel | null>(null);
 let modelGeneration = 0;
 let disposed = false;
 
+/** Lines as the canvas paints them: a placeholder keeps its row count, no text. */
+function canvasLines(file: SourceFileModel): string[] {
+  const lines = splitSourceLines(file.text);
+  return isMissingSourceEmbed(file.text) ? lines.map(() => '') : lines;
+}
+
 /** SideDiff text; a placeholder keeps its row count but drops the banner. */
 function canvasText(file: SourceFileModel): string {
   // A placeholder is not code: keep its row count but paint no text.
-  if (isMissingSourceEmbed(file.text)) return splitSourceLines(file.text).map(() => '').join('\n');
+  if (isMissingSourceEmbed(file.text)) return canvasLines(file).join('\n');
   return textForSideDiff(file.text);
 }
 
@@ -235,7 +243,7 @@ async function rebuildDiffModel(): Promise<void> {
     // re-enter the setter.
     bindFlattenDiffOverlays(next, () => {
       if (disposed || generation !== modelGeneration) return;
-      modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
+      modelRows.value = diffRowsFromModel(next, canvasLines(leftFile.value), canvasLines(rightFile.value));
     });
     const previous = diffModel.value;
     diffModel.value = next;
@@ -245,7 +253,7 @@ async function rebuildDiffModel(): Promise<void> {
       .getLinesInfo()
       .then(() => {
         if (disposed || generation !== modelGeneration) return;
-        modelRows.value = diffRowsFromModel(next, leftLines.value, rightLines.value);
+        modelRows.value = diffRowsFromModel(next, canvasLines(leftFile.value), canvasLines(rightFile.value));
       })
       .catch(() => {
         // The LCS rows stay when the worker diff fails.
@@ -382,6 +390,12 @@ function activeSourceLine(row: DiffRow): number | null {
 
 function activeSourceText(row: DiffRow): string {
   return activeSide.value === 'right' ? row.rightText : row.leftText;
+}
+
+/** Search only the text the canvas paints; a blanked placeholder shows none. */
+function activeCanvasText(row: DiffRow): string {
+  const blanked = activeSide.value === 'right' ? blankSides.value.right : blankSides.value.left;
+  return blanked ? '' : activeSourceText(row);
 }
 
 function metricValue(line: number, column: string): number {
@@ -562,7 +576,7 @@ function findSearch(dir: 1 | -1): void {
   const needle = props.searchQuery.trim().toLowerCase();
   if (!needle) return;
   const matches = displayRows.value.flatMap((row, index) =>
-    activeSourceText(row).toLowerCase().includes(needle) ? [index] : [],
+    activeCanvasText(row).toLowerCase().includes(needle) ? [index] : [],
   );
   if (!matches.length) return;
   const current = matches.indexOf(searchCursor.value);
