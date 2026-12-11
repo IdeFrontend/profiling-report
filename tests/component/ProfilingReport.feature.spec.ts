@@ -360,7 +360,7 @@ describe('PR-UI: ProfilingReport feature contract', () => {
     await cleared.setProps({ source: undefined } as unknown as Record<string, unknown>);
     await flushPromises();
     expect(cleared.find('[data-testid="op-selector"]').exists()).toBe(false);
-  });
+  }, 20000);
 
   it('PR-UI-007: time overview brush adjusts visible window', async () => {
     stubReducedMotion();

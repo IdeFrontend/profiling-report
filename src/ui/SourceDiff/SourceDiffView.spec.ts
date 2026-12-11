@@ -525,7 +525,7 @@ describe('SourceDiffView', () => {
     expect(wrapper.get('[data-testid="source-diff-current-empty"]').text()).toContain(
       t('sourceDiffCurrentEmpty', 'en-US'),
     );
-    expect(wrapper.get('[data-testid="source-diff-workspace-left"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-workspace-left"]').exists()).toBe(true);
     expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('focused')).toBe(true);
     await wrapper.get('[data-testid="source-diff-pane-host-left"]').trigger('pointerdown');
     expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('focused')).toBe(true);
