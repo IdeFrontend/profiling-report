@@ -63,6 +63,22 @@ describe('resolveSourceFile helpers', () => {
     expect(padded.split(/\r?\n/).length - 1).toBe(39);
   });
 
+  it('a real file that quotes the marker is not a placeholder', () => {
+    // Only the generated marker-only text is a placeholder; real text after the
+    // first line (a comment or string that quotes it) means a real file.
+    expect(
+      isMissingSourceEmbed(`${MISSING_SOURCE_EMBED_PREFIX} see below\nvoid kernel() {}\n`),
+    ).toBe(false);
+    expect(isMissingSourceEmbed(`${MISSING_SOURCE_EMBED_PREFIX}x.asc\nint main() {}\n`)).toBe(false);
+    expect(
+      fileNeedsSourceResolve(
+        placeholderFile({
+          text: `${MISSING_SOURCE_EMBED_PREFIX}/home/build/gather_2d.asc\nint main() {}\n`,
+        }),
+      ),
+    ).toBe(false);
+  });
+
   it('applyResolvedSourceText replaces text and preserves stall metrics', () => {
     const text = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n');
     const next = applyResolvedSourceText(
@@ -277,7 +293,7 @@ describe('sourceBasename and sourceResolveRequests', () => {
     });
   });
 
-  it('dedupes placeholder paths and skips files that already have text', () => {
+  it('dedupes paths and requests packed text too', () => {
     const model = modelWith([
       placeholderFile({ id: '1', path: '/src/a.asc' }),
       placeholderFile({ id: '2', path: '/src/a.asc' }),
@@ -286,7 +302,16 @@ describe('sourceBasename and sourceResolveRequests', () => {
     ]);
     expect(sourceResolveRequests(model)).toEqual([
       { fileName: '/src/a.asc', basename: 'a.asc' },
+      { fileName: '/src/b.asc', basename: 'b.asc' },
       { fileName: '/src/c.asc', basename: 'c.asc' },
     ]);
+  });
+
+  it('skips a file with no path', () => {
+    const model = modelWith([
+      placeholderFile({ id: '1', path: '' }),
+      placeholderFile({ id: '2', path: '/src/c.asc' }),
+    ]);
+    expect(sourceResolveRequests(model)).toEqual([{ fileName: '/src/c.asc', basename: 'c.asc' }]);
   });
 });

@@ -155,7 +155,7 @@ describe('PR-DIFF: source-diff demo fixture', () => {
       expect(text).toContain('HwdefectFind');
       expect(modelNeedsSourceResolve(filled[side])).toBe(false);
     }
-    // The shared helper keeps one name across operators, so the exact-name tier
+    // The shared helper keeps one name across operators, so the suffix tier
     // of the resolver pairs the same document on every side.
     expect(filled.left.files[1]!.text).toBe(filled.mid.files[1]!.text);
     expect(filled.left.files[1]!.text).toBe(filled.right.files[1]!.text);

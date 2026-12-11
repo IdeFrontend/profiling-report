@@ -27,7 +27,7 @@ const buttonId = useId().replace(/:/g, '');
 const listboxId = computed(() => `${buttonId}-list`);
 
 const label = computed(
-  () => props.options.find((o) => o.id === props.modelValue)?.label ?? props.modelValue,
+  () => props.options.find((o) => o.id === props.modelValue)?.label ?? '—',
 );
 
 const activeId = computed(() => {
@@ -272,10 +272,12 @@ onBeforeUnmount(() => {
   height: var(--pr-src-control-h, 28px);
   max-width: 220px;
   padding: 0 2px 0 10px;
-  border-radius: var(--pr-src-control-radius, 6px);
+  border-radius: var(--pr-src-pill-radius, var(--pr-src-control-radius, 6px));
   background-image: none;
-  background-color: var(--pr-src-bg-control, #363636);
-  color: var(--pr-src-text, #c8c8c8);
+  background-color: var(--pr-src-pill-bg, var(--pr-src-bg-control, #363636));
+  color: var(--pr-src-pill-text, var(--pr-src-text, #c8c8c8));
+  /* Flat hosts pass `transparent` here; the base .pr-block-pill border stays 1px. */
+  border-color: var(--pr-src-pill-border, var(--pr-divider, #3a3a3a));
   font-size: 12px;
   line-height: normal;
   cursor: pointer;

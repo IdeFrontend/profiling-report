@@ -100,6 +100,8 @@ const emit = defineEmits<{
   'update:columnWidths': [widths: Record<string, number>];
   /** Horizontal scroll of the body — Sudu external header mirrors this. */
   'scroll-left': [left: number];
+  /** Measured body scrollbar gutter — Sudu external header reserves the same width. */
+  'scroll-gutter': [width: number];
 }>();
 
 const tip = ref<{
@@ -169,7 +171,6 @@ watch(
   (keys) => {
     localWidths.value = ensureSourceColWidths(keys, localWidths.value);
   },
-  { deep: true },
 );
 
 const widths = computed(() =>
@@ -251,6 +252,9 @@ const headEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportHeight = ref(0);
+/** Native scrollbar width in CSS px, 0 when the browser overlays or hides it. */
+const scrollbarGutterW = ref(0);
+const gutterMeasured = ref(false);
 let bodyRo: ResizeObserver | null = null;
 
 const rowH = computed(() => props.rowHeightCss || 20);
@@ -397,8 +401,10 @@ function onBodyScroll() {
 
 /** Parent (Sudu header) can mirror horizontal scroll into the body. */
 function setScrollLeft(left: number) {
-  if (scrollEl.value) scrollEl.value.scrollLeft = left;
-  if (headEl.value) headEl.value.scrollLeft = left;
+  const body = scrollEl.value;
+  if (body && body.scrollLeft !== left) body.scrollLeft = left;
+  const head = headEl.value;
+  if (head && head.scrollLeft !== left) head.scrollLeft = left;
 }
 
 /** Bring a 1-based source line into view (works with the virtual window). */
@@ -426,14 +432,29 @@ function scrollToDocRow(el: HTMLElement, row: number) {
   scrollTop.value = el.scrollTop;
 }
 
+/**
+ * A browser that overlays or hides the scrollbar ignores `::-webkit-scrollbar`,
+ * so the head reserve follows this measured gutter instead of the token.
+ */
+function measureGutter(el: HTMLElement) {
+  const width = Math.max(0, el.offsetWidth - el.clientWidth);
+  // Publish the first read even when it is 0; the diff head is unset until then.
+  if (gutterMeasured.value && width === scrollbarGutterW.value) return;
+  gutterMeasured.value = true;
+  scrollbarGutterW.value = width;
+  emit('scroll-gutter', width);
+}
+
 onMounted(() => {
   const el = scrollEl.value;
   if (!el || typeof ResizeObserver === 'undefined') return;
   bodyRo = new ResizeObserver(() => {
     viewportHeight.value = el.clientHeight;
+    measureGutter(el);
   });
   bodyRo.observe(el);
   viewportHeight.value = el.clientHeight;
+  measureGutter(el);
 });
 
 watch(
@@ -603,6 +624,8 @@ const styleVars = computed(() => {
   if (props.rowHeightCss > 0) s['--pr-src-row-h'] = `${props.rowHeightCss}px`;
   if (props.fontSizeCss && props.fontSizeCss > 0) s['--pr-src-font-size'] = `${props.fontSizeCss}px`;
   s['--pr-src-font-family'] = props.fontFamily || SOURCE_TAB_MONO_FAMILY;
+  // No measurement yet: omit the key so the head falls back to the token.
+  if (gutterMeasured.value) s['--pr-scrollbar-gutter-w'] = `${scrollbarGutterW.value}px`;
   return s;
 });
 </script>
@@ -689,7 +712,10 @@ const styleVars = computed(() => {
       ref="scrollEl"
       class="pr-src-metrics__scroll"
       data-testid="source-metrics-scroll"
-      @scroll="onBodyScroll"
+      role="region"
+      :aria-label="t('sourceMetricsRegion', locale)"
+      tabindex="0"
+      @scroll.passive="onBodyScroll"
     >
       <table class="pr-src-metrics__table">
         <colgroup>
@@ -908,6 +934,9 @@ const styleVars = computed(() => {
   flex: 0 0 auto;
   /* Titles live in a ~20px row — never show a scrollbar here; body drives scrollLeft. */
   overflow: hidden;
+  /* Reserve the body scrollbar width, or header and body columns drift by 12px.
+     The measured gutter wins when the browser ignores `::-webkit-scrollbar`. */
+  padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
   border-bottom: 1px solid var(--pr-border-separator, #2a2a2a);
   background: #2a2a2a;
   border-radius: 6px 6px 0 0;
@@ -924,8 +953,8 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: var(--pr-scrollbar-w);
+  height: var(--pr-scrollbar-w);
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar-track {
@@ -1159,6 +1188,27 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;
+  /* Keep the row line on both planes; the accent below adds the non-colour cue. */
+  box-shadow: inset 0 -1px 0 #353535;
+}
+
+/* Non-colour cue for the current row on the plain Source tab. The diff plane
+   marks the current line with the Sudu caret band, so the toned table drops
+   this bar below. */
+.pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
+}
+
+/* One cursor marker per pane: the toned cell keeps the 0.08 line while the
+   pane's caret band carries the code-plane cue. The plain plane keeps
+   #353535. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Toned first cell drops the #c8c8c8 accent whatever the rule order. */
+.pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__row--correlated td {
@@ -1192,7 +1242,7 @@ tr:hover td {
   tbody
   tr:not(.pr-src-metrics__row--removed):not(.pr-src-metrics__row--added):not(
     .pr-src-metrics__row--modified
-  ):hover
+  ):not(.pr-src-metrics__row--current):hover
   td {
   background: transparent;
 }
@@ -1222,9 +1272,26 @@ tr:hover td {
       .pr-src-metrics__row--removed
     ):not(.pr-src-metrics__row--added):not(.pr-src-metrics__row--modified):not(
       .pr-src-metrics__row--blank
-    )
+    ):not(.pr-src-metrics__row--current)
   td.pr-src-metrics__bar-cell {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/*
+ * PR-SOURCE-039: 1px row line on tinted metrics rows only. Untinted text cells stay clear
+ * (PR-DIFF-111); their bar cells keep the 1130 chrome line above. Blank spacer
+ * rows skip it. The current row draws its own line and left accent. The line is
+ * inset so it does not add a pixel to the measured row height.
+ */
+.pr-src-metrics
+  tbody
+  tr[data-line]:not(.pr-src-metrics__row--blank):not(.pr-src-metrics__row--current):is(
+    .pr-src-metrics__row--removed,
+    .pr-src-metrics__row--added,
+    .pr-src-metrics__row--modified
+  )
+  td {
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */
@@ -1233,15 +1300,59 @@ tr:hover td {
   background: #4a3924;
 }
 
+/* Diff plane: lighten the tint so Navigate By / click current stays visible over
+   band fills (band rules above would otherwise win). */
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
+.pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
+  background: #3a3a3a;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
+  td {
+  background: #794144;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
+  td {
+  background: #406c40;
+}
+
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current
+  td,
+.pr-src-metrics--toned
+  tbody
+  tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
+  td {
+  background: #705a3b;
+}
+
 .pr-src-metrics__filler,
 .pr-src-metrics__filler td {
   pointer-events: none;
   cursor: default;
 }
 
-/* Blank separator between sparse source runs — not a reported line. */
+/* Gap is a sparse-run separator. A blank row is inert only on the toned diff
+   plane; a plain Source blank row is a real line with no samples and emits
+   row-click, so it keeps the pointer cursor. */
 .pr-src-metrics__row--gap,
-.pr-src-metrics__row--gap td {
+.pr-src-metrics__row--gap td,
+.pr-src-metrics--toned .pr-src-metrics__row--blank,
+.pr-src-metrics--toned .pr-src-metrics__row--blank td {
   cursor: default;
 }
 

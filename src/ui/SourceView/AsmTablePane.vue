@@ -13,6 +13,7 @@ const ROW_H = Math.round(SOURCE_TAB_EDITOR_FONT.size * 1.5);
 
 defineProps<{
   file: SourceFileModel;
+  locale?: string;
   currentLine?: number | null;
   correlatedLines?: number[];
   matchLines?: number[];
@@ -46,6 +47,7 @@ defineExpose({ setLine });
     <SourceMetricsTable
       ref="tableRef"
       :file="file"
+      :locale="locale"
       :current-line="currentLine ?? null"
       :correlated-lines="correlatedLines"
       :match-lines="matchLines"

@@ -9,6 +9,7 @@ import {
   watch,
 } from 'vue';
 import type { SourceFileModel } from '../../domain/types';
+import PrIcon from '../PrIcon.vue';
 import SourceMetricsTable from './SourceMetricsTable.vue';
 import {
   cssRowHeight,
@@ -33,6 +34,10 @@ import {
   type SparseSourceDocument,
 } from './sourceDocument';
 import { visibleMetricsColumns } from './sourceColumns';
+import {
+  isMissingSourceEmbed,
+  withoutMissingSourceBanner,
+} from '../../adapters/sourceCorrelation/resolveSourceFile';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -92,6 +97,9 @@ const props = withDefaults(
     dimZeroFor?: string | null;
     /** When true, table scroll follows editor (and vice versa). */
     followScroll?: boolean;
+    /** Draw the workspace pick inside the no-content card. */
+    workspaceAvailable?: boolean;
+    locale?: string;
   }>(),
   {
     editorRatio: 0.62,
@@ -102,6 +110,8 @@ const props = withDefaults(
     searchQuery: '',
     dimZeroFor: null,
     followScroll: true,
+    workspaceAvailable: false,
+    locale: undefined,
   },
 );
 
@@ -110,15 +120,22 @@ const emit = defineEmits<{
   /** Document row of the caret, or null when the current-line band is cleared. */
   'update:caretDoc': [row: number | null];
   'row-click': [line: number];
+  /** Boot error, so the pane bar hides its workspace pick. Null once boot recovers. */
+  'update:loadError': [error: string | null];
+  'pick-workspace': [];
 }>();
 
 const domId = useId().replace(/:/g, '');
 const containerId = `pr-sudu-${domId}`;
+const bootErrorId = `pr-sudu-${domId}-boot-error`;
+const noContentHintId = `pr-sudu-${domId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
 const editorHost = ref<HTMLElement | null>(null);
 const tableScrollEl = ref<HTMLElement | null>(null);
 const copyMenu = ref<{ x: number; y: number } | null>(null);
 const copyMenuEl = ref<HTMLElement | null>(null);
+const noContentEl = ref<HTMLElement | null>(null);
+const fallbackEl = ref<HTMLElement | null>(null);
 const copyMenuStyle = ref<Record<string, string>>({ position: 'fixed', left: '0px', top: '0px' });
 
 const geom = ref<EditorGeometry>({
@@ -140,7 +157,13 @@ const fontFamily = ref<string | null>(null);
 const ready = ref(false);
 const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
-const showLoading = computed(() => !ready.value && loadError.value == null);
+const showLoading = computed(
+  () => (!ready.value || (booting.value && !missingSource.value)) && loadError.value == null,
+);
+watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
+/** Missing-source placeholder: the code plane shows a card, not a canvas. */
+const missingSource = computed(() => isMissingSourceEmbed(props.file.text));
+const noContentCard = computed(() => missingSource.value && loadError.value == null);
 
 type EditorView = Awaited<ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newEditor']>>;
 type TextModel = ReturnType<Awaited<ReturnType<typeof loadSuduApi>>['newTextModel']>;
@@ -213,9 +236,14 @@ function createModel(api: SuduApi, file: SourceFileModel): TextModel {
   if (!pool) throw new Error('Sudu worker pool is not ready');
   doc = sparseSourceDocument(file);
   if (doc) {
-    return api.newTextModelFromLines(pool, doc.rows, file.language, {
-      path: file.path,
-    });
+    return api.newTextModelFromLines(
+      pool,
+      doc.rows,
+      file.language,
+      {
+        path: file.path,
+      },
+    );
   }
   return api.newTextModel(pool, file.text, file.language, { path: file.path });
 }
@@ -268,7 +296,6 @@ watch(
   (ids) => {
     metricColWidths.value = ensureSourceColWidths(ids, metricColWidths.value);
   },
-  { deep: true },
 );
 
 function metricColStyle(colId: string): { width: string; minWidth: string } {
@@ -322,7 +349,6 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   window.addEventListener('pointerup', onMetricResizeWindowUp);
   window.addEventListener('pointercancel', onMetricResizeWindowUp);
   e.preventDefault();
-  e.stopPropagation();
 }
 
 function onMetricColResizeMove(e: PointerEvent) {
@@ -335,9 +361,21 @@ function onMetricColResizeUp() {
 
 const metricsTableRef = ref<InstanceType<typeof SourceMetricsTable> | null>(null);
 const headerColsEl = ref<HTMLElement | null>(null);
+/** Body scrollbar gutter measured by the metrics table; keeps the header columns aligned. */
+const gutterW = ref<number | null>(null);
+
+// Bind only after the first measurement: an unmeasured 0 would under-reserve the header.
+const headerColsStyle = computed(() =>
+  gutterW.value == null ? {} : { '--pr-scrollbar-gutter-w': `${gutterW.value}px` },
+);
 
 function onMetricsScrollLeft(left: number) {
-  if (headerColsEl.value) headerColsEl.value.scrollLeft = left;
+  const el = headerColsEl.value;
+  if (el && el.scrollLeft !== left) el.scrollLeft = left;
+}
+
+function onMetricsGutter(width: number) {
+  gutterW.value = width;
 }
 
 function onHeaderColsScroll() {
@@ -352,8 +390,26 @@ const paneStyle = computed(() => ({
   '--pr-src-font-family': fontFamily.value || SOURCE_TAB_MONO_FAMILY,
 }));
 
+const booting = ref(false);
+
+function mayRestoreFocus(focusWasInPane: boolean): boolean {
+  if (!focusWasInPane) return false;
+  const active = document.activeElement;
+  return active == null || active === document.body || editorHost.value?.contains(active) === true;
+}
+
 async function boot() {
+  if (editor || booting.value) return;
+  // The retry button unmounts when the error clears; remember that the pane owned focus.
+  const focusWasInPane = rootEl.value?.contains(document.activeElement) ?? false;
   loadError.value = null;
+  booting.value = true;
+  // A placeholder has no canvas to boot: its card is the whole plane.
+  if (missingSource.value) {
+    ready.value = true;
+    booting.value = false;
+    return;
+  }
   try {
     const api = await loadSuduApi();
     if (disposed) return;
@@ -416,9 +472,33 @@ async function boot() {
       }
     }
     waitForGeom();
+    void nextTick(() => {
+      if (mayRestoreFocus(focusWasInPane)) editorHost.value?.focus();
+    });
   } catch (e) {
+    if (disposed) return;
+    // The disposed canvas drops focus to <body>; move it to the surviving surface.
+    const focusAtFailure = rootEl.value?.contains(document.activeElement) ?? false;
+    const activeBeforeDispose = document.activeElement;
+    const restoreFocus =
+      mayRestoreFocus(focusWasInPane || focusAtFailure) ||
+      ((focusWasInPane || focusAtFailure) && activeBeforeDispose === rootEl.value);
+    // A throw after the editor exists must release it so a later boot retries.
+    disposeEditor();
+    // A placeholder keeps its card: the failure belongs to the file it replaced.
+    if (missingSource.value) {
+      void nextTick(() => {
+        if (restoreFocus) noContentEl.value?.focus();
+      });
+      return;
+    }
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
+    void nextTick(() => {
+      if (restoreFocus) fallbackEl.value?.focus();
+    });
+  } finally {
+    booting.value = false;
   }
 }
 
@@ -480,6 +560,8 @@ function syncTableToCaret() {
  * Read after that handler: rAF runs once every resize listener has returned.
  */
 let geomFrame = 0;
+/** Pending `waitForGeom` frame; cancelled with the canvas so a placeholder stops polling. */
+let geomWaitFrame = 0;
 
 function scheduleGeomRefresh() {
   if (geomFrame) return;
@@ -503,7 +585,7 @@ function waitForGeom() {
     ready.value = true;
     return;
   }
-  requestAnimationFrame(waitForGeom);
+  geomWaitFrame = requestAnimationFrame(waitForGeom);
 }
 
 function wireSync() {
@@ -638,7 +720,7 @@ watch(
 /** Paint (or clear) Sudu search segment highlights for the current query. */
 function applySearchHighlights() {
   if (!editor) return;
-  const ranges = matchRanges(doc?.text ?? props.file.text, props.searchQuery ?? '');
+  const ranges = matchRanges(withoutMissingSourceBanner(doc?.text ?? props.file.text), props.searchQuery ?? '');
   paintedSearchRanges = ranges;
   editor.highlightRanges(ranges.length ? ranges : null);
 }
@@ -801,30 +883,93 @@ watch(
   },
 );
 
+// Drop the canvas before v-if unmounts its host; the next real file reboots.
+watch(missingSource, async (missing) => {
+  if (!missing) {
+    // A same-object flip back to real text has no file-watcher boot to reuse.
+    // A parked boot owns the editor; show the loading overlay until it lands.
+    ready.value = false;
+    if (!editor && !booting.value) void boot();
+    return;
+  }
+  // disposeEditor removes the focused canvas, so move focus to the card it reveals.
+  const paneHadFocus = rootEl.value?.contains(document.activeElement) ?? false;
+  loadError.value = null;
+  // An in-place placeholder flip parks no boot; the card is the whole plane.
+  ready.value = true;
+  disposeEditor();
+  caretDocRow.value = null;
+  emit('update:caretDoc', null);
+  // A row queued for the old file must not return on the next real file.
+  pendingLine = null;
+  pendingCaretEcho = false;
+  if (paneHadFocus) {
+    await nextTick();
+    noContentEl.value?.focus();
+  }
+});
+
 watch(
   () => props.file,
-  async (file) => {
-    if (!editor || !pool || !model) return;
+  async (file, prevFile) => {
+    // A queued line belonged to the old file; the new document starts unqueued.
+    if (prevFile && prevFile.id !== file.id) {
+      pendingLine = null;
+      pendingCaretEcho = false;
+    }
+    if (!editor || !pool || !model) {
+      // PR-SOURCE-015: drop the stale caret row when a sparse file replaces the document.
+      if (file.sparse) caretDocRow.value = null;
+      // A placeholder shows its card; real text hides the plane until geometry.
+      ready.value = missingSource.value;
+      void boot();
+      return;
+    }
     // Before the await, so a currentLine watch cannot move the old document.
     ignoreCaret = true;
     caretDocRow.value = null;
-    const api = await loadSuduApi();
-    if (disposed || !editor || !pool || !model) {
-      ignoreCaret = false;
-      return;
-    }
-    const prev = model;
-    model = createModel(api, file);
-    // setModel resets lastNotifiedCaretLine and always notifies line 1.
-    // That echo would undo a file-switch clear (PR-SOURCE-015).
-    ignoreCaret = true;
+    const focusWasInPane = rootEl.value?.contains(document.activeElement) ?? false;
+    let previousModel: TextModel | null = null;
     try {
+      const api = await loadSuduApi();
+      if (disposed || !editor || !pool || !model) return;
+      const prev = model;
+      previousModel = prev;
+      model = createModel(api, file);
+      // setModel resets lastNotifiedCaretLine and always notifies line 1.
+      // That echo would undo a file-switch clear (PR-SOURCE-015).
+      ignoreCaret = true;
       editor.setModel(model);
+      previousModel = null;
       prev.dispose();
       readGeom();
       applySearchHighlights();
       if (props.currentLine != null) setLine(props.currentLine);
       else clearLine();
+    } catch (e) {
+      // A failed swap must release the gate and the old document for the next file.
+      const focusAtFailure = rootEl.value?.contains(document.activeElement) ?? false;
+      const activeBeforeDispose = document.activeElement;
+      const restoreFocus =
+        mayRestoreFocus(focusWasInPane || focusAtFailure) ||
+        ((focusWasInPane || focusAtFailure) && activeBeforeDispose === rootEl.value);
+      if (previousModel && previousModel !== model) previousModel.dispose();
+      disposeEditor();
+      caretDocRow.value = null;
+      emit('update:caretDoc', null);
+      // A placeholder keeps its card: the failure belongs to the file it replaced.
+      if (missingSource.value) {
+        ready.value = true;
+        void nextTick(() => {
+          if (restoreFocus) noContentEl.value?.focus();
+        });
+        return;
+      }
+      loadError.value = e instanceof Error ? e.message : String(e);
+      ready.value = true;
+      void nextTick(() => {
+        if (restoreFocus) fallbackEl.value?.focus();
+      });
     } finally {
       ignoreCaret = false;
     }
@@ -877,17 +1022,18 @@ onMounted(() => {
   });
 });
 
-onBeforeUnmount(() => {
-  disposed = true;
-  window.removeEventListener('resize', scheduleGeomRefresh);
+function disposeEditor() {
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
+  if (geomWaitFrame) cancelAnimationFrame(geomWaitFrame);
+  geomWaitFrame = 0;
   ignoreCaret = false;
   paintedSearchRanges = [];
   closeCopyMenu();
   detachCopyMenuListeners();
   endMetricResizeSession();
   tableScrollEl.value?.removeEventListener('scroll', onTableScroll);
+  tableScrollEl.value = null;
   editor?.setVScrollListener(null);
   editor?.setCaretListener(null);
   editor?.highlightRanges?.(null);
@@ -896,6 +1042,12 @@ onBeforeUnmount(() => {
   editor = null;
   model = null;
   doc = null;
+}
+
+onBeforeUnmount(() => {
+  disposed = true;
+  window.removeEventListener('resize', scheduleGeomRefresh);
+  disposeEditor();
 });
 
 defineExpose({
@@ -938,13 +1090,11 @@ defineExpose({
             <thead>
               <tr>
                 <th
-                  class="pr-sudu-pane__th-left"
                   title="#"
                 >
                   #
                 </th>
                 <th
-                  class="pr-sudu-pane__th-left"
                   title="Source"
                 >
                   Source
@@ -958,6 +1108,7 @@ defineExpose({
           ref="headerColsEl"
           class="pr-sudu-pane__hcols"
           data-testid="sudu-metrics-header-cols"
+          :style="headerColsStyle"
           @scroll="onHeaderColsScroll"
         >
           <table class="pr-sudu-pane__head-table">
@@ -978,7 +1129,6 @@ defineExpose({
                   class="pr-sudu-pane__metric-th"
                   :class="[
                     {
-                      'pr-sudu-pane__th-left': col.id === 'address',
                       'pr-sudu-pane__metric-th--pad': isValueMetricKind(col.kind),
                     },
                     isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
@@ -991,7 +1141,7 @@ defineExpose({
                     data-testid="source-col-resize"
                     :data-col="col.id"
                     role="separator"
-                    :aria-label="t('sourceResizeColumn')"
+                    :aria-label="t('sourceResizeColumn', locale)"
                     @pointerdown="onMetricColResizeDown(col.id, $event)"
                     @pointermove="onMetricColResizeMove"
                     @pointerup="onMetricColResizeUp"
@@ -1005,18 +1155,69 @@ defineExpose({
       </div>
 
       <div class="pr-sudu-pane__body">
-        <div
-          ref="editorHost"
-          class="pr-sudu-pane__editor"
-          data-testid="sudu-editor-host"
-          @pointerdown="onEditorPointerDown"
-          @contextmenu.capture.prevent.stop="onEditorContextMenu"
-        >
-          <pre
-            v-if="loadError"
-            class="pr-sudu-pane__fallback"
-            data-testid="sudu-fallback"
-          >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+        <div class="pr-sudu-pane__code">
+          <div
+            v-if="!missingSource || loadError"
+            ref="editorHost"
+            class="pr-sudu-pane__editor"
+            tabindex="-1"
+            role="group"
+            :aria-label="t('sourceEditorLabel', locale)"
+            data-testid="sudu-editor-host"
+            @pointerdown="onEditorPointerDown"
+            @contextmenu.capture.prevent.stop="onEditorContextMenu"
+          >
+            <span
+              v-if="loadError"
+              :id="bootErrorId"
+              class="pr-field-sr"
+              role="alert"
+            >{{ loadError }}</span>
+            <pre
+              v-if="loadError"
+              ref="fallbackEl"
+              class="pr-sudu-pane__fallback"
+              data-testid="sudu-fallback"
+              role="group"
+              :aria-labelledby="bootErrorId"
+              tabindex="0"
+            >{{ loadError }}&#10;{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+            <button
+              v-if="loadError !== null"
+              type="button"
+              class="pr-sudu-pane__fallback-retry"
+              data-testid="sudu-boot-retry"
+              :aria-label="t('sourceRetryBoot', locale)"
+              @click="boot"
+            >
+              {{ t('sourceRetryBoot', locale) }}
+            </button>
+          </div>
+          <div
+            v-if="noContentCard"
+            ref="noContentEl"
+            class="pr-sudu-pane__empty pr-sudu-pane__no-content"
+            data-testid="source-view-no-content"
+            role="group"
+            :aria-labelledby="noContentHintId"
+            tabindex="-1"
+          >
+            <span
+              :id="noContentHintId"
+              class="pr-sudu-pane__empty-hint"
+            >{{ t('sourceDiffNoContent', locale) }}</span>
+            <button
+              v-if="workspaceAvailable"
+              type="button"
+              class="pr-sudu-pane__empty-btn"
+              data-testid="source-view-workspace-pick"
+              :title="t('sourceWorkspacePick', locale)"
+              :aria-label="t('sourceWorkspacePick', locale)"
+              @click="emit('pick-workspace')"
+            >
+              <PrIcon name="add-baseline" />
+            </button>
+          </div>
         </div>
         <div class="pr-sudu-pane__splitter" />
         <div class="pr-sudu-pane__table">
@@ -1024,6 +1225,7 @@ defineExpose({
             ref="metricsTableRef"
             v-model:column-widths="metricColWidths"
             :file="file"
+            :locale="locale"
             :current-line="currentLine ?? null"
             :current-doc-row="file.sparse ? caretDocRow : null"
             :correlated-lines="correlatedLines"
@@ -1035,6 +1237,7 @@ defineExpose({
             :font-size-css="fontSizeCss"
             :show-header="false"
             @scroll-left="onMetricsScrollLeft"
+            @scroll-gutter="onMetricsGutter"
             @row-click="onRowClick"
           />
         </div>
@@ -1046,10 +1249,8 @@ defineExpose({
       data-testid="sudu-loading"
       role="status"
     >
-      <span
-        class="pr-sudu-pane__spinner"
-        :aria-label="t('sourceEditorLoading')"
-      />
+      <span class="pr-field-sr">{{ t('sourceEditorLoading', locale) }}</span>
+      <span class="pr-sudu-pane__spinner" />
     </div>
     <Teleport to="body">
       <div
@@ -1068,7 +1269,7 @@ defineExpose({
           data-testid="sudu-context-copy"
           @click="onCopySelection"
         >
-          {{ t('sourceCopy') }}
+          {{ t('sourceCopy', locale) }}
         </button>
       </div>
     </Teleport>
@@ -1158,7 +1359,7 @@ defineExpose({
 }
 
 .pr-sudu-pane__hpad,
-.pr-sudu-pane__editor {
+.pr-sudu-pane__code {
   flex: 0 0 calc(var(--pr-editor-ratio) * 100%);
   min-width: 0;
 }
@@ -1185,6 +1386,8 @@ defineExpose({
 .pr-sudu-pane__hcols {
   /* 20px title row — hide overflow; body scrollLeft is mirrored in JS. */
   overflow: hidden;
+  /* Reserve the body scrollbar width the table measured, or its columns drift. */
+  padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
 }
 
 /* Shared header chrome with SASS `# · Address · …` row (same face / grey). */
@@ -1293,26 +1496,87 @@ defineExpose({
 }
 
 .pr-sudu-pane__col-line {
-  width: 3.5rem;
+  width: var(--pr-src-gutter-w, 20px);
 }
 
 .pr-sudu-pane__col-source {
   width: auto;
 }
 
-.pr-sudu-pane__th-left {
-  text-align: left !important;
+.pr-sudu-pane__code {
+  position: relative;
+  display: flex;
+  overflow: hidden;
 }
 
 .pr-sudu-pane__editor {
   position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 100%;
   background: #1e1f22;
   overflow: hidden;
 }
 
+/* Same card as the source diff pane; it replaces the blank canvas text. */
+.pr-sudu-pane__empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  color: #999999;
+  font-size: 12px;
+}
+
+.pr-sudu-pane__no-content {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.pr-sudu-pane__empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: transparent;
+  color: #999999;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__empty-btn:hover {
+  color: #e5e5e5;
+  border-color: #555555;
+}
+
 .pr-sudu-pane__table {
   height: 100%;
+}
+
+.pr-sudu-pane__fallback-retry {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #d0d0d0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__fallback-retry:hover {
+  color: #e5e5e5;
+  border-color: #555555;
 }
 
 .pr-sudu-pane__fallback {
@@ -1323,6 +1587,14 @@ defineExpose({
   color: #d0d0d0;
   font-size: 12px;
   white-space: pre;
+}
+
+.pr-sudu-pane__editor:focus-visible,
+.pr-sudu-pane__fallback:focus-visible,
+.pr-sudu-pane__no-content:focus-visible,
+.pr-sudu-pane__fallback-retry:focus-visible {
+  outline: 2px solid var(--pr-playhead, #3078f0);
+  outline-offset: 1px;
 }
 
 </style>

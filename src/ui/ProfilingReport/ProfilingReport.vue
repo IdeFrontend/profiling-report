@@ -4,9 +4,7 @@ import {
   ensurePcSamplingSql,
   fileNeedsSourceResolve,
   loadReportSource,
-  modelNeedsSourceResolve,
   resolveMissingSourceFiles,
-  sourceResolveRequests,
   workspaceSourceResolver,
   type PickSourceWorkspace,
   type ResolveSourceFile,
@@ -17,7 +15,9 @@ import {
   resolveSourceFrame,
   type SourceFrameTarget,
 } from '../../adapters/sourceCorrelation/resolveSourceFrame';
+import { slashPath } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { nextCompareBaselineId } from './compareBaselines';
+import { unionSourceResolveRequests } from './workspacePickRequests';
 import {
   applyWindow,
   clearMeasure,
@@ -723,23 +723,9 @@ const compareSourceKey = computed(() => {
   const pack = row ? props.baselineReports?.[row.baselineId]?.report : null;
   return row && pack ? compareSourceKeyOf(row, pack) : '';
 });
-/** A workspace pick can fill the open report's placeholder files. */
-const reportSourceNeedsResolve = computed(() =>
-  modelNeedsSourceResolve(report.value?.sourceCorrelation),
-);
-/** A workspace pick can fill the baseline pane's placeholder files. */
-const baselineSourceNeedsResolve = computed(() =>
-  modelNeedsSourceResolve(compareBaselineModel.value),
-);
-/** The right workspace button shows only with a host hook: enabled for placeholders,
- * disabled inside the empty state, hidden for packed text. */
-const baselineWorkspaceAvailable = computed(
-  () =>
-    props.pickSourceWorkspace != null &&
-    (compareBaselineModel.value == null ||
-      compareBaselineModel.value.files.length === 0 ||
-      baselineSourceNeedsResolve.value),
-);
+/** Both workspace chips follow the host hook alone: the picker receives every file
+ * with a path, packed text included. */
+const baselineWorkspaceAvailable = computed(() => props.pickSourceWorkspace != null);
 // A host swap replaces every baseline pack; overlays key on the old packs.
 watch(
   () => props.baselineReports,
@@ -894,6 +880,11 @@ watch(
 );
 /** Caret the Source tab applies after a Parameter frame click. */
 const sourceFocus = ref<SourceFrameTarget | null>(null);
+// SourceView remounts on tab re-entry and resets its own applied key, so a stale
+// caret would re-apply a row the user already left.
+watch(activeTab, (tab) => {
+  if (tab !== 'source') sourceFocus.value = null;
+});
 const showSource = computed(
   () =>
     activeTab.value === 'source' &&
@@ -1467,6 +1458,8 @@ let sourceLoadGen = 0;
 let sourceResolveGen = 0;
 /** The baseline pane's own pass counter — never invalidates the open report. */
 let baselineResolveGen = 0;
+/** Unmounted: a pending workspace pick must not touch state after teardown. */
+let disposed = false;
 
 /** Fill placeholder text; `null` when nothing changed. Never mutates state. */
 async function fillMissingSourceFiles(
@@ -1512,32 +1505,18 @@ async function fillReportSourceFiles(
   return next;
 }
 
-function unionRequests(models: Array<SourceCorrelationModel | null | undefined>): ResolveSourceFileRequest[] {
-  const seen = new Set<string>();
-  const requests: ResolveSourceFileRequest[] = [];
-  for (const model of models) {
-    if (!model) continue;
-    for (const request of sourceResolveRequests(model)) {
-      if (seen.has(request.fileName)) continue;
-      seen.add(request.fileName);
-      requests.push(request);
-    }
-  }
-  return requests;
-}
-
 function mergeWorkspaceFiles(
   prev: SourceWorkspaceFile[],
   picked: { files: SourceWorkspaceFile[] },
 ): SourceWorkspaceFile[] {
-  const byPath = new Map(prev.map((file) => [file.path, file]));
-  for (const file of picked.files) byPath.set(file.path, file);
+  const byPath = new Map(prev.map((file) => [slashPath(file.path), file]));
+  for (const file of picked.files) byPath.set(slashPath(file.path), file);
   return [...byPath.values()];
 }
 
-/** Placeholder files across the open report and every packaged operator. */
+/** Every source file with a path, across the open report and each packaged operator. */
 function reportPickRequests(): ResolveSourceFileRequest[] {
-  return unionRequests([
+  return unionSourceResolveRequests([
     report.value?.sourceCorrelation,
     ...Object.values(operatorReports.value).map((rep) => rep.reportModel.sourceCorrelation),
   ]);
@@ -1548,8 +1527,9 @@ function baselinePickRequests(pack: AdaptedReport): ResolveSourceFileRequest[] {
   const others = Object.entries(pack.operatorReports ?? {})
     .filter(([id]) => id !== activeId)
     .map(([, rep]) => rep.reportModel.sourceCorrelation);
-  // The pane model is the overlay when one exists, so filled files are not requested again.
-  return unionRequests([compareBaselineModel.value, ...others]);
+  // The request list covers every file with a path, so a second pick re-sends the
+  // filled file; the resolver skips text it already placed.
+  return unionSourceResolveRequests([compareBaselineModel.value, ...others]);
 }
 
 async function onPickReportSourceWorkspace() {
@@ -1560,21 +1540,26 @@ async function onPickReportSourceWorkspace() {
   if (requests.length === 0) return;
   // The dialog can outlive the report it was opened for: capture both identities
   // before awaiting and drop the result when the loaded report changed.
-  sourceResolveGen += 1;
   const sourceGenAtOpen = sourceLoadGen;
   const propModelAtOpen = props.reportModel;
-  const picked = await pick(requests);
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] source workspace pick failed:', cause);
+    return;
+  }
   if (!picked) return;
   const swapped = props.reportModel
     ? props.reportModel !== propModelAtOpen
     : sourceLoadGen !== sourceGenAtOpen;
-  if (swapped) return;
+  if (disposed || swapped) return;
   // An operator change while the dialog was open bumped the generation, but the
   // files still belong to this report: merge them and fill the new operator.
   reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
-  // Fill the overlay-aware model the renderer shows, so text a host resolve
-  // already placed is not requested from the picker again.
+  // Fill the overlay-aware model the renderer shows: only placeholders change,
+  // text a host resolve already placed stays untouched.
   await fillReportSourceFiles(
     report.value?.sourceCorrelation,
     ++sourceResolveGen,
@@ -1590,8 +1575,15 @@ async function onPickBaselineSourceWorkspace() {
   if (!row || !pack || !model || !pick) return;
   const requests = baselinePickRequests(pack);
   if (requests.length === 0) return;
-  const picked = await pick(requests);
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] baseline workspace pick failed:', cause);
+    return;
+  }
   if (!picked) return;
+  if (disposed) return;
   // The dialog can outlive the pair it opened for: drop the result when the
   // selected baseline changed while the pick was open. A same-baseline pack
   // refresh or operator change keeps the files and replays them on that pair.
@@ -1765,6 +1757,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
+  // Any dialog still open must not overwrite the next report's source.
+  sourceResolveGen += 1;
+  baselineResolveGen += 1;
   cancelViewWindowAnim();
   cancelCollapseAnim();
   collapseAnim.value = null;
@@ -2779,7 +2775,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :locale="locale"
           :sudu-worker-url="suduWorkerUrl"
           :search-query="compareSearchQuery"
-          :current-workspace-available="reportSourceNeedsResolve && pickSourceWorkspace != null"
+          :current-workspace-available="pickSourceWorkspace != null"
           :baseline-workspace-available="baselineWorkspaceAvailable"
           @exit="onCompareExit"
           @pick-current-workspace="onPickReportSourceWorkspace"
@@ -2793,7 +2789,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :locale="locale"
           :sudu-worker-url="suduWorkerUrl"
           :user-guide-url="userGuideUrl"
-          :workspace-available="reportSourceNeedsResolve && pickSourceWorkspace != null"
+          :workspace-available="pickSourceWorkspace != null"
           @open-user-guide="emit('open-user-guide', $event)"
           @pick-workspace="onPickReportSourceWorkspace"
         />
