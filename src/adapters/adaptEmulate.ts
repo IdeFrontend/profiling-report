@@ -29,11 +29,7 @@ import {
 import { withPipeLaneUtilizations } from './withPipeLaneUtilizations';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromEmulateTexts } from './rooflineEmulate';
-import {
-  speedOfLightFromPipeOccupancy,
-  speedOfLightMemoryFromRooflineTexts,
-  speedOfLightModelFromBars,
-} from './speedOfLight';
+import { speedOfLightFromSources } from './speedOfLight';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export {
@@ -86,6 +82,10 @@ const ROOFLINE_COMPUTE_PEAKS_NAMES = ['RooflineComputePeaks.csv', 'rooflinecompu
 const ROOFLINE_BANDWIDTH_PEAKS_NAMES = [
   'RooflineBandwidthPeaks.csv',
   'rooflinebandwidthpeaks.csv',
+];
+const SPEED_OF_LIGHT_DATA_NAMES = [
+  'SpeedOfLightData.csv',
+  'speedoflightdata.csv',
 ];
 const ROOFLINE_JSON_NAMES = ['roofline.json', 'Roofline.json'];
 
@@ -482,16 +482,14 @@ export function adaptEmulate(
     bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
     json: pickText(ROOFLINE_JSON_NAMES),
   });
-  // DATA-65: Cube / Vector from emulate PIPE occupancy (AIV0/AIV1 max, UI-54);
-  // Memory from RooflinePoints + RooflineBandwidthPeaks (DATA-57a gated).
-  const speedOfLight = speedOfLightModelFromBars([
-    ...speedOfLightFromPipeOccupancy(pipeOccupancy),
-    speedOfLightMemoryFromRooflineTexts({
-      analysisState: pickText(ANALYSIS_STATE_NAMES),
-      pointsCsv: pickText(ROOFLINE_POINTS_NAMES),
-      bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
-    }),
-  ]);
+  // DATA-65 / #384: SOL is the producer's own `SpeedOfLightData.csv` table —
+  // never derived from pipe occupancy or the Roofline CSVs. The packed
+  // AnalysisState gates a stale snapshot (absent still adapts).
+  const solPayload = payloadEntry(payloads, SPEED_OF_LIGHT_DATA_NAMES);
+  const speedOfLight = speedOfLightFromSources({
+    dataCsv: solPayload ? decodeUtf8(solPayload.bytes) : undefined,
+    analysisState: pickText(ANALYSIS_STATE_NAMES),
+  });
 
   const reportModel: ReportViewModel = {
     ...emptyReportViewModel(),

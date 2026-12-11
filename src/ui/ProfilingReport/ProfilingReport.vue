@@ -1365,6 +1365,8 @@ function reportHasAsideContent(
   const hasSummaryCategories = (rm.summaryCategories?.length ?? 0) > 0;
   const hasRoofline =
     capabilities.includes('roofline') && (rm.roofline?.points?.length ?? 0) > 0;
+  // DATA-65: SOL is its own section — its carrier is the gate, no capability.
+  const hasSpeedOfLight = (rm.speedOfLight?.bars.length ?? 0) > 0;
   const hasHardware = (rm.hardwareDetails?.sections.length ?? 0) > 0;
   const hasTopology = (rm.memoryTopology?.edges.some((e) => e.label) ?? false);
   const hasPerformanceHints =
@@ -1378,6 +1380,7 @@ function reportHasAsideContent(
     hasMemoryTables ||
     hasSummaryCategories ||
     hasRoofline ||
+    hasSpeedOfLight ||
     hasHardware ||
     hasTopology ||
     hasPerformanceHints

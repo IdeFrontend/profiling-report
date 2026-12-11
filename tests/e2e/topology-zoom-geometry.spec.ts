@@ -461,26 +461,35 @@ test('PR-MEMTOP-019: a ladder step contracts the bar at once and tweens the draw
   const fitted = await stageHeight();
   expect(fitted).toBeGreaterThan(0);
 
-  await aside.getByTestId('topology-zoom-in').click();
-  // Committed on the click: the readout is the stop, not the frame's value.
-  await expect(aside.getByTestId('topology-zoom-percent')).toHaveText('150%');
-  // In flight: the tween is a real rAF one, and the stage has not reached the stop yet.
-  await expect(aside).toHaveAttribute('data-topo-zoom-animating', 'true');
+  // Bring the panel into view before the sampled click: with more sections above it the aside must
+  // scroll further, and that scroll belongs to the click's actionability window, not to the 200ms
+  // tween this test measures.
+  await aside.getByTestId('topology-zoom-in').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(50);
 
   // The flight is sampled *inside* the page, flag and height read together in the same frame: two
   // round-trips can straddle the landing, and an upper bound alone (`< stop`) passes on a stage
   // that never moved. The samples are what can be held to "between the two stops" — every one of
   // them inside the pair, and at least one of them strictly between.
   //
+  // The sampler starts before the click: a taller aside (extra sections above the topology panel)
+  // means Playwright scrolls further to reach the zoom button, and a sampling round-trip that only
+  // starts after the click can land past the 200ms tween on a busy frame. The page-side loop waits
+  // for the click's own animation flag, then samples each frame until the step lands.
+  //
   // Sampled until the step lands rather than for a fixed number of frames: six ticks is a frame
   // *count*, and at 120Hz that is ~50ms of an ease-in-out cubic that has barely left the stop (the
   // 511px stage below has moved ~1px by then, failing the "strictly between" sample for a tween that
   // is running perfectly), while at 60Hz the same six ticks are ~100ms and clear it. The guard is
   // wall-clock, past the 200ms tween, so a step that never lands fails here instead of hanging.
-  const samples = await aside.evaluate(async (root) => {
+  const samplesPromise = aside.evaluate(async (root) => {
     const stage = root.querySelector('.pr-topo__stage') as HTMLElement;
     const out: { inFlight: boolean; h: number }[] = [];
-    const guard = performance.now() + 2000;
+    const guard = performance.now() + 5000;
+    // Wait for the click to start the tween before recording.
+    while (performance.now() < guard && root.getAttribute('data-topo-zoom-animating') !== 'true') {
+      await new Promise((done) => requestAnimationFrame(() => done(null)));
+    }
     while (performance.now() < guard) {
       await new Promise((done) => requestAnimationFrame(() => done(null)));
       const inFlight = root.getAttribute('data-topo-zoom-animating') === 'true';
@@ -490,6 +499,13 @@ test('PR-MEMTOP-019: a ladder step contracts the bar at once and tweens the draw
     }
     return out;
   });
+
+  await aside.getByTestId('topology-zoom-in').click();
+  await expect(aside.getByTestId('topology-zoom-percent')).toHaveText('150%');
+  // In flight: the tween is a real rAF one, and the stage has not reached the stop yet.
+  await expect(aside).toHaveAttribute('data-topo-zoom-animating', 'true');
+
+  const samples = await samplesPromise;
   const inFlight = samples.filter((sample) => sample.inFlight).map((sample) => sample.h);
   expect(inFlight.length).toBeGreaterThan(0);
   expect(inFlight.every((h) => h >= fitted - SLOP && h <= fitted * 1.5 + SLOP)).toBe(true);

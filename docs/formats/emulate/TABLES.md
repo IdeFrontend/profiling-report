@@ -149,6 +149,7 @@ Four performance-hint tables are packed **despite** manifest `row_count` 0 / `fi
 | [`VfSimtIPC`](VfSimtIPC.csv.md)* / [`VfSimtInvocations`](VfSimtInvocations.csv.md) | SIMT IPC path |
 | Call* | Call stacks (ELF) |
 | [`RooflinePoints`](RooflinePoints.csv.md) / [`RooflineComputePeaks`](RooflineComputePeaks.csv.md) / [`RooflineBandwidthPeaks`](RooflineBandwidthPeaks.csv.md) / [`RooflineMetadata`](RooflineMetadata.csv.md) | `--roofline`; absent from the committed [`gelu.npu-rep`](../../../data/gelu.npu-rep) fixture (`PR-ASIM-009`), but present on other gelu packs (e.g. gelu_2x128) and [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep) ([DATA-57a](../../context/decisions/interim/DATA.md#data-57a)) |
+| [`SpeedOfLightData`](SpeedOfLightData.csv.md) | `sol` analyzer; packed when non-empty. Absent from the committed gelu snapshot; the emulate adapter reads it directly (no Roofline / PIPE derivation), and npu-compute never carries it — [DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) |
 | [`MemoryUtilizationStates`](MemoryUtilizationStates.csv.md) | `--memory-utilization` |
 | [`DCacheHitMissEvents`](DCacheHitMissEvents.csv.md) | quantitative indices |
 | [`QueueFullEvents`](QueueFullEvents.csv.md) / [`QueueFullStalls`](QueueFullStalls.csv.md) | not triggered on gelu |
