@@ -400,7 +400,7 @@ describe('MemoryTopologyPanel', () => {
       },
     });
     expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(319.75425, 5);
-    expect(Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'))).toBeCloseTo(366.75425, 5);
+    expect(Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'))).toBeCloseTo(360.75425, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('y'))).toBeCloseTo(216.286, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('x'))).toBeCloseTo(114, 5);
     // L2 peak vs L2 word (114.2, 204.5) — must clear half-cap (~3.15); sample band is ~13.8u under.
@@ -1399,8 +1399,8 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l2-ub': [133.75, 159.7, 188],
       'ub-l2': [133.75, 159.6, 188],
       'l2-l1-read': [133.75, 160.1, 188],
-      'ub-vec': [315, 335.7, 361],
-      'vec-ub': [315, 335.6, 361],
+      'ub-vec': [315, 335.7, 356],
+      'vec-ub': [315, 335.6, 356],
       'l1-l0a': [217, 239.1, 262],
       'l1-l0b': [217, 239.1, 262],
       'l0a-cube': [282, 300.9, 322],
@@ -1420,12 +1420,12 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     // The sketch's nine in-box badges; only the plated three get a slot (UI-49), and each has to
     // stay inside its own box wall — these are box interiors, not the corridors between pillars.
     // Walls measured off the export at each badge's height band: AIV × 2 `Scalar` x256–308,
-    // AIV × 2 `Vec`/SIMD x361.5–382.5 (the narrow one), AIC `Cube` x322–354.
+    // equal SIMT and SIMD boxes x356–383 (badge painted at cx 369.5), AIC `Cube` x322–354.
     const BOXES: Record<TopologyPlateNodeId, [number, number, number]> = {
       aiv_scalar: [256, 282.2, 308],
-      vec: [361.5, 372.1, 382.5],
+      vec: [356, 369.5, 383],
       cube: [322, 338.1, 354],
-      simt: [351, 367, 382],
+      simt: [356, 369.5, 383],
       aic_scalar: [294, 310.05, 326],
       aiv_scalar_unit: [294, 310.05, 326],
     };
@@ -1441,7 +1441,7 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
 
   it('shrinks an in-box badge that outgrows the narrow Vec box', () => {
     // `100.00%` measures 31.11 units — wider than any unit box at its badge band — so each box
-    // scales it by its own wall, the 22-unit Vec box the most. Badges are not corridor values:
+    // scales it by its own wall. SIMT and SIMD share the 21-unit bound. Badges are not corridor values:
     // they never consult `SLOT_MAX_W`.
     expect(fitFontSize(31.11, 'vec', 6.3, PLATE_MAX_W)).toBeCloseTo(
       (PLATE_MAX_W['vec']! / 31.11) * 6.3,
@@ -1649,7 +1649,7 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const vecTitleY = vecTitleTy + (356.039 + 6.057 / 2);
     expect(
       (vecTitleY - 6.057 / 2 + (vecBadgeCy + (4.7 * 4) / 3 / 2)) / 2,
-    ).toBeCloseTo(362, 5);
+    ).toBeCloseTo(356, 5);
     // The peak badge anchors on the control's own centre.
     const peakRect = wrapper.get('[data-testid="topo-diff-l2-peak"] rect');
     expect(Number(peakRect.attributes('x')) + Number(peakRect.attributes('width')) / 2).toBeCloseTo(
