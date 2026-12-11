@@ -2,7 +2,6 @@ import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '.
 import { colorForThread } from '../domain/laneColors';
 import {
   buildFolderSummaryEvents,
-  findThreadById,
   isFolderNode,
   walkVisibleRows,
 } from '../domain/swimTree';
@@ -429,13 +428,54 @@ interface GeoRow {
   h: number;
   kind: 'header' | 'folder' | 'leaf';
   depth: number;
+  /** Y where a collapse of this row stops. Leaf: y + h. */
+  subtreeEnd: number;
+  keepExtra: number;
+}
+
+interface ModelGeo {
+  rows: GeoRow[];
+  height: number;
+  byId: Map<string, GeoRow>;
+}
+
+/**
+ * One forward pass. A header ends at the next header. A folder ends at the next
+ * row that is not a deeper descendant (same rule as the old per-id scan).
+ */
+function sealSubtreeEnds(rows: GeoRow[], height: number): void {
+  const folders: GeoRow[] = [];
+  let prevHeader: GeoRow | null = null;
+  const closeFolders = (minDepth: number, endY: number) => {
+    while (folders.length > 0 && folders[folders.length - 1]!.depth >= minDepth) {
+      folders.pop()!.subtreeEnd = endY;
+    }
+  };
+  for (const row of rows) {
+    if (row.kind === 'header') {
+      if (prevHeader) prevHeader.subtreeEnd = row.y;
+      prevHeader = row;
+      closeFolders(0, row.y);
+      continue;
+    }
+    if (row.kind === 'folder') {
+      closeFolders(row.depth, row.y);
+      row.subtreeEnd = row.y + row.h;
+      folders.push(row);
+      continue;
+    }
+    closeFolders(row.depth, row.y);
+    row.subtreeEnd = row.y + row.h;
+  }
+  if (prevHeader) prevHeader.subtreeEnd = height;
+  closeFolders(0, height);
 }
 
 // ponytail: geometry is cached on the model object. In-place edits (pushing events
 // onto an existing SwimlaneModel) keep the stale walk. Rebuild the model instead.
-const geometryCache = new WeakMap<SwimlaneModel, { rows: GeoRow[]; height: number }>();
+const geometryCache = new WeakMap<SwimlaneModel, ModelGeo>();
 
-function modelGeometry(model: SwimlaneModel): { rows: GeoRow[]; height: number } {
+function modelGeometry(model: SwimlaneModel): ModelGeo {
   const cached = geometryCache.get(model);
   if (cached) return cached;
   const rows: GeoRow[] = [];
@@ -444,39 +484,45 @@ function modelGeometry(model: SwimlaneModel): { rows: GeoRow[]; height: number }
   for (const row of walkVisibleRows(model)) {
     if (row.kind === 'header') {
       if (skipHeaders) continue;
-      rows.push({ id: row.process.id, y, h: LANE_GROUP_HEADER_HEIGHT, kind: 'header', depth: -1 });
+      rows.push({
+        id: row.process.id,
+        y,
+        h: LANE_GROUP_HEADER_HEIGHT,
+        kind: 'header',
+        depth: -1,
+        subtreeEnd: 0,
+        keepExtra: 0,
+      });
       y += LANE_GROUP_HEADER_HEIGHT;
       continue;
     }
     const h = row.kind === 'folder' ? LANE_HEIGHT : threadBandHeight(row.thread);
-    rows.push({ id: row.thread.id, y, h, kind: row.kind, depth: row.depth });
+    rows.push({
+      id: row.thread.id,
+      y,
+      h,
+      kind: row.kind,
+      depth: row.depth,
+      subtreeEnd: 0,
+      keepExtra: row.kind === 'folder' ? counterFolderCollapseKeepExtra(row.thread) : 0,
+    });
     y += h;
   }
-  const geo = { rows, height: y };
+  sealSubtreeEnds(rows, y);
+  const byId = new Map<string, GeoRow>();
+  for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
+  const geo = { rows, height: y, byId };
   geometryCache.set(model, geo);
   return geo;
 }
 
 function groupSubtreeFromGeo(
-  geo: { rows: GeoRow[]; height: number },
+  geo: ModelGeo,
   groupId: string,
-): { top: number; foldY: number; subtreeEnd: number } | null {
-  const i = geo.rows.findIndex((r) => r.id === groupId);
-  if (i < 0) return null;
-  const g = geo.rows[i]!;
-  const foldY = g.y + g.h;
-  if (g.kind === 'header') {
-    const next = geo.rows.find((r, j) => j > i && r.kind === 'header');
-    return { top: g.y, foldY, subtreeEnd: next ? next.y : geo.height };
-  }
-  if (g.kind !== 'folder') return { top: g.y, foldY, subtreeEnd: foldY };
-  let end = foldY;
-  for (let j = i + 1; j < geo.rows.length; j++) {
-    const r = geo.rows[j]!;
-    if (r.kind === 'header' || r.depth <= g.depth) break;
-    end = r.y + r.h;
-  }
-  return { top: g.y, foldY, subtreeEnd: end };
+): { top: number; foldY: number; subtreeEnd: number; keepExtra: number } | null {
+  const g = geo.byId.get(groupId);
+  if (!g) return null;
+  return { top: g.y, foldY: g.y + g.h, subtreeEnd: g.subtreeEnd, keepExtra: g.keepExtra };
 }
 
 /** Same folds as `collapseFoldsFromLayout`, from the model row walk (no event layout). */
@@ -487,12 +533,7 @@ export function collapseTransformFromModel(
 ): CollapseTransform {
   if (!model) return IDLE_COLLAPSE;
   const geo = modelGeometry(model);
-  return foldsFromSpans((id) => {
-    const span = groupSubtreeFromGeo(geo, id);
-    if (!span) return null;
-    const thread = findThreadById(model, id);
-    return { ...span, keepExtra: counterFolderCollapseKeepExtra(thread ?? undefined) };
-  }, collapsedIds, anim);
+  return foldsFromSpans((id) => groupSubtreeFromGeo(geo, id), collapsedIds, anim);
 }
 
 /** Sum of fold gap-closes — subtract from expanded content height for the visual sizer. */

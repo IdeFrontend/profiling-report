@@ -1194,6 +1194,24 @@ function onAsideWidth(w: number): void {
   applyLayoutFit();
 }
 
+function onSetCardCollapse(collapse: boolean): void {
+  const cardIds = new Set((swim.value?.processes ?? []).map((process) => process.id));
+  if (cardIds.size === 0) return;
+
+  if (animGroupId.value && pendingCollapseTarget) {
+    collapsedGroupIds.value = pendingCollapseTarget;
+  }
+  cancelCollapseAnim();
+  collapseAnim.value = null;
+  animGroupId.value = null;
+  pendingCollapseTarget = null;
+
+  collapsedGroupIds.value = collapse
+    ? [...new Set([...collapsedGroupIds.value, ...cardIds])]
+    : collapsedGroupIds.value.filter((id) => !cardIds.has(id));
+  clampScrollAfterCollapse();
+}
+
 function onToggleGroup(groupId: string): void {
   const m = swim.value;
 
@@ -2825,6 +2843,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           @update:scroll-y="onScrollY"
           @update:window="onOverviewWindow"
           @toggle-group="onToggleGroup"
+          @set-card-collapse="onSetCardCollapse"
           @pin-lane="onPinLane"
           @unpin-lane="onUnpinLane"
           @pin-overview="onPinOverview"

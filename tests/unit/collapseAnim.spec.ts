@@ -5,6 +5,7 @@ import {
   collapseClosedHeight,
   collapseFoldsFromLayout,
   collapseHiddenHeight,
+  collapseTransformFromModel,
   collectCollapseSummaries,
   collapsePaintState,
   collapseShiftY,
@@ -12,6 +13,7 @@ import {
   eventsIntersectingRect,
   findExactEdgeMatchesAt,
   groupBottomY,
+  COUNTER_LANE_HEIGHT,
   LANE_HEIGHT,
   rebuildLayout,
   SUMMARY_EVENT_FILL,
@@ -59,6 +61,59 @@ function folderModel(): SwimlaneModel {
 }
 
 describe('applyCollapseAnim (PR-RENDER-027)', () => {
+  it('collapseTransformFromModel folds every card from the row index', () => {
+    const model: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'a',
+          name: 'A',
+          threads: [
+            { id: 'a-leaf', name: 'L', events: [{ id: 'e1', name: 'e', startTime: 0, duration: 1 }] },
+          ],
+        },
+        {
+          id: 'b',
+          name: 'B',
+          threads: [
+            { id: 'b-leaf', name: 'L', events: [{ id: 'e2', name: 'e', startTime: 0, duration: 1 }] },
+          ],
+        },
+      ],
+    };
+    expect(collapseClosedHeight(collapseTransformFromModel(model, ['a', 'b']))).toBe(LANE_HEIGHT * 2);
+    expect(collapseClosedHeight(collapseTransformFromModel(folderModel(), ['compute']))).toBe(
+      LANE_HEIGHT * 3,
+    );
+
+    const counter: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card',
+          name: 'Card',
+          threads: [
+            {
+              id: 'folder',
+              name: 'Counters',
+              events: [],
+              counterSeries: [{ points: [{ t: 0, v: 1 }], yMax: 1 }],
+              children: [
+                { id: 'leaf', name: 'Leaf', events: [{ id: 'e', name: 'e', startTime: 0, duration: 1 }] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const keep = COUNTER_LANE_HEIGHT - LANE_HEIGHT;
+    expect(collapseClosedHeight(collapseTransformFromModel(counter, ['folder']))).toBe(
+      LANE_HEIGHT - keep,
+    );
+  });
+
   it('groupBottomY locates the fold just below a folder row', () => {
     const layout = rebuildLayout(folderModel());
     expect(groupBottomY(layout, 'core')).toBe(84 + LANE_HEIGHT);

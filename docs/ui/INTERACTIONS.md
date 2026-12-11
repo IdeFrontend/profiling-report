@@ -18,6 +18,7 @@ For usage scenarios and how views coordinate, see **[UX_SPEC.md](UX_SPEC.md)**.
 | `A` / `D` | Pan left / right by a fixed 30 px step | M3 |
 | Ctrl/Cmd + left-drag | Horizontal pan | M3 |
 | Click lane header expand/collapse | Toggle children | MVP |
+| Collapse All / Unfold All (gutter chrome, left of the time ruler) | Hidden when fewer than two Cards. A visible 统计分析 graphics block counts as a Card and folds with them. Collapse every Card, or unfold every Card when all are already collapsed. Down arrow before Collapse All; right arrow before Unfold All. Nested folders keep their own open/closed state. Label is Unfold All only when every Card is collapsed. | MVP |
 
 **MVP gestures:** wheel scroll, Ctrl/Cmd+wheel zoom, Shift+wheel / trackpad horizontal pan, toolbar zoom / zoom-to-fit (table above). Drag on the **swimlane** is multi-select, not pan (see [Multi-select](#multi-select)). PyPTO keyboard shortcuts (W/S zoom, A/D pan) are [UI-41](../context/decisions/UI.md#ui-41-was-q19) — do not treat them as MVP parity.
 
