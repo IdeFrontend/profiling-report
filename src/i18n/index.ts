@@ -238,6 +238,10 @@ const messages = {
     sourceDiffRightPane: '右侧源码窗格',
     sourceWorkspacePick: '选择源码工作区',
     sourceWorkspaceBaselinePick: '选择基线源码工作区',
+    sourceMismatchTitle: '源码文件与报告不一致',
+    sourceMismatchBody:
+      '当前源码来自项目或所选目录，与报告记录的源码行（objdump / SourceLines）不一致。行指标可能对应到错误的代码，请确认使用与报告相同版本的源码。',
+    sourceMismatchLines: '{mismatched} / {compared} 行不一致',
     sourceLeftView: 'Left View',
     sourceRightView: 'Right View',
     sourceRedoResolve: 'Redo Resolve',
@@ -539,6 +543,10 @@ const messages = {
     sourceDiffRightPane: 'Right source pane',
     sourceWorkspacePick: 'Pick source workspace',
     sourceWorkspaceBaselinePick: 'Pick baseline source workspace',
+    sourceMismatchTitle: 'Source files are out of sync',
+    sourceMismatchBody:
+      'The source files provided by the project or the picked folder do not match the source lines recorded in the report (objdump / SourceLines). Line metrics may point at the wrong code; use the source version the report was built from.',
+    sourceMismatchLines: '{mismatched} of {compared} lines differ',
     sourceLeftView: 'Left View',
     sourceRightView: 'Right View',
     sourceRedoResolve: 'Redo Resolve',

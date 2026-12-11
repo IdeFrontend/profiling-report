@@ -3172,6 +3172,61 @@ describe('ProfilingReport scaffold', () => {
     deferred.unmount();
   });
 
+  it('PR-ROOT-072: an out-of-sync fill opens the source-mismatch dialog', async () => {
+    const base = mockSourceCorrelation();
+    const missingPath = '/home/build/gather_2d.asc';
+    const withMissing = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          id: 'gather_2d.asc',
+          path: missingPath,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${missingPath}\n`,
+          referenceLines: new Map([
+            [1, '// expected first line'],
+            [2, '{'],
+          ]),
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
+      },
+    });
+    await flushPromises();
+    const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(dialog.exists()).toBe(true);
+    expect(dialog.text()).toContain(missingPath);
+    expect(dialog.text()).toContain('1 of 2 lines differ');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    const closed = mount(ProfilingReport, {
+      props: {
+        swimlaneModel: depsModel(),
+        locale: 'en',
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
+      },
+    });
+    await flushPromises();
+    await closed.get('[data-testid="source-mismatch-close"]').trigger('click');
+    expect(closed.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+    closed.unmount();
+  });
+
   it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {
     const wrapper = mount(ProfilingReport, {
       props: {

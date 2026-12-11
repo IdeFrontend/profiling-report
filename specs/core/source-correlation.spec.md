@@ -40,6 +40,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 - Optional PC→source sites from `symbolizer.json`; `Line <= 0` is treated as unmapped ([DATA-54](../../docs/context/questions/DATA.md)).
 - Source text from a payload whose basename matches the symbolizer `FileName` (e.g. `gather_2d.asc`). Each distinct basename is its own file, in first-seen order; that file's id is the basename used in `asmToSource` hits.
 - When that pack text is absent, adapt still emits the file with a `// missing source embed: …` placeholder sized to the grown metrics line count and keeps mapped stall / instr / occupancy rollups so a host `resolveSourceFile` can fill the editor later without dropping them ([#175](https://github.com/IdeFrontend/profiling-report/issues/175)).
+- `objdump.txt` source annotations (`file.ext:line` + the printed source line) fill `SourceFileModel.referenceLines` for mismatch detection ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)). They are detection input only, never rendered.
 
 **Real path — emulate ELF CSVs.** When payloads include non-empty `SourceInstructions.csv` **or** `AsmMetrics.csv` with `PC` + instruction text, `adaptSourceCorrelation` builds a real model via `adaptEmulateSourceCorrelation` (`mock: false`, [DATA-53](../../docs/context/decisions/DATA.md)):
 
@@ -51,8 +52,11 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 - Instruction → line join: `SourceInstructions.DebugInfoId` → `DebugInfo`; when `DebugInfo.csv` is absent, fall back to `SourceLineMetrics.DebugInfoId`, then to `AsmMetrics` `(FileId, LineNum)` by `PC`. `LineNum > 0` only. Unmapped clears correlation.
 - `SourceFiles` / `SourceLines` optional — assembly-only (`files: []`) or missing-embed placeholder (shared UX with compute).
 - Legacy packs (`SourceLines` without file/line columns) render a **mapped document**: text is placed through `DebugInfo`, only reported lines carry a line number, and non-contiguous runs are separated by two blank unnumbered rows. Same fallback for a truncated line range (missing line numbers inside `1..N`). Metrics rows follow the collapsed order (no phantom zero rows), and caret / row selection translate between document rows and source lines. Gap rows do not paint metric bars. A caret on a gap row marks that same metrics row. A missing-embed banner stays on the first rendered row; a file with no reported lines renders that banner as the one shared row.
+- Located `SourceLines` rows also fill `SourceFileModel.referenceLines` (line → text), including the sparse legacy layout, so a host / workspace fill can be checked against the pack ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)).
 - Do **not** light from `IPCAsmMetrics` or hint CSVs alone ([DATA-53b](../../docs/context/decisions/interim/DATA.md#data-53b)).
 - Deferred emulate slices: remaining richer metrics / BB / stacks ([DATA-53c](../../docs/context/decisions/interim/DATA.md#data-53c)), full-file resolve ([DATA-53d](../../docs/context/decisions/interim/DATA.md#data-53d)), tick→ns ([DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e)), SASS label ([UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a)). Stall sampling shipped ([DATA-64](../../docs/context/decisions/DATA.md); [DATA-53a](../../docs/context/decisions/interim/DATA.md#data-53a) superseded).
+
+**Fill mismatch.** When a host `resolveSourceFile` or a workspace pick fills a placeholder, `detectSourceMismatch` compares the local text at every recorded `referenceLines` line, ignoring trailing whitespace and CRLF. A difference — including a local file shorter than a recorded line — records a `SourceFileMismatch` in `SourceCorrelationModel.sourceMismatches` (first five differences kept as samples). A matching fill leaves the list absent. Packed text is never replaced or compared. [#374](https://github.com/IdeFrontend/profiling-report/issues/374)
 
 **Real path — single JSON.** `SourceCorrelation.json` (and aliases) remain reserved; schema is still Product-TBD, so those embeds currently return `null` ([DATA-52](../../docs/context/questions/DATA.md)).
 
@@ -85,6 +89,10 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 19. **PR-SRC-019** — Located SourceLines build the full file text.
 20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 21. **PR-SRC-021** — SIMD Stall Sampling stackBar when present (DATA-64).
+22. **PR-SRC-022** — `objdump.txt` source annotations fill `referenceLines`.
+23. **PR-SRC-023** — Sparse emulate `SourceLines` rows fill `referenceLines`.
+24. **PR-SRC-024** — Mismatch detection reports differing / missing lines.
+25. **PR-SRC-025** — A filled file's mismatch lands in `sourceMismatches`.
 
 ## Dependencies
 
@@ -92,6 +100,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Changelog
 
+- **2026-12-11** — Detect local source drift against pack snippets (#374): `SourceFileModel.referenceLines` from objdump annotations / `SourceLines`, `SourceCorrelationModel.sourceMismatches` after a fill (`PR-SRC-022`…`025`).
 - **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.
 - **2026-12-08** — Optional SIMD Stall Sampling stackBar (DATA-64 / UI-69 / #183): PR-SRC-021.
 - **2026-12-07** — Optional Cross-Instruction Bank Conflicts column (DATA-61 / #184): PR-SRC-020.

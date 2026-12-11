@@ -70,6 +70,8 @@ describe('adaptComputeSourceCorrelation', () => {
       ['samplingStall', 'countBar'],
       ['warpOccupancy', 'bar'],
     ]);
+    // Source snippets from the objdump become mismatch references (PR-SRC-022).
+    expect(model!.files[0]!.referenceLines?.get(23)).toBe('__global__ void gather_2d_custom(');
     const hot = model!.assembly.lines.find((l) => l.values.address?.toString().endsWith('00000268'));
     expect(hot?.values.samplingStall).toBe(15504);
     expect(hot?.values.instructionsExecuted).toBe(0);

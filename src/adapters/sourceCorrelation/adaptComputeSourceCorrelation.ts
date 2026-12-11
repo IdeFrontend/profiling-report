@@ -5,7 +5,7 @@ import type {
   SourceMetricsColumn,
   SourceStallBreakdown,
 } from '../../domain/types';
-import { parseObjdump, normalizePc } from './parseObjdump';
+import { parseObjdump, parseObjdumpSourceLines, normalizePc } from './parseObjdump';
 import { parseSymbolizer } from './parseSymbolizer';
 import {
   isPcSamplingSqlReady,
@@ -118,6 +118,8 @@ interface BuiltSourceFile {
   /** Sum and count of mapped PC warp-occupancy fractions (mean, not sum). */
   occSumByLine: Map<number, number>;
   occCountByLine: Map<number, number>;
+  /** Pack snippets from `objdump.txt` annotations, keyed by source line. */
+  referenceLines?: Map<number, string>;
 }
 
 /**
@@ -127,6 +129,7 @@ interface BuiltSourceFile {
 function sourceFilesFromSites(
   payloads: Record<string, Uint8Array>,
   sites: { fileName: string; line?: number | null }[],
+  referenceByFile: Map<string, Map<number, string>> = new Map(),
 ): { order: BuiltSourceFile[]; byId: Map<string, BuiltSourceFile> } {
   const byId = new Map<string, BuiltSourceFile>();
   const order: BuiltSourceFile[] = [];
@@ -147,6 +150,7 @@ function sourceFilesFromSites(
       instrByLine: new Map(),
       occSumByLine: new Map(),
       occCountByLine: new Map(),
+      referenceLines: referenceByFile.get(id),
     };
     byId.set(id, built);
     order.push(built);
@@ -195,7 +199,8 @@ export function adaptComputeSourceCorrelation(
 
   const objdumpBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.objdump);
   if (!objdumpBytes) return null;
-  const insns = parseObjdump(decodeText(objdumpBytes));
+  const objdumpText = decodeText(objdumpBytes);
+  const insns = parseObjdump(objdumpText);
   if (!insns.length) return null;
 
   const symbolizerBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.symbolizer);
@@ -224,7 +229,11 @@ export function adaptComputeSourceCorrelation(
     }
   }
 
-  const sourceFiles = sourceFilesFromSites(payloads, sites);
+  const sourceFiles = sourceFilesFromSites(
+    payloads,
+    sites,
+    parseObjdumpSourceLines(objdumpText),
+  );
 
   const asmLines: SourceLineMetrics[] = insns.map((insn, i) => {
     const stall = stallByPc.get(insn.pc);
@@ -348,6 +357,7 @@ export function adaptComputeSourceCorrelation(
       // can fill the editor without dropping stall / instr / occupancy.
       lines: file.metrics,
       sourceToAsm: sourceToAsmByFile.get(file.id) ?? new Map(),
+      ...(file.referenceLines?.size ? { referenceLines: file.referenceLines } : {}),
     })),
     assembly,
     asmToSource,
