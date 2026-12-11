@@ -9,10 +9,8 @@ import {
   bindFlattenDiffOverlays,
   diffRowsFromModel,
   splitSourceLines,
-  kindForRangeCell,
   textForSideDiff,
   type DiffRow,
-  type DiffRangeLike,
 } from './diffAlign';
 import SourceDiffPane from './SourceDiffPane.vue';
 import PrIcon from '../PrIcon.vue';
@@ -59,6 +57,8 @@ const leftFiles = computed<SourceFileModel[]>(() => props.current.files);
 const rightFiles = computed<SourceFileModel[]>(() => props.baseline?.files ?? []);
 /** A missing baseline, or one without files, gets an explicit empty right pane. */
 const baselineEmpty = computed(() => !props.baseline || props.baseline.files.length === 0);
+/** The open report without files gets the same explicit empty left pane. */
+const currentEmpty = computed(() => props.current.files.length === 0);
 
 const EMPTY_FILE: SourceFileModel = { id: '', path: '', metricsColumns: [], lines: [], text: '' };
 
@@ -137,8 +137,7 @@ function leftOnlyRows(lines: string[]): DiffRow[] {
 }
 
 /** Fallback before the model lands: keep the padded line count, pair by index. */
-const PLAIN_ROW_RANGE: DiffRangeLike = { $fromL: 0, $lenL: 0, $fromR: 0, $lenR: 0, $type: 1 };
-/** One row per padded line, with the kind the canvas diff gives that cell. */
+/** One row per padded line; the model has produced no kind, so paint no tone. */
 function blankedSideRows(
   left: string[],
   right: string[],
@@ -151,11 +150,8 @@ function blankedSideRows(
     const hasRight = index < right.length;
     const leftText = blankLeft ? '' : left[index] ?? '';
     const rightText = blankRight ? '' : right[index] ?? '';
-    // Same mapping as library ranges; $type 1 is not an edition hunk, so only
-    // presence and text decide the kind, matching the canvas.
-    const kind = kindForRangeCell(PLAIN_ROW_RANGE, hasLeft, hasRight, leftText, rightText);
     return {
-      kind,
+      kind: '',
       leftLine: hasLeft ? index + 1 : null,
       rightLine: hasRight ? index + 1 : null,
       leftText,
@@ -175,7 +171,7 @@ const blankSides = computed(() => ({
 }));
 
 const rows = computed<DiffRow[]>(() => {
-  if (baselineEmpty.value) return leftOnlyRows(leftLines.value);
+  if (baselineEmpty.value) return leftOnlyRows(canvasLines(leftFile.value));
   const blankLeft = blankSides.value.left;
   const blankRight = blankSides.value.right;
   if (blankLeft || blankRight)
@@ -231,6 +227,8 @@ function buildDiffModel(api: SuduApi, pool: SuduWorkerPool): DiffModel {
 async function rebuildDiffModel(): Promise<void> {
   const generation = ++modelGeneration;
   modelRows.value = null;
+  const leftSnapshot = canvasLines(leftFile.value);
+  const rightSnapshot = canvasLines(rightFile.value);
   try {
     const api = await loadSuduApi();
     const pool = workers.value ?? (await getSuduWorkerPool(props.suduWorkerUrl));
@@ -243,7 +241,7 @@ async function rebuildDiffModel(): Promise<void> {
     // re-enter the setter.
     bindFlattenDiffOverlays(next, () => {
       if (disposed || generation !== modelGeneration) return;
-      modelRows.value = diffRowsFromModel(next, canvasLines(leftFile.value), canvasLines(rightFile.value));
+      modelRows.value = diffRowsFromModel(next, leftSnapshot, rightSnapshot);
     });
     const previous = diffModel.value;
     diffModel.value = next;
@@ -253,10 +251,11 @@ async function rebuildDiffModel(): Promise<void> {
       .getLinesInfo()
       .then(() => {
         if (disposed || generation !== modelGeneration) return;
-        modelRows.value = diffRowsFromModel(next, canvasLines(leftFile.value), canvasLines(rightFile.value));
+        modelRows.value = diffRowsFromModel(next, leftSnapshot, rightSnapshot);
       })
       .catch(() => {
-        // The LCS rows stay when the worker diff fails.
+        // The worker diff failed: $ranges stay null, so rowsFromModel stays false
+        // and the fallback rows (kind '') remain.
       });
   } catch {
     // The metrics table still renders when Sudu is unavailable.
@@ -488,7 +487,10 @@ function markViewRow(
   const row = displayRows.value[index];
   const left = row?.leftLine ?? null;
   const right = row?.rightLine ?? null;
-  markSide.value = side === 'left' ? (left != null ? 'left' : 'right') : right != null ? 'right' : 'left';
+  // A blanked side paints no line: tile the mark to the side that does.
+  const leftSide = !blankSides.value.left && left != null;
+  const rightSide = !blankSides.value.right && right != null;
+  markSide.value = side === 'left' ? (leftSide ? 'left' : 'right') : rightSide ? 'right' : 'left';
   markLine.value = markSide.value === 'left' ? left : right;
 }
 
@@ -533,6 +535,9 @@ function onSelectViewRow(
   side: PaneSide,
   origin: 'caret' | 'table' = 'table',
 ): void {
+  // Before the model lands the LCS fallback can pair a blank side by index.
+  // No baseline means the left pane is the whole view, so its rows are always valid.
+  if (!rowsFromModel.value && !baselineEmpty.value) return;
   markViewRow(Math.max(0, line1 - 1), side, origin);
 }
 
@@ -623,6 +628,7 @@ defineExpose({
         @focusin="focusPane('left', $event)"
       >
         <SourceDiffPane
+          v-if="!currentEmpty"
           ref="leftPane"
           :rows="displayRows"
           side="left"
@@ -651,6 +657,24 @@ defineExpose({
             }
           "
         />
+        <div
+          v-else
+          class="pr-src-diff__empty"
+          data-testid="source-diff-current-empty"
+        >
+          <span class="pr-src-diff__empty-hint">{{ t('sourceDiffCurrentEmpty', locale) }}</span>
+          <button
+            v-if="currentWorkspaceAvailable"
+            type="button"
+            class="pr-src-diff__empty-btn"
+            data-testid="source-diff-workspace-left"
+            :title="t('sourceWorkspacePick', locale)"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-current-workspace')"
+          >
+            <PrIcon name="add-baseline" />
+          </button>
+        </div>
       </div>
       <div
         class="pr-src-diff__pane"
@@ -694,17 +718,6 @@ defineExpose({
           data-testid="source-diff-baseline-empty"
         >
           <span class="pr-src-diff__empty-hint">{{ t('sourceDiffBaselineEmpty', locale) }}</span>
-          <button
-            v-if="baselineWorkspaceAvailable"
-            type="button"
-            class="pr-src-diff__empty-btn"
-            data-testid="source-diff-workspace-right"
-            :title="t('sourceDiffWorkspaceBaselineDisabled', locale)"
-            :aria-label="t('sourceDiffWorkspaceBaselineDisabled', locale)"
-            disabled
-          >
-            <PrIcon name="add-baseline" />
-          </button>
         </div>
       </div>
     </div>
@@ -766,7 +779,12 @@ defineExpose({
   border: 1px solid #3c3c3c;
   border-radius: 4px;
   background: transparent;
-  color: #666666;
-  cursor: not-allowed;
+  color: var(--pr-text-muted);
+  cursor: pointer;
+}
+
+.pr-src-diff__empty-btn:hover:not(:disabled) {
+  color: #e5e5e5;
+  border-color: #555555;
 }
 </style>

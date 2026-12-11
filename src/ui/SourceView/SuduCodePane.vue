@@ -127,11 +127,15 @@ const emit = defineEmits<{
 
 const domId = useId().replace(/:/g, '');
 const containerId = `pr-sudu-${domId}`;
+const bootErrorId = `pr-sudu-${domId}-boot-error`;
+const noContentHintId = `pr-sudu-${domId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
 const editorHost = ref<HTMLElement | null>(null);
 const tableScrollEl = ref<HTMLElement | null>(null);
 const copyMenu = ref<{ x: number; y: number } | null>(null);
 const copyMenuEl = ref<HTMLElement | null>(null);
+const noContentEl = ref<HTMLElement | null>(null);
+const fallbackEl = ref<HTMLElement | null>(null);
 const copyMenuStyle = ref<Record<string, string>>({ position: 'fixed', left: '0px', top: '0px' });
 
 const geom = ref<EditorGeometry>({
@@ -153,7 +157,9 @@ const fontFamily = ref<string | null>(null);
 const ready = ref(false);
 const loadError = ref<string | null>(null);
 /** Hide editor + metrics together until Sudu has real geometry. The host stays laid out so boot can measure. */
-const showLoading = computed(() => !ready.value && loadError.value == null);
+const showLoading = computed(
+  () => (!ready.value || (booting.value && !missingSource.value)) && loadError.value == null,
+);
 watch(loadError, (error) => emit('update:loadError', error), { immediate: true });
 /** Missing-source placeholder: the code plane shows a card, not a canvas. */
 const missingSource = computed(() => isMissingSourceEmbed(props.file.text));
@@ -290,7 +296,6 @@ watch(
   (ids) => {
     metricColWidths.value = ensureSourceColWidths(ids, metricColWidths.value);
   },
-  { deep: true },
 );
 
 function metricColStyle(colId: string): { width: string; minWidth: string } {
@@ -357,9 +362,21 @@ function onMetricColResizeUp() {
 
 const metricsTableRef = ref<InstanceType<typeof SourceMetricsTable> | null>(null);
 const headerColsEl = ref<HTMLElement | null>(null);
+/** Body scrollbar gutter measured by the metrics table; keeps the header columns aligned. */
+const gutterW = ref<number | null>(null);
+
+// Bind only after the first measurement: an unmeasured 0 would under-reserve the header.
+const headerColsStyle = computed(() =>
+  gutterW.value == null ? {} : { '--pr-scrollbar-gutter-w': `${gutterW.value}px` },
+);
 
 function onMetricsScrollLeft(left: number) {
-  if (headerColsEl.value) headerColsEl.value.scrollLeft = left;
+  const el = headerColsEl.value;
+  if (el && el.scrollLeft !== left) el.scrollLeft = left;
+}
+
+function onMetricsGutter(width: number) {
+  gutterW.value = width;
 }
 
 function onHeaderColsScroll() {
@@ -374,16 +391,18 @@ const paneStyle = computed(() => ({
   '--pr-src-font-family': fontFamily.value || SOURCE_TAB_MONO_FAMILY,
 }));
 
-let booting = false;
+const booting = ref(false);
 
 async function boot() {
-  if (editor || booting) return;
+  if (editor || booting.value) return;
+  // The retry button unmounts when the error clears; remember that the pane owned focus.
+  const focusWasInPane = rootEl.value?.contains(document.activeElement) ?? false;
   loadError.value = null;
-  booting = true;
+  booting.value = true;
   // A placeholder has no canvas to boot: its card is the whole plane.
   if (missingSource.value) {
     ready.value = true;
-    booting = false;
+    booting.value = false;
     return;
   }
   try {
@@ -448,13 +467,23 @@ async function boot() {
       }
     }
     waitForGeom();
+    if (focusWasInPane) void nextTick(() => editorHost.value?.focus());
   } catch (e) {
+    if (disposed) return;
+    // The disposed canvas drops focus to <body>; move it to the surviving surface.
+    const paneHadFocus = rootEl.value?.contains(document.activeElement) ?? false;
     // A throw after the editor exists must release it so a later boot retries.
     disposeEditor();
+    // A placeholder keeps its card: the failure belongs to the file it replaced.
+    if (missingSource.value) {
+      if (paneHadFocus) void nextTick(() => noContentEl.value?.focus());
+      return;
+    }
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
+    if (paneHadFocus || focusWasInPane) void nextTick(() => fallbackEl.value?.focus());
   } finally {
-    booting = false;
+    booting.value = false;
   }
 }
 
@@ -840,9 +869,29 @@ watch(
 );
 
 // Drop the canvas before v-if unmounts its host; the next real file reboots.
-watch(missingSource, (missing) => {
-  if (!missing) return;
+watch(missingSource, async (missing) => {
+  if (!missing) {
+    // A same-object flip back to real text has no file-watcher boot to reuse.
+    // A parked boot owns the editor; show the loading overlay until it lands.
+    ready.value = false;
+    if (!editor && !booting.value) void boot();
+    return;
+  }
+  // disposeEditor removes the focused canvas, so move focus to the card it reveals.
+  const paneHadFocus = rootEl.value?.contains(document.activeElement) ?? false;
+  loadError.value = null;
+  // An in-place placeholder flip parks no boot; the card is the whole plane.
+  ready.value = true;
   disposeEditor();
+  caretDocRow.value = null;
+  emit('update:caretDoc', null);
+  // A row queued for the old file must not return on the next real file.
+  pendingLine = null;
+  pendingCaretEcho = false;
+  if (paneHadFocus) {
+    await nextTick();
+    noContentEl.value?.focus();
+  }
 });
 
 watch(
@@ -881,6 +930,11 @@ watch(
     } catch (e) {
       // A failed swap must release the gate and the old document for the next file.
       disposeEditor();
+      // A placeholder keeps its card: the failure belongs to the file it replaced.
+      if (missingSource.value) {
+        ready.value = true;
+        return;
+      }
       loadError.value = e instanceof Error ? e.message : String(e);
       ready.value = true;
     } finally {
@@ -1003,13 +1057,11 @@ defineExpose({
             <thead>
               <tr>
                 <th
-                  class="pr-sudu-pane__th-left"
                   title="#"
                 >
                   #
                 </th>
                 <th
-                  class="pr-sudu-pane__th-left"
                   title="Source"
                 >
                   Source
@@ -1023,6 +1075,7 @@ defineExpose({
           ref="headerColsEl"
           class="pr-sudu-pane__hcols"
           data-testid="sudu-metrics-header-cols"
+          :style="headerColsStyle"
           @scroll="onHeaderColsScroll"
         >
           <table class="pr-sudu-pane__head-table">
@@ -1043,7 +1096,6 @@ defineExpose({
                   class="pr-sudu-pane__metric-th"
                   :class="[
                     {
-                      'pr-sudu-pane__th-left': col.id === 'address',
                       'pr-sudu-pane__metric-th--pad': isValueMetricKind(col.kind),
                     },
                     isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
@@ -1056,7 +1108,7 @@ defineExpose({
                     data-testid="source-col-resize"
                     :data-col="col.id"
                     role="separator"
-                    :aria-label="t('sourceResizeColumn')"
+                    :aria-label="t('sourceResizeColumn', locale)"
                     @pointerdown="onMetricColResizeDown(col.id, $event)"
                     @pointermove="onMetricColResizeMove"
                     @pointerup="onMetricColResizeUp"
@@ -1075,22 +1127,52 @@ defineExpose({
             v-if="!missingSource || loadError"
             ref="editorHost"
             class="pr-sudu-pane__editor"
+            tabindex="-1"
+            role="group"
+            :aria-label="t('sourceEditorLabel', locale)"
             data-testid="sudu-editor-host"
             @pointerdown="onEditorPointerDown"
             @contextmenu.capture.prevent.stop="onEditorContextMenu"
           >
+            <span
+              v-if="loadError"
+              :id="bootErrorId"
+              class="pr-field-sr"
+              role="alert"
+            >{{ loadError }}</span>
             <pre
               v-if="loadError"
+              ref="fallbackEl"
               class="pr-sudu-pane__fallback"
               data-testid="sudu-fallback"
-            >{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+              role="group"
+              :aria-labelledby="bootErrorId"
+              tabindex="0"
+            >{{ loadError }}&#10;{{ sparseSourceDocument(file)?.text ?? file.text }}</pre>
+            <button
+              v-if="loadError !== null"
+              type="button"
+              class="pr-sudu-pane__fallback-retry"
+              data-testid="sudu-boot-retry"
+              :aria-label="t('sourceRetryBoot', locale)"
+              @click="boot"
+            >
+              {{ t('sourceRetryBoot', locale) }}
+            </button>
           </div>
           <div
             v-if="noContentCard"
+            ref="noContentEl"
             class="pr-sudu-pane__empty pr-sudu-pane__no-content"
             data-testid="source-view-no-content"
+            role="group"
+            :aria-labelledby="noContentHintId"
+            tabindex="-1"
           >
-            <span class="pr-sudu-pane__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <span
+              :id="noContentHintId"
+              class="pr-sudu-pane__empty-hint"
+            >{{ t('sourceDiffNoContent', locale) }}</span>
             <button
               v-if="workspaceAvailable"
               type="button"
@@ -1110,6 +1192,7 @@ defineExpose({
             ref="metricsTableRef"
             v-model:column-widths="metricColWidths"
             :file="file"
+            :locale="locale"
             :current-line="currentLine ?? null"
             :current-doc-row="file.sparse ? caretDocRow : null"
             :correlated-lines="correlatedLines"
@@ -1121,6 +1204,7 @@ defineExpose({
             :font-size-css="fontSizeCss"
             :show-header="false"
             @scroll-left="onMetricsScrollLeft"
+            @scroll-gutter="onMetricsGutter"
             @row-click="onRowClick"
           />
         </div>
@@ -1132,10 +1216,8 @@ defineExpose({
       data-testid="sudu-loading"
       role="status"
     >
-      <span
-        class="pr-sudu-pane__spinner"
-        :aria-label="t('sourceEditorLoading')"
-      />
+      <span class="pr-field-sr">{{ t('sourceEditorLoading', locale) }}</span>
+      <span class="pr-sudu-pane__spinner" />
     </div>
     <Teleport to="body">
       <div
@@ -1154,7 +1236,7 @@ defineExpose({
           data-testid="sudu-context-copy"
           @click="onCopySelection"
         >
-          {{ t('sourceCopy') }}
+          {{ t('sourceCopy', locale) }}
         </button>
       </div>
     </Teleport>
@@ -1271,6 +1353,8 @@ defineExpose({
 .pr-sudu-pane__hcols {
   /* 20px title row — hide overflow; body scrollLeft is mirrored in JS. */
   overflow: hidden;
+  /* Reserve the body scrollbar width the table measured, or its columns drift. */
+  padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
 }
 
 /* Shared header chrome with SASS `# · Address · …` row (same face / grey). */
@@ -1379,15 +1463,11 @@ defineExpose({
 }
 
 .pr-sudu-pane__col-line {
-  width: 3.5rem;
+  width: var(--pr-src-gutter-w, 20px);
 }
 
 .pr-sudu-pane__col-source {
   width: auto;
-}
-
-.pr-sudu-pane__th-left {
-  text-align: left !important;
 }
 
 .pr-sudu-pane__code {
@@ -1448,6 +1528,24 @@ defineExpose({
   height: 100%;
 }
 
+.pr-sudu-pane__fallback-retry {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border: 1px solid #3c3c3c;
+  border-radius: 4px;
+  background: #2a2a2a;
+  color: #d0d0d0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pr-sudu-pane__fallback-retry:hover {
+  color: #e5e5e5;
+  border-color: #555555;
+}
+
 .pr-sudu-pane__fallback {
   margin: 0;
   padding: 8px;
@@ -1456,6 +1554,14 @@ defineExpose({
   color: #d0d0d0;
   font-size: 12px;
   white-space: pre;
+}
+
+.pr-sudu-pane__editor:focus-visible,
+.pr-sudu-pane__fallback:focus-visible,
+.pr-sudu-pane__no-content:focus-visible,
+.pr-sudu-pane__fallback-retry:focus-visible {
+  outline: 2px solid var(--pr-playhead, #3078f0);
+  outline-offset: 1px;
 }
 
 </style>

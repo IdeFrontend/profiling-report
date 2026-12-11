@@ -32,16 +32,26 @@ describe('suduRuntime', () => {
     state.poolCalls = 0;
   });
 
-  it('PR-SOURCE-042: a failed API import is not cached; the next boot retries', async () => {
-    state.failImport = true;
-    const failed = await loadSuduApi().catch((error: unknown) => error);
-    expect(failed).toBeInstanceOf(Error);
+  it('PR-SOURCE-042: a failed API import retries with a cache-busted URL', async () => {
+    const api = { newWorkerPool: vi.fn() };
+    const importer = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('first import failed'))
+      .mockRejectedValueOnce(new Error('second import failed'))
+      .mockResolvedValueOnce(api);
 
-    state.failImport = false;
-    const api = await loadSuduApi();
-    expect(typeof api.newWorkerPool).toBe('function');
-    // The retry shares the one API promise from now on.
-    expect(await loadSuduApi()).toBe(api);
+    await expect(loadSuduApi(importer)).rejects.toThrow('first import failed');
+    await expect(loadSuduApi(importer)).rejects.toThrow('second import failed');
+    const loaded = await loadSuduApi(importer);
+    expect(loaded.newWorkerPool).toBe(api.newWorkerPool);
+
+    const urls = importer.mock.calls.map(([url]) => url as string);
+    expect(urls[1]).not.toBe(urls[0]);
+    expect(urls[1]).toContain('?r=2');
+    expect(urls[2]).toContain('?r=3');
+    // A resolved API stays cached.
+    expect(await loadSuduApi(importer)).toBe(loaded);
+    expect(importer).toHaveBeenCalledTimes(3);
   });
 
   it('PR-SOURCE-042: a failed pool build is not cached; the next boot retries', async () => {

@@ -6,7 +6,7 @@
  * both columns stay on one line grid. Pure data — no Vue, no Sudu import.
  */
 
-export type DiffRowKind = 'same' | 'changed' | 'onlyLeft' | 'onlyRight'
+export type DiffRowKind = '' | 'same' | 'changed' | 'onlyLeft' | 'onlyRight'
 
 export interface DiffRow {
   kind: DiffRowKind

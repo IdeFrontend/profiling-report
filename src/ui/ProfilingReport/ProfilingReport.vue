@@ -5,7 +5,6 @@ import {
   fileNeedsSourceResolve,
   loadReportSource,
   resolveMissingSourceFiles,
-  sourceResolveRequests,
   workspaceSourceResolver,
   type PickSourceWorkspace,
   type ResolveSourceFile,
@@ -18,6 +17,7 @@ import {
 } from '../../adapters/sourceCorrelation/resolveSourceFrame';
 import { slashPath } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { nextCompareBaselineId } from './compareBaselines';
+import { unionSourceResolveRequests } from './workspacePickRequests';
 import {
   applyWindow,
   clearMeasure,
@@ -881,6 +881,11 @@ watch(
 );
 /** Caret the Source tab applies after a Parameter frame click. */
 const sourceFocus = ref<SourceFrameTarget | null>(null);
+// SourceView remounts on tab re-entry and resets its own applied key, so a stale
+// caret would re-apply a row the user already left.
+watch(activeTab, (tab) => {
+  if (tab !== 'source') sourceFocus.value = null;
+});
 const showSource = computed(
   () =>
     activeTab.value === 'source' &&
@@ -1454,6 +1459,8 @@ let sourceLoadGen = 0;
 let sourceResolveGen = 0;
 /** The baseline pane's own pass counter — never invalidates the open report. */
 let baselineResolveGen = 0;
+/** Unmounted: a pending workspace pick must not touch state after teardown. */
+let disposed = false;
 
 /** Fill placeholder text; `null` when nothing changed. Never mutates state. */
 async function fillMissingSourceFiles(
@@ -1499,35 +1506,18 @@ async function fillReportSourceFiles(
   return next;
 }
 
-function unionRequests(models: Array<SourceCorrelationModel | null | undefined>): ResolveSourceFileRequest[] {
-  const seen = new Set<string>();
-  const requests: ResolveSourceFileRequest[] = [];
-  for (const model of models) {
-    if (!model || model.mock) continue;
-    for (const request of sourceResolveRequests(model)) {
-      // Same slash-normalized key as `sourceResolveRequests`, so two models that
-      // spell one file `/a/b` and `\a\b` request it once.
-      const key = slashPath(request.fileName);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      requests.push(request);
-    }
-  }
-  return requests;
-}
-
 function mergeWorkspaceFiles(
   prev: SourceWorkspaceFile[],
   picked: { files: SourceWorkspaceFile[] },
 ): SourceWorkspaceFile[] {
-  const byPath = new Map(prev.map((file) => [file.path, file]));
-  for (const file of picked.files) byPath.set(file.path, file);
+  const byPath = new Map(prev.map((file) => [slashPath(file.path), file]));
+  for (const file of picked.files) byPath.set(slashPath(file.path), file);
   return [...byPath.values()];
 }
 
 /** Every source file with a path, across the open report and each packaged operator. */
 function reportPickRequests(): ResolveSourceFileRequest[] {
-  return unionRequests([
+  return unionSourceResolveRequests([
     report.value?.sourceCorrelation,
     ...Object.values(operatorReports.value).map((rep) => rep.reportModel.sourceCorrelation),
   ]);
@@ -1540,7 +1530,7 @@ function baselinePickRequests(pack: AdaptedReport): ResolveSourceFileRequest[] {
     .map(([, rep]) => rep.reportModel.sourceCorrelation);
   // The request list covers every file with a path, so a second pick re-sends the
   // filled file; the resolver skips text it already placed.
-  return unionRequests([compareBaselineModel.value, ...others]);
+  return unionSourceResolveRequests([compareBaselineModel.value, ...others]);
 }
 
 async function onPickReportSourceWorkspace() {
@@ -1559,7 +1549,7 @@ async function onPickReportSourceWorkspace() {
   const swapped = props.reportModel
     ? props.reportModel !== propModelAtOpen
     : sourceLoadGen !== sourceGenAtOpen;
-  if (swapped) return;
+  if (disposed || swapped) return;
   // An operator change while the dialog was open bumped the generation, but the
   // files still belong to this report: merge them and fill the new operator.
   reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
@@ -1756,6 +1746,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
+  // Any dialog still open must not overwrite the next report's source.
+  sourceResolveGen += 1;
   cancelViewWindowAnim();
   cancelCollapseAnim();
   collapseAnim.value = null;

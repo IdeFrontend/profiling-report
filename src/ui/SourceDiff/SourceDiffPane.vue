@@ -272,9 +272,21 @@ const emit = defineEmits<{
 
 const domId = useId().replace(/:/g, '');
 const containerId = `pr-src-diff-${domId}`;
+const noContentHintId = `${containerId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
+/** No-content card, so a blanked side that held focus does not drop it to body. */
+const noContentEl = ref<HTMLElement | null>(null);
 const editorHost = ref<HTMLElement | null>(null);
 const tableScrollEl = ref<HTMLElement | null>(null);
+/** Metrics body scrollbar width in CSS px; null until a measurement arrives. */
+const scrollbarGutterW = ref<number | null>(null);
+/** Before the first measurement the CSS token supplies the reserve. */
+const headStyle = computed(() =>
+  scrollbarGutterW.value == null
+    ? {}
+    : { '--pr-scrollbar-gutter-w': `${scrollbarGutterW.value}px` },
+);
+const headMetricsEl = ref<HTMLElement | null>(null);
 const loadError = ref<string | null>(null);
 const rowH = ref(18);
 const scrollCss = ref(0);
@@ -424,7 +436,11 @@ const fileOptions = computed<SourceSelectOption[]>(() => {
     label: file.path,
   }));
 });
-const activeFileId = computed(() => props.activeFileId ?? props.metrics.id);
+const activeFileId = computed(() => {
+  const id = props.activeFileId ?? props.metrics.id;
+  if (fileOptions.value.some((option) => option.id === id)) return id;
+  return fileOptions.value[0]?.id ?? id;
+});
 
 function sideLine(row: DiffRow): number | null {
   return props.side === 'left' ? row.leftLine : row.rightLine;
@@ -468,7 +484,7 @@ const viewMetrics = computed<SourceFileModel>(() => {
 const rowTones = computed<Record<number, string>>(() => {
   const tones: Record<number, string> = {};
   props.rows.forEach((row, index) => {
-    if (row.kind === 'same' || sideLine(row) == null) return;
+    if (row.kind === 'same' || row.kind === '' || sideLine(row) == null) return;
     tones[index + 1] =
       row.kind === 'changed' ? 'modified' : row.kind === 'onlyLeft' ? 'added' : 'removed';
   });
@@ -637,6 +653,13 @@ function onEditorScroll(vScrollPos: number): void {
   emitScrollDevice(applied);
 }
 
+/** The body owns the horizontal scroll and emits it; the static head cannot scroll itself. */
+function onMetricsScrollLeft(left: number): void {
+  if (headMetricsEl.value && headMetricsEl.value.scrollLeft !== left) {
+    headMetricsEl.value.scrollLeft = left;
+  }
+}
+
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
   const dpr = window.devicePixelRatio || 1;
@@ -747,13 +770,15 @@ function applyCurrentViewRow(
  * Sudu paints the caret glyph only while the canvas has focus.
  */
 function focusCurrentRow(row1: number): void {
-  if (!view) return;
+  if (!view || blankedGutter.value) return;
   view.focus();
   applyCurrentViewRow(row1);
 }
 
 /** Metrics row click marks both panes through select-view-row and never scrolls either plane. A filler row has no source line on this side, so this metrics plane deliberately ignores the click (PR-DIFF-234). The canvas path differs: it marks the view row through the sibling side. */
 function onRowClick(line: number): void {
+  // A blanked side has no caret; forwarding would paint the sibling's real line.
+  if (blankedGutter.value) return;
   const row = props.rows[line - 1];
   if (!row || sideLine(row) == null) return;
   emit('select-view-row', line, 'table');
@@ -1001,7 +1026,13 @@ function bindTableScroll(): void {
   tableScrollEl.value?.addEventListener('scroll', onTableScroll);
 }
 
+/** The metrics table owns the gutter measurement; the head mirrors its value. */
+function onTableGutter(width: number): void {
+  scrollbarGutterW.value = width;
+}
+
 async function boot(): Promise<void> {
+  if (blankedGutter.value) return;
   if (booting || view || disposed || !props.workers) return;
   booting = true;
   try {
@@ -1052,7 +1083,8 @@ async function boot(): Promise<void> {
     paintCanvasRanges();
     // A Navigate By that landed before boot still needs the caret / theme.
     appliedRow = undefined;
-    applyCurrentViewRow(props.currentViewRow ?? null, props.currentViewRowOrigin);
+    applyCurrentViewRow(props.currentViewRow ?? null, 'table');
+    loadError.value = null;
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
   } finally {
@@ -1121,9 +1153,14 @@ watch(
 );
 
 // A workspace fill swaps placeholder text for real text on one side.
-watch(blankedGutter, () => {
+watch(blankedGutter, (blanked) => {
   appliedRow = undefined;
+  // A blanked side has no boot to fail; a real side that lost its boot retries.
+  if (blanked) loadError.value = null;
+  else if (!view) void boot();
   applyCurrentViewRow(props.currentViewRow ?? null, 'table');
+  // The editor unmounts with the card; move focus there instead of dropping it.
+  if (blanked && props.focused) void nextTick(() => noContentEl.value?.focus());
 });
 
 // A mark set before the model lands has no caret yet; re-apply it once rows exist.
@@ -1217,7 +1254,7 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
+defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow });
 </script>
 
 <template>
@@ -1285,42 +1322,51 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
             </thead>
           </table>
         </div>
-        <div class="pr-src-diff-pane__head-metrics">
-          <table class="pr-src-diff-pane__head-table">
-            <colgroup>
-              <col
-                v-for="col in metricColumns"
-                :key="col.id"
-                :class="`pr-src-metrics__col--${col.id}`"
-                :style="metricColStyle(col.id)"
-              >
-            </colgroup>
-            <thead>
-              <tr>
-                <th
+        <div
+          class="pr-src-diff-pane__head-metrics"
+          :style="headStyle"
+        >
+          <div
+            ref="headMetricsEl"
+            class="pr-src-diff-pane__head-cols"
+            data-testid="source-diff-head-cols"
+          >
+            <table class="pr-src-diff-pane__head-table">
+              <colgroup>
+                <col
                   v-for="col in metricColumns"
                   :key="col.id"
-                  :title="col.label"
-                  class="pr-src-diff-pane__metric-th"
-                  :class="[
-                    { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
-                    isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
-                  ]"
+                  :class="`pr-src-metrics__col--${col.id}`"
+                  :style="metricColStyle(col.id)"
                 >
-                  <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
-                  <span
-                    v-if="sourceColCanResize(metricColIds, col.id)"
-                    class="pr-src-diff-pane__col-resize"
-                    data-testid="source-col-resize"
-                    :data-col="col.id"
-                    role="separator"
-                    :aria-label="t('sourceResizeColumn', locale)"
-                    @pointerdown="onMetricColResizeDown(col.id, $event)"
-                  />
-                </th>
-              </tr>
-            </thead>
-          </table>
+              </colgroup>
+              <thead>
+                <tr>
+                  <th
+                    v-for="col in metricColumns"
+                    :key="col.id"
+                    :title="col.label"
+                    class="pr-src-diff-pane__metric-th"
+                    :class="[
+                      { 'pr-src-diff-pane__metric-th--pad': isValueMetricKind(col.kind) },
+                      isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
+                    ]"
+                  >
+                    <span class="pr-src-diff-pane__th-label">{{ col.label }}</span>
+                    <span
+                      v-if="sourceColCanResize(metricColIds, col.id)"
+                      class="pr-src-diff-pane__col-resize"
+                      data-testid="source-col-resize"
+                      :data-col="col.id"
+                      role="separator"
+                      :aria-label="t('sourceResizeColumn', locale)"
+                      @pointerdown="onMetricColResizeDown(col.id, $event)"
+                    />
+                  </th>
+                </tr>
+              </thead>
+            </table>
+          </div>
         </div>
       </div>
       <div class="pr-src-diff-pane__body">
@@ -1328,6 +1374,7 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
           <div
             ref="editorHost"
             class="pr-src-diff-pane__editor"
+            :inert="blankedGutter ? true : undefined"
             @pointerdown.capture="onEditorPointerDownCapture"
             @pointermove="onEditorPointerMove"
             @mousedown="onEditorMouseDown"
@@ -1336,10 +1383,17 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
           />
           <div
             v-if="noContentCard"
+            ref="noContentEl"
             class="pr-src-diff__empty pr-src-diff-pane__no-content"
             :data-testid="`source-diff-no-content-${side}`"
+            role="group"
+            :aria-labelledby="noContentHintId"
+            tabindex="-1"
           >
-            <span class="pr-src-diff__empty-hint">{{ t('sourceDiffNoContent', locale) }}</span>
+            <span
+              :id="noContentHintId"
+              class="pr-src-diff__empty-hint"
+            >{{ t('sourceDiffNoContent', locale) }}</span>
             <button
               v-if="workspaceAvailable && workspaceTitle !== ''"
               type="button"
@@ -1371,6 +1425,8 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
           :show-line-numbers="false"
           :locale="locale"
           @row-click="onRowClick"
+          @scroll-left="onMetricsScrollLeft"
+          @scroll-gutter="onTableGutter"
         />
       </div>
     </div>
@@ -1406,6 +1462,8 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   min-height: 0;
   height: 100%;
   background: var(--pr-bg-deep, #1f1f1f);
+  /* Head and body share one split; the head table must line up with the code plane. */
+  --pr-src-editor-ratio: 55.5%;
 }
 
 .pr-src-diff-pane__bar {
@@ -1417,17 +1475,17 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   min-height: 52px;
 }
 
-/* v930 sketch pane bar: flat #2a2a2a pills, no border, #999 text. */
 .pr-src-diff-pane__bar :deep(.pr-source-view__field) {
   gap: 8px;
   min-width: 0;
 }
 
-.pr-src-diff-pane__bar :deep(.pr-block-pill) {
-  border: 0;
-  border-radius: 4px;
-  background-color: #2a2a2a;
-  color: #999999;
+.pr-src-diff-pane__bar {
+  /* v930 sketch pane bar: flat #2a2a2a pills, no border, #999 text. */
+  --pr-src-pill-bg: #2a2a2a;
+  --pr-src-pill-border: transparent;
+  --pr-src-pill-text: #999999;
+  --pr-src-pill-radius: 4px;
 }
 
 .pr-src-diff-pane__nav :deep(.pr-source-view__select) {
@@ -1471,7 +1529,7 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
 }
 
 .pr-src-diff-pane__head-editor {
-  flex: 0 0 55.5%;
+  flex: 0 0 var(--pr-src-editor-ratio, 55.5%);
   min-width: 0;
   overflow: hidden;
 }
@@ -1482,6 +1540,15 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   min-width: 0;
   overflow: hidden;
   border-left: 1px solid #2a2a2a;
+  /* Reserve the body scrollbar width, or header and body columns drift by 12px.
+     The measured gutter wins when the browser ignores `::-webkit-scrollbar`. */
+  padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
+}
+
+.pr-src-diff-pane__head-cols {
+  height: 100%;
+  /* Body metrics owns the horizontal scroll; this clip follows its scrollLeft. */
+  overflow: hidden;
 }
 
 .pr-src-diff-pane__head-table {
@@ -1490,7 +1557,7 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   table-layout: fixed;
   border-collapse: collapse;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  font-size: 11px;
+  font-size: var(--pr-src-font-size, 11px);
   font-weight: 400;
   background: #2a2a2a;
 }
@@ -1504,6 +1571,10 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   overflow: hidden;
   text-overflow: ellipsis;
   background: #2a2a2a;
+}
+
+.pr-src-diff-pane__head-table th:last-child {
+  border-top-right-radius: 6px;
 }
 
 /* 1130 value-metric headers: 16px outer / 12px between (match SourceMetricsTable body). */
@@ -1593,7 +1664,7 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
 .pr-src-diff-pane__code {
   position: relative;
   display: flex;
-  flex: 0 0 55.5%;
+  flex: 0 0 var(--pr-src-editor-ratio, 55.5%);
   min-width: 0;
   overflow: hidden;
 }
@@ -1623,12 +1694,17 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   position: absolute;
   inset: 0;
   z-index: 1;
-  /* The card overlays the canvas; only its pick may take the pointer. */
-  pointer-events: none;
+  /* The card owns its plane: a press on it must not reach the canvas underneath. */
+  pointer-events: auto;
+  background: var(--pr-bg-deep, #1f1f1f);
+}
+
+.pr-src-diff-pane__no-content:focus-visible {
+  outline: 2px solid var(--pr-playhead, #3078f0);
+  outline-offset: 1px;
 }
 
 .pr-src-diff__empty-btn {
-  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1638,13 +1714,18 @@ defineExpose({ setScrollCss, setScrollDevice, scrollToRow, focusCurrentRow });
   border: 1px solid #3c3c3c;
   border-radius: 4px;
   background: transparent;
-  color: #999999;
+  color: var(--pr-text-muted);
   cursor: pointer;
 }
 
-.pr-src-diff__empty-btn:hover {
+.pr-src-diff__empty-btn:hover:not(:disabled) {
   color: #e5e5e5;
   border-color: #555555;
+}
+
+.pr-src-diff__empty-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Pane-bar control: right edge, same 28px height as the select. */

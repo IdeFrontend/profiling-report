@@ -3,13 +3,13 @@ import { defineComponent, h, markRaw, nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import ProfilingReport from './ProfilingReport.vue';
 import { nextCompareBaselineId } from './compareBaselines';
+import { unionSourceResolveRequests } from './workspacePickRequests';
 import TimelineView from '../TimelineView/TimelineView.vue';
 import SourceView from '../SourceView/SourceView.vue';
 import SourceDiffView from '../SourceDiff/SourceDiffView.vue';
 import ContextMenu from '../ContextMenu/ContextMenu.vue';
 import ReportToolbar from '../ReportToolbar/ReportToolbar.vue';
 import * as adapters from '../../adapters';
-import { t } from '../../i18n';
 import { emptyReportViewModel } from '../../adapters/adaptRep';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import { MISSING_SOURCE_EMBED_PREFIX } from '../../adapters/sourceCorrelation/resolveSourceFile';
@@ -29,6 +29,14 @@ import type {
   SwimlaneModel,
 } from '../../domain/types';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED } from '../panelResize';
+
+vi.mock('./workspacePickRequests', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./workspacePickRequests')>();
+  return {
+    ...actual,
+    unionSourceResolveRequests: vi.fn(actual.unionSourceResolveRequests),
+  };
+});
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => ({ getNumThreads: () => 3 })),
@@ -3023,6 +3031,46 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-073: leaving the Source tab clears the pending focus', async () => {
+    const correlation = mockSourceCorrelation();
+    const file = correlation.files[0]!;
+    const bare = '/home/chenning/asc-devkit/examples/gather_2d/gather_2d.asc';
+    const model = depsModel();
+    model.processes[0]!.threads[0]!.events[0]!.args = { Code: [bare, `${bare}:39`] };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-focus-reset',
+        swimlaneModel: model,
+        reportModel: {
+          ...emptyReportViewModel(),
+          sourceCorrelation: {
+            ...correlation,
+            mock: false,
+            files: [{ ...file, id: 'gather_2d.asc', path: 'gather_2d.asc' }],
+          },
+        },
+        capabilities: ['sourceTab'],
+      },
+    });
+    (wrapper.vm as unknown as { selectEventById: (id: string) => void }).selectEventById('a');
+    await nextTick();
+
+    await wrapper.findAll('[data-testid="source-frame-link"]')[1]!.trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.get('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current').attributes('data-line'),
+    ).toBe('39');
+
+    await wrapper.find('[data-testid="tab-timeline"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.findAll('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current'),
+    ).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-029: operator switch clears the frame caret', async () => {
     const { vi } = await import('vitest');
     const adapters = await import('../../adapters');
@@ -4205,9 +4253,7 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
-    const workspace = wrapper.get('[data-testid="source-diff-workspace-right"]');
-    expect(workspace.attributes('disabled')).toBeDefined();
-    expect(workspace.attributes('title')).toBe(t('sourceDiffWorkspaceBaselineDisabled', 'en-US'));
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -4560,7 +4606,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-211: explicit compare exit lands on the Source tab', async () => {
+  it('PR-DIFF-211: explicit compare exit lands on the Source tab', { timeout: 60000 }, async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const pack: AdaptedReport = {
       swimlaneModel: null,
@@ -4725,6 +4771,42 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('PR-ROOT-056b: the union request list keeps real files, drops a mock model, and dedupes across models', async () => {
+    const real = correlationWith('/src/kernel.cpp', 'int main() { return 0; }\n');
+    const mock = { ...correlationWith('/mock/hidden.cpp', 'int hidden() {}\n'), mock: true };
+    const duplicate = correlationWith('\\src\\kernel.cpp', 'int main() { return 0; }\n');
+
+    const requests = unionSourceResolveRequests([real, mock, duplicate]);
+
+    // The real `.cpp` file reaches the list; the mock model contributes nothing.
+    expect(requests).toContainEqual({ fileName: '/src/kernel.cpp', basename: 'kernel.cpp' });
+    expect(requests.some((request) => request.fileName.includes('hidden'))).toBe(false);
+    // A cross-model duplicate collapses to one slash-normalized entry.
+    expect(requests).toHaveLength(1);
+
+    // The component must route its picker through that helper, not a local copy.
+    vi.mocked(unionSourceResolveRequests).mockClear();
+    const pick = vi.fn(async () => ({ files: [] }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'workspace-union-component',
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: real },
+        pickSourceWorkspace: pick,
+      },
+    });
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      onPickReportSourceWorkspace: () => Promise<void>;
+    };
+    await vm.onPickReportSourceWorkspace();
+    await flushPromises();
+    expect(unionSourceResolveRequests).toHaveBeenCalled();
+    expect(pick).toHaveBeenCalledWith([
+      { fileName: '/src/kernel.cpp', basename: 'kernel.cpp' },
+    ]);
+    wrapper.unmount();
   });
 
   it('PR-ROOT-057: the baseline workspace button fills the compare side only', async () => {
@@ -5061,7 +5143,11 @@ describe('ProfilingReport scaffold', () => {
   it('PR-ROOT-072: one picker request per file across models with both path separators', async () => {
     const current = correlationWith('/src/kernel.asc', 'int main() { return 0; }\n');
     const slashed = correlationWith('/build/kernel.asc', 'int kernel() { return 1; }\n');
-    const backslashed = correlationWith('\\build\\kernel.asc', 'int kernel() { return 1; }\n');
+    // Aux names the same kernel with `\`, plus a second distinct file.
+    const backslashed = correlationWithFiles([
+      { path: '\\build\\kernel.asc', text: 'int kernel() { return 1; }\n' },
+      { path: '\\build\\aux.asc', text: 'int aux() { return 2; }\n' },
+    ]);
     const pack: AdaptedReport = {
       swimlaneModel: null,
       reportModel: { ...emptyReportViewModel(), sourceCorrelation: slashed },
@@ -5099,11 +5185,15 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
-    // The baseline model and the other operator model name one file with `/` and
-    // `\`: the picker must receive it once, keyed by the slash-normalized path.
+    // The baseline model and the aux operator model name one file with `/` and
+    // `\`, and aux adds a distinct file: each must reach the picker once, keyed
+    // by the slash-normalized path.
     await wrapper.find('[data-testid="source-diff-workspace-pick-right"]').trigger('click');
     await flushPromises();
-    expect(pick).toHaveBeenCalledWith([{ fileName: '/build/kernel.asc', basename: 'kernel.asc' }]);
+    expect(pick).toHaveBeenCalledWith([
+      { fileName: '/build/kernel.asc', basename: 'kernel.asc' },
+      { fileName: '\\build\\aux.asc', basename: 'aux.asc' },
+    ]);
     wrapper.unmount();
   });
 

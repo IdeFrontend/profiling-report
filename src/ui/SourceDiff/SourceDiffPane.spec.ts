@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -12,6 +12,11 @@ import SourceDiffPane from './SourceDiffPane.vue';
 import { deviceScrollFromCss } from '../SourceView/editorTableSync';
 import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
 import { rowsFromRanges, type DiffRow } from './diffAlign';
+
+// A failed test must not leak vi.stubGlobal into the next case.
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // Row separators and the plane divider are CSS contracts; unit tests inject no SFC styles.
 type SelectionShape = {
@@ -63,6 +68,20 @@ const sudu = vi.hoisted(() => ({
     getFontFamily: () => string;
   }[],
 }));
+
+const runtimeMock = vi.hoisted(() => ({ failLoad: false }));
+
+// Only `loadSuduApi` is controllable; every other runtime helper stays real.
+vi.mock('../SourceView/suduRuntime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../SourceView/suduRuntime')>();
+  return {
+    ...actual,
+    loadSuduApi: (...args: Parameters<typeof actual.loadSuduApi>) =>
+      runtimeMock.failLoad
+        ? Promise.reject(new Error('boot failed'))
+        : actual.loadSuduApi(...args),
+  };
+});
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(async () => sudu.pool),
@@ -235,6 +254,7 @@ async function nextFrames(count: number): Promise<void> {
 
 describe('SourceDiffPane', () => {
   beforeEach(() => {
+    runtimeMock.failLoad = false;
     sudu.sides.length = 0;
     sudu.views.length = 0;
     sudu.args.length = 0;
@@ -517,6 +537,12 @@ describe('SourceDiffPane', () => {
     );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
     expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
+    // The head wrapper reserves the body scrollbar width, so the static head and
+    // the scrolling body keep the same columns. The measured gutter wins when a
+    // browser hides the native scrollbar.
+    expect(paneSrc).toContain(
+      'padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));',
+    );
     // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
     expect(paneSrc).toContain('border-bottom: 1px solid #353535;');
     // Value-metric headers match SourceMetricsTable 16/6/16 (not uniform 0 8px).
@@ -533,6 +559,114 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).not.toMatch(
       /\.pr-src-metrics--toned \.pr-src-metrics__row--current td \{[^}]*#c8c8c8/,
     );
+  });
+
+  it('PR-DIFF-241: the head metric columns follow the body horizontal scroll', async () => {
+    // Four value columns make the body wider than its viewport.
+    const wide: SourceFileModel = {
+      ...metrics,
+      metricsColumns: [
+        { id: 'cycles', label: 'Cycles', kind: 'number' },
+        { id: 'inst', label: 'Instructions', kind: 'number' },
+        { id: 'ticks', label: 'Instruction Ticks', kind: 'number' },
+        { id: 'stalls', label: 'Sampling Stall', kind: 'number' },
+      ],
+      lines: [
+        { line: 1, values: { cycles: 10, inst: 20, ticks: 30, stalls: 40 } },
+      ],
+    };
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      wide,
+    );
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const head = wrapper.get('[data-testid="source-diff-head-cols"]').element as HTMLElement;
+    // No layout engine in the unit run: the four columns are 110px each.
+    Object.defineProperty(scroll, 'scrollWidth', { value: 440, configurable: true });
+    Object.defineProperty(scroll, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(head, 'scrollWidth', { value: 440, configurable: true });
+    Object.defineProperty(head, 'clientWidth', { value: 300, configurable: true });
+    expect(scroll.scrollWidth).toBeGreaterThan(scroll.clientWidth);
+    scroll.scrollLeft = 48;
+    scroll.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(head.scrollLeft).toBe(48);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-243: the head reserve falls back until the table publishes a gutter', async () => {
+    // Without ResizeObserver the table publishes nothing, so the token supplies the reserve.
+    vi.stubGlobal('ResizeObserver', undefined);
+    const idle = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { workers: null },
+    );
+    const idleHead = idle.get('.pr-src-diff-pane__head-metrics').element as HTMLElement;
+    // No inline var: the rule's 12px token still supplies the reserve.
+    expect(idleHead.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('');
+    idle.unmount();
+
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          observers.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+    );
+    const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const head = wrapper.get('.pr-src-diff-pane__head-metrics').element as HTMLElement;
+    // The mount read publishes 0, so the head already overrides the token.
+    expect(head.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('0px');
+    // The first read may be 0; it still publishes and overrides the token.
+    for (const callback of observers) callback();
+    await nextTick();
+    expect(head.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('0px');
+    // A 10px native scrollbar removes 10px from the body content width.
+    Object.defineProperty(scroll, 'offsetWidth', { value: 100, configurable: true });
+    Object.defineProperty(scroll, 'clientWidth', { value: 90, configurable: true });
+    for (const callback of observers) callback();
+    await nextTick();
+    expect(head.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('10px');
+    // A browser with no reserved gutter publishes 0, which reserves 0.
+    Object.defineProperty(scroll, 'offsetWidth', { value: 100, configurable: true });
+    Object.defineProperty(scroll, 'clientWidth', { value: 100, configurable: true });
+    for (const callback of observers) callback();
+    await nextTick();
+    expect(head.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('0px');
+    // The head rule names the measured var, so the published 0 wins over the token.
+    expect(paneSrc).toContain(
+      'padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));',
+    );
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('PR-DIFF-243: a pane without ResizeObserver keeps the CSS token and no inline gutter', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const wrapper = await mountPane(
+      [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+      'left',
+      metrics,
+      { workers: null },
+    );
+    const head = wrapper.get('.pr-src-diff-pane__head-metrics').element as HTMLElement;
+    expect(head.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('');
+    expect(paneSrc).toContain(
+      'padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));',
+    );
+    wrapper.unmount();
+    vi.unstubAllGlobals();
   });
 
   it('PR-DIFF-118: onlyLeft metrics are added green; onlyRight are removed red', async () => {
@@ -1352,6 +1486,21 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('boot writes the caret on a changed row that arrived from a caret origin', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'changed', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'B' }),
+    ];
+    const wrapper = await mountPane(rows, 'left', metrics, {
+      currentViewRow: 2,
+      currentViewRowOrigin: 'caret',
+    });
+    const view = sudu.views.at(-1)!;
+    // The boot restore is a table mark, so the caret must move to the new row.
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
   it('keeps the pane scroll when a baseline rebuilds the model', async () => {
     const rows = [
       row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
@@ -1523,6 +1672,31 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('a blanked side boots no editor, so a focus jump paints no sibling caret', async () => {
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/gather_2d.asc', 1),
+    };
+    const wrapper = await mountPane(blankedRows(3), 'left', placeholder, { currentViewRow: 1 });
+    const viewsBefore = sudu.views.length;
+    (wrapper.vm as unknown as { focusCurrentRow: (row: number) => void }).focusCurrentRow(2);
+    expect(sudu.views).toHaveLength(viewsBefore);
+    wrapper.unmount();
+  });
+
+  it('a blanked side never boots, so a rejecting importer cannot hide the no-content card', async () => {
+    runtimeMock.failLoad = true;
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: missingSourceEmbedText('/home/build/k.asc', 1),
+    };
+    const wrapper = await mountPane(blankedRows(3), 'left', placeholder);
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-diff-error-left"]').exists()).toBe(false);
+    expect(sudu.views).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-228: the blanked placeholder side paints no gutter numbers', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const base = {
@@ -1539,18 +1713,21 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     await nextTick();
-    const blankedTheme = sudu.args.at(-1)!.theme as Record<number | string, unknown>;
-    expect(blankedTheme[19]).toBe('#1a1a1a');
-    expect(blankedTheme[21]).toBe('#1a1a1a');
+    // A blanked side skips boot, so it creates no editor and paints no gutter.
+    expect(sudu.views).toHaveLength(0);
+    expect(blanked.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
     // A blanked side has no source line at the row, so no metrics row is current.
     await blanked.setProps({ currentViewRow: 1 });
     await nextTick();
     expect(blanked.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
 
-    // A workspace fill swaps the placeholder for real text and restores numbers.
+    // A workspace fill swaps the placeholder for real text and boots the numbered pane.
     await blanked.setProps({ metrics: { ...metrics, text: 'int main() { return 0; }\n' } });
+    await flushPromises();
+    await nextFrames(2);
     await nextTick();
     const filledView = sudu.views.at(-1)!;
+    expect(sudu.views).toHaveLength(1);
     expect(filledView.setTheme).toHaveBeenLastCalledWith(
       expect.objectContaining({ 19: '#575757', 21: '#575757' }),
     );
@@ -1596,13 +1773,13 @@ describe('SourceDiffPane', () => {
     });
     await flushPromises();
     await nextTick();
-    const view = sudu.views.at(-1)!;
-    // The blanked boot paints the idle theme and writes no caret.
-    expect(view.setCaretPos).not.toHaveBeenCalled();
-    view.setTheme.mockClear();
-    // Real text replaces the placeholder; the marked row must be re-applied.
+    // A blanked side boots no editor and writes no caret.
+    expect(sudu.views).toHaveLength(0);
+    // Real text replaces the placeholder; the boot must apply the marked row.
     await wrapper.setProps({ metrics: { ...metrics, text: 'int main() {\n  return 0;\n}\n' } });
-    await nextTick();
+    await flushPromises();
+    await nextFrames(2);
+    const view = sudu.views.at(-1)!;
     expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
     const theme = view.setTheme.mock.calls.at(-1)?.[0] as Record<number | string, unknown>;
     expect(theme[13]).toBe('#2a2a2a');
@@ -1857,7 +2034,10 @@ describe('SourceDiffPane', () => {
     // Five rows in a three-row viewport: a two-row scroll is within the real maximum.
     Object.defineProperty(table, 'clientHeight', { value: 3 * 18, configurable: true });
     Object.defineProperty(table, 'scrollHeight', { value: 5 * 18, configurable: true });
-    (wrapper.vm as unknown as { setScrollCss: (css: number) => void }).setScrollCss(2 * 18);
+    const exposed = wrapper.vm.$.exposed as {
+      setScrollDevice: (devicePos: number) => void;
+    };
+    exposed.setScrollDevice(2 * 18);
     expect(table.scrollTop).toBe(2 * 18);
     view.setVScrollPos.mockClear();
     listener.mockClear();
@@ -1870,6 +2050,26 @@ describe('SourceDiffPane', () => {
     expect(listener).not.toHaveBeenCalled();
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([4, 'caret']);
     expect(view.getCaretPos().lineNumber).toBe(4);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-235: the pane exposes device scroll only, not the CSS setter', async () => {
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    // The surface exposes device pixels only; the CSS setter stays internal (PR-DIFF-235).
+    const exposed = wrapper.vm.$.exposed as Record<string, unknown>;
+    expect(exposed).not.toHaveProperty('setScrollCss');
+    expect(exposed).toHaveProperty('setScrollDevice');
     wrapper.unmount();
   });
 
@@ -2369,7 +2569,7 @@ describe('SourceDiffPane', () => {
     expect(pick.text()).toBe('');
     expect(pick.find('.pr-icon--add-baseline').exists()).toBe(true);
     expect(pick.attributes('aria-label')).toBe('Pick baseline source workspace');
-    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBeUndefined();
+    expect(wrapper.get('.pr-src-diff-pane__editor').attributes('inert')).toBe('');
     // The metrics table stays beside the code plane.
     expect(wrapper.find('[data-testid="source-metrics"]').exists()).toBe(true);
     await pick.trigger('click');
@@ -2383,6 +2583,20 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-226: a pane-level boot error hides the pick button', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    vi.mocked(newSideDiff).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const wrapper = await mountPane(rows, 'left', metrics, {
+      workspaceAvailable: true,
+      workspaceTitle: 'Pick source workspace',
+    });
+    expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-226b: a placeholder swap clears a pane-level boot error', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
     const placeholder: SourceFileModel = {
       ...metrics,
       text: '// missing source embed: /home/build/k.asc\n',
@@ -2390,12 +2604,43 @@ describe('SourceDiffPane', () => {
     vi.mocked(newSideDiff).mockImplementationOnce(() => {
       throw new Error('boot failed');
     });
-    const wrapper = await mountPane(rows, 'left', placeholder, {
-      workspaceAvailable: true,
-      workspaceTitle: 'Pick source workspace',
-    });
+    const wrapper = await mountPane(rows, 'left', metrics);
     expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
-    expect(wrapper.find('[data-testid="source-diff-workspace-pick-left"]').exists()).toBe(false);
+
+    await wrapper.setProps({ metrics: placeholder });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-diff-error-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-226c: real text after a placeholder retries the failed boot', async () => {
+    const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: '', rightText: '' })];
+    const placeholder: SourceFileModel = {
+      ...metrics,
+      text: '// missing source embed: /home/build/k.asc\n',
+    };
+    vi.mocked(newSideDiff).mockImplementationOnce(() => {
+      throw new Error('boot failed');
+    });
+    const wrapper = await mountPane(rows, 'left', metrics);
+    expect(wrapper.get('[data-testid="source-diff-error-left"]').text()).toContain('boot failed');
+
+    // The failed boot clears its error when the side becomes a placeholder.
+    await wrapper.setProps({ metrics: placeholder });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-diff-error-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
+
+    // Real text keeps no view, so the watcher reboots instead of showing an empty plane.
+    const callsBefore = vi.mocked(newSideDiff).mock.calls.length;
+    await wrapper.setProps({ metrics });
+    await flushPromises();
+    await nextFrames(2);
+    expect(vi.mocked(newSideDiff).mock.calls.length).toBe(callsBefore + 1);
+    expect(wrapper.find('[data-testid="source-diff-error-left"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(false);
+    expect(wrapper.find('.pr-src-diff-pane__editor').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -2579,12 +2824,12 @@ describe('SourceDiffPane', () => {
       { ...metrics, text },
       { searchQuery: 'missing source embed' },
     );
-    const view = sudu.views.at(-1)!;
-    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    // A placeholder side boots no editor, so no canvas can paint the banner search.
+    expect(sudu.views).toHaveLength(0);
 
-    // The embedded path also sits on the banner line, so it is chrome as well.
+    // The embedded path also sits on the banner line, so it stays chrome as well.
     await wrapper.setProps({ searchQuery: 'gather_2d' });
-    expect(view.highlightRanges).toHaveBeenLastCalledWith(null);
+    expect(sudu.views).toHaveLength(0);
     wrapper.unmount();
 
     // A real file that quotes the marker is not the placeholder: its first line paints.
@@ -2922,28 +3167,24 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-227: a click on visible line 6 marks row 6, not the LCS filler row', async () => {
     const rows = blankedRows(310);
-    const placeholder: SourceFileModel = {
-      ...metrics,
-      text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
-    };
-    const wrapper = await mountPane(rows, 'right', placeholder, { currentViewRow: 1 });
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
     const view = sudu.views.at(-1)!;
     const host = wrapper.get('.pr-src-diff-pane__editor');
-    // The card covers the editor host, so the click must pass through it.
-    expect(wrapper.find('[data-testid="source-diff-no-content-right"]').exists()).toBe(true);
     view.setCaretPos({ lineNumber: 1, column: 1 });
     await host.trigger('pointerdown', { button: 0 });
     view.setCaretPos({ lineNumber: 6, column: 1 });
     await host.trigger('mousedown', { button: 0 });
-    // The blanked map pairs by index, so document line 6 is view row 6.
+    // The map pairs by index, so document line 6 is view row 6.
     expect(wrapper.emitted('select-view-row')?.at(-1)).toEqual([6, 'caret']);
     wrapper.unmount();
   });
 
-  it('PR-DIFF-227: the no-content card is transparent to the pointer', () => {
-    // jsdom cannot hit-test; pin the two declarations that keep the card transparent.
-    expect(paneSrc).toMatch(/\.pr-src-diff-pane__no-content\s*\{[^}]*pointer-events:\s*none/s);
-    expect(paneSrc).toMatch(/\.pr-src-diff__empty-btn\s*\{[^}]*pointer-events:\s*auto/s);
+  it('PR-DIFF-227: the no-content card takes the pointer and paints its plane', () => {
+    // jsdom cannot hit-test; pin the declarations that keep a press off the canvas.
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__no-content\s*\{[^}]*pointer-events:\s*auto/s);
+    expect(paneSrc).toMatch(
+      /\.pr-src-diff-pane__no-content\s*\{[^}]*background:\s*var\(--pr-bg-deep, #1f1f1f\)/s,
+    );
   });
 
   it('PR-DIFF-227: current row 6 writes caret line 6 only on the non-blanked pane', async () => {
@@ -2952,15 +3193,15 @@ describe('SourceDiffPane', () => {
       ...metrics,
       text: missingSourceEmbedText('/home/build/gather_2d.asc', 310),
     };
+    const viewsBefore = sudu.views.length;
     const left = await mountPane(rows, 'left', placeholder, { currentViewRow: 1 });
-    const leftView = sudu.views.at(-1)!;
+    expect(sudu.views).toHaveLength(viewsBefore);
     const right = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
     const rightView = sudu.views.at(-1)!;
     await left.setProps({ currentViewRow: 6 });
     await right.setProps({ currentViewRow: 6 });
     await nextTick();
-    // A blanked side writes no caret; the real side still marks document line 6.
-    expect(leftView.getCaretPos().lineNumber).toBe(1);
+    // A blanked side boots no editor; the real side still marks document line 6.
     expect(rightView.getCaretPos().lineNumber).toBe(6);
     left.unmount();
     right.unmount();
@@ -2975,13 +3216,12 @@ describe('SourceDiffPane', () => {
       ...metrics,
       text: missingSourceEmbedText('/home/build/gather_2d.asc', 1),
     };
+    const viewsBefore = sudu.views.length;
     const left = await mountPane(rows, 'left', placeholder, {
       currentViewRow: 1,
       rowsFromModel: false,
     });
-    const leftView = sudu.views.at(-1)!;
-    expect(leftView.setCaretPos).not.toHaveBeenCalled();
-    expect((leftView.setTheme.mock.calls.at(-1)?.[0] as Record<number, string>)[13]).toBe('#1a1a1a');
+    expect(sudu.views).toHaveLength(viewsBefore);
     left.unmount();
 
     const right = await mountPane(rows, 'right', metrics, {

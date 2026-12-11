@@ -124,6 +124,18 @@ vi.mock('@sudu-ide/code-review', () => ({
       }
       if (lineChanged) view.caretListener?.(pos.lineNumber);
     });
+    // A real SideDiff commits an arrow key to the registered caret listener on the
+    // next microtask; this fake listens on the host the pane exposes for it.
+    const host = document.getElementById(String(args.containerId));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      queueMicrotask(() => {
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        view.setCaretPos({ lineNumber: Math.max(1, view.caretLine + step), column: 1 });
+      });
+    };
+    host?.addEventListener('keydown', onKeyDown);
+    view.dispose.mockImplementation(() => host?.removeEventListener('keydown', onKeyDown));
     sudu.views.push(view);
     return view;
   }),
@@ -213,6 +225,7 @@ async function mountJumpView() {
 
 describe('SourceDiffView', () => {
   beforeEach(() => {
+    resetSuduRuntimeForTests();
     sudu.diffModels.length = 0;
     sudu.ranges.length = 0;
     sudu.sides.length = 0;
@@ -491,9 +504,24 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as { kind: string }[];
     expect(rows.every((row) => row.kind === 'same')).toBe(true);
-    const button = wrapper.get('[data-testid="source-diff-workspace-right"]');
-    expect(button.attributes('disabled')).toBeDefined();
-    expect(button.attributes('title')).toBe(t('sourceDiffWorkspaceBaselineDisabled', 'en-US'));
+    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('an empty baseline still marks a canvas row before the model lands', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    expect(panes[0]!.props('rowsFromModel')).toBe(false);
+    panes[0]!.vm.$emit('select-view-row', 2, 'table');
+    await nextTick();
+    expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('currentViewRow')).toBe(2);
     wrapper.unmount();
   });
 
@@ -1177,6 +1205,7 @@ describe('SourceDiffView', () => {
     grown.lines = [1, 2, 3, 4].map((line) => ({ line, values: { cycles: line, time: line } }));
     // The library aligns on content, so the inserted baseline line gets its own
     // filler row above row 3 instead of pairing every line by index.
+    sudu.ranges.length = 0;
     sudu.ranges.push(
       { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
       { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
@@ -1195,6 +1224,7 @@ describe('SourceDiffView', () => {
     expect(sudu.views[1]!.getCaretPos().lineNumber).toBe(4);
 
     // A line that leaves the row set clears the mark instead of pointing at a stranger.
+    sudu.ranges.length = 0;
     await wrapper.setProps({
       current: correlation([file('cur', 'a\nb', columns)]),
       baseline: correlation([file('cur', 'a\nb', columns)]),
@@ -1224,6 +1254,11 @@ describe('SourceDiffView', () => {
     expect(wrapper.findAll('tr.pr-src-metrics__row--current')).toHaveLength(2);
 
     // A rows change after Navigate By keeps the mark on the same side line.
+    sudu.ranges.push(
+      { $fromL: 0, $lenL: 1, $fromR: 0, $lenR: 1, $type: 0 },
+      { $fromL: 0, $lenL: 0, $fromR: 1, $lenR: 1, $type: 2 },
+      { $fromL: 1, $lenL: 2, $fromR: 2, $lenR: 2, $type: 0 },
+    );
     await wrapper.setProps({ baseline: correlation([file('cur', 'a\nb\nc\nd', columns)]) });
     await flushPromises();
     await nextTick();
@@ -1371,7 +1406,7 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-233: a keyboard caret move marks the current row in both panes', async () => {
+  it('PR-DIFF-233: a SideDiff caret move marks the current row in both panes', async () => {
     const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
     const left = file('cur', 'a\nb\nc\nd\ne\nf', columns);
     left.lines = [1, 2, 3, 4, 5, 6].map((line) => ({ line, values: { cycles: line } }));
@@ -1382,6 +1417,7 @@ describe('SourceDiffView', () => {
         current: correlation([left]),
         baseline: correlation([right]),
         locale: 'en-US',
+        searchQuery: 'c',
       },
       attachTo: document.body,
     });
@@ -1393,19 +1429,24 @@ describe('SourceDiffView', () => {
       // Every row is visible, so a caret step moves the mark without scrolling.
       Object.defineProperty(table, 'clientHeight', { value: 6 * 18, configurable: true });
     }
-    const host = panes[0]!.get('.pr-src-diff-pane__editor').element as HTMLElement;
-    // Only the pane's capture-phase listener sees a non-bubbling canvas key.
-    const canvas = document.createElement('canvas');
-    host.append(canvas);
-    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
-    // SideDiff commits the caret after the dispatch, in its own microtask.
-    queueMicrotask(() => {
-      sudu.views[0]!.setCaretPos({ lineNumber: 3, column: 1 });
-    });
+    const leftScroll = vi.spyOn(
+      panes[0]!.vm.$.exposed as { scrollToRow: (index: number) => void },
+      'scrollToRow',
+    );
+    // The pane subscribes to SideDiff's caret listener at boot; deleting that
+    // subscription leaves the moved row unmarked.
+    expect(sudu.views[0]!.setCaretListener).toHaveBeenCalledWith(expect.any(Function));
+    // A real keyboard move reaches the fake canvas as a non-bubbling keydown. The
+    // fake commits it through the registered listener on the next microtask.
+    const host = document.getElementById(String(sudu.args[0]!.containerId))!;
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+    await Promise.resolve();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await flushPromises();
     await nextTick();
 
+    expect(sudu.views[0]!.caretLine).toBe(3);
     expect(panes[0]!.props('currentViewRow')).toBe(3);
     expect(panes[1]!.props('currentViewRow')).toBe(3);
     expect(wrapper.findAll('tr[data-line="3"].pr-src-metrics__row--current')).toHaveLength(2);
@@ -1413,6 +1454,8 @@ describe('SourceDiffView', () => {
     expect(panes[0]!.emitted('select-view-row')?.at(-1)).toEqual([3, 'caret']);
     // The unchanged row reaches the sibling, so its caret lands on the same row.
     expect(sudu.views[1]!.getCaretPos().lineNumber).toBe(3);
+    // Row 3 holds the search match already in view: the mark needs no reveal.
+    expect(leftScroll).not.toHaveBeenCalled();
 
     // The metrics click path still marks the same row in both panes.
     await panes[1]!.get('tr[data-line="5"]').trigger('click');
@@ -1676,13 +1719,52 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-240: search on a blanked placeholder side finds no banner row', async () => {
-    const placeholder = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 3));
-    placeholder.metricsColumns = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
-    placeholder.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+  it('PR-DIFF-227b: a row click before the model lands marks nothing, then marks after it lands', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line * 2 } }));
+    let release!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const wrapper = mount(SourceDiffView, {
       props: {
-        current: correlation([placeholder]),
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    expect(panes[0]!.props('rowsFromModel')).toBe(false);
+
+    // The LCS fallback can pair a blank side by index, so a click waits for ranges.
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+
+    sudu.holdPool = null;
+    release();
+    await vi.waitFor(() => expect(panes[0]!.props('rowsFromModel')).toBe(true));
+    await panes[0]!.get('tr[data-line="3"]').trigger('click');
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBe(3);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-240: a blanked placeholder search finds no banner row', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    // A blanked placeholder keeps the raw banner in the baseline-empty grid, but
+    // search reads no text: a banner query marks no row and reveals nothing.
+    const blanked = file('cur', missingSourceEmbedText('/home/build/gather_2d.asc', 3));
+    blanked.metricsColumns = columns;
+    blanked.lines = [1, 2, 3].map((line) => ({ line, values: { cycles: line } }));
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([blanked]),
         locale: 'en-US',
         searchQuery: 'gather_2d',
       },
@@ -1691,17 +1773,19 @@ describe('SourceDiffView', () => {
     await flushPromises();
     await nextTick();
     const panes = wrapper.findAllComponents(SourceDiffPane);
-    // The grid still carries the raw banner internally, as the baseline-empty
-    // path builds it, but the canvas paints no text there.
-    expect((panes[0]!.props('rows') as DiffRow[])[0]!.leftText).toContain('missing source embed');
-    const leftScroll = vi.spyOn(
+    // The blanked side's grid carries no searchable text.
+    expect((panes[0]!.props('rows') as DiffRow[])[0]!.leftText).toBe('');
+    const scroll = vi.spyOn(
       panes[0]!.vm.$.exposed as { scrollToRow: (index: number) => void },
       'scrollToRow',
     );
-
     (wrapper.vm as unknown as { findSearch: (dir: 1 | -1) => void }).findSearch(1);
-
-    expect(leftScroll).not.toHaveBeenCalled();
+    await flushPromises();
+    await nextTick();
+    expect(panes[0]!.props('currentViewRow')).toBeNull();
+    expect(panes[0]!.emitted('select-view-row')).toBeUndefined();
+    expect(wrapper.findAll('.pr-src-metrics__row--current')).toHaveLength(0);
+    expect(scroll).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

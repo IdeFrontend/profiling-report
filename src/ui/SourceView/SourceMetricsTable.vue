@@ -100,6 +100,8 @@ const emit = defineEmits<{
   'update:columnWidths': [widths: Record<string, number>];
   /** Horizontal scroll of the body — Sudu external header mirrors this. */
   'scroll-left': [left: number];
+  /** Measured body scrollbar gutter — Sudu external header reserves the same width. */
+  'scroll-gutter': [width: number];
 }>();
 
 const tip = ref<{
@@ -169,7 +171,6 @@ watch(
   (keys) => {
     localWidths.value = ensureSourceColWidths(keys, localWidths.value);
   },
-  { deep: true },
 );
 
 const widths = computed(() =>
@@ -251,6 +252,9 @@ const headEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportHeight = ref(0);
+/** Native scrollbar width in CSS px, 0 when the browser overlays or hides it. */
+const scrollbarGutterW = ref(0);
+const gutterMeasured = ref(false);
 let bodyRo: ResizeObserver | null = null;
 
 const rowH = computed(() => props.rowHeightCss || 20);
@@ -397,8 +401,10 @@ function onBodyScroll() {
 
 /** Parent (Sudu header) can mirror horizontal scroll into the body. */
 function setScrollLeft(left: number) {
-  if (scrollEl.value) scrollEl.value.scrollLeft = left;
-  if (headEl.value) headEl.value.scrollLeft = left;
+  const body = scrollEl.value;
+  if (body && body.scrollLeft !== left) body.scrollLeft = left;
+  const head = headEl.value;
+  if (head && head.scrollLeft !== left) head.scrollLeft = left;
 }
 
 /** Bring a 1-based source line into view (works with the virtual window). */
@@ -426,14 +432,29 @@ function scrollToDocRow(el: HTMLElement, row: number) {
   scrollTop.value = el.scrollTop;
 }
 
+/**
+ * A browser that overlays or hides the scrollbar ignores `::-webkit-scrollbar`,
+ * so the head reserve follows this measured gutter instead of the token.
+ */
+function measureGutter(el: HTMLElement) {
+  const width = Math.max(0, el.offsetWidth - el.clientWidth);
+  // Publish the first read even when it is 0; the diff head is unset until then.
+  if (gutterMeasured.value && width === scrollbarGutterW.value) return;
+  gutterMeasured.value = true;
+  scrollbarGutterW.value = width;
+  emit('scroll-gutter', width);
+}
+
 onMounted(() => {
   const el = scrollEl.value;
   if (!el || typeof ResizeObserver === 'undefined') return;
   bodyRo = new ResizeObserver(() => {
     viewportHeight.value = el.clientHeight;
+    measureGutter(el);
   });
   bodyRo.observe(el);
   viewportHeight.value = el.clientHeight;
+  measureGutter(el);
 });
 
 watch(
@@ -603,6 +624,8 @@ const styleVars = computed(() => {
   if (props.rowHeightCss > 0) s['--pr-src-row-h'] = `${props.rowHeightCss}px`;
   if (props.fontSizeCss && props.fontSizeCss > 0) s['--pr-src-font-size'] = `${props.fontSizeCss}px`;
   s['--pr-src-font-family'] = props.fontFamily || SOURCE_TAB_MONO_FAMILY;
+  // No measurement yet: omit the key so the head falls back to the token.
+  if (gutterMeasured.value) s['--pr-scrollbar-gutter-w'] = `${scrollbarGutterW.value}px`;
   return s;
 });
 </script>
@@ -689,7 +712,10 @@ const styleVars = computed(() => {
       ref="scrollEl"
       class="pr-src-metrics__scroll"
       data-testid="source-metrics-scroll"
-      @scroll="onBodyScroll"
+      role="region"
+      :aria-label="t('sourceMetricsRegion', locale)"
+      tabindex="0"
+      @scroll.passive="onBodyScroll"
     >
       <table class="pr-src-metrics__table">
         <colgroup>
@@ -908,6 +934,9 @@ const styleVars = computed(() => {
   flex: 0 0 auto;
   /* Titles live in a ~20px row — never show a scrollbar here; body drives scrollLeft. */
   overflow: hidden;
+  /* Reserve the body scrollbar width, or header and body columns drift by 12px.
+     The measured gutter wins when the browser ignores `::-webkit-scrollbar`. */
+  padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
   border-bottom: 1px solid var(--pr-border-separator, #2a2a2a);
   background: #2a2a2a;
   border-radius: 6px 6px 0 0;
@@ -924,8 +953,8 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: var(--pr-scrollbar-w);
+  height: var(--pr-scrollbar-w);
 }
 
 .pr-src-metrics__scroll::-webkit-scrollbar-track {

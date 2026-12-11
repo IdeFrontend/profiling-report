@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
+import AsmTablePane from './AsmTablePane.vue';
 import SourceView from './SourceView.vue';
 import SuduCodePane from './SuduCodePane.vue';
 import { resetSuduRuntimeForTests } from './suduRuntime';
@@ -148,6 +151,7 @@ enableAutoUnmount(afterEach);
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('SourceView', () => {
@@ -463,6 +467,21 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
+  it('a load error clears the stale source caret and document row', async () => {
+    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    await flushPromises();
+    const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    await sourceTable.find('tr[data-line="17"]').trigger('click');
+    await flushPromises();
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(1);
+
+    // The canvas is gone, so the row it could no longer paint must not stay lit.
+    wrapper.findComponent(SuduCodePane).vm.$emit('update:loadError', 'boot failed');
+    await flushPromises();
+    expect(sourceTable.findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-040: the pane-bar pick follows the hook and hides on a load error', async () => {
     const base = mockSourceCorrelation();
     const missing: SourceCorrelationModel = {
@@ -720,33 +739,31 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-038b: a boot error on a placeholder still shows the fallback text', async () => {
+  it('PR-SOURCE-043i: SourceView keeps the pane after a late pool rejection', async () => {
     const { newWorkerPool } = await import('@sudu-ide/code-review');
     let rejectPool!: (error: Error) => void;
     const gate = new Promise<never>((_, reject) => {
       rejectPool = reject;
     });
     vi.mocked(newWorkerPool).mockImplementationOnce(() => gate);
-    const mk = (id: string, text: string): SourceFileModel => ({
-      id,
-      path: `/tmp/${id}`,
-      language: 'ascend-c',
-      text,
-      metricsColumns: [],
-      lines: [],
-    });
-    const wrapper = mount(SuduCodePane, {
-      props: { file: mk('a.cpp', 'a\nb\nc\n'), workerUrl: '/w.js' },
+    const base = mockSourceCorrelation();
+    const wrapper = mount(SourceView, {
+      props: { model: base, workspaceAvailable: true, locale: 'en' },
     });
     await flushPromises();
-    // The first boot is still waiting on the pool when the file turns into a placeholder.
+    // The boot still waits on the pool when the model turns into a placeholder.
     await wrapper.setProps({
-      file: mk('missing.cpp', '// missing source embed: /home/build/k.asc\n'),
+      model: {
+        ...base,
+        files: [
+          { ...base.files[0]!, text: '// missing source embed: /home/build/k.asc\n' },
+        ],
+      },
     });
     rejectPool(new Error('pool failed'));
     await flushPromises();
-    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="sudu-fallback"]').text()).toContain('missing source embed');
+    expect(wrapper.findComponent(SuduCodePane).exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -828,6 +845,67 @@ describe('SourceView', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="sudu-loading"]').exists()).toBe(false);
     if (original) vi.mocked(newEditor).mockImplementation(original);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-043c: a placeholder swap clears the Source current row and restores none', async () => {
+    const base = mockSourceCorrelation();
+    const dense = base.files[0]!;
+    const sparse: SourceCorrelationModel = {
+      ...base,
+      files: [
+        {
+          ...dense,
+          sparse: true,
+          lineCount: 128,
+          text: `${Array.from({ length: 128 }, () => '').join('\n')}\n`,
+          lines: [
+            { line: 17, values: { instructionsExecuted: 1 } },
+            { line: 46, values: { instructionsExecuted: 9 } },
+            { line: 61, values: { instructionsExecuted: 2 } },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, { props: { model: sparse } });
+    await flushPromises();
+    const sourceTable = () => wrapper.findAll('[data-testid="source-metrics"]')[0]!;
+    // Document: 17, gap, gap, 46, gap, gap, 61. Row 5 is the gap after 46.
+    await sourceTable().find('tr[data-line="46"]').trigger('click');
+    await flushPromises();
+    let ed = await latestSuduEditor();
+    ed.setPosition({ lineNumber: 5, column: 1 });
+    await flushPromises();
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--gap')[2]!.classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    // A sparse clearLine from a real file leaves the row in place.
+    wrapper.findComponent(SuduCodePane).vm.$emit('update:caretDoc', null);
+    await flushPromises();
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--gap')[2]!.classes()).toContain(
+      'pr-src-metrics__row--current',
+    );
+
+    // Same file id: SourceView keeps its state, so only the pane can clear it.
+    await wrapper.setProps({
+      model: {
+        ...sparse,
+        files: [{ ...sparse.files[0]!, text: '// missing source embed: /home/build/k.asc\n' }],
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="sudu-editor-host"]').exists()).toBe(false);
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
+
+    // The next real file must not restore the row computed against the placeholder.
+    await wrapper.setProps({
+      model: { ...sparse, files: [{ ...sparse.files[0]!, text: 'alpha\nbeta\n' }] },
+    });
+    await flushPromises();
+    ed = await latestSuduEditor();
+    expect(ed.setPosition).not.toHaveBeenCalled();
+    expect(sourceTable().findAll('tr.pr-src-metrics__row--current')).toHaveLength(0);
     wrapper.unmount();
   });
 
@@ -1738,6 +1816,161 @@ describe('SourceView', () => {
     swapped.unmount();
   });
 
+  it('PR-SOURCE-044b: an explicit pick of a missing-source file survives a same-shape model swap', async () => {
+    const base = mockSourceCorrelation();
+    const first = base.files[0]!;
+    const second = {
+      ...first,
+      id: 'other.asc',
+      path: 'other.asc',
+    };
+    const two = { ...base, files: [first, second] };
+    const wrapper = mount(SourceView, { props: { model: two } });
+    await flushPromises();
+    await pickNavigate(wrapper, 'source-file-select', 'other.asc');
+    expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.asc');
+
+    // The user chose it, so a refresh that keeps the ids must not fall back.
+    const blanked = {
+      ...two,
+      files: [
+        first,
+        { ...second, text: '// missing source embed: /build/other.asc\n' },
+      ],
+    };
+    await wrapper.setProps({ model: blanked });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.asc');
+    expect(wrapper.find('[data-testid="source-view-no-content"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-044b: a swap without an explicit pick returns to the first real file', async () => {
+    const base = mockSourceCorrelation();
+    const first = base.files[0]!;
+    const second = {
+      ...first,
+      id: 'other.asc',
+      path: 'other.asc',
+    };
+    const two = { ...base, files: [first, second] };
+    const wrapper = mount(SourceView, { props: { model: two } });
+    await flushPromises();
+    // Same ids and count, but the first file becomes a placeholder: without a
+    // pick the reset must skip it and keep the second real file's text.
+    const blanked = {
+      ...two,
+      files: [
+        { ...first, text: '// missing source embed: /build/other.asc\n' },
+        second,
+      ],
+    };
+    await wrapper.setProps({ model: blanked });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.asc');
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-044: a source model after an assembly-only one selects Source again', async () => {
+    const base = mockSourceCorrelation();
+    const assemblyOnly: SourceCorrelationModel = { ...base, files: [] };
+    const wrapper = mount(SourceView, { props: { model: assemblyOnly } });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+    await wrapper.setProps({ model: base });
+    await flushPromises();
+    // The Source pane returns selected, so chrome drives Source rows again.
+    expect(wrapper.get('[data-testid="source-pane-source"]').classes()).toContain(
+      'pr-source-view__pane--selected',
+    );
+    expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).not.toContain(
+      'pr-source-view__pane--selected',
+    );
+    await wrapper.get('[data-testid="source-find-next"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(
+      wrapper.findAll('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current'),
+    ).toHaveLength(1);
+    expect(
+      wrapper.findAll('[data-testid="source-pane-asm"] tr.pr-src-metrics__row--current'),
+    ).toHaveLength(0);
+
+    // Search drives the selected pane only: a source-only token never moves SASS.
+    await wrapper.get('[data-testid="source-pane-asm"]').trigger('pointerdown');
+    const search = wrapper.get('[data-testid="source-search"]');
+    await search.setValue('Convolve');
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    await search.trigger('keydown', { key: 'Enter' });
+    await wrapper.vm.$nextTick();
+    expect(
+      wrapper.findAll('[data-testid="source-pane-source"] tr.pr-src-metrics__row--current'),
+    ).toHaveLength(1);
+    expect(
+      wrapper.findAll('[data-testid="source-pane-asm"] tr.pr-src-metrics__row--current'),
+    ).toHaveLength(0);
+
+    // A token both panes carry: the match chips prove SASS sees the query, and
+    // Enter must step the selected SASS pane instead of the Source one.
+    await search.setValue('AD');
+    await wrapper.vm.$nextTick();
+    await flushPromises();
+    expect(
+      wrapper.findAll('[data-testid="source-pane-asm"] .pr-field-match').length,
+    ).toBeGreaterThan(0);
+    const sassMatches = base.assembly.lines
+      .filter((row) => String(row.values.assembly ?? '').toLowerCase().includes('ad'))
+      .map((row) => row.line);
+    await search.trigger('keydown', { key: 'Enter' });
+    await wrapper.vm.$nextTick();
+    const sassCurrent = wrapper.findAll(
+      '[data-testid="source-pane-asm"] tr.pr-src-metrics__row--current',
+    );
+    expect(sassCurrent).toHaveLength(1);
+    expect(sassMatches).toContain(Number(sassCurrent[0]!.attributes('data-line')));
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-045b: SourceView forwards locale to the Sudu and SASS tables', async () => {
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), locale: 'en' },
+    });
+    await flushPromises();
+    const sassLabel = wrapper
+      .get(
+        '[data-testid="source-pane-asm"] [data-testid="source-metrics-head"] [data-testid="source-col-resize"]',
+      )
+      .attributes('aria-label');
+    expect(sassLabel).toBe(t('sourceResizeColumn', 'en'));
+    expect(sassLabel).not.toBe(t('sourceResizeColumn', 'zh-CN'));
+    // The Sudu pane gets the same prop through SourceView, not a direct mount.
+    const suduLabel = wrapper
+      .get('[data-testid="source-pane-source"] [data-testid="source-col-resize"]')
+      .attributes('aria-label');
+    expect(suduLabel).toBe(t('sourceResizeColumn', 'en'));
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-045c: locale reaches both metrics table resize handles', async () => {
+    const model = mockSourceCorrelation();
+    const sourcePane = mount(SuduCodePane, {
+      props: { file: model.files[0]!, workerUrl: '/w.js', locale: 'en' },
+    });
+    const asmPane = mount(AsmTablePane, { props: { file: model.assembly, locale: 'en' } });
+    await flushPromises();
+    // The English label is non-empty, so an empty aria-label fails this pair.
+    expect(sourcePane.get('[data-testid="source-col-resize"]').attributes('aria-label')).toBe(
+      t('sourceResizeColumn', 'en'),
+    );
+    expect(
+      asmPane
+        .get('[data-testid="source-metrics-head"] [data-testid="source-col-resize"]')
+        .attributes('aria-label'),
+    ).toBe(t('sourceResizeColumn', 'en'));
+  });
+
   it('PR-SOURCE-030: remounting SASS scrolls to the stored asm line', async () => {
     const base = mockSourceCorrelation();
     const sharpen = base.files[0]!;
@@ -1859,7 +2092,7 @@ describe('SourceView', () => {
   });
 
   it('PR-SOURCE-021: editor context menu is Copy only and copies the selection', async () => {
-    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation(), locale: 'en' } });
     await flushPromises();
     const ed = await latestSuduEditor() as {
       getText?: () => string;
@@ -2680,6 +2913,75 @@ describe('SourceView', () => {
     await wrapper.find('[data-testid="source-find-next"]').trigger('click');
     await flushPromises();
     expect(ed.setPosition).toHaveBeenCalledWith({ lineNumber: 1, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-046: both metric heads reserve the measured scrollbar gutter', async () => {
+    const headRule = readFileSync(resolve(__dirname, 'SourceMetricsTable.vue'), 'utf8').match(
+      /\.pr-src-metrics__head \{[^}]*\}/,
+    );
+    expect(headRule).not.toBeNull();
+    const reserve = headRule![0].match(/padding-inline-end:\s*([^;]+);/)?.[1];
+    expect(reserve).toBe('var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w))');
+    const hcolsRule = readFileSync(resolve(__dirname, 'SuduCodePane.vue'), 'utf8').match(
+      /\.pr-sudu-pane__hcols \{[^}]*\}/,
+    );
+    expect(hcolsRule).not.toBeNull();
+    expect(hcolsRule![0]).toContain(
+      'padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));',
+    );
+    // The measured var must be gated on a real read, or the head keeps the token.
+    expect(readFileSync(resolve(__dirname, 'SourceMetricsTable.vue'), 'utf8')).toContain(
+      "if (gutterMeasured.value) s['--pr-scrollbar-gutter-w']",
+    );
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          observers.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation() },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+
+    const suduHead = wrapper.get('[data-testid="sudu-metrics-header-cols"]').element as HTMLElement;
+    // The pane publishes the metrics head class that carries the reserve rule.
+    expect(suduHead.classList).toContain('pr-sudu-pane__hcols');
+    // The mount read publishes 0 through the reactive gate, so the head carries it.
+    expect(suduHead.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('0px');
+
+    const asmTable = wrapper.get('.pr-asm-table-pane [data-testid="source-metrics"]')
+      .element as HTMLElement;
+    // The SASS table root publishes its own mount read as an inline var.
+    expect(asmTable.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('0px');
+
+    const suduScroll = wrapper
+      .get('.pr-sudu-pane__table [data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    // Different gutters prove each head reads its own published value: 4px pane, 10px table.
+    Object.defineProperty(suduScroll, 'offsetWidth', { value: 100, configurable: true });
+    Object.defineProperty(suduScroll, 'clientWidth', { value: 96, configurable: true });
+
+    const asmScroll = wrapper
+      .get('.pr-asm-table-pane [data-testid="source-metrics-scroll"]')
+      .element as HTMLElement;
+    Object.defineProperty(asmScroll, 'offsetWidth', { value: 100, configurable: true });
+    Object.defineProperty(asmScroll, 'clientWidth', { value: 90, configurable: true });
+    for (const callback of observers) callback();
+    await wrapper.vm.$nextTick();
+
+    // The Sudu external header mirrors the gutter its metrics table measured.
+    expect(suduHead.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('4px');
+    // The SASS head inherits the same measured value from its table root.
+    expect(asmTable.style.getPropertyValue('--pr-scrollbar-gutter-w')).toBe('10px');
     wrapper.unmount();
   });
 });

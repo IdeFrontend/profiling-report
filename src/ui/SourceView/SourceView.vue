@@ -2,7 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
 import { isMissingSourceEmbed } from '../../adapters/sourceCorrelation/resolveSourceFile';
-import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
+import type {
+  SourceCorrelationModel,
+  SourceFileModel,
+  SourceLineMetrics,
+} from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 import ToolbarSearch from '../ReportToolbar/ToolbarSearch.vue';
@@ -117,6 +121,8 @@ const showFileMatch = ref(false);
 
 /** Last `{fileId}:{line}` applied from `focus`, so a manual file change is left alone. */
 let appliedFocusKey = '';
+/** File the user picked by hand; a same-session model refresh must not blank it. */
+let explicitPickId: string | null = null;
 
 function focusKey(focus: SourceFrameTarget | null | undefined): string {
   return focus ? `${focus.fileId}:${focus.line}` : '';
@@ -125,8 +131,11 @@ function focusKey(focus: SourceFrameTarget | null | undefined): string {
 function clearFocusCaret() {
   appliedFocusKey = '';
   sourceLine.value = null;
+  sourceDocRow.value = null;
+  sourceOnGap.value = false;
   asmLine.value = null;
   syncOrigin.value = null;
+  showFileMatch.value = false;
   sourcePane.value?.clearLine?.();
   asmPane.value?.clearLine?.();
 }
@@ -157,19 +166,30 @@ watch(
     // keep caret, search, and file selection. A new session (operator / load /
     // host report swap) always resets, even when basenames still match.
     const sameSession = prevSession === props.session;
+    if (!sameSession) explicitPickId = null;
     const sameShape =
       prevModel != null &&
       prevModel.files.length === m.files.length &&
       prevModel.files.every((f, i) => f.id === m.files[i]?.id) &&
       prevModel.assembly.id === m.assembly.id;
-    if (sameSession && sameShape && m.files.some((f) => f.id === selectedFileId.value)) {
+    const selected = m.files.find((f) => f.id === selectedFileId.value);
+    const selectionBlank =
+      selected != null &&
+      isMissingSourceEmbed(selected.text) &&
+      m.files.some((f) => !isMissingSourceEmbed(f.text));
+    if (sameSession && sameShape && selected != null && !selectionBlank) {
       return;
     }
-    selectedFileId.value = m.files[0]?.id ?? '';
-    sourceNavigateBy.value = firstListedNavigate(
-      m.navigateBy,
-      m.files[0] ? visibleMetricsColumns(m.files[0]) : [],
-    );
+    const firstReal = m.files.find((f) => !isMissingSourceEmbed(f.text)) ?? m.files[0];
+    // An explicit pick of a placeholder survives a same-session model refresh;
+    // a session change still resets to the first file that has real source.
+    if (!(sameSession && selectionBlank && selected?.id === explicitPickId)) {
+      selectedFileId.value = firstReal?.id ?? '';
+      sourceNavigateBy.value = firstListedNavigate(
+        m.navigateBy,
+        firstReal ? visibleMetricsColumns(firstReal) : [],
+      );
+    }
     asmNavigateBy.value = firstListedNavigate(m.navigateBy, visibleMetricsColumns(m.assembly));
     sourceLine.value = null;
     asmLine.value = null;
@@ -183,8 +203,10 @@ watch(
     syncOrigin.value = null;
     showFileMatch.value = false;
     // An assembly-only model has no Source pane and no View mode that names it.
+    // The selected pane follows the file list in both directions: SASS while
+    // there is no source text, Source once files return.
     sourceView.value = m.files.length > 0 ? 'both' : 'asm';
-    if (m.files.length === 0) selectedPane.value = 'asm';
+    selectedPane.value = m.files.length > 0 ? 'source' : 'asm';
     appliedFocusKey = '';
     applyFocus();
   },
@@ -221,6 +243,13 @@ function sourceMappedAsm(file: SourceFileModel | null | undefined, line: number)
 
 function onSourceCaretDoc(row: number | null) {
   sourceDocRow.value = row;
+  // Only the no-content card clears the row; a real file's clearLine is transient, so keep its table row.
+  if (row == null && sourceNoContentCard.value) {
+    sourceLine.value = null;
+    // The asm pane can still be mounted beside the card; a row it no longer maps must go.
+    asmLine.value = null;
+    asmPane.value?.clearLine?.();
+  }
   const layout = sourceFile.value && row != null ? sparseLayout(sourceFile.value) : null;
   const at = row == null || !layout ? -1 : (layout[row - 1] ?? 0);
   sourceOnGap.value = at === 0;
@@ -228,6 +257,8 @@ function onSourceCaretDoc(row: number | null) {
 
 /** File picker only — asm→source correlation may change `selectedFileId` without reset. */
 function onSourceFileChange(fileId: string) {
+  // An explicit pick wins over the reset: it stays until the session changes.
+  explicitPickId = fileId;
   selectedFileId.value = fileId;
   sourceLine.value = null;
   sourceDocRow.value = null;
@@ -295,12 +326,6 @@ function selectPane(pane: 'source' | 'asm') {
   selectedPane.value = pane;
 }
 
-function metricValue(file: SourceFileModel, line: number, colId: string): number {
-  const row = file.lines.find((l) => l.line === line);
-  const v = row?.values[colId];
-  return typeof v === 'number' ? v : 0;
-}
-
 /**
  * Rows with Navigate By data, ordered by value.
  * Ascending visits the earlier line first on a tie; descending visits the later line first.
@@ -308,7 +333,10 @@ function metricValue(file: SourceFileModel, line: number, colId: string): number
 function hotLines(file: SourceFileModel, col: string, desc: boolean): number[] {
   const rows = file.lines
     .filter((l) => hasNavigateData(l.values[col]))
-    .map((l) => ({ line: l.line, value: metricValue(file, l.line, col) }));
+    .map((l) => {
+      const v = l.values[col];
+      return { line: l.line, value: typeof v === 'number' ? v : 0 };
+    });
   rows.sort((a, b) => {
     if (a.value !== b.value) return desc ? b.value - a.value : a.value - b.value;
     return desc ? b.line - a.line : a.line - b.line;
@@ -449,11 +477,6 @@ function selectedCaret(): number | null {
   return sourceLine.value;
 }
 
-function lineHasNavigateData(file: SourceFileModel, line: number, col: string): boolean {
-  const row = file.lines.find((l) => l.line === line);
-  return hasNavigateData(row?.values[col]);
-}
-
 /**
  * Next/previous data row relative to a gap caret. The stale source line is
  * the row just left, so stepping from it skips that row.
@@ -461,9 +484,11 @@ function lineHasNavigateData(file: SourceFileModel, line: number, col: string): 
 function stepFromGap(file: SourceFileModel, col: string, docRow: number, dir: 1 | -1): number | null {
   const layout = sparseLayout(file);
   if (!layout) return null;
+  const valuesByLine = new Map<number, SourceLineMetrics['values']>();
+  for (const line of file.lines) valuesByLine.set(line.line, line.values);
   const data = layout
     .map((line, i) => ({ line, doc: i + 1 }))
-    .filter((r) => r.line > 0 && lineHasNavigateData(file, r.line, col));
+    .filter((r) => r.line > 0 && hasNavigateData(valuesByLine.get(r.line)?.[col]));
   if (dir === 1) return data.find((r) => r.doc > docRow)?.line ?? null;
   for (let i = data.length - 1; i >= 0; i--) {
     if (data[i]!.doc < docRow) return data[i]!.line;
@@ -705,6 +730,11 @@ watch(
     sourceNoContentCard.value,
   ],
   () => {
+    // A boot failure removes the canvas: drop the caret row it can no longer paint.
+    if (suduLoadError.value) {
+      sourceLine.value = null;
+      sourceDocRow.value = null;
+    }
     // The pick mounts or unmounts with these sources, so re-observe it too.
     void nextTick(() => {
       syncPaneBars();
@@ -978,6 +1008,7 @@ onBeforeUnmount(() => {
           ref="asmPane"
           class="pr-source-view__pane-body"
           :file="model.assembly"
+          :locale="locale"
           :current-line="asmLine"
           :correlated-lines="correlatedAsm"
           :match-lines="asmMatchLines"

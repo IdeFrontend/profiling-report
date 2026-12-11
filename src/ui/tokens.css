@@ -89,6 +89,18 @@
   scrollbar-color: auto;
 }
 
+/*
+ * 8px mirrors the `::-webkit-scrollbar` width of a metrics body, so the header
+ * labels and the rows below stay in one column before a measurement arrives.
+ * Each metrics table publishes `--pr-scrollbar-gutter-w` from the first
+ * measurement with its measured value or 0, so that override always wins;
+ * `var(--pr-scrollbar-w)` covers the no-JavaScript case only.
+ */
+:root,
+.pr-root {
+  --pr-scrollbar-w: 8px;
+}
+
 .pr-root ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
