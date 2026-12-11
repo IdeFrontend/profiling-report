@@ -7,7 +7,7 @@ Primary committed emulate fixture and playground sample (sibling [`gelu_workspac
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
 | SHA-256 | `805212b5edb4426f0d708d3cc267d396b05c2e534141da0967c8adf657431a04` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md)) |
-| Contract DB objects | 124 (101 tables + 23 views), 162250 rows total |
+| Contract DB objects | 124 (101 tables + 23 views), 162375 rows total |
 | Leaf embeds | `manifest.json` + **61** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)

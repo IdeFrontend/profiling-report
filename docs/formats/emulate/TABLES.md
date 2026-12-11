@@ -15,7 +15,7 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Source DB | `0000_gelu_npu_emulated.db` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 124 / 101 / 23 |
-| `total_rows` (all objects) | 162250 |
+| `total_rows` (all objects) | 162375 |
 | Leaf embeds | `manifest.json` + **61** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 
@@ -32,7 +32,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); FileId/LineNum maps; lights Source tab |
 | [`SourceFiles`](SourceFiles.csv.md) | table | 1 | Demo inject (#184 / [DATA-61](../../context/decisions/DATA.md)); AscendC-ish `gelu_custom.cpp` |
 | [`SourceLines`](SourceLines.csv.md) | table | 72 | Demo inject; source text for Source pane |
-| [`SourceLineMetrics`](SourceLineMetrics.csv.md) | table | 48 | Demo inject; sparse line metrics incl. cross-conflicts |
+| [`SourceLineMetrics`](SourceLineMetrics.csv.md) | view | 48 | Demo inject; sparse line metrics incl. cross-conflicts |
 | [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | Demo inject; detail rows data-only this slice |
 | [`MemoryRWAccesses`](MemoryRWAccesses.csv.md) | table | 34832 | Packed; **not** a heat source ([DATA-50](../../context/decisions/DATA.md)) |
 | [`UbRwAccesses`](UbRwAccesses.csv.md) | table | 34832 | Packed; **not** a heat source (Layout+Cells SSOT) |
@@ -113,7 +113,7 @@ Row counts are CSV data rows. `HintMessages`, `InstructionHints`, `KernelHints`,
 | [`VectorUtilizations`](VectorUtilizations.csv.md) | table | 480 | yes | Analyzer input (viewer: `Roofline*.csv`) |
 | [`SourceInstructions`](SourceInstructions.csv.md) | table | 0 | no (empty) | Source / analyzer join (empty on gelu) |
 | [`AsmMetrics`](AsmMetrics.csv.md) | view | 924 | **yes** (demo) | Source \| SASS listing + metrics; lights `'sourceTab'` ([DATA-53](../../context/decisions/DATA.md) / [DATA-61](../../context/decisions/DATA.md)) |
-| [`SourceFiles`](SourceFiles.csv.md) / [`SourceLines`](SourceLines.csv.md) / [`SourceLineMetrics`](SourceLineMetrics.csv.md) | table | 1 / 72 / 48 | **yes** (demo) | Source pane text + line metrics; AsmMetrics FileId/LineNum maps ([DATA-61](../../context/decisions/DATA.md)) |
+| [`SourceFiles`](SourceFiles.csv.md) / [`SourceLines`](SourceLines.csv.md) / [`SourceLineMetrics`](SourceLineMetrics.csv.md) | table / table / view | 1 / 72 / 48 | **yes** (demo) | Source pane text + line metrics; AsmMetrics FileId/LineNum maps ([DATA-61](../../context/decisions/DATA.md)) |
 | [`UbBankConflictsCross`](UbBankConflictsCross.csv.md) | table | 12 | **yes** (demo) | Detail rows packed; UI uses AsmMetrics column ([DATA-61](../../context/decisions/DATA.md)) |
 | [`VfIPC`](VfIPC.csv.md) | table | 32 | yes | SIMD/SIMT VF IPC |
 | [`VfSimtIPC`](VfSimtIPC.csv.md) | table | 0 | no (empty) | needs SIMT IPC path |
