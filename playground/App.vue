@@ -24,6 +24,11 @@ const FILE_FIXTURES = {
   npu160: { name: 'example160.rep', url: '/data/example160.rep' },
   vector_muladd: { name: 'vector_muladd_plain.npu-rep', url: '/data/vector_muladd_plain.npu-rep' },
   gelu: { name: 'gelu.npu-rep', url: '/data/gelu.npu-rep' },
+  /** Same as gelu but SourceLines omitted — Pick source workspace → data/demo/gelu_custom.cpp. */
+  gelu_workspace: {
+    name: 'gelu_workspace.npu-rep',
+    url: '/data/gelu_workspace.npu-rep',
+  },
   /** #180 AICore utilization smoke (JSON + Occupancy CSV + short PipeTrace). */
   aicore_util: { name: 'aicore_util.npu-rep', url: '/data/aicore_util.npu-rep' },
   /** #182 SIMD bank-conflict args on DetailParameter (tiny non-LFS pack). */
@@ -351,6 +356,10 @@ onMounted(async () => {
           :href="fixtureHref('gelu')"
           data-testid="fixture-gelu"
         >gelu.npu-rep</a>
+        <a
+          :href="fixtureHref('gelu_workspace')"
+          data-testid="fixture-gelu-workspace"
+        >gelu_workspace.npu-rep</a>
         <a
           :href="fixtureHref('aicore_util')"
           data-testid="fixture-aicore-util"
