@@ -1277,6 +1277,12 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.swimlaneModel).not.toBeNull();
     expect(adapted.swimlaneModel!.processes.length).toBeGreaterThan(0);
     expect(adapted.swimlaneModel!.maxTime).toBeGreaterThan(adapted.swimlaneModel!.minTime);
+    // #335 / #336: gelu carries no §11.14 catalog, only the native producer trace;
+    // that trace is the one pipe-trace row that keeps 流水视图显示 visible.
+    expect(adapted.timelineTraces).toEqual([
+      { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
+    ]);
+    expect(adapted.selectedTimelineTraceId).toBe('pipeTrace');
     // DATA-57: gelu Trace packs populated ph:C util pipes → CounterTrack processes.
     const counterProcs = adapted.swimlaneModel!.processes.filter((p) =>
       p.id.startsWith('p-counter-'),
@@ -1456,6 +1462,34 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.swimlaneModel!.maxTime - adapted.swimlaneModel!.minTime).toBe(100_000);
   });
 
+  it('PR-ASIM-007: native-only trace stays visible as the single pipe-trace menu row (#336)', () => {
+    const native = adaptEmulate({
+      'manifest.json': enc.encode(exportCatalogManifest()),
+      'core_0_tracing_report_0.json': enc.encode(minimalTraceUs()),
+    });
+    expect(native.timelineTraces).toEqual([
+      { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
+    ]);
+    expect(native.selectedTimelineTraceId).toBe('pipeTrace');
+    expect(native.timelineTraceModels?.pipeTrace).toBe(native.swimlaneModel);
+
+    // A §11.14 catalog still wins and keeps its own rows.
+    const catalogOnly = adaptEmulate({
+      'manifest.json': enc.encode(exportCatalogManifest()),
+      'PipeTrace.json': enc.encode(minimalTraceUs()),
+    });
+    expect(catalogOnly.timelineTraces).toEqual([
+      { id: 'pipeTrace', embedName: 'PipeTrace.json' },
+    ]);
+
+    // Metrics-only packs have no timeline, so they expose no selector row.
+    const metricsOnly = adaptEmulate({ 'manifest.json': enc.encode(exportCatalogManifest()) });
+    expect(metricsOnly.swimlaneModel).toBeNull();
+    expect(metricsOnly.timelineTraces).toBeUndefined();
+    expect(metricsOnly.selectedTimelineTraceId).toBeUndefined();
+    expect(metricsOnly.timelineTraceModels).toBeUndefined();
+  });
+
   it('PR-ASIM-007: merges multiple native core_*_tracing_report_*.json (remapped pids; numeric core order)', () => {
     const core = (pid: number, name: string) =>
       JSON.stringify({
@@ -1475,6 +1509,13 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.swimlaneModel).not.toBeNull();
     expect(adapted.swimlaneModel!.processes.length).toBe(2);
     expect(adapted.swimlaneModel!.processes.map((p) => p.name)).toEqual(['AIC2', 'AIC10']);
+    // Merged cores stay one timeline, named in numeric core order.
+    expect(adapted.timelineTraces).toEqual([
+      {
+        id: 'pipeTrace',
+        embedName: 'core_2_tracing_report_0.json+core_10_tracing_report_0.json',
+      },
+    ]);
   });
 
   it('PR-ASIM-007: remaps numeric-string pids across native cores', () => {

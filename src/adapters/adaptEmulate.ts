@@ -11,6 +11,7 @@ import type {
   ReportCapability,
   ReportViewModel,
   SwimlaneModel,
+  TimelineTraceOption,
 } from '../domain/types';
 import { hasDependencies } from '../domain/dependencies';
 import { chromeTraceToSwimlane } from './chromeTraceToSwimlane';
@@ -353,12 +354,15 @@ export function adaptEmulate(
   // misleading displayTimeUnit:"ns" on native emulate traces.
   let swimlaneModel: SwimlaneModel | null = null;
   let counterTraceJson: unknown | null = null;
+  /** Producer basename of the native fallback trace (`a+b` when cores are merged). */
+  let nativeTraceName: string | null = null;
   const catalog = buildTimelineTraceBundle(payloads, pipeOccupancy);
   if (catalog) {
     swimlaneModel = catalog.swimlaneModel;
   } else {
     const trace = findEmulateTracePayload(payloads);
     if (trace) {
+      nativeTraceName = trace.name;
       try {
         counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
       } catch {
@@ -521,6 +525,15 @@ export function adaptEmulate(
   // mergeCounterTracksFromTrace returns a new model. The catalog map still
   // holds the pre-merge object, and the trace selector installs that object.
   // Prefer fully decorated catalog entries; keep selected identical to swimlaneModel.
+  // Without a catalog the native producer trace is the pipe trace, exposed as the
+  // one 流水视图显示 row so the toolbar control stays visible (#336).
+  const nativeTraces: TimelineTraceOption[] | undefined =
+    !catalog && swimlaneModel && nativeTraceName
+      ? [{ id: 'pipeTrace', embedName: nativeTraceName }]
+      : undefined;
+  const timelineTraces = catalog?.timelineTraces ?? nativeTraces;
+  const selectedTimelineTraceId =
+    catalog?.selectedTimelineTraceId ?? (nativeTraces ? 'pipeTrace' : undefined);
   const timelineTraceModels =
     timelineTraceModelsDecorated ??
     (catalog && swimlaneModel
@@ -528,18 +541,15 @@ export function adaptEmulate(
           ...catalog.timelineTraceModels,
           [catalog.selectedTimelineTraceId]: swimlaneModel,
         }
-      : catalog?.timelineTraceModels);
+      : catalog?.timelineTraceModels ??
+        (nativeTraces && swimlaneModel ? { pipeTrace: swimlaneModel } : undefined));
 
   return {
     swimlaneModel,
     reportModel,
     capabilities,
-    ...(catalog
-      ? {
-          timelineTraces: catalog.timelineTraces,
-          selectedTimelineTraceId: catalog.selectedTimelineTraceId,
-          timelineTraceModels,
-        }
+    ...(timelineTraces && selectedTimelineTraceId && timelineTraceModels
+      ? { timelineTraces, selectedTimelineTraceId, timelineTraceModels }
       : {}),
   };
 }

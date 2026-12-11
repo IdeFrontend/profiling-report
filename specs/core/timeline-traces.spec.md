@@ -20,7 +20,7 @@ Unmatched kinds (including design **stat**) are omitted until a matched embed ex
 
 **Adapt.** Each present catalog file builds a `SwimlaneModel` via `chromeTraceToSwimlane` with `sourceTimeUnit: 'us'`. **AdaptedReport** carries **timelineTraces**, **selectedTimelineTraceId**, and **timelineTraceModels**. Default selection prefers **pipeTrace** when present, else the first catalog hit.
 
-**Fallback.** When the catalog is empty, compute uses classic `trace.json` (ns); emulate uses PipeTrace-or-native-merge as before. Classic `trace.json` is never a menu row.
+**Fallback.** When the catalog is empty, compute uses classic `trace.json` (ns); emulate uses PipeTrace-or-native-merge as before. The emulate native `*_tracing_report_*.json` fallback (single or merged cores) is exposed as one **pipeTrace** entry in **timelineTraces** with **selectedTimelineTraceId** / **timelineTraceModels**, so 流水视图显示 stays visible without a catalog ([DATA-56](../../docs/context/decisions/DATA.md), [adapt-emulate](./adapt-emulate.spec.md)). Classic `trace.json` is never a menu row.
 
 **统计分析.** `overviewSeries` from Sampling.json shows only while the active catalog id is **pipeTrace**, or when the catalog is absent. Communication / warpOccupy hide the charts ([DATA-56](../../docs/context/decisions/DATA.md)).
 
