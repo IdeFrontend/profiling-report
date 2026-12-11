@@ -33,7 +33,7 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 
-## Packed embeds (61)
+## Packed embeds (64)
 
 61 contract CSVs + `manifest.json`, plus:
 
@@ -48,6 +48,6 @@ Mem util CounterTrack pipes injected 2026-11-18 into `core_0_tracing_report_0.js
 
 Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggregation: `AsmMetrics.csv` (924 PCs with `ExecutionCount` / `TickCount` / `RelTime` + non-null `UBCrossInstructionBankConflicts` on memory-ish PCs; `WarpOccupancy`, `VectorUtilization`, and `UBBankConflicts` left empty) and `UbBankConflictsCross.csv` (12 detail rows, data-only). Also ships demo `SourceFiles` / `SourceLines` / `SourceLineMetrics` (AscendC-ish `gelu_custom.cpp`, FileId/LineNum on AsmMetrics) so both Source and SASS panes show Cross-Instruction Bank Conflicts. [DATA-61](../docs/context/decisions/DATA.md) / #184.
 
-**Workspace-pick sibling:** [`gelu_workspace.npu-rep`](gelu_workspace.npu-rep) is the same leaf with `SourceLines` omitted (`SourceFiles` + `SourceLineMetrics` + AsmMetrics maps kept). Source pane shows the missing-embed placeholder and **Pick source workspace** ([UI-64](../docs/context/decisions/UI.md)). On-disk text lives at [`demo/gelu_custom.cpp`](demo/gelu_custom.cpp) — in playground open `gelu_workspace.npu-rep`, go to 源码, pick a folder that contains `gelu_custom.cpp` (e.g. `data/demo/`).
+**Workspace-pick sibling:** [`gelu_workspace.npu-rep`](gelu_workspace.npu-rep) is the same leaf with `SourceLines` omitted (`SourceFiles` + `SourceLineMetrics` + AsmMetrics maps kept; catalog `total_rows` 162303). Source pane shows the missing-embed placeholder and **Pick source workspace** ([UI-64](../docs/context/decisions/UI.md)). On-disk text lives at [`demo/gelu_custom.cpp`](demo/gelu_custom.cpp) — in playground open `gelu_workspace.npu-rep`, go to 源码, pick a folder that contains `gelu_custom.cpp` (e.g. `data/demo/`).
 
 SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` filled with multi-reason `StallsJson` (totals from `SIMDSamplingStats`) + `SIMDStallReasonTypes.csv` so Assembly stack bars paint ([DATA-64](../docs/context/decisions/DATA.md) / #183).
