@@ -1,6 +1,6 @@
 {
   "name": "dsh-profiling-report",
-  "version": "0.2.1",
+  "version": "0.2.4",
   "description": "DeepSeek Harness plugin: open Ascend/CANN .npu-rep archives natively in the sidebar (Vue viewer mount) and optionally export interactive HTML.",
   "keywords": [
     "deepseek-harness",

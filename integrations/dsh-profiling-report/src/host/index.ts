@@ -37,6 +37,27 @@ interface HostContext {
   tools: { register(definition: unknown): unknown }
   connection: ConnectionFace
   effect(effect: () => unknown, label?: string): unknown
+  /** Nested Cordis inject; absent on minimal test hosts. */
+  inject?(deps: readonly string[], callback: (scope: InjectedScope) => void): unknown
+}
+
+/** The live Session surface this plugin needs: the durable header with its id and cwd. */
+export interface LiveSession {
+  header?: { id?: unknown; cwd?: unknown }
+}
+
+interface SessionsFace {
+  get(id: string): LiveSession | undefined
+}
+
+interface WorkingDirectoryFace {
+  get(session: LiveSession): string | undefined
+}
+
+export interface InjectedScope {
+  sessions?: SessionsFace
+  workingDirectory?: WorkingDirectoryFace
+  inject?(deps: readonly string[], callback: (scope: InjectedScope) => void): unknown
 }
 
 function json(value: unknown, status = 200): Response {
@@ -109,11 +130,54 @@ function envRoots(): string[] {
   return (process.env.DSH_PROFILING_REPORT_ROOTS ?? '').split(delimiter)
 }
 
+/**
+ * Live host services captured through nested inject. They let a Files-opened
+ * preview resolve its tab session's working directory host-side, without
+ * trusting request bodies and without env configuration.
+ */
+let liveSessions: SessionsFace | undefined
+let liveWorkingDirectory: WorkingDirectoryFace | undefined
+
+/** Effective working directory of a live session, resolved host-side. */
+function liveSessionCwd(sessionId: string | undefined): string | undefined {
+  const id = sessionId?.trim()
+  if (!id || !liveSessions) return undefined
+  let session: LiveSession | undefined
+  try {
+    session = liveSessions.get(id)
+  } catch {
+    return undefined
+  }
+  if (!session) return undefined
+  if (liveWorkingDirectory) {
+    try {
+      const directory = liveWorkingDirectory.get(session)
+      if (typeof directory === 'string' && directory.trim()) return directory.trim()
+    } catch {
+      // Fall back to the durable header when the optional service is unavailable.
+    }
+  }
+  const cwd = session.header?.cwd
+  return typeof cwd === 'string' && cwd.trim() ? cwd.trim() : undefined
+}
+
 function routeRoots(sessionId: string | undefined): string[] {
-  return routeRootsFor(sessionId, envRoots(), sessionWorkspaces)
+  const id = sessionId?.trim()
+  const live = liveSessionCwd(id)
+  const learned = id ? sessionWorkspaces.get(id) : undefined
+  if (!id || !live) return routeRootsFor(id, envRoots(), sessionWorkspaces)
+  // The live working directory is the session's effective workspace: it
+  // replaces the cwd learned from the durable header, so a session that moved
+  // does not keep serving its previous directory. Directories of inputs the
+  // tools accepted stay allowed.
+  const workspaces = new Map(sessionWorkspaces)
+  workspaces.set(id, { cwd: live, extraRoots: learned?.extraRoots ?? new Set() })
+  return routeRootsFor(id, envRoots(), workspaces)
 }
 
 function sessionWorkspaceFor(sessionId: string | undefined): string | undefined {
+  const live = liveSessionCwd(sessionId)
+  if (live) return live
   const id = sessionId?.trim()
   return id ? sessionWorkspaces.get(id)?.cwd : undefined
 }
@@ -173,6 +237,21 @@ function formatComparisonSummary(
 }
 
 export function apply(ctx: HostContext): void {
+  liveSessions = undefined
+  liveWorkingDirectory = undefined
+  // Resolve live sessions through nested inject so a profile without these
+  // services still mounts the plugin; routes fall back to tool-learned roots.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['sessions'], (scope) => {
+      if (!scope.sessions) return
+      liveSessions = scope.sessions
+      if (typeof scope.inject !== 'function') return
+      scope.inject(['workingDirectory'], (directoryScope) => {
+        if (directoryScope.workingDirectory) liveWorkingDirectory = directoryScope.workingDirectory
+      })
+    })
+  }
+
   ctx.tools.register(defineTool({
     name: 'npu_rep_html',
     description:

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { apply } from '../src/host/index.ts'
+import { apply, type InjectedScope, type LiveSession } from '../src/host/index.ts'
 import { BASE64_TOO_LARGE_CODE, MAX_JSON_ENVELOPE_BYTES } from '../src/shared/routes.ts'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -21,9 +21,30 @@ interface TestRoute {
   fetch(request: Request): Response | Promise<Response>
 }
 
-function bootPlugin(): { tools: Map<string, TestTool>; routes: Map<string, TestRoute> } {
+interface BootOptions {
+  /** Live sessions the host resolves by id, as `ctx.sessions.get()` does. */
+  sessions?: Map<string, LiveSession>
+  /** Effective directory overrides, as `ctx.workingDirectory.get()` does. */
+  workingDirectories?: Map<string, string>
+}
+
+function bootPlugin(options: BootOptions = {}): { tools: Map<string, TestTool>; routes: Map<string, TestRoute> } {
   const tools = new Map<string, TestTool>()
   const routes = new Map<string, TestRoute>()
+  const sessions = options.sessions ?? new Map<string, LiveSession>()
+  const workingDirectories = options.workingDirectories ?? new Map<string, string>()
+  const sessionsService = { get: (id: string) => sessions.get(id) }
+  const workingDirectoryService = {
+    get: (session: LiveSession) => {
+      const id = typeof session.header?.id === 'string' ? session.header.id : ''
+      return id ? workingDirectories.get(id) : undefined
+    },
+  }
+  const scope: InjectedScope = {
+    sessions: sessionsService,
+    workingDirectory: workingDirectoryService,
+    inject: (_deps, callback) => callback(scope),
+  }
   apply({
     tools: {
       register: (definition: unknown) => {
@@ -37,6 +58,7 @@ function bootPlugin(): { tools: Map<string, TestTool>; routes: Map<string, TestR
       },
     },
     effect: (effect: () => unknown) => effect(),
+    inject: (_deps, callback) => callback(scope),
   })
   return { tools, routes }
 }
@@ -124,6 +146,105 @@ test('preview /bytes still rejects a path no tool accepted in that session', asy
   const res = await postBytes(routes, { input: report, sessionId: 'session-no-tool-call' })
   assert.equal(res.status, 403)
   const body = await res.json() as { error?: { code?: string } }
+  assert.equal(body.error?.code, 'dsh-profiling-report/path-not-allowed')
+})
+
+test('preview /bytes reads a report from the live session working directory', async (t) => {
+  const base = await tempDir(t)
+  const workspace = join(base, 'workspace')
+  const otherWorkspace = join(base, 'other-workspace')
+  const reports = join(base, 'reports')
+  await mkdir(workspace)
+  await mkdir(otherWorkspace)
+  await mkdir(reports)
+  const inside = join(workspace, 'inside.npu-rep')
+  const otherOwn = join(otherWorkspace, 'own.npu-rep')
+  const outside = join(reports, 'outside.npu-rep')
+  await writeFile(inside, 'INSIDE')
+  await writeFile(otherOwn, 'OTHER')
+  await writeFile(outside, 'OUTSIDE')
+
+  const { routes } = bootPlugin({
+    sessions: new Map([
+      ['session-live', { header: { id: 'session-live', cwd: workspace } }],
+      ['session-other', { header: { id: 'session-other', cwd: otherWorkspace } }],
+    ]),
+  })
+
+  // No tool execution and no env roots: the live session workspace is enough.
+  const absolute = await postBytes(routes, { input: inside, sessionId: 'session-live' })
+  assert.equal(absolute.status, 200)
+  assert.equal(await absolute.text(), 'INSIDE')
+
+  // A relative Files path resolves against the same live workspace.
+  const relative = await postBytes(routes, { input: 'inside.npu-rep', sessionId: 'session-live' })
+  assert.equal(relative.status, 200)
+
+  // A second live session resolves only its own workspace: the request's
+  // session id selects one host-resolved directory and does not grant another
+  // live session's workspace.
+  const otherOwnRead = await postBytes(routes, { input: 'own.npu-rep', sessionId: 'session-other' })
+  assert.equal(otherOwnRead.status, 200)
+  assert.equal(await otherOwnRead.text(), 'OTHER')
+  const otherReadsLive = await postBytes(routes, { input: inside, sessionId: 'session-other' })
+  assert.equal(otherReadsLive.status, 403)
+
+  // An id that names no live session adds no roots of its own.
+  const unknownSession = await postBytes(routes, { input: inside, sessionId: 'session-unknown' })
+  assert.equal(unknownSession.status, 403)
+
+  // A body-supplied cwd/roots still cannot widen the allowlist.
+  const forged = await postBytes(routes, {
+    input: outside,
+    sessionId: 'session-live',
+    cwd: reports,
+    roots: [reports],
+  })
+  assert.equal(forged.status, 403)
+})
+
+test('preview /bytes prefers the effective live directory over the session header', async (t) => {
+  const base = await tempDir(t)
+  const original = join(base, 'original')
+  const changed = join(base, 'changed')
+  const elsewhere = join(base, 'elsewhere')
+  await mkdir(original)
+  await mkdir(changed)
+  await mkdir(elsewhere)
+  const report = join(changed, 'run.npu-rep')
+  const staleReport = join(original, 'old.npu-rep')
+  const acceptedReport = join(elsewhere, 'accepted.npu-rep')
+  await writeFile(report, 'REPORT-BYTES')
+  await writeFile(staleReport, 'STALE-BYTES')
+  await writeFile(acceptedReport, 'ACCEPTED-BYTES')
+
+  const { tools, routes } = bootPlugin({
+    sessions: new Map([['session-changed', { header: { id: 'session-changed', cwd: original } }]]),
+    workingDirectories: new Map([['session-changed', changed]]),
+  })
+
+  // Tools run in the session learn its durable header cwd `original`, which is
+  // stale once the live working directory has moved to `changed`.
+  const open = tools.get('npu_rep_open')
+  assert.ok(open)
+  await open.execute({ path: report }, execFor('session-changed', original))
+  // Inputs the tools accepted outside the workspace stay readable.
+  await open.execute({ path: 'accepted.npu-rep', cwd: elsewhere }, execFor('session-changed', original))
+
+  const res = await postBytes(routes, { input: report, sessionId: 'session-changed' })
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), 'REPORT-BYTES')
+
+  const accepted = await postBytes(routes, { input: acceptedReport, sessionId: 'session-changed' })
+  assert.equal(accepted.status, 200)
+  assert.equal(await accepted.text(), 'ACCEPTED-BYTES')
+
+  // The effective directory replaces the learned durable header cwd instead of
+  // leaving it as a second root: a report under the stale header directory is
+  // denied even after the tools learned it.
+  const stale = await postBytes(routes, { input: staleReport, sessionId: 'session-changed' })
+  assert.equal(stale.status, 403)
+  const body = await stale.json() as { error?: { code?: string } }
   assert.equal(body.error?.code, 'dsh-profiling-report/path-not-allowed')
 })
 

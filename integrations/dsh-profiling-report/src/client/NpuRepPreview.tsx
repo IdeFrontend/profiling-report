@@ -515,7 +515,9 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
           null,
           createElement('p', { className: 'dpr-error' }, mode === 'native' ? t('loadFailed') : t('convertFailed')),
           createElement('p', null, phase.kind === 'error' ? phase.message : ''),
-          createElement('p', null, t('hint')),
+          // The Files/HTML hint only explains the iframe convert path; on a
+          // native load failure it misdiagnoses the actual error.
+          mode === 'native' ? null : createElement('p', null, t('hint')),
           createElement('button', { type: 'button', onClick: retry }, t('retry')),
         ),
     ),

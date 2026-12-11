@@ -54,6 +54,8 @@ interface FileResourceMeta {
 }
 
 interface SlotComponentProps {
+  /** Session that owns this session-scoped document tab. */
+  sessionId?: string
   /** `dsh-resource://file/…` address string from DocumentBodyOwner. */
   resourceAddress?: string
   content?: {
@@ -142,7 +144,10 @@ function PreviewBody(props: SlotComponentProps & {
   const meta = address && props.useResource ? props.useResource(address).value : undefined
   const path = filePathOf(props, meta)
   const content = props.content
-  const sessionId = props.useTabInfo?.()?.tab?.sessionId
+  // `useTabInfo` is a slot helper: call it unconditionally so the hook count
+  // never depends on whether the slot supplied `sessionId`.
+  const tabSessionId = props.useTabInfo?.()?.tab?.sessionId
+  const sessionId = props.sessionId ?? tabSessionId
   const onLoaded = useCallback((version?: unknown) => {
     content?.loaded?.(typeof version === 'string' ? version : meta?.version ?? 'npu-rep')
   }, [content, meta?.version])
@@ -179,7 +184,10 @@ function ComparePreviewBody(props: SlotComponentProps & {
   const descriptorPath = filePathOf(props, meta)
   const content = props.content
   const revision = content?.revision
-  const sessionId = props.useTabInfo?.()?.tab?.sessionId
+  // `useTabInfo` is a slot helper: call it unconditionally so the hook count
+  // never depends on whether the slot supplied `sessionId`.
+  const tabSessionId = props.useTabInfo?.()?.tab?.sessionId
+  const sessionId = props.sessionId ?? tabSessionId
   const [state, setState] = useState<CompareState>({ kind: 'loading' })
 
   useEffect(() => {
