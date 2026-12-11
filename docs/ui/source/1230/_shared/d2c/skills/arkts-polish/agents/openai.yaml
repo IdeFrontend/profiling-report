@@ -1,0 +1,6 @@
+interface:
+  display_name: "ArkTS 单稿润色"
+  short_description: "润色算法生成的单稿参考代码，保留原稿构图、文字资源与状态契约"
+  default_prompt: "使用 $arkts-polish 润色这份算法生成的单稿 ETS，另存参考代码，并沿用现有鸿蒙工程的布局约定。"
+policy:
+  allow_implicit_invocation: true
