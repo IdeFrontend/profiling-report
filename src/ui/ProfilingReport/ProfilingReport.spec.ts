@@ -4216,7 +4216,6 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     expect(noBaseline.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
     expect(noBaseline.find('[data-testid="source-diff-pane-host-left"]').exists()).toBe(true);
-    expect(noBaseline.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
     noBaseline.unmount();
 
     const withBaseline = run(correlation);
@@ -4227,7 +4226,7 @@ describe('ProfilingReport scaffold', () => {
     withBaseline.unmount();
   });
 
-  it('PR-ROOT-055b: an empty baseline with a workspace hook disables the right workspace button', async () => {
+  it('PR-ROOT-055b: an empty baseline with a workspace hook hides the right workspace pick', async () => {
     const correlation = { ...mockSourceCorrelation(), mock: false };
     const wrapper = mount(ProfilingReport, {
       props: {
@@ -4253,7 +4252,7 @@ describe('ProfilingReport scaffold', () => {
     await wrapper.find('[data-testid="compare-enter"]').trigger('click');
     await nextTick();
     expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

@@ -245,6 +245,33 @@ describe('SuduCodePane boot', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-043m: boot does not reclaim focus moved to an external control', async () => {
+    const file = mockSourceCorrelation().files[0]!;
+    const fake = fakeSuduApi();
+    const pool = deferred<SuduWorkerPool>();
+    runtime.loadSuduApi.mockResolvedValue(fake);
+    runtime.getSuduWorkerPool.mockReturnValue(pool.promise);
+    const wrapper = mount(SuduCodePane, {
+      props: { file, workerUrl: '/sudu/worker.js' },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const host = wrapper.get('[data-testid="sudu-editor-host"]').element as HTMLElement;
+    host.focus();
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    outside.focus();
+
+    pool.resolve({ getNumThreads: () => 3 } as unknown as SuduWorkerPool);
+    await flushPromises();
+    await nextTick();
+
+    expect(document.activeElement).toBe(outside);
+    expect(vi.mocked(fake.newEditor).mock.results[0]?.value.focus).not.toHaveBeenCalled();
+    outside.remove();
+    wrapper.unmount();
+  });
+
   it('PR-SOURCE-043l: a failed retry moves focus back to the fallback', async () => {
     const file = mockSourceCorrelation().files[0]!;
     const fake = fakeSuduApi();
@@ -455,6 +482,30 @@ describe('SuduCodePane boot', () => {
     const hint = card.get('.pr-sudu-pane__empty-hint');
     expect(card.attributes('aria-labelledby')).toBe(hint.attributes('id'));
     expect(document.activeElement).toBe(card.element);
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-017: a metric divider cancels its pointerdown default action', async () => {
+    const file = mockSourceCorrelation().files[0]!;
+    runtime.loadSuduApi.mockResolvedValue(fakeSuduApi());
+    runtime.getSuduWorkerPool.mockResolvedValue({
+      getNumThreads: () => 3,
+    } as unknown as SuduWorkerPool);
+    const wrapper = mount(SuduCodePane, {
+      props: { file, workerUrl: '/sudu/worker.js' },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const handle = wrapper.get('[data-testid="source-col-resize"]');
+    const event = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 100,
+      pointerId: 1,
+    });
+    handle.element.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
     wrapper.unmount();
   });
 

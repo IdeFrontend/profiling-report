@@ -59,6 +59,12 @@ const rightFiles = computed<SourceFileModel[]>(() => props.baseline?.files ?? []
 const baselineEmpty = computed(() => !props.baseline || props.baseline.files.length === 0);
 /** The open report without files gets the same explicit empty left pane. */
 const currentEmpty = computed(() => props.current.files.length === 0);
+watch([currentEmpty, baselineEmpty], ([empty, baseline], [wasEmpty]) => {
+  activeSide.value = empty ? (baseline ? 'left' : 'right') : 'left';
+  if (wasEmpty && !empty) {
+    void nextTick(() => focusActivePane(currentViewRowFor('left') ?? undefined));
+  }
+}, { immediate: true });
 
 const EMPTY_FILE: SourceFileModel = { id: '', path: '', metricsColumns: [], lines: [], text: '' };
 
@@ -368,16 +374,16 @@ const rightByLine = computed(() => valuesByLine(rightFile.value));
 function focusPane(side: PaneSide, event?: Event): void {
   // A metrics row click marks the shared current row; it must not move the focus.
   if (event?.target instanceof Element && event.target.closest('tr[data-line]')) return;
+  if (side === 'left' && currentEmpty.value) {
+    activeSide.value = baselineEmpty.value ? 'left' : 'right';
+    return;
+  }
   if (side === 'right' && baselineEmpty.value) {
-    activeSide.value = 'left';
+    if (!currentEmpty.value) activeSide.value = 'left';
     return;
   }
   activeSide.value = side;
 }
-
-watch(baselineEmpty, (empty) => {
-  if (empty) activeSide.value = 'left';
-});
 
 function activeByLine(): Map<number, SourceFileModel['lines'][number]['values']> {
   return activeSide.value === 'right' ? rightByLine.value : leftByLine.value;
@@ -495,8 +501,9 @@ function markViewRow(
 }
 
 /** Focus the active pane's canvas so Sudu draws the caret glyph on nav jumps. */
-function focusActivePane(row1: number): void {
+function focusActivePane(row1?: number): void {
   const pane = activeSide.value === 'right' ? rightPane.value : leftPane.value;
+  pane?.requestFocusAfterBoot();
   pane?.focusCurrentRow(row1);
 }
 

@@ -349,7 +349,6 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   window.addEventListener('pointerup', onMetricResizeWindowUp);
   window.addEventListener('pointercancel', onMetricResizeWindowUp);
   e.preventDefault();
-  e.stopPropagation();
 }
 
 function onMetricColResizeMove(e: PointerEvent) {
@@ -392,6 +391,12 @@ const paneStyle = computed(() => ({
 }));
 
 const booting = ref(false);
+
+function mayRestoreFocus(focusWasInPane: boolean): boolean {
+  if (!focusWasInPane) return false;
+  const active = document.activeElement;
+  return active == null || active === document.body || editorHost.value?.contains(active) === true;
+}
 
 async function boot() {
   if (editor || booting.value) return;
@@ -467,21 +472,31 @@ async function boot() {
       }
     }
     waitForGeom();
-    if (focusWasInPane) void nextTick(() => editorHost.value?.focus());
+    void nextTick(() => {
+      if (mayRestoreFocus(focusWasInPane)) editorHost.value?.focus();
+    });
   } catch (e) {
     if (disposed) return;
     // The disposed canvas drops focus to <body>; move it to the surviving surface.
-    const paneHadFocus = rootEl.value?.contains(document.activeElement) ?? false;
+    const focusAtFailure = rootEl.value?.contains(document.activeElement) ?? false;
+    const activeBeforeDispose = document.activeElement;
+    const restoreFocus =
+      mayRestoreFocus(focusWasInPane || focusAtFailure) ||
+      ((focusWasInPane || focusAtFailure) && activeBeforeDispose === rootEl.value);
     // A throw after the editor exists must release it so a later boot retries.
     disposeEditor();
     // A placeholder keeps its card: the failure belongs to the file it replaced.
     if (missingSource.value) {
-      if (paneHadFocus) void nextTick(() => noContentEl.value?.focus());
+      void nextTick(() => {
+        if (restoreFocus) noContentEl.value?.focus();
+      });
       return;
     }
     loadError.value = e instanceof Error ? e.message : String(e);
     ready.value = true; // show fallback
-    if (paneHadFocus || focusWasInPane) void nextTick(() => fallbackEl.value?.focus());
+    void nextTick(() => {
+      if (restoreFocus) fallbackEl.value?.focus();
+    });
   } finally {
     booting.value = false;
   }
@@ -913,15 +928,19 @@ watch(
     // Before the await, so a currentLine watch cannot move the old document.
     ignoreCaret = true;
     caretDocRow.value = null;
+    const focusWasInPane = rootEl.value?.contains(document.activeElement) ?? false;
+    let previousModel: TextModel | null = null;
     try {
       const api = await loadSuduApi();
       if (disposed || !editor || !pool || !model) return;
       const prev = model;
+      previousModel = prev;
       model = createModel(api, file);
       // setModel resets lastNotifiedCaretLine and always notifies line 1.
       // That echo would undo a file-switch clear (PR-SOURCE-015).
       ignoreCaret = true;
       editor.setModel(model);
+      previousModel = null;
       prev.dispose();
       readGeom();
       applySearchHighlights();
@@ -929,14 +948,28 @@ watch(
       else clearLine();
     } catch (e) {
       // A failed swap must release the gate and the old document for the next file.
+      const focusAtFailure = rootEl.value?.contains(document.activeElement) ?? false;
+      const activeBeforeDispose = document.activeElement;
+      const restoreFocus =
+        mayRestoreFocus(focusWasInPane || focusAtFailure) ||
+        ((focusWasInPane || focusAtFailure) && activeBeforeDispose === rootEl.value);
+      if (previousModel && previousModel !== model) previousModel.dispose();
       disposeEditor();
+      caretDocRow.value = null;
+      emit('update:caretDoc', null);
       // A placeholder keeps its card: the failure belongs to the file it replaced.
       if (missingSource.value) {
         ready.value = true;
+        void nextTick(() => {
+          if (restoreFocus) noContentEl.value?.focus();
+        });
         return;
       }
       loadError.value = e instanceof Error ? e.message : String(e);
       ready.value = true;
+      void nextTick(() => {
+        if (restoreFocus) fallbackEl.value?.focus();
+      });
     } finally {
       ignoreCaret = false;
     }

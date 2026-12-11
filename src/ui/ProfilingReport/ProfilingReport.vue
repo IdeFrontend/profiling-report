@@ -1540,10 +1540,15 @@ async function onPickReportSourceWorkspace() {
   if (requests.length === 0) return;
   // The dialog can outlive the report it was opened for: capture both identities
   // before awaiting and drop the result when the loaded report changed.
-  sourceResolveGen += 1;
   const sourceGenAtOpen = sourceLoadGen;
   const propModelAtOpen = props.reportModel;
-  const picked = await pick(requests);
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] source workspace pick failed:', cause);
+    return;
+  }
   if (!picked) return;
   const swapped = props.reportModel
     ? props.reportModel !== propModelAtOpen
@@ -1570,7 +1575,13 @@ async function onPickBaselineSourceWorkspace() {
   if (!row || !pack || !model || !pick) return;
   const requests = baselinePickRequests(pack);
   if (requests.length === 0) return;
-  const picked = await pick(requests);
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] baseline workspace pick failed:', cause);
+    return;
+  }
   if (!picked) return;
   if (disposed) return;
   // The dialog can outlive the pair it opened for: drop the result when the
@@ -1749,6 +1760,7 @@ onBeforeUnmount(() => {
   disposed = true;
   // Any dialog still open must not overwrite the next report's source.
   sourceResolveGen += 1;
+  baselineResolveGen += 1;
   cancelViewWindowAnim();
   cancelCollapseAnim();
   collapseAnim.value = null;

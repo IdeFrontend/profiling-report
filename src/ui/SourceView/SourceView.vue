@@ -759,7 +759,7 @@ watch(sourceView, (mode, prev) => {
   void nextTick(() => {
     syncPaneBars();
     bindPaneBarObserver();
-    if (mode === 'asm') syncOrigin.value = null;
+    if (mode !== 'asm') syncOrigin.value = null;
     if (prev === 'source') revealMountedAsm();
   });
 });

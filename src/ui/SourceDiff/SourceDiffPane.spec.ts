@@ -322,7 +322,7 @@ describe('SourceDiffPane', () => {
     }
   });
 
-  it('PR-DIFF-109: a row this side lacks renders no occupancy capsule', async () => {
+  it('PR-DIFF-107: a row this side lacks renders no occupancy capsule', async () => {
     const barMetrics: SourceFileModel = {
       ...metrics,
       metricsColumns: [{ id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' }],
@@ -2602,10 +2602,10 @@ describe('SourceDiffPane', () => {
     expect(wrapper.find('.pr-src-diff-pane__bar [data-testid="source-diff-workspace-pick-right"]').exists()).toBe(
       false,
     );
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(true);
     expect(
       wrapper.findAll(
-        '[data-testid="source-diff-workspace-pick-right"], [data-testid="source-diff-workspace-right"]',
+        '[data-testid="source-diff-workspace-pick-right"]',
       ),
     ).toHaveLength(1);
     const pick = wrapper.get('[data-testid="source-diff-workspace-pick-right"]');
@@ -2842,7 +2842,7 @@ describe('SourceDiffPane', () => {
     const beforeStall = pct(stall);
     const beforeOcc = pct(occupancy);
     await handle.trigger('pointerdown', { button: 0, clientX: 100, pointerId: 1 });
-    await handle.trigger('pointermove', { clientX: 160, pointerId: 1 });
+    await handle.trigger('pointermove', { clientX: 160, pointerId: 1, buttons: 1 });
     await handle.trigger('pointerup', { pointerId: 1 });
     await nextTick();
     expect(pct(cycles)).toBeGreaterThan(beforeCycles);
@@ -3315,6 +3315,67 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(view.getCaretPos().lineNumber).toBe(2);
     expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a window pointermove with no button held ends the press', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, pointerId: 1 });
+    window.dispatchEvent(new PointerEvent('pointermove', { buttons: 0, pointerId: 1 }));
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'table' });
+    await nextTick();
+    expect(view.setCaretPos).toHaveBeenCalledWith({ lineNumber: 2, column: 1 });
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a right-button move keeps the press live', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 2, pointerId: 1 });
+    await host.trigger('pointermove', { buttons: 2, pointerId: 1 });
+    view.setTheme.mockClear();
+    view.setCaretPos.mockClear();
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme).not.toHaveBeenCalled();
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1 }));
+    await nextTick();
+    expect(view.setTheme).not.toHaveBeenCalled();
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 2, pointerId: 1 }));
+    await nextTick();
+    expect(view.setTheme).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-237: a second pointer cannot end the first press', async () => {
+    const rows = [
+      row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' }),
+      row({ kind: 'same', leftLine: 2, rightLine: 2, leftText: 'b', rightText: 'b' }),
+    ];
+    const wrapper = await mountPane(rows, 'right', metrics, { currentViewRow: 1 });
+    const view = sudu.views.at(-1)!;
+    const host = wrapper.get('.pr-src-diff-pane__editor');
+    await host.trigger('pointerdown', { button: 0, pointerId: 1 });
+    await host.trigger('pointermove', { buttons: 0, pointerId: 2 });
+    view.setCaretPos.mockClear();
+    view.setTheme.mockClear();
+    await wrapper.setProps({ currentViewRow: 2, currentViewRowOrigin: 'caret' });
+    await nextTick();
+    expect(view.setCaretPos).not.toHaveBeenCalled();
+    expect(view.setTheme).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
@@ -4298,6 +4359,7 @@ describe('SourceDiffPane', () => {
     // The shared mark moves while the drag is held: the pane drops the write.
     await wrapper.setProps({ currentViewRow: 2 });
     await nextTick();
+    view.caretLine = 2;
     view.setCaretPos.mockClear();
     view.setTheme.mockClear();
     window.dispatchEvent(new Event('pointerup'));

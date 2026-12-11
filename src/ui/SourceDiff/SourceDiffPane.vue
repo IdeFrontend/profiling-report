@@ -274,6 +274,12 @@ const domId = useId().replace(/:/g, '');
 const containerId = `pr-src-diff-${domId}`;
 const noContentHintId = `${containerId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
+
+function focusIsLocal(): boolean {
+  const viewRoot = rootEl.value?.closest('.pr-src-diff') ?? rootEl.value;
+  const active = document.activeElement;
+  return active === viewRoot || (active != null && editorHost.value?.contains(active) === true);
+}
 /** No-content card, so a blanked side that held focus does not drop it to body. */
 const noContentEl = ref<HTMLElement | null>(null);
 const editorHost = ref<HTMLElement | null>(null);
@@ -420,6 +426,8 @@ let pendingScroll: { devicePos: number; dpr: number } | null = null;
 /** Pointer gesture window: a moved press is a drag and must keep its selection. */
 let pointerDown = false;
 let pointerMoved = false;
+let pointerButton: number | null = null;
+let pointerIdAtDown: number | null = null;
 /** This pane, not the sibling, received the press that the window release ends. */
 let pointerPressed = false;
 
@@ -579,6 +587,10 @@ function endMetricResizeSession() {
 }
 
 function onMetricResizeWindowMove(e: PointerEvent) {
+  if (e.buttons === 0) {
+    endMetricResizeSession();
+    return;
+  }
   metricResizeSession?.move(e.clientX);
 }
 
@@ -607,7 +619,6 @@ function onMetricColResizeDown(colId: string, e: PointerEvent) {
   window.addEventListener('pointerup', onMetricResizeWindowUp);
   window.addEventListener('pointercancel', onMetricResizeWindowUp);
   e.preventDefault();
-  e.stopPropagation();
 }
 
 /** Tell the sibling pane the same visual offset, in device px and the live ratio that produced it. */
@@ -769,10 +780,10 @@ function applyCurrentViewRow(
  * Navigation jump: focus this canvas, then write the caret for the jumped row.
  * Sudu paints the caret glyph only while the canvas has focus.
  */
-function focusCurrentRow(row1: number): void {
+function focusCurrentRow(row1?: number): void {
   if (!view || blankedGutter.value) return;
   view.focus();
-  applyCurrentViewRow(row1);
+  if (row1 != null) applyCurrentViewRow(row1);
 }
 
 /** Metrics row click marks both panes through select-view-row and never scrolls either plane. A filler row has no source line on this side, so this metrics plane deliberately ignores the click (PR-DIFF-234). The canvas path differs: it marks the view row through the sibling side. */
@@ -803,8 +814,8 @@ function markDocLine(docLine: number): void {
   const viewIndex = props.rows.findIndex((r) => sideLine(r) === docLine);
   if (viewIndex < 0) return;
   revealViewRowIfOutside(viewIndex + 1);
-  // Apply the row locally first: the caret arrived here, so this pane can band it now.
-  applyCurrentViewRow(viewIndex + 1, 'caret');
+  // Before the model lands ranges, the parent rejects row marks for baseline views.
+  if (props.rowsFromModel) applyCurrentViewRow(viewIndex + 1, 'caret');
   emit('select-view-row', viewIndex + 1, 'caret');
 }
 
@@ -821,12 +832,16 @@ function onCaretLine(lineNumber: number): void {
 
 /** Capture document caret before SideDiff's canvas mousedown moves it. */
 function onEditorPointerDownCapture(event: PointerEvent): void {
+  if (event.button !== 0 && event.button !== 2) return;
   // The right button opens the Copy menu. Snapshot the selected text now, before
   // the menu opens; Sudu keeps the selection because its mousedown handler skips
   // every non-left button.
   if (event.button === 2) copyMenuText.value = suduSelectionText();
+  if (pointerPressed) return;
   pointerDown = true;
   pointerPressed = true;
+  pointerButton = event.button;
+  pointerIdAtDown = event.pointerId;
   pointerMoved = false;
   if (!view) return;
   caretAtPointerDown = sideDiffCaretLine(view);
@@ -834,18 +849,39 @@ function onEditorPointerDownCapture(event: PointerEvent): void {
 
 /** SideDiff paints a drag selection itself; a moved press marks the drag window. */
 function onEditorPointerMove(event: PointerEvent): void {
+  if (event.pointerId !== undefined && event.pointerId !== pointerIdAtDown) return;
   // A released button reports a move with no buttons held; only a live press drags.
-  if (pointerDown && event.buttons !== 0) pointerMoved = true;
+  const buttonBits = [1, 4, 2];
+  const held = pointerButton != null && (event.buttons & (buttonBits[pointerButton] ?? 0)) !== 0;
+  if (pointerDown && pointerButton === 0 && held) pointerMoved = true;
   // The same move means the release handler was missed: end the press.
-  else if (pointerDown) pointerDown = false;
+  else if (pointerDown && !held) {
+    pointerDown = false;
+    pointerPressed = false;
+    pointerMoved = false;
+    appliedRow = undefined;
+    pointerButton = null;
+    pointerIdAtDown = null;
+    const row1 = props.currentViewRow ?? null;
+    appliedRow = row1;
+    const row = row1 == null ? null : props.rows[row1 - 1];
+    const painted = row != null && sideLine(row) != null && !blankedGutter.value;
+    paintedViewRow.value = painted ? row1 : null;
+    paintCanvasRanges();
+    if (view) setRowTheme(view, painted && row1 != null && caretAtViewRow(view, row1) ? row1 : null);
+  }
 }
 
-function onEditorPointerUp(): void {
+function onEditorPointerUp(event: PointerEvent): void {
+  if (event.pointerId !== undefined && event.pointerId !== pointerIdAtDown) return;
+  if (event.type !== 'pointercancel' && pointerButton != null && event.button !== undefined && event.button !== pointerButton) return;
   const pressed = pointerPressed;
   pointerPressed = false;
   const dragged = pointerMoved;
   pointerDown = false;
   pointerMoved = false;
+  pointerButton = null;
+  pointerIdAtDown = null;
   // The window listener also hears a release from the sibling pane; that pane owns the paint.
   if (!pressed) return;
   if (!view) return;
@@ -865,7 +901,7 @@ function onEditorPointerUp(): void {
   const painted = row != null && sideLine(row) != null && !blankedGutter.value;
   paintedViewRow.value = painted ? row1 : null;
   paintCanvasRanges();
-  setRowTheme(view, painted ? row1 : null);
+  setRowTheme(view, painted && row1 != null && caretAtViewRow(view, row1) ? row1 : null);
 }
 
 /** View row under the pointer. The canvas paints at `lineHeight * i - scroll`, so add the scroll. */
@@ -1031,9 +1067,12 @@ function onTableGutter(width: number): void {
   scrollbarGutterW.value = width;
 }
 
+let focusAfterBoot: Element | null | undefined;
+
 async function boot(): Promise<void> {
   if (blankedGutter.value) return;
-  if (booting || view || disposed || !props.workers) return;
+  if (booting || view || disposed) return;
+  if (!props.workers) return;
   booting = true;
   try {
     const api = await loadSuduApi();
@@ -1084,6 +1123,16 @@ async function boot(): Promise<void> {
     // A Navigate By that landed before boot still needs the caret / theme.
     appliedRow = undefined;
     applyCurrentViewRow(props.currentViewRow ?? null, 'table');
+    const focusIntent = focusAfterBoot;
+    focusAfterBoot = undefined;
+    const active = document.activeElement;
+    const focusWasLost = active == null || active === document.body;
+    const focusIntentIsValid =
+      focusIntent !== undefined &&
+      (active === focusIntent || focusWasLost || focusIsLocal());
+    if (props.focused && (focusIntentIsValid || focusIsLocal() || focusWasLost)) {
+      focusCurrentRow(props.currentViewRow ?? undefined);
+    }
     loadError.value = null;
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : String(e);
@@ -1157,7 +1206,16 @@ watch(blankedGutter, (blanked) => {
   appliedRow = undefined;
   // A blanked side has no boot to fail; a real side that lost its boot retries.
   if (blanked) loadError.value = null;
-  else if (!view) void boot();
+  else if (!view) {
+    void boot();
+  } else if (props.focused) {
+    void nextTick(() => {
+      const active = document.activeElement;
+      if (props.focused && (focusIsLocal() || active == null || active === document.body)) {
+        focusCurrentRow(props.currentViewRow ?? undefined);
+      }
+    });
+  }
   applyCurrentViewRow(props.currentViewRow ?? null, 'table');
   // The editor unmounts with the card; move focus there instead of dropping it.
   if (blanked && props.focused) void nextTick(() => noContentEl.value?.focus());
@@ -1197,6 +1255,7 @@ watch(
 
 onMounted(() => {
   window.addEventListener('resize', onViewportResize);
+  window.addEventListener('pointermove', onEditorPointerMove);
   window.addEventListener('pointerup', onEditorPointerUp);
   window.addEventListener('pointercancel', onEditorPointerUp);
   void boot();
@@ -1206,6 +1265,7 @@ onBeforeUnmount(() => {
   disposed = true;
   closeCopyMenu();
   window.removeEventListener('resize', onViewportResize);
+  window.removeEventListener('pointermove', onEditorPointerMove);
   window.removeEventListener('pointerup', onEditorPointerUp);
   window.removeEventListener('pointercancel', onEditorPointerUp);
   endMetricResizeSession();
@@ -1254,7 +1314,11 @@ function getScrollCss(): number {
   return tableScrollEl.value?.scrollTop ?? scrollCss.value;
 }
 
-defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow });
+function requestFocusAfterBoot(): void {
+  if (!view) focusAfterBoot = document.activeElement;
+}
+
+defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterBoot });
 </script>
 
 <template>

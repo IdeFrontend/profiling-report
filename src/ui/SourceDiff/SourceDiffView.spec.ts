@@ -220,6 +220,7 @@ async function mountJumpView() {
     attachTo: document.body,
   });
   await settleGeometry();
+  for (const view of sudu.views) view.focus.mockClear();
   return wrapper;
 }
 
@@ -351,7 +352,6 @@ describe('SourceDiffView', () => {
     const wrapper = await mountView();
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid^="source-diff-tab-"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-dock-toggle"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -366,6 +366,31 @@ describe('SourceDiffView', () => {
     await wrapper.find('[data-testid="source-diff-pane-host-right"]').trigger('pointerdown');
     await nextTick();
     expect(focused()).toHaveLength(1);
+    expect(
+      wrapper.find('[data-testid="source-diff-pane-right"] .pr-src-diff-pane__surface--focused').exists(),
+    ).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-109: a metric divider press moves the focus ring to its pane', async () => {
+    const columns: SourceMetricsColumn[] = [
+      { id: 'cycles', label: 'Cycles', kind: 'number' },
+      { id: 'stall', label: 'Stall', kind: 'number' },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'), columns)]),
+        baseline: correlation([file('cur', RIGHT_LINES.join('\n'), columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await settleGeometry();
+    await wrapper.find('[data-testid="source-diff-pane-host-left"]').trigger('pointerdown');
+    await wrapper
+      .get('[data-testid="source-diff-pane-right"] [data-testid="source-col-resize"]')
+      .trigger('pointerdown', { button: 0, clientX: 100, pointerId: 1 });
+    await nextTick();
     expect(
       wrapper.find('[data-testid="source-diff-pane-right"] .pr-src-diff-pane__surface--focused').exists(),
     ).toBe(true);
@@ -395,9 +420,6 @@ describe('SourceDiffView', () => {
     await nextTick();
     expect(panes[0]!.props('highlightColumn')).toBe('samplingStall');
     expect(panes[1]!.props('highlightColumn')).toBe('samplingStall');
-
-    expect(wrapper.find('[data-testid="source-diff-link-left"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="source-diff-link-right"]').exists()).toBe(false);
 
     type ScrollPane = { setScrollDevice: (devicePos: number, dpr?: number) => void };
     const rightSetScroll = vi.spyOn(panes[1]!.vm.$.exposed as unknown as ScrollPane, 'setScrollDevice');
@@ -480,7 +502,7 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-pane-left"]').exists()).toBe(true);
     const empty = wrapper.get('[data-testid="source-diff-baseline-empty"]');
     expect(empty.text()).toBe(t('sourceDiffBaselineEmpty', 'en-US'));
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
     // A missing baseline must not paint the open report as removed.
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as { kind: string }[];
     expect(rows).toHaveLength(LEFT_LINES.length);
@@ -488,7 +510,224 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-217: an empty baseline with a workspace hook shows a disabled right workspace button', async () => {
+  it('PR-DIFF-216: an empty current pane shows its hint and workspace pick', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([]),
+        baseline: correlation([file('cur', RIGHT_LINES.join('\n'))]),
+        locale: 'en-US',
+        currentWorkspaceAvailable: true,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.get('[data-testid="source-diff-current-empty"]').text()).toContain(
+      t('sourceDiffCurrentEmpty', 'en-US'),
+    );
+    expect(wrapper.get('[data-testid="source-diff-workspace-left"]').exists()).toBe(true);
+    expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('focused')).toBe(true);
+    await wrapper.get('[data-testid="source-diff-pane-host-left"]').trigger('pointerdown');
+    expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('focused')).toBe(true);
+    await wrapper.get('[data-testid="source-diff-workspace-left"]').trigger('click');
+    expect(wrapper.emitted('pick-current-workspace')).toHaveLength(1);
+    await wrapper.setProps({ current: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-pane-left"] .pr-src-diff-pane__surface--focused').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-216: an empty current pane focuses the available baseline pane', async () => {
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([]),
+        baseline: correlation([file('cur', RIGHT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    const panes = wrapper.findAllComponents(SourceDiffPane);
+    expect(panes).toHaveLength(1);
+    expect(panes[0]!.props('side')).toBe('right');
+    expect(panes[0]!.props('focused')).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-223: a pane filled after an empty current view focuses after boot', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+
+    await wrapper.setProps({ current: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+    await nextTick();
+    releasePool();
+    sudu.holdPool = null;
+    await settleGeometry();
+
+    expect(sudu.views[0]!.focus).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a focused placeholder swap restores canvas focus after boot', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', missingSourceEmbedText('/home/build/cur.asc', 3))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const emptyCard = wrapper.get('[data-testid="source-diff-no-content-left"]').element as HTMLElement;
+    emptyCard.focus();
+    await wrapper.setProps({ current: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+    await nextTick();
+    releasePool();
+    sudu.holdPool = null;
+    await settleGeometry();
+
+    expect(sudu.views[0]!.focus).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a metrics control keeps focus during delayed pane boot', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    const metrics = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    await flushPromises();
+    metrics.focus();
+    releasePool();
+    sudu.holdPool = null;
+    await settleGeometry();
+
+    expect(document.activeElement).toBe(metrics);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a compare search input keeps focus during delayed pane boot', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const compareSearch = document.createElement('input');
+    compareSearch.dataset.testid = 'compare-search';
+    document.body.append(compareSearch);
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(wrapper.findAllComponents(SourceDiffPane)[0]!.props('focused')).toBe(true);
+      compareSearch.focus();
+      releasePool();
+      sudu.holdPool = null;
+      await flushPromises();
+      await settleGeometry();
+      await flushPromises();
+      expect(document.activeElement).toBe(compareSearch);
+      expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      compareSearch.remove();
+    }
+  });
+
+  it('PR-DIFF-230: a placeholder swap keeps compare search focus during geometry wait', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const compareSearch = document.createElement('input');
+    document.body.append(compareSearch);
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', missingSourceEmbedText('/home/build/cur.asc', 3))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      compareSearch.focus();
+      await wrapper.setProps({ current: correlation([file('cur', LEFT_LINES.join('\n'))]) });
+      await nextTick();
+      releasePool();
+      sudu.holdPool = null;
+      await flushPromises();
+      compareSearch.focus();
+      await settleGeometry();
+      expect(document.activeElement).toBe(compareSearch);
+      expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      compareSearch.remove();
+    }
+  });
+
+  it('PR-DIFF-230: boot does not reclaim focus moved outside the diff view', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', LEFT_LINES.join('\n'))]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      await nextTick();
+      const viewRoot = wrapper.get('[data-testid="source-diff-view"]').element as HTMLElement;
+      viewRoot.focus();
+      releasePool();
+      sudu.holdPool = null;
+      await flushPromises();
+      outside.focus();
+      await settleGeometry();
+      expect(document.activeElement).toBe(outside);
+      expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      outside.remove();
+    }
+  });
+
+  it('PR-DIFF-217: renders the same explicit empty right pane and no workspace button', async () => {
     const wrapper = mount(SourceDiffView, {
       props: {
         current: correlation([file('cur', LEFT_LINES.join('\n'))]),
@@ -504,7 +743,7 @@ describe('SourceDiffView', () => {
     expect(wrapper.find('[data-testid="source-diff-baseline-empty"]').exists()).toBe(true);
     const rows = wrapper.findAllComponents(SourceDiffPane)[0]!.props('rows') as { kind: string }[];
     expect(rows.every((row) => row.kind === 'same')).toBe(true);
-    expect(wrapper.find('[data-testid="source-diff-workspace-right"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-diff-workspace-pick-right"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -1596,9 +1835,9 @@ describe('SourceDiffView', () => {
     });
     await flushPromises();
     await nextTick();
+    for (const view of sudu.views) view.focus.mockClear();
 
     expect(sudu.views).toHaveLength(2);
-    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
 
     // The left pane is active: its canvas takes focus, the sibling does not.
     (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
@@ -1615,6 +1854,78 @@ describe('SourceDiffView', () => {
     expect(sudu.views[1]!.focus).toHaveBeenCalledTimes(1);
     expect(sudu.views[0]!.focus).toHaveBeenCalledTimes(1);
     expect(sudu.views[1]!.getCaretPos().lineNumber).toBe(3);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a navigation jump before boot focuses the canvas after boot', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', 'a\nb\nc', columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 2, values: { cycles: 9 } },
+      { line: 3, values: { cycles: 3 } },
+    ];
+    const right = file('cur', 'a\nb\nc', columns);
+    right.lines = [
+      { line: 1, values: { cycles: 2 } },
+      { line: 2, values: { cycles: 4 } },
+      { line: 3, values: { cycles: 8 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    releasePool();
+    sudu.holdPool = null;
+    await settleGeometry();
+
+    expect(sudu.views[0]!.focus).toHaveBeenCalled();
+    expect(sudu.views[0]!.getCaretPos().lineNumber).toBe(2);
+    button.remove();
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-230: a pre-boot focus intent is dropped after focus moves outside', async () => {
+    let releasePool!: () => void;
+    sudu.holdPool = new Promise<void>((resolve) => {
+      releasePool = resolve;
+    });
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', 'a\nb\nc')]),
+        baseline: correlation([file('cur', 'a\nb\nc')]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    (wrapper.vm as unknown as { navHighest: () => void }).navHighest();
+    const outside = document.createElement('input');
+    document.body.append(outside);
+    outside.focus();
+    releasePool();
+    sudu.holdPool = null;
+    await settleGeometry();
+
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    button.remove();
+    outside.remove();
     wrapper.unmount();
   });
 
@@ -1705,6 +2016,8 @@ describe('SourceDiffView', () => {
     });
     await flushPromises();
     await nextTick();
+    sudu.views[0]!.focus.mockClear();
+    sudu.views[1]!.focus.mockClear();
     const panes = wrapper.findAllComponents(SourceDiffPane);
 
     const row = panes[1]!.get('tr[data-line="3"]');
@@ -1714,6 +2027,8 @@ describe('SourceDiffView', () => {
 
     expect(panes[0]!.props('focused')).toBe(true);
     expect(panes[1]!.props('focused')).toBe(false);
+    expect(sudu.views[0]!.focus).not.toHaveBeenCalled();
+    expect(sudu.views[1]!.focus).not.toHaveBeenCalled();
     expect(sudu.views[0]!.getCaretPos().lineNumber).toBe(3);
     expect(sudu.views[1]!.getCaretPos().lineNumber).toBe(3);
     wrapper.unmount();

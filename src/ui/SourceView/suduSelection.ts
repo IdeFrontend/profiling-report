@@ -41,7 +41,7 @@ export function selectedTextFromSudu(editor: object | null): string | null {
   if (first == null) return null;
   if (left.line === right.line) return first.slice(left.char, right.char);
   const parts = [first.slice(left.char)];
-  const limit = eof ? lines.length : right.line;
+  const limit = eof ? lines.length - (lines[lines.length - 1] === '' ? 1 : 0) : right.line;
   for (let i = left.line + 1; i < limit; i++) parts.push(lines[i] ?? '');
   parts.push(eof ? '' : (lines[right.line] ?? '').slice(0, right.char));
   return parts.join('\n');
@@ -93,7 +93,14 @@ function readPos(pos: SuduPos | undefined): { line: number; char: number } | nul
   if (!pos) return null;
   const line = pos.$line ?? pos.$line1;
   const char = pos.$char ?? pos.$charPos;
-  if (line == null || char == null || !Number.isFinite(line) || !Number.isFinite(char)) return null;
+  if (
+    line == null ||
+    char == null ||
+    !Number.isFinite(line) ||
+    !Number.isFinite(char) ||
+    line < 0 ||
+    char < 0
+  ) return null;
   return { line, char };
 }
 

@@ -97,6 +97,20 @@ export function rowsFromRanges(
   let spanLeft = 0
   let spanRight = 0
   for (const range of ranges) {
+    if (
+      range.$lenL < 0 ||
+      range.$lenR < 0 ||
+      range.$fromL < 0 ||
+      range.$fromR < 0 ||
+      range.$fromL > spanLeft ||
+      range.$fromR > spanRight ||
+      (range.$lenL > 0 && range.$fromL !== spanLeft) ||
+      (range.$lenR > 0 && range.$fromR !== spanRight) ||
+      range.$fromL + range.$lenL > left.length ||
+      range.$fromR + range.$lenR > right.length
+    ) {
+      return null
+    }
     spanLeft += range.$lenL
     spanRight += range.$lenR
   }
