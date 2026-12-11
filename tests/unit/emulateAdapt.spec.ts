@@ -26,6 +26,7 @@ import {
   parseCoveragePercent,
 } from '../../src/adapters/aicoreUtilizationEmulate';
 import { buildCannbotPayload } from '../../src/domain/cannbot';
+import { MISSING_SOURCE_EMBED_PREFIX } from '../../src/adapters/sourceCorrelation/resolveSourceFile';
 import {
   NPU160_TYPE_CSV,
   NPU160_TYPE_JSON,
@@ -1405,6 +1406,27 @@ describe('npu-rep / loadReportSource profile routing', () => {
 
     const memoryPayload = buildCannbotPayload('memory', adapted.reportModel);
     expect((memoryPayload.data as { memoryTopology: unknown }).memoryTopology).toBeDefined();
+  });
+
+  it('PR-ASIM-009b: gelu_workspace.npu-rep lights sourceTab with missing-embed Source (UI-64 pick path)', () => {
+    const bytes = new Uint8Array(
+      readFileSync(resolve(__dirname, '../../data/gelu_workspace.npu-rep')),
+    );
+    const adapted = loadReportSource(bytes);
+    expect(adapted.capabilities).toContain('sourceTab');
+    const corr = adapted.reportModel.sourceCorrelation;
+    expect(corr?.mock).toBe(false);
+    expect(corr?.files.length).toBe(1);
+    expect(corr?.files[0]?.path).toContain('gelu_custom.cpp');
+    expect(corr?.files[0]?.text.startsWith(MISSING_SOURCE_EMBED_PREFIX)).toBe(true);
+    expect(corr?.files[0]?.sparse).toBe(true);
+    expect(
+      corr?.files[0]?.metricsColumns.some((c) => c.id === 'ubCrossInstructionBankConflicts'),
+    ).toBe(true);
+    expect(corr?.assembly.lines.length).toBe(924);
+    expect(
+      corr?.assembly.metricsColumns.some((c) => c.id === 'ubCrossInstructionBankConflicts'),
+    ).toBe(true);
   });
 
   it('PR-ASIM-021: simd_bank_conflicts.npu-rep ships conflict_count / conflict_instructions args (#182 / DATA-62)', () => {

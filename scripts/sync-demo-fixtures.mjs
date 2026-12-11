@@ -46,6 +46,7 @@ const copies = [
   ['data/ffn_dense.trace.json', 'ffn_dense.trace.json'],
   ['data/vector_muladd_plain.npu-rep', 'vector_muladd_plain.npu-rep'],
   ['data/gelu.npu-rep', 'gelu.npu-rep'],
+  ['data/gelu_workspace.npu-rep', 'gelu_workspace.npu-rep'],
   ['data/aicore_util.npu-rep', 'aicore_util.npu-rep'],
   ['data/simd_bank_conflicts.npu-rep', 'simd_bank_conflicts.npu-rep'],
   ['data/gather_2d.npu-rep', 'gather_2d.npu-rep'],
