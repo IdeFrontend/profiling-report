@@ -98,7 +98,8 @@ export interface TimelineTraceBundle {
 
 /**
  * Build one swimlane per present catalog embed. Returns null when the catalog
- * is empty (caller falls back to classic `trace.json` / emulate native merge).
+ * is empty, or when the selected default trace produced no model (caller falls
+ * back to classic `trace.json` / emulate native merge).
  */
 export function buildTimelineTraceBundle(
   payloads: Record<string, Uint8Array>,
