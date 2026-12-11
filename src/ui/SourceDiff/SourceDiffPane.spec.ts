@@ -69,17 +69,25 @@ const sudu = vi.hoisted(() => ({
   }[],
 }));
 
-const runtimeMock = vi.hoisted(() => ({ failLoad: false }));
+const runtimeMock = vi.hoisted(() => ({
+  failLoad: false,
+  /** When set, the mock import waits for this promise before it resolves. */
+  loadGate: null as Promise<void> | null,
+}));
 
 // Only `loadSuduApi` is controllable; every other runtime helper stays real.
 vi.mock('../SourceView/suduRuntime', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../SourceView/suduRuntime')>();
   return {
     ...actual,
-    loadSuduApi: (...args: Parameters<typeof actual.loadSuduApi>) =>
-      runtimeMock.failLoad
-        ? Promise.reject(new Error('boot failed'))
-        : actual.loadSuduApi(...args),
+    loadSuduApi: (...args: Parameters<typeof actual.loadSuduApi>) => {
+      const load = () =>
+        runtimeMock.failLoad
+          ? Promise.reject(new Error('boot failed'))
+          : actual.loadSuduApi(...args);
+      // Keep the plain call's timing except when a test parks the import.
+      return runtimeMock.loadGate ? runtimeMock.loadGate.then(load) : load();
+    },
   };
 });
 
@@ -255,6 +263,7 @@ async function nextFrames(count: number): Promise<void> {
 describe('SourceDiffPane', () => {
   beforeEach(() => {
     runtimeMock.failLoad = false;
+    runtimeMock.loadGate = null;
     sudu.sides.length = 0;
     sudu.views.length = 0;
     sudu.args.length = 0;
@@ -1751,6 +1760,40 @@ describe('SourceDiffPane', () => {
       expect.objectContaining({ 19: '#1a1a1a', 21: '#1a1a1a' }),
     );
     real.unmount();
+  });
+
+  it('PR-DIFF-228: a placeholder that replaces real text during the import boots no editor', async () => {
+    let release!: () => void;
+    runtimeMock.loadGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics: { ...metrics, text: 'int main() { return 0; }\n' },
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await nextTick();
+    // The real file parks its boot on the pending import: no editor exists yet.
+    expect(sudu.views).toHaveLength(0);
+    await wrapper.setProps({
+      metrics: { ...metrics, text: missingSourceEmbedText('/home/build/k.asc', 1) },
+    });
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
+    release();
+    await flushPromises();
+    await nextFrames(2);
+    // The resolved import must not create an editor for the placeholder that replaced the file.
+    expect(sudu.views).toHaveLength(0);
+    expect(wrapper.find('[data-testid="source-diff-no-content-left"]').exists()).toBe(true);
+    wrapper.unmount();
   });
 
   it('PR-DIFF-237: a placeholder swap re-applies the current row', async () => {

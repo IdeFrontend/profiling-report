@@ -1037,7 +1037,7 @@ async function boot(): Promise<void> {
   booting = true;
   try {
     const api = await loadSuduApi();
-    if (disposed || !editorHost.value || !props.workers) return;
+    if (disposed || !editorHost.value || !props.workers || blankedGutter.value) return;
     suduApi = api;
     editorHost.value.id = containerId;
     view = api.newSideDiff(

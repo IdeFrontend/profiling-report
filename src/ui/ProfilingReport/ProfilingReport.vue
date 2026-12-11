@@ -724,8 +724,7 @@ const compareSourceKey = computed(() => {
   return row && pack ? compareSourceKeyOf(row, pack) : '';
 });
 /** Both workspace chips follow the host hook alone: the picker receives every file
- * with a path, packed text included. The empty baseline pane still renders its
- * disabled button while the hook exists. */
+ * with a path, packed text included. */
 const baselineWorkspaceAvailable = computed(() => props.pickSourceWorkspace != null);
 // A host swap replaces every baseline pack; overlays key on the old packs.
 watch(
@@ -1573,6 +1572,7 @@ async function onPickBaselineSourceWorkspace() {
   if (requests.length === 0) return;
   const picked = await pick(requests);
   if (!picked) return;
+  if (disposed) return;
   // The dialog can outlive the pair it opened for: drop the result when the
   // selected baseline changed while the pick was open. A same-baseline pack
   // refresh or operator change keeps the files and replays them on that pair.
