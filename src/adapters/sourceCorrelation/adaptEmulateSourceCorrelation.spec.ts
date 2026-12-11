@@ -94,6 +94,10 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(model!.files[0]!.text).toContain('mul();');
     expect(model!.files[0]!.sourceToAsm?.get(3)).toEqual([1]);
     expect(model!.files[0]!.sourceToAsm?.get(5)).toEqual([2]);
+    expect([...model!.files[0]!.referenceLines!.entries()]).toEqual([
+      [3, 'void kernel() {'],
+      [5, '  mul();'],
+    ]);
     expect(model!.files[0]!.sparse).toBe(true);
     expect(model!.files[0]!.lineCount).toBe(5);
     expect(model!.asmToSource.get(1)).toEqual({ fileId: '7', line: 3 });
@@ -113,6 +117,14 @@ describe('adaptEmulateSourceCorrelation', () => {
       ['relTime', 'bar'],
       ['warpOccupancy', 'bar'],
       ['vectorUtilization', 'percent'],
+    ]);
+  });
+
+  it('PR-SRC-023: located SourceLines rows fill referenceLines for drift checks', () => {
+    const model = adaptEmulateSourceCorrelation(fullElfPayloads());
+    expect([...model!.files[0]!.referenceLines!.entries()]).toEqual([
+      [3, 'void kernel() {'],
+      [5, '  mul();'],
     ]);
   });
 

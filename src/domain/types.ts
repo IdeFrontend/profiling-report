@@ -572,6 +572,27 @@ export interface SourceLineMetrics {
   stallBreakdown?: SourceStallBreakdown[];
 }
 
+/** One pack-recorded source line that disagrees with the local file text. */
+export interface SourceMismatchSample {
+  line: number;
+  /** Text recorded in the pack (`objdump.txt` annotation / `SourceLines.csv`). */
+  expected: string;
+  /** Local text at that line; `null` when the local file is shorter. */
+  actual: string | null;
+}
+
+/** A filled placeholder file whose local text is out of sync with the pack. */
+export interface SourceFileMismatch {
+  fileId: string;
+  path: string;
+  /** Number of pack-recorded lines the local text covers. */
+  comparedLines: number;
+  /** Number of those lines whose text differs (or that the local file lacks). */
+  mismatchedLines: number;
+  /** First few differences, capped for the notification. */
+  samples: SourceMismatchSample[];
+}
+
 /** One editable buffer (high-level source file or the SASS listing). */
 export interface SourceFileModel {
   id: string;
@@ -602,6 +623,12 @@ export interface SourceFileModel {
    */
   sparse?: boolean;
   /**
+   * Pack-authoritative source snippets, keyed by 1-based line. Compute fills it
+   * from `objdump.txt` source annotations; emulate from `SourceLines.csv` rows.
+   * Detection input only — the view renders `text`.
+   */
+  referenceLines?: ReadonlyMap<number, string>;
+  /**
    * Source line (1-based) → assembly line numbers. On source files only;
    * omitted / empty on the assembly buffer.
    */
@@ -619,6 +646,11 @@ export interface SourceCorrelationModel {
   asmToSource: Map<number, { fileId: string; line: number }>;
   navigateBy: string[];
   mock: boolean;
+  /**
+   * Placeholder files a host / workspace pick filled with text that disagrees
+   * with the pack's recorded snippets. Empty / omitted when every fill matches.
+   */
+  sourceMismatches?: SourceFileMismatch[];
 }
 
 export type ViewFullCsvPayload = {

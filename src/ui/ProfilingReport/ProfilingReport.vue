@@ -55,6 +55,7 @@ import {
   type ReportOperator,
   type ReportViewModel,
   type SourceCorrelationModel,
+  type SourceFileMismatch,
   type SelectedEvent,
   type SwimEvent,
   type SwimlaneModel,
@@ -731,6 +732,35 @@ const reportSourceNeedsResolve = computed(() =>
 const baselineSourceNeedsResolve = computed(() =>
   modelNeedsSourceResolve(compareBaselineModel.value),
 );
+/** Filled source files whose text disagrees with the pack's recorded lines. */
+const sourceMismatches = computed<SourceFileMismatch[]>(() => [
+  ...(report.value?.sourceCorrelation?.sourceMismatches ?? []),
+  ...(compareMode.value ? compareBaselineModel.value?.sourceMismatches ?? [] : []),
+]);
+/** Shown once per mismatch set; a new set (other files / counts) reopens it. */
+const sourceMismatchOpen = ref(false);
+const dismissedSourceMismatchKey = ref('');
+const sourceMismatchKey = computed(() =>
+  sourceMismatches.value
+    .map((mismatch) => `${mismatch.fileId}:${mismatch.mismatchedLines}/${mismatch.comparedLines}`)
+    .sort()
+    .join('|'),
+);
+watch(
+  sourceMismatchKey,
+  (key) => {
+    if (!key) {
+      sourceMismatchOpen.value = false;
+      return;
+    }
+    if (key !== dismissedSourceMismatchKey.value) sourceMismatchOpen.value = true;
+  },
+  { immediate: true },
+);
+function closeSourceMismatch() {
+  dismissedSourceMismatchKey.value = sourceMismatchKey.value;
+  sourceMismatchOpen.value = false;
+}
 /** The right workspace button shows only with a host hook: enabled for placeholders,
  * disabled inside the empty state, hidden for packed text. */
 const baselineWorkspaceAvailable = computed(
@@ -1788,6 +1818,11 @@ function onRootKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && htmlExportOpen.value) {
     e.preventDefault();
     closeHtmlExportDialog();
+    return;
+  }
+  if (e.key === 'Escape' && sourceMismatchOpen.value) {
+    e.preventDefault();
+    closeSourceMismatch();
     return;
   }
   if (e.key === 'Escape' && (viewState.value.measureMode || viewState.value.measureRange)) {
@@ -3057,6 +3092,51 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     </Transition>
 
     <div
+      v-if="sourceMismatchOpen && sourceMismatches.length > 0"
+      class="pr-export-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pr-source-mismatch-title"
+      data-testid="source-mismatch-dialog"
+    >
+      <div class="pr-export-modal__card pr-source-mismatch">
+        <h3
+          id="pr-source-mismatch-title"
+          class="pr-export-modal__title"
+        >
+          {{ t('sourceMismatchTitle', locale) }}
+        </h3>
+        <p class="pr-source-mismatch__body">
+          {{ t('sourceMismatchBody', locale) }}
+        </p>
+        <ul class="pr-source-mismatch__files">
+          <li
+            v-for="mismatch in sourceMismatches"
+            :key="mismatch.fileId"
+            class="pr-source-mismatch__file"
+          >
+            <span class="pr-source-mismatch__path">{{ mismatch.path }}</span>
+            <span class="pr-source-mismatch__count">
+              {{
+                t('sourceMismatchLines', locale)
+                  .replace('{mismatched}', String(mismatch.mismatchedLines))
+                  .replace('{compared}', String(mismatch.comparedLines))
+              }}
+            </span>
+          </li>
+        </ul>
+        <button
+          type="button"
+          class="pr-export-modal__cancel"
+          data-testid="source-mismatch-close"
+          @click="closeSourceMismatch"
+        >
+          {{ t('closePanel', locale) }}
+        </button>
+      </div>
+    </div>
+
+    <div
       v-if="htmlExportOpen"
       class="pr-export-modal"
       role="dialog"
@@ -3485,5 +3565,47 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 .pr-export-modal__cancel:hover {
   background: #1e2a3e;
   color: #ffffff;
+}
+
+.pr-source-mismatch {
+  max-width: min(520px, calc(100% - 32px));
+}
+
+.pr-source-mismatch__body {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #d4d4d4;
+}
+
+.pr-source-mismatch__files {
+  max-height: 220px;
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.pr-source-mismatch__file {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-top: 1px solid #4a4a4a;
+  font-size: 12px;
+  color: #e6e6e6;
+}
+
+.pr-source-mismatch__path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.pr-source-mismatch__count {
+  flex: none;
+  color: #fbbf24;
 }
 </style>
