@@ -72,11 +72,31 @@ describe('OverviewCharts', () => {
     expect(wrap.text()).toContain('统计分析');
     expect(wrap.find('[data-series-id="CUBE"]').text()).toContain('CUBE');
     expect(wrap.find('[data-series-id="VECTOR"]').text()).toContain('VECTOR');
+    expect(wrap.find('[data-testid="overview-header-hide"]').exists()).toBe(true);
     expect(wrap.find('.pr-overview-stroke').exists()).toBe(true);
     expect(wrap.find('.pr-overview-fill').exists()).toBe(true);
     const strokes = wrap.findAll('.pr-overview-stroke');
     expect(strokes[0]!.attributes('stroke')?.toLowerCase()).toBe('#3078f0');
     expect(strokes[1]!.attributes('stroke')?.toLowerCase()).toBe('#56b19f');
+  });
+
+  it('PR-OV-014: header close emits hide and does not collapse', async () => {
+    const wrap = mount(OverviewCharts, {
+      props: { series, startTime: 0, endTime: 2000, locale: 'zh-CN' },
+    });
+    const hide = wrap.get('[data-testid="overview-header-hide"]');
+    expect(hide.attributes('aria-label')).toBe('隐藏 统计分析');
+    expect(hide.element.closest('[role="button"]')).toBeNull();
+    expect(wrap.get('[data-testid="overview-header-toggle"]').attributes('aria-label')).toBe('统计分析');
+    await hide.trigger('click');
+    expect(wrap.emitted('hide')).toHaveLength(1);
+    expect(wrap.emitted('update:collapsed')).toBeUndefined();
+    expect(wrap.find('[data-testid="overview-collapse"]').exists()).toBe(true);
+
+    const strip = mount(OverviewCharts, {
+      props: { series, startTime: 0, endTime: 2000, variant: 'strip' },
+    });
+    expect(strip.find('[data-testid="overview-header-hide"]').exists()).toBe(false);
   });
 
   it('PR-OV-002: SVG is 16px in a 24px lane with 8px top gap; 1px splitters', async () => {
@@ -441,11 +461,13 @@ describe('OverviewCharts', () => {
     });
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);
     const header = wrap.get('[data-testid="overview-header"]');
-    expect(header.attributes('aria-expanded')).toBe('true');
+    const toggle = wrap.get('[data-testid="overview-header-toggle"]');
+    expect(header.attributes('aria-expanded')).toBeUndefined();
+    expect(toggle.attributes('aria-expanded')).toBe('true');
     await header.trigger('click');
     expect(wrap.emitted('update:collapsed')?.[0]).toEqual([true]);
     expect(wrap.findAll('[data-series-id]')).toHaveLength(0);
-    expect(header.attributes('aria-expanded')).toBe('false');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
     await header.trigger('click');
     expect(wrap.emitted('update:collapsed')?.[1]).toEqual([false]);
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);
@@ -473,6 +495,8 @@ describe('OverviewCharts', () => {
     await band.trigger('click');
     expect(wrap.emitted('update:collapsed')).toBeUndefined();
     expect(wrap.findAll('[data-series-id]')).toHaveLength(2);
+    const src = (await import('../../src/ui/TimelineView/OverviewCharts/OverviewCharts.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-overview-header-hit\s*\{[^}]*pointer-events:\s*none/);
   });
 
   it('PR-OV-008: overview header gutter has no vertical splitter', async () => {

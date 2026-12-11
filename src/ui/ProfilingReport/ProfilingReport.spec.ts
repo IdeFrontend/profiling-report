@@ -11,6 +11,7 @@ import ReportToolbar from '../ReportToolbar/ReportToolbar.vue';
 import * as adapters from '../../adapters';
 import { t } from '../../i18n';
 import { emptyReportViewModel } from '../../adapters/adaptRep';
+import { OVERVIEW_CHARTS_CARD_ID } from '../../domain/cardCoreFilter';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import { MISSING_SOURCE_EMBED_PREFIX } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { resolveMissingSourceFiles, workspaceSourceResolver } from '../../adapters';
@@ -5613,6 +5614,637 @@ describe('ProfilingReport scaffold', () => {
     await nextTick();
     expect(wrapper.findComponent(SourceDiffView).exists()).toBe(false);
     expect(wrapper.find('[data-testid="compare-enter"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: unchecking a card under one core hides that core folder only', async () => {
+    const coreLane = (id: string, name: string) => ({
+      id,
+      name,
+      events: [] as { id: string; name: string; startTime: number; duration: number }[],
+      children: [
+        {
+          id: `${id}/pipe`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 4 }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [coreLane('card0-c0', 'Core0.Cube'), coreLane('card0-c1', 'Core1.Cube')],
+            },
+          ],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [
+            {
+              id: 'card1/compute',
+              name: '计算',
+              events: [],
+              children: [coreLane('card1-c0', 'Core0.Cube'), coreLane('card1-c1', 'Core1.Cube')],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card1-c1"]').exists()).toBe(true);
+
+    (wrapper.vm as { selectEventById: (id: string) => void }).selectEventById('card0-c1-e');
+    await nextTick();
+    expect(wrapper.emitted('select')?.at(-1)).toEqual([
+      expect.objectContaining({ id: 'card0-c1-e' }),
+    ]);
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const card = document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="1"][data-card-id="card0"]',
+    );
+    expect(card).not.toBeNull();
+    card!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="gutter-folder-card1-c1"]').exists()).toBe(true);
+    expect(wrapper.emitted('select')?.at(-1)).toEqual([null]);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: a hidden core drops out of the parent folder utilization', async () => {
+    const coreLane = (id: string, name: string, duration: number) => ({
+      id,
+      name,
+      events: [] as { id: string; name: string; startTime: number; duration: number }[],
+      children: [
+        {
+          id: `${id}/pipe`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [
+                coreLane('card0-c0', 'Core0.Cube', 80),
+                coreLane('card0-c1', 'Core1.Cube', 20),
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const folder = () => wrapper.get('[data-testid="gutter-folder-card0/compute"]');
+    expect(folder().get('.pr-gutter__util-pct').text()).toBe('50%');
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const card = document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="1"][data-card-id="card0"]',
+    );
+    expect(card).not.toBeNull();
+    card!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-folder-card0-c1"]').exists()).toBe(false);
+    expect(folder().get('.pr-gutter__util-pct').text()).toBe('80%');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: hiding the only cycle core drops that gutter metric', async () => {
+    const leaf = (id: string, name: string) => ({
+      id,
+      name,
+      events: [{ id: `${id}-e`, name: 'op', startTime: 0, duration: 40 }],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/compute',
+              name: '计算',
+              events: [],
+              children: [
+                {
+                  id: 'card0-c0',
+                  name: 'Core0.Cube',
+                  events: [],
+                  children: [leaf('card0-c0/pipe', 'Core0.Cube/SCALAR')],
+                },
+                {
+                  id: 'card0-c1',
+                  name: 'Core1.Cube',
+                  events: [],
+                  children: [leaf('card0-c1/pipe', 'Core1.Cube/ICACHE_READ')],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          computeTables: [{
+            fileName: 'PipeUtilization.csv',
+            headers: ['aic_scalar_total_cycles'],
+            rows: [{ aic_scalar_total_cycles: '1000' }],
+            blockIds: [],
+          }],
+        },
+      },
+    });
+    const leafLabel = (id: string) =>
+      wrapper.get(`[data-testid="gutter-lane-${id}"]`).get('[data-testid="lane-util"]').attributes('aria-label');
+    await wrapper.get('[data-testid="card-metric-select"] .pr-metric-select__trigger').trigger('click');
+    const cycle = document.querySelector('[data-testid="card-metric-option-clockCycle"]') as HTMLElement | null;
+    expect(cycle).not.toBeNull();
+    cycle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(leafLabel('card0-c0/pipe')).toBe('1 000');
+
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    document.querySelector<HTMLInputElement>(
+      '[data-testid="card-filter-card"][data-core-id="0"][data-card-id="card0"]',
+    )!.click();
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="gutter-lane-card0-c0/pipe"]').exists()).toBe(false);
+    expect(leafLabel('card0-c1/pipe')).toBe('40%');
+    expect(wrapper.get('[data-testid="card-metric-select"]').attributes('data-value')).toBe('utilization');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: the card header close hides that card', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [
+            {
+              id: 'card1/lane',
+              name: 'MTE2',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: hiding every card offers a way to show them again', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [{ id: 'card0/lane', name: 'SCALAR', events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }] }],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [{ id: 'card1/lane', name: 'MTE2', events: [{ id: 'e1', name: 'op', startTime: 0, duration: 4 }] }],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await wrapper.get('[data-testid="card-strip-card1"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="swim-filter-empty"]').text()).toContain(t('filterAllHidden'));
+    const emptyCss = (await import('../TimelineView/SwimlaneView/SwimlaneView.vue?raw')).default as string;
+    expect(emptyCss).toMatch(/\.pr-swim-filter-empty\s*\{[^}]*grid-column:\s*2/);
+    expect(wrapper.get('[data-testid="toggle-filter"]').classes()).toContain('pr-toolbar__icon-btn--on');
+    await wrapper.get('[data-testid="swim-filter-show-all"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="swim-filter-empty"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="card-strip-card1"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="toggle-filter"]').classes()).not.toContain('pr-toolbar__icon-btn--on');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: a visible overview chart is not covered by the all-hidden message', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [{ id: 'card0/lane', name: 'SCALAR', events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }] }],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="swim-filter-empty"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="overview-header-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="swim-filter-empty"]').text()).toContain(t('filterAllHidden'));
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: loading a new model shows a card that was hidden', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    await wrapper.setProps({
+      swimlaneModel: {
+        minTime: 0,
+        maxTime: 200,
+        processes: swimlaneModel.processes,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: keyboard hide moves focus to the filter trigger', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const hide = wrapper.get('[data-testid="card-strip-hide"]').element as HTMLButtonElement;
+    hide.focus();
+    hide.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    hide.click();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="toggle-filter"]').element);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: hiding a card clears a hover tooltip for its event', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/lane',
+              name: 'SCALAR',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+        {
+          id: 'card1',
+          name: 'Card1',
+          threads: [
+            {
+              id: 'card1/lane',
+              name: 'MTE2',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    wrapper.findComponent(TimelineView).vm.$emit(
+      'hover',
+      { id: 'e0', name: 'op', startTime: 0, duration: 4 },
+      12,
+      24,
+    );
+    await nextTick();
+    expect(wrapper.find('[data-testid="event-tooltip"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="event-tooltip"]').exists()).toBe(false);
+    expect(wrapper.vm.viewState.hoveredEventId).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: the card header close drops a card that also has a non-core lane', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'core-e', name: 'op', startTime: 0, duration: 4 }],
+            },
+            {
+              id: 'card0/trace',
+              name: 'trace',
+              events: [{ id: 'trace-e', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await wrapper.get('[data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="card-strip-card0"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: the overview-chart card is a flat filter row and hides the charts', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="toggle-filter"]').trigger('click');
+    const row = document.querySelector<HTMLInputElement>(
+      `[data-testid="card-filter-ungrouped"][data-card-id="${OVERVIEW_CHARTS_CARD_ID}"]`,
+    );
+    expect(row?.checked).toBe(true);
+    const rowOrder = [...document.querySelectorAll<HTMLInputElement>('[data-testid="card-filter"] input[type="checkbox"]')].map(
+      (input) => input.getAttribute('data-card-id') ?? input.getAttribute('data-testid'),
+    );
+    expect(rowOrder[0]).toBe('card-filter-all');
+    expect(rowOrder[1]).toBe(OVERVIEW_CHARTS_CARD_ID);
+    row!.click();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="gutter-lane-card0/c0"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: the overview header close hides the chart block', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    expect(wrapper.find('[data-testid="overview-header-hide"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="overview-header-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="gutter-lane-card0/c0"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: hiding the overview block also hides its pinned tracks', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'card0',
+          name: 'Card0',
+          threads: [
+            {
+              id: 'card0/c0',
+              name: 'Core0.Cube',
+              events: [{ id: 'e0', name: 'op', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: {
+          ...emptyReportViewModel(),
+          overviewSeries: [{ id: 'cube', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        },
+      },
+    });
+    const vm = wrapper.vm as unknown as { viewState: { pinnedOverviewIds: string[] } };
+    wrapper.findComponent({ name: 'TimelineView' }).vm.$emit('pin-overview', 'cube');
+    await nextTick();
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="overview-header-hide"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="overview-header"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(false);
+    expect(vm.viewState.pinnedOverviewIds).toEqual(['cube']);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: hiding cards trims multi-select and promotes a single leftover', async () => {
+    const card = (id: string) => ({
+      id,
+      name: id,
+      threads: [
+        {
+          id: `${id}/lane`,
+          name: 'SCALAR',
+          events: [{ id: `${id}-e`, name: id, startTime: 0, duration: 4 }],
+        },
+      ],
+    });
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [card('card0'), card('card1'), card('card2')],
+    };
+    const events = swimlaneModel.processes.map((proc) => proc.threads[0]!.events[0]!);
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    const vm = wrapper.vm as unknown as {
+      viewState: { selectedEventId: string | null; multiSelectedIds: string[] };
+    };
+    wrapper.findComponent({ name: 'TimelineView' }).vm.$emit('multi-select', events);
+    await nextTick();
+    expect(vm.viewState.multiSelectedIds).toEqual(['card0-e', 'card1-e', 'card2-e']);
+
+    await wrapper.get('[data-testid="card-strip-card0"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual(['card1-e', 'card2-e']);
+    expect(vm.viewState.selectedEventId).toBeNull();
+    expect(wrapper.find('[data-testid="multi-select-summary"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="card-strip-card1"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual([]);
+    expect(vm.viewState.selectedEventId).toBe('card2-e');
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="multi-select-summary"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="card-strip-card2"] [data-testid="card-strip-hide"]').trigger('click');
+    await flushPromises();
+    expect(vm.viewState.multiSelectedIds).toEqual([]);
+    expect(vm.viewState.selectedEventId).toBeNull();
+    expect(wrapper.find('[data-testid="detail-panel"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

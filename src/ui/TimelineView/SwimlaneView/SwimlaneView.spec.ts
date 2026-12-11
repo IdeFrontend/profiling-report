@@ -113,10 +113,57 @@ describe('SwimlaneView', () => {
     });
 
     const strip = wrapper.get('[data-testid="card-strip-card0"]');
-    expect(strip.attributes('aria-expanded')).toBe('true');
+    expect(strip.attributes('aria-expanded')).toBeUndefined();
+    expect(strip.get('[role="button"]').attributes('aria-expanded')).toBe('true');
     expect(strip.text()).toContain('Card0');
     await strip.trigger('click');
     expect(wrapper.emitted('toggle-group')).toEqual([['card0']]);
+  });
+
+  it('PR-SWIMVIEW-052: card strip close emits hide-card and does not toggle', async () => {
+    const view = createViewState({
+      minTime: 0,
+      maxTime: 1000,
+      processes: [],
+    });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          {
+            id: 'card0',
+            name: 'Card0',
+            lanes: [{ id: 'l1', name: 'Lane', color: '#f00', utilization: 0.5 }],
+          },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [
+            {
+              id: 'card0',
+              name: 'Card0',
+              threads: [{ id: 'l1', name: 'Lane', events: [] }],
+            },
+          ],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    const hide = wrapper.get('[data-testid="card-strip-hide"]');
+    expect(hide.attributes('aria-label')).toBe('隐藏 Card0');
+    expect(hide.element.closest('[role="button"]')).toBeNull();
+    expect(wrapper.get('[data-testid="card-strip-card0"] [role="button"]').attributes('aria-label')).toBe(
+      'Card0',
+    );
+    await hide.trigger('click');
+    expect(wrapper.emitted('hide-card')).toEqual([['card0']]);
+    expect(wrapper.emitted('toggle-group')).toBeUndefined();
+    const src = (await import('./SwimlaneView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-card-strip__hit\s*\{[^}]*pointer-events:\s*none/);
   });
 
   it('PR-SWIMVIEW-047: card strip name title only while truncated', async () => {
@@ -972,6 +1019,70 @@ describe('SwimlaneView', () => {
     expect(bodyIdx).toBeGreaterThan(pinnedStripIdx);
     const wrap = wrapper.get('[data-testid="pinned-overview-wrap"]').element as HTMLElement;
     expect(wrap.style.getPropertyValue('--pr-pinned-overview-h').trim()).toBe('48px');
+  });
+
+  it('PR-SWIMVIEW-028: showOverviewCharts false hides the pinned overview strip', async () => {
+    const view = createViewState({
+      minTime: 0,
+      maxTime: 1000,
+      processes: [],
+    });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [],
+        collapsedIds: [],
+        pinnedOverviewIds: ['CUBE'],
+        showOverviewCharts: true,
+        overviewSeries: [{ id: 'CUBE', label: 'CUBE', points: [{ t: 0, v: 1 }] }],
+        model: { minTime: 0, maxTime: 1000, processes: [] },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+    await wrapper.setProps({ showOverviewCharts: false });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="overview-charts"]').exists()).toBe(false);
+    await wrapper.setProps({ showOverviewCharts: true });
+    expect(wrapper.find('[data-testid="pinned-overview-charts"]').exists()).toBe(true);
+  });
+
+  it('PR-SWIMVIEW-028: showing the overview again keeps its scroll offset', async () => {
+    const processes = Array.from({ length: 8 }, (_, i) => ({
+      id: `card${i}`,
+      name: `Card${i}`,
+      threads: [{ id: `l${i}`, name: 'Lane', events: [] as { id: string; name: string; startTime: number; duration: number }[] }],
+    }));
+    const model = { minTime: 0, maxTime: 1000, processes };
+    const view = createViewState(model);
+    view.scrollY = 200;
+    const series = [{ id: 'CUBE', label: 'CUBE', points: [{ t: 0, v: 1 }] }];
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: processes.map((p) => ({ id: p.id, name: p.name, lanes: [{ id: p.threads[0]!.id, name: 'Lane', color: '#888' }] })),
+        collapsedIds: [],
+        showOverviewCharts: true,
+        overviewSeries: series,
+        model,
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+      },
+    });
+    await nextTick();
+    const offset = () =>
+      (wrapper.get('.pr-body-overview').element as HTMLElement).style.transform;
+    expect(offset()).toBe('translateY(-200px)');
+    await wrapper.setProps({ showOverviewCharts: false });
+    await nextTick();
+    await wrapper.setProps({ showOverviewCharts: true });
+    await nextTick();
+    await nextTick();
+    expect(offset()).toBe('translateY(-200px)');
+    wrapper.unmount();
   });
 
   it('PR-SWIMVIEW-029: pinned overview strip appears/disappears with a 200ms height transition', async () => {
@@ -2245,6 +2356,59 @@ describe('SwimlaneView', () => {
     expect(collapsed.find('[data-testid="card-metric-select"]').exists()).toBe(false);
   });
 
+  it('PR-SWIMVIEW-010: metric select falls back when the stored metric is not offered', () => {
+    const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: [
+          {
+            id: 'card0',
+            name: 'Card0',
+            lanes: [{ id: 'l1', name: 'Lane', color: '#f00' }],
+          },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [{ id: 'card0', name: 'Card0', threads: [{ id: 'l1', name: 'Lane', events: [] }] }],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+        gutterMetricOptionsByCard: { card0: ['utilization'] as GutterMetric[] },
+        gutterMetricByCard: { card0: 'clockCycle' as GutterMetric },
+      },
+    });
+    expect(wrapper.get('[data-testid="card-metric-select"]').attributes('data-value')).toBe('utilization');
+
+    const both = mount(SwimlaneView, {
+      props: {
+        groups: [
+          {
+            id: 'card0',
+            name: 'Card0',
+            lanes: [{ id: 'l1', name: 'Lane', color: '#f00' }],
+          },
+        ],
+        collapsedIds: [],
+        model: {
+          minTime: 0,
+          maxTime: 1000,
+          processes: [{ id: 'card0', name: 'Card0', threads: [{ id: 'l1', name: 'Lane', events: [] }] }],
+        },
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+        gutterMetricOptionsByCard: { card0: ['clockCycle', 'utilization'] as GutterMetric[] },
+        gutterMetricByCard: { card0: 'missing' as GutterMetric },
+      },
+    });
+    expect(both.get('[data-testid="card-metric-select"]').attributes('data-value')).toBe('utilization');
+  });
+
   it('PR-SWIMVIEW-011: metric select emits update:gutter-metric without toggle-group', async () => {
     const view = createViewState({ minTime: 0, maxTime: 1000, processes: [] });
     const wrapper = mount(SwimlaneView, {
@@ -2743,6 +2907,37 @@ describe('SwimlaneView', () => {
     expect(wrapper.emitted('update:scrollY')?.at(-1)?.[0]).toBe(clamped + 24);
     wrapper.unmount();
     vi.unstubAllGlobals();
+  });
+
+  it('PR-SWIMVIEW-033: a shorter model clamps liveScrollY', async () => {
+    const processes = Array.from({ length: 20 }, (_, i) => ({
+      id: `card${i}`,
+      name: `Card${i}`,
+      threads: [{ id: `l${i}`, name: 'Lane', events: [] as { id: string; name: string; startTime: number; duration: number }[] }],
+    }));
+    const model = { minTime: 0, maxTime: 100, processes };
+    const view = createViewState(model);
+    view.scrollY = 10_000;
+    const wrapper = mount(SwimlaneView, {
+      props: {
+        groups: processes.map((p) => ({ id: p.id, name: p.name, lanes: [{ id: p.threads[0]!.id, name: 'Lane', color: '#888' }] })),
+        collapsedIds: [],
+        model,
+        view,
+        selectedEventId: null,
+        hoveredEventId: null,
+        searchQuery: '',
+        preferRenderer: 'canvas',
+      },
+    });
+    await nextTick();
+    const gutter = wrapper.get('[data-testid="lane-gutter"]').element as HTMLElement;
+    expect(gutter.scrollTop).toBe(10_000);
+    await wrapper.setProps({ model: { ...model, processes: processes.slice(0, 1) } });
+    await nextTick();
+    expect(gutter.scrollTop).toBeLessThan(10_000);
+    expect(wrapper.emitted('update:scrollY')?.at(-1)).toEqual([gutter.scrollTop]);
+    wrapper.unmount();
   });
 
   it('PR-SWIMVIEW-037: overlay scrollbar stays hidden until a body scroll-y starts', async () => {
