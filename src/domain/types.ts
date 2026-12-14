@@ -570,7 +570,7 @@ export interface SourceLineMetrics {
 /** One pack-recorded source line that disagrees with the local file text. */
 export interface SourceMismatchSample {
   line: number;
-  /** Text recorded in the pack (`objdump.txt` annotation / `SourceLines.csv`). */
+  /** Text recorded in the pack (`objdump.txt` source annotation). */
   expected: string;
   /** Local text at that line; `null` when the local file is shorter. */
   actual: string | null;
@@ -619,8 +619,8 @@ export interface SourceFileModel {
   sparse?: boolean;
   /**
    * Pack-authoritative source snippets, keyed by 1-based line. Compute fills it
-   * from `objdump.txt` source annotations; emulate from `SourceLines.csv` rows.
-   * Detection input only — the view renders `text`.
+   * from `objdump.txt` source annotations. Detection input only — the view
+   * renders `text`.
    */
   referenceLines?: ReadonlyMap<number, string>;
   /**

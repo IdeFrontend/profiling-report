@@ -516,7 +516,6 @@ export function adaptEmulateSourceCorrelation(
       lineCount: maxLine,
       sparse: !fullText,
       sourceToAsm: fileSourceToAsm,
-      ...(texts.size > 0 ? { referenceLines: texts } : {}),
     });
   }
 

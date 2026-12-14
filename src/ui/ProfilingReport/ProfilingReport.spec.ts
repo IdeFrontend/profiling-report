@@ -3412,40 +3412,128 @@ describe('ProfilingReport scaffold', () => {
         },
       ],
     };
+    const otherPath = '/run-b/gather_2d.asc';
+    const withOtherPath = {
+      ...withMissing,
+      files: [
+        {
+          ...withMissing.files[0]!,
+          path: otherPath,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${otherPath}\n`,
+        },
+      ],
+    };
+    const resolveSourceFile = vi.fn(async () => '// local first line\n{\n');
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'source-mismatch',
         locale: 'en',
         swimlaneModel: depsModel(),
         reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
         capabilities: ['sourceTab'],
-        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
+        resolveSourceFile,
       },
     });
     await flushPromises();
     const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
     expect(dialog.exists()).toBe(true);
+    expect(dialog.text()).toContain('Current report');
     expect(dialog.text()).toContain(missingPath);
     expect(dialog.text()).toContain('1 of 2 lines differ');
+
+    // Modal guard: WASD must not zoom / pan the timeline behind the dialog.
+    const span = () => wrapper.vm.viewState.endTime - wrapper.vm.viewState.startTime;
+    const start = () => wrapper.vm.viewState.startTime;
+    const initialSpan = span();
+    const initialStart = start();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+    await nextTick();
+    expect(span()).toBe(initialSpan);
+    expect(start()).toBe(initialStart);
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await nextTick();
     expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
-    wrapper.unmount();
 
-    const closed = mount(ProfilingReport, {
-      props: {
-        swimlaneModel: depsModel(),
-        locale: 'en',
-        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
-        capabilities: ['sourceTab'],
-        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
-      },
+    // A new report session reopens the dialog even for the same path / counts.
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
     });
     await flushPromises();
-    await closed.get('[data-testid="source-mismatch-close"]').trigger('click');
-    expect(closed.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
-    closed.unmount();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="source-mismatch-close"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+
+    // Another report with the same file id / counts but a different path opens again.
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: withOtherPath },
+    });
+    await flushPromises();
+    const nextDialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(nextDialog.exists()).toBe(true);
+    expect(nextDialog.text()).toContain(otherPath);
+    expect(nextDialog.text()).not.toContain(missingPath);
+    await wrapper.get('[data-testid="source-mismatch-close"]').trigger('click');
+
+    // Escaped the modal: timeline shortcuts work again.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+    await nextTick();
+    expect(span()).toBeLessThan(initialSpan);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: compare mismatches label rows by pane and keep distinct rows', async () => {
+    const mismatch = (path: string) => ({
+      fileId: 'gather_2d.asc',
+      path,
+      comparedLines: 2,
+      mismatchedLines: 1,
+      samples: [{ line: 1, expected: 'a', actual: 'b' }],
+    });
+    const current = {
+      ...correlationWith('/a/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch('/a/gather_2d.asc')],
+    };
+    const baseline = {
+      ...correlationWith('/b/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch('/b/gather_2d.asc')],
+    };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: baseline },
+    };
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-compare',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/b.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await flushPromises();
+    const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(dialog.exists()).toBe(true);
+    const rows = dialog.findAll('.pr-source-mismatch__file');
+    expect(rows).toHaveLength(2);
+    const texts = rows.map((row) => row.text());
+    expect(texts.some((text) => text.includes('Current report') && text.includes('/a/gather_2d.asc'))).toBe(true);
+    expect(texts.some((text) => text.includes('Baseline') && text.includes('/b/gather_2d.asc'))).toBe(true);
+    expect(warning.mock.calls.flat().join(' ')).not.toMatch(/Duplicate keys/);
+    warning.mockRestore();
+    wrapper.unmount();
   });
 
   it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {

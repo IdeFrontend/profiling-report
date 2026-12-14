@@ -10,9 +10,9 @@ function normalizedLine(text: string): string {
 
 /**
  * Compare the local text a host / workspace picker supplied with the sparse
- * snippets the pack recorded for that file (`objdump.txt` source annotations or
- * `SourceLines.csv` rows). Only recorded lines are compared; a local file may
- * legitimately contain lines the report never sampled.
+ * snippets the pack recorded for that file (`objdump.txt` source annotations).
+ * Only recorded lines are compared; a local file may legitimately contain lines
+ * the report never sampled.
  */
 export function detectSourceMismatch(
   file: SourceFileModel,

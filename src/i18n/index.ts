@@ -248,7 +248,9 @@ const messages = {
     sourceImportHintAfter: '文件',
     sourceMismatchTitle: '源码文件与报告不一致',
     sourceMismatchBody:
-      '当前源码来自项目或所选目录，与报告记录的源码行（objdump / SourceLines）不一致。行指标可能对应到错误的代码，请确认使用与报告相同版本的源码。',
+      '当前源码来自项目或所选目录，与报告反汇编记录的源码行（objdump）不一致。行指标可能对应到错误的代码，请确认使用与报告相同版本的源码。',
+    sourceMismatchCurrent: '当前报告',
+    sourceMismatchBaseline: '基线',
     sourceMismatchLines: '{mismatched} / {compared} 行不一致',
     sourceLeftView: 'Left View',
     sourceRightView: 'Right View',
@@ -564,7 +566,9 @@ const messages = {
     sourceImportHintAfter: ' from a local file.',
     sourceMismatchTitle: 'Source files are out of sync',
     sourceMismatchBody:
-      'The source files provided by the project or the picked folder do not match the source lines recorded in the report (objdump / SourceLines). Line metrics may point at the wrong code; use the source version the report was built from.',
+      'The source files provided by the project or the picked folder do not match the source lines recorded in the report disassembly (objdump). Line metrics may point at the wrong code; use the source version the report was built from.',
+    sourceMismatchCurrent: 'Current report',
+    sourceMismatchBaseline: 'Baseline',
     sourceMismatchLines: '{mismatched} of {compared} lines differ',
     sourceLeftView: 'Left View',
     sourceRightView: 'Right View',

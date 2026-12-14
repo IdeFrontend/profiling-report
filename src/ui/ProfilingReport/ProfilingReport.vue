@@ -736,19 +736,49 @@ const compareSourceKey = computed(() => {
 /** Both workspace chips require the host hook and a requestable path on that side:
  * the picker receives every file with a path, packed text included. */
 /** Filled source files whose text disagrees with the pack's recorded lines. */
-const sourceMismatches = computed<SourceFileMismatch[]>(() => [
-  ...(report.value?.sourceCorrelation?.sourceMismatches ?? []),
-  ...(compareMode.value ? compareBaselineModel.value?.sourceMismatches ?? [] : []),
-]);
-/** Shown once per mismatch set; a new set (other files / counts) reopens it. */
+interface SourceMismatchRow {
+  key: string;
+  scope: 'current' | 'baseline';
+  mismatch: SourceFileMismatch;
+}
+const sourceMismatchRows = computed<SourceMismatchRow[]>(() => {
+  const rows: SourceMismatchRow[] = [];
+  for (const mismatch of report.value?.sourceCorrelation?.sourceMismatches ?? []) {
+    rows.push({
+      key: `current:${mismatch.fileId}:${mismatch.path}`,
+      scope: 'current',
+      mismatch,
+    });
+  }
+  if (compareMode.value) {
+    for (const mismatch of compareBaselineModel.value?.sourceMismatches ?? []) {
+      rows.push({
+        key: `baseline:${mismatch.fileId}:${mismatch.path}`,
+        scope: 'baseline',
+        mismatch,
+      });
+    }
+  }
+  return rows;
+});
+/** Shown once per mismatch set; a new set (other files / lines / panes) reopens it. */
 const sourceMismatchOpen = ref(false);
 const dismissedSourceMismatchKey = ref('');
 const sourceMismatchKey = computed(() =>
-  sourceMismatches.value
-    .map((mismatch) => `${mismatch.fileId}:${mismatch.mismatchedLines}/${mismatch.comparedLines}`)
+  sourceMismatchRows.value
+    .map(
+      ({ key, mismatch }) =>
+        `${key}:${mismatch.mismatchedLines}/${mismatch.comparedLines}:${mismatch.samples
+          .map((sample) => sample.line)
+          .join(',')}`,
+    )
     .sort()
     .join('|'),
 );
+watch(sourceSession, () => {
+  dismissedSourceMismatchKey.value = '';
+  if (sourceMismatchKey.value) sourceMismatchOpen.value = true;
+});
 watch(
   sourceMismatchKey,
   (key) => {
@@ -1874,7 +1904,14 @@ function onRootKeydown(e: KeyboardEvent) {
   }
   // Overlay covers the timeline (including the ~200ms leave fade while the model is still held).
   // WASD must not pan/zoom the hidden view.
-  if (htmlExportOpen.value || topologyFullscreen.value || fullscreenTopology.value != null) return;
+  if (
+    htmlExportOpen.value ||
+    sourceMismatchOpen.value ||
+    topologyFullscreen.value ||
+    fullscreenTopology.value != null
+  ) {
+    return;
+  }
   if (!showTimelineSurface.value) return;
   const target = e.target as HTMLElement | null;
   // Ignore shortcuts while typing — search, dependency depth, and editable controls own them.
@@ -3112,7 +3149,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     </Transition>
 
     <div
-      v-if="sourceMismatchOpen && sourceMismatches.length > 0"
+      v-if="sourceMismatchOpen && sourceMismatchRows.length > 0"
       class="pr-export-modal"
       role="dialog"
       aria-modal="true"
@@ -3131,16 +3168,24 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
         </p>
         <ul class="pr-source-mismatch__files">
           <li
-            v-for="mismatch in sourceMismatches"
-            :key="mismatch.fileId"
+            v-for="row in sourceMismatchRows"
+            :key="row.key"
             class="pr-source-mismatch__file"
           >
-            <span class="pr-source-mismatch__path">{{ mismatch.path }}</span>
+            <span class="pr-source-mismatch__scope">
+              {{
+                t(
+                  row.scope === 'baseline' ? 'sourceMismatchBaseline' : 'sourceMismatchCurrent',
+                  locale,
+                )
+              }}
+            </span>
+            <span class="pr-source-mismatch__path">{{ row.mismatch.path }}</span>
             <span class="pr-source-mismatch__count">
               {{
                 t('sourceMismatchLines', locale)
-                  .replace('{mismatched}', String(mismatch.mismatchedLines))
-                  .replace('{compared}', String(mismatch.comparedLines))
+                  .replace('{mismatched}', String(row.mismatch.mismatchedLines))
+                  .replace('{compared}', String(row.mismatch.comparedLines))
               }}
             </span>
           </li>
@@ -3618,10 +3663,21 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 }
 
 .pr-source-mismatch__path {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
+}
+
+.pr-source-mismatch__scope {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #4a4a4a;
+  color: #d4d4d4;
+  font-size: 11px;
 }
 
 .pr-source-mismatch__count {
