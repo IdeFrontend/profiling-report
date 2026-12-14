@@ -5,8 +5,8 @@ import type {
   SourceMetricsColumn,
   SourceStallBreakdown,
 } from '../../domain/types';
-import { parseObjdump, normalizePc } from './parseObjdump';
-import { parseSymbolizer } from './parseSymbolizer';
+import { parseObjdump, normalizePc, type ObjdumpInsn } from './parseObjdump';
+import { parseSymbolizer, type SymbolizerSite } from './parseSymbolizer';
 import {
   isPcSamplingSqlReady,
   readPcSamplingDbSync,
@@ -66,8 +66,10 @@ function findSourceText(
   fileName: string,
 ): { id: string; path: string; text: string } | null {
   const want = basename(fileName);
+  const exact = payloads[fileName];
+  if (exact) return { id: want, path: fileName, text: decodeText(exact) };
   for (const [key, bytes] of Object.entries(payloads)) {
-    if (basename(key) === want || key === fileName) {
+    if (basename(key) === want) {
       return { id: want, path: key, text: decodeText(bytes) };
     }
   }
@@ -85,6 +87,24 @@ function formatAddress(pcHex: string): string {
   const clean = pcHex.replace(/^0x/i, '');
   const padded = clean.padStart(16, '0');
   return `${padded.slice(0, -8)} ${padded.slice(-8)}`;
+}
+
+/**
+ * Sites from `objdump.txt` `file:line` annotations, used when `symbolizer.json`
+ * is absent. The listing has no function names, so `functionName` stays empty.
+ */
+function sitesFromObjdump(insns: ObjdumpInsn[]): SymbolizerSite[] {
+  const out: SymbolizerSite[] = [];
+  for (const insn of insns) {
+    if (!insn.source) continue;
+    out.push({
+      pc: insn.pc,
+      fileName: insn.source.path,
+      functionName: '',
+      line: insn.source.line,
+    });
+  }
+  return out;
 }
 
 function emptyMetrics(lineCount: number): SourceLineMetrics[] {
@@ -121,25 +141,42 @@ interface BuiltSourceFile {
 }
 
 /**
- * One source file per distinct symbolizer basename, in first-seen order.
+ * One source file per distinct full symbolizer path, in first-seen order.
+ * Unique basenames keep the basename id; colliding basenames use the full path.
  * With no sites, fall back to the first embedded `.asc` / `.cpp` / `.h`.
  */
 function sourceFilesFromSites(
   payloads: Record<string, Uint8Array>,
   sites: { fileName: string; line?: number | null }[],
-): { order: BuiltSourceFile[]; byId: Map<string, BuiltSourceFile> } {
-  const byId = new Map<string, BuiltSourceFile>();
+): { order: BuiltSourceFile[]; byPath: Map<string, BuiltSourceFile> } {
+  const byPath = new Map<string, BuiltSourceFile>();
   const order: BuiltSourceFile[] = [];
 
-  function add(fileName: string): void {
-    const id = basename(fileName);
-    if (byId.has(id)) return;
+  const paths: string[] = [];
+  for (const site of sites) {
+    if (site.fileName && !paths.includes(site.fileName)) paths.push(site.fileName);
+  }
+  if (paths.length === 0) {
+    paths.push(
+      Object.keys(payloads).find((k) => /\.(asc|cpp|h)$/i.test(k)) ?? 'source.asc',
+    );
+  }
+  const baseCounts = new Map<string, number>();
+  for (const fileName of paths) {
+    const base = basename(fileName);
+    baseCounts.set(base, (baseCounts.get(base) ?? 0) + 1);
+  }
+
+  for (const fileName of paths) {
+    const base = basename(fileName);
+    const colliding = (baseCounts.get(base) ?? 0) > 1;
+    const id = colliding ? fileName : base;
     const hit = findSourceText(payloads, fileName);
     const text = hit?.text ?? '';
     const lineCount = text.length ? text.split(/\r?\n/).length : 1;
     const built: BuiltSourceFile = {
       id,
-      path: hit?.path ?? fileName,
+      path: colliding ? fileName : (hit?.path ?? fileName),
       text,
       metrics: emptyMetrics(lineCount),
       stallByLine: new Map(),
@@ -148,29 +185,21 @@ function sourceFilesFromSites(
       occSumByLine: new Map(),
       occCountByLine: new Map(),
     };
-    byId.set(id, built);
+    byPath.set(fileName, built);
     order.push(built);
   }
 
-  for (const site of sites) {
-    if (site.fileName) add(site.fileName);
-  }
-  if (order.length === 0) {
-    add(
-      Object.keys(payloads).find((k) => /\.(asc|cpp|h)$/i.test(k)) ?? 'source.asc',
-    );
-  }
   // Missing pack text starts at 1 line; grow so mapped stall/instr lines still fit
   // until a host `resolveSourceFile` fills the real document.
   for (const site of sites) {
     if (!site.fileName || site.line == null || site.line < 1) continue;
-    const file = byId.get(basename(site.fileName));
+    const file = byPath.get(site.fileName);
     if (!file || file.text) continue;
     if (site.line > file.metrics.length) {
       file.metrics = emptyMetrics(site.line);
     }
   }
-  return { order, byId };
+  return { order, byPath };
 }
 
 /**
@@ -199,7 +228,10 @@ export function adaptComputeSourceCorrelation(
   if (!insns.length) return null;
 
   const symbolizerBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.symbolizer);
-  const sites = symbolizerBytes ? parseSymbolizer(decodeText(symbolizerBytes)) : [];
+  const symbolizerSites = symbolizerBytes ? parseSymbolizer(decodeText(symbolizerBytes)) : [];
+  // No `symbolizer.json`: fall back to the `file:line` annotations in objdump.txt so
+  // source paths and line mapping still exist.
+  const sites = symbolizerSites.length ? symbolizerSites : sitesFromObjdump(insns);
   const siteByPc = new Map(sites.map((s) => [s.pc, s]));
 
   const summaryBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.summaryDb);
@@ -232,7 +264,7 @@ export function adaptComputeSourceCorrelation(
     const executed = stall?.instructionsExecuted ?? 0;
     const occupancy = stall?.warpOccupancy;
     const site = siteByPc.get(insn.pc);
-    const file = site ? sourceFiles.byId.get(basename(site.fileName)) : undefined;
+    const file = site ? sourceFiles.byPath.get(site.fileName) : undefined;
     if (file && site?.line != null) {
       if (samplingStall > 0) {
         file.stallByLine.set(site.line, (file.stallByLine.get(site.line) ?? 0) + samplingStall);
@@ -320,7 +352,8 @@ export function adaptComputeSourceCorrelation(
     if (site.line == null) continue;
     const asmLine = pcToAsmLine.get(site.pc);
     if (asmLine == null) continue;
-    const fileId = basename(site.fileName);
+    const fileId = sourceFiles.byPath.get(site.fileName)?.id;
+    if (!fileId) continue;
     let byLine = sourceToAsmByFile.get(fileId);
     if (!byLine) {
       byLine = new Map();
