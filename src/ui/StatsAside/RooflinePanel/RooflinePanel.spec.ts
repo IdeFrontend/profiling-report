@@ -690,6 +690,81 @@ describe('RooflinePanel', () => {
     expect(tip.style.top).toBe(`${305 + FIXED_TIP_OFFSET_PX}px`);
   });
 
+  it('PR-ROOF-016: clicking the hovered marker keeps that tip in place', async () => {
+    const model: RooflineViewModel = {
+      ...sample,
+      points: [
+        sample.points[0]!,
+        {
+          id: 'l2',
+          label: 'L2',
+          intensity: 2,
+          performance: 4,
+          style: 'solid',
+          color: '#4C8DFF',
+          seriesId: 'aiv-fp32',
+        },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, { props: { model }, attachTo: document.body });
+    const gm = wrapper.get('[data-testid="roofline-point"][data-point-id="gm"]');
+    const l2 = wrapper.get('[data-testid="roofline-point"][data-point-id="l2"]');
+    const tips = () =>
+      [...document.querySelectorAll('[data-testid="roofline-tooltip"]')] as HTMLElement[];
+
+    await gm.trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    const pin = tips().find((node) => node.getAttribute('data-pinned') === 'true')!;
+    const pinRect = vi.spyOn(pin, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 100,
+      left: 100,
+      top: 100,
+      right: 280,
+      bottom: 174,
+      width: 180,
+      height: 74,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect);
+    await l2.trigger('mouseenter', { clientX: 90, clientY: 90 });
+    const floated = tips().find((node) => node.getAttribute('data-pinned') === 'false')!;
+    const hoverLeft = floated.style.left;
+    const hoverTop = floated.style.top;
+    expect(hoverLeft).toBe(`${90 + FIXED_TIP_OFFSET_PX}px`);
+    expect(parseFloat(hoverTop)).toBeGreaterThanOrEqual(FIXED_TIP_PAD_PX);
+    expect(parseFloat(hoverTop)).toBeLessThan(90);
+
+    // A real marker box would re-anchor the pin onto the marker center.
+    l2.element.getBoundingClientRect = () =>
+      ({
+        x: 400,
+        y: 400,
+        width: 10,
+        height: 10,
+        left: 400,
+        top: 400,
+        right: 410,
+        bottom: 410,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+    await l2.trigger('click', { clientX: 90, clientY: 90 });
+    await nextTick();
+    await nextTick();
+    pinRect.mockRestore();
+
+    expect(tips()).toHaveLength(1);
+    const pinned = tips()[0]!;
+    expect(pinned.getAttribute('data-pinned')).toBe('true');
+    expect(pinned.textContent).toContain('L2');
+    expect(pinned.style.left).toBe(hoverLeft);
+    expect(pinned.style.top).toBe(hoverTop);
+    expect(pinned.style.left).not.toBe(`${405 + FIXED_TIP_OFFSET_PX}px`);
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {

@@ -259,6 +259,8 @@ const TIP_FLOAT_W = 180;
 const TIP_FLOAT_H = 16 + 12 * 1.45 * 3;
 /** Pointer the floating tip was last placed from, so a post-paint nudge stays beside it. */
 let floatAnchor: { x: number; y: number } | null = null;
+/** This click promoted the hover tip, so the pin keeps that place instead of re-anchoring. */
+let keepPinPlace = false;
 let asideScrollEl: Element | null = null;
 
 /**
@@ -645,12 +647,17 @@ function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
     clearSelection();
     return;
   }
+  const sameHover = hoverTip.value?.kind === kind && hoverTip.value.id === id;
+  const hoverHere = sameHover && tipPos.value != null;
+  if (hoverHere) keepPinPlace = true;
   selectedMarker.value = { kind, id };
   copied.value = false;
   clearCopiedTimer();
   if (kind === 'point') seriesHoverId.value = null;
-  if (hoverTip.value?.kind === kind && hoverTip.value.id === id) dismissTip();
-  placeTipAt(x, y, 'pin');
+  if (hoverHere && tipPos.value) pinnedPos.value = { ...tipPos.value };
+  if (sameHover) dismissTip();
+  if (hoverHere) void nextTick(() => clampTipToViewport('pin'));
+  else placeTipAt(x, y, 'pin');
 }
 
 /**
@@ -1064,6 +1071,11 @@ watch(pinnedBody, (body) => {
   // box after paint; a zero box (pre-layout) still clamps the current pin.
   else if (body) {
     void nextTick(() => {
+      if (keepPinPlace) {
+        keepPinPlace = false;
+        clampTipToViewport('pin');
+        return;
+      }
       if (!anchorSelectedTip()) clampTipToViewport('pin');
     });
   }
