@@ -765,6 +765,28 @@ describe('RooflinePanel', () => {
     expect(pinned.style.left).not.toBe(`${405 + FIXED_TIP_OFFSET_PX}px`);
   });
 
+  it('PR-ROOF-016: a repeated Enter or Space does not toggle the pin', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    await point.trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    expect(point.attributes('data-selected')).toBe('true');
+    await point.trigger('keydown', { key: 'Enter', repeat: true });
+    await nextTick();
+    expect(point.attributes('data-selected')).toBe('true');
+
+    const knee = wrapper.get('.pr-roofline__knee-g');
+    await knee.trigger('keydown', { key: ' ', repeat: true });
+    await nextTick();
+    expect(knee.attributes('data-selected')).toBeUndefined();
+    await knee.trigger('keydown', { key: ' ' });
+    await nextTick();
+    expect(knee.attributes('data-selected')).toBe('true');
+    await knee.trigger('keydown', { key: ' ', repeat: true });
+    await nextTick();
+    expect(knee.attributes('data-selected')).toBe('true');
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {
