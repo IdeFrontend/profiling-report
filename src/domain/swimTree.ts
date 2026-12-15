@@ -188,6 +188,8 @@ function cardFolderFromProcess(proc: SwimProcess, children: SwimThread[]): SwimT
  * Compute opt-in: flat `CoreN.Unit/PIPE` → Onboard → Card → Core → Unit → Pipe.
  * No-op when no thread name matches. Leaf ids stay put for dependency EventRefs.
  * Card and Core folders are always emitted (even for a single card / core).
+ * Card folders are always `Card0`…`CardN` (UI-71) — never the CTEF process_name
+ * (`PipeTrace` / `Communication` / …), which is the timeline catalog embed, not a Card.
  */
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
   const cards: SwimThread[] = [];
@@ -207,14 +209,16 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
       const [, core, unit, pipe] = m;
       placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
     }
+    const cardName = `Card${cards.length}`;
     if (!matched) {
-      cards.push(cardFolderFromProcess(proc, proc.threads));
+      cards.push({ ...cardFolderFromProcess(proc, proc.threads), name: cardName });
       continue;
     }
     any = true;
-    cards.push(
-      cardFolderFromProcess(proc, [...materializeCores(proc.id, cores), ...loose]),
-    );
+    cards.push({
+      ...cardFolderFromProcess(proc, [...materializeCores(proc.id, cores), ...loose]),
+      name: cardName,
+    });
   }
 
   if (!any) return model;

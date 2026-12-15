@@ -371,6 +371,8 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
       expect(root.name).toBe('Onboard');
       const card = root.threads[0]!;
       expect(isFolderNode(card)).toBe(true);
+      // op1 PipeTrace.json stamps process_name "PipeTrace"; nest still shows Card0 (UI-71).
+      expect(card.name).toBe('Card0');
       const core = card.children!.find((c) => c.name === 'Core0');
       const cube = core?.children?.find((c) => c.name === 'Cube');
       expect(cube && isFolderNode(cube)).toBe(true);

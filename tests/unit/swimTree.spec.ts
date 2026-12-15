@@ -356,7 +356,8 @@ describe('swimTree + nested layout', () => {
       processes: [
         {
           id: '1',
-          name: 'Card0',
+          // Catalog embeds often stamp process_name as the file kind (PipeTrace).
+          name: 'PipeTrace',
           threads: [
             {
               id: 't-1-1',
@@ -387,6 +388,7 @@ describe('swimTree + nested layout', () => {
     const nested = nestCardTreeFromFlatCorePipes(flat);
     expect(nested.processes).toHaveLength(1);
     expect(nested.processes[0]!.name).toBe('Onboard');
+    // UI-71: Card folder is Card0…N, not the CTEF process_name.
     expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0']);
     const card = nested.processes[0]!.threads[0]!;
     expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core1']);
