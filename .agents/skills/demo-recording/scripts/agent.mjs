@@ -130,10 +130,16 @@ async function serve(url, video) {
       caption.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;font:600 13px/1.2 system-ui,sans-serif;color:#fff;background:rgba(20,20,20,0.88);padding:5px 9px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.4);white-space:nowrap;opacity:0;transition:opacity 150ms ease';
       const subtitle = document.createElement('div');
       subtitle.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);max-width:80vw;pointer-events:none;font:600 18px/1.35 system-ui,sans-serif;color:#fff;text-align:center;background:rgba(16,16,16,0.78);padding:10px 18px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,0.45);white-space:normal;overflow-wrap:anywhere;opacity:0;transition:opacity 150ms ease';
-      root.append(cursor, caption, subtitle);
+      const highlight = document.createElement('div');
+      highlight.style.cssText = 'position:fixed;display:none;pointer-events:none;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6);z-index:1';
+      const highlightLabel = document.createElement('div');
+      highlightLabel.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#ffd54f;color:#111;font:700 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:none';
+      highlight.appendChild(highlightLabel);
+      root.append(highlight, cursor, caption, subtitle);
       document.documentElement.appendChild(root);
       let pos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
       let hideTimer = null;
+      let highlightTimer = null;
       const place = () => {
         cursor.style.transform = `translate(${pos.x}px, ${pos.y}px) translate(-50%, -50%)`;
         caption.style.transform = `translate(${pos.x + 16}px, ${pos.y + 16}px)`;
@@ -165,6 +171,27 @@ async function serve(url, video) {
         setSubtitle(text) {
           subtitle.textContent = text;
           subtitle.style.opacity = text ? '1' : '0';
+        },
+        setHighlight(rect, label, durationMs) {
+          highlight.style.display = 'block';
+          highlight.style.left = `${rect.x}px`;
+          highlight.style.top = `${rect.y}px`;
+          highlight.style.width = `${rect.width}px`;
+          highlight.style.height = `${rect.height}px`;
+          const text = String(label || '').trim();
+          highlightLabel.textContent = text;
+          highlightLabel.style.display = text ? 'block' : 'none';
+          if (text) {
+            if (rect.y >= 48) {
+              highlightLabel.style.top = 'auto';
+              highlightLabel.style.bottom = 'calc(100% + 8px)';
+            } else {
+              highlightLabel.style.bottom = 'auto';
+              highlightLabel.style.top = 'calc(100% + 8px)';
+            }
+          }
+          clearTimeout(highlightTimer);
+          highlightTimer = setTimeout(() => { highlight.style.display = 'none'; }, durationMs);
         },
       };
     };
@@ -296,6 +323,42 @@ async function serve(url, video) {
       await page.waitForTimeout(100);
       return `pressed ${arg}; caption "press ${arg}"`;
     },
+    async highlight(arg) {
+      let tokens = [];
+      if (typeof arg === 'string') {
+        const trimmed = arg.trim();
+        if (trimmed.startsWith('[')) {
+          try { const parsed = JSON.parse(trimmed); if (Array.isArray(parsed)) tokens = parsed.map(String); } catch {}
+        }
+        if (!tokens.length) tokens = trimmed.split(/\s+/).filter(Boolean);
+      } else if (Array.isArray(arg)) {
+        tokens = arg.map(String);
+      }
+      if (!tokens.length) throw new Error('highlight needs a selector');
+      let durationMs = 3000;
+      if (tokens.length > 1 && /^\d+$/.test(tokens[tokens.length - 1])) {
+        durationMs = Number(tokens.pop());
+        if (!Number.isFinite(durationMs) || durationMs < 100 || durationMs > 60000) {
+          throw new Error('highlight duration_ms must be 100..60000');
+        }
+      }
+      const selector = tokens.shift();
+      const label = tokens.join(' ').trim();
+      const locator = page.locator(selector).first();
+      await locator.waitFor({ state: 'visible' });
+      await locator.scrollIntoViewIfNeeded();
+      const box = await locator.boundingBox();
+      if (!box) throw new Error(`no bounding box for ${selector}`);
+      await page.evaluate(({ box, label, durationMs }) => {
+        const pad = 6;
+        const x = Math.max(0, box.x - pad);
+        const y = Math.max(0, box.y - pad);
+        const width = Math.min(window.innerWidth - x, box.width + pad * 2);
+        const height = Math.min(window.innerHeight - y, box.height + pad * 2);
+        window.__agentOverlay?.setHighlight({ x, y, width, height }, label, durationMs);
+      }, { box, label, durationMs });
+      return `highlighted ${selector} for ${durationMs}ms${label ? ` with label "${label}"` : ''}`;
+    },
     async say(arg) {
       const text = String(arg || '').replace(/\s+/g, ' ').trim();
       if (!text) throw new Error('say needs subtitle text');
@@ -365,10 +428,12 @@ try {
     await serve(args[0], args[1]);
   } else if (cmd === 'start') {
     await start(args[0], args[1]);
+  } else if (cmd === 'highlight') {
+    console.log(await post(cmd, JSON.stringify(args)));
   } else if (['snapshot', 'click', 'press', 'say', 'wait', 'stop'].includes(cmd)) {
     console.log(await post(cmd, args.join(' ')));
   } else {
-    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | press <key> | say <text> | wait <ms> | stop');
+    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | press <key> | say <text> | highlight <selector> [label] [duration_ms] | wait <ms> | stop');
     process.exit(1);
   }
 } catch (err) {

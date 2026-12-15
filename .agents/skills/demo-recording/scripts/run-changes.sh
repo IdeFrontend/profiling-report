@@ -7,9 +7,12 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 OUT_DIR="${DEMO_OUT_DIR:-${TMPDIR:-/tmp}/profiling-report-demo}"
 BASE_REF="${BEFORE_REF:-}"
 BASE_BEFORE="${BASE_BEFORE:-7 days ago}"
+PYTHON="${PYTHON:-python3}"
+NARRATE=0
+VOICE="${EDGE_VOICE:-en-US-AriaNeural}"
 
 usage() {
-  echo "usage: run-changes.sh [--base-ref <ref>] [--out-dir <dir>]" >&2
+  echo "usage: run-changes.sh [--base-ref <ref>] [--out-dir <dir>] [--narrate] [--voice <name>]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -20,6 +23,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --out-dir)
       OUT_DIR="${2:?--out-dir needs a value}"
+      shift 2
+      ;;
+    --narrate)
+      NARRATE=1
+      shift
+      ;;
+    --voice)
+      VOICE="${2:?--voice needs a value}"
       shift 2
       ;;
     -h|--help)
@@ -135,5 +146,17 @@ node "$SCRIPT_DIR/changes.mjs" \
   --base-ref "$BASE_SHA" \
   --out-dir "$OUT_DIR"
 
+if [[ "$NARRATE" == 1 ]]; then
+  "$PYTHON" "$SCRIPT_DIR/narrate-changes.py" \
+    --out-dir "$OUT_DIR" \
+    --checks "$OUT_DIR/changes-checks.json" \
+    --video "$OUT_DIR/demo-changes.webm" \
+    --output "$OUT_DIR/demo-changes.webm" \
+    --voice "$VOICE"
+fi
+
 echo "Demo changes video: $OUT_DIR/demo-changes.webm"
 echo "Checks: $OUT_DIR/changes-checks.json"
+if [[ "$NARRATE" == 1 ]]; then
+  echo "Audio timing: $OUT_DIR/changes-audio-timing.json"
+fi

@@ -70,13 +70,31 @@ function refLabel(ref, name = '') {
   return `${display}, ${date.stdout.trim()}`;
 }
 
+// Each scene has an optional AFTER highlight: a selector (string or fallback list)
+// or a viewport-relative region { x, y, width, height } in the 1280x800 clip.
 const SCENES = [
-  'Source: assembly syntax colors, hidden empty metric columns, and redesigned pills',
-  'Source diff: new frame and chrome, matched labels, and source import icon',
-  'Roofline: new Throughput tab and SOL card; AIV and AIC legend heads toggle series',
-  'Memory heatmap: Free and Used blue gradient with a cell detail tooltip on hover',
-  'Timeline: AICore utilization and Sub-Core utilization cards appear on the gelu fixture',
+  {
+    caption: 'Source: assembly syntax colors, hidden empty metric columns, and redesigned pills',
+    highlight: { selector: '[data-testid="source-view"]' },
+  },
+  {
+    caption: 'Source diff: new frame and chrome, matched labels, and source import icon',
+    highlight: { selector: '[data-testid="source-diff-view"]' },
+  },
+  {
+    caption: 'Roofline: new Throughput tab and SOL card; AIV and AIC legend heads toggle series',
+    highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-tab-throughput"]'] },
+  },
+  {
+    caption: 'Memory heatmap: Free and Used blue gradient with a cell detail tooltip on hover',
+    highlight: { selector: '[data-testid="memory-heatmap-panel"]' },
+  },
+  {
+    caption: 'Timeline: AICore utilization and Sub-Core utilization cards appear on the gelu fixture',
+    highlight: { selector: '[data-testid^="card-strip-"]' },
+  },
 ];
+const SCENE_CAPTIONS = SCENES.map((scene) => scene.caption);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
@@ -117,6 +135,54 @@ async function moveTo(page, x, y, steps = 14, delay = 45) {
     await page.mouse.move(x, y, { steps: 1 });
     await page.waitForTimeout(delay);
   }
+}
+
+async function highlightRegion(page, highlight) {
+  return page.evaluate((meta) => {
+    const selectors = meta.selector
+      ? (Array.isArray(meta.selector) ? meta.selector : [meta.selector])
+      : [];
+    let rect = null;
+    for (const selector of selectors) {
+      const el = document.querySelector(selector);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rect = { x: r.left, y: r.top, width: r.width, height: r.height };
+        break;
+      }
+    }
+    if (!rect && meta.region) rect = meta.region;
+    if (!rect) return null;
+    const pad = 6;
+    const x = Math.max(0, Math.min(window.innerWidth - 4, rect.x - pad));
+    const y = Math.max(0, Math.min(window.innerHeight - 4, rect.y - pad));
+    const width = Math.min(window.innerWidth - x, rect.width + pad * 2);
+    const height = Math.min(window.innerHeight - y, rect.height + pad * 2);
+    let root = document.getElementById('__changes_highlight');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = '__changes_highlight';
+      root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden';
+      const frame = document.createElement('div');
+      frame.id = '__changes_highlight_frame';
+      frame.style.cssText = 'position:fixed;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6)';
+      root.appendChild(frame);
+      document.documentElement.appendChild(root);
+    }
+    const frame = document.getElementById('__changes_highlight_frame');
+    frame.style.left = `${x}px`;
+    frame.style.top = `${y}px`;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+    return {
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.round(width),
+      height: Math.round(height),
+      selector: meta.selector || null,
+    };
+  }, highlight);
 }
 
 async function runScene(page, n, proofDir, side, checks) {
@@ -196,6 +262,9 @@ async function runScene(page, n, proofDir, side, checks) {
     await page.mouse.move(body.x + 300, body.y + body.height - 120);
     await moveTo(page, body.x + 420, body.y + body.height - 90, 10, 55);
   }
+  if (side === 'after') {
+    checks[`highlightScene${n}`] = await highlightRegion(page, SCENES[n - 1].highlight);
+  }
   await page.screenshot({ path: path.join(proofDir, `${side}-scene${n}.png`) });
   await sleep(SCENE_MS - (Date.now() - t0));
 }
@@ -241,7 +310,7 @@ async function record(base, outFile, side, proofDir) {
 
 function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel) {
   fs.mkdirSync(captionsDir, { recursive: true });
-  const files = SCENES.map((text, i) => {
+  const files = SCENE_CAPTIONS.map((text, i) => {
     const f = path.join(captionsDir, `caption-${i + 1}.txt`);
     fs.writeFileSync(f, text);
     return f;
@@ -291,7 +360,14 @@ async function main() {
   const summary = {
     before,
     after,
-    output: { file: outFile, scenes: SCENES, baseRef, beforeLabel, afterLabel },
+    output: {
+      file: outFile,
+      scenes: SCENE_CAPTIONS,
+      sceneHighlights: SCENES.map((scene) => scene.highlight),
+      baseRef,
+      beforeLabel,
+      afterLabel,
+    },
   };
   fs.writeFileSync(path.join(outDir, 'changes-checks.json'), `${JSON.stringify(summary, null, 2)}\n`);
   console.log(JSON.stringify(summary, null, 2));
