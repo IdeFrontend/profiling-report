@@ -787,6 +787,33 @@ describe('RooflinePanel', () => {
     expect(knee.attributes('data-selected')).toBe('true');
   });
 
+  it('PR-ROOF-016: a copy that finishes after the pin moves does not mark the new pin', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    let release: () => void = () => {};
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const prevClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      document.querySelector<HTMLButtonElement>('[data-testid="roofline-tip-copy"]')!.click();
+      await wrapper.get('.pr-roofline__knee-g').trigger('click', { clientX: 60, clientY: 60 });
+      await nextTick();
+      release();
+      await nextTick();
+      expect(
+        document.querySelector('[data-testid="roofline-tip-copy"]')!.getAttribute('aria-label'),
+      ).toBe('复制');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClipboard });
+    }
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {

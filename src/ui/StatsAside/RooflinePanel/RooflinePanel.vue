@@ -707,7 +707,8 @@ function onDocumentKeydown(e: KeyboardEvent) {
 
 async function onCopyTip() {
   const body = pinnedBody.value;
-  if (!body) return;
+  const sel = selectedMarker.value;
+  if (!body || !sel) return;
   const text = [body.name, ...body.lines].join('\n');
   const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
   if (!write) return;
@@ -716,6 +717,7 @@ async function onCopyTip() {
   } catch {
     return;
   }
+  if (selectedMarker.value !== sel) return;
   copied.value = true;
   clearCopiedTimer();
   copiedTimer = setTimeout(() => {
