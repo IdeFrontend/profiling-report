@@ -230,6 +230,7 @@ describe('design-sanitize remote fonts', () => {
     writeFileSync(join(dir, 'arkUIDSL.json'), JSON.stringify({ page: { name: 'Screen' }, ui: { styles: { width: 10, height: 10 } } }));
     mkdirSync(join(root, '_shared', 'd2c'), { recursive: true });
     writeFileSync(join(root, '_shared', 'd2c', 'note.txt'), 'polish');
+    writeFileSync(join(dir, 'D2C.md'), 'see ../_shared/d2c\n');
     return root;
   }
 
@@ -252,6 +253,7 @@ describe('design-sanitize remote fonts', () => {
     expect(res.stdout).toContain('remote font has no local donor: http://fonts.example.test/OnlyRemote.woff2');
     expect(res.stdout).toContain('HMSymbolVF.ttf is unused by any design text');
     expect(res.stdout).toContain('_shared/d2c present');
+    expect(res.stdout).toContain('D2C.md present on 1 screen(s)');
     expect(readFileSync(join(root, 'Screen', 'index.html'), 'utf-8')).toBe(remoteHtml);
     expect(joinedHttp(root)).toBe(false);
   }, 120000);
@@ -272,6 +274,7 @@ describe('design-sanitize remote fonts', () => {
       expect(html).not.toContain('HMSymbol');
       expect(readFileSync(join(root, '_shared', 'fonts', 'OnlyRemote.woff2')).equals(Buffer.from('font-bytes'))).toBe(true);
       expect(existsSync(join(root, '_shared', 'd2c'))).toBe(false);
+      expect(existsSync(join(root, 'Screen', 'D2C.md'))).toBe(false);
       expect(joinedHttp(root)).toBe(false);
     } finally {
       writeFileSync(idx, before);

@@ -559,13 +559,31 @@ for (const s of screens) {
   }
 }
 
-// Octo ships D2C polish skills next to the screens. They are not part of a design batch
-// (930 / 1130 keep only assets, fonts, and tailwind-play.js).
+// Octo ships D2C polish skills next to the screens, plus a per-screen D2C.md that only
+// links at that folder. Neither is part of a design batch (930 / 1130 keep only assets,
+// fonts, and tailwind-play.js).
 {
   const d2c = join(root, '_shared', 'd2c');
-  if (existsSync(d2c)) {
-    if (fix) { rmSync(d2c, { recursive: true, force: true }); fixCount++; console.log('  removed _shared/d2c (Octo polish tooling, not part of the batch)'); }
-    else problems.push('_shared/d2c present (Octo polish tooling — removed by --fix)');
+  const d2cScreens = screens.filter((s) => existsSync(join(root, s, 'D2C.md')));
+  if (existsSync(d2c) || d2cScreens.length) {
+    if (fix) {
+      if (existsSync(d2c)) {
+        rmSync(d2c, { recursive: true, force: true });
+        fixCount++;
+        console.log('  removed _shared/d2c (Octo polish tooling, not part of the batch)');
+      }
+      let stubs = 0;
+      for (const s of (update ? importedScreens : screens)) {
+        const stub = join(root, s, 'D2C.md');
+        if (!existsSync(stub)) continue;
+        unlinkSync(stub);
+        stubs++;
+      }
+      if (stubs) { fixCount++; console.log(`  removed ${stubs} screen D2C.md stub(s)`); }
+    } else {
+      if (existsSync(d2c)) problems.push('_shared/d2c present (Octo polish tooling — removed by --fix)');
+      if (d2cScreens.length) problems.push(`D2C.md present on ${d2cScreens.length} screen(s) (removed by --fix)`);
+    }
   }
 }
 
