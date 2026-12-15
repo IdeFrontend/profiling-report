@@ -814,6 +814,57 @@ describe('RooflinePanel', () => {
     }
   });
 
+  it('PR-ROOF-016: a hovered knee that disappears drops its emphasis', async () => {
+    const aiv = {
+      id: 'aiv-fp16',
+      group: 'aiv' as const,
+      label: 'AIV fp16',
+      color: '#8C78F0',
+      peakComputeTops: 10,
+      peakBandwidthGBs: 1600,
+      slopeStyle: 'dashed' as const,
+    };
+    const aic = {
+      id: 'aic-fp32',
+      group: 'aic' as const,
+      label: 'AIC fp32',
+      color: '#B4E04A',
+      peakComputeTops: 20,
+      peakBandwidthGBs: 1600,
+      slopeStyle: 'solid' as const,
+    };
+    const int8 = {
+      id: 'aic-int8',
+      group: 'aic' as const,
+      label: 'AIC int8',
+      color: '#F0A020',
+      peakComputeTops: 30,
+      peakBandwidthGBs: 1600,
+      slopeStyle: 'solid' as const,
+    };
+    const model: RooflineViewModel = {
+      ...sample,
+      points: [{ ...sample.points[0]!, seriesId: 'aic-fp32' }],
+      series: [aiv, aic, int8],
+    };
+    const wrapper = mount(RooflinePanel, { props: { model }, attachTo: document.body });
+    await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    await wrapper
+      .get('.pr-roofline__knee-g[data-series-id="aiv-fp16"]')
+      .trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(
+      wrapper.get('[data-testid="roofline-roof"][data-series-id="aic-fp32"]').classes(),
+    ).toContain('pr-roofline__roof-g--dim');
+    await wrapper.setProps({ model: { ...model, series: [aic, int8] } });
+    await nextTick();
+    expect(wrapper.find('.pr-roofline__roof-g--dim').exists()).toBe(false);
+    expect(wrapper.find('.pr-roofline__roof-g--lit').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="roofline-point"]').attributes('data-selected')).toBe('true');
+    expect(document.querySelector('[data-testid="roofline-tooltip"][data-pinned="true"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="roofline-tooltip"][data-pinned="false"]')).toBeNull();
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {

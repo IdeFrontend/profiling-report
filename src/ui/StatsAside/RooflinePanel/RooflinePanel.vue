@@ -1062,8 +1062,10 @@ watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
   if (!body && hoverTip.value) {
-    if (selectedMarker.value) dismissTip();
-    else closePointTip();
+    if (selectedMarker.value) {
+      dismissTip();
+      seriesHoverId.value = null;
+    } else closePointTip();
   }
   // Same id with a longer label (model replace) can grow past the viewport
   // without a mousemove — re-clamp after paint (PR-ROOF-004).
