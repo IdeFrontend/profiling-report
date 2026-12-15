@@ -180,6 +180,52 @@ describe('SpeedOfLightPanel (DATA-65 / #384)', () => {
     host.remove();
   });
 
+  it('PR-SOL-002: teleported tooltip chrome is unscoped while the card stays scoped', async () => {
+    const src = (await import('./SpeedOfLightPanel.vue?raw')).default as string;
+    const blocks = [...src.matchAll(/<style(\s[^>]*)?>([\s\S]*?)<\/style>/g)].map(
+      ([, attr = '', css]) => ({ scoped: /\bscoped\b/.test(attr), css }),
+    );
+    const scoped = blocks.filter((block) => block.scoped).map((block) => block.css).join('\n');
+    const unscoped = blocks.filter((block) => !block.scoped).map((block) => block.css).join('\n');
+
+    // Teleported to body: the tip's chrome must not depend on the component scope id.
+    expect(src).toContain('<Teleport to="body">');
+    expect(scoped).not.toMatch(/\.pr-sol-tip/);
+    expect(unscoped).toMatch(/\.pr-sol-tip\.pr-tooltip\s*\{/);
+    expect(unscoped).toMatch(/\.pr-sol-tip__name\s*\{/);
+    const tipRule = /\.pr-sol-tip\.pr-tooltip\s*\{([^}]*)\}/s.exec(unscoped)?.[1] ?? '';
+    for (const decl of [
+      /position:\s*fixed/,
+      /padding:\s*8px 10px/,
+      /background:\s*var\(--pr-surface-raised, #363636\)/,
+      /border:\s*1px solid rgba\(255, 255, 255, 0\.05\)/,
+      /border-radius:\s*12px/,
+      /display:\s*flex/,
+      /flex-direction:\s*column/,
+      /gap:\s*4px/,
+    ]) {
+      expect(tipRule).toMatch(decl);
+    }
+    const nameRule = /\.pr-sol-tip__name\s*\{([^}]*)\}/s.exec(unscoped)?.[1] ?? '';
+    expect(nameRule).toMatch(/color:\s*#ffffff/);
+    expect(nameRule).toMatch(/font-weight:\s*600/);
+
+    // Card styles stay component-scoped and never leak globally.
+    expect(scoped).toMatch(/\.pr-sol\s*\{[^}]*padding:\s*16px/s);
+    expect(scoped).toMatch(/\.pr-sol__track\s*\{/);
+    expect(unscoped).not.toMatch(/\.pr-sol\s*\{/);
+    expect(unscoped).not.toMatch(/\.pr-sol__track\s*\{/);
+
+    // The tooltip node really mounts under body, outside the card's DOM.
+    const wrapper = mountPanel(sample);
+    await wrapper.get('[data-testid="sol-track"][data-bar-id="cube"]').trigger('focus');
+    const tip = document.querySelector('[data-testid="sol-tooltip"]') as HTMLElement | null;
+    expect(tip).toBeTruthy();
+    expect(tip!.parentElement).toBe(document.body);
+    expect(wrapper.element.contains(tip)).toBe(false);
+    wrapper.unmount();
+  });
+
   it('PR-SOL-002: tracks are focusable images named label + clamped percent; aria-describedby follows the tip', async () => {
     const wrapper = mountPanel(sample);
     expect(wrapper.get('.pr-sol__axis').attributes('aria-hidden')).toBe('true');

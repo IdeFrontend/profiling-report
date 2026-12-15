@@ -391,8 +391,14 @@ onBeforeUnmount(() => {
   width: 0;
   border-left: 1px dashed rgba(255, 255, 255, 0.122);
 }
+</style>
 
-/* Teleported tooltip: same chrome as the aside's other fixed tips. */
+<!--
+  Unscoped: Teleport → body (same as RooflinePanel / EventTooltip). Scoped
+  selectors can fail to paint on the teleported node, so the tip would mount
+  without its background, padding, border, or stacked layout.
+-->
+<style>
 .pr-sol-tip.pr-tooltip {
   position: fixed;
   z-index: 1000;
