@@ -2237,6 +2237,8 @@ onBeforeUnmount(() => {
 .pr-roofline-tip--pinned.pr-tooltip {
   pointer-events: auto;
   padding-right: 34px;
+  /* Chart stays visible through a pinned tip. Text stays opaque. */
+  background: rgba(54, 54, 54, 0.72);
 }
 
 .pr-roofline-tip__copy {

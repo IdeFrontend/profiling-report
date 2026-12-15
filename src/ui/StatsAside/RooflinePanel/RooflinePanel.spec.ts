@@ -534,6 +534,9 @@ describe('RooflinePanel', () => {
     expect(src).toContain('<Teleport to="body">');
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*position:\s*fixed/s);
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*max-width:\s*280px/s);
+    expect(src).toMatch(
+      /\.pr-roofline-tip--pinned\.pr-tooltip\s*\{[^}]*background:\s*rgba\(54,\s*54,\s*54,\s*0\.72\)/s,
+    );
     expect(src).not.toMatch(/\.pr-roofline__tip\s*\{/);
 
     const heightBefore = card.element.getBoundingClientRect().height;
