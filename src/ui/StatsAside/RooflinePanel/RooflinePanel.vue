@@ -249,6 +249,16 @@ const TIP_EST_W = 280;
 const TIP_EST_H = 144;
 /** Gap kept between a pinned tip and a hover tip so one does not cover the other. */
 const TIP_STACK_GAP = 8;
+/**
+ * Hover box used before the tip has a layout box. Width is the CSS min-width.
+ * Height is padding plus a name and two value lines — not the pinned card, which
+ * is taller (copy button, and a knee's extra GB/s line) and would shove the
+ * hover tip a full card away from the point.
+ */
+const TIP_FLOAT_W = 180;
+const TIP_FLOAT_H = 16 + 12 * 1.45 * 3;
+/** Pointer the floating tip was last placed from, so a post-paint nudge stays beside it. */
+let floatAnchor: { x: number; y: number } | null = null;
 let asideScrollEl: Element | null = null;
 
 /**
@@ -712,45 +722,81 @@ function tipOrigin(pos: TipPos, w: number, h: number): { left: number; top: numb
   return { left, top };
 }
 
+function boxOverlapsPin(
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+  pr: DOMRect,
+  gap: number,
+): boolean {
+  return (
+    left < pr.right + gap &&
+    left + w > pr.left - gap &&
+    top < pr.bottom + gap &&
+    top + h > pr.top - gap
+  );
+}
+
 /**
- * Move a hover tip off the pinned tip. Close markers otherwise stack both
- * popups on the same spot, and the hover tip covers the selected one.
+ * Keep a hover tip beside its point. The preferred side is the one `placeTipAt`
+ * already chose; if that box would cover the pinned tip, try the other three
+ * sides of the same pointer. Only when every side still hits the pin does the
+ * tip slide just clear of the pin, by the smaller axis.
  */
 function clearOfPin(pos: TipPos): TipPos {
   const pin = pinEl.value;
-  if (!pin) return pos;
+  const pointer = floatAnchor;
+  if (!pin || !pointer) return pos;
   const pr = pin.getBoundingClientRect();
   if (pr.width <= 0 || pr.height <= 0) return pos;
   const measured = tipEl.value?.getBoundingClientRect();
-  const w = measured && measured.width > 0 ? measured.width : pr.width;
-  const h = measured && measured.height > 0 ? measured.height : pr.height;
-  const box = tipOrigin(pos, w, h);
+  const w = measured && measured.width > 0 ? measured.width : TIP_FLOAT_W;
+  const h = measured && measured.height > 0 ? measured.height : TIP_FLOAT_H;
   const gap = TIP_STACK_GAP;
-  const overlaps =
-    box.left < pr.right + gap &&
-    box.left + w > pr.left - gap &&
-    box.top < pr.bottom + gap &&
-    box.top + h > pr.top - gap;
-  if (!overlaps) return pos;
+  const preferred = tipOrigin(pos, w, h);
+  if (!boxOverlapsPin(preferred.left, preferred.top, w, h, pr, gap)) return pos;
+
   const pad = FIXED_TIP_PAD_PX;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const candidates = [
-    { left: box.left, top: pr.bottom + gap },
-    { left: box.left, top: pr.top - gap - h },
-    { left: pr.right + gap, top: box.top },
-    { left: pr.left - gap - w, top: box.top },
+  const offset = FIXED_TIP_OFFSET_PX;
+  const fits = (left: number, top: number) =>
+    left >= pad && top >= pad && left + w <= vw - pad && top + h <= vh - pad;
+  const toTheRight = pos.left !== 'auto';
+  const below = pos.top !== 'auto';
+  const sides: Array<[boolean, boolean]> = [
+    [toTheRight, below],
+    [toTheRight, !below],
+    [!toTheRight, below],
+    [!toTheRight, !below],
   ];
-  const fits = (c: { left: number; top: number }) =>
-    c.left >= pad && c.top >= pad && c.left + w <= vw - pad && c.top + h <= vh - pad;
-  const chosen = candidates.find(fits);
+  for (const [right, under] of sides) {
+    const left = right ? pointer.x + offset : pointer.x - offset - w;
+    const top = under ? pointer.y + offset : pointer.y - offset - h;
+    if (fits(left, top) && !boxOverlapsPin(left, top, w, h, pr, gap)) {
+      return { left: `${left}px`, right: 'auto', top: `${top}px`, bottom: 'auto' };
+    }
+  }
+
+  const slides = [
+    { left: preferred.left, top: pr.bottom + gap },
+    { left: preferred.left, top: pr.top - gap - h },
+    { left: pr.right + gap, top: preferred.top },
+    { left: pr.left - gap - w, top: preferred.top },
+  ];
+  let chosen: { left: number; top: number } | null = null;
+  let best = Infinity;
+  for (const slide of slides) {
+    if (!fits(slide.left, slide.top) || boxOverlapsPin(slide.left, slide.top, w, h, pr, gap)) continue;
+    const dist = Math.abs(slide.left - preferred.left) + Math.abs(slide.top - preferred.top);
+    if (dist < best) {
+      best = dist;
+      chosen = slide;
+    }
+  }
   if (!chosen) return pos;
-  return {
-    left: `${chosen.left}px`,
-    right: 'auto',
-    top: `${chosen.top}px`,
-    bottom: 'auto',
-  };
+  return { left: `${chosen.left}px`, right: 'auto', top: `${chosen.top}px`, bottom: 'auto' };
 }
 
 function nudgeFloatOffPin() {
@@ -783,7 +829,10 @@ function placeTipAt(x: number, y: number, slot: 'pin' | 'float' = 'float') {
     bottom: below ? 'auto' : `${vh - y + offset}px`,
   };
   if (slot === 'pin') pinnedPos.value = pos;
-  else tipPos.value = clearOfPin(pos);
+  else {
+    floatAnchor = { x, y };
+    tipPos.value = clearOfPin(pos);
+  }
   void nextTick(() => clampTipToViewport(slot));
 }
 

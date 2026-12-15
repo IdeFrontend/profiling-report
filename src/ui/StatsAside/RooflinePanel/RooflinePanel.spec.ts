@@ -839,8 +839,12 @@ describe('RooflinePanel', () => {
       },
     } as DOMRect);
     await l2().trigger('mousemove', { clientX: 90, clientY: 90 });
+    // The pin covers below-right of the pointer, so the hover tip flips above
+    // that point instead of dropping under the pinned card.
     expect(floated.style.left).toBe(`${90 + FIXED_TIP_OFFSET_PX}px`);
-    expect(floated.style.top).toBe('182px');
+    const hoverTop = parseFloat(floated.style.top);
+    expect(hoverTop).toBeGreaterThanOrEqual(FIXED_TIP_PAD_PX);
+    expect(hoverTop).toBeLessThan(90);
     pinRect.mockRestore();
 
     await l2().trigger('mouseleave');
