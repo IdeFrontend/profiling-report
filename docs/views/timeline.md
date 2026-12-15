@@ -58,7 +58,7 @@ Hard error only if the source cannot be parsed. Empty events → empty lanes (st
 
 | Adapted field | Embed | Columns / notes | Schema SSOT |
 |---------------|-------|-----------------|-------------|
-| `SwimlaneModel` | §11.14 catalog when present ([`Communication.json`](../formats/compute/Communication.json.md) / [`PipeTrace.json`](../formats/compute/PipeTrace.json.md) / SimtWarp*, µs); else classic [`trace.json`](../formats/compute/trace.json.md) (ns) | CTEF `ph:X` events; multi-file → 流水视图显示 radios ([DATA-56](../context/decisions/DATA.md)); 统计分析 (Sampling) only for **pipeTrace** / catalog-absent | [compute/FORMAT](../formats/compute/FORMAT.md), [METRICS](../formats/compute/METRICS_AND_TRACE.md) |
+| `SwimlaneModel` | §11.14 catalog when present ([`Communication.json`](../formats/compute/Communication.json.md) / [`PipeTrace.json`](../formats/compute/PipeTrace.json.md) / SimtWarp*, µs); else classic [`trace.json`](../formats/compute/trace.json.md) (ns) | CTEF `ph:X` events; catalog present → 流水视图显示 radios, single file included ([DATA-56](../context/decisions/DATA.md)); 统计分析 (Sampling) only for **pipeTrace** / catalog-absent | [compute/FORMAT](../formats/compute/FORMAT.md), [METRICS](../formats/compute/METRICS_AND_TRACE.md) |
 
 <a id="structure"></a>
 
@@ -103,7 +103,7 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 
 | Adapted field | Embed | Columns / notes | Status |
 |---------------|-------|-----------------|--------|
-| `SwimlaneModel` | §11.14 catalog when present (`Communication.json` / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) / SimtWarp*, µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). No catalog → no 流水视图显示 selector. Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)). AICore utilization Card from `aicore_utilization.json` / `AiCoreOccupancy` ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | `same-path` + CounterTracks + AICore Card |
+| `SwimlaneModel` | §11.14 catalog when present (`Communication.json` / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) / SimtWarp*, µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). Without a catalog the native trace is exposed as the one **pipe trace** 流水视图显示 row, so the selector stays visible; a metrics-only pack has none ([DATA-56](../context/decisions/DATA.md)). Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)). AICore utilization Card from `aicore_utilization.json` / `AiCoreOccupancy` ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | `same-path` + CounterTracks + AICore Card |
 
 <a id="emulate-vm-derivation"></a>
 
@@ -111,7 +111,7 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 
 | VM field | Source embed(s) | Join key(s) | Derivation |
 |----------|-----------------|-------------|------------|
-| `SwimlaneModel` | §11.14 catalog when present; else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or native tracing JSON | _(same CTEF path)_ | Catalog replaces the native merge (µs, one model per file). Else `sourceTimeUnit: 'us'; multi-file native traces → `mergeNativeChromeTraces` (remap pids). Classic `trace.json` is not a menu row |
+| `SwimlaneModel` | §11.14 catalog when present; else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or native tracing JSON | _(same CTEF path)_ | Catalog replaces the native merge (µs, one model per file). Else `sourceTimeUnit: 'us'; multi-file native traces → `mergeNativeChromeTraces` (remap pids). The native fallback is the one **pipe trace** menu row; classic `trace.json` is not a menu row |
 | CounterTrack leaves | Trace `ph:C` (all numeric args) | process = `process_name`; leaf = arg key | `mergeCounterTracksFromTrace` — step-after area, per-track auto Y, data-driven tip rows ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)) |
 | Sub-Core utilization CounterTracks | [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) + [`CoreTypes.csv`](../formats/emulate/CoreTypes.csv.md) + [`KernelInfo.csv`](../formats/emulate/KernelInfo.csv.md) | `CoreTypeId` → name | `mergeSubCoreUtilization` — AIC/AIV0/AIV1 **CounterTrack** leaves (step-after, `yMax` 100, `v = Util × 100`); same paint as Trace util / AICore ([UI-68](../context/decisions/UI.md) / [DATA-63](../context/decisions/DATA.md) / #181). Hide when CSV or tick scale missing |
 | AICore utilization Card | [`aicore_utilization.json`](../formats/emulate/aicore_utilization.json.md) / [`AiCoreOccupancy.csv`](../formats/emulate/AiCoreOccupancy.csv.md) | CoreTypes / component `name` | Coverage bars — see [aicore-utilization](aicore-utilization.md) ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) |

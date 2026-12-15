@@ -672,15 +672,18 @@ export interface ReportOperator {
 }
 
 /**
- * §11.14 multi-timeline catalog kinds (流水视图显示). `stat` is omitted until a
- * matched embed exists (DATA-56).
+ * 流水视图显示 timeline kinds (DATA-56). `stat` is omitted until a matched embed
+ * exists; `pipeTrace` also carries the emulate native fallback.
  */
 export type TimelineTraceKind = 'communication' | 'warpOccupy' | 'pipeTrace';
 
-/** A selectable CTEF timeline embed present in the leaf pack. */
+/** A selectable timeline source present in the leaf pack. */
 export interface TimelineTraceOption {
   id: TimelineTraceKind;
-  /** Actual basename found in the pack (preserves producer casing). */
+  /**
+   * Actual basename(s) found in the pack, preserving producer casing; merged
+   * native core traces join with `+`.
+   */
   embedName: string;
 }
 
@@ -696,11 +699,15 @@ export interface AdaptedReport {
   /** Currently selected operator id (multi-op only; defaults to the first). */
   selectedOperatorId?: string;
   /**
-   * Present §11.14 catalog timeline embeds (Communication / PipeTrace / SimtWarp).
-   * Omit when empty. Toolbar shows the radio selector only when length > 1.
+   * Present timeline sources: §11.14 catalog embeds (Communication / PipeTrace /
+   * SimtWarp), or the emulate native trace as the single `pipeTrace` row. Omit
+   * when the selector list is empty (no §11.14 catalog embed and no emulate
+   * native trace); a classic `trace.json` leaf renders a timeline but no row.
+   * Toolbar shows the radio selector whenever the list is non-empty (a single
+   * file included).
    */
   timelineTraces?: TimelineTraceOption[];
-  /** Active catalog timeline id (when `timelineTraces` is set). */
+  /** Active timeline id (when `timelineTraces` is set). */
   selectedTimelineTraceId?: TimelineTraceKind;
   /** Pre-adapted swimlane per timeline id (when `timelineTraces` is set). */
   timelineTraceModels?: Record<string, SwimlaneModel>;

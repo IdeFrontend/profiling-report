@@ -404,16 +404,16 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-56
 
-- **Resolved:** 2026-11-12
+- **Resolved:** 2026-11-12 (revised 2026-12-03 — the toolbar control stays visible for a single catalog file; revised 2026-12-10 — the emulate native trace also keeps it visible)
 - **Question:** Which CTEF embeds feed 流水视图显示, and how does the viewer switch among them?
 - **Decision:**
   1. Catalog (µs CTEF): `Communication.json` → **communication 通信**; `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json` → **warp occupy**; `PipeTrace.json` → **pipe trace**.
-  2. Menu is **single-select** (times are inconsistent across traces). Show the toolbar control only when ≥2 catalog files are present; omit unmatched options (including design **stat** until a matched embed exists).
+  2. Menu is **single-select** (times are inconsistent across traces). Show the toolbar control whenever the selector list is non-empty: ≥1 §11.14 catalog file, or the emulate native `core_*_tracing_report_*.json` trace, which the adapter exposes as the single **pipe trace** row. A one-element list keeps the control visible (its menu holds the one checked row); hide it when the selector list is empty (no §11.14 catalog embed and no emulate native trace) — a classic `trace.json` leaf renders a timeline but no menu row (item 4). Omit unmatched options (including design **stat** until a matched embed exists).
   3. Default selection prefers **pipeTrace** when present.
-  4. Classic `trace.json` (ns) remains the legacy fallback when the catalog is empty — not a menu row.
+  4. Classic `trace.json` (ns) remains the legacy fallback when the catalog is empty — not a menu row. The emulate native trace **is** a menu row (the **pipe trace** kind); multiple native core reports merge into that one row.
   5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **warpOccupy** hides the charts even when Sampling counters exist.
 - **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md)
-- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19).
+- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19); single-file control revision on [#335](https://github.com/IdeFrontend/profiling-report/issues/335) (2026-12-03); emulate native trace revision on [#336](https://github.com/IdeFrontend/profiling-report/pull/336) (2026-12-10).
 
 ---
 
