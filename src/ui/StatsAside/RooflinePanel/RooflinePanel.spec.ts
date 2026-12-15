@@ -900,9 +900,17 @@ describe('RooflinePanel', () => {
     await gm().trigger('click', { clientX: 40, clientY: 80 });
     await nextTick();
     expect(tip()).toBeTruthy();
+    expect(gm().attributes('data-selected')).toBe('true');
+    expect(gm().attributes('stroke')).toBe('#ffffff');
     await gm().trigger('click', { clientX: 40, clientY: 80 });
     await nextTick();
     expect(tip()).toBeNull();
+    expect(gm().attributes('data-selected')).toBeUndefined();
+    expect(gm().attributes('stroke')).toBe('#32BE8C');
+    await gm().trigger('pointerdown', { pointerType: 'mouse' });
+    expect(gm().attributes('data-pointer-focus')).toBe('true');
+    await gm().trigger('keydown', { key: 'Tab' });
+    expect(gm().attributes('data-pointer-focus')).toBeUndefined();
 
     const kneeG = wrapper.get('.pr-roofline__knee-g');
     const kneeMark = wrapper.get('[data-testid="roofline-knee"]');
@@ -915,6 +923,7 @@ describe('RooflinePanel', () => {
     expect(kneeMark.attributes('width')).toBe('10');
     expect(kneeG.attributes('data-selected')).toBe('true');
     expect(kneeG.attributes('aria-pressed')).toBe('true');
+    expect(kneeMark.attributes('stroke')).toBe('#ffffff');
     await l2().trigger('mouseenter', { clientX: 90, clientY: 90 });
     expect(document.querySelectorAll('[data-testid="roofline-tooltip"]')).toHaveLength(2);
     expect(tip()?.getAttribute('data-tip-kind')).toBe('knee');
@@ -942,6 +951,8 @@ describe('RooflinePanel', () => {
     await nextTick();
     expect(tip()).toBeNull();
     expect(kneeMark.attributes('width')).toBe('8');
+    expect(kneeG.attributes('data-selected')).toBeUndefined();
+    expect(kneeMark.attributes('stroke')).toBe('#32BE8C');
 
     await gm().trigger('click', { clientX: 40, clientY: 80 });
     await nextTick();

@@ -912,11 +912,18 @@ function onPointLeave(p: RooflinePoint) {
   if (hoverTip.value?.kind === 'point' && hoverTip.value.id === p.id) dismissTip();
 }
 
+/** Click focuses these buttons and matches :focus-visible, so the accent ring would stick after deselect. */
+function onMarkerPointerDown(e: PointerEvent) {
+  if (e.pointerType !== 'mouse' && e.pointerType !== 'pen' && e.pointerType !== 'touch') return;
+  (e.currentTarget as Element).setAttribute('data-pointer-focus', 'true');
+}
+
 function onPointClick(e: MouseEvent, p: RooflinePoint) {
   pinMarker('point', p.id, e.clientX, e.clientY);
 }
 
 function onPointKeydown(e: KeyboardEvent, p: RooflinePoint) {
+  (e.currentTarget as Element).removeAttribute('data-pointer-focus');
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault();
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
@@ -953,6 +960,7 @@ function onKneeClick(e: MouseEvent, s: RooflineSeries) {
 }
 
 function onKneeKeydown(e: KeyboardEvent, s: RooflineSeries) {
+  (e.currentTarget as Element).removeAttribute('data-pointer-focus');
   if (e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault();
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
@@ -1373,6 +1381,7 @@ onBeforeUnmount(() => {
             @mouseleave="onKneeLeave"
             @pointerleave="onKneeLeave"
             @pointercancel="onKneeLeave"
+            @pointerdown="onMarkerPointerDown"
             @click.stop="onKneeClick($event, s)"
             @keydown="onKneeKeydown($event, s)"
           >
@@ -1395,7 +1404,7 @@ onBeforeUnmount(() => {
               :rx="KNEE_RX"
               :ry="KNEE_RX"
               :fill="s.color"
-              :stroke="s.color"
+              :stroke="isSelected('knee', s.id) ? '#ffffff' : s.color"
               pointer-events="none"
             />
           </g>
@@ -1416,7 +1425,7 @@ onBeforeUnmount(() => {
             :cy="yToPx(p.performance)"
             :r="pointRadius(p.id)"
             :fill="p.style === 'hollow' ? '#262626' : p.color"
-            :stroke="p.color"
+            :stroke="isSelected('point', p.id) ? '#ffffff' : p.color"
             :aria-describedby="
               isSelected('point', p.id) ? pinId : tipBody?.pointId === p.id ? tipId : undefined
             "
@@ -1425,6 +1434,7 @@ onBeforeUnmount(() => {
             @mouseleave="onPointLeave(p)"
             @pointerleave="onPointLeave(p)"
             @pointercancel="onPointLeave(p)"
+            @pointerdown="onMarkerPointerDown"
             @click.stop="onPointClick($event, p)"
             @keydown="onPointKeydown($event, p)"
           />
@@ -2087,9 +2097,21 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* Mouse click focuses the marker. The UA ring (light under color-scheme: dark)
+   would stay after a second click clears the selection, so it is not the
+   selected border. Keyboard focus keeps the accent ring. */
+.pr-roofline__knee-g:focus {
+  outline: none;
+}
+
 .pr-roofline__knee-g:focus-visible {
   outline: 1px solid #3078f0;
   outline-offset: 2px;
+}
+
+.pr-roofline__knee-g[data-pointer-focus='true']:focus,
+.pr-roofline__knee-g[data-pointer-focus='true']:focus-visible {
+  outline: none;
 }
 
 .pr-roofline__knee {
@@ -2114,9 +2136,18 @@ onBeforeUnmount(() => {
   stroke-width: 1.5;
 }
 
+.pr-roofline__point:focus {
+  outline: none;
+}
+
 .pr-roofline__point:focus-visible {
   outline: 1px solid #3078f0;
   outline-offset: 2px;
+}
+
+.pr-roofline__point[data-pointer-focus='true']:focus,
+.pr-roofline__point[data-pointer-focus='true']:focus-visible {
+  outline: none;
 }
 
 .pr-roofline__point--hollow {
