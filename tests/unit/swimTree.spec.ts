@@ -548,6 +548,33 @@ describe('swimTree + nested layout', () => {
     expect(other.children!.map((c) => c.id)).toEqual(['t-loose']);
   });
 
+  it('nestEmulateHardwareTree keeps a sole non-Core0 core folder expanded', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-1',
+          name: 'AIV0_SCALAR (scalar_instr)',
+          threads: [
+            {
+              id: 't-1-0',
+              name: 'SCALAR_SLOT00',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestEmulateHardwareTree(flat, {
+      cardName: 'Card0',
+      coreByPid: new Map([['1', 7]]),
+    });
+    const card = nested.processes[0]!.threads[0]!;
+    expect(card.children!.map((c) => c.name)).toEqual(['Core7']);
+    expect(nested.metadata?.defaultCollapsedIds).toBeUndefined();
+  });
+
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {
     const flat: SwimlaneModel = {
       minTime: 0,

@@ -123,12 +123,20 @@ function materializeCores(cardId: string, cores: CoreBin): SwimThread[] {
     });
 }
 
-/** Non-Core0 core folders start collapsed (Core0 stays open). */
+/**
+ * Non-Core0 core folders start collapsed when a Card has 2+ Core folders.
+ * A sole core (even Core7) stays open so the Simulator/Onboard card is not empty.
+ */
 function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
   const ids: string[] = [];
   const walk = (nodes: readonly SwimThread[]) => {
+    const cores = nodes.filter((n) => /^Core\d+$/.test(n.name) && isFolderNode(n));
+    if (cores.length >= 2) {
+      for (const n of cores) {
+        if (n.name !== 'Core0') ids.push(n.id);
+      }
+    }
     for (const n of nodes) {
-      if (/^Core\d+$/.test(n.name) && n.name !== 'Core0' && isFolderNode(n)) ids.push(n.id);
       if (n.children) walk(n.children);
     }
   };

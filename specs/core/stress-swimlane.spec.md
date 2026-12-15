@@ -38,7 +38,7 @@ Events only on pipe leaves. Synthetic `utilization` on folders and leaves. No Co
 
 Use exact integers in code so unit tests assert totals. Explicit `StressSwimlaneOptions` may override counts for tests.
 
-**Default expand.** `stressDefaultCollapsedIds` keeps Onboard + every Card + **Core0** open; other `CoreN` folders start collapsed.
+**Default expand.** `stressDefaultCollapsedIds` keeps Onboard + every Card + **Core0** open; other `CoreN` folders start collapsed when a Card has 2+ cores (a sole core stays open).
 
 **Timeline packing.** Per-thread busy time budget is `timeSpanNs * occupancy` (nanoseconds only). Idle gaps use the remaining span.
 
