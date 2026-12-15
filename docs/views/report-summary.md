@@ -130,14 +130,14 @@ Compute uses interim [DATA-33h](../context/decisions/interim/DATA.md) (MFU formu
 | other `summary.*` | — | Empty; `profile: 'emulate'` | **out** ([DATA-47](../context/decisions/DATA.md)) |
 | `computeCard` / `bandwidthCards` | — | No compute-equivalent pack promised | `gap` → hide |
 
-No joins — `adaptEmulate` leaves `reportModel.summary` empty and does not map KernelInfo into summary chrome.
+No joins beyond the name → `opName` brand map — other KernelInfo attrs stay out of `summary` / aside chrome ([DATA-47](../context/decisions/DATA.md)).
 
 ## Adapter
 
 | Profile | Entry | Notes |
 |---------|-------|-------|
 | compute | `adaptPayloads` | Full summary path |
-| emulate | `adaptEmulate` | Does not map KernelInfo → summary |
+| emulate | `adaptEmulate` | KernelInfo name attrs → `summary.opName` brand only; cards/meta still out ([DATA-47](../context/decisions/DATA.md)) |
 
 ## Related
 

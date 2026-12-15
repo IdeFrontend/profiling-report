@@ -44,7 +44,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 1. **PR-ASIM-001** — `adaptEmulate` produces non-null `swimlaneModel` from valid emulate `PipeTrace.json` (µs).
 2. **PR-ASIM-002** — Without pipe util embeds, `pipeOccupancy` is empty and no synthetic `PipeUtilization.csv` is required; with `PipesUtilization` / hist, `pipeOccupancy` is non-empty.
-3. **PR-ASIM-003** — Missing or present KernelInfo yields AdaptedReport without hard error; summary chrome stays empty.
+3. **PR-ASIM-003** — Missing or present KernelInfo yields AdaptedReport without hard error (aside cards/meta stay off; name → `opName` is PR-ASIM-005).
 4. **PR-ASIM-004** — Does not invent compute-shaped metric CSV payloads ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
 5. **PR-ASIM-005** — `profile` is `'emulate'`; KernelInfo name attrs → `summary.opName` only (no `taskDurationUs` / meta); missing name → `summary` `{}` ([DATA-47](../../docs/context/decisions/DATA.md)).
 6. **PR-ASIM-006** — Missing Trace → `swimlaneModel === null` without throw; corrupt Trace JSON → throw.
