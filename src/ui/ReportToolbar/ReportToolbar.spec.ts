@@ -528,14 +528,23 @@ describe('ReportToolbar', () => {
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
   });
 
-  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator', () => {
+  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator; brand shown', () => {
     const single = mount(ReportToolbar, {
-      props: { ...defaultProps, operators: [{ id: 'op1', label: 'op1' }] },
+      props: { ...defaultProps, operators: [{ id: 'op1', label: 'op1' }], title: 'gelu_kernel' },
     });
     expect(single.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(single.find('[data-testid="tab-brand"]').text()).toBe('gelu_kernel');
+    expect(single.find('.pr-tabs__brand').attributes('title')).toBe('gelu_kernel');
+
+    const longTitle = 'Long Report Name That The 200px Brand Box Clips Mid Word';
+    const clipped = mount(ReportToolbar, {
+      props: { ...defaultProps, title: longTitle, operators: [{ id: 'op1', label: 'op1' }] },
+    });
+    expect(clipped.find('.pr-tabs__brand').attributes('title')).toBe(longTitle);
 
     const none = mount(ReportToolbar, { props: defaultProps });
     expect(none.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(none.find('[data-testid="tab-brand"]').exists()).toBe(true);
   });
 
   it('PR-TOOLBAR-015: OP selector is text+chevron (no pill fill or divider)', async () => {

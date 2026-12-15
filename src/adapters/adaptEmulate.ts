@@ -229,17 +229,29 @@ function mergeNativeChromeTraces(
   return { bytes: new TextEncoder().encode(JSON.stringify(out)), coreByPid };
 }
 
-/** Card folder title under Simulator. KernelInfo `name`, else `Card0`. */
-function emulateCardName(payloads: Record<string, Uint8Array>): string {
+/**
+ * KernelInfo identity for the tab-strip brand (`summary.opName`).
+ * Card folder under Simulator stays `Card0` (UI-71); aside cards/meta stay off (DATA-47).
+ */
+function opNameFromKernelInfo(payloads: Record<string, Uint8Array>): string | undefined {
   const raw = payloadByName(payloads, KERNEL_INFO_NAMES);
-  if (!raw) return 'Card0';
+  if (!raw) return undefined;
   const { rows } = parseCsv(decodeUtf8(raw));
   for (const row of rows) {
     const key = (row.KernelInfoAttr ?? row.kernelinfoattr ?? '').trim().toLowerCase();
     const val = (row.KernelInfoVal ?? row.kernelinfoval ?? '').trim();
-    if ((key === 'name' || key === 'op_name' || key === 'kernel_name') && val) return val;
+    if (
+      (key === 'name' ||
+        key === 'op_name' ||
+        key === 'op name' ||
+        key === 'kernel_name' ||
+        key === 'kernel name') &&
+      val
+    ) {
+      return val;
+    }
   }
-  return 'Card0';
+  return undefined;
 }
 
 /** Detection marker only — no unused producer/tick fields (YAGNI). */
@@ -401,7 +413,8 @@ export function adaptEmulate(
     );
   }
 
-  const summary = {};
+  const opName = opNameFromKernelInfo(payloads);
+  const summary = opName ? { opName } : {};
 
   const pipeOccupancy = pipeOccupancyPreferHist(
     payloadByName(payloads, PIPE_HIST_NAMES),
@@ -476,7 +489,7 @@ export function adaptEmulate(
     if (m) {
       m = nestEmulateHardwareTree(m, {
         coreByPid: traceSource?.coreByPid,
-        cardName: emulateCardName(payloads),
+        cardName: 'Card0',
       });
     }
     return m;

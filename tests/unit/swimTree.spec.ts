@@ -476,7 +476,9 @@ describe('swimTree + nested layout', () => {
       'rms_norm_quant',
       'AICore utilization',
     ]);
+    // cardName is caller-supplied; adaptEmulate always passes Card0 (UI-71).
     const card = nested.processes[0]!.threads[0]!;
+    expect(card.name).toBe('rms_norm_quant');
     expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core7']);
     const scalar = card.children![0]!.children![0]!.children![0]!;
     expect(scalar.name).toBe('SCALAR');

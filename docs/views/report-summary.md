@@ -126,7 +126,8 @@ Compute uses interim [DATA-33h](../context/decisions/interim/DATA.md) (MFU formu
 
 | Adapted field | Embed | Columns / notes | Status |
 |---------------|-------|-----------------|--------|
-| `summary.*` | — | Empty; `profile: 'emulate'` | **out** ([DATA-47](../context/decisions/DATA.md)) |
+| `summary.opName` | KernelInfo `name` / `op_name` / … | Brand only | Tab strip; cards/meta still **out** ([DATA-47](../context/decisions/DATA.md)) |
+| other `summary.*` | — | Empty; `profile: 'emulate'` | **out** ([DATA-47](../context/decisions/DATA.md)) |
 | `computeCard` / `bandwidthCards` | — | No compute-equivalent pack promised | `gap` → hide |
 
 No joins — `adaptEmulate` leaves `reportModel.summary` empty and does not map KernelInfo into summary chrome.

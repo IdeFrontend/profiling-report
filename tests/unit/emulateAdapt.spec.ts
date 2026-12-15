@@ -546,7 +546,7 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     });
   });
 
-  it('PR-ASIM-005: emulate leaves summary empty (no KernelInfo → cards; DATA-47)', () => {
+  it('PR-ASIM-005: emulate maps KernelInfo name → summary.opName only (DATA-47 brand; no cards)', () => {
     const csv = 'KernelInfoAttr,KernelInfoVal\nOp Name,my_kernel\nTask Duration(us),12.5\n';
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
@@ -554,7 +554,8 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
       'KernelInfo.csv': enc.encode(csv),
     });
     expect(adapted.reportModel.profile).toBe('emulate');
-    expect(adapted.reportModel.summary).toEqual({});
+    expect(adapted.reportModel.summary).toEqual({ opName: 'my_kernel' });
+    expect(adapted.reportModel.summary).not.toHaveProperty('taskDurationUs');
   });
 
   it('PR-ASIM-006: corrupt PipeTrace throws; absent PipeTrace does not', () => {
@@ -829,8 +830,8 @@ describe('npu-rep / loadReportSource profile routing', () => {
       ]),
     );
     expect(adapted.reportModel.profile).toBe('emulate');
-    // DATA-47: KernelInfo does not populate summary chrome
-    expect(adapted.reportModel.summary).toEqual({});
+    // DATA-47: KernelInfo → opName for brand only (no duration/meta cards)
+    expect(adapted.reportModel.summary).toEqual({ opName: 'routed' });
     // Would not come from compute OpBasicInfo path
     expect(adapted.reportModel.pipeOccupancy).toEqual([]);
   });
@@ -1282,7 +1283,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(card!.threads[1]!.counter!.points[0]!.v).toBeCloseTo(80);
   });
 
-  it('PR-ASIM-009: gelu.npu-rep opens as emulate with swimlane + PIPE + ArchDiagram + 53 performance hints (no summary chrome)', () => {
+  it('PR-ASIM-009: gelu.npu-rep opens as emulate with swimlane + PIPE + ArchDiagram + 53 performance hints (opName brand only)', () => {
     const bytes = new Uint8Array(
       readFileSync(resolve(__dirname, '../../data/gelu.npu-rep')),
     );
@@ -1296,8 +1297,9 @@ describe('npu-rep / loadReportSource profile routing', () => {
       { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
     ]);
     expect(adapted.selectedTimelineTraceId).toBe('pipeTrace');
-    // DATA-57 / UI-71: gelu Trace ph:C util pipes fold under Simulator → Card → Core → Unit → Pipe.
+    // DATA-57 / UI-71: gelu Trace ph:C util pipes fold under Simulator → Card0 → Core → Unit → Pipe.
     expect(adapted.swimlaneModel!.processes[0]?.name).toBe('Simulator');
+    expect(adapted.swimlaneModel!.processes[0]!.threads.some((t) => t.name === 'Card0')).toBe(true);
     const hasCounterPoints = (nodes: import('../../src/domain/types').SwimThread[]): boolean => {
       for (const t of nodes) {
         if ((t.counter?.points.length ?? 0) > 0) return true;
@@ -1327,7 +1329,8 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(subCore?.threads.every((t) => t.counter != null && t.events.length === 0)).toBe(true);
     expect(subCore?.threads[0]?.counter?.yMax).toBe(100);
     expect(adapted.reportModel.profile).toBe('emulate');
-    expect(adapted.reportModel.summary).toEqual({});
+    expect(adapted.reportModel.summary).toEqual({ opName: 'gelu_kernel' });
+    expect(adapted.reportModel.summary).not.toHaveProperty('taskDurationUs');
     expect(adapted.reportModel.pipeOccupancy.length).toBeGreaterThan(0);
     const sides = new Set(adapted.reportModel.pipeOccupancy.map((p) => p.side));
     expect([...sides].sort()).toEqual(['aic', 'aiv0', 'aiv1']);
@@ -1395,7 +1398,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const summaryPayload = buildCannbotPayload('summary', adapted.reportModel, {
       name: 'gelu.npu-rep',
     });
-    expect(summaryPayload.op_name).toBe('');
+    expect(summaryPayload.op_name).toBe('gelu_kernel');
     expect((summaryPayload.data as { pipeOccupancy: unknown[] }).pipeOccupancy.length).toBeGreaterThan(
       0,
     );
@@ -1482,7 +1485,8 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const root = adapted.swimlaneModel!.processes[0]!;
     expect(adapted.swimlaneModel!.processes).toHaveLength(1);
     expect(root.name).toBe('Simulator');
-    expect(root.threads.map((t) => t.name)).toEqual(['rms_norm_quant']);
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0']);
+    expect(adapted.reportModel.summary).toEqual({ opName: 'rms_norm_quant' });
     const card = root.threads[0]!;
     expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core7']);
     const aiv = card.children![0]!.children!.find((u) => u.name === 'AIV0')!;

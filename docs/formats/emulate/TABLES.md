@@ -73,7 +73,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`PipesUtilization`](PipesUtilization.csv.md) | table | 24 | PIPE occupancy |
 | [`PipeUtilizationHist`](PipeUtilizationHist.csv.md) | view | 24 | PIPE hist (preferred for bars) |
 | [`SourceLineHints`](SourceLineHints.csv.md) | table | 20 | Performance hints per source line (manifest `row_count` 0) |
-| [`KernelInfo`](KernelInfo.csv.md) | table | 17 | Packed for catalog; **not** summary chrome |
+| [`KernelInfo`](KernelInfo.csv.md) | table | 17 | Packed for catalog; name → `summary.opName` brand only ([DATA-47](../../context/decisions/DATA.md)) |
 | [`HintMessages`](HintMessages.csv.md) | table | 15 | Performance-hint message text (manifest `row_count` 0) |
 | [`InstrTypes`](InstrTypes.csv.md) | table | 15 | Instruction type names |
 | [`ActiveInstrTypes`](ActiveInstrTypes.csv.md) | view | 12 | |
@@ -100,7 +100,7 @@ Row counts are CSV data rows. `HintMessages`, `InstructionHints`, `KernelHints`,
 
 | Table / view | Kind | DB rows | In gelu pack? | Used for |
 |---|---|---:|---|---|
-| [`KernelInfo`](KernelInfo.csv.md) | table | 17 | optional | Packed for catalog; **not** summary chrome ([DATA-47](../../context/decisions/DATA.md)) |
+| [`KernelInfo`](KernelInfo.csv.md) | table | 17 | optional | Catalog + `summary.opName` brand; cards/meta out ([DATA-47](../../context/decisions/DATA.md)) |
 | [`ExecutedInstructions`](ExecutedInstructions.csv.md) | table | 6031 | yes | Hub; tracing; arch; roofline |
 | [`ArchDiagramMetrics`](ArchDiagramMetrics.csv.md) | table | 240 | yes | Architecture Diagram |
 | [`MemoryRWAccesses`](MemoryRWAccesses.csv.md) | table | 34832 | yes | Packed; not used for heat ([DATA-50](../../context/decisions/DATA.md)) |
