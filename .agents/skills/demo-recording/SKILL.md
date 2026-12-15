@@ -4,8 +4,9 @@ description: >
   Record browser demo videos of the profiling-report playground.
   Use for demo video, weekly changes, before/after split-screen, or voiceover tasks.
   Mode 1 records weekly before/after UI changes from a base ref and current HEAD
-  with two Vite servers and composites demo-changes.webm. Mode 2 records a narrated
-  playground tour with scenario.sh and optional edge-tts voiceover.
+  with two Vite servers, composites demo-changes.webm, and optionally adds per-scene
+  edge-tts narration. Mode 2 records a narrated playground tour with scenario.sh,
+  highlight overlays, and optional edge-tts voiceover.
 ---
 
 # Demo recording
@@ -18,7 +19,7 @@ not commit generated videos.
 - Node.js 20 or newer with repo dependencies installed (`npm ci` in the repo root).
 - Playwright Chromium cached, or `AGENT_EXECUTABLE_PATH` set to a Chromium binary.
 - `ffmpeg` with `libvpx` and `libopus`, on `PATH` or in `FFMPEG`.
-- Optional voiceover: `edge-tts` on `PATH` or in `EDGE_TTS`, plus Python 3.
+- Optional voiceover in both modes: `edge-tts` on `PATH` or in `EDGE_TTS`, plus Python 3.
 - `git` and `curl`.
 
 All scripts resolve the repo root from their own path. Run them from anywhere.
@@ -34,6 +35,18 @@ bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --base-ref ef35962e
 ```
 
+Add English narration per scene with `--narrate`:
+
+```bash
+EDGE_TTS=/path/to/edge-tts \
+FFMPEG=/path/to/ffmpeg \
+bash .agents/skills/demo-recording/scripts/run-changes.sh \
+  --out-dir /tmp/opencode/demo-changes \
+  --base-ref ef35962e \
+  --narrate \
+  --voice en-US-AriaNeural
+```
+
 Default base ref: the commit before `7 days ago` on HEAD. Override with
 `--base-ref <ref>` or `BEFORE_REF=<ref>`. Set `BASE_BEFORE` to another date
 expression such as `"last Thursday 23:59:59"` when no ref is given.
@@ -44,19 +57,49 @@ The wrapper:
 2. Links `node_modules` into the worktree and syncs fixtures.
 3. Runs `predev` in the current repo.
 4. Starts old Vite on 127.0.0.1:5174 and current Vite on 127.0.0.1:5173.
-5. Runs `changes.mjs` to record and composite the clips.
-6. On exit, kills both servers, removes the temporary worktree, and restores
+5. Runs `changes.mjs` to record and composite the clips. The AFTER pane draws a
+   highlight frame around each scene's changed region.
+6. With `--narrate`, runs `narrate-changes.py` to synthesize one English clip per
+   scene, align them inside scene slots, and mux Opus 96k audio into
+   `demo-changes.webm` with video stream copy.
+7. On exit, kills both servers, removes the temporary worktree, and restores
    `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
-7. Prints the output paths.
+8. Prints the output paths.
 
 Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
 `demo-changes.webm`, `changes-before.webm`, `changes-after.webm`,
-`changes-checks.json`, `proof/`, `captions/`, and server logs.
+`changes-checks.json`, `proof/`, `captions/`, server logs, and with `--narrate`
+`changes-audio-timing.json`.
 
 Edit `SCENES` and `runScene` in `scripts/changes.mjs` to match the changes of the
-week. Run `scripts/changes.mjs` directly against existing servers with
+week. Each `SCENES` entry has a `caption` and a `highlight` metadata object:
+`{ selector: '[data-testid="..."]' }`, a fallback list
+`{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
+viewport-relative `{ region: { x, y, width, height } }` in the 1280x800 clip.
+The highlight draws on the AFTER pane only and stays inside the recorded
+viewport, so top labels and the bottom caption band stay clear.
+
+Run `scripts/changes.mjs` directly against existing servers with
 `--before-url`, `--after-url`, `--base-ref`, `--after-ref`, and `--out-dir`, or
 with `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `DEMO_OUT_DIR`.
+Run `narrate-changes.py` directly with configurable paths:
+
+```bash
+python3 .agents/skills/demo-recording/scripts/narrate-changes.py \
+  --checks /path/changes-checks.json \
+  --video /path/demo-changes.webm \
+  --output /path/demo-changes.webm \
+  --timing /path/changes-audio-timing.json \
+  --voice en-US-AriaNeural
+```
+
+Defaults: `--checks <out-dir>/changes-checks.json`, `--video` next to the checks
+file named `demo-changes.webm`, `--output` equal to `--video`, and `--timing`
+next to the checks file named `changes-audio-timing.json`. It reads scene text
+from `output.scenes` (or `output.narration`) and scene starts from
+`output.sceneStarts`, `after.sceneStarts`, `before.sceneStarts`, or a `scenes`
+list with `start` fields. It speeds a clip up to 1.8x and trims only when needed.
+The timing file records starts, ends, tempo, and zero overlaps.
 
 ## Mode 2: narrated tour
 
@@ -87,11 +130,30 @@ bash .agents/skills/demo-recording/scripts/scenario.sh
 path is the second argument to `start`. Use `agent.mjs snapshot` to inspect
 visible test ids before changing selectors.
 
+### Highlight overlay
+
+Draw an attention frame around a visible element and dim the rest of the page:
+
+```bash
+node .agents/skills/demo-recording/scripts/agent.mjs highlight \
+  '[data-testid="source-view"]' 'Source view' 2600
+```
+
+Syntax: `highlight <selector> [label] [duration_ms]`. The selector is required.
+The label is optional and may contain spaces. `duration_ms` is optional and
+defaults to `3000`; the valid range is 100 to 60000. The overlay is pointer
+inert, sits above the page, appears in the recorded video, and removes itself
+after the duration. `scenario.sh` uses `run highlight '<selector>' '<label>'
+<duration_ms>` lines for the Source view, Source diff compare view, and Export
+HTML button. The scenario already adds these three highlight steps.
+
 ## Environment variables
 
 - `DEMO_OUT_DIR`: output directory. Default `${TMPDIR:-/tmp}/profiling-report-demo`.
 - `FFMPEG`: ffmpeg binary. Default `ffmpeg` on `PATH`.
 - `FFMPEG_FONT`: font for split-screen labels. Default DejaVu Sans.
-- `EDGE_TTS`, `EDGE_VOICE`, `PYTHON`: voiceover tool, voice, and interpreter.
+- `EDGE_TTS`, `EDGE_VOICE`, `PYTHON`: voiceover tool, voice, and interpreter for
+  both modes; `narrate-changes.py` also accepts `--edge-tts`, `--ffmpeg`,
+  `--voice`, `--checks`, `--video`, `--output`, `--timing`, `--clips-dir`.
 - `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `BASE_BEFORE`: mode 1 inputs.
 - `AGENT_EXECUTABLE_PATH`: optional Chromium binary override.

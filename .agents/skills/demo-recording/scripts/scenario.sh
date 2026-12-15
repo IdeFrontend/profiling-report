@@ -143,6 +143,8 @@ run snapshot source-find
 run click '[data-testid="source-sort-asc"]'
 run wait 900
 run snapshot source-sorted
+run highlight '[data-testid="source-view"]' 'Source view' 2600
+run wait 1400
 
 # f. Baselines picker
 run say "The Baselines picker lists saved reports and comparison options."
@@ -175,6 +177,8 @@ run snapshot source-diff-source
 run click '[data-testid="compare-enter"]'
 run wait 1600
 run snapshot source-diff-compare
+run highlight '[data-testid="source-diff-view"]' 'Source diff compare' 2600
+run wait 1400
 
 # h. Roofline fixture
 run say "The Roofline Multi fixture displays roofline charts and hardware utilization details."
@@ -238,6 +242,8 @@ run click '[data-testid="fixture-sample"]'
 run wait 7900
 run say "On the Sample report, Download HTML Report builds a self-contained HTML file."
 run wait 700
+run highlight '[data-testid="export-html"]' 'Download HTML Report' 2600
+run wait 800
 run click '[data-testid="export-html"]'
 run wait 5200
 run say "The export finished and downloaded sample.lite.html."
