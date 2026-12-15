@@ -191,16 +191,19 @@ const opsY = plotBottomY;
 /**
  * Hover tip follows EventTooltip / StatsAside card tips: teleported `position: fixed`
  * beside the pointer so the aside cannot crop it and the chart no longer reserves a
- * bottom text band (PR-ROOF-004). Covers measured points and ridge knees. Dismiss on
- * leave, aside scroll, window resize, and `pointercancel` matches StatsAside's
- * `closeTip` contract so a fixed box cannot strand.
+ * bottom text band (PR-ROOF-004). Covers measured points and ridge knees. An unpinned
+ * tip dismisses on leave, aside scroll, window resize, and `pointercancel` (StatsAside
+ * `closeTip`, so a fixed box cannot strand). A clicked point pins its tip (PR-ROOF-016):
+ * leave and pointercancel keep it, and scroll/resize re-place it on the circle.
  */
 const rootEl = ref<HTMLElement | null>(null);
 const chartCardEl = ref<HTMLElement | null>(null);
 const solCardEl = ref<HTMLElement | null>(null);
 const legendScrollEl = ref<HTMLElement | null>(null);
 const tipEl = ref<HTMLElement | null>(null);
+const pinEl = ref<HTMLElement | null>(null);
 const tipId = useId();
+const pinId = useId();
 type HoverTip =
   | { kind: 'point'; id: string }
   | { kind: 'knee'; id: string }
@@ -212,6 +215,24 @@ const tipPos = ref<{
   top: string;
   bottom: string;
 } | null>(null);
+/** Clicked circle or ridge square whose tip stays open (PR-ROOF-016). */
+type SelectedMarker = { kind: 'point' | 'knee'; id: string };
+const selectedMarker = ref<SelectedMarker | null>(null);
+
+function isSelected(kind: 'point' | 'knee', id: string): boolean {
+  const sel = selectedMarker.value;
+  return sel?.kind === kind && sel.id === id;
+}
+
+/** Frozen placement restored after a hover preview of another target. */
+const pinnedPos = ref<{
+  left: string;
+  right: string;
+  top: string;
+  bottom: string;
+} | null>(null);
+const copied = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 /**
  * Flip threshold only — not the placed origin. Width is the tip max-width.
  * Height covers a wrapped emulate label (up to ~4 name lines at max-width) plus
@@ -226,6 +247,8 @@ const tipPos = ref<{
  */
 const TIP_EST_W = 280;
 const TIP_EST_H = 144;
+/** Gap kept between a pinned tip and a hover tip so one does not cover the other. */
+const TIP_STACK_GAP = 8;
 let asideScrollEl: Element | null = null;
 
 /**
@@ -233,6 +256,16 @@ let asideScrollEl: Element | null = null;
  * roof; other series dim.
  */
 const seriesHoverId = ref<string | null>(null);
+
+/**
+ * Series the roofs dim around. A live hover wins; a selected ridge square
+ * keeps that same emphasis after the pointer leaves.
+ */
+const emphasisSeriesId = computed(() => {
+  if (seriesHoverId.value) return seriesHoverId.value;
+  const sel = selectedMarker.value;
+  return sel?.kind === 'knee' ? sel.id : null;
+});
 /** Independent AIV / AIC group visibility (issue #293 / PR-ROOF-010). */
 const groupVisible = ref({ aiv: true, aic: true });
 /**
@@ -339,7 +372,7 @@ function toggleGroup(group: 'aiv' | 'aic'): void {
 /** Paint highlighted roof last so it sits above siblings. */
 const roofDrawOrder = computed(() => {
   const list = [...visibleSeries.value];
-  const id = seriesHoverId.value;
+  const id = emphasisSeriesId.value;
   if (!id) return list;
   const i = list.findIndex((s) => s.id === id);
   if (i < 0) return list;
@@ -349,7 +382,7 @@ const roofDrawOrder = computed(() => {
 });
 
 function roofHighlightClass(id: string): Record<string, boolean> {
-  const hover = seriesHoverId.value;
+  const hover = emphasisSeriesId.value;
   return {
     'pr-roofline__roof-g--lit': hover === id,
     'pr-roofline__roof-g--dim': hover != null && hover !== id,
@@ -495,13 +528,10 @@ const mixParts = computed(() =>
   })),
 );
 
-/**
- * Tip body for the open hover (point or knee). Resolve by id so a model replace
- * keeps the tip on the same target (PR-ROOF-004).
- */
-const tipBody = computed((): { name: string; lines: string[]; pointId?: string } | null => {
-  const tip = hoverTip.value;
-  if (!tip) return null;
+type TipBody = { name: string; lines: string[]; pointId?: string };
+
+/** Resolve a tip by id so a model replace keeps it on the same target (PR-ROOF-004). */
+function tipContent(tip: HoverTip): TipBody | null {
   if (tip.kind === 'sol') {
     const row = solRows.value.find((candidate) => candidate.id === tip.id);
     if (!row) return null;
@@ -526,6 +556,21 @@ const tipBody = computed((): { name: string; lines: string[]; pointId?: string }
       `${fmtVal(s.peakBandwidthGBs)} GB/s`,
     ],
   };
+}
+
+/** Hover tip. A selected marker's own hover is not a second popup. */
+const tipBody = computed((): TipBody | null => {
+  const tip = hoverTip.value;
+  if (!tip) return null;
+  if (tip.kind !== 'sol' && isSelected(tip.kind, tip.id)) return null;
+  return tipContent(tip);
+});
+
+/** Pinned tip for the selected circle or square. Stays up while another marker is hovered. */
+const pinnedBody = computed((): TipBody | null => {
+  const sel = selectedMarker.value;
+  if (!sel) return null;
+  return tipContent(sel);
 });
 
 /** Drop the floating tip only — keep legend/roof emphasis (PR-ROOF-008). */
@@ -534,13 +579,195 @@ function dismissTip() {
   tipPos.value = null;
 }
 
-/** Tip + series emphasis. Drill-in / empty panel / stale target use the full clear. */
+function clearCopiedTimer() {
+  if (copiedTimer == null) return;
+  clearTimeout(copiedTimer);
+  copiedTimer = null;
+}
+
+/**
+ * Drop a pinned marker. A hover popup of a different marker stays when
+ * `keepFloat` is set (Escape while that popup is open).
+ */
+function clearSelection(opts?: { keepFloat?: boolean }) {
+  selectedMarker.value = null;
+  pinnedPos.value = null;
+  copied.value = false;
+  clearCopiedTimer();
+  if (!opts?.keepFloat) dismissTip();
+}
+
+/** Tip + series emphasis + pin. Drill-in / empty panel / stale target use the full clear. */
 function closePointTip() {
+  selectedMarker.value = null;
+  pinnedPos.value = null;
+  copied.value = false;
+  clearCopiedTimer();
   dismissTip();
   seriesHoverId.value = null;
 }
 
-function placeTipAt(x: number, y: number) {
+const copyLabel = computed(() =>
+  t(copied.value ? 'rooflineCopiedTip' : 'rooflineCopyTip', props.locale),
+);
+
+function pointElement(id: string): SVGCircleElement | null {
+  const root = rootEl.value;
+  if (!root) return null;
+  for (const node of root.querySelectorAll<SVGCircleElement>('.pr-roofline__point')) {
+    if (node.getAttribute('data-point-id') === id) return node;
+  }
+  return null;
+}
+
+function markerElement(sel: SelectedMarker): Element | null {
+  if (sel.kind === 'point') return pointElement(sel.id);
+  const root = rootEl.value;
+  if (!root) return null;
+  for (const node of root.querySelectorAll<SVGGElement>('.pr-roofline__knee-g')) {
+    if (node.getAttribute('data-series-id') === sel.id) return node;
+  }
+  return null;
+}
+
+function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
+  if (isSelected(kind, id)) {
+    clearSelection();
+    return;
+  }
+  selectedMarker.value = { kind, id };
+  copied.value = false;
+  clearCopiedTimer();
+  if (kind === 'point') seriesHoverId.value = null;
+  if (hoverTip.value?.kind === kind && hoverTip.value.id === id) dismissTip();
+  placeTipAt(x, y, 'pin');
+}
+
+/** Re-place a pinned tip on its marker. A hidden chart or a missing marker clears the pin. */
+function anchorSelectedTip() {
+  const sel = selectedMarker.value;
+  if (!sel) return;
+  const card = chartCardEl.value;
+  if (!card || getComputedStyle(card).display === 'none') {
+    clearSelection({ keepFloat: true });
+    return;
+  }
+  const node = markerElement(sel);
+  if (!node) {
+    clearSelection({ keepFloat: true });
+    return;
+  }
+  const rect = node.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  placeTipAt(rect.left + rect.width / 2, rect.top + rect.height / 2, 'pin');
+}
+
+function onViewportChange() {
+  const pinned = selectedMarker.value != null;
+  dismissTip();
+  if (pinned) anchorSelectedTip();
+}
+
+function onDocumentClick(e: MouseEvent) {
+  const sel = selectedMarker.value;
+  if (!sel) return;
+  const target = e.target;
+  if (!(target instanceof Node)) return;
+  if (pinEl.value?.contains(target) || tipEl.value?.contains(target)) return;
+  const marker = markerElement(sel);
+  if (marker === target || marker?.contains(target)) return;
+  clearSelection();
+}
+
+function onDocumentKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !selectedMarker.value) return;
+  clearSelection({ keepFloat: hoverTip.value != null });
+}
+
+async function onCopyTip() {
+  const body = pinnedBody.value;
+  if (!body) return;
+  const text = [body.name, ...body.lines].join('\n');
+  const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+  if (!write) return;
+  try {
+    await write(text);
+  } catch {
+    return;
+  }
+  copied.value = true;
+  clearCopiedTimer();
+  copiedTimer = setTimeout(() => {
+    copied.value = false;
+    copiedTimer = null;
+  }, 1500);
+}
+
+type TipPos = { left: string; right: string; top: string; bottom: string };
+
+/** Top-left of a fixed tip. `right` / `bottom` anchors need the box size. */
+function tipOrigin(pos: TipPos, w: number, h: number): { left: number; top: number } {
+  const left = pos.left !== 'auto' ? parseFloat(pos.left) : window.innerWidth - parseFloat(pos.right) - w;
+  const top = pos.top !== 'auto' ? parseFloat(pos.top) : window.innerHeight - parseFloat(pos.bottom) - h;
+  return { left, top };
+}
+
+/**
+ * Move a hover tip off the pinned tip. Close markers otherwise stack both
+ * popups on the same spot, and the hover tip covers the selected one.
+ */
+function clearOfPin(pos: TipPos): TipPos {
+  const pin = pinEl.value;
+  if (!pin) return pos;
+  const pr = pin.getBoundingClientRect();
+  if (pr.width <= 0 || pr.height <= 0) return pos;
+  const measured = tipEl.value?.getBoundingClientRect();
+  const w = measured && measured.width > 0 ? measured.width : pr.width;
+  const h = measured && measured.height > 0 ? measured.height : pr.height;
+  const box = tipOrigin(pos, w, h);
+  const gap = TIP_STACK_GAP;
+  const overlaps =
+    box.left < pr.right + gap &&
+    box.left + w > pr.left - gap &&
+    box.top < pr.bottom + gap &&
+    box.top + h > pr.top - gap;
+  if (!overlaps) return pos;
+  const pad = FIXED_TIP_PAD_PX;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const candidates = [
+    { left: box.left, top: pr.bottom + gap },
+    { left: box.left, top: pr.top - gap - h },
+    { left: pr.right + gap, top: box.top },
+    { left: pr.left - gap - w, top: box.top },
+  ];
+  const fits = (c: { left: number; top: number }) =>
+    c.left >= pad && c.top >= pad && c.left + w <= vw - pad && c.top + h <= vh - pad;
+  const chosen = candidates.find(fits);
+  if (!chosen) return pos;
+  return {
+    left: `${chosen.left}px`,
+    right: 'auto',
+    top: `${chosen.top}px`,
+    bottom: 'auto',
+  };
+}
+
+function nudgeFloatOffPin() {
+  const current = tipPos.value;
+  if (!current || !pinEl.value || !tipEl.value) return;
+  const next = clearOfPin(current);
+  if (
+    next.left !== current.left ||
+    next.right !== current.right ||
+    next.top !== current.top ||
+    next.bottom !== current.bottom
+  ) {
+    tipPos.value = next;
+  }
+}
+
+function placeTipAt(x: number, y: number, slot: 'pin' | 'float' = 'float') {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const offset = FIXED_TIP_OFFSET_PX;
@@ -549,13 +776,15 @@ function placeTipAt(x: number, y: number) {
   // narrower or shorter than the estimate still sits `offset` px from the pointer.
   const toTheRight = x + offset + TIP_EST_W <= vw - pad;
   const below = y + offset + TIP_EST_H <= vh - pad;
-  tipPos.value = {
+  const pos = {
     left: toTheRight ? `${x + offset}px` : 'auto',
     right: toTheRight ? 'auto' : `${vw - x + offset}px`,
     top: below ? `${y + offset}px` : 'auto',
     bottom: below ? 'auto' : `${vh - y + offset}px`,
   };
-  void nextTick(clampTipToViewport);
+  if (slot === 'pin') pinnedPos.value = pos;
+  else tipPos.value = clearOfPin(pos);
+  void nextTick(() => clampTipToViewport(slot));
 }
 
 /**
@@ -564,52 +793,63 @@ function placeTipAt(x: number, y: number) {
  * undershoot wrapped names / knee value lines). Overflowing axes switch to
  * `left` / `top` so the measured box stays fully visible.
  */
-function clampTipToViewport() {
-  const el = tipEl.value;
-  if (!el || !tipPos.value) return;
+function clampTipToViewport(slot: 'pin' | 'float' = 'float') {
+  const el = slot === 'pin' ? pinEl.value : tipEl.value;
+  const current = slot === 'pin' ? pinnedPos.value : tipPos.value;
+  if (!el || !current) return;
   const pad = FIXED_TIP_PAD_PX;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const rect = el.getBoundingClientRect();
-  // jsdom / pre-layout: nothing to clamp.
-  if (rect.width <= 0 || rect.height <= 0) return;
+  // jsdom / pre-layout: nothing to clamp. A painted box still moves off the pin below.
+  if (rect.width > 0 && rect.height > 0) {
+    const overflowX = rect.left < pad || rect.right > vw - pad;
+    const overflowY = rect.top < pad || rect.bottom > vh - pad;
+    if (overflowX || overflowY) {
+      let { left, right, top, bottom } = current;
+      if (overflowY) {
+        top = `${clampFixedTipOrigin(rect.top, rect.height, vh, pad)}px`;
+        bottom = 'auto';
+      }
+      if (overflowX) {
+        left = `${clampFixedTipOrigin(rect.left, rect.width, vw, pad)}px`;
+        right = 'auto';
+      }
 
-  const overflowX = rect.left < pad || rect.right > vw - pad;
-  const overflowY = rect.top < pad || rect.bottom > vh - pad;
-  if (!overflowX && !overflowY) return;
-
-  let { left, right, top, bottom } = tipPos.value;
-  if (overflowY) {
-    top = `${clampFixedTipOrigin(rect.top, rect.height, vh, pad)}px`;
-    bottom = 'auto';
+      if (left !== current.left || right !== current.right || top !== current.top || bottom !== current.bottom) {
+        const next = { left, right, top, bottom };
+        if (slot === 'pin') pinnedPos.value = next;
+        else tipPos.value = next;
+      }
+    }
   }
-  if (overflowX) {
-    left = `${clampFixedTipOrigin(rect.left, rect.width, vw, pad)}px`;
-    right = 'auto';
-  }
-
-  if (
-    left !== tipPos.value.left ||
-    right !== tipPos.value.right ||
-    top !== tipPos.value.top ||
-    bottom !== tipPos.value.bottom
-  ) {
-    tipPos.value = { left, right, top, bottom };
-  }
+  if (pinEl.value && tipEl.value) void nextTick(() => nudgeFloatOffPin());
 }
 
 function pointRadius(id: string): number {
+  if (isSelected('point', id)) return POINT_R_HOVER;
   return hoverTip.value?.kind === 'point' && hoverTip.value.id === id ? POINT_R_HOVER : POINT_R;
 }
 
 function kneePaint(s: RooflineSeries): { x: number; y: number; size: number } {
-  const hot = hoverTip.value?.kind === 'knee' && hoverTip.value.id === s.id;
+  const hot =
+    isSelected('knee', s.id) ||
+    (hoverTip.value?.kind === 'knee' && hoverTip.value.id === s.id);
   const size = hot ? KNEE_HOVER : KNEE;
   const seg = roofSegments(s);
   return { x: seg.ridgeX - size / 2, y: seg.ridgeY - size / 2, size };
 }
 
+function markerAnchor(el: SVGGraphicsElement): { x: number; y: number } {
+  const rect = el.getBoundingClientRect();
+  return {
+    x: rect.width > 0 ? rect.left + rect.width / 2 : 0,
+    y: rect.height > 0 ? rect.top + rect.height / 2 : 0,
+  };
+}
+
 function onPointEnter(e: MouseEvent, p: RooflinePoint) {
+  if (isSelected('point', p.id)) return;
   seriesHoverId.value = null;
   hoverTip.value = { kind: 'point', id: p.id };
   placeTipAt(e.clientX, e.clientY);
@@ -619,8 +859,19 @@ function onPointMove(e: MouseEvent) {
   if (hoverTip.value?.kind === 'point') placeTipAt(e.clientX, e.clientY);
 }
 
-function onPointLeave() {
-  if (hoverTip.value?.kind === 'point') dismissTip();
+function onPointLeave(p: RooflinePoint) {
+  if (hoverTip.value?.kind === 'point' && hoverTip.value.id === p.id) dismissTip();
+}
+
+function onPointClick(e: MouseEvent, p: RooflinePoint) {
+  pinMarker('point', p.id, e.clientX, e.clientY);
+}
+
+function onPointKeydown(e: KeyboardEvent, p: RooflinePoint) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
+  pinMarker('point', p.id, at.x, at.y);
 }
 
 /** Roof path: emphasize series only — tip is knee-exclusive (PR-ROOF-009). */
@@ -634,6 +885,7 @@ function onRoofLeave() {
 
 function onKneeEnter(e: MouseEvent, s: RooflineSeries) {
   seriesHoverId.value = s.id;
+  if (isSelected('knee', s.id)) return;
   hoverTip.value = { kind: 'knee', id: s.id };
   placeTipAt(e.clientX, e.clientY);
 }
@@ -645,6 +897,17 @@ function onKneeMove(e: MouseEvent) {
 function onKneeLeave() {
   if (hoverTip.value?.kind === 'knee') dismissTip();
   seriesHoverId.value = null;
+}
+
+function onKneeClick(e: MouseEvent, s: RooflineSeries) {
+  pinMarker('knee', s.id, e.clientX, e.clientY);
+}
+
+function onKneeKeydown(e: KeyboardEvent, s: RooflineSeries) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
+  pinMarker('knee', s.id, at.x, at.y);
 }
 
 function onSolEnter(e: MouseEvent, id: SpeedOfLightBarId) {
@@ -706,7 +969,7 @@ function onLegendWheel(e: WheelEvent) {
 
 function bindAsideScroll(el: HTMLElement | null) {
   if (asideScrollEl) {
-    asideScrollEl.removeEventListener('scroll', dismissTip);
+    asideScrollEl.removeEventListener('scroll', onViewportChange);
     asideScrollEl = null;
   }
   if (!el) return;
@@ -715,27 +978,49 @@ function bindAsideScroll(el: HTMLElement | null) {
   asideScrollEl = parent;
   // Scroll/resize: tip only — do not clear seriesHoverId while the pointer still
   // rests on a legend item or roof (PR-ROOF-008).
-  asideScrollEl.addEventListener('scroll', dismissTip, { passive: true });
+  asideScrollEl.addEventListener('scroll', onViewportChange, { passive: true });
 }
 
 watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
-  if (!body && hoverTip.value) closePointTip();
+  if (!body && hoverTip.value) {
+    if (selectedMarker.value) dismissTip();
+    else closePointTip();
+  }
   // Same id with a longer label (model replace) can grow past the viewport
   // without a mousemove — re-clamp after paint (PR-ROOF-004).
-  else if (body) void nextTick(clampTipToViewport);
+  else if (body) void nextTick(() => clampTipToViewport('float'));
+});
+watch(pinnedBody, (body) => {
+  if (!body && selectedMarker.value) clearSelection({ keepFloat: true });
+  else if (body) void nextTick(() => clampTipToViewport('pin'));
 });
 watch(hasPoints, (ok) => {
   if (!ok) closePointTip();
+});
+watch(visiblePoints, (points) => {
+  const sel = selectedMarker.value;
+  if (sel?.kind === 'point' && !points.some((p) => p.id === sel.id)) clearSelection();
+});
+watch(visibleSeries, (series) => {
+  const sel = selectedMarker.value;
+  if (sel?.kind === 'knee' && !series.some((s) => s.id === sel.id)) clearSelection();
 });
 
 /** StatsAside calls this when the drill-in surface changes (tip is on `body`, above the overlay). */
 defineExpose({ closePointTip });
 
-onMounted(() => window.addEventListener('resize', dismissTip));
+onMounted(() => {
+  window.addEventListener('resize', onViewportChange);
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
+});
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', dismissTip);
+  window.removeEventListener('resize', onViewportChange);
+  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener('keydown', onDocumentKeydown);
+  clearCopiedTimer();
   bindAsideScroll(null);
 });
 </script>
@@ -821,7 +1106,7 @@ onBeforeUnmount(() => {
                 :key="s.id"
                 class="pr-roofline__leg-item"
                 :class="{
-                  'pr-roofline__leg-item--lit': seriesHoverId === s.id,
+                  'pr-roofline__leg-item--lit': emphasisSeriesId === s.id,
                   'pr-roofline__leg-item--off': !isGroupVisible('aiv'),
                 }"
                 data-testid="roofline-leg-item"
@@ -859,7 +1144,7 @@ onBeforeUnmount(() => {
                 :key="s.id"
                 class="pr-roofline__leg-item"
                 :class="{
-                  'pr-roofline__leg-item--lit': seriesHoverId === s.id,
+                  'pr-roofline__leg-item--lit': emphasisSeriesId === s.id,
                   'pr-roofline__leg-item--off': !isGroupVisible('aic'),
                 }"
                 data-testid="roofline-leg-item"
@@ -889,7 +1174,7 @@ onBeforeUnmount(() => {
         :width="W"
         :height="H"
         :viewBox="`0 0 ${W} ${H}`"
-        :role="activeTab === 'roofline' ? 'img' : undefined"
+        :role="activeTab === 'roofline' ? 'group' : undefined"
         :aria-label="activeTab === 'roofline' ? t('roofline', locale) : undefined"
       >
         <defs>
@@ -1026,11 +1311,21 @@ onBeforeUnmount(() => {
             class="pr-roofline__knee-g"
             :class="roofHighlightClass(s.id)"
             :data-series-id="s.id"
+            :data-selected="isSelected('knee', s.id) ? 'true' : undefined"
+            role="button"
+            tabindex="0"
+            :aria-label="s.label"
+            :aria-pressed="isSelected('knee', s.id)"
+            :aria-describedby="
+              isSelected('knee', s.id) ? pinId : hoverTip?.kind === 'knee' && hoverTip.id === s.id ? tipId : undefined
+            "
             @mouseenter="onKneeEnter($event, s)"
             @mousemove="onKneeMove"
             @mouseleave="onKneeLeave"
             @pointerleave="onKneeLeave"
             @pointercancel="onKneeLeave"
+            @click.stop="onKneeClick($event, s)"
+            @keydown="onKneeKeydown($event, s)"
           >
             <rect
               class="pr-roofline__knee-hit"
@@ -1061,19 +1356,28 @@ onBeforeUnmount(() => {
             :key="p.id"
             data-testid="roofline-point"
             :data-point-id="p.id"
+            :data-selected="isSelected('point', p.id) ? 'true' : undefined"
             class="pr-roofline__point"
             :class="{ 'pr-roofline__point--hollow': p.style === 'hollow' }"
+            role="button"
+            tabindex="0"
+            :aria-label="p.label"
+            :aria-pressed="isSelected('point', p.id)"
             :cx="xToPx(p.intensity)"
             :cy="yToPx(p.performance)"
             :r="pointRadius(p.id)"
             :fill="p.style === 'hollow' ? '#262626' : p.color"
             :stroke="p.color"
-            :aria-describedby="tipBody?.pointId === p.id ? tipId : undefined"
+            :aria-describedby="
+              isSelected('point', p.id) ? pinId : tipBody?.pointId === p.id ? tipId : undefined
+            "
             @mouseenter="onPointEnter($event, p)"
             @mousemove="onPointMove"
-            @mouseleave="onPointLeave"
-            @pointerleave="onPointLeave"
-            @pointercancel="onPointLeave"
+            @mouseleave="onPointLeave(p)"
+            @pointerleave="onPointLeave(p)"
+            @pointercancel="onPointLeave(p)"
+            @click.stop="onPointClick($event, p)"
+            @keydown="onPointKeydown($event, p)"
           />
         </g>
         <text
@@ -1226,6 +1530,59 @@ onBeforeUnmount(() => {
     -->
     <Teleport to="body">
       <div
+        v-if="pinnedBody && pinnedPos"
+        :id="pinId"
+        ref="pinEl"
+        class="pr-tooltip pr-roofline-tip pr-roofline-tip--pinned"
+        role="tooltip"
+        data-testid="roofline-tooltip"
+        :data-tip-kind="selectedMarker?.kind"
+        data-pinned="true"
+        :style="pinnedPos"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="pr-roofline-tip__copy"
+          data-testid="roofline-tip-copy"
+          :aria-label="copyLabel"
+          @click="onCopyTip"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            aria-hidden="true"
+          >
+            <rect
+              x="4.5"
+              y="4.5"
+              width="8"
+              height="8"
+              rx="1"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+            />
+            <path
+              d="M3.5 9.5H2.2A1.2 1.2 0 0 1 1 8.3V2.2A1.2 1.2 0 0 1 2.2 1h6.1A1.2 1.2 0 0 1 9.5 2.2V3.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+            />
+          </svg>
+        </button>
+        <div class="pr-roofline-tip__name">
+          {{ pinnedBody.name }}
+        </div>
+        <div
+          v-for="(line, i) in pinnedBody.lines"
+          :key="i"
+        >
+          {{ line }}
+        </div>
+      </div>
+      <div
         v-if="tipBody && tipPos"
         :id="tipId"
         ref="tipEl"
@@ -1233,6 +1590,7 @@ onBeforeUnmount(() => {
         role="tooltip"
         data-testid="roofline-tooltip"
         :data-tip-kind="hoverTip?.kind"
+        data-pinned="false"
         :style="tipPos"
       >
         <div class="pr-roofline-tip__name">
@@ -1680,6 +2038,11 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.pr-roofline__knee-g:focus-visible {
+  outline: 1px solid #3078f0;
+  outline-offset: 2px;
+}
+
 .pr-roofline__knee {
   stroke-width: 1.5;
   transition: opacity 80ms ease, stroke-width 80ms ease;
@@ -1700,6 +2063,11 @@ onBeforeUnmount(() => {
 .pr-roofline__point {
   cursor: pointer;
   stroke-width: 1.5;
+}
+
+.pr-roofline__point:focus-visible {
+  outline: 1px solid #3078f0;
+  outline-offset: 2px;
 }
 
 .pr-roofline__point--hollow {
@@ -1767,6 +2135,39 @@ onBeforeUnmount(() => {
   .pr-roofline-tip.pr-tooltip {
     animation: none;
   }
+}
+
+.pr-roofline-tip--pinned.pr-tooltip {
+  pointer-events: auto;
+  padding-right: 34px;
+}
+
+.pr-roofline-tip__copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e8e8e8;
+  cursor: pointer;
+}
+
+.pr-roofline-tip__copy:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.pr-roofline-tip__copy:focus-visible {
+  outline: 1px solid #3078f0;
+  outline-offset: 2px;
 }
 
 .pr-roofline-tip__name {

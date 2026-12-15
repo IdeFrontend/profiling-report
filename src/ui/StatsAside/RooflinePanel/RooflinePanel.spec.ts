@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { FIXED_TIP_OFFSET_PX, FIXED_TIP_PAD_PX } from '../../placeFixedTip';
@@ -329,6 +329,33 @@ describe('RooflinePanel', () => {
       wrapper.get('.pr-roofline__knee-g[data-series-id="aiv-fp16"] [data-testid="roofline-knee"]').attributes('width'),
     ).toBe('8');
     await roof.trigger('mouseleave');
+    expect(wrapper.find('.pr-roofline__leg-item--lit').exists()).toBe(false);
+
+    // A selected square keeps the hover dim after the pointer leaves.
+    await knee.trigger('click', { clientX: 40, clientY: 80 });
+    await knee.trigger('mouseleave');
+    expect(
+      wrapper.get('[data-testid="roofline-roof"][data-series-id="aic-fp32"]').classes(),
+    ).toContain('pr-roofline__roof-g--lit');
+    expect(
+      wrapper.get('[data-testid="roofline-roof"][data-series-id="aiv-fp16"]').classes(),
+    ).toContain('pr-roofline__roof-g--dim');
+    expect(
+      wrapper.get('.pr-roofline__knee-g[data-series-id="aiv-fp16"]').classes(),
+    ).toContain('pr-roofline__roof-g--dim');
+    expect(
+      wrapper.get('[data-testid="roofline-leg-item"][data-series-id="aic-fp32"]').classes(),
+    ).toContain('pr-roofline__leg-item--lit');
+    await roof.trigger('mouseenter');
+    expect(
+      wrapper.get('[data-testid="roofline-roof"][data-series-id="aic-fp32"]').classes(),
+    ).toContain('pr-roofline__roof-g--dim');
+    await roof.trigger('mouseleave');
+    expect(
+      wrapper.get('[data-testid="roofline-roof"][data-series-id="aiv-fp16"]').classes(),
+    ).toContain('pr-roofline__roof-g--dim');
+    await knee.trigger('click', { clientX: 40, clientY: 80 });
+    expect(wrapper.find('.pr-roofline__roof-g--dim').exists()).toBe(false);
     expect(wrapper.find('.pr-roofline__leg-item--lit').exists()).toBe(false);
   });
 
@@ -728,6 +755,196 @@ describe('RooflinePanel', () => {
     aside.dispatchEvent(new Event('scroll'));
     await nextTick();
     expect(leg.classes()).toContain('pr-roofline__leg-item--lit');
+
+    aside.remove();
+  });
+
+  it('PR-ROOF-016: click pins the point tip and copies its lines', async () => {
+    const model: RooflineViewModel = {
+      ...sample,
+      points: [
+        sample.points[0]!,
+        {
+          id: 'l2',
+          label: 'L2',
+          intensity: 2,
+          performance: 4,
+          style: 'solid',
+          color: '#4C8DFF',
+          seriesId: 'aiv-fp32',
+        },
+      ],
+    };
+    const aside = document.createElement('div');
+    aside.className = 'pr-aside__body';
+    document.body.appendChild(aside);
+    const wrapper = mount(RooflinePanel, { props: { model }, attachTo: aside });
+    await nextTick();
+
+    const gm = () => wrapper.get('[data-testid="roofline-point"][data-point-id="gm"]');
+    const l2 = () => wrapper.get('[data-testid="roofline-point"][data-point-id="l2"]');
+    const tip = () => document.querySelector('[data-testid="roofline-tooltip"]') as HTMLElement | null;
+    const copyBtn = () =>
+      document.querySelector('[data-testid="roofline-tip-copy"]') as HTMLButtonElement | null;
+
+    await gm().trigger('mouseenter', { clientX: 40, clientY: 80 });
+    expect(tip()).toBeTruthy();
+    expect(copyBtn()).toBeNull();
+    await gm().trigger('mouseleave');
+    expect(tip()).toBeNull();
+
+    await gm().trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(tip()?.textContent).toContain('GM Read + Write');
+    expect(gm().attributes('r')).toBe('5');
+    expect(gm().attributes('data-selected')).toBe('true');
+    expect(gm().attributes('aria-pressed')).toBe('true');
+    expect(copyBtn()).toBeTruthy();
+
+    const pinnedLeft = tip()!.style.left;
+    await gm().trigger('mousemove', { clientX: 120, clientY: 140 });
+    expect(tip()!.style.left).toBe(pinnedLeft);
+
+    await gm().trigger('mouseleave');
+    await gm().trigger('pointercancel');
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(gm().attributes('r')).toBe('5');
+
+    const tips = () =>
+      [...document.querySelectorAll('[data-testid="roofline-tooltip"]')] as HTMLElement[];
+    await l2().trigger('mouseenter', { clientX: 90, clientY: 90 });
+    expect(tips()).toHaveLength(2);
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(tip()?.textContent).toContain('GM Read + Write');
+    const l2Tip = tips().find((node) => node.getAttribute('data-pinned') === 'false');
+    expect(l2Tip?.textContent).toContain('L2');
+    expect(copyBtn()).toBeTruthy();
+    expect(gm().attributes('r')).toBe('5');
+    expect(l2().attributes('r')).toBe('5');
+
+    const floated = tips().find((node) => node.getAttribute('data-pinned') === 'false')!;
+    const pinnedTip = tips().find((node) => node.getAttribute('data-pinned') === 'true')!;
+    const pinRect = vi.spyOn(pinnedTip, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 100,
+      left: 100,
+      top: 100,
+      right: 280,
+      bottom: 174,
+      width: 180,
+      height: 74,
+      toJSON() {
+        return {};
+      },
+    } as DOMRect);
+    await l2().trigger('mousemove', { clientX: 90, clientY: 90 });
+    expect(floated.style.left).toBe(`${90 + FIXED_TIP_OFFSET_PX}px`);
+    expect(floated.style.top).toBe('182px');
+    pinRect.mockRestore();
+
+    await l2().trigger('mouseleave');
+    expect(tips()).toHaveLength(1);
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(l2().attributes('r')).toBe('4');
+
+    const knee = wrapper.get('.pr-roofline__knee-g');
+    const kneePaint = wrapper.get('[data-testid="roofline-knee"]');
+    await knee.trigger('mouseenter', { clientX: 70, clientY: 70 });
+    expect(tips()).toHaveLength(2);
+    expect(tip()?.getAttribute('data-tip-kind')).toBe('point');
+    expect(tip()?.textContent).toContain('GM Read + Write');
+    expect(tips().some((node) => node.getAttribute('data-tip-kind') === 'knee')).toBe(true);
+    expect(kneePaint.attributes('width')).toBe('10');
+    await knee.trigger('mouseleave');
+    expect(tips()).toHaveLength(1);
+    expect(tip()?.textContent).toContain('GM Read + Write');
+    expect(kneePaint.attributes('width')).toBe('8');
+
+    aside.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+
+    const writeText = vi.fn(async () => {});
+    const prevClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    await copyBtn()!.click();
+    await nextTick();
+    expect(writeText).toHaveBeenCalledWith(
+      `GM Read + Write\n${(0.09).toPrecision(3)} Ops/Byte\n${(0.0023).toPrecision(3)} TOps/s`,
+    );
+    expect(copyBtn()!.getAttribute('aria-label')).toBe('已复制');
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClipboard });
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(tip()).toBeNull();
+    expect(gm().attributes('data-selected')).toBeUndefined();
+
+    await gm().trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick();
+    expect(tip()).toBeNull();
+
+    await gm().trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    expect(tip()).toBeTruthy();
+    await gm().trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    expect(tip()).toBeNull();
+
+    const kneeG = wrapper.get('.pr-roofline__knee-g');
+    const kneeMark = wrapper.get('[data-testid="roofline-knee"]');
+    await kneeG.trigger('click', { clientX: 60, clientY: 60 });
+    await nextTick();
+    expect(tip()?.getAttribute('data-tip-kind')).toBe('knee');
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(tip()?.textContent).toContain('AIV fp32');
+    expect(tip()?.textContent).toContain('8.438 Ops/Byte');
+    expect(kneeMark.attributes('width')).toBe('10');
+    expect(kneeG.attributes('data-selected')).toBe('true');
+    expect(kneeG.attributes('aria-pressed')).toBe('true');
+    await l2().trigger('mouseenter', { clientX: 90, clientY: 90 });
+    expect(document.querySelectorAll('[data-testid="roofline-tooltip"]')).toHaveLength(2);
+    expect(tip()?.getAttribute('data-tip-kind')).toBe('knee');
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    expect(
+      [...document.querySelectorAll('[data-testid="roofline-tooltip"]')].some((node) =>
+        node.textContent?.includes('L2'),
+      ),
+    ).toBe(true);
+    await l2().trigger('mouseleave');
+    await kneeG.trigger('mouseleave');
+    expect(tip()?.getAttribute('data-pinned')).toBe('true');
+    const kneeCopy = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: kneeCopy },
+    });
+    await document.querySelector<HTMLButtonElement>('[data-testid="roofline-tip-copy"]')!.click();
+    await nextTick();
+    expect(kneeCopy).toHaveBeenCalledWith(
+      'AIV fp32\n8.438 Ops/Byte\n13.500 TOps/s\n1600.000 GB/s',
+    );
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClipboard });
+    await kneeG.trigger('click', { clientX: 60, clientY: 60 });
+    await nextTick();
+    expect(tip()).toBeNull();
+    expect(kneeMark.attributes('width')).toBe('8');
+
+    await gm().trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    await wrapper.get('[data-testid="roofline-leg-head"][data-group="aiv"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-testid="roofline-point"]').exists()).toBe(false);
+    expect(tip()).toBeNull();
 
     aside.remove();
   });
