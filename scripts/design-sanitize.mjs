@@ -1285,6 +1285,7 @@ ${mEnd}`;
   } else {
     idx += '\n' + section;
   }
+  if (!idx.endsWith('\n')) idx += '\n';
   writeFileSync(idxPath, idx);
   console.log(`DESIGN_INDEX.md ${batch} section updated`);
 }
