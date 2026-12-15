@@ -909,7 +909,7 @@ describe('RooflinePanel', () => {
     expect(gm().attributes('stroke')).toBe('#32BE8C');
     await gm().trigger('pointerdown', { pointerType: 'mouse' });
     expect(gm().attributes('data-pointer-focus')).toBe('true');
-    await gm().trigger('keydown', { key: 'Tab' });
+    await gm().trigger('blur');
     expect(gm().attributes('data-pointer-focus')).toBeUndefined();
 
     const kneeG = wrapper.get('.pr-roofline__knee-g');

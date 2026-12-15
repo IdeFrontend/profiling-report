@@ -918,6 +918,11 @@ function onMarkerPointerDown(e: PointerEvent) {
   (e.currentTarget as Element).setAttribute('data-pointer-focus', 'true');
 }
 
+/** Focus can leave without a keydown on this marker (click elsewhere). A later Tab must show the ring. */
+function onMarkerBlur(e: FocusEvent) {
+  (e.currentTarget as Element).removeAttribute('data-pointer-focus');
+}
+
 function onPointClick(e: MouseEvent, p: RooflinePoint) {
   pinMarker('point', p.id, e.clientX, e.clientY);
 }
@@ -1382,6 +1387,7 @@ onBeforeUnmount(() => {
             @pointerleave="onKneeLeave"
             @pointercancel="onKneeLeave"
             @pointerdown="onMarkerPointerDown"
+            @blur="onMarkerBlur"
             @click.stop="onKneeClick($event, s)"
             @keydown="onKneeKeydown($event, s)"
           >
@@ -1435,6 +1441,7 @@ onBeforeUnmount(() => {
             @pointerleave="onPointLeave(p)"
             @pointercancel="onPointLeave(p)"
             @pointerdown="onMarkerPointerDown"
+            @blur="onMarkerBlur"
             @click.stop="onPointClick($event, p)"
             @keydown="onPointKeydown($event, p)"
           />
