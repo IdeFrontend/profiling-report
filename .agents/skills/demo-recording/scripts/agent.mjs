@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global document, window, location, getComputedStyle */
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -328,7 +329,7 @@ async function serve(url, video) {
       if (typeof arg === 'string') {
         const trimmed = arg.trim();
         if (trimmed.startsWith('[')) {
-          try { const parsed = JSON.parse(trimmed); if (Array.isArray(parsed)) tokens = parsed.map(String); } catch {}
+          try { const parsed = JSON.parse(trimmed); if (Array.isArray(parsed)) tokens = parsed.map(String); } catch { /* ignore malformed JSON */ }
         }
         if (!tokens.length) tokens = trimmed.split(/\s+/).filter(Boolean);
       } else if (Array.isArray(arg)) {
@@ -379,7 +380,7 @@ async function serve(url, video) {
       let src = null;
       try {
         src = await page.video().path();
-      } catch {}
+      } catch { /* video unavailable */ }
       await browser.close();
       if (!src || !fs.existsSync(src)) throw new Error('video file was not produced');
       if (path.resolve(src) !== video) {

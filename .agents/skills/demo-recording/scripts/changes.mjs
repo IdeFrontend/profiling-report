@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global document, window */
 // Records BEFORE (base ref) and AFTER (HEAD by default) clips for the 5 UI changes,
 // then composites a split-screen WebM with labels and per-scene captions.
 import fs from 'node:fs';
