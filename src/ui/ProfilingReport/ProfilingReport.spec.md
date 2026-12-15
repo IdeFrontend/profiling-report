@@ -257,7 +257,7 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 |---|---|
 | Empty source | Empty shell, no error |
 | Corrupt/invalid `.rep` | Emits error with message, shows error in shell |
-| `.rep` missing `trace.json` | Swimlane stays null, error displayed |
+| `.rep` missing `trace.json` | Swimlane stays null; 时间线 shows the no-trace notice naming the missing source — never a load error |
 | Standalone CTEF | Swimlane renders, aside auto-hides, no error |
 | `maxTime === minTime` | Bounds clamp adds +1 to prevent division by zero |
 | Topology fullscreen open, report replaced | Overlay closes; stacked report remains |
@@ -283,6 +283,7 @@ All child component specs. [CursorTimestamp](../TimelineView/TimeAxis/CursorTime
 DATA-30 (OP selector semantics), PROC-3 (standalone CTEF hides aside).
 
 ## Changelog
+- **2026-12-07** — A metrics-only pack's timeline empty state names the missing source (`trace.json` / `PipeTrace.json`) instead of a bare title; the aside and landing tab are unchanged (`PR-UI-012`).
 - **2026-11-29** — Review PR #252: a report workspace pick fills the overlaid model, so a host-resolved file is not requested from the picker again (`PR-ROOT-070`); the host picker now skips a dot-prefixed basename, matching the CLI reader.
 - **2026-11-27** — Baselines popup (PR #273 requirements): checkbox toggles apply immediately (no draft, no Add baseline); comparison starts only from 基线对比 / **Compare baselines**, and 取消对比 / **Cancel comparison** clears the rows while keeping the checked set (PR-ROOT-045..047/052 restated, PR-ROOT-054).
 - **2026-11-26** — 源码对比 gains a compare-scoped report/operator selection (`PR-ROOT-071`, `PR-ROOT-055`): the default is the first checked baseline with a resolvable source correlation, else the first checked baseline; a baseline without source opens an explicit empty right pane with a disabled workspace button when the hook exists. Removing checked baselines moves the selection and exits on the last one.

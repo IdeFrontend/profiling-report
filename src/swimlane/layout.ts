@@ -1528,7 +1528,6 @@ export function hitTestLayout(
     const m = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY);
     const ey = m.y * dpr;
     const eh = m.h * dpr;
-    if (eh <= 0) continue;
     if (x >= ex && x <= ex + ew && y >= ey && y <= ey + eh) {
       candidates.push({ id: item.id, duration: ev.duration });
     }
@@ -1600,10 +1599,7 @@ export function eventsIntersectingRect(
       if (item.summary) continue;
       if (collapseAlpha(item.y, fold) <= 0) continue;
       const ev = item.event;
-      const m = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY);
-      const y = m.y;
-      const h = m.h;
-      if (h <= 0) continue;
+      const { y, h } = eventBlockMetrics(collapseShiftY(item.y, fold), view.scrollY);
       if (y > bottom || y + h < top) continue;
       const x = ((ev.startTime - view.startTime) / span) * w;
       const ew = Math.max(2, (ev.duration / span) * w);

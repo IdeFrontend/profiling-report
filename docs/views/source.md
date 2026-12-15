@@ -56,7 +56,7 @@ No real Source pack adapted → omit `sourceCorrelation` and `'sourceTab'` ([DAT
 
 **On-disk SSOT:** [emulate/FORMAT.md](../formats/emulate/FORMAT.md) — [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md), [`DebugInfo.csv`](../formats/emulate/DebugInfo.csv.md), [`SourceFiles.csv`](../formats/emulate/SourceFiles.csv.md), [`SourceLines.csv`](../formats/emulate/SourceLines.csv.md), [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md), [`SourceLineMetrics.csv`](../formats/emulate/SourceLineMetrics.csv.md). Producer contract: npu-simulator `source_assembly_data_format.md`.
 
-**Gate:** non-empty [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md) **or** non-empty [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) with `PC` + instruction text. `SourceFiles` / `SourceLines` optional. Do **not** light from [`IPCAsmMetrics.csv`](../formats/emulate/IPCAsmMetrics.csv.md) or hint CSVs alone. Packs without those embeds omit the tab; committed [`gelu.npu-rep`](../../data/gelu.npu-rep) ships demo AsmMetrics so the tab is **in** (assembly-only, [DATA-61](../context/decisions/DATA.md)).
+**Gate:** non-empty [`SourceInstructions.csv`](../formats/emulate/SourceInstructions.csv.md) **or** non-empty [`AsmMetrics.csv`](../formats/emulate/AsmMetrics.csv.md) with `PC` + instruction text. `SourceFiles` / `SourceLines` optional. Do **not** light from [`IPCAsmMetrics.csv`](../formats/emulate/IPCAsmMetrics.csv.md) or hint CSVs alone. Packs without those embeds omit the tab; committed [`gelu.npu-rep`](../../data/gelu.npu-rep) ships demo AsmMetrics + SourceFiles/Lines so the tab is **in** (Source + SASS, [DATA-61](../context/decisions/DATA.md)). Sibling [`gelu_workspace.npu-rep`](../../data/gelu_workspace.npu-rep) omits `SourceLines` for the [UI-64](../context/decisions/UI.md) pick-workspace path.
 
 ### Join graph
 
@@ -105,7 +105,8 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 | `data/gather_2d.npu-rep` | Same + embedded `gather_2d.asc` |
 | `data/sample.lite.rep` | Multi-file `.cpp`/`.h` + shared objdump / symbolizer / summary.db |
 | `data/out.rep` | No Source embeds → no tab |
-| `data/gelu.npu-rep` | Emulate with demo `AsmMetrics` (assembly-only Source tab + Cross-Instruction Bank Conflicts; [DATA-61](../context/decisions/DATA.md) / #184) + SIMD Stall Sampling stack bars ([DATA-64](../context/decisions/DATA.md) / #183) |
+| `data/gelu.npu-rep` | Emulate with demo `AsmMetrics` + SourceFiles/Lines (Source + SASS + Cross-Instruction Bank Conflicts; [DATA-61](../context/decisions/DATA.md) / #184) + SIMD Stall Sampling stack bars ([DATA-64](../context/decisions/DATA.md) / #183) |
+| `data/gelu_workspace.npu-rep` | Same as gelu without `SourceLines` — missing-embed placeholder + **Pick source workspace** ([UI-64](../context/decisions/UI.md)); fill from [`data/demo/gelu_custom.cpp`](../../data/demo/gelu_custom.cpp) |
 | Synthetic unit CSVs | Emulate happy path / assembly-only / NULL metrics (unit tests) |
 
 ## Open

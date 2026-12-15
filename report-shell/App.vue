@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import {
   ProfilingReport,
   workspaceSourceResolver,
+  type CannbotPayload,
+  type CannbotScope,
+  type CannbotSessions,
 } from '../src/index';
 import {
   HTML_EXPORT_B64_PLACEHOLDER,
@@ -14,6 +17,15 @@ import {
   createBaselinesHost,
   withDemoBaselineOperators,
 } from '../src/host/baselinesHost';
+import {
+  buildShellReportMeta,
+  embedToken,
+  parseInboundMessage,
+  postCannbotRequest,
+  postCannbotStop,
+  postOpenCannwork,
+  postPerformOptimization,
+} from './embedBridge';
 
 declare global {
   interface Window {
@@ -26,6 +38,8 @@ declare global {
 
 const error = shallowRef<string | null>(null);
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
+const cannbotSessions = ref<CannbotSessions | undefined>(undefined);
+const hostReportPath = ref<string | null>(null);
 
 /** Source text the exporting host resolved (keyed by file path) rides in the HTML. */
 const sourceWorkspace = computed(() => sourceWorkspaceFromTexts(window.__NPU_SOURCE_TEXTS__));
@@ -73,12 +87,7 @@ const locale = computed(() => {
   return htmlExportLocale(raw);
 });
 
-const reportMeta = computed(() => ({
-  name: reportName.value,
-  id: reportName.value,
-  path: reportName.value,
-  collectedAt: new Date().toISOString(),
-}));
+const reportMeta = computed(() => buildShellReportMeta(reportName.value, hostReportPath.value));
 
 function b64ToArrayBuffer(b64: string): ArrayBuffer {
   const bin = atob(b64);
@@ -87,7 +96,40 @@ function b64ToArrayBuffer(b64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
+function onHostMessage(event: MessageEvent): void {
+  // Embedded preview: only trust the direct parent host. Standalone HTML has no parent.
+  if (window.parent === window || event.source !== window.parent) return;
+  // When the host injected a shared token, messages without it are forged —
+  // any page other than the one that created this shell cannot know the token.
+  const msg = parseInboundMessage(event.data, embedToken());
+  if (!msg) return;
+  if (msg.type === 'cannbot-sessions') {
+    cannbotSessions.value = msg.sessions ?? {};
+    return;
+  }
+  if (msg.type === 'set-report-meta' && typeof msg.path === 'string' && msg.path.trim() !== '') {
+    hostReportPath.value = msg.path.trim();
+  }
+}
+
+function onCannbotRequest(payload: CannbotPayload): void {
+  postCannbotRequest(payload);
+}
+
+function onCannbotStop(scope: CannbotScope): void {
+  postCannbotStop(scope);
+}
+
+function onPerformOptimization(payload: { report_path: string; op_name: string }): void {
+  postPerformOptimization(payload);
+}
+
+function onOpenCannwork(): void {
+  postOpenCannwork();
+}
+
 onMounted(() => {
+  window.addEventListener('message', onHostMessage);
   document.documentElement.lang = locale.value;
   const b64 = window.__NPU_REP_B64__;
   if (!b64 || b64 === HTML_EXPORT_B64_PLACEHOLDER) {
@@ -100,6 +142,10 @@ onMounted(() => {
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('message', onHostMessage);
 });
 </script>
 
@@ -124,8 +170,13 @@ onMounted(() => {
       :baseline-rows="baselineRows"
       :pick-baseline-file="pickBaselineFile"
       :baseline-reports="baselineReports"
+      :cannbot-sessions="cannbotSessions"
       @update:baselines="onBaselinesUpdate"
       @update:baseline-rows="onBaselineRows"
+      @cannbot-request="onCannbotRequest"
+      @open-cannbot-stop="onCannbotStop"
+      @perform-optimization="onPerformOptimization"
+      @open-cannwork="onOpenCannwork"
     />
     <p
       v-else

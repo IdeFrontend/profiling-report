@@ -201,4 +201,32 @@ describe('readPcSamplingDb', () => {
       (await readPcSamplingDb(new Uint8Array(readFileSync(fixture)))).length,
     ).toBe(77);
   });
+
+  it('lets a host locateFile own wasm loading without the public fetch', async () => {
+    vi.resetModules();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const { configurePcSamplingSql, ensurePcSamplingSql: ensure } =
+        await import('./readPcSamplingDb');
+      let seen: { wasmBinary?: unknown; locateFile?: (file: string) => string } | undefined;
+      configurePcSamplingSql({
+        initSqlJs: async (config) => {
+          seen = config;
+          return {
+            Database: class {
+              exec() { return []; }
+              close() {}
+            },
+          };
+        },
+        locateFile: (file) => `blob:${file}`,
+      });
+      await ensure();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(seen?.wasmBinary).toBeUndefined();
+      expect(seen?.locateFile?.('sql-wasm-browser.wasm')).toBe('blob:sql-wasm-browser.wasm');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

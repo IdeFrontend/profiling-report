@@ -37,6 +37,7 @@ Domain background: Ascend / CANN overview [ASCEND_DOMAIN_BRIEF.md](ASCEND_DOMAIN
 | **npu_emulate / Asc Toolkit** | Primary (producer) | Packs simulator leaves into `.npu-rep` for the same host open path ([PROC-6](decisions/PROC.md)) |
 | **pypto-tools** | Optional later | May consume the library or remain on its own swimGraph; no pypto changes required for this project’s MVP |
 | Standalone / browser demo | Nice-to-have | Host can feed `ArrayBuffer` or parsed models without VS Code APIs |
+| **DeepSeek Harness** | Optional | Cordis plugin [`integrations/dsh-profiling-report`](../../integrations/dsh-profiling-report/) mounts the Vue library from thin React chrome (host `/bytes` → `ProfilingReport`); `npu-rep-html` remains for share/CI HTML export |
 
 ## Success criteria (MVP)
 
@@ -52,7 +53,7 @@ Under [decisions/interim/](decisions/interim/) until Product/data spec completes
 | Phase | Intent |
 |-------|--------|
 | **MVP** | Narrow viewer: timeline shell + swimlane + core stats/PIPE + basic interactions (see [FEATURE_MATRIX.md](../ui/FEATURE_MATRIX.md)) |
-| **Phase 2+** | Remaining sketch features remain **in product scope**: product-final hardware inventory, memory topology SVG, dependency graph, multiselect, roofline tabs/L2 beyond DATA-37*, etc. Tab chrome follows [UI-37](decisions/UI.md): Timeline active, Source disabled, Details and Cache omitted, no tab surfaces this phase. |
+| **Phase 2+** | Remaining sketch features remain **in product scope**: product-final hardware inventory, memory topology SVG, dependency graph, multiselect, roofline L2 beyond DATA-37* (the Roofline \| Throughput tabs are DATA-65), etc. Tab chrome follows [UI-37](decisions/UI.md): Timeline active, Source disabled, Details and Cache omitted, no tab surfaces this phase. |
 
 ## Design references
 

@@ -48,6 +48,19 @@ export {
   pipeOccupancyPreferHist,
 } from './adapters';
 
+export {
+  compareReportSummaries,
+  compareReportsDetailed,
+  type ComparisonAnomaly,
+  type ComparisonDirection,
+  type ComparisonMetric,
+  type ComparisonMetricKind,
+  type ComparisonSuggestion,
+  type ReportComparisonDetails,
+  type ReportComparisonSummary,
+  type ReportSideSummary,
+} from './compareSummary';
+
 export type * from './domain/types';
 export type {
   PickSourceWorkspace,
@@ -63,6 +76,8 @@ export {
 } from './domain/types';
 
 export { newBaselineId } from './domain/baselineId';
+export { createBaselinesHost } from './host/baselinesHost';
+export type { BaselinesHost } from './host/baselinesHost';
 
 export { buildCannbotPayload, CANNBOT_PROMPT } from './domain/cannbot';
 export type {

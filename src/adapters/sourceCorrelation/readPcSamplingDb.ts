@@ -93,7 +93,8 @@ let sqlReady: Promise<void> | null = null;
 /**
  * Inject sql.js init + WASM bytes / locateFile.
  * Browser hosts: serve wasm (playground: `/sqljs/sql-wasm.wasm`) or pass `wasmBinary`.
- * Node tests: pass `wasmBinary` from `sql.js/dist/sql-wasm.wasm`.
+ * A host-provided `locateFile` takes precedence and owns wasm loading; the public
+ * path is not fetched in that case. Node tests: pass `wasmBinary`.
  */
 export function configurePcSamplingSql(opts: {
   initSqlJs?: InitSqlJs;
@@ -141,7 +142,9 @@ export async function ensurePcSamplingSql(): Promise<void> {
   if (!sqlReady) {
     sqlReady = (async () => {
       const initSqlJs = await loadSqlFactory();
-      const wasm = await resolveWasmBinary();
+      // A host-provided locateFile owns wasm loading; do not fetch the
+      // playground public path first (it 404s in DSH and can override the host).
+      const wasm = wasmBinary ?? (locateFile ? undefined : await resolveWasmBinary());
       const config: {
         wasmBinary?: Uint8Array;
         locateFile?: (file: string) => string;

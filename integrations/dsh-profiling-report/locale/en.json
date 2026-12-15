@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Profiling report",
+    "description": "Convert Ascend/CANN .npu-rep archives into interactive HTML reports and preview them in the sidebar."
+  }
+}

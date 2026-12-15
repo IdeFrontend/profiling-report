@@ -29,6 +29,11 @@ import {
 import { withPipeLaneUtilizations } from './withPipeLaneUtilizations';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromEmulateTexts } from './rooflineEmulate';
+import {
+  speedOfLightFromPipeOccupancy,
+  speedOfLightMemoryFromRooflineTexts,
+  speedOfLightModelFromBars,
+} from './speedOfLight';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export {
@@ -477,6 +482,16 @@ export function adaptEmulate(
     bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
     json: pickText(ROOFLINE_JSON_NAMES),
   });
+  // DATA-65: Cube / Vector from emulate PIPE occupancy (AIV0/AIV1 max, UI-54);
+  // Memory from RooflinePoints + RooflineBandwidthPeaks (DATA-57a gated).
+  const speedOfLight = speedOfLightModelFromBars([
+    ...speedOfLightFromPipeOccupancy(pipeOccupancy),
+    speedOfLightMemoryFromRooflineTexts({
+      analysisState: pickText(ANALYSIS_STATE_NAMES),
+      pointsCsv: pickText(ROOFLINE_POINTS_NAMES),
+      bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
+    }),
+  ]);
 
   const reportModel: ReportViewModel = {
     ...emptyReportViewModel(),
@@ -491,6 +506,7 @@ export function adaptEmulate(
     ...(memoryHeatmap ? { memoryHeatmap } : {}),
     ...(performanceHints.length > 0 ? { performanceHints } : {}),
     ...(roofline ? { roofline } : {}),
+    ...(speedOfLight ? { speedOfLight } : {}),
   };
 
   const capabilities: ReportCapability[] = [];

@@ -1,0 +1,14 @@
+# Bundle patch layer: host half loads via the package main export; the
+# `dsh.client` declaration in package.json loads ./client as the browser half.
+#
+# Optional: point skill-filesystem customSkillDirs at this package's skills/
+# directory so the bundled npu-rep-html skill is discoverable without a copy:
+#
+# - update:
+#     - id: dsh-skill-filesystem
+#       config:
+#         customSkillDirs:
+#           - /absolute/path/to/dsh-profiling-report/skills
+- insert:
+    - id: dsh-profiling-report
+      name: dsh-profiling-report

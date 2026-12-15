@@ -2,36 +2,70 @@
 name: npu-rep-html
 description: >
   Generate a self-contained interactive HTML report from an Ascend/CANN `.npu-rep`
-  (or classic cann-rep) profiling archive. Fetches the latest GitCode release of
-  the zero-dep Node CLI `npu-rep-html.mjs` when that tag is not cached, and
-  installs Node >= 20 when the current Node is missing or older.
+  (or classic cann-rep) profiling archive, and document the DSH sidebar flow.
+  For "open <report>" call `npu_rep_open`; for "compare A with B" call
+  `npu_rep_compare` — the plugin opens the native sidebar and renders a compact
+  comparison card. Use the HTML export only for share/CI; do not convert to HTML
+  for open or compare. When exporting, prefers a bundled `npu-rep-html.mjs`
+  (env pin or dsh-profiling-report vendor), then the user cache, then fetches the
+  latest GitCode release when needed. Installs Node >= 20 when missing or older.
   Works on Linux, macOS, and Windows.
-  Use when the user asks for an HTML report, offline report, file:// share-out, CI
-  profiling HTML artifact, `npu-rep-html`, or to turn `.npu-rep` into openable HTML.
 ---
 
 # npu-rep HTML report
 
-Turn a `.npu-rep` into one offline HTML file (interactive swimlane viewer). Needs **Node ≥ 20** and **`npu-rep-html.mjs`** from the latest [opdevtools/plugin_release](https://gitcode.com/opdevtools/plugin_release) GitCode release (currently tag `1.5.5`). Do not publish or commit the downloaded script.
+## One-shot open / compare
+
+`npu_rep_open` and `npu_rep_compare` are one-shot UI actions. After calling either tool, do NOT call any other tool (no read/grep/pwsh/think), do NOT inspect the archive, and do NOT edit files. The tool result contains the final user-facing summary; reply with it in the user's language and stop. The sidebar is the analysis surface.
+
+Turn a `.npu-rep` into one offline HTML file (interactive swimlane viewer). Needs **Node ≥ 20** and **`npu-rep-html.mjs`**. Prefer a local/bundled copy; only then use the [opdevtools/plugin_release](https://gitcode.com/opdevtools/plugin_release) GitCode release (fallback tag `1.5.5`). Do not publish or commit an ad-hoc downloaded script into the skill folder (the plugin may ship a monorepo-built `vendor/npu-rep-html.mjs`).
+
+## Not this skill
+
+If the user only wants to **open / preview / view** or **compare** reports inside DeepSeek Harness:
+
+1. Do **not** load this skill for that request, convert, screenshot, or read the plugin source.
+2. With `dsh-profiling-report` installed:
+   - `открой <report>` / `open <report>` → call `npu_rep_open` with `path` (workspace-relative or absolute). The plugin opens the native preview in the sidebar.
+   - `сравни A с B` / `compare A with B` → call `npu_rep_compare` with `current`, `baseline`, and optional `operator`. The plugin opens the comparison in the sidebar and renders a compact comparison card in the chat.
+   - After `npu_rep_open`, answer with one short line: `Opened <name> in the sidebar.` (in the user's language).
+   - After `npu_rep_compare`, answer in the user's language with a compact summary built from the tool result:
+     ```
+     Сравнение открыто в боковой панели.
+     - Current: <opName> — <taskDurationUs> µs
+     - Baseline: <opName> — <taskDurationUs> µs
+     - Δ duration: <magnitude> µs (<decrease/increase>)
+     - Operator: <operator>
+     ```
+     Use only the numbers returned by the tool (`summary.current`, `summary.baseline`, `summary.taskDuration`); do not invent other metrics. The full analysis is in the sidebar.
+   - This is one-shot: do not run Think/Read/Pwsh or inspect the reports after the tool; answer with the tool's summary and stop.
+3. Without the plugin: say so in one line and offer either install (`dsh plugin --profile <name> add <path-to-dsh-profiling-report>`) or an HTML export via this skill — do not start converting until they choose.
 
 On Windows, including Git Bash (`uname -s` is `MINGW*`, `MSYS*`, or `CYGWIN*`), use the PowerShell blocks and `%LOCALAPPDATA%`. Do not install the Linux tarball there. On PowerShell, call `curl.exe`, not `curl` (`curl` is an alias of `Invoke-WebRequest`).
 
 ## Resolve the script
 
+Order: **`NPU_REP_HTML` → bundled vendor → cache → GitCode download**.
+
 1. If `NPU_REP_HTML` is set, use that path and do not download. If it is missing or not a file, stop and report the path.
-2. If `NPU_REP_HTML` is unset, resolve the latest release (no token):
+2. If unset, look for a packaged vendor script (must exist, non-empty, first line `#!/usr/bin/env node`):
+   - Skill under the Cordis plugin: `../../vendor/npu-rep-html.mjs` relative to this `SKILL.md` (`…/dsh-profiling-report/skills/npu-rep-html/` → `…/dsh-profiling-report/vendor/npu-rep-html.mjs`).
+   - Skill under this monorepo `.agents/skills/npu-rep-html/`: `../../../integrations/dsh-profiling-report/vendor/npu-rep-html.mjs` relative to this `SKILL.md`.
+   - If that file is usable, use it and skip cache/download.
+3. Else resolve a cache path for the newest GitCode release that lists `npu-rep-html.mjs` (no token). Do **not** trust `releases/latest` alone — newer toolkit tags often omit this asset:
 
 ```bash
-curl -fsSL "https://api.gitcode.com/api/v5/repos/opdevtools/plugin_release/releases/latest"
+curl -fsSL "https://api.gitcode.com/api/v5/repos/opdevtools/plugin_release/releases?per_page=20&page=1"
+# repeat page=2.. until you find assets[].name == npu-rep-html.mjs; pick the highest X.Y.Z tag
 ```
 
-On Windows: `curl.exe -fsSL` with the same URL. Read `tag_name`. From `assets`, take the entry whose `name` is `npu-rep-html.mjs` and use its `browser_download_url` (`https://gitcode.com/opdevtools/plugin_release/releases/download/<tag>/npu-rep-html.mjs`).
+On Windows: `curl.exe -fsSL` with the same URLs. From that release’s `assets`, take `npu-rep-html.mjs` and use its `browser_download_url` (or `https://gitcode.com/opdevtools/plugin_release/releases/download/<tag>/npu-rep-html.mjs`). If no release lists the asset, fall back to tag `1.5.5`.
 
-3. Cache path:
+4. Cache path:
    - Linux and macOS: `$HOME/.cache/npu-rep-html/<tag>/npu-rep-html.mjs`
    - Windows: `%LOCALAPPDATA%\npu-rep-html\<tag>\npu-rep-html.mjs`
-4. **Skip the download** only when that cache path exists, is non-empty, and its first line is `#!/usr/bin/env node`. A temp file or a partial download is not a cache hit.
-5. Otherwise download with a **GET that follows redirects** (`curl -fsSL` / `curl.exe -fsSL` already does). Do **not** use `curl -I` / HEAD: it returns **401**. A GET returns **302** to `file-cdn.gitcode.com`, then the script. Write the body to a temp file in the tag directory. Move it onto the cache path only after curl exits 0, the file is non-empty, and the first line is `#!/usr/bin/env node`. If any check fails, delete the temp file and stop. Do not leave a partial file at the cache path.
+5. **Skip the download** only when that cache path exists, is non-empty, its first line is `#!/usr/bin/env node`, **and its sha256 matches the pin** for its tag (`KNOWN_SHA256`). A temp file, a partial download, an unpinned tag, or a checksum mismatch is not a cache hit: delete it and fall back to an older pinned cache tag or `NPU_REP_HTML`.
+6. Otherwise download with a **GET that follows redirects** (`curl -fsSL` / `curl.exe -fsSL` already does). Do **not** use `curl -I` / HEAD: it returns **401**. A GET returns **302** to `file-cdn.gitcode.com`, then the script. Write the body to a temp file in the tag directory. Move it onto the cache path only after curl exits 0, the file is non-empty, the first line is `#!/usr/bin/env node`, **and the sha256 matches the pin** (`KNOWN_SHA256` in `integrations/dsh-profiling-report/src/shared/resolveCli.ts`; for tag `1.5.5`: `445393ad818f9412efa8944382c8b8b6402464143469bdd2b2317b32000583fe`). An unpinned tag must not be executed — prefer `NPU_REP_HTML` instead. If any check fails, delete the temp file and stop. Do not leave a partial file at the cache path.
 
 Linux and macOS:
 

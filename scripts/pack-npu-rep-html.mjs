@@ -140,3 +140,9 @@ console.log(\`[npu-rep-html] wrote \${outputPath} (\${html.length} bytes, source
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, body, { encoding: 'utf8', mode: 0o755 });
 console.log(`[pack-npu-rep-html] wrote ${outPath} (${body.length} bytes)`);
+
+// Keep the DeepSeek Harness plugin offline-capable: ship the same CLI under vendor/.
+const vendorPath = resolve(root, 'integrations/dsh-profiling-report/vendor/npu-rep-html.mjs');
+mkdirSync(dirname(vendorPath), { recursive: true });
+writeFileSync(vendorPath, body, { encoding: 'utf8', mode: 0o755 });
+console.log(`[pack-npu-rep-html] wrote ${vendorPath} (${body.length} bytes)`);

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "性能报告",
+    "description": "将昇腾 / CANN .npu-rep 归档转为可交互 HTML 报告，并在侧栏预览。"
+  }
+}

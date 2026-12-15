@@ -73,6 +73,18 @@ Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLo
 
 **Overview chart strokes (bright sparkline):** fill uses the same colour at `fill-opacity ≈ 0.45`. Non-Cube strokes are **not** CSS tokens — `overviewSeriesStroke` / `overviewStrokeHex` in `laneColors.ts` compute OKLCH `L+0.2` from the pipe base at runtime (same perceptual recipe as `eventFill`, smaller step) and bind inline on the SVG paths. **Cube exception:** dedicated blue `#3078F0` (`--pr-color-overview-cube` / `OVERVIEW_CUBE_STROKE`) — lifting pipe `cube` stays cyan, not the sketch blue. **通信** uses `mov` purple as-is (already L ≥ 0.62).
 
+## Speed Of Light bars (Roofline → Throughput, DATA-65)
+
+Sampled from the 1130 export's Speed Of Light card ([`1130/RooflineThroughput`](./source/1130/RooflineThroughput/screenshot.png)). The panel scopes them as per-row `--sol-*` custom properties inside `RooflinePanel` — component-local inks like the heatmap tokens below, not global `--pr-*` variables — so a host theme tint must not re-map them.
+
+| Row | Fill (`--sol-fill`) | Hatch dark | Hatch light |
+|-----|---------------------|------------|-------------|
+| Cube | `#3F64AE` | `#4066B314` | `#8CA5CE1F` |
+| Vector | `#007566` | `#00736614` | `#63ADA51F` |
+| Memory | `#7456A7` | `#7359A614` | `#AD9CC51F` |
+
+The fill paints the achieved portion; the remainder of the 0–100% track is a `-45deg` repeating hatch — `dark 0 2px, light 2px 4px` (4px period, 2px dark / 2px light) — with a `1px` inset ring in the fill colour. Percent labels are white `12px`; axis and row labels are `#999999`.
+
 ## Swimlane event accents (non-pipe)
 
 | `colorKey` | Hex | Typical use in sketches |
