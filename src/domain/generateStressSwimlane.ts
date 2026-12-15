@@ -2,7 +2,6 @@ import type { EventDependencies, EventRef, SwimEvent, SwimlaneModel, SwimProcess
 import {
   collectLeafEventsFromModel,
   countLeafThreads,
-  isComputeCategory,
   isFolderNode,
 } from './swimTree';
 
@@ -50,8 +49,8 @@ export interface StressSwimlaneStats {
 
 type ShapeSpec = {
   cards: number;
-  /** Per card: list of core names and which pipe set they use. */
-  cores: { name: string; pipes: readonly string[] }[];
+  /** Per card: Core → Unit → pipes (UI-71). */
+  cores: { core: string; unit: string; pipes: readonly string[] }[];
   eventsPerPipe: number;
 };
 
@@ -60,8 +59,8 @@ const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
   small: {
     cards: 1,
     cores: [
-      { name: 'Core0.Cube', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core0.Vec0', pipes: SMALL_VEC_PIPES },
+      { core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Vec0', pipes: SMALL_VEC_PIPES },
     ],
     /** 13 leaves × 654 = 8_502 (CI-friendly ~8.5k). */
     eventsPerPipe: 654,
@@ -70,9 +69,9 @@ const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
   medium: {
     cards: 2,
     cores: [
-      { name: 'Core0.Cube', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core0.Vec0', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core0.Vec1', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Vec0', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Vec1', pipes: STRESS_PIPE_NAMES },
     ],
     eventsPerPipe: 6_000,
   },
@@ -80,19 +79,19 @@ const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
   large: {
     cards: 2,
     cores: [
-      { name: 'Core0.Cube', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core0.Vec0', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core1.Cube', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core1.Vec0', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core2.Cube', pipes: STRESS_PIPE_NAMES },
-      { name: 'Core2.Vec0', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core0', unit: 'Vec0', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core1', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core1', unit: 'Vec0', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core2', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
+      { core: 'Core2', unit: 'Vec0', pipes: STRESS_PIPE_NAMES },
     ],
     eventsPerPipe: 6_667,
   },
   /** 50 Cards × 9 Cube pipes × 1 event = 450 (gutter windowing). */
   lanes: {
     cards: 50,
-    cores: [{ name: 'Core0.Cube', pipes: STRESS_PIPE_NAMES }],
+    cores: [{ core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES }],
     eventsPerPipe: 1,
   },
 };
@@ -162,7 +161,8 @@ function synthUtil(rand: () => number, bias = 0.55): number {
 
 function makePipeLeaves(
   cardId: string,
-  coreName: string,
+  core: string,
+  unit: string,
   pipes: readonly string[],
   eventsPerPipe: number,
   timeSpanNs: number,
@@ -170,7 +170,7 @@ function makePipeLeaves(
   rand: () => number,
 ): SwimThread[] {
   return pipes.map((pipe) => {
-    const id = `${cardId}/${coreName}/${pipe}`;
+    const id = `${cardId}/${core}/${unit}/${pipe}`;
     const events = buildThreadEvents(id, eventsPerPipe, timeSpanNs, occupancy, rand);
     return {
       id,
@@ -181,60 +181,56 @@ function makePipeLeaves(
   });
 }
 
-function buildCard(
+/** Card folder under Onboard: Core → Unit → Pipe (UI-71). */
+function buildCardFolder(
   cardIndex: number,
   shape: ShapeSpec,
   eventsPerPipe: number,
   timeSpanNs: number,
   occupancy: number,
   rand: () => number,
-): SwimProcess {
+): SwimThread {
   const cardId = `card${cardIndex}`;
-  const cores: SwimThread[] = shape.cores.map((core) => ({
-    id: `${cardId}/${core.name}`,
-    name: core.name,
-    utilization: synthUtil(rand, 0.75),
-    events: [],
-    children: makePipeLeaves(
-      cardId,
-      core.name,
-      core.pipes,
-      eventsPerPipe,
-      timeSpanNs,
-      occupancy,
-      rand,
-    ),
-  }));
+  const byCore = new Map<string, Map<string, SwimThread[]>>();
+  for (const spec of shape.cores) {
+    let units = byCore.get(spec.core);
+    if (!units) {
+      units = new Map();
+      byCore.set(spec.core, units);
+    }
+    units.set(
+      spec.unit,
+      makePipeLeaves(cardId, spec.core, spec.unit, spec.pipes, eventsPerPipe, timeSpanNs, occupancy, rand),
+    );
+  }
 
-  const compute: SwimThread = {
-    id: `${cardId}/compute`,
-    name: '计算',
-    categoryKey: 'compute',
-    utilization: synthUtil(rand, 0.9),
-    events: [],
-    children: cores,
-  };
+  const coreFolders: SwimThread[] = [...byCore.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([core, units]) => {
+      const unitFolders: SwimThread[] = [...units.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([unit, pipes]) => ({
+          id: `${cardId}/${core}/${unit}`,
+          name: unit,
+          utilization: synthUtil(rand, 0.75),
+          events: [] as SwimEvent[],
+          children: pipes,
+        }));
+      return {
+        id: `${cardId}/${core}`,
+        name: core,
+        utilization: synthUtil(rand, 0.8),
+        events: [] as SwimEvent[],
+        children: unitFolders,
+      };
+    });
 
   return {
     id: cardId,
     name: `Card${cardIndex}`,
-    threads: [
-      {
-        id: `${cardId}/comm`,
-        name: '通信',
-        categoryKey: 'comm',
-        utilization: synthUtil(rand, 0.95),
-        events: [],
-      },
-      compute,
-      {
-        id: `${cardId}/hbm`,
-        name: '储存HBM',
-        categoryKey: 'hbm',
-        utilization: synthUtil(rand, 0.45),
-        events: [],
-      },
-    ],
+    utilization: synthUtil(rand, 0.9),
+    events: [],
+    children: coreFolders,
   };
 }
 
@@ -300,11 +296,11 @@ function orderByEnd(events: SwimEvent[]): number[] {
 }
 
 /**
- * Same-core pipe leaves only. Each event links to the nearest valid predecessor
- * and successor on every pipe in the core (including its own thread).
+ * Same-unit pipe leaves only. Each event links to the nearest valid predecessor
+ * and successor on every pipe in the unit (including its own thread).
  */
-function wireCorePipeDependencies(core: SwimThread): void {
-  const pipes = (core.children ?? []).filter((t) => !isFolderNode(t) && t.events.length > 0);
+function wireUnitPipeDependencies(unit: SwimThread): void {
+  const pipes = (unit.children ?? []).filter((t) => !isFolderNode(t) && t.events.length > 0);
   if (pipes.length === 0) return;
   const byStart = pipes.map((p) => orderByStart(p.events));
   const byEnd = pipes.map((p) => orderByEnd(p.events));
@@ -344,34 +340,35 @@ function wireCorePipeDependencies(core: SwimThread): void {
   }
 }
 
-function wireCardCoreDependencies(card: SwimProcess): void {
-  const compute = card.threads.find((t) => isComputeCategory(t) && isFolderNode(t));
-  if (!compute?.children) return;
-  for (const core of compute.children) {
-    if (isFolderNode(core)) wireCorePipeDependencies(core);
+function wireCardCoreDependencies(card: SwimThread): void {
+  for (const core of card.children ?? []) {
+    if (!isFolderNode(core)) continue;
+    for (const unit of core.children ?? []) {
+      if (isFolderNode(unit)) wireUnitPipeDependencies(unit);
+    }
   }
 }
 
 /**
  * Ids to collapse so first paint matches sketches:
- * Card open, 计算 open, Core0.Cube open; other Cores collapsed.
+ * Onboard + Card + Core0 open; other Cores collapsed.
  */
 export function stressDefaultCollapsedIds(model: SwimlaneModel): string[] {
   const collapsed: string[] = [];
-  for (const card of model.processes) {
-    const compute = card.threads.find((t) => isComputeCategory(t) && isFolderNode(t));
-    if (!compute?.children) continue;
-    for (const core of compute.children) {
-      if (core.name !== 'Core0.Cube' && isFolderNode(core)) {
-        collapsed.push(core.id);
+  const walk = (nodes: readonly SwimThread[]) => {
+    for (const n of nodes) {
+      if (/^Core\d+$/.test(n.name) && n.name !== 'Core0' && isFolderNode(n)) {
+        collapsed.push(n.id);
       }
+      if (n.children) walk(n.children);
     }
-  }
+  };
+  for (const root of model.processes) walk(root.threads);
   return collapsed;
 }
 
 /**
- * Synthetic Card → category → Core → pipe swimlane for playground stress / A/B.
+ * Synthetic Onboard → Card → Core → Unit → Pipe swimlane for playground stress / A/B.
  */
 export function generateStressSwimlane(
   options: StressSwimlaneOptions = {},
@@ -385,16 +382,22 @@ export function generateStressSwimlane(
   const rand = mulberry32(seed);
   const linkDependencies = options.linkDependencies ?? preset === 'small';
 
-  const processes: SwimProcess[] = [];
+  const cards: SwimThread[] = [];
   for (let c = 0; c < shape.cards; c++) {
-    processes.push(buildCard(c, shape, eventsPerPipe, timeSpanNs, occupancy, rand));
+    cards.push(buildCardFolder(c, shape, eventsPerPipe, timeSpanNs, occupancy, rand));
   }
   if (linkDependencies) {
-    for (const card of processes) wireCardCoreDependencies(card);
+    for (const card of cards) wireCardCoreDependencies(card);
   }
 
+  const root: SwimProcess = {
+    id: 'root-onboard',
+    name: 'Onboard',
+    threads: cards,
+  };
+
   const model: SwimlaneModel = {
-    processes,
+    processes: [root],
     minTime: 0,
     maxTime: timeSpanNs,
     metadata: {

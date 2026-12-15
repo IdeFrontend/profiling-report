@@ -9,9 +9,13 @@ import { collectLeafEventsFromModel, isFolderNode } from '../../src/domain/swimT
 import type { EventRef, SwimEvent, SwimlaneModel, SwimThread } from '../../src/domain/types';
 
 function firstPipeLeaf(model: ReturnType<typeof generateStressSwimlane>) {
-  const compute = model.processes[0]?.threads.find((t) => t.name === '计算');
-  expect(compute && isFolderNode(compute)).toBe(true);
-  const cube = compute!.children!.find((c) => c.name === 'Core0.Cube');
+  const root = model.processes[0];
+  expect(root?.name).toBe('Onboard');
+  const card = root!.threads[0];
+  expect(card && isFolderNode(card)).toBe(true);
+  const core0 = card!.children!.find((c) => c.name === 'Core0');
+  expect(core0 && isFolderNode(core0)).toBe(true);
+  const cube = core0!.children!.find((c) => c.name === 'Cube');
   expect(cube && isFolderNode(cube)).toBe(true);
   const pipe = cube!.children![0];
   expect(pipe).toBeTruthy();
@@ -29,13 +33,23 @@ function indexThreads(model: SwimlaneModel): Map<string, SwimThread> {
   return map;
 }
 
-function computeCores(card: SwimlaneModel['processes'][number]): SwimThread[] {
-  const compute = card.threads.find((t) => t.name === '计算');
-  return compute?.children?.filter(isFolderNode) ?? [];
+function cardFolders(model: SwimlaneModel): SwimThread[] {
+  return model.processes[0]?.threads.filter(isFolderNode) ?? [];
 }
 
-function pipeLeaves(core: SwimThread): SwimThread[] {
-  return (core.children ?? []).filter((t) => !isFolderNode(t));
+function unitFolders(card: SwimThread): SwimThread[] {
+  const units: SwimThread[] = [];
+  for (const core of card.children ?? []) {
+    if (!isFolderNode(core)) continue;
+    for (const unit of core.children ?? []) {
+      if (isFolderNode(unit)) units.push(unit);
+    }
+  }
+  return units;
+}
+
+function pipeLeaves(unit: SwimThread): SwimThread[] {
+  return (unit.children ?? []).filter((t) => !isFolderNode(t));
 }
 
 function endNs(event: SwimEvent): number {
@@ -56,12 +70,13 @@ describe('PR-STRESS: generateStressSwimlane', () => {
   it('PR-STRESS-001: medium preset reaches Sudu-class event counts', () => {
     const model = generateStressSwimlane({}, 'medium');
     const stats = stressSwimlaneStats(model);
-    expect(stats.processCount).toBe(2);
-    expect(stats.threadCount).toBe(58); // 54 pipes + 4 spacer leaves (通信/储存HBM × 2)
+    expect(stats.processCount).toBe(1);
+    expect(stats.threadCount).toBe(54); // pipe leaves only (no category spacers)
     expect(stats.eventCount).toBe(324_000);
     expect(model.minTime).toBe(0);
     expect(model.maxTime).toBe(1_000_000_000);
-    expect(model.processes[0]?.name).toBe('Card0');
+    expect(model.processes[0]?.name).toBe('Onboard');
+    expect(model.processes[0]?.threads.map((t) => t.name)).toEqual(['Card0', 'Card1']);
   });
 
   it('PR-STRESS-002: small preset is deterministic for same seed', () => {
@@ -109,19 +124,17 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(gaps).toBeGreaterThan(0);
   });
 
-  it('PR-STRESS-006: Card → 通信/计算/储存HBM → Core → pipes tree', () => {
+  it('PR-STRESS-006: Onboard → Card → Core → Unit → pipes tree', () => {
     const model = generateStressSwimlane({}, 'small');
-    const card = model.processes[0]!;
+    const root = model.processes[0]!;
+    expect(root.name).toBe('Onboard');
+    const card = root.threads[0]!;
     expect(card.name).toBe('Card0');
-    const names = card.threads.map((t) => t.name);
-    expect(names).toEqual(['通信', '计算', '储存HBM']);
-    expect(card.threads[0]!.events).toEqual([]);
-    expect(card.threads[2]!.events).toEqual([]);
-    expect(isFolderNode(card.threads[1]!)).toBe(true);
-    const cores = card.threads[1]!.children!.map((c) => c.name);
-    expect(cores).toContain('Core0.Cube');
-    expect(cores).toContain('Core0.Vec0');
-    const pipes = card.threads[1]!.children!.find((c) => c.name === 'Core0.Cube')!.children!;
+    expect(isFolderNode(card)).toBe(true);
+    expect(card.children!.map((c) => c.name)).toEqual(['Core0']);
+    const core0 = card.children![0]!;
+    expect(core0.children!.map((c) => c.name)).toEqual(['Cube', 'Vec0']);
+    const pipes = core0.children!.find((c) => c.name === 'Cube')!.children!;
     expect(pipes.map((p) => p.name)).toEqual([
       'ALL',
       'SCALAR',
@@ -136,16 +149,15 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(collectLeafEventsFromModel(model).length).toBe(8_502);
   });
 
-  it('PR-STRESS-007: stressDefaultCollapsedIds keeps Card + 计算 + Core0.Cube expanded', () => {
-    const model = generateStressSwimlane({}, 'medium');
+  it('PR-STRESS-007: stressDefaultCollapsedIds keeps Onboard + Card + Core0 expanded', () => {
+    const model = generateStressSwimlane({}, 'large');
     const collapsed = new Set(stressDefaultCollapsedIds(model));
     expect(collapsed.has('card0')).toBe(false);
-    expect(collapsed.has('card0/compute')).toBe(false);
-    expect(collapsed.has('card0/Core0.Cube')).toBe(false);
-    expect(collapsed.has('card0/Core0.Vec0')).toBe(true);
-    expect(collapsed.has('card0/Core0.Vec1')).toBe(true);
-    expect(collapsed.has('card1/Core0.Cube')).toBe(false);
-    expect(collapsed.has('card1/Core0.Vec0')).toBe(true);
+    expect(collapsed.has('card0/Core0')).toBe(false);
+    expect(collapsed.has('card0/Core1')).toBe(true);
+    expect(collapsed.has('card0/Core2')).toBe(true);
+    expect(collapsed.has('card1/Core0')).toBe(false);
+    expect(collapsed.has('card1/Core1')).toBe(true);
     expect(Array.isArray(model.metadata?.defaultCollapsedIds)).toBe(true);
   });
 
@@ -160,7 +172,7 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect('bands' in lanes).toBe(false);
   });
 
-  it('PR-STRESS-009: same-core deps are bidirectional and time-ordered', () => {
+  it('PR-STRESS-009: same-unit deps are bidirectional and time-ordered', () => {
     const model = generateStressSwimlane(
       { eventsPerThread: 16, timeSpanNs: 2_000, occupancy: 0.6, seed: 7, linkDependencies: true },
       'small',
@@ -168,10 +180,10 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     const threads = indexThreads(model);
 
     let linked = 0;
-    for (const card of model.processes) {
-      for (const core of computeCores(card)) {
-        const prefix = `${core.id}/`;
-        for (const pipe of pipeLeaves(core)) {
+    for (const card of cardFolders(model)) {
+      for (const unit of unitFolders(card)) {
+        const prefix = `${unit.id}/`;
+        for (const pipe of pipeLeaves(unit)) {
           pipe.events.forEach((event, index) => {
             const deps = event.dependencies;
             expect(deps).toBeTruthy();
@@ -196,14 +208,14 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(linked).toBeGreaterThan(0);
   });
 
-  it('PR-STRESS-010: every pipe event has nearest pred/succ per core pipe', () => {
+  it('PR-STRESS-010: every pipe event has nearest pred/succ per unit pipe', () => {
     const model = generateStressSwimlane(
       { eventsPerThread: 16, timeSpanNs: 2_000, occupancy: 0.6, seed: 7, linkDependencies: true },
       'small',
     );
-    for (const card of model.processes) {
-      for (const core of computeCores(card)) {
-        const pipes = pipeLeaves(core);
+    for (const card of cardFolders(model)) {
+      for (const unit of unitFolders(card)) {
+        const pipes = pipeLeaves(unit);
         for (const pipe of pipes) {
           for (const event of pipe.events) {
             expect(event.dependencies).toEqual(
@@ -263,11 +275,12 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(firstPipeLeaf(wired).events[0]!.dependencies).toBeTruthy();
   });
 
-  it('PR-STRESS-012: lanes preset yields 50 Cards, 550 leaf threads, 450 events', () => {
+  it('PR-STRESS-012: lanes preset yields 1 Onboard, 50 Cards, 450 pipe leaves', () => {
     const model = generateStressSwimlane({}, 'lanes');
     const stats = stressSwimlaneStats(model);
-    expect(stats.processCount).toBe(50);
-    expect(stats.threadCount).toBe(550);
+    expect(stats.processCount).toBe(1);
+    expect(cardFolders(model)).toHaveLength(50);
+    expect(stats.threadCount).toBe(450);
     expect(stats.eventCount).toBe(450);
   });
 });

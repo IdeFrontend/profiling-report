@@ -51,21 +51,20 @@ Toolbar sits **only** above the timeline (main column). StatsAside starts at the
 
 ### 3. Left lane hierarchy
 
-Sketch target tree (**Card → category → Core → pipes**):
+Product target tree ([UI-71](../context/decisions/UI.md) / [#354](https://github.com/IdeFrontend/profiling-report/issues/354)): **Onboard** (compute) or **Simulator** (emulate) → **Card → Core → Unit → Pipe → Slot**.
 
 ```text
-Card0 | Card1                 ← only group header (40px)
-├── 通信                      ← leaf spacer (util; no events)
-├── 计算                      ← folder lane-row (chevron + util)
-│   ├── Core0.Cube / Vec*     ← folder lane-row
-│   │   └── ALL, SCALAR, FLOWCTRL, MTE1, CUBE, FIXP, MTE2, MTE3, CACHEMISS
-│   └── …
-└── 储存HBM                   ← leaf spacer (util; no events)
+Onboard | Simulator           ← only group header (40px)
+└── Card0                     ← folder lane-row (always shown)
+    └── Core0                 ← folder lane-row (always shown)
+        └── Cube | AIV0       ← Unit folder
+            └── SCALAR        ← Pipe leaf (or folder when slots/counters)
+                └── SCALAR_SLOT00   ← Slot leaf when producer emits *_SLOTnn
 ```
 
-**Row chrome:** only **Card** uses process group-header chrome. Nested folders (`计算`, `CoreN.*`) are **lane-style rows** (22px + chevron + util). Pipe leaves paint events.
+**Row chrome:** only the **Onboard / Simulator** root uses process group-header chrome. Card / Core / Unit / Pipe folders are **lane-style rows** (22px + chevron + util). Pipe/Slot leaves paint events. No Comm / Compute / HBM Storage category spacers. Non-pipe Cards (AICore utilization, Sub-Core, …) are sibling Card folders under the same root.
 
-**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Product **target** is this sketch tree ([DATA-31](../context/questions/DATA.md)); sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Card tree.
+**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Compute nesting stays `nestCardTree` opt-in; emulate nests in the adapter when names parse. Sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Onboard tree.
 
 Reference: `source/930/EntryPoint/screenshot.png`, `source/930/ReportStatisticsMoreHardwareInfo/screenshot.png` (expanded Core2.Cube).
 

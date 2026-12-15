@@ -67,6 +67,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 23. **PR-ASIM-022** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** CounterTrack Card (AIC/AIV0/AIV1 leaves, `yMax` 100); same-Tick keeps last (#181 / DATA-63 / UI-68).
 24. **PR-ASIM-023** — Without UnitUtilization (or tick scale) → no Sub-Core utilization process.
 25. **PR-ASIM-024** — Emulate `reportModel.speedOfLight` (DATA-65 / #384) is read straight from the packed `SpeedOfLightData.csv` (`SolType` / `SolThroughput`): Cube / Vector / Memory rows in canonical order, `ratio = SolThroughput / 100`, absent / `NA` / non-numeric / negative rows omitted, a real 0 kept, and no usable row omits the model. Emulate never derives SOL from `PipeUtilizationHist` / `PipesUtilization`, `RooflinePoints`, `RooflineBandwidthPeaks`, or `roofline.json`. A packed `AnalysisState.csv` gates the snapshot (the latest `speed_of_light` row must have `AnalysisPassed = 1`; absent AnalysisState still adapts). No `speedOfLight` capability is added. This is the **only** producer of SOL: the npu-compute adapter never emits it (the view-models spec's npu-compute SOL AC).
+26. **PR-ASIM-025** — Native `core_*_tracing_report_*.json` merge stamps remapped pid → core index; after counters, nest **Simulator → Card → Core → Unit → Pipe → Slot** ([UI-71](../../docs/context/decisions/UI.md)); `memory_utilization` under Unit→Pipe; slot leaves keep the pipe token in the display name; non-pipe Cards (AICore / Sub-Core) are sibling Card folders under Simulator.
 
 ## Edge Cases
 
@@ -85,6 +86,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (IPC / richer metrics / tick→ns / SASS label): interim [DATA-53b](../../docs/context/decisions/interim/DATA.md#data-53b)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a). Stall sampling shipped ([DATA-64](../../docs/context/decisions/DATA.md) / [UI-69](../../docs/context/decisions/UI.md)).
 
 ## Changelog
+- **2026-12-15** — PR-ASIM-025: Simulator → Card → Core → Unit → Pipe → Slot nest (UI-71 / #354).
 - **2026-12-11** — PR-ASIM-009b: `gelu_workspace.npu-rep` missing-embed Source + `data/demo/gelu_custom.cpp` for UI-64 workspace pick.
 - **2026-12-10** — PR-ASIM-007: the native `core_*_tracing_report_*.json` fallback (single or merged cores) is exposed as the single **pipeTrace** timelineTrace (`selectedTimelineTraceId` / `timelineTraceModels`); a present §11.14 catalog still wins, and a metrics-only pack omits the fields (#336).
 - **2026-12-08** — PR-ASIM-022 / 023: Sub-Core Utilization from UnitUtilization (#181 / DATA-63 / UI-68).

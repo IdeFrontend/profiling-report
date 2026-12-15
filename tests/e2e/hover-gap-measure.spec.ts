@@ -28,10 +28,11 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
   const topPad = await overviewTopPad(page);
   const gap = page.locator('[data-testid="gap-measure"]');
   let found = false;
-  for (let lane = 0; lane < 28; lane++) {
+  // UI-71 adds Card/Core/Unit folder rows under Onboard; scan enough lanes for pipe gaps.
+  for (let lane = 0; lane < 40; lane++) {
     const y = box!.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
     if (y > box!.y + box!.height - 2) break;
-    for (let px = 48; px < box!.width - 48; px += 10) {
+    for (let px = 24; px < box!.width - 24; px += 8) {
       await page.mouse.move(box!.x + px, y);
       if ((await gap.count()) > 0) {
         found = true;

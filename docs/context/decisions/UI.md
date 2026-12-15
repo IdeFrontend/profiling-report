@@ -405,3 +405,20 @@ Format and statuses: [README.md](README.md).
 - **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.6:1 on every row plane.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-036`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
 - **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).
+
+---
+
+## UI-71
+
+- **Resolved:** 2026-12-15
+- **Was:** Sketch Card → 通信/计算/储存HBM → Core → pipes; PR #355 kept those categories while adding Unit/Slot
+- **Question:** How should compute and emulate swimlanes share one hierarchy ([#354](https://github.com/IdeFrontend/profiling-report/issues/354))?
+- **Decision:**
+  1. **One root header:** compute **Onboard**, emulate **Simulator** — the only `SwimProcess` group-header chrome for the nested tree.
+  2. **Folders under the root:** **Card → Core → Unit → Pipe → Slot** (Slot only when the producer emits `*_SLOTnn`). Card and Core folders are always shown, including single-card / single-core reports.
+  3. **No Comm / Compute / HBM Storage** category spacers.
+  4. **Memory util** and other parsed Trace util kinds hang under Unit → Pipe in that tree (CounterTrack paint unchanged; [DATA-57](./DATA.md) / [UI-61](./UI.md)).
+  5. **Non-pipe Cards** (AICore utilization, Sub-Core utilization, …) are sibling Card folders under the same Simulator/Onboard root.
+  6. Compute nesting stays producer opt-in (`nestCardTree`); emulate nests in the adapter after counters merge when names parse.
+- **Specs:** [UI_OVERVIEW](../../ui/UI_OVERVIEW.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [stress-swimlane](../../../specs/core/stress-swimlane.spec.md)
+- **Source:** Product comment on [#354](https://github.com/IdeFrontend/profiling-report/issues/354#issuecomment-7582508729) (nikitinas, 2026-12-10).
