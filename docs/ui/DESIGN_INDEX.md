@@ -12,7 +12,7 @@ Cross-layer map: **sources (v930) → component visual packs**. Pixel measures l
 
 | Layer | Path | Role |
 |-------|------|------|
-| A – sources | [`source/930/`](./source/930/) + [`source/1130/`](./source/1130/) + [`manifest.yaml`](./source/manifest.yaml) | Per-screen Octo exports (arkUIDSL + screenshot + assets); legacy v930 dumps are superseded and removed |
+| A – sources | [`source/930/`](./source/930/) + [`source/1130/`](./source/1130/) + [`source/1230/`](./source/1230/) + [`manifest.yaml`](./source/manifest.yaml) | Per-screen Octo exports (arkUIDSL + screenshot + assets); legacy v930 dumps are superseded and removed |
 | C – visual packs | nested under `src/ui/{Region}/…/{Component}/visual/` | Crops + `provenance.yaml` next to implementation |
 
 A resolution-only replacement of an existing source id (same frame, higher resolution) may overwrite that file in place. A revised export of an existing batch (`1130-all […].zip`) updates only the screens that changed; a different design/product area still gets a new batch.
