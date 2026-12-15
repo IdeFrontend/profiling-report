@@ -865,6 +865,24 @@ describe('RooflinePanel', () => {
     expect(document.querySelector('[data-testid="roofline-tooltip"][data-pinned="false"]')).toBeNull();
   });
 
+  it('PR-ROOF-016: a pinned tip is a dialog and the hover tip stays a tooltip', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    await point.trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    const pinned = document.querySelector('[data-testid="roofline-tooltip"][data-pinned="true"]')!;
+    expect(pinned.getAttribute('role')).toBe('dialog');
+    expect(pinned.getAttribute('aria-modal')).toBe('false');
+    expect(pinned.getAttribute('aria-label')).toBe('GM Read + Write');
+    const described = document.getElementById(point.attributes('aria-describedby')!)!;
+    expect(described.textContent).toContain('GM Read + Write');
+    expect(described.contains(pinned.querySelector('[data-testid="roofline-tip-copy"]'))).toBe(false);
+    await wrapper.get('.pr-roofline__knee-g').trigger('mouseenter', { clientX: 70, clientY: 70 });
+    const floated = document.querySelector('[data-testid="roofline-tooltip"][data-pinned="false"]')!;
+    expect(floated.getAttribute('role')).toBe('tooltip');
+    expect(floated.querySelector('button')).toBeNull();
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {

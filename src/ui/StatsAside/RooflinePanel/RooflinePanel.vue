@@ -1625,10 +1625,11 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div
         v-if="pinnedBody && pinnedPos"
-        :id="pinId"
         ref="pinEl"
         class="pr-tooltip pr-roofline-tip pr-roofline-tip--pinned"
-        role="tooltip"
+        role="dialog"
+        aria-modal="false"
+        :aria-label="pinnedBody.name"
         data-testid="roofline-tooltip"
         :data-tip-kind="selectedMarker?.kind"
         data-pinned="true"
@@ -1666,14 +1667,16 @@ onBeforeUnmount(() => {
             />
           </svg>
         </button>
-        <div class="pr-roofline-tip__name">
-          {{ pinnedBody.name }}
-        </div>
-        <div
-          v-for="(line, i) in pinnedBody.lines"
-          :key="i"
-        >
-          {{ line }}
+        <div :id="pinId">
+          <div class="pr-roofline-tip__name">
+            {{ pinnedBody.name }}
+          </div>
+          <div
+            v-for="(line, i) in pinnedBody.lines"
+            :key="i"
+          >
+            {{ line }}
+          </div>
         </div>
       </div>
       <div
