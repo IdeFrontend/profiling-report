@@ -353,20 +353,21 @@ describe('MemoryTopologyPanel', () => {
   });
 
   it('PR-MEMTOP-016: unit badges sit on stripped util centres, clear of the unit word', () => {
-    // Unit-word white centres (chrome paths) vs under-word util sample centres used for overlays.
+    // Word centres vs the value centre under them. SIMT and SIMD are the painted control
+    // (the column is centred in the box); the others stay the chrome-path centres.
     const WORDS: Record<TopologyPlateNodeId, readonly [number, number]> = {
       aiv_scalar: [282.0, 309.07],
-      vec: [371.86, 359.07],
+      vec: [369.5, 352.02425],
       cube: [338.0, 84.57],
-      simt: [366.5, 305.0],
+      simt: [369.5, 309.02425],
       aic_scalar: [310.0, 173.0],
       aiv_scalar_unit: [310.0, 244.0],
     };
     const UTIL: Record<TopologyPlateNodeId, readonly [number, number]> = {
       aiv_scalar: [282.2, 321.0],
-      vec: [372.1, 366.8],
+      vec: [369.5, 360.75425],
       cube: [338.1, 95.3],
-      simt: [372.2, 325.3],
+      simt: [369.5, 317.75425],
       aic_scalar: [310.05, 184.065],
       aiv_scalar_unit: [310.05, 255.065],
     };
@@ -394,13 +395,17 @@ describe('MemoryTopologyPanel', () => {
           plates: [
             { node: 'aiv_scalar', label: '57.90%' },
             { node: 'vec', label: '2.18%' },
+            { node: 'simt', label: '0.00%' },
             { node: 'cube', label: '0.00%' },
           ],
         },
       },
     });
     expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(319.75425, 5);
+    expect(Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('x'))).toBeCloseTo(369.5, 5);
     expect(Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'))).toBeCloseTo(360.75425, 5);
+    expect(Number(wrapper.get('[data-testid="plate-simt-0"]').attributes('x'))).toBeCloseTo(369.5, 5);
+    expect(Number(wrapper.get('[data-testid="plate-simt-0"]').attributes('y'))).toBeCloseTo(317.75425, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('y'))).toBeCloseTo(216.286, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('x'))).toBeCloseTo(114, 5);
     // L2 peak vs L2 word (114.2, 204.5) — must clear half-cap (~3.15); sample band is ~13.8u under.

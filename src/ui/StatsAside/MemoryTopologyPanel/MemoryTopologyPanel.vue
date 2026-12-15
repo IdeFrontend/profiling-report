@@ -45,19 +45,19 @@ export const SLOT_MAX_W: Record<string, number> = {
  * UI-49 in-box `%` badge slots — centres under each unit's own word on the 448×423 chrome.
  * Keyed by the adapter's `TOPOLOGY_PLATE_NODE_IDS`, so a newly plated unit without coordinates
  * fails typecheck. The simplified chrome draws one **AIV × 2** row (not separate AIV0/AIV1
- * stacks): `Scalar` (282.2, 321.0), `Vec`/SIMD (372.1, 366.8 — the base value centre of the
- * centred two-line control), AIC `Cube` (338.1, 95.3) — each is the export's under-word util
- * sample centre (not the box centre / not the unit word).
+ * stacks): `Scalar` (282.2, 321.0) and AIC `Cube` (338.1, 95.3) are the export's under-word
+ * util sample centres. `Vec`/SIMD (369.5, 360.75425) and AIV `SIMT` (369.5, 317.75425) are the
+ * painted value centre of the centred control (box x 356, width 27).
  * AIV0/AIV1 still share one field (`aiv_scalar_ratio` / `aiv_vec_ratio`); one chrome slot is
  * enough for the combined row. The remaining unit boxes carry their own value too: the AIC
- * `Scalar` box (310.05, 184.065), the AIV row's `Scalar` unit box (310.05, 255.065) and the
- * AIV `SIMT` box (372.2, 325.3) — the SIMT ratio is demo-only (the producer's row is `NA`).
+ * `Scalar` box (310.05, 184.065) and the AIV row's `Scalar` unit box (310.05, 255.065).
+ * The SIMT ratio is demo-only (the producer's row is `NA`).
  */
 export const PLATE_SLOTS: Record<TopologyPlateNodeId, readonly (readonly [number, number])[]> = {
   aiv_scalar: [[282.2, 321.0]],
-  vec: [[372.1, 366.8]],
+  vec: [[369.5, 360.75425]],
   cube: [[338.1, 95.3]],
-  simt: [[372.2, 325.3]],
+  simt: [[369.5, 317.75425]],
   aic_scalar: [[310.05, 184.065]],
   aiv_scalar_unit: [[310.05, 255.065]],
 };

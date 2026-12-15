@@ -78,13 +78,13 @@ Pillars: GM x16–56, L2 x94–134; row stack x188–432 — AIC y16–200, AIV 
 | `l0c-cube` | _(no slot)_ | L0C → Cube — adapter folds label onto `cube-l0c` (prefer forward); empty `SLOTS` / not drawable alone (PR-MEMTOP-002c / 004) |
 | L2 plate | (114.1, 218.3) | in-box plate on the L2 pillar — `peakPct`, else `l2-hit` |
 | `aiv_scalar` plate | (282.2, 321.0) | AIV × 2 `Scalar` **control** (sketch-measured reference slot) |
-| `vec` plate | (372.1, 366.8) | in-box `Vec`/SIMD **control** (sketch-measured reference slot) |
+| `vec` plate | (369.5, 360.75425) | in-box SIMD **control** — painted value centre |
 | `cube` plate | (338.1, 95.3) | in-box `Cube` **control** (sketch-measured reference slot) |
-| `simt` plate | (372.2, 325.3) | in-box AIV `SIMT` **control** (sketch-measured reference slot; demo-seeded value) |
+| `simt` plate | (369.5, 317.75425) | in-box AIV `SIMT` **control** — painted value centre (demo-seeded value) |
 | `aic_scalar` plate | (310.05, 184.065) | in-box AIC `Scalar` **control** (sketch-measured reference slot) |
 | `aiv_scalar_unit` plate | (310.05, 255.065) | AIV row's own `Scalar` unit **control** (sketch-measured reference slot) |
 
-`PLATE_SLOTS` is keyed by the adapter's `TOPOLOGY_PLATE_NODE_IDS` (`Record<TopologyPlateNodeId, …>`) — same drift-guard as `SLOTS`: a plated unit with no coordinates fails typecheck. The painted geometry does **not** follow these slot centres directly any more: every plated position renders through ONE reusable unit control (PR-MEMTOP-027), whose word + value + badge column is vertically centred in the unit's box, and whose box geometry lives in the panel's `UNIT_CONTROLS`; the slots above stay as the sketch-measured reference points.
+`PLATE_SLOTS` is keyed by the adapter's `TOPOLOGY_PLATE_NODE_IDS` (`Record<TopologyPlateNodeId, …>`) — same drift-guard as `SLOTS`: a plated unit with no coordinates fails typecheck. Every plated position renders through ONE reusable unit control (PR-MEMTOP-027), whose word + value + badge column is vertically centred in the unit's box, and whose box geometry lives in the panel's `UNIT_CONTROLS`. The SIMT and SIMD slots are that control's painted value centre for the two-line column (word + value). The other slots stay the sketch-measured reference points.
 
 **Slot note (UI-48) —** the export routes its lower L2↔AIC corridor link on to FixP. The adapter still computes `l2-l1-write` from Memory.csv `aic_l1_write_bw`, but the panel leaves that chrome slot **blank** until Product confirms whether that arrow may carry the L1 write-back (or another metric).
 
@@ -207,6 +207,7 @@ Chrome: [`memory-topology.svg`](./memory-topology.svg) — official export, stat
 DATA-20 (L2 Peak, resolved), DATA-21, DATA-22, DATA-23, DATA-24, DATA-25, DATA-28 (unit ratios), DATA-40 (GM↔L2 plates = aic + aiv summed, resolved), DATA-41 (AIC-row link values, partial), DATA-42 (sketch stack with no export plate, resolved), DATA-43 (DATA-39 row 24 = the `l2-l1-read` plate's field, row 32 = the summed Main Write; resolved), DATA-44 (DATA-39 rows 21/22 Cube↔L0C direction, open), DATA-51 (capacity fields, open — heat unit tooltip), UI-35, UI-38, UI-48, UI-49 (in-box unit badges, resolved), [view-models](../../../../specs/core/view-models.spec.md), [memory-topology](../../../../docs/views/memory-topology.md#edge-field-source), [memory-topology § Memory Utilization Heatmap](../../../../docs/views/memory-topology.md) (the heat surface this selection drives).
 
 ## Changelog
+- **2026-12-15** — `PLATE_SLOTS` for SIMT and SIMD is the painted value centre of the centred control: (369.5, 317.75425) and (369.5, 360.75425). The previous pair sat on the pre-move plate slot.
 - **2026-12-10** — UB↔SIMD arrows meet the SIMT and SIMD boxes (the dotted VEC frame is only a group outline). The corridor wall is the box edge (x≈356); the fit bound is 37.1.
 - **2026-12-10** — SIMT and SIMD are the same 27×40 box, stacked inside a dotted VEC frame. The frame uses the scheme's 8-unit inset (the same inset UB uses around Scalar). The VEC title sits in the frame's upper right, its top level with the SIMT box. Both boxes share the 21-unit in-box text bound.
 - **2026-11-25** — Review fix: the hover column exists even when row 0's delta is zero (the inline badge is absent but row 1 must stay reachable), the CURRENT row is styled by index so a zero-delta baseline row keeps the shared value column, and the fixed popup closes on the user's wheel gesture (capture) or resize — never on a programmatic scroll-into-view (PR-MEMTOP-029 restated).
