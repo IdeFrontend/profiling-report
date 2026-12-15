@@ -1171,6 +1171,22 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(false);
   });
 
+  it('aside available for a SOL-only report (DATA-65)', () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'sol-only',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: {
+          ...emptyReportViewModel(),
+          summary: { opName: 'relu', opType: 'vector' },
+          speedOfLight: { bars: [{ id: 'cube', ratio: 0.5 }] },
+        },
+      },
+    });
+    // The standalone SOL card is real content: the aside toggle stays reachable.
+    expect(wrapper.find('[data-testid="toggle-aside"]').exists()).toBe(true);
+  });
+
   it('no timeline: the 性能分析 trigger still mounts the hints dock', async () => {
     const wrapper = mount(ProfilingReport, {
       props: {
