@@ -12,6 +12,12 @@ describe('i18n', () => {
   it('resolves chrome strings for both locales', () => {
     expect(t('searchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('searchPlaceholder', 'en')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'en')).toBe('Search');
+    expect(t('sourceDiffEnter', 'zh-CN')).toBe('源码对比');
+    expect(t('sourceDiffEnter', 'en')).toBe('Compare source');
+    expect(t('sourceDiffBaseline', 'zh-CN')).toBe('基线：');
+    expect(t('sourceDiffBaseline', 'en')).toBe('Baseline');
     expect(t('resizeLaneGutter', 'en')).toBe('Resize lane gutter');
     expect(t('memoryTopology', 'zh-CN')).toBe('内存拓扑');
     expect(t('fullscreen', 'zh-CN')).toBe('全屏');

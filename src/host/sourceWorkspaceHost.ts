@@ -3,101 +3,65 @@ import type {
   SourceWorkspaceFile,
 } from '../adapters';
 
-/**
- * Host picker for a source workspace (directory). One hidden directory input
- * per call; only files whose basename the library requested are read.
- * Focus is a hint, not a verdict: `change` can land after the dialog closes, so
- * the legacy fallback cancel waits this long and adopts any files already picked.
- */
-export const SOURCE_WORKSPACE_FOCUS_CANCEL_MS = 5000;
 /** Mirrors the CLI reader's per-file cap so both paths fill the same files. */
 const MAX_PICKED_FILE_BYTES = 256 * 1024;
 
 /** CLI reader parity: `node_modules` and dot entries never carry source text,
  *  including a dot-prefixed basename such as a root `.config.asc`. */
-function skippedPath(file: File): boolean {
-  return (file.webkitRelativePath || file.name)
-    .split('/')
-    .some((part) => part === 'node_modules' || part.startsWith('.'));
+function skippedSegment(segment: string): boolean {
+  return segment === 'node_modules' || segment.startsWith('.');
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
 }
 
 /**
- * Host picker for a source workspace (directory). One hidden directory input
- * per call; only files whose basename the library requested are read.
+ * Host picker for a source workspace (directory). One `showDirectoryPicker`
+ * call; only files whose basename the library requested are read.
  */
-export const pickSourceWorkspace: PickSourceWorkspace = (request) =>
-  new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.setAttribute('webkitdirectory', '');
-    input.style.display = 'none';
+export const pickSourceWorkspace: PickSourceWorkspace = async (request) => {
+  const picker = window.showDirectoryPicker;
+  if (typeof picker !== 'function') {
+    throw new Error('window.showDirectoryPicker is not available in this browser');
+  }
 
-    let settled = false;
-    let changed = false;
-    let focusTimer = 0;
-    const finish = (files: SourceWorkspaceFile[] | null): void => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(focusTimer);
-      input.removeEventListener('change', onChange);
-      input.removeEventListener('cancel', onCancel);
-      window.removeEventListener('focus', onWindowFocus);
-      input.remove();
-      resolve(files ? { files } : null);
-    };
+  let root: FileSystemDirectoryHandle;
+  try {
+    root = await picker.call(window, { mode: 'read' });
+  } catch (error) {
+    if (isAbortError(error)) return null;
+    throw error;
+  }
 
-    async function readPicked(files: FileList | null): Promise<void> {
-      const wanted = new Set(request.map((entry) => entry.basename.toLowerCase()));
-      const picked = [...(files ?? [])].filter(
-        (file) =>
-          wanted.has(file.name.toLowerCase()) &&
-          !skippedPath(file) &&
-          file.size <= MAX_PICKED_FILE_BYTES,
-      );
-      try {
-        const read = await Promise.all(
-          picked.map(async (file) => ({
-            path: file.webkitRelativePath || file.name,
-            text: await file.text(),
-          })),
-        );
-        finish(read);
-      } catch {
-        finish(null);
+  if (skippedSegment(root.name)) return { files: [] };
+
+  const wanted = new Set(request.map((entry) => entry.basename.toLowerCase()));
+  const files: SourceWorkspaceFile[] = [];
+
+  async function walk(dir: FileSystemDirectoryHandle, prefix: string): Promise<void> {
+    for await (const [name, handle] of dir.entries()) {
+      if (skippedSegment(name)) continue;
+      const path = `${prefix}/${name}`;
+      if (handle.kind === 'directory') {
+        await walk(handle as FileSystemDirectoryHandle, path);
+        continue;
       }
+      if (!wanted.has(name.toLowerCase())) continue;
+      const file = await (handle as FileSystemFileHandle).getFile();
+      if (file.size > MAX_PICKED_FILE_BYTES) continue;
+      files.push({ path, text: await file.text() });
     }
+  }
 
-    function onChange(event: Event): void {
-      changed = true;
-      const files = (event.target as HTMLInputElement).files;
-      void readPicked(files);
-    }
-
-    function onCancel(): void {
-      finish(null);
-    }
-
-    /**
-     * The dialog closed without change / cancel (browser-specific). Focus
-     * returns to the page, so settle as a cancel instead of hanging forever.
-     * A change may already be reading its files when focus fires: keep that pick.
-     */
-    function onWindowFocus(): void {
-      if (changed || settled) return;
-      window.clearTimeout(focusTimer);
-      focusTimer = window.setTimeout(() => {
-        if (changed) return;
-        // A late `change` can still be pending: the input already holds the pick.
-        const files = input.files;
-        if (files && files.length > 0) void readPicked(files);
-        else finish(null);
-      }, SOURCE_WORKSPACE_FOCUS_CANCEL_MS);
-    }
-
-    input.addEventListener('change', onChange);
-    input.addEventListener('cancel', onCancel);
-    window.addEventListener('focus', onWindowFocus);
-    document.body.appendChild(input);
-    input.click();
-  });
+  try {
+    await walk(root, root.name);
+    return { files };
+  } catch {
+    return null;
+  }
+};
