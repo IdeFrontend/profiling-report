@@ -651,6 +651,42 @@ describe('RooflinePanel', () => {
     expect(parseFloat(tip.style.left)).toBe(FIXED_TIP_PAD_PX);
   });
 
+  it('PR-ROOF-016: pinned tip follows the marker when a model replace keeps the id', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    await point.trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    const tip = document.querySelector('[data-testid="roofline-tooltip"]') as HTMLElement;
+    expect(tip.getAttribute('data-pinned')).toBe('true');
+    const placedLeft = tip.style.left;
+    point.element.getBoundingClientRect = () =>
+      ({
+        x: 200,
+        y: 300,
+        width: 10,
+        height: 10,
+        left: 200,
+        top: 300,
+        right: 210,
+        bottom: 310,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+    await wrapper.setProps({
+      model: {
+        ...sample,
+        points: [{ ...sample.points[0]!, intensity: 12, performance: 4 }],
+      },
+    });
+    await nextTick();
+    await nextTick();
+    expect(tip.textContent).toContain('12.000');
+    expect(tip.style.left).not.toBe(placedLeft);
+    expect(tip.style.left).toBe(`${205 + FIXED_TIP_OFFSET_PX}px`);
+    expect(tip.style.top).toBe(`${305 + FIXED_TIP_OFFSET_PX}px`);
+  });
+
   it('PR-ROOF-004: tooltip follows the current point when the model is replaced', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('mouseenter', {

@@ -653,23 +653,27 @@ function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
   placeTipAt(x, y, 'pin');
 }
 
-/** Re-place a pinned tip on its marker. A hidden chart or a missing marker clears the pin. */
-function anchorSelectedTip() {
+/**
+ * Re-place a pinned tip on its marker. A hidden chart or a missing marker clears the pin.
+ * Returns false when the marker has no box yet (jsdom / pre-layout) so the caller can clamp.
+ */
+function anchorSelectedTip(): boolean {
   const sel = selectedMarker.value;
-  if (!sel) return;
+  if (!sel) return false;
   const card = chartCardEl.value;
   if (!card || getComputedStyle(card).display === 'none') {
     clearSelection({ keepFloat: true });
-    return;
+    return true;
   }
   const node = markerElement(sel);
   if (!node) {
     clearSelection({ keepFloat: true });
-    return;
+    return true;
   }
   const rect = node.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+  if (rect.width <= 0 || rect.height <= 0) return false;
   placeTipAt(rect.left + rect.width / 2, rect.top + rect.height / 2, 'pin');
+  return true;
 }
 
 function onViewportChange() {
@@ -1056,7 +1060,13 @@ watch(tipBody, (body) => {
 });
 watch(pinnedBody, (body) => {
   if (!body && selectedMarker.value) clearSelection({ keepFloat: true });
-  else if (body) void nextTick(() => clampTipToViewport('pin'));
+  // A model replace can keep the id while the marker moves. Re-place from its
+  // box after paint; a zero box (pre-layout) still clamps the current pin.
+  else if (body) {
+    void nextTick(() => {
+      if (!anchorSelectedTip()) clampTipToViewport('pin');
+    });
+  }
 });
 watch(hasPoints, (ok) => {
   if (!ok) closePointTip();
