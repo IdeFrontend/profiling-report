@@ -490,6 +490,64 @@ describe('swimTree + nested layout', () => {
     expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3']);
   });
 
+  it('nestEmulateHardwareTree puts unit_utilization under Unit → UNIT_UTILIZATION pipe', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-counter-10',
+          name: 'AIV0_UNIT_UTILIZATION (unit_utilization)',
+          threads: [
+            {
+              id: 'counter-10-unit_utilization',
+              name: 'unit_utilization',
+              events: [],
+              counter: { points: [{ t: 0, v: 40 }], yMax: 80 },
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestEmulateHardwareTree(flat, { cardName: 'Card0' });
+    const card = nested.processes[0]!.threads[0]!;
+    const aiv = card.children![0]!.children!.find((u) => u.name === 'AIV0')!;
+    expect(aiv.children!.map((p) => p.name)).toEqual(['UNIT_UTILIZATION']);
+    const pipe = aiv.children![0]!;
+    expect(isFolderNode(pipe)).toBe(true);
+    expect(pipe.children!.map((c) => c.id)).toEqual(['counter-10-unit_utilization']);
+  });
+
+  it('nestEmulateHardwareTree puts CoreN.Unit/PIPE loose lanes under the matched core', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-core7',
+          name: 'pack',
+          threads: [
+            {
+              id: 't-scalar',
+              name: 'Core7.Cube/SCALAR',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 1 }],
+            },
+            {
+              id: 't-loose',
+              name: 'orphan',
+              events: [{ id: 'e2', name: 'op', startTime: 0, duration: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestEmulateHardwareTree(flat, { cardName: 'Card0' });
+    const card = nested.processes[0]!.threads[0]!;
+    expect(card.children!.map((c) => c.name)).toEqual(['Core7']);
+    const other = card.children![0]!.children!.find((u) => u.name === 'Other')!;
+    expect(other.children!.map((c) => c.id)).toEqual(['t-loose']);
+  });
+
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {
     const flat: SwimlaneModel = {
       minTime: 0,

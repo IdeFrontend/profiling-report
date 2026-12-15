@@ -233,24 +233,25 @@ function processPid(id: string): string | undefined {
   return m?.[1];
 }
 
-function emulatePipe(rest: string, kind: string): { pipe: string | null } {
-  if (kind === 'unit_utilization' || rest === 'UNIT_UTILIZATION') return { pipe: null };
+/** Map emulate process token/kind → pipe folder name (UI-71: always Unit→Pipe). */
+function emulatePipe(rest: string, kind: string): string {
   const queue = /^(.*)_(ISSUE|EXEC)_QUEUE_UTILIZATION$/.exec(rest);
-  if (queue?.[1]) return { pipe: queue[1] };
+  if (queue?.[1]) return queue[1];
   if (kind === 'memory_utilization') {
     const base = rest.replace(/_UTILIZATION$/, '');
-    return { pipe: base || rest };
+    return base || rest;
   }
-  return { pipe: rest };
+  // unit_utilization / UNIT_UTILIZATION → pipe folder UNIT_UTILIZATION
+  return rest;
 }
 
 /**
  * Emulate adapter nest: Simulator → Card → Core → Unit → Pipe → Slot.
  * Core index from `coreByPid` (filename `core_N` stamped at merge); otherwise Core0.
- * Parsed util kinds (incl. `memory_utilization`) hang under Unit→Pipe. Slot threads
- * (`*_SLOTnn`) keep the pipe token in the display name for lane colour. Unparsed Cards
- * (AICore / Sub-Core / …) become sibling Card folders under the same Simulator root.
- * No-op when nothing matches. Leaf ids are preserved.
+ * Parsed util kinds (incl. `memory_utilization` / `unit_utilization`) hang under
+ * Unit→Pipe. Slot threads (`*_SLOTnn`) keep the pipe token in the display name for
+ * lane colour. Unparsed Cards (AICore / Sub-Core / …) become sibling Card folders
+ * under the same Simulator root. No-op when nothing matches. Leaf ids are preserved.
  */
 export function nestEmulateHardwareTree(
   model: SwimlaneModel,
@@ -258,6 +259,8 @@ export function nestEmulateHardwareTree(
 ): SwimlaneModel {
   const cores = emptyCores();
   const otherCards: SwimThread[] = [];
+  /** Loose lanes when a CoreN.Unit/PIPE process spans multiple cores (card-level siblings). */
+  const cardLoose: SwimThread[] = [];
   let matched = false;
 
   for (const proc of model.processes) {
@@ -275,8 +278,15 @@ export function nestEmulateHardwareTree(
         const [, core, unit, pipe] = m;
         placePipeLeaf(unitBin(local, core!, unit!), pipe!, { ...t, name: pipe! });
       }
-      for (const t of loose) {
-        unitBin(local, 'Core0', 'Other').direct.push(t);
+      const coreKeys = [...local.keys()];
+      if (loose.length > 0) {
+        if (coreKeys.length === 1) {
+          // Sole matched core owns unmatched siblings (not a hardcoded Core0).
+          for (const t of loose) unitBin(local, coreKeys[0]!, 'Other').direct.push(t);
+        } else {
+          // Multi-core process: keep loose at Card level beside Core folders.
+          cardLoose.push(...loose);
+        }
       }
       // Merge local cores into the shared hardware card bins.
       for (const [core, units] of local) {
@@ -305,16 +315,12 @@ export function nestEmulateHardwareTree(
     const unit = parsed[1]!;
     const token = parsed[2]!.trim();
     const kind = parsed[3]!.trim();
-    const { pipe } = emulatePipe(token, kind);
+    const pipe = emulatePipe(token, kind);
     const pid = processPid(proc.id);
     const core =
       pid != null && opts.coreByPid?.has(pid) ? `Core${opts.coreByPid.get(pid)}` : 'Core0';
     const bin = unitBin(cores, core, unit);
     const threads = proc.threads;
-    if (pipe == null) {
-      for (const t of threads) bin.direct.push(t);
-      continue;
-    }
     const only = threads[0];
     const singleWork =
       threads.length === 1 &&
@@ -341,7 +347,7 @@ export function nestEmulateHardwareTree(
   if (!matched) return model;
 
   const cardId = 'card-emulate';
-  const hwChildren = materializeCores(cardId, cores);
+  const hwChildren = [...materializeCores(cardId, cores), ...cardLoose];
   const hwCard: SwimThread = {
     id: cardId,
     name: opts.cardName,
