@@ -7,6 +7,7 @@
  */
 
 import type { RooflinePoint, RooflineSeries, RooflineViewModel } from '../domain/types';
+import { analysisPassed } from './analysisState';
 import { parseCsv } from './parseCsv';
 import { ROOFLINE_SERIES_META, type RooflineSeriesId } from './roofline';
 
@@ -148,16 +149,7 @@ function parseNumber(raw: string | undefined): number | undefined {
 
 /** Latest AnalysisState row for `roofline` must pass (DATA-57a). */
 export function emulateRooflineAnalysisPassed(analysisStateCsv?: string): boolean {
-  if (!analysisStateCsv) return false;
-  const { rows } = parseCsv(analysisStateCsv);
-  let passed: boolean | undefined;
-  for (const row of rows) {
-    const name = (row.AnalysisName ?? row.analysisname ?? '').trim();
-    if (name.toLowerCase() !== 'roofline') continue;
-    const raw = (row.AnalysisPassed ?? row.analysispassed ?? '').trim();
-    passed = raw === '1' || raw.toLowerCase() === 'true';
-  }
-  return passed === true;
+  return analysisPassed(analysisStateCsv, 'roofline');
 }
 
 /** Producer CSV / JSON memory level → canonical level (DATA-57a / DATA-65). */
