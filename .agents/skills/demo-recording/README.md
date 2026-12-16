@@ -148,20 +148,24 @@ tools with `EDGE_TTS`, `FFMPEG`, `EDGE_VOICE`, and `--edge-tts`, `--ffmpeg`,
 
 Each scene holds for `SCENE_MS = 18000` ms. Cursor movement, fixed waits, and
 scroll delays use slower pacing, and the split-screen caption timing follows
-`SCENE_MS`. Each `SCENES` entry in `changes.mjs` includes highlight metadata for
-the AFTER pane:
+`SCENE_MS`. Each `SCENES` entry in `changes.mjs` includes segment highlight
+metadata for the AFTER pane:
 
 ```js
 {
   caption: 'Roofline: ...',
-  highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
+  segments: [{
+    fixture: 'simt_roofline',
+    highlights: [{ selector: '[data-testid="sol-card"]', badge: 'NEW · SOL' }],
+  }],
 }
 ```
 
 Use `{ selector: '[data-testid="..."]' }`, a selector fallback array, or
-`{ region: { x, y, width, height } }` relative to the 1280x800 clip. The overlay
-stays inside the recorded viewport, so split-screen labels and the caption band
-remain uncovered.
+`{ region: { x, y, width, height } }` relative to the 1280x800 clip. Add an
+optional `badge` label; set `tone: 'neutral'` for a non-new-change frame.
+Segments may show several highlights at once. The overlay stays inside the
+recorded viewport, so split-screen labels and the caption band remain uncovered.
 
 Labels in the video come from `--base-ref` and `--after-ref` (`HEAD` by default).
 The proof screenshots are under `<out-dir>/proof/`.

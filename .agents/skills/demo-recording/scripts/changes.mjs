@@ -101,19 +101,21 @@ function refLabel(ref, name = '') {
   return `${display}, ${date.stdout.trim()}`;
 }
 
-// Each scene has an optional AFTER highlight: a selector (string or fallback list)
-// or a viewport-relative region { x, y, width, height } in the 1280x800 clip.
+// Segment highlights draw on the AFTER pane only. Each highlight accepts a
+// selector (string or fallback list), an optional viewport-relative region
+// { x, y, width, height } in the 1280x800 clip, an optional badge label, and an
+// optional tone ('neutral' avoids the yellow new-change frame).
 const LOCALE_TEXT = {
   zh: {
     before: '之前',
     after: '之后',
     aicoreUtilization: 'AICore 并行使用率',
     captions: [
-      '源码：带类型提示的搜索、查找与排序导航、指标悬浮提示，以及 Sudu 操作',
-      '源码对比：基线选择、对比搜索与导航、下拉选择与退出',
-      'Roofline：图例开关、拐点与数据点悬浮提示、混合标签，以及 Speed of Light 悬浮提示',
-      '内存：热力图标签页、指标选择器、悬停字段，以及拓扑缩放与全屏',
-      '时间线：卡片指标、泳道置顶与折叠、概览悬停、详情、测距与缩放',
+      '汇编：指令、寄存器与立即数已按语法着色',
+      '源码对比：两栏从第一行打开，滚动同步',
+      '新增 Speed Of Light 卡片：Cube、Vector、Memory 进度条与悬浮提示',
+      '内存视图本次区间无改动',
+      '子核利用率改为阶梯式 CounterTrack；单轨迹显示流水视图选择器',
     ],
   },
   en: {
@@ -121,11 +123,11 @@ const LOCALE_TEXT = {
     after: 'AFTER',
     aicoreUtilization: 'AICore utilization',
     captions: [
-      'Source: typed search, find and sort navigation, metric tooltips, and Sudu actions',
-      'Source diff: baseline pick, compare search and navigation, selects, and exit',
-      'Roofline: legend toggles, knee and point tooltips, mix labels, plus Speed of Light tooltip',
-      'Memory: heat tabs, metric picker, hover fields, and topology zoom and fullscreen',
-      'Timeline: card metric, lane pin and collapse, overview hover, details, measure, and zoom',
+      'Assembly: instructions, registers and immediates are syntax-coloured',
+      'Source diff: opens at row 1; panes scroll in sync',
+      'New Speed Of Light card: Cube, Vector and Memory bars with tooltip',
+      'Memory view: no changes in this range',
+      'Sub-Core utilization uses step-after CounterTrack; single trace shows pipeline selector',
     ],
   },
 };
@@ -134,36 +136,78 @@ const SCENE_CAPTIONS = TEXT.captions;
 const SCENE_SPECS = [
   {
     caption: TEXT.captions[0],
-    highlight: { selector: '[data-testid="source-view"]' },
-    segments: [{ fixture: 'sample', durationMs: 11000, run: runScene1 }],
+    segments: [{
+      fixture: 'sample',
+      durationMs: 11000,
+      run: runScene1,
+      highlights: [{
+        selector: '[data-testid="source-pane-asm"]',
+        badge: 'NEW · syntax colours',
+      }],
+    }],
   },
   {
     caption: TEXT.captions[1],
-    highlight: { selector: '[data-testid="source-diff-view"]' },
-    segments: [{ fixture: 'source-diff', durationMs: 12000, run: runScene2 }],
+    segments: [{
+      fixture: 'source-diff',
+      durationMs: 12000,
+      run: runScene2,
+      highlights: [{
+        selector: '[data-testid="source-diff-view"]',
+        badge: 'FROM ROW 1 · scroll sync',
+        tone: 'neutral',
+      }],
+    }],
   },
   {
     caption: TEXT.captions[2],
-    highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
     segments: [
       { fixture: 'roofline_multi', durationMs: 8000, run: runScene3Roofline },
-      { fixture: 'simt_roofline', durationMs: 4000, run: runScene3Sol },
+      {
+        fixture: 'simt_roofline',
+        durationMs: 4000,
+        run: runScene3Sol,
+        highlights: [{
+          selector: '[data-testid="sol-card"]',
+          badge: 'NEW · SOL',
+        }],
+      },
     ],
   },
   {
     caption: TEXT.captions[3],
-    highlight: { selector: '[data-testid="memory-heatmap-panel"]' },
     segments: [{ fixture: 'gelu', durationMs: 11000, run: runScene4 }],
   },
   {
     caption: TEXT.captions[4],
-    highlight: { selector: '[data-testid^="card-strip-"]' },
     segments: [
-      { fixture: 'gelu', durationMs: 10000, run: runScene5Gelu },
+      {
+        fixture: 'gelu',
+        durationMs: 10000,
+        run: runScene5Gelu,
+        highlights: [
+          {
+            selector: [
+              '[data-testid="card-strip-p-subcore-util"]',
+              '[data-testid="gutter-lane-t-subcore-AIC"]',
+            ],
+            badge: 'NEW · CounterTrack',
+          },
+          {
+            selector: '[data-testid="timeline-trace-selector"]',
+            badge: 'NEW · trace selector',
+          },
+        ],
+      },
       { fixture: 'sample', durationMs: 9600, run: runScene5Sample },
     ],
   },
 ];
+// Legacy scene-level summary field, derived from the segment highlights.
+for (const scene of SCENE_SPECS) {
+  const highlights = scene.segments.flatMap((segment) => segment.highlights ?? []);
+  scene.highlight = highlights.length === 0 ? null : (highlights.length === 1 ? highlights[0] : highlights);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 const sleepUntil = (deadline) => sleep(deadline - Date.now());
@@ -369,52 +413,154 @@ async function moveTo(page, x, y, steps = 18, delay = 80) {
   }
 }
 
-async function highlightRegion(page, highlight) {
-  return page.evaluate((meta) => {
-    const selectors = meta.selector
-      ? (Array.isArray(meta.selector) ? meta.selector : [meta.selector])
-      : [];
-    let rect = null;
-    for (const selector of selectors) {
-      const el = document.querySelector(selector);
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        rect = { x: r.left, y: r.top, width: r.width, height: r.height };
-        break;
-      }
-    }
-    if (!rect && meta.region) rect = meta.region;
-    if (!rect) return null;
+function normalizeHighlights(highlights) {
+  if (!highlights) return [];
+  return Array.isArray(highlights) ? highlights : [highlights];
+}
+
+async function highlightRegion(page, highlights) {
+  const entries = normalizeHighlights(highlights);
+  if (entries.length === 0) return { items: [] };
+  return page.evaluate((metaList) => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const pad = 6;
-    const x = Math.max(0, Math.min(window.innerWidth - 4, rect.x - pad));
-    const y = Math.max(0, Math.min(window.innerHeight - 4, rect.y - pad));
-    const width = Math.min(window.innerWidth - x, rect.width + pad * 2);
-    const height = Math.min(window.innerHeight - y, rect.height + pad * 2);
+    const resolved = [];
+    for (const meta of metaList) {
+      const selectors = meta.selector
+        ? (Array.isArray(meta.selector) ? meta.selector : [meta.selector])
+        : [];
+      let rect = null;
+      for (const selector of selectors) {
+        const el = document.querySelector(selector);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const visible = r.width > 0 && r.height > 0
+          && r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+        if (visible) {
+          rect = { x: r.left, y: r.top, width: r.width, height: r.height };
+          break;
+        }
+      }
+      if (!rect && meta.region) rect = meta.region;
+      if (!rect) {
+        resolved.push({ found: false, selector: meta.selector || null, badge: meta.badge || null });
+        continue;
+      }
+      const x = Math.max(0, Math.min(vw - 4, rect.x - pad));
+      const y = Math.max(0, Math.min(vh - 4, rect.y - pad));
+      const width = Math.min(vw - x, rect.width + pad * 2);
+      const height = Math.min(vh - y, rect.height + pad * 2);
+      resolved.push({
+        found: true,
+        x: Math.round(x),
+        y: Math.round(y),
+        width: Math.round(width),
+        height: Math.round(height),
+        selector: meta.selector || null,
+        badge: meta.badge || null,
+        tone: meta.tone || null,
+      });
+    }
     let root = document.getElementById('__changes_highlight');
     if (!root) {
       root = document.createElement('div');
       root.id = '__changes_highlight';
       root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden';
-      const frame = document.createElement('div');
-      frame.id = '__changes_highlight_frame';
-      frame.style.cssText = 'position:fixed;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6)';
-      root.appendChild(frame);
       document.documentElement.appendChild(root);
     }
-    const frame = document.getElementById('__changes_highlight_frame');
-    frame.style.left = `${x}px`;
-    frame.style.top = `${y}px`;
-    frame.style.width = `${width}px`;
-    frame.style.height = `${height}px`;
-    return {
-      x: Math.round(x),
-      y: Math.round(y),
-      width: Math.round(width),
-      height: Math.round(height),
-      selector: meta.selector || null,
-    };
-  }, highlight);
+    root.replaceChildren();
+    const boxes = resolved.filter((item) => item.found);
+    if (boxes.length > 0) {
+      const svgNs = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNs, 'svg');
+      svg.setAttribute('width', String(vw));
+      svg.setAttribute('height', String(vh));
+      svg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+      const path = document.createElementNS(svgNs, 'path');
+      path.setAttribute('fill', 'rgba(0,0,0,0.55)');
+      path.setAttribute('fill-rule', 'evenodd');
+      let d = `M0 0H${vw}V${vh}H0Z`;
+      for (const box of boxes) {
+        d += `M${box.x} ${box.y}H${box.x + box.width}V${box.y + box.height}H${box.x}Z`;
+      }
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+      root.appendChild(svg);
+    }
+    const placedBadges = [];
+    const overlaps = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x
+      && a.y < b.y + b.height && a.y + a.height > b.y;
+    for (const box of boxes) {
+      const neutral = box.tone === 'neutral';
+      const frame = document.createElement('div');
+      frame.style.cssText = `position:fixed;box-sizing:border-box;border:3px solid ${neutral ? '#d0d7de' : '#ffd54f'};border-radius:6px;box-shadow:0 0 0 2px rgba(0,0,0,0.6)`;
+      frame.style.left = `${box.x}px`;
+      frame.style.top = `${box.y}px`;
+      frame.style.width = `${box.width}px`;
+      frame.style.height = `${box.height}px`;
+      root.appendChild(frame);
+      if (!box.badge) continue;
+      const badge = document.createElement('div');
+      badge.textContent = box.badge;
+      badge.style.cssText = 'position:fixed;box-sizing:border-box;padding:5px 12px;border-radius:6px;white-space:nowrap;font:700 28px/1.2 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.55),0 0 0 1px rgba(0,0,0,0.5);pointer-events:none;visibility:hidden';
+      badge.style.background = neutral ? '#e6e6e6' : '#ffd54f';
+      badge.style.color = '#111111';
+      root.appendChild(badge);
+      const bw = badge.offsetWidth;
+      const bh = badge.offsetHeight;
+      const gap = 10;
+      const edge = 4;
+      const fits = (rect) => rect.x >= edge && rect.y >= edge
+        && rect.x + rect.width <= vw - edge && rect.y + rect.height <= vh - edge;
+      const free = (rect) => !boxes.some((other) => overlaps(rect, other))
+        && !placedBadges.some((other) => overlaps(rect, other));
+      const pick = (candidates) => {
+        for (const candidate of candidates) {
+          const rect = {
+            x: Math.round(candidate.x),
+            y: Math.round(candidate.y),
+            width: bw,
+            height: bh,
+          };
+          if (fits(rect) && free(rect)) return rect;
+        }
+        return null;
+      };
+      const centeredX = box.x + (box.width - bw) / 2;
+      const centeredY = box.y + (box.height - bh) / 2;
+      let chosen = pick([
+        { x: centeredX, y: box.y - bh - gap },
+        { x: centeredX, y: box.y + box.height + gap },
+        { x: box.x + box.width + gap, y: centeredY },
+        { x: box.x - bw - gap, y: centeredY },
+        { x: box.x, y: box.y - bh - gap },
+        { x: box.x, y: box.y + box.height + gap },
+      ]);
+      if (!chosen) {
+        chosen = pick([
+          { x: edge, y: edge },
+          { x: vw - bw - edge, y: edge },
+          { x: edge, y: vh - bh - edge },
+          { x: vw - bw - edge, y: vh - bh - edge },
+        ]);
+      }
+      if (!chosen) {
+        const fallbackY = box.y >= bh + gap + edge ? box.y - bh - gap : box.y + box.height + gap;
+        chosen = {
+          x: Math.max(edge, Math.min(vw - bw - edge, box.x)),
+          y: Math.max(edge, Math.min(vh - bh - edge, fallbackY)),
+          width: bw,
+          height: bh,
+        };
+      }
+      badge.style.left = `${chosen.x}px`;
+      badge.style.top = `${chosen.y}px`;
+      badge.style.visibility = 'visible';
+      placedBadges.push(chosen);
+    }
+    return { items: resolved };
+  }, entries);
 }
 
 async function runScene1(ctx) {
@@ -744,30 +890,51 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
       for (let segmentIndex = 0; segmentIndex < scene.segments.length; segmentIndex++) {
         const segment = scene.segments[segmentIndex];
         const isLastSegment = segmentIndex === scene.segments.length - 1;
+        const highlights = segment.highlights ?? [];
         await Promise.all(sides.map((side) => preparePage(side, sceneId, segment.fixture)));
         const start = Date.now();
         const actionMsBySide = await Promise.all(sides.map(async (side) => {
           await segment.run(makeSceneContext(side, sceneId, start));
-          return Date.now() - start;
+          let actionMs = Date.now() - start;
+          if (side.name === 'after' && highlights.length > 0) {
+            const proofStart = Date.now();
+            const outcome = await highlightRegion(side.page, highlights).catch(() => null);
+            actionMs += Date.now() - proofStart;
+            const items = outcome?.items ?? highlights.map((item) => ({
+              found: false,
+              selector: item.selector ?? null,
+              badge: item.badge ?? null,
+            }));
+            const found = items
+              .filter((item) => item.found)
+              .map(({ found: _found, ...rest }) => rest);
+            for (const item of items.filter((entry) => !entry.found)) {
+              side.checks.missingSelectors.push({
+                side: side.name,
+                scene: sceneId,
+                selector: item.selector == null ? 'null' : JSON.stringify(item.selector),
+                action: 'highlight',
+              });
+            }
+            side.checks[`highlightScene${sceneId}`] = highlights.length === 1
+              ? (found[0] ?? null)
+              : found;
+          }
+          return actionMs;
         }));
         if (isLastSegment) {
+          const afterSide = sides.find((side) => side.name === 'after');
+          if (afterSide && !(`highlightScene${sceneId}` in afterSide.checks)) {
+            afterSide.checks[`highlightScene${sceneId}`] = null;
+          }
+        }
+        if (isLastSegment || highlights.length > 0) {
+          const proofSuffix = isLastSegment ? '' : `-seg${segmentIndex + 1}`;
           for (let sideIndex = 0; sideIndex < sides.length; sideIndex++) {
             const side = sides[sideIndex];
             const proofStart = Date.now();
-            if (side.name === 'after') {
-              const highlight = await highlightRegion(side.page, scene.highlight).catch(() => null);
-              side.checks[`highlightScene${sceneId}`] = highlight;
-              if (!highlight) {
-                side.checks.missingSelectors.push({
-                  side: side.name,
-                  scene: sceneId,
-                  selector: JSON.stringify(scene.highlight.selector),
-                  action: 'highlight',
-                });
-              }
-            }
             await side.page.screenshot({
-              path: path.join(proofDir, `${side.name}-scene${sceneId}.png`),
+              path: path.join(proofDir, `${side.name}-scene${sceneId}${proofSuffix}.png`),
               timeout: 5000,
             }).catch(() => {});
             actionMsBySide[sideIndex] += Date.now() - proofStart;
