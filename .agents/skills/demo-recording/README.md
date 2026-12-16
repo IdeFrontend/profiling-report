@@ -16,7 +16,7 @@ parameters (`fixture`, `scale`, `renderer`, `locale`) instead of clicking it.
   after-only clip, composites the single screen, and cleans up.
 - `scripts/run-tour.sh`: mode 2 wrapper. Starts server 5173, runs the scenario
   from the required `--scenario <path>`, and optionally adds voiceover.
-- `scripts/changes.mjs`: records the five after-only scenes, draws
+- `scripts/changes.mjs`: records the three after-only scenes, draws
   per-segment highlight frames and badges on a single 1280x900 screen, and runs
   ffmpeg.
 - `examples/scenario.sh`: example full presenter-narrated playground scenario
@@ -97,9 +97,9 @@ output directory and exports `DEMO_LOCALE`. For `zh`, UI URLs use `locale=zh-CN`
 the header, badges, and captions are Chinese, and the default voice is
 `zh-CN-XiaoxiaoNeural`. For `en`, UI URLs use `locale=en` and the default voice
 is `en-US-AriaNeural`. Voice precedence is `--voice`, then `EDGE_VOICE`, then
-the locale default. `changes.mjs` checks the Chinese `AICore 并行使用率` card
-label for `zh` and resolves a CJK font from installed candidates or
-`fc-list :lang=zh`; it fails with an actionable error when no CJK font exists.
+the locale default. `changes.mjs` resolves a CJK font from installed candidates
+or `fc-list :lang=zh` for `zh`; it fails with an actionable error when no CJK
+font exists.
 `FFMPEG_FONT` overrides the font. For `en`, the default font is DejaVu Sans.
 
 `narrate-changes.py` accepts `--locale zh|en` (default `zh`) and `--voice`. An
@@ -126,20 +126,19 @@ tools with `EDGE_TTS`, `FFMPEG`, `EDGE_VOICE`, and `--edge-tts`, `--ffmpeg`,
 `--voice`.
 
 Each scene's duration is the sum of its segment `durationMs` entries; current
-scene totals are 11, 12, 12, 11, and 19.6 s. Cursor movement, fixed waits, and
-scroll delays follow those durations, and the single-screen header and
-caption timing follows the computed scene starts and totals. Each `SCENE_SPECS`
-entry in `changes.mjs` has a `caption` and `segments` with `fixture`,
-`durationMs`, `run`, and optional per-segment `highlights` for the single-screen
-clip:
+scene totals are 9, 6.5, and 9 s. Cursor movement, fixed waits, and scroll
+delays follow those durations, and the single-screen header and caption timing
+follows the computed scene starts and totals. Each `SCENE_SPECS` entry in
+`changes.mjs` has a `caption` and `segments` with `fixture`, `durationMs`,
+`run`, and optional per-segment `highlights` for the single-screen clip:
 
 ```js
 {
   caption: 'Roofline: ...',
   segments: [{
     fixture: 'simt_roofline',
-    durationMs: 4000,
-    run: runScene3Sol,
+    durationMs: 6500,
+    run: runScene2Sol,
     highlights: [{ selector: '[data-testid="sol-card"]', badge: 'NEW · SOL' }],
   }],
 }
@@ -152,9 +151,10 @@ accepts one highlight object or an array. Add an optional `badge` label,
 `tone: 'neutral'` for a non-new-change frame. Highlights apply after the
 segment runner by default; set `highlightAtMs` to apply them at that offset
 instead, or call `ctx.applyHighlights()` from a runner after a key action.
-Scene 3 highlights only the final `simt_roofline` segment, and scene 4 has no
-highlights. The 1280x800 app clip sits at y=44 between the 44px header band and
-56px caption band, so highlights stay clear of both bands. Legacy
+Scene 1 highlights the assembly pane, scene 2 the SOL card, and scene 3 the
+Sub-Core CounterTrack and trace selector. The 1280x800 app clip sits at y=44
+between the 44px header band and 56px caption band, so highlights stay clear of
+both bands. Legacy
 `highlightSceneN` checks keep the first highlight object or null;
 `highlightsSceneN` and summary `sceneHighlightItems` carry all highlights.
 
@@ -267,14 +267,11 @@ addition to the original click, goto, reload, press, snapshot, say, highlight,
 wait, start, and stop commands. Its HTTP and CLI contracts remain backward
 compatible.
 
-Mode 1 scenes show the week's changes and supporting interactions: assembly
-syntax colouring; source-diff baseline pick, compare enter, search, navigation,
-sort, selects, and exit; roofline legend toggles with real state change, point,
-knee, mix, and SOL tooltips; memory heat tabs, metric picker, hover fields,
-topology zoom, and fullscreen with no highlight; gelu timeline detail, scroll,
-card metric, and counter tooltip, plus sample lane pin and collapse, overview
-hover, measure, zoom, and context menu. Captions, per-segment single-screen
-highlights and badges, and `changes-checks.json` record the corresponding checks.
+Mode 1 scenes show the week's three new capabilities: assembly syntax colouring
+with the SIMD Stall Sampling stack-bar hover tooltip; Speed of Light card
+track hover tooltip; gelu Sub-Core CounterTrack hover and the single-trace
+selector. Captions, single-screen highlights and badges, and
+`changes-checks.json` record the corresponding checks.
 
 Short manual agent check against a running server (add `DEMO_LOCALE=en` for English captions):
 
