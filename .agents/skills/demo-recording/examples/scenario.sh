@@ -4,7 +4,9 @@
 # file, Import source workspace) cannot be driven headlessly, and the external
 # User guide link opens outside the playground. Browser dialogs are also skipped.
 set -euo pipefail
-cd "$(dirname "$0")"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS_DIR="${DEMO_SCRIPTS_DIR:-$SCRIPT_DIR/../scripts}"
+AGENT_MJS="$SCRIPTS_DIR/agent.mjs"
 
 OUT_DIR="${DEMO_OUT_DIR:-${1:-${TMPDIR:-/tmp}/profiling-report-demo}}"
 BASE_URL="${DEMO_URL:-http://127.0.0.1:5173}"
@@ -21,7 +23,7 @@ run() {
     line+=" \"$arg\""
   done
   printf '%s\n' "$line" | tee -a "$LOG"
-  node agent.mjs "$@" --out-dir "$OUT_DIR" 2>&1 | tee -a "$LOG"
+  node "$AGENT_MJS" "$@" --out-dir "$OUT_DIR" 2>&1 | tee -a "$LOG"
 }
 
 STOP_AGENT=0
@@ -29,7 +31,7 @@ cleanup() {
   local status=$?
   trap - EXIT INT TERM
   if [[ "$STOP_AGENT" == 1 ]]; then
-    node agent.mjs stop --out-dir "$OUT_DIR" >/dev/null 2>&1 || true
+    node "$AGENT_MJS" stop --out-dir "$OUT_DIR" >/dev/null 2>&1 || true
   fi
   exit "$status"
 }

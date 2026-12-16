@@ -8,13 +8,18 @@ OUT_DIR="${DEMO_OUT_DIR:-${TMPDIR:-/tmp}/profiling-report-demo}"
 PYTHON="${PYTHON:-python3}"
 NARRATE=0
 VOICE="${EDGE_VOICE:-en-US-AriaNeural}"
+SCENARIO=""
 
 usage() {
-  echo "usage: run-tour.sh [--out-dir <dir>] [--narrate] [--voice <name>]" >&2
+  echo "usage: run-tour.sh --scenario <path> [--out-dir <dir>] [--narrate] [--voice <name>]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --scenario)
+      SCENARIO="${2:?--scenario needs a value}"
+      shift 2
+      ;;
     --out-dir)
       OUT_DIR="${2:?--out-dir needs a value}"
       shift 2
@@ -38,6 +43,16 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -z "$SCENARIO" ]]; then
+  echo "run-tour.sh: --scenario <path> is required" >&2
+  usage
+  exit 2
+fi
+if [[ ! -f "$SCENARIO" ]]; then
+  echo "scenario file not found: $SCENARIO" >&2
+  exit 1
+fi
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -92,8 +107,9 @@ for i in $(seq 1 120); do
   sleep 0.5
 done
 
+export DEMO_SCRIPTS_DIR="$SCRIPT_DIR"
 DEMO_OUT_DIR="$OUT_DIR" DEMO_URL="http://127.0.0.1:5173" \
-  bash "$SCRIPT_DIR/scenario.sh" "$OUT_DIR" "$OUT_DIR/demo.webm"
+  bash "$SCENARIO" "$OUT_DIR" "$OUT_DIR/demo.webm"
 
 if [[ "$NARRATE" == 1 ]]; then
   "$PYTHON" "$SCRIPT_DIR/narrate.py" --out-dir "$OUT_DIR" --voice "$VOICE"

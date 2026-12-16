@@ -5,8 +5,9 @@ description: >
   Use for demo video, weekly changes, before/after split-screen, or voiceover tasks.
   Mode 1 records weekly before/after UI changes from a base ref and current HEAD
   with two Vite servers, composites demo-changes.webm, and optionally adds per-scene
-  edge-tts narration. Mode 2 records a narrated playground tour with scenario.sh,
-  highlight overlays, and optional edge-tts voiceover.
+  edge-tts narration. Mode 2 records a narrated playground tour from a
+  task-supplied scenario file (example: examples/scenario.sh), with highlight
+  overlays and optional edge-tts voiceover.
 ---
 
 # Demo recording
@@ -114,36 +115,46 @@ The timing file records starts, ends, tempo, and zero overlaps.
 
 ```bash
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
+  --scenario .agents/skills/demo-recording/examples/scenario.sh \
   --out-dir /tmp/opencode/demo-tour \
   --narrate
 ```
 
-The wrapper runs `predev`, starts Vite on 127.0.0.1:5173, runs `scenario.sh`,
-and kills the server and restores the vendor file on exit. `--narrate` runs
-`narrate.py` after recording. Omit it for a silent video. Use `--voice` or
+`run-tour.sh` requires `--scenario <path>`. The full tour example is at
+`.agents/skills/demo-recording/examples/scenario.sh`. Each task should put its
+own scenario in the task directory or `$DEMO_OUT_DIR/scenario.sh` without
+committing it. `run-tour.sh` exports `DEMO_SCRIPTS_DIR` as the absolute skill
+`scripts/` directory; copied scenarios that need helper scripts should use that
+env fallback. The example resolves
+`${DEMO_SCRIPTS_DIR:-$SCRIPT_DIR/../scripts}/agent.mjs` and works from any
+current directory.
+
+The wrapper runs `predev`, starts Vite on 127.0.0.1:5173, runs the scenario
+file, and kills the server and restores the vendor file on exit. `--narrate`
+runs `narrate.py` after recording. Omit it for a silent video. Use `--voice` or
 `EDGE_VOICE` to change the voice.
 
 Outputs in `--out-dir`: `demo.webm`, `narration.json`, `run.log`, optional
 `audio-timing.json`, and logs. `narrate.py` overwrites `demo.webm` with the
 Opus voiceover.
 
-Run `scenario.sh` directly against a running server on 5173:
+Run the example scenario directly against a running server on 5173:
 
 ```bash
 DEMO_OUT_DIR=/tmp/opencode/demo-tour \
 DEMO_URL=http://127.0.0.1:5173 \
-bash .agents/skills/demo-recording/scripts/scenario.sh
+bash .agents/skills/demo-recording/examples/scenario.sh
 ```
 
 `agent.mjs` writes bridge logs and `narration.json` to `DEMO_OUT_DIR`. The video
 path is the second argument to `start`. Use `agent.mjs snapshot` to inspect
 visible test ids before changing selectors. Use `agent.mjs goto <url>` for
 navigation and `agent.mjs reload` for reloads; both reapply the hidden-chrome CSS.
-`scenario.sh` uses `run goto "$BASE_URL/?fixture=...&locale=en"` (plus `scale`
-and `renderer` for stress scenes) instead of clicking hidden chrome links, and
-preserves `locale=en` when later scenes need English labels. Cursor movement,
-pre-click, mouse-down, post-click, and key waits are slower to match the
-changes pacing.
+`examples/scenario.sh` uses `run goto "$BASE_URL/?fixture=...&locale=en"` (plus
+`scale` and `renderer` for stress scenes) instead of clicking hidden chrome
+links, and preserves `locale=en` when later scenes need English labels. Cursor
+movement, pre-click, mouse-down, post-click, and key waits are slower to match
+the changes pacing.
 
 ### Highlight overlay
 
@@ -158,16 +169,16 @@ Syntax: `highlight <selector> [label] [duration_ms]`. The selector is required.
 The label is optional and may contain spaces. `duration_ms` is optional and
 defaults to `5200`; the valid range is 100 to 60000. The overlay is pointer
 inert, sits above the page, appears in the recorded video, and removes itself
-after the duration. `scenario.sh` uses `run highlight '<selector>' '<label>'
-<duration_ms>` lines on major feature areas, including Source view, Source diff
-compare, Roofline, Speed of Light, memory heatmap, topology, baselines, hints,
-CSV fields, and Export HTML.
+after the duration. `examples/scenario.sh` uses
+`run highlight '<selector>' '<label>' <duration_ms>` lines on major feature
+areas, including Source view, Source diff compare, Roofline, Speed of Light,
+memory heatmap, topology, baselines, hints, CSV fields, and Export HTML.
 
 ### Feature coverage
 
-`scenario.sh` covers all headless-drivable playground features with capability
-commands and URL navigation. Wrappers are hidden by injected CSS, so fixture,
-stress, renderer, and locale states use query parameters.
+`examples/scenario.sh` covers all headless-drivable playground features with
+capability commands and URL navigation. Wrappers are hidden by injected CSS, so
+fixture, stress, renderer, and locale states use query parameters.
 
 - Overview: filter clear, sort, row select, operator open, dock suggestion, banner.
 - Timeline: zoom, shortcuts, WASD, wheel pan, Shift+P lane pin, hints dock from the Performance analysis trigger, measure on and off,
