@@ -790,8 +790,8 @@ function onPointClick(e: MouseEvent, p: RooflinePoint) {
 function onPointKeydown(e: KeyboardEvent, p: RooflinePoint) {
   (e.currentTarget as Element).removeAttribute('data-pointer-focus');
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  if (e.repeat) return;
   e.preventDefault();
+  if (e.repeat) return;
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
   pinMarker('point', p.id, at.x, at.y);
 }
@@ -828,8 +828,8 @@ function onKneeClick(e: MouseEvent, s: RooflineSeries) {
 function onKneeKeydown(e: KeyboardEvent, s: RooflineSeries) {
   (e.currentTarget as Element).removeAttribute('data-pointer-focus');
   if (e.key !== 'Enter' && e.key !== ' ') return;
-  if (e.repeat) return;
   e.preventDefault();
+  if (e.repeat) return;
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
   pinMarker('knee', s.id, at.x, at.y);
 }

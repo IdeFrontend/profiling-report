@@ -782,8 +782,14 @@ describe('RooflinePanel', () => {
     await knee.trigger('keydown', { key: ' ' });
     await nextTick();
     expect(knee.attributes('data-selected')).toBe('true');
-    await knee.trigger('keydown', { key: ' ', repeat: true });
-    await nextTick();
+    const held = new KeyboardEvent('keydown', {
+      key: ' ',
+      repeat: true,
+      cancelable: true,
+      bubbles: true,
+    });
+    knee.element.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
     expect(knee.attributes('data-selected')).toBe('true');
   });
 
