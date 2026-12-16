@@ -24,6 +24,17 @@ export interface PcSamplingRow {
   instructionsExecuted?: number;
   /** Optional `Warp_Occupancy` fraction in 0–1. Same absence rule as instructions. */
   warpOccupancy?: number;
+  /** SourceCounter `avg_cache_lines_num` (GM Pattern cache-line count). */
+  cacheLineCount?: number;
+  /**
+   * SourceCounter `avg_cache_line_utilization`. Producer unit is `%`; stored as
+   * a 0–1 fraction for `percent` columns.
+   */
+  cacheLineUtilization?: number;
+  /** SourceCounter `ub_bank_conflict` (one column; not emulate Cross-Instruction). */
+  ubBankConflict?: number;
+  /** SourceCounter `active_threads` (SIMT active thread count). */
+  activeThreads?: number;
 }
 
 /**
@@ -263,26 +274,106 @@ function resolvePcSamplingTables(db: SqlDb): { primary: string; sourceCounter?: 
 
 type SqlTable = { columns: string[]; values: SqlValue[][] };
 
+/** DATA-68: match SourceCounter columns case-insensitively after spaces / dots / underscores. */
+function normalizeColumnName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[\s.-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+
+function columnIndex(columns: string[], aliases: readonly string[]): number {
+  const byNorm = new Map(columns.map((c, i) => [normalizeColumnName(c), i] as const));
+  for (const alias of aliases) {
+    const i = byNorm.get(normalizeColumnName(alias));
+    if (i != null) return i;
+  }
+  return -1;
+}
+
+function firstMatchingIndex(columns: string[], test: (name: string) => boolean): number {
+  return columns.findIndex(test);
+}
+
+const SOURCE_COUNTER_PC_COLUMNS = ['address', 'pc_offset'] as const;
+
+/** FieldUnitMap unit is `%`; `percent` columns store 0–1. */
+function utilizationRatio(v: number): number {
+  return v / 100;
+}
+
+type SourceCounterExtra = Pick<
+  PcSamplingRow,
+  | 'instructionsExecuted'
+  | 'warpOccupancy'
+  | 'cacheLineCount'
+  | 'cacheLineUtilization'
+  | 'ubBankConflict'
+  | 'activeThreads'
+>;
+
+function emptyStallFields(): Record<StallField, number> {
+  return Object.fromEntries(STALL_COLUMNS.map((c) => [c.field, 0])) as Record<StallField, number>;
+}
+
+function overlaySourceCounter(base: PcSamplingRow, extra: PcSamplingRow): PcSamplingRow {
+  return {
+    ...base,
+    ...(extra.instructionsExecuted != null
+      ? { instructionsExecuted: extra.instructionsExecuted }
+      : {}),
+    ...(extra.warpOccupancy != null ? { warpOccupancy: extra.warpOccupancy } : {}),
+    ...(extra.cacheLineCount != null ? { cacheLineCount: extra.cacheLineCount } : {}),
+    ...(extra.cacheLineUtilization != null
+      ? { cacheLineUtilization: extra.cacheLineUtilization }
+      : {}),
+    ...(extra.ubBankConflict != null ? { ubBankConflict: extra.ubBankConflict } : {}),
+    ...(extra.activeThreads != null ? { activeThreads: extra.activeThreads } : {}),
+  };
+}
+
+function mergeByPc(primary: PcSamplingRow[], extra: PcSamplingRow[]): PcSamplingRow[] {
+  const byPc = new Map(primary.map((row) => [row.pcOffset, row] as const));
+  const extraOnly: PcSamplingRow[] = [];
+  for (const row of extra) {
+    const hit = byPc.get(row.pcOffset);
+    if (!hit) {
+      extraOnly.push(row);
+      continue;
+    }
+    byPc.set(row.pcOffset, overlaySourceCounter(hit, row));
+  }
+  return [...primary.map((row) => byPc.get(row.pcOffset)!), ...extraOnly];
+}
+
+function nonemptyTable(result: SqlTable[]): SqlTable | undefined {
+  const table = result[0];
+  if (!table || table.values.length === 0) return undefined;
+  return table;
+}
+
 /**
- * Read a producer `SourceCounter`-style table. PC uses PC_COLUMNS; an `instr*`
- * column maps to instructionsExecuted, an `occupan*` column to warpOccupancy.
- * Every other numeric column sums into samplingStall and keeps its DB name as
- * one stallBreakdown entry.
+ * Read a producer `SourceCounter` table (DATA-68). Named columns fill their own
+ * Source | SASS metrics. Unknown leftover numerics are ignored — they are not
+ * stall reasons. Sampling Stall stays 0 unless a real `pc_sampling` table is
+ * merged on later.
  */
 function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] {
-  const pcIdx = table.columns.findIndex((c) =>
-    (PC_COLUMNS as readonly string[]).includes(c),
-  );
+  const pcIdx = columnIndex(table.columns, SOURCE_COUNTER_PC_COLUMNS);
   if (pcIdx < 0) {
     throw new Error(
-      `[profiling-report] ${tableName} missing PC column: ${PC_COLUMNS.join(' / ')}`,
+      `[profiling-report] ${tableName} missing PC column: ${SOURCE_COUNTER_PC_COLUMNS.join(' / ')}`,
     );
   }
-  const instrIdx = table.columns.findIndex((c) => /instr/i.test(c));
-  const warpIdx = table.columns.findIndex((c) => /occupan/i.test(c));
-  const counterCols = table.columns
-    .map((name, i) => ({ name, i }))
-    .filter(({ i }) => i !== pcIdx && i !== instrIdx && i !== warpIdx);
+  let instrIdx = columnIndex(table.columns, ['instructions_executed']);
+  if (instrIdx < 0) instrIdx = firstMatchingIndex(table.columns, (c) => /instr/i.test(c));
+  let warpIdx = columnIndex(table.columns, ['warp_occupancy']);
+  if (warpIdx < 0) warpIdx = firstMatchingIndex(table.columns, (c) => /occupan/i.test(c));
+  const cacheCountIdx = columnIndex(table.columns, ['avg_cache_lines_num']);
+  const cacheUtilIdx = columnIndex(table.columns, ['avg_cache_line_utilization']);
+  const ubBankIdx = columnIndex(table.columns, ['ub_bank_conflict']);
+  const activeIdx = columnIndex(table.columns, ['active_threads']);
   const rows: PcSamplingRow[] = [];
   let skipped = 0;
   for (const row of table.values) {
@@ -291,26 +382,89 @@ function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] 
       skipped += 1;
       continue;
     }
-    const fields = Object.fromEntries(STALL_COLUMNS.map((c) => [c.field, 0])) as Record<
-      StallField,
-      number
-    >;
-    const parts: { metric: string; value: number }[] = [];
-    let samplingStall = 0;
-    for (const { name, i } of counterCols) {
-      const value = optionalNum(row[i]);
-      if (value == null || value === 0) continue;
-      samplingStall += value;
-      parts.push({ metric: name, value });
-    }
-    const stallBreakdown: SourceStallBreakdown[] = parts.map((p) => ({
-      metric: p.metric,
-      value: p.value,
-      percent: samplingStall > 0 ? (p.value / samplingStall) * 100 : 0,
-    }));
-    const extra: Pick<PcSamplingRow, 'instructionsExecuted' | 'warpOccupancy'> = {};
+    const extra: SourceCounterExtra = {};
     if (instrIdx >= 0) extra.instructionsExecuted = num(row[instrIdx]);
     if (warpIdx >= 0) {
+      const occ = optionalNum(row[warpIdx]);
+      if (occ != null) extra.warpOccupancy = occ;
+    }
+    if (cacheCountIdx >= 0) {
+      const n = optionalNum(row[cacheCountIdx]);
+      if (n != null) extra.cacheLineCount = n;
+    }
+    if (cacheUtilIdx >= 0) {
+      const n = optionalNum(row[cacheUtilIdx]);
+      if (n != null) extra.cacheLineUtilization = utilizationRatio(n);
+    }
+    if (ubBankIdx >= 0) {
+      const n = optionalNum(row[ubBankIdx]);
+      if (n != null) extra.ubBankConflict = n;
+    }
+    if (activeIdx >= 0) {
+      const n = optionalNum(row[activeIdx]);
+      if (n != null) extra.activeThreads = n;
+    }
+    rows.push({
+      pcOffset,
+      ...emptyStallFields(),
+      samplingStall: 0,
+      stallBreakdown: [],
+      ...extra,
+    });
+  }
+  if (skipped) {
+    console.warn(`[profiling-report] ${tableName}: skipped ${skipped} rows with invalid address`);
+  }
+  return rows;
+}
+
+function pcSamplingRows(tableName: string, table: SqlTable): PcSamplingRow[] {
+  // Exact column names from the DB are the source of truth. Each logical
+  // field lists the producer spelling first, then the older fixture spelling.
+  const colIndex = new Map(table.columns.map((c, i) => [c, i] as const));
+  const get = (names: readonly string[]): number | undefined => {
+    for (const name of names) {
+      const i = colIndex.get(name);
+      if (i != null) return i;
+    }
+    return undefined;
+  };
+
+  const pcIdx = get(PC_COLUMNS);
+  if (pcIdx == null) {
+    throw new Error(
+      `[profiling-report] ${tableName} missing PC column: ${PC_COLUMNS.join(' / ')}`,
+    );
+  }
+  const missing = STALL_COLUMNS.filter((col) => get(col.sql) == null).map((col) =>
+    col.sql.join(' / '),
+  );
+  // A partly packed table still carries usable counters: fill the absent ones
+  // with 0. Only a table with no counter at all is unreadable.
+  if (missing.length === STALL_COLUMNS.length) {
+    throw new Error(
+      `[profiling-report] ${tableName} missing columns: ${missing.join(', ')}`,
+    );
+  }
+  const instrIdx = colIndex.get('Instructions_Executed');
+  const warpIdx = colIndex.get('Warp_Occupancy');
+  const rows: PcSamplingRow[] = [];
+  let skipped = 0;
+  for (const row of table.values) {
+    const pcOffset = pcValue(row[pcIdx]);
+    if (!pcOffset) {
+      skipped += 1;
+      continue;
+    }
+    const fields = {} as Record<StallField, number>;
+    for (const col of STALL_COLUMNS) {
+      const i = get(col.sql);
+      fields[col.field] = i == null ? 0 : num(row[i]);
+    }
+    const { samplingStall, stallBreakdown } = breakdown(fields);
+    const extra: Pick<PcSamplingRow, 'instructionsExecuted' | 'warpOccupancy'> = {};
+    if (instrIdx != null) extra.instructionsExecuted = num(row[instrIdx]);
+    if (warpIdx != null) {
       const occ = optionalNum(row[warpIdx]);
       if (occ != null) extra.warpOccupancy = occ;
     }
@@ -322,8 +476,12 @@ function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] 
       ...extra,
     });
   }
-  if (skipped) {
-    console.warn(`[profiling-report] ${tableName}: skipped ${skipped} rows with invalid address`);
+  if (missing.length || skipped) {
+    const notes = [
+      missing.length ? `missing columns: ${missing.join(', ')} (filled with 0)` : '',
+      skipped ? `skipped ${skipped} rows with invalid address` : '',
+    ].filter(Boolean);
+    console.warn(`[profiling-report] ${tableName}: ${notes.join('; ')}`);
   }
   return rows;
 }
@@ -332,82 +490,23 @@ function rowsFromDb(bytes: Uint8Array, api: SqlJsApi): PcSamplingRow[] {
   const db = new api.Database(bytes);
   try {
     const resolved = resolvePcSamplingTables(db);
-    let tableName = resolved.primary;
-    let result = db.exec(`SELECT * FROM ${quoteIdent(tableName)}`);
-    // An empty PcSampling table masks a populated source counter table.
-    if (!result.length && resolved.sourceCounter) {
-      tableName = resolved.sourceCounter;
-      result = db.exec(`SELECT * FROM ${quoteIdent(tableName)}`);
-    }
-    if (!result.length) return [];
-    const table = result[0]!;
-    if (isSourceCounterTable(tableName)) return sourceCounterRows(tableName, table);
-    // Exact column names from the DB are the source of truth. Each logical
-    // field lists the producer spelling first, then the older fixture spelling.
-    const colIndex = new Map(table.columns.map((c, i) => [c, i] as const));
-    const get = (names: readonly string[]): number | undefined => {
-      for (const name of names) {
-        const i = colIndex.get(name);
-        if (i != null) return i;
-      }
-      return undefined;
-    };
-
-    const pcIdx = get(PC_COLUMNS);
-    if (pcIdx == null) {
-      throw new Error(
-        `[profiling-report] ${tableName} missing PC column: ${PC_COLUMNS.join(' / ')}`,
-      );
-    }
-    const missing = STALL_COLUMNS.filter((col) => get(col.sql) == null).map((col) =>
-      col.sql.join(' / '),
-    );
-    // A partly packed table still carries usable counters: fill the absent ones
-    // with 0. Only a table with no counter at all is unreadable.
-    if (missing.length === STALL_COLUMNS.length) {
-      throw new Error(
-        `[profiling-report] ${tableName} missing columns: ${missing.join(', ')}`,
-      );
-    }
-    const instrIdx = colIndex.get('Instructions_Executed');
-    const warpIdx = colIndex.get('Warp_Occupancy');
-    const rows: PcSamplingRow[] = [];
-    let skipped = 0;
-    for (const row of table.values) {
-      const pcOffset = pcValue(row[pcIdx]);
-      if (!pcOffset) {
-        skipped += 1;
-        continue;
-      }
-      const fields = {} as Record<StallField, number>;
-      for (const col of STALL_COLUMNS) {
-        const i = get(col.sql);
-        fields[col.field] = i == null ? 0 : num(row[i]);
-      }
-      const { samplingStall, stallBreakdown } = breakdown(fields);
-      const extra: Pick<PcSamplingRow, 'instructionsExecuted' | 'warpOccupancy'> = {};
-      if (instrIdx != null) extra.instructionsExecuted = num(row[instrIdx]);
-      if (warpIdx != null) {
-        const occ = optionalNum(row[warpIdx]);
-        if (occ != null) extra.warpOccupancy = occ;
-      }
-      rows.push({
-        pcOffset,
-        ...fields,
-        samplingStall,
-        stallBreakdown,
-        ...extra,
-      });
-    }
-    if (missing.length || skipped) {
-      const notes = [
-        missing.length ? `missing columns: ${missing.join(', ')} (filled with 0)` : '',
-        skipped ? `skipped ${skipped} rows with invalid address` : '',
-      ].filter(Boolean);
-      console.warn(`[profiling-report] ${tableName}: ${notes.join('; ')}`);
-    }
-    // DB order (`SELECT *` without ORDER BY); callers sort nothing.
-    return rows;
+    const primaryTable = nonemptyTable(db.exec(`SELECT * FROM ${quoteIdent(resolved.primary)}`));
+    const sourceTable =
+      resolved.sourceCounter && resolved.sourceCounter !== resolved.primary
+        ? nonemptyTable(db.exec(`SELECT * FROM ${quoteIdent(resolved.sourceCounter)}`))
+        : undefined;
+    const primaryRows = primaryTable
+      ? isSourceCounterTable(resolved.primary)
+        ? sourceCounterRows(resolved.primary, primaryTable)
+        : pcSamplingRows(resolved.primary, primaryTable)
+      : [];
+    const sourceRows =
+      sourceTable && resolved.sourceCounter
+        ? sourceCounterRows(resolved.sourceCounter, sourceTable)
+        : [];
+    if (!primaryRows.length) return sourceRows;
+    if (!sourceRows.length) return primaryRows;
+    return mergeByPc(primaryRows, sourceRows);
   } finally {
     db.close();
   }

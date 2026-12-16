@@ -34,7 +34,7 @@ Example:
 
 ## Viewer
 
-**Not adapted yet.** Consuming surface is the existing 整体耗时 duration-breakdown bar ([UI-32](../../context/decisions/UI.md)) — not new cards. Display **ms**. Map compute → 计算, communication → 通信, overlap → 通算重叠 (tooltip). No 头开销 field in this file; `OpInfoSummary.compute_overhead_time` remains that segment when present ([DATA-67](../../context/decisions/DATA.md)). Distinct from per-op [`summary.jsonl`](summary.jsonl.md) `communication_time`.
+Consuming surface is the existing 整体耗时 duration-breakdown bar ([UI-32](../../context/decisions/UI.md)) — not new cards. Display **ms**. `Communication Duration(us)` overlays 通信; `Overlap Duration(us)` overlays 通算重叠 (tooltip). Jsonl `Compute Duration(us)` is the fusion-track envelope and is **not** the 计算 segment — 计算 stays the remainder of the displayed task duration so the three bar parts sum to the card total. No 头开销 field in this file; `OpInfoSummary.compute_overhead_time` remains that segment when present, else 0 when this file supplies 通信 ([DATA-67](../../context/decisions/DATA.md) / PR-VM-026b). Distinct from per-op [`summary.jsonl`](summary.jsonl.md) `communication_time`. Reports have no Device Id: prefer All Devices unless that row is all-zero while a Device row has a collected duration.
 
 ## Related
 

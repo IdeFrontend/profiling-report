@@ -37,7 +37,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
   - Rows keep DB order; there is no sorting.
   - Missing / failed sql.js init, and corrupt / unsupported DBs, are ignored (warn + zero stalls); they do not abort report load.
   - Instructions Executed (count) and Warp Occupancy (0–1 fraction) stay 0 unless the table also has `Instructions_Executed` and `Warp_Occupancy`. Sample packs include them; gather_2d does not ([DATA-55](../../docs/context/questions/DATA.md)). Mapped source lines sum stall and instructions and average occupancy.
-  - Section **SourceCounter** may also write `source_counter` / `SourceCounter` in the same `summary.db` ([DATA-68](../../docs/context/decisions/DATA.md)): join on `address` (integer PC → hex `pcOffset`). Schema columns fill Instructions Executed, SIMT active threads, GM Pattern cache-line count / utilization, and UB bank conflict. Instruction time / type / live register stay on objdump / SASS. `readPcSamplingDb` already accepts the table as a stall-table fallback (`instructions*` → Instructions Executed; leftover numerics currently sum into Sampling Stall). Mapping GM Pattern / UB bank / active-threads to their own columns is a follow-on.
+  - Section **SourceCounter** may also write `source_counter` / `SourceCounter` in the same `summary.db` ([DATA-68](../../docs/context/decisions/DATA.md)): join on `address` (integer PC → hex `pcOffset`; also `Address` / `pc_offset`). Named columns fill Instructions Executed, Active Threads, Cache Line Count, Cache Line Utilization (`%` stored as 0–1), and UB Bank Conflict on Source | SASS. When both `PcSampling` and `SourceCounter` have rows, merge by PC (stalls from `PcSampling`, named metrics from SourceCounter). Unknown leftover numerics are ignored — they are not stall reasons. Instruction time / type / live register stay on objdump / SASS. Columns attach only when at least one row has a value (PR-SRC-022).
 - Optional PC→source sites from `symbolizer.json`; `Line <= 0` is treated as unmapped ([DATA-54](../../docs/context/questions/DATA.md)).
 - Source text from a payload whose basename matches the symbolizer `FileName` (e.g. `gather_2d.asc`). Each distinct basename is its own file, in first-seen order; that file's id is the basename used in `asmToSource` hits.
 - When that pack text is absent, adapt still emits the file with a `// missing source embed: …` placeholder sized to the grown metrics line count and keeps mapped stall / instr / occupancy rollups so a host `resolveSourceFile` can fill the editor later without dropping them ([#175](https://github.com/IdeFrontend/profiling-report/issues/175)).
@@ -86,6 +86,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 19. **PR-SRC-019** — Located SourceLines build the full file text.
 20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 21. **PR-SRC-021** — SIMD Stall Sampling stackBar when present (DATA-64).
+22. **PR-SRC-022** — SourceCounter named columns (DATA-68) attach as own Source | SASS metrics (cache-line count / utilization, UB bank conflict, active threads) and roll up to mapped source lines (mean for counts-per-PC and utilization; sum for UB bank conflict). Leftover unknown numerics do not enter Sampling Stall. Merge onto `PcSampling` by PC when both tables have rows.
 
 ## Dependencies
 
@@ -93,7 +94,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Changelog
 
-- **2026-12-16** — SourceCounter schema locked as DATA-68 (producer `CREATE TABLE`; GM Pattern + one `ub_bank_conflict`). Registry id is not DATA-65 (Speed Of Light). Generic table fallback already in `readPcSamplingDb` (#392); dedicated GM Pattern / UB bank / active-threads columns remain a follow-on.
+- **2026-12-16** — SourceCounter named columns ship as own Source | SASS metrics (PR-SRC-022 / DATA-68); leftover numerics no longer dump into Sampling Stall. Schema lock from the same day: producer `CREATE TABLE`; registry id is not DATA-65 (Speed Of Light).
 - **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.
 - **2026-12-08** — Optional SIMD Stall Sampling stackBar (DATA-64 / UI-69 / #183): PR-SRC-021.
 - **2026-12-07** — Optional Cross-Instruction Bank Conflicts column (DATA-61 / #184): PR-SRC-020.

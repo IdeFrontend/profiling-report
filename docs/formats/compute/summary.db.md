@@ -9,7 +9,7 @@
 | **Replay mode** | kernel |
 | **Index** | [FORMAT.md](FORMAT.md) |
 | **View** | [source](../../views/source.md) |
-| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling plus a generic `SourceCounter` fallback ([DATA-68](../../context/decisions/DATA.md)); GM Pattern / UB bank / active-threads columns are not yet own metrics |
+| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling plus `SourceCounter` named metrics ([DATA-68](../../context/decisions/DATA.md) / PR-SRC-022) |
 | **Open** | [DATA-55](../../context/questions/DATA.md) (remaining compute Source metrics / fixtures) |
 
 SQLite. Generated when valid CSV data is written to the database, or when a **PmSampling** or **SourceCounter** collection completes. Metric CSVs may also appear as same-named tables ([SCHEMA.md](SCHEMA.md) § `summary.db`).
@@ -145,7 +145,7 @@ CREATE TABLE SourceCounter(
 
 Instruction time, instruction type, and live register are **not** this table. Missing/inapplicable values are SQL `NULL`; a measured zero is `0`. Readers match columns case-insensitively after normalizing spaces / dots / underscores.
 
-**Adapter today** (`readPcSamplingDb`, #392): table names matching `source` + `counter`/`count` are accepted. `instructions_executed` (any `instr*` column) fills Instructions Executed. Remaining numeric columns currently **sum into Sampling Stall** — that is a stall-table fallback, not the DATA-68 metric map. **Follow-on:** map `avg_cache_lines_num` / `avg_cache_line_utilization` (GM Pattern), `ub_bank_conflict`, and `active_threads` to their own Source | SASS columns; do not treat them as stall reasons ([DATA-55](../../context/questions/DATA.md)).
+**Adapter** (`readPcSamplingDb`): table names matching `source` + `counter`/`count` are accepted. Named columns fill Instructions Executed, Cache Line Count, Cache Line Utilization (`%` → 0–1), UB Bank Conflict, and Active Threads. When `PcSampling` also has rows, merge by PC (stalls from sampling, named metrics from SourceCounter). Unknown leftover numerics are ignored — they are not stall reasons ([DATA-55](../../context/questions/DATA.md) / PR-SRC-022).
 
 ## Unit mapping table (`FieldUnitMap`) {#unit-mapping}
 

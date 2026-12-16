@@ -39,8 +39,8 @@ Time units in CSVs are typically **microseconds** (`*(us)`). Bandwidth columns u
 | [`CommunicationTrace.json`](CommunicationTrace.json.md) / legacy [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog; Communication Section (application) |
 | [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
 | [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog; Occupancy Section |
-| [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | Duration bar 计算 / 通信 / 通算重叠 ([DATA-67](../../context/decisions/DATA.md); parser follow-on) | Application Communication per-device times |
-| [`summary.db`](summary.db.md) | Source PC sampling + generic SourceCounter fallback; schema [DATA-68](../../context/decisions/DATA.md) (GM Pattern / UB bank / active-threads columns follow-on); unit map [DATA-66](../../context/decisions/DATA.md) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
+| [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | Duration bar 通信 / 通算重叠 overlay; 计算 stays remainder ([DATA-67](../../context/decisions/DATA.md) / PR-VM-026b) | Application Communication per-device times |
+| [`summary.db`](summary.db.md) | Source PC sampling + SourceCounter named metrics ([DATA-68](../../context/decisions/DATA.md) / PR-SRC-022); unit map [DATA-66](../../context/decisions/DATA.md) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
 
 Sketches: [`docs/ui/`](../../ui/), [`1130/pipeline-display-filter`](../../ui/source/1130/PipelineDisplayFilter/screenshot.png).
 

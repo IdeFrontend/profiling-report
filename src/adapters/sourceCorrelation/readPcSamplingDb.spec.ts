@@ -151,7 +151,7 @@ describe('readPcSamplingDb', () => {
     expect(rows[0]!.others).toBe(0);
   });
 
-  it('reads producer SourceCounter table: instr/occupancy columns and named counters', async () => {
+  it('reads producer SourceCounter table: named columns, leftover numerics ignored', async () => {
     const SQL = await initSqlJs({
       wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
     });
@@ -173,17 +173,41 @@ describe('readPcSamplingDb', () => {
     expect(first.pcOffset).toBe('0x200');
     expect(first.instructionsExecuted).toBe(42);
     expect(first.warpOccupancy).toBe(0.5);
-    expect(first.samplingStall).toBe(10);
+    expect(first.samplingStall).toBe(0);
     expect(first.ibufEmpty).toBe(0);
-    expect(first.stallBreakdown.map((b) => [b.metric, b.value])).toEqual([
-      ['PipeBusy', 7],
-      ['ScalarStall', 3],
-    ]);
-    expect(first.stallBreakdown[0]!.percent).toBeCloseTo(70);
-    expect(first.stallBreakdown[1]!.percent).toBeCloseTo(30);
+    expect(first.stallBreakdown).toEqual([]);
     expect(rows[1]!.pcOffset).toBe('0x204');
     expect(rows[1]!.samplingStall).toBe(0);
     expect(rows[1]!.stallBreakdown).toEqual([]);
+  });
+
+  it('PR-SRC-022: producer SourceCounter schema fills own metrics, not stalls', async () => {
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(`CREATE TABLE SourceCounter(
+      Address INTEGER,
+      avg_cache_lines_num REAL,
+      avg_cache_line_utilization REAL,
+      ub_bank_conflict INTEGER,
+      instructions_executed INTEGER,
+      active_threads INTEGER
+    )`);
+    db.run('INSERT INTO SourceCounter VALUES (512, 2.5, 75, 4, 42, 8)');
+    const bytes = db.export();
+    db.close();
+    const rows = await readPcSamplingDb(bytes);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.pcOffset).toBe('0x200');
+    expect(row.instructionsExecuted).toBe(42);
+    expect(row.cacheLineCount).toBe(2.5);
+    expect(row.cacheLineUtilization).toBeCloseTo(0.75);
+    expect(row.ubBankConflict).toBe(4);
+    expect(row.activeThreads).toBe(8);
+    expect(row.samplingStall).toBe(0);
+    expect(row.stallBreakdown).toEqual([]);
   });
 
   it('falls back to populated SourceCounter when PcSampling has zero rows', async () => {
@@ -213,11 +237,44 @@ describe('readPcSamplingDb', () => {
     expect(row.pcOffset).toBe('0x200');
     expect(row.instructionsExecuted).toBe(42);
     expect(row.warpOccupancy).toBe(0.5);
-    expect(row.samplingStall).toBe(10);
-    expect(row.stallBreakdown.map((b) => [b.metric, b.value])).toEqual([
-      ['PipeBusy', 7],
-      ['ScalarStall', 3],
-    ]);
+    expect(row.samplingStall).toBe(0);
+    expect(row.stallBreakdown).toEqual([]);
+  });
+
+  it('merges SourceCounter named columns onto PcSampling stalls by PC', async () => {
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(`CREATE TABLE PcSampling (
+      address INTEGER PRIMARY KEY,
+      ibuf_empty INTEGER, nop_cycles INTEGER, scoreboard_not_ready INTEGER,
+      register_bank_conflict INTEGER, resource_conflict INTEGER,
+      warp_level_sync INTEGER, divergence_stack_spill INTEGER, others INTEGER
+    )`);
+    db.run('INSERT INTO PcSampling VALUES (512, 0, 0, 12, 0, 0, 0, 0, 3)');
+    db.run(`CREATE TABLE SourceCounter(
+      address INTEGER,
+      avg_cache_lines_num REAL,
+      avg_cache_line_utilization REAL,
+      ub_bank_conflict INTEGER,
+      instructions_executed INTEGER,
+      active_threads INTEGER
+    )`);
+    db.run('INSERT INTO SourceCounter VALUES (512, 2, 50, 7, 9, 4)');
+    const bytes = db.export();
+    db.close();
+    const rows = await readPcSamplingDb(bytes);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.pcOffset).toBe('0x200');
+    expect(row.samplingStall).toBe(15);
+    expect(row.scoreboardNotReady).toBe(12);
+    expect(row.instructionsExecuted).toBe(9);
+    expect(row.cacheLineCount).toBe(2);
+    expect(row.cacheLineUtilization).toBeCloseTo(0.5);
+    expect(row.ubBankConflict).toBe(7);
+    expect(row.activeThreads).toBe(4);
   });
 
   it('rejects summary.db with neither pc_sampling nor PcSampling', async () => {

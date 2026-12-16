@@ -119,8 +119,9 @@ export interface SwimlaneModel {
  * 整体耗时 segmented bar + hover breakdown (`StatsSummaryPanel/visual/duration-card.png`).
  * Bar widths = overhead / compute / communication share of their sum.
  * Overlap is tooltip-only. Sources (OpInfoSummary, µs): `compute_overhead_time`,
- * `communication_time`, `compute_communication_overlap_time`. Compute time is
- * `Task Duration(us) − communication − overhead` (not a producer column).
+ * `communication_time`, `compute_communication_overlap_time`. Application
+ * Communication jsonl may overlay communication / overlap (DATA-67). Compute
+ * time is `Task Duration(us) − communication − overhead` (not a producer column).
  */
 export interface DurationBreakdown {
   overheadUs: number;
@@ -151,7 +152,8 @@ export interface SummaryMetrics {
   /**
    * 头开销/计算/通信 breakdown for the duration card bar + hover list.
    * Set from OpInfoSummary when `communication_time` and `compute_overhead_time`
-   * are both collected; otherwise the card keeps no bar (UI-32).
+   * are both collected, or from `app_communication_summary.jsonl` communication
+   * with overhead 0 when OpInfoSummary overhead is absent (DATA-67 / UI-32).
    */
   durationBreakdown?: DurationBreakdown;
   /** DATA-1: `HardwareInfo.jsonl` core count for `Op Type` (cube/vector/mix). */
