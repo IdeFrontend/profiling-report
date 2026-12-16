@@ -14,7 +14,7 @@ Preferred §11.14 CTEF basename for 流水视图显示 option **communication �
 
 Legacy alias (still discovered): [`Communication.json`](Communication.json.md).
 
-Present with other catalog files → toolbar radio menu; alone → swimlane without the selector.
+The 流水视图显示 control stays visible even when only this catalog file is present.
 
 ## Related
 

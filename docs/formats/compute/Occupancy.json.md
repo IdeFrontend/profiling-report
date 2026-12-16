@@ -14,4 +14,4 @@
 
 **Not** the Occupancy Section’s warp file ([`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md)), **not** PIPE 占用率 ([`PipeUtilization.csv`](PipeUtilization.csv.md)), and **not** emulate `AiCoreOccupancy.csv`.
 
-Present with other catalog files → toolbar radio menu; alone → swimlane without the selector. 统计分析 hides while this kind is selected (non-`pipeTrace`).
+The 流水视图显示 control stays visible even when only this catalog file is present. 统计分析 hides while this kind is selected (non-`pipeTrace`).

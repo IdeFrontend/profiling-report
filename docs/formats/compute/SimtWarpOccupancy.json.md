@@ -16,4 +16,4 @@ Legacy aliases (still discovered): [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md)
 
 Do not confuse with [`Occupancy.json`](Occupancy.json.md) (task / block occupancy, catalog kind `occupancy`).
 
-Present with other catalog files → toolbar radio menu; alone → swimlane without the selector.
+The 流水视图显示 control stays visible even when only this catalog file is present.
