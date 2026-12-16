@@ -84,8 +84,8 @@ The wrapper:
 2. Links `node_modules` into the worktree and syncs fixtures.
 3. Runs `predev` in the current repo.
 4. Starts old Vite on 127.0.0.1:5174 and current Vite on 127.0.0.1:5173.
-5. Runs `changes.mjs` to record and composite the clips. The AFTER pane draws a
-   highlight frame around each scene's changed region.
+5. Runs `changes.mjs` to record and composite the clips. The AFTER pane draws
+   per-segment highlight frames and badges on changed regions.
 6. With `--narrate`, runs `narrate-changes.py` with `--locale` to synthesize one
    clip per scene, align them inside scene slots, and mux Opus 96k audio into
    `demo-changes.webm` with video stream copy.
@@ -98,17 +98,25 @@ Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
 `changes-checks.json`, `proof/`, `captions/`, server logs, and with `--narrate`
 `changes-audio-timing.json`.
 
-Edit `SCENES` and `runScene` in `scripts/changes.mjs` to match the changes of the
-week. Each scene holds for `SCENE_MS` = 18000 ms, with slowed cursor moves,
-fixed waits, and scroll delays. Each `SCENES` entry has a `caption` and
-per-segment `highlights` applied on the AFTER pane after that segment's actions.
+Edit `SCENE_SPECS` and the `runScene*` functions in `scripts/changes.mjs` to
+match the changes of the week. Each scene's duration is the sum of its
+segments' `durationMs`; current scene totals are 11, 12, 12, 11, and 19.6 s.
+Each `SCENE_SPECS` entry has a `caption` and `segments`; each segment has
+`fixture`, `durationMs`, `run`, and optional `highlights` applied on the AFTER
+pane. Scene 3 highlights only its final `simt_roofline` segment; scene 4 has
+no highlights. A segment may pass one highlight object or an array.
 Each highlight accepts:
 `{ selector: '[data-testid="..."]' }`, a fallback list
 `{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
 viewport-relative `{ region: { x, y, width, height } }` in the 1280x800 clip.
-Add an optional `badge` label and `tone: 'neutral'` for a non-new-change frame.
-Highlights stay inside the recorded viewport, so top labels and the bottom
-caption band stay clear. Scenes may show several highlights at once.
+Add an optional `badge` label, `badgeAnchor: { x, y }` in the clip for safe
+placement, and `tone: 'neutral'` for a non-new-change frame. Segment highlights
+apply after the segment runner by default; set `highlightAtMs` to apply them at
+that offset instead, or call `ctx.applyHighlights()` from a runner after a key
+action. Highlights stay inside the recorded viewport, so top labels and the
+bottom caption band stay clear. Scenes may show several
+highlights at once. Checks keep legacy `highlightSceneN` as the first highlight
+object or null, plus `highlightsSceneN` and summary `sceneHighlightItems` arrays.
 
 Run `scripts/changes.mjs` directly against existing servers with
 `--before-url`, `--after-url`, `--base-ref`, `--after-ref`, and `--out-dir`, or
@@ -259,13 +267,14 @@ Skipped because headless Chromium cannot drive them safely: native OS file
 pickers for Open file, baseline report file, and source workspace pick; the
 external User guide link; and native browser dialogs.
 
-`scripts/changes.mjs` shows the main capability set in each of the five scenes:
-source search, navigation, metrics, and Sudu; source-diff baseline pick,
-compare search, navigation, selects, and exit; roofline legend toggles and
-tooltips plus Speed of Light; memory heat tabs, metric picker, hover fields,
-and topology zoom and fullscreen; timeline card metric, lane controls, overview
-hover, details, measure, zoom, and context menu. Each scene keeps its caption,
-segment highlights and badges, and checks JSON entries aligned with `SCENE_MS`.
+`scripts/changes.mjs` shows this week's five scenes: assembly syntax colouring;
+source-diff baseline pick, compare search, navigation, sort, selects, and exit;
+roofline legend toggles and tooltips plus Speed of Light on the final segment;
+memory heat tabs, metric picker, hover fields, and topology zoom and fullscreen
+with no highlight; gelu timeline detail, scroll, card metric, CounterTrack
+tooltip, plus sample lane controls, overview hover, measure, zoom, and context
+menu. Each scene keeps its caption, per-segment highlights and badges, and
+checks JSON entries aligned with the scene's `durationMs` totals.
 
 ## Environment variables
 
