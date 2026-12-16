@@ -702,7 +702,10 @@ function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number
     const pickStyle = getComputedStyle(pick);
     const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
       + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
-    return text + chrome;
+    // The 96px floor is real width on one line. A wrapped row sets min-width: 0,
+    // so the label — not the stretched flex box — decides when one line fits again.
+    const min = parseFloat(pickStyle.minWidth) || 0;
+    return Math.max(text + chrome, min);
   })();
   return {
     lead: width(lead),
@@ -748,6 +751,8 @@ watch(
     workspacePickable.value,
     suduLoadError.value,
     sourceNoContentCard.value,
+    // zh → en lengthens the import label; the bars must remeasure without a resize.
+    props.locale,
   ],
   () => {
     // A boot failure removes the canvas: drop the caret row it can no longer paint.
@@ -1275,6 +1280,7 @@ onBeforeUnmount(() => {
    The 8px top margin matches the nav row so both sit on the same baseline. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
+  width: auto;
   min-width: 0;
   margin-top: 8px;
   overflow: hidden;
@@ -1283,7 +1289,7 @@ onBeforeUnmount(() => {
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
 
-/* Pane-bar import button: 96x28, right edge, flat #363636. */
+/* Pane-bar import button: 96px is the Chinese design floor; longer labels grow. */
 .pr-source-view__workspace-pick {
   box-sizing: border-box;
   display: inline-flex;
@@ -1291,7 +1297,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 4px;
   flex: 0 0 auto;
-  width: 96px;
+  width: max-content;
+  min-width: 96px;
   margin-left: auto;
   height: var(--pr-src-control-h, 28px);
   padding: 0 6px;

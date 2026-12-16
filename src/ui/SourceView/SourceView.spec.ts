@@ -2361,6 +2361,62 @@ describe('SourceView', () => {
     }
   });
 
+  it('PR-SOURCE-031: the English import label widens the button and remeasures the bars', async () => {
+    const viewSrc = (await import('./SourceView.vue?raw')).default as string;
+    const pickRule = /(?:^|\n)\.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
+    expect(pickRule?.[1]).toMatch(/width:\s*max-content/);
+    expect(pickRule?.[1]).toMatch(/min-width:\s*96px/);
+    expect(pickRule?.[1]).not.toMatch(/(?:^|[^-\w])width:\s*96px/);
+
+    let labelWidth = 48;
+    const range = vi.spyOn(document, 'createRange').mockImplementation(() => ({
+      selectNodeContents: () => {},
+      getBoundingClientRect: () => ({ width: labelWidth }) as DOMRect,
+    }) as unknown as Range);
+    try {
+      const wrapper = mount(SourceView, {
+        props: { model: mockSourceCorrelation(), workspaceAvailable: true, locale: 'zh-CN' },
+        attachTo: document.body,
+      });
+      await flushPromises();
+      const bars = wrapper.findAll('[data-testid="source-pane-bar"]').map((b) => b.element);
+      expect(bars).toHaveLength(2);
+
+      function box(el: Element, width: number, which: 'client' | 'rect') {
+        if (which === 'client') {
+          Object.defineProperty(el, 'clientWidth', { configurable: true, value: width });
+          return;
+        }
+        Object.defineProperty(el, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => ({ width }) as DOMRect,
+        });
+      }
+
+      for (const bar of bars) {
+        box(bar, 600, 'client');
+        box(bar.querySelector('.pr-source-view__pane-bar-lead')!, 200, 'rect');
+        box(bar.querySelector('.pr-source-view__pane-bar-nav')!, 180, 'rect');
+      }
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-workspace-hint"]').text()).toBe(t('sourceImport', 'zh-CN'));
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
+
+      // English is longer than the 96px Chinese floor. No host resize — locale alone remeasures.
+      labelWidth = 360;
+      await wrapper.setProps({ locale: 'en' });
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+      const button = wrapper.get('[data-testid="source-workspace-hint"]');
+      expect(button.text()).toBe(t('sourceImport', 'en'));
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+      wrapper.unmount();
+    } finally {
+      range.mockRestore();
+    }
+  });
+
   it('PR-SOURCE-029: device pixel ratio change refreshes metrics row height', async () => {
     const { newEditor } = await import('@sudu-ide/code-review');
     const original = vi.mocked(newEditor).getMockImplementation();
