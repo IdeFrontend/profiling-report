@@ -1386,6 +1386,27 @@ describe('npu-rep / loadReportSource profile routing', () => {
       (l) => (l.values.simdStallSampling as number) > 0,
     );
     expect(stallHot?.stallBreakdown?.length).toBeGreaterThan(1);
+    // UI-72: demo VfPMUSynthViewPerSubcore on VF-class source lines only.
+    // AIV0/AIV1 average to retired 60 + frontend 40 + vec 20 + asu 8 = 128.
+    const sourceFile = adapted.reportModel.sourceCorrelation?.files[0];
+    expect(sourceFile?.metricsColumns.at(-1)).toMatchObject({
+      id: 'vfCall',
+      label: 'VFCALL',
+      kind: 'stackBar',
+    });
+    expect(
+      adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some((c) => c.id === 'vfCall'),
+    ).toBe(false);
+    expect(adapted.reportModel.sourceCorrelation?.navigateBy).toContain('vfCall');
+    const vfLine = sourceFile?.lines.find((l) => l.line === 20);
+    expect(vfLine?.values.vfCall).toBe(128);
+    expect(vfLine?.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['retired', 60],
+      ['frontend_bound', 40],
+      ['backend_vec_bound', 20],
+      ['backend_asu_bound', 8],
+    ]);
+    expect(sourceFile?.lines.find((l) => l.line === 22)?.values.vfCall).toBeUndefined();
 
     // M4 performance-hints join: 25 instruction + 20 source-line + 8 kernel.
     expect(adapted.reportModel.performanceHints).toBeDefined();

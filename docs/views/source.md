@@ -106,7 +106,7 @@ SourceLines ──(SourceFileId, SourceLineNum)──► complete file text
 | `data/gather_2d.npu-rep` | Same + embedded `gather_2d.asc` |
 | `data/sample.lite.rep` | Multi-file `.cpp`/`.h` + shared objdump / symbolizer / summary.db |
 | `data/out.rep` | No Source embeds → no tab |
-| `data/gelu.npu-rep` | Emulate with demo `AsmMetrics` + SourceFiles/Lines (Source + SASS + Cross-Instruction Bank Conflicts; [DATA-61](../context/decisions/DATA.md) / #184) + SIMD Stall Sampling stack bars ([DATA-64](../context/decisions/DATA.md) / #183) |
+| `data/gelu.npu-rep` | Emulate with demo `AsmMetrics` + SourceFiles/Lines (Source + SASS + Cross-Instruction Bank Conflicts; [DATA-61](../context/decisions/DATA.md) / #184) + SIMD Stall Sampling stack bars ([DATA-64](../context/decisions/DATA.md) / #183) + source **VFCALL** on VF-class lines ([UI-72](../context/decisions/UI.md) / #343) |
 | `data/gelu_workspace.npu-rep` | Same as gelu without `SourceLines` — missing-embed placeholder + **Pick source workspace** ([UI-64](../context/decisions/UI.md)); fill from [`data/demo/gelu_custom.cpp`](../../data/demo/gelu_custom.cpp) |
 | Synthetic unit CSVs | Emulate happy path / assembly-only / NULL metrics (unit tests) |
 

@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 11 (demo inject) |
 | CSV file | `VfPMUSynthViewPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

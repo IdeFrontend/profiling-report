@@ -5,10 +5,10 @@ Primary committed emulate fixture and playground sample (sibling [`gelu_workspac
 | Item | Value |
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `51d4bb90a015d93873b76e753d6c2c096a93e5ba2d0b848ef54b83a3f1ac2f91` |
-| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md); Speed Of Light `SpeedOfLightData.csv` + passing `speed_of_light` AnalysisState injected 2026-12-16 for [DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)) |
-| Contract DB objects | 125 (102 tables + 23 views), 162379 rows total |
-| Leaf embeds | `manifest.json` + **62** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
+| SHA-256 | `1213b9634dd3cade8c0eb0bb5d8a436bf2477bf6169bfd853e781f05e727d11e` |
+| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md); Speed Of Light `SpeedOfLightData.csv` + passing `speed_of_light` AnalysisState injected 2026-12-16 for [DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384); VF Top-down `VfPMUSynthViewPerSubcore.csv` injected 2026-12-16 for [UI-72](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343)) |
+| Contract DB objects | 125 (102 tables + 23 views), 162390 rows total |
+| Leaf embeds | `manifest.json` + **63** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)
 
@@ -33,10 +33,11 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 | `SpeedOfLightData.csv` | Speed Of Light card (Cube / Vector / Memory) — [DATA-65](../docs/context/decisions/DATA.md); gated by a passing `speed_of_light` row in `AnalysisState.csv` |
+| `VfPMUSynthViewPerSubcore.csv` | Source **VFCALL** stack on VF-class lines — [UI-72](../docs/context/decisions/UI.md); not on `gelu_workspace.npu-rep` |
 
-## Packed embeds (65)
+## Packed embeds (66)
 
-62 CSVs + `manifest.json`, plus:
+63 CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`
@@ -54,3 +55,5 @@ Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggreg
 SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` filled with multi-reason `StallsJson` (totals from `SIMDSamplingStats`) + `SIMDStallReasonTypes.csv` so Assembly stack bars paint ([DATA-64](../docs/context/decisions/DATA.md) / #183).
 
 Speed Of Light demo embeds injected 2026-12-16: `SpeedOfLightData.csv` (CUBE 22.0 / VECTOR 74.5 / MEMORY 38.25) plus a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` mounts the standalone SOL card ([DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). The same inject is on `gelu_workspace.npu-rep`.
+
+VF Top-down demo embed injected 2026-12-16: `VfPMUSynthViewPerSubcore.csv` (11 rows). Vector L1 nodes on core types AIV0 and AIV1 average to retired 60, frontend_bound 40, backend_vec_bound 20, backend_asu_bound 8 (total **128**). A level-2 `vec_issue` child and an AIC `retired` row are packed and are not segments. Existing `ExecutedInstructions` VF-class PCs already map through `AsmMetrics` FileId/LineNum, so source lines such as 20 show **VFCALL** and line 22 stays empty ([UI-72](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343)). `gelu_workspace.npu-rep` does not carry this view.
