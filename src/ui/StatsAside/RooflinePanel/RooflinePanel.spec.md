@@ -66,6 +66,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 [view-models](../../../../specs/core/view-models.spec.md) (PR-VM-009), DATA-37a–f, [roofline](../../../../docs/views/roofline.md).
 
 ## Changelog
+- **2026-12-16** — Removing a series hovered from its roof or legend clears that emphasis (PR-ROOF-016).
 - **2026-12-16** — A copy that finishes after the pinned values change does not mark the new tip copied (PR-ROOF-016).
 - **2026-12-16** — A repeated Space on a focused marker is cancelled so the page does not scroll (PR-ROOF-016).
 - **2026-12-15** — A pinned tip is a non-modal dialog; the hover tip stays a tooltip (PR-ROOF-016).

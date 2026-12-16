@@ -905,6 +905,47 @@ describe('RooflinePanel', () => {
     expect(document.querySelector('[data-testid="roofline-tooltip"][data-pinned="false"]')).toBeNull();
   });
 
+  it('PR-ROOF-016: a hovered roof that disappears restores the selected knee', async () => {
+    const aiv = {
+      id: 'aiv-fp16',
+      group: 'aiv' as const,
+      label: 'AIV fp16',
+      color: '#8C78F0',
+      peakComputeTops: 10,
+      peakBandwidthGBs: 1600,
+      slopeStyle: 'dashed' as const,
+    };
+    const aic = {
+      id: 'aic-fp32',
+      group: 'aic' as const,
+      label: 'AIC fp32',
+      color: '#B4E04A',
+      peakComputeTops: 20,
+      peakBandwidthGBs: 1600,
+      slopeStyle: 'solid' as const,
+    };
+    const model: RooflineViewModel = { ...sample, series: [aiv, aic] };
+    const wrapper = mount(RooflinePanel, { props: { model }, attachTo: document.body });
+    const knee = wrapper.get('.pr-roofline__knee-g[data-series-id="aic-fp32"]');
+    await knee.trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    await wrapper
+      .get('[data-testid="roofline-roof"][data-series-id="aiv-fp16"]')
+      .trigger('mouseenter');
+    expect(wrapper.get('[data-testid="roofline-roof"][data-series-id="aic-fp32"]').classes()).toContain(
+      'pr-roofline__roof-g--dim',
+    );
+    await wrapper.setProps({ model: { ...model, series: [aic] } });
+    await nextTick();
+    expect(wrapper.get('[data-testid="roofline-roof"][data-series-id="aic-fp32"]').classes()).toContain(
+      'pr-roofline__roof-g--lit',
+    );
+    expect(wrapper.find('.pr-roofline__roof-g--dim').exists()).toBe(false);
+    expect(
+      wrapper.get('.pr-roofline__knee-g[data-series-id="aic-fp32"]').attributes('data-selected'),
+    ).toBe('true');
+  });
+
   it('PR-ROOF-016: a pinned tip is a dialog and the hover tip stays a tooltip', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     const point = wrapper.get('[data-testid="roofline-point"]');

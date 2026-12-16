@@ -910,6 +910,9 @@ watch(visiblePoints, (points) => {
 watch(visibleSeries, (series) => {
   const sel = selectedMarker.value;
   if (sel?.kind === 'knee' && !series.some((s) => s.id === sel.id)) clearSelection();
+  if (seriesHoverId.value && !series.some((s) => s.id === seriesHoverId.value)) {
+    seriesHoverId.value = null;
+  }
 });
 
 /** StatsAside calls this when the drill-in surface changes (tip is on `body`, above the overlay). */
