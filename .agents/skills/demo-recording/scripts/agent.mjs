@@ -333,11 +333,41 @@ async function serve(url, video) {
       await page.waitForTimeout(280);
       return `clicked ${arg}; caption "${captionText}"; moved mouse (${start.x.toFixed(0)},${start.y.toFixed(0)}) -> (${tx.toFixed(0)},${ty.toFixed(0)}) in ${steps} steps; click at (${tx.toFixed(0)},${ty.toFixed(0)})${lastDownload ? `; download "${lastDownload}"` : ''}`;
     },
+    async clickAt(arg) {
+      const tokens = String(arg || '').trim().split(/\s+/);
+      const fyRaw = tokens.pop();
+      const fxRaw = tokens.pop();
+      const selector = tokens.join(' ');
+      const fx = Number(fxRaw);
+      const fy = Number(fyRaw);
+      if (!selector || !Number.isFinite(fx) || !Number.isFinite(fy)) {
+        throw new Error('clickAt needs a selector and fx fy fractions');
+      }
+      const locator = page.locator(selector).first();
+      await locator.waitFor({ state: 'visible' });
+      await locator.scrollIntoViewIfNeeded();
+      const box = await locator.boundingBox();
+      if (!box) throw new Error(`no bounding box for ${selector}`);
+      const x = box.x + box.width * fx;
+      const y = box.y + box.height * fy;
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `click ${selector}`);
+      await page.mouse.move(x, y, { steps: 12 });
+      await page.mouse.down();
+      await page.waitForTimeout(120);
+      await page.mouse.up();
+      await page.waitForTimeout(280);
+      return `clicked ${selector} at (${x.toFixed(0)},${y.toFixed(0)})`;
+    },
     async hover(arg) {
-      const [selector, fxRaw, fyRaw] = String(arg || '').trim().split(/\s+/);
+      const tokens = String(arg || '').trim().split(/\s+/);
+      const nums = [];
+      while (tokens.length > 1 && nums.length < 2 && /^-?\d+(?:\.\d+)?$/.test(tokens[tokens.length - 1])) {
+        nums.unshift(Number(tokens.pop()));
+      }
+      const selector = tokens.join(' ');
       if (!selector) throw new Error('hover needs a selector');
-      const fx = fxRaw == null ? 0.5 : Number(fxRaw);
-      const fy = fyRaw == null ? 0.5 : Number(fyRaw);
+      const fx = nums[0] ?? 0.5;
+      const fy = nums[1] ?? 0.5;
       if (!Number.isFinite(fx) || !Number.isFinite(fy)) throw new Error('hover fractions must be numbers');
       const locator = page.locator(selector).first();
       await locator.waitFor({ state: 'visible' });
@@ -367,10 +397,15 @@ async function serve(url, video) {
       return `typed "${text}" into ${selector}`;
     },
     async rclick(arg) {
-      const [selector, fxRaw, fyRaw] = String(arg || '').trim().split(/\s+/);
+      const tokens = String(arg || '').trim().split(/\s+/);
+      const nums = [];
+      while (tokens.length > 1 && nums.length < 2 && /^-?\d+(?:\.\d+)?$/.test(tokens[tokens.length - 1])) {
+        nums.unshift(Number(tokens.pop()));
+      }
+      const selector = tokens.join(' ');
       if (!selector) throw new Error('rclick needs a selector');
-      const fx = fxRaw == null ? 0.5 : Number(fxRaw);
-      const fy = fyRaw == null ? 0.5 : Number(fyRaw);
+      const fx = nums[0] ?? 0.5;
+      const fy = nums[1] ?? 0.5;
       if (!Number.isFinite(fx) || !Number.isFinite(fy)) throw new Error('rclick fractions must be numbers');
       const locator = page.locator(selector).first();
       await locator.waitFor({ state: 'visible' });
@@ -388,10 +423,13 @@ async function serve(url, video) {
       return `right-clicked ${selector} at (${x.toFixed(0)},${y.toFixed(0)})`;
     },
     async wheel(arg) {
-      const [selector, dxRaw, dyRaw, countRaw] = String(arg || '').trim().split(/\s+/);
-      const dx = Number(dxRaw);
-      const dy = Number(dyRaw);
-      const count = countRaw == null ? 1 : Number(countRaw);
+      const tokens = String(arg || '').trim().split(/\s+/);
+      const isNum = (v) => /^-?\d+(?:\.\d+)?$/.test(v);
+      let count = 1;
+      if (tokens.length >= 4 && tokens.slice(-3).every(isNum)) count = Number(tokens.pop());
+      const dy = Number(tokens.pop());
+      const dx = Number(tokens.pop());
+      const selector = tokens.join(' ');
       if (!selector || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isInteger(count) || count < 1 || count > 100) {
         throw new Error('wheel needs selector dx dy [count 1..100]');
       }
@@ -571,10 +609,10 @@ try {
     await start(args[0], args[1]);
   } else if (cmd === 'highlight') {
     console.log(await post(cmd, JSON.stringify(args)));
-  } else if (['snapshot', 'click', 'goto', 'reload', 'press', 'say', 'wait', 'hover', 'type', 'rclick', 'wheel', 'drag', 'stop'].includes(cmd)) {
+  } else if (['snapshot', 'click', 'clickAt', 'goto', 'reload', 'press', 'say', 'wait', 'hover', 'type', 'rclick', 'wheel', 'drag', 'stop'].includes(cmd)) {
     console.log(await post(cmd, args.join(' ')));
   } else {
-    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | goto <url> | reload | press <key> | say <text> | highlight <selector> [label] [duration_ms] | hover <selector> [fx] [fy] | type <selector> <text> | rclick <selector> [fx] [fy] | wheel <selector> <dx> <dy> [count] | drag <selector> <fx1> <fy1> <fx2> <fy2> [modifier] | wait <ms> | stop');
+    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | clickAt <selector> <fx> <fy> | goto <url> | reload | press <key> | say <text> | highlight <selector> [label] [duration_ms] | hover <selector> [fx] [fy] | type <selector> <text> | rclick <selector> [fx] [fy] | wheel <selector> <dx> <dy> [count] | drag <selector> <fx1> <fy1> <fx2> <fy2> [modifier] | wait <ms> | stop');
     process.exit(1);
   }
 } catch (err) {
