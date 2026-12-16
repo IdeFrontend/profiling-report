@@ -480,7 +480,12 @@ const viewMetrics = computed<SourceFileModel>(() => {
       const values = sourceLine == null
         ? {}
         : hit?.values ?? Object.fromEntries(props.metrics.metricsColumns.map((col) => [col.id, null]));
-      return { line: index + 1, values, stallBreakdown: hit?.stallBreakdown };
+      return {
+        line: index + 1,
+        values,
+        stallBreakdown: hit?.stallBreakdown,
+        vfCallBreakdown: hit?.vfCallBreakdown,
+      };
     }),
   };
 });

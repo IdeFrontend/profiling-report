@@ -48,6 +48,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 - MVP metrics from `AsmMetrics` / `SourceLineMetrics`: ExecutionCount (countBar), TickCount (countBar, raw ticks), RelTime (bar, producer 0–1), WarpOccupancy (bar, producer 0–1), VectorUtilization (producer 0–100 stored as 0–1 for percent display). NULL → unavailable; numeric 0 stays 0.
 - Optional Cross-Instruction Bank Conflicts (`countBar`) from `UBCrossInstructionBankConflicts` when any adapted row is non-null ([DATA-61](../../docs/context/decisions/DATA.md)); omit the column otherwise. `UbBankConflictsCross` detail rows stay unused this slice.
 - Optional SIMD Stall Sampling (`simdStallSampling`, `stackBar` + `stallBreakdown`) from `SIMDStallsByAddr` / `SIMDSamplingStats` / `SIMDStallsByLine` when any positive total exists ([DATA-64](../../docs/context/decisions/DATA.md) / [UI-69](../../docs/context/decisions/UI.md)).
+- Optional source-only **VFCALL** (`vfCall`, `stackBar` + `vfCallBreakdown`) from Vector L1 rows of `VfPMUSynthViewPerSubcore` (else Types + ValuesPerSubcore). The same mix is written only onto source lines mapped from an `ExecutedInstructions` PC whose VF class is not 0. Assembly does not get the column. No synth rows or no such instruction omits it ([UI-72](../../docs/context/decisions/UI.md)).
 - Text from `SourceLines` `(SourceFileId, SourceLineNum) → SourceLine` (current 4-column layout, indentation preserved). A contiguous `1..N` range is a complete file and renders as a normal full document with sparse metric rows (`sparse: false`); the source view shows every line and unreported metric cells stay blank.
 - Instruction → line join: `SourceInstructions.DebugInfoId` → `DebugInfo`; when `DebugInfo.csv` is absent, fall back to `SourceLineMetrics.DebugInfoId`, then to `AsmMetrics` `(FileId, LineNum)` by `PC`. `LineNum > 0` only. Unmapped clears correlation.
 - `SourceFiles` / `SourceLines` optional — assembly-only (`files: []`) or missing-embed placeholder (shared UX with compute).
@@ -87,13 +88,15 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 21. **PR-SRC-021** — SIMD Stall Sampling stackBar when present (DATA-64).
 22. **PR-SRC-022** — SourceCounter named columns (DATA-68) attach as own Source | SASS metrics (cache-line count / utilization, UB bank conflict, active threads) and roll up to mapped source lines (mean for counts-per-PC and utilization; sum for UB bank conflict). Leftover unknown numerics do not enter Sampling Stall. Merge onto `PcSampling` by PC when both tables have rows.
+23. **PR-SRC-023** — Source VFCALL column on VF-class lines (UI-72).
 
 ## Dependencies
 
-[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md), [DATA-61](../../docs/context/decisions/DATA.md), [DATA-64](../../docs/context/decisions/DATA.md), [DATA-68](../../docs/context/decisions/DATA.md), [UI-69](../../docs/context/decisions/UI.md).
+[UI-37](../../docs/context/decisions/UI.md), [compute FORMAT](../../docs/formats/compute/FORMAT.md), [emulate FORMAT](../../docs/formats/emulate/FORMAT.md), [source view](../../docs/views/source.md), [view-models](./view-models.spec.md), [DATA-52](../../docs/context/questions/DATA.md), [DATA-53](../../docs/context/decisions/DATA.md), [DATA-54](../../docs/context/questions/DATA.md), [DATA-55](../../docs/context/questions/DATA.md), [DATA-61](../../docs/context/decisions/DATA.md), [DATA-64](../../docs/context/decisions/DATA.md), [DATA-68](../../docs/context/decisions/DATA.md), [UI-69](../../docs/context/decisions/UI.md), [UI-72](../../docs/context/decisions/UI.md).
 
 ## Changelog
 
+- **2026-12-16** — Source VFCALL stack column on VF-class lines only (PR-SRC-023 / UI-72). No aside.
 - **2026-12-16** — SourceCounter named columns ship as own Source | SASS metrics (PR-SRC-022 / DATA-68); leftover numerics no longer dump into Sampling Stall. Schema lock from the same day: producer `CREATE TABLE`; registry id is not DATA-65 (Speed Of Light).
 - **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.
 - **2026-12-08** — Optional SIMD Stall Sampling stackBar (DATA-64 / UI-69 / #183): PR-SRC-021.

@@ -548,7 +548,8 @@ export interface SourceMetricsColumn {
   /**
    * `countBar`: absolute count with max-relative fill.
    * `stackBar`: absolute count with max-relative stacked fills (one color per
-   *   `stallBreakdown` reason — emulate SIMD Stall Sampling).
+   *   `stallBreakdown` reason — emulate SIMD Stall Sampling — or per
+   *   `vfCallBreakdown` L1 node — source VFCALL).
    * `bar`: 0..1 fraction shown as % (e.g. RelTime, Warp Occupancy).
    */
   kind: 'number' | 'percent' | 'bar' | 'countBar' | 'stackBar' | 'text';
@@ -565,6 +566,11 @@ export interface SourceLineMetrics {
   line: number;
   values: Record<string, number | string | null>;
   stallBreakdown?: SourceStallBreakdown[];
+  /**
+   * VF Top-down L1 mix for the source `vfCall` column. Not stall reasons;
+   * the same composition is shared by every VF-class line in the file.
+   */
+  vfCallBreakdown?: SourceStallBreakdown[];
 }
 
 /** One editable buffer (high-level source file or the SASS listing). */
