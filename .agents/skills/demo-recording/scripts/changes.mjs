@@ -175,7 +175,7 @@ const SCENE_SPECS = [
         highlights: [{
           selector: '[data-testid="sol-card"]',
           badge: 'NEW · SOL',
-          badgeAnchor: { x: 926, y: 416 },
+          badgeAnchor: { x: 1025, y: 421 },
         }],
       },
     ],
@@ -198,12 +198,12 @@ const SCENE_SPECS = [
               '[data-testid="gutter-lane-t-subcore-AIC"]',
             ],
             badge: 'NEW · CounterTrack',
-            badgeAnchor: { x: 160, y: 562 },
+            badgeAnchor: { x: 300, y: 562 },
           },
           {
             selector: '[data-testid="timeline-trace-selector"]',
             badge: 'NEW · trace selector',
-            badgeAnchor: { x: 403, y: 2 },
+            badgeAnchor: { x: 300, y: 170 },
           },
         ],
       },
@@ -714,6 +714,7 @@ async function runScene3Sol(ctx) {
   const { page, checks, at } = ctx;
   await at(0);
   checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
+  await ctx.applyHighlights?.();
   await at(100);
   await hoverIf(ctx, '[data-testid="sol-track"]', 0.5, 0.5);
   await at(450);
