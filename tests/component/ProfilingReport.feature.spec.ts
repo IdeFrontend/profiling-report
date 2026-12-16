@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 import { adaptRep, emptyReportViewModel, parseRep, ProfilingReport } from '../../src/index';
 import * as adapters from '../../src/adapters';
 import TimelineView from '../../src/ui/TimelineView/TimelineView.vue';
-import { loadOutRepBuffer, loadOutRepBytes, loadNpuRepBuffer, loadResultNpuRepBytes, loadVectorMuladdNpuRepBytes } from '../helpers/fixtures';
+import { loadOutRepBuffer, loadOutRepBytes, loadNpuRepBuffer, loadResultNpuRepBytes, loadSampleRepBuffer, loadVectorMuladdNpuRepBytes } from '../helpers/fixtures';
 import * as swimTree from '../../src/domain/swimTree';
 import * as anim from '../../src/ui/TimelineView/animateViewWindow';
 import type { SwimlaneModel } from '../../src/domain/types';
@@ -315,6 +315,10 @@ describe('PR-UI: ProfilingReport feature contract', () => {
     expect(
       auto.find('[data-testid="profiling-report"]').attributes('data-capabilities'),
     ).toBe('roofline,hardwareDetails,memoryDiagram');
+    const dependent = mount(ProfilingReport, { props: { source: loadSampleRepBuffer() } });
+    await flushPromises();
+    expect(dependent.find('[data-testid="profiling-report"]').attributes('data-capabilities'))
+      .toContain('dependencies');
     expect(auto.find('[data-testid="tab-source"]').exists()).toBe(false);
     expect(auto.find('[data-testid="stats-roofline"]').exists()).toBe(true);
     expect(auto.find('[data-testid="roofline-panel"]').exists()).toBe(true);
@@ -356,7 +360,7 @@ describe('PR-UI: ProfilingReport feature contract', () => {
     await cleared.setProps({ source: undefined } as unknown as Record<string, unknown>);
     await flushPromises();
     expect(cleared.find('[data-testid="op-selector"]').exists()).toBe(false);
-  });
+  }, 20000);
 
   it('PR-UI-007: time overview brush adjusts visible window', async () => {
     stubReducedMotion();

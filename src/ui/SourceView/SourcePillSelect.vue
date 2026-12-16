@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { resolveLocale, t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 
 export type SourceSelectOption = { id: string; label: string };
@@ -10,6 +11,7 @@ const props = defineProps<{
   modelValue: string;
   options: readonly SourceSelectOption[];
   testId: string;
+  locale?: string;
 }>();
 
 const emit = defineEmits<{
@@ -26,8 +28,9 @@ const activeIndex = ref(0);
 const buttonId = useId().replace(/:/g, '');
 const listboxId = computed(() => `${buttonId}-list`);
 
+const hasValue = computed(() => props.options.some((o) => o.id === props.modelValue));
 const label = computed(
-  () => props.options.find((o) => o.id === props.modelValue)?.label ?? props.modelValue,
+  () => props.options.find((o) => o.id === props.modelValue)?.label ?? t('sourceEmptyValue', props.locale),
 );
 
 const activeId = computed(() => {
@@ -191,10 +194,11 @@ onBeforeUnmount(() => {
     <label
       ref="labelRef"
       :for="buttonId"
-    >{{ caption }}:</label>
+    >{{ caption }}{{ resolveLocale(locale) === 'en' ? ':' : '：' }}</label>
     <span
       ref="triggerRef"
       class="pr-block-pill pr-source-view__select source-pill"
+      :class="{ 'source-pill--empty': !hasValue }"
       @click="toggle"
     >
       <span
@@ -272,13 +276,20 @@ onBeforeUnmount(() => {
   height: var(--pr-src-control-h, 28px);
   max-width: 220px;
   padding: 0 2px 0 10px;
-  border-radius: var(--pr-src-control-radius, 6px);
+  border-radius: var(--pr-src-pill-radius, var(--pr-src-control-radius, 4px));
   background-image: none;
-  background-color: var(--pr-src-bg-control, #363636);
-  color: var(--pr-src-text, #c8c8c8);
-  font-size: 12px;
+  background-color: var(--pr-src-pill-bg, var(--pr-src-bg-control, #ffffff0d));
+  color: var(--pr-src-pill-text, var(--pr-src-text, #999999));
+  /* Flat hosts pass `transparent` here; the base .pr-block-pill border stays 1px. */
+  border-color: var(--pr-src-pill-border, var(--pr-divider, #3a3a3a));
+  font-size: 13px;
   line-height: normal;
   cursor: pointer;
+}
+
+.source-pill--empty,
+.source-pill--empty .source-pill__label {
+  color: #666666;
 }
 
 .source-pill__label {

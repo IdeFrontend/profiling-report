@@ -7,12 +7,14 @@ withDefaults(
   defineProps<{
     modelValue: string;
     locale?: string;
+    placeholder?: string;
     inputTestId?: string;
     clearTestId?: string;
     iconTestId?: string;
   }>(),
   {
     locale: undefined,
+    placeholder: undefined,
     inputTestId: 'search-input',
     clearTestId: 'search-clear',
     iconTestId: 'search-magnifier',
@@ -57,7 +59,7 @@ function onEnter(event: KeyboardEvent) {
         :data-testid="inputTestId"
         type="search"
         :value="modelValue"
-        :placeholder="t('searchPlaceholder', locale)"
+        :placeholder="placeholder ?? t('searchPlaceholder', locale)"
         @input="onInput"
         @keydown.enter="onEnter"
       >
