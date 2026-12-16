@@ -151,6 +151,75 @@ describe('readPcSamplingDb', () => {
     expect(rows[0]!.others).toBe(0);
   });
 
+  it('reads producer SourceCounter table: instr/occupancy columns and named counters', async () => {
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(`CREATE TABLE SourceCounter (
+      pc_offset TEXT PRIMARY KEY,
+      Instructions_Executed INTEGER,
+      Warp_Occupancy REAL,
+      PipeBusy INTEGER,
+      ScalarStall INTEGER
+    )`);
+    db.run("INSERT INTO SourceCounter VALUES ('0x200', 42, 0.5, 7, 3)");
+    db.run("INSERT INTO SourceCounter VALUES ('0x204', 0, 0, 0, 0)");
+    const bytes = db.export();
+    db.close();
+    const rows = await readPcSamplingDb(bytes);
+    expect(rows).toHaveLength(2);
+    const first = rows[0]!;
+    expect(first.pcOffset).toBe('0x200');
+    expect(first.instructionsExecuted).toBe(42);
+    expect(first.warpOccupancy).toBe(0.5);
+    expect(first.samplingStall).toBe(10);
+    expect(first.ibufEmpty).toBe(0);
+    expect(first.stallBreakdown.map((b) => [b.metric, b.value])).toEqual([
+      ['PipeBusy', 7],
+      ['ScalarStall', 3],
+    ]);
+    expect(first.stallBreakdown[0]!.percent).toBeCloseTo(70);
+    expect(first.stallBreakdown[1]!.percent).toBeCloseTo(30);
+    expect(rows[1]!.pcOffset).toBe('0x204');
+    expect(rows[1]!.samplingStall).toBe(0);
+    expect(rows[1]!.stallBreakdown).toEqual([]);
+  });
+
+  it('falls back to populated SourceCounter when PcSampling has zero rows', async () => {
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(`CREATE TABLE PcSampling (
+      address INTEGER PRIMARY KEY,
+      ibuf_empty INTEGER, nop_cycles INTEGER, scoreboard_not_ready INTEGER,
+      register_bank_conflict INTEGER, resource_conflict INTEGER,
+      warp_level_sync INTEGER, divergence_stack_spill INTEGER, others INTEGER
+    )`);
+    db.run(`CREATE TABLE SourceCounter (
+      pc_offset TEXT PRIMARY KEY,
+      Instructions_Executed INTEGER,
+      Warp_Occupancy REAL,
+      PipeBusy INTEGER,
+      ScalarStall INTEGER
+    )`);
+    db.run("INSERT INTO SourceCounter VALUES ('0x200', 42, 0.5, 7, 3)");
+    const bytes = db.export();
+    db.close();
+    const rows = await readPcSamplingDb(bytes);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.pcOffset).toBe('0x200');
+    expect(row.instructionsExecuted).toBe(42);
+    expect(row.warpOccupancy).toBe(0.5);
+    expect(row.samplingStall).toBe(10);
+    expect(row.stallBreakdown.map((b) => [b.metric, b.value])).toEqual([
+      ['PipeBusy', 7],
+      ['ScalarStall', 3],
+    ]);
+  });
+
   it('rejects summary.db with neither pc_sampling nor PcSampling', async () => {
     const SQL = await initSqlJs({
       wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),

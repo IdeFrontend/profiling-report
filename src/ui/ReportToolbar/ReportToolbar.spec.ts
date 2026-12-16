@@ -978,19 +978,31 @@ describe('ReportToolbar', () => {
     expect(src).toMatch(/\.pr-compare__btn--text:disabled:hover\s*\{[^}]*background:\s*#343434/);
   });
 
-  it('PR-TOOLBAR-029: timeline-trace radios emit on select; hidden for 0–1 traces', async () => {
-    const none = mount(ReportToolbar, { props: defaultProps });
+  it('PR-TOOLBAR-029: timeline-trace radios emit on select; shown whenever a catalog trace exists', async () => {
+    // Explicit empty array, not just an omitted prop: `[]` is the boundary the gate must hide.
+    const none = mount(ReportToolbar, {
+      props: { ...defaultProps, timelineTraces: [] },
+    });
     expect(none.find('[data-testid="timeline-trace-selector"]').exists()).toBe(false);
     none.unmount();
 
+    // A single-file catalog keeps the control: it must not appear/disappear with trace count.
     const one = mount(ReportToolbar, {
       props: {
         ...defaultProps,
         timelineTraces: [{ id: 'pipeTrace', embedName: 'PipeTrace.json' }],
         selectedTimelineTraceId: 'pipeTrace',
       },
+      attachTo: document.body,
     });
-    expect(one.find('[data-testid="timeline-trace-selector"]').exists()).toBe(false);
+    expect(one.find('[data-testid="timeline-trace-selector"]').exists()).toBe(true);
+    await one.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+    const singleOptions = one.findAll('[data-testid="timeline-trace-option"]');
+    expect(singleOptions).toHaveLength(1);
+    expect(singleOptions[0].attributes('data-trace-id')).toBe('pipeTrace');
+    expect(singleOptions[0].attributes('aria-checked')).toBe('true');
+    await singleOptions[0].trigger('click');
+    expect(one.emitted('update:selectedTimelineTraceId')).toBeUndefined();
     one.unmount();
 
     const wrapper = mount(ReportToolbar, {

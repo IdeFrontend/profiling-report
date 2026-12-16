@@ -227,31 +227,121 @@ function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
+/** Strip non-alphanumerics and lowercase, e.g. `Source_Counter` → `sourcecounter`. */
+function normalizeTableName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+}
+
+/** Producer source-counter table: `SourceCounter`, `source_counter`, `SourceCounts`, … */
+function isSourceCounterTable(name: string): boolean {
+  const norm = normalizeTableName(name);
+  return norm.includes('source') && (norm.includes('counter') || norm.includes('count'));
+}
+
 /**
- * Resolve the PC sampling table. Producers ship either `pc_sampling` (fixtures)
+ * Resolve the stall source table. Producers ship either `pc_sampling` (fixtures)
  * or `PcSampling` (some packs); they are distinct names, not case variants.
- * Prefer snake_case when both somehow exist.
+ * Prefer snake_case when both somehow exist. With neither, accept a source
+ * counter table (`SourceCounter` and its spellings).
  */
-function resolvePcSamplingTable(db: SqlDb): string {
-  const found = db.exec(
-    `SELECT name FROM sqlite_master WHERE type='table' AND lower(name) IN ('pc_sampling', 'pcsampling')`,
-  );
-  const names = (found[0]?.values ?? []).map((row) => String(row[0] ?? '')).filter(Boolean);
-  if (!names.length) {
+function resolvePcSamplingTables(db: SqlDb): { primary: string; sourceCounter?: string } {
+  const found = db.exec(`SELECT name FROM sqlite_master WHERE type='table'`);
+  const all = (found[0]?.values ?? []).map((row) => String(row[0] ?? '')).filter(Boolean);
+  const names = all.filter((n) => ['pc_sampling', 'pcsampling'].includes(n.toLowerCase()));
+  const sourceCounter = all.find(isSourceCounterTable);
+  if (names.length) {
+    const primary = names.find((n) => n.toLowerCase() === 'pc_sampling') ?? names[0]!;
+    return { primary, ...(sourceCounter && sourceCounter !== primary ? { sourceCounter } : {}) };
+  }
+  if (!sourceCounter) {
     throw new Error(
       '[profiling-report] summary.db has no pc_sampling / PcSampling table',
     );
   }
-  return names.find((n) => n.toLowerCase() === 'pc_sampling') ?? names[0]!;
+  return { primary: sourceCounter };
+}
+
+type SqlTable = { columns: string[]; values: SqlValue[][] };
+
+/**
+ * Read a producer `SourceCounter`-style table. PC uses PC_COLUMNS; an `instr*`
+ * column maps to instructionsExecuted, an `occupan*` column to warpOccupancy.
+ * Every other numeric column sums into samplingStall and keeps its DB name as
+ * one stallBreakdown entry.
+ */
+function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] {
+  const pcIdx = table.columns.findIndex((c) =>
+    (PC_COLUMNS as readonly string[]).includes(c),
+  );
+  if (pcIdx < 0) {
+    throw new Error(
+      `[profiling-report] ${tableName} missing PC column: ${PC_COLUMNS.join(' / ')}`,
+    );
+  }
+  const instrIdx = table.columns.findIndex((c) => /instr/i.test(c));
+  const warpIdx = table.columns.findIndex((c) => /occupan/i.test(c));
+  const counterCols = table.columns
+    .map((name, i) => ({ name, i }))
+    .filter(({ i }) => i !== pcIdx && i !== instrIdx && i !== warpIdx);
+  const rows: PcSamplingRow[] = [];
+  let skipped = 0;
+  for (const row of table.values) {
+    const pcOffset = pcValue(row[pcIdx]);
+    if (!pcOffset) {
+      skipped += 1;
+      continue;
+    }
+    const fields = Object.fromEntries(STALL_COLUMNS.map((c) => [c.field, 0])) as Record<
+      StallField,
+      number
+    >;
+    const parts: { metric: string; value: number }[] = [];
+    let samplingStall = 0;
+    for (const { name, i } of counterCols) {
+      const value = optionalNum(row[i]);
+      if (value == null || value === 0) continue;
+      samplingStall += value;
+      parts.push({ metric: name, value });
+    }
+    const stallBreakdown: SourceStallBreakdown[] = parts.map((p) => ({
+      metric: p.metric,
+      value: p.value,
+      percent: samplingStall > 0 ? (p.value / samplingStall) * 100 : 0,
+    }));
+    const extra: Pick<PcSamplingRow, 'instructionsExecuted' | 'warpOccupancy'> = {};
+    if (instrIdx >= 0) extra.instructionsExecuted = num(row[instrIdx]);
+    if (warpIdx >= 0) {
+      const occ = optionalNum(row[warpIdx]);
+      if (occ != null) extra.warpOccupancy = occ;
+    }
+    rows.push({
+      pcOffset,
+      ...fields,
+      samplingStall,
+      stallBreakdown,
+      ...extra,
+    });
+  }
+  if (skipped) {
+    console.warn(`[profiling-report] ${tableName}: skipped ${skipped} rows with invalid address`);
+  }
+  return rows;
 }
 
 function rowsFromDb(bytes: Uint8Array, api: SqlJsApi): PcSamplingRow[] {
   const db = new api.Database(bytes);
   try {
-    const tableName = resolvePcSamplingTable(db);
-    const result = db.exec(`SELECT * FROM ${quoteIdent(tableName)}`);
+    const resolved = resolvePcSamplingTables(db);
+    let tableName = resolved.primary;
+    let result = db.exec(`SELECT * FROM ${quoteIdent(tableName)}`);
+    // An empty PcSampling table masks a populated source counter table.
+    if (!result.length && resolved.sourceCounter) {
+      tableName = resolved.sourceCounter;
+      result = db.exec(`SELECT * FROM ${quoteIdent(tableName)}`);
+    }
     if (!result.length) return [];
     const table = result[0]!;
+    if (isSourceCounterTable(tableName)) return sourceCounterRows(tableName, table);
     // Exact column names from the DB are the source of truth. Each logical
     // field lists the producer spelling first, then the older fixture spelling.
     const colIndex = new Map(table.columns.map((c, i) => [c, i] as const));

@@ -302,22 +302,15 @@ export type SpeedOfLightBarId = 'cube' | 'vector' | 'memory';
 
 export interface SpeedOfLightBar {
   id: SpeedOfLightBarId;
-  /** Raw fraction (achieved / peak or pipe busy); may exceed 1 — display clamps. */
+  /** Raw fraction (`SolThroughput / 100`); may exceed 1 — display clamps. */
   ratio: number;
-  /** Raw achieved value (GB/s or GiB/s) when the row is bandwidth-based. */
-  achieved?: number;
-  /** Raw peak in the same unit as `achieved`. */
-  peak?: number;
-  /** Human-readable winning memory level (e.g. `GM → UB`, `CUBE-L0`), for the tooltip. */
-  level?: string;
-  /** Raw winning usage-rate column id when it differs from `level`. */
-  levelId?: string;
 }
 
 /**
- * DATA-65: Speed Of Light view (Roofline → Throughput tab). Cube/Vector are
- * pipe-active ratios (Nsight Compute analogue); Memory is achieved/peak
- * bandwidth, max over memory levels (Nsight Memory analogue). Omit when empty.
+ * DATA-65: Speed Of Light view. Bars come straight from the producer's
+ * `SpeedOfLightData.csv` (Cube / Vector / Memory, each metric calculated
+ * independently) — never derived from Roofline metrics. Emulate-only: the
+ * npu-compute profile carries no SOL and always omits it. Omit when empty.
  */
 export interface SpeedOfLightModel {
   bars: SpeedOfLightBar[];
@@ -519,7 +512,7 @@ export interface ReportViewModel {
   computeCard?: ComputeCardModel;
   /** Interim DATA-37*; omit when no GM point. */
   roofline?: RooflineViewModel;
-  /** DATA-65 Speed Of Light (Roofline → Throughput); omit when no usable row. */
+  /** DATA-65 Speed Of Light (standalone section); emulate-only, omit for npu-compute / no usable row. */
   speedOfLight?: SpeedOfLightModel;
   /** Interim DATA-34a; omit when empty. */
   hardwareDetails?: HardwareDetailsModel;
@@ -672,15 +665,18 @@ export interface ReportOperator {
 }
 
 /**
- * §11.14 multi-timeline catalog kinds (流水视图显示). `stat` is omitted until a
- * matched embed exists (DATA-56).
+ * 流水视图显示 timeline kinds (DATA-56). `stat` is omitted until a matched embed
+ * exists; `pipeTrace` also carries the emulate native fallback.
  */
 export type TimelineTraceKind = 'communication' | 'warpOccupy' | 'pipeTrace';
 
-/** A selectable CTEF timeline embed present in the leaf pack. */
+/** A selectable timeline source present in the leaf pack. */
 export interface TimelineTraceOption {
   id: TimelineTraceKind;
-  /** Actual basename found in the pack (preserves producer casing). */
+  /**
+   * Actual basename(s) found in the pack, preserving producer casing; merged
+   * native core traces join with `+`.
+   */
   embedName: string;
 }
 
@@ -696,11 +692,15 @@ export interface AdaptedReport {
   /** Currently selected operator id (multi-op only; defaults to the first). */
   selectedOperatorId?: string;
   /**
-   * Present §11.14 catalog timeline embeds (Communication / PipeTrace / SimtWarp).
-   * Omit when empty. Toolbar shows the radio selector only when length > 1.
+   * Present timeline sources: §11.14 catalog embeds (Communication / PipeTrace /
+   * SimtWarp), or the emulate native trace as the single `pipeTrace` row. Omit
+   * when the selector list is empty (no §11.14 catalog embed and no emulate
+   * native trace); a classic `trace.json` leaf renders a timeline but no row.
+   * Toolbar shows the radio selector whenever the list is non-empty (a single
+   * file included).
    */
   timelineTraces?: TimelineTraceOption[];
-  /** Active catalog timeline id (when `timelineTraces` is set). */
+  /** Active timeline id (when `timelineTraces` is set). */
   selectedTimelineTraceId?: TimelineTraceKind;
   /** Pre-adapted swimlane per timeline id (when `timelineTraces` is set). */
   timelineTraceModels?: Record<string, SwimlaneModel>;

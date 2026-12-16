@@ -1171,6 +1171,22 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="stats-aside"]').exists()).toBe(false);
   });
 
+  it('aside available for a SOL-only report (DATA-65)', () => {
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'sol-only',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: {
+          ...emptyReportViewModel(),
+          summary: { opName: 'relu', opType: 'vector' },
+          speedOfLight: { bars: [{ id: 'cube', ratio: 0.5 }] },
+        },
+      },
+    });
+    // The standalone SOL card is real content: the aside toggle stays reachable.
+    expect(wrapper.find('[data-testid="toggle-aside"]').exists()).toBe(true);
+  });
+
   it('no timeline: the 性能分析 trigger still mounts the hints dock', async () => {
     const wrapper = mount(ProfilingReport, {
       props: {
@@ -1863,6 +1879,76 @@ describe('ProfilingReport scaffold', () => {
       await flushPromises();
       expect(wrapper.find('[data-testid="timeline-trace-selector"]').exists()).toBe(false);
       expect(wrapper.findComponent(TimelineView).exists()).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('PR-ROOT-031: a single catalog trace still shows 流水视图显示', async () => {
+    const { vi } = await import('vitest');
+    const adapters = await import('../../adapters');
+    const swim = { processes: [], minTime: 0, maxTime: 1 };
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue({
+      swimlaneModel: swim,
+      reportModel: emptyReportViewModel(),
+      capabilities: [],
+      timelineTraces: [{ id: 'pipeTrace', embedName: 'PipeTrace.json' }],
+      selectedTimelineTraceId: 'pipeTrace',
+      timelineTraceModels: { pipeTrace: swim },
+    });
+
+    try {
+      const wrapper = mount(ProfilingReport, {
+        props: { source: new ArrayBuffer(8) },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-testid="timeline-trace-selector"]').exists()).toBe(true);
+      await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+      const options = wrapper.findAll('[data-testid="timeline-trace-option"]');
+      expect(options).toHaveLength(1);
+      expect(options[0].attributes('aria-checked')).toBe('true');
+      wrapper.unmount();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('PR-ROOT-031: a native emulate trace still shows 流水视图显示', async () => {
+    const { vi } = await import('vitest');
+    const adapters = await import('../../adapters');
+    const { adaptEmulate } = await import('../../adapters/adaptEmulate');
+    const enc = new TextEncoder();
+    const adapted = adaptEmulate({
+      'manifest.json': enc.encode(JSON.stringify({ profile: 'emulate', schemaVersion: 1 })),
+      'core_0_tracing_report_0.json': enc.encode(
+        JSON.stringify({
+          traceEvents: [
+            { ph: 'M', name: 'thread_name', pid: 1, tid: 1, args: { name: 'native-lane' } },
+            { ph: 'X', name: 'native-op', pid: 1, tid: 1, ts: 0, dur: 100 },
+          ],
+        }),
+      ),
+    });
+    expect(adapted.timelineTraces).toEqual([
+      { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
+    ]);
+    const spy = vi.spyOn(adapters, 'loadReportSource').mockReturnValue(adapted);
+
+    try {
+      const wrapper = mount(ProfilingReport, {
+        props: { source: new ArrayBuffer(8) },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-testid="timeline-trace-selector"]').exists()).toBe(true);
+      await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+      const options = wrapper.findAll('[data-testid="timeline-trace-option"]');
+      expect(options).toHaveLength(1);
+      expect(options[0].attributes('data-trace-id')).toBe('pipeTrace');
+      expect(options[0].attributes('aria-checked')).toBe('true');
+      // Re-selecting the sole row is a no-op: no adapter re-parse, no viewport reset.
+      await options[0].trigger('click');
+      expect(spy).toHaveBeenCalledTimes(1);
+      wrapper.unmount();
     } finally {
       spy.mockRestore();
     }
