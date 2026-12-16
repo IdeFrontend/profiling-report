@@ -31,8 +31,8 @@ const READY_SETTLE_MS = 2000;
 const END_PAD_MS = 400;
 const TRANSITION_SEC = 0.4;
 const SEGMENT_FPS = 25;
-const SEGMENT_FRAME_SEC = 1 / SEGMENT_FPS;
 const BLANK_LUMA_MAX = 24;
+const CURSOR_MASK_PX = 80;
 
 function resolveFont(locale) {
   if (process.env.FFMPEG_FONT) return process.env.FFMPEG_FONT;
@@ -914,6 +914,9 @@ function probeContentRuns(filePath) {
   if (result.error || result.status !== 0 || !result.stdout?.length) return null;
   const frameBytes = width * height;
   const frameCount = Math.floor(result.stdout.length / frameBytes);
+  // Fresh navigation renders the cursor overlay at the top-left corner.
+  const cursorMaskW = Math.max(2, Math.ceil((CURSOR_MASK_PX * width) / 1280));
+  const cursorMaskH = Math.max(2, Math.ceil((CURSOR_MASK_PX * height) / 800));
   const runs = [];
   let runStart = null;
   for (let frame = 0; frame <= frameCount; frame++) {
@@ -921,8 +924,12 @@ function probeContentRuns(filePath) {
     if (!blank) {
       let max = 0;
       const offset = frame * frameBytes;
-      for (let i = offset; i < offset + frameBytes; i++) {
-        if (result.stdout[i] > max) max = result.stdout[i];
+      for (let y = 0; y < height && max <= BLANK_LUMA_MAX; y++) {
+        const row = offset + y * width;
+        for (let x = 0; x < width; x++) {
+          if (x < cursorMaskW && y < cursorMaskH) continue;
+          if (result.stdout[row + x] > max) max = result.stdout[row + x];
+        }
       }
       blank = max <= BLANK_LUMA_MAX;
     }
@@ -940,46 +947,98 @@ function probeContentRuns(filePath) {
 function computeSegmentWindows(videoPath, rawDurationSec, recordedSegments, endWallMs) {
   // Raw video tails can outlast the segment end; trim to detected non-blank runs.
   const runs = probeContentRuns(videoPath);
-  if (runs && runs.length === recordedSegments.length) {
-    const count = recordedSegments.length;
-    const offsets = recordedSegments.slice(0, -1).map((segment, index) => (
-      segment.wallStartMs + segment.durationSec * 1000 - runs[index].endSec * 1000
-    )).sort((a, b) => a - b);
-    const originWallMs = offsets.length > 0 ? offsets[Math.floor(offsets.length / 2)] : null;
-    return recordedSegments.map((segment, index) => {
-      let contentEndSec;
-      if (index < count - 1) {
-        contentEndSec = runs[index].endSec;
-      } else if (originWallMs != null) {
-        contentEndSec = (segment.wallStartMs + segment.durationSec * 1000 - originWallMs) / 1000;
-      } else {
-        contentEndSec = rawDurationSec;
-      }
-      const endSec = Math.min(contentEndSec - SEGMENT_FRAME_SEC, rawDurationSec - SEGMENT_FRAME_SEC);
-      const startSec = Math.floor(Math.max(0, endSec - segment.durationSec) * 1000) / 1000;
-      return {
-        scene: segment.scene,
-        fixture: segment.fixture,
-        startSec,
-        durationSec: segment.durationSec,
-        actionMs: segment.actionMs,
-        ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
-      };
+  const toWindow = (segment, startSec) => ({
+    scene: segment.scene,
+    fixture: segment.fixture,
+    startSec,
+    durationSec: segment.durationSec,
+    actionMs: segment.actionMs,
+    ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
+  });
+  if (!runs || runs.length === 0 || recordedSegments.length === 0) {
+    const originWall = endWallMs - rawDurationSec * 1000;
+    return recordedSegments.map((segment) => {
+      const rawStartSec = (segment.wallStartMs - originWall) / 1000;
+      const maxStartSec = Math.max(0, rawDurationSec - segment.durationSec);
+      const startSec = Math.floor(Math.max(0, Math.min(rawStartSec, maxStartSec)) * 1000) / 1000;
+      return toWindow(segment, startSec);
     });
   }
-  const originWall = endWallMs - rawDurationSec * 1000;
+  const count = recordedSegments.length;
+  let originWallMs = null;
+  if (count > 1) {
+    const toleranceMs = 1500;
+    const approxOrigin = endWallMs - rawDurationSec * 1000;
+    const wallEnds = recordedSegments.slice(0, -1).map((segment) => (
+      segment.wallStartMs + segment.durationSec * 1000
+    ));
+    let best = null;
+    for (const wallEnd of wallEnds) {
+      for (const run of runs) {
+        const candidate = wallEnd - run.endSec * 1000;
+        let score = 0;
+        for (const target of wallEnds) {
+          const targetSec = (target - candidate) / 1000;
+          if (runs.some((entry) => Math.abs(entry.endSec - targetSec) * 1000 <= toleranceMs)) score++;
+        }
+        const distance = Math.abs(candidate - approxOrigin);
+        if (!best || score > best.score || (score === best.score && distance < best.distance)) {
+          best = { score, distance, candidate };
+        }
+      }
+    }
+    if (best) {
+      const inliers = [];
+      for (const target of wallEnds) {
+        const targetSec = (target - best.candidate) / 1000;
+        let nearest = null;
+        for (const run of runs) {
+          const delta = Math.abs(run.endSec - targetSec);
+          if (!nearest || delta < nearest.delta) nearest = { delta, run };
+        }
+        if (nearest && nearest.delta * 1000 <= toleranceMs) {
+          inliers.push(target - nearest.run.endSec * 1000);
+        }
+      }
+      inliers.sort((a, b) => a - b);
+      originWallMs = inliers.length > 0 ? inliers[Math.floor(inliers.length / 2)] : best.candidate;
+    } else {
+      originWallMs = approxOrigin;
+    }
+  }
   return recordedSegments.map((segment) => {
-    const rawStartSec = (segment.wallStartMs - originWall) / 1000;
-    const maxStartSec = Math.max(0, rawDurationSec - segment.durationSec);
-    const startSec = Math.floor(Math.max(0, Math.min(rawStartSec, maxStartSec)) * 1000) / 1000;
-    return {
-      scene: segment.scene,
-      fixture: segment.fixture,
-      startSec,
-      durationSec: segment.durationSec,
-      actionMs: segment.actionMs,
-      ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
-    };
+    const durationSec = segment.durationSec;
+    let run;
+    if (count === 1 || originWallMs == null) {
+      run = runs.reduce((longest, entry) => (
+        !longest || entry.endSec - entry.startSec > longest.endSec - longest.startSec ? entry : longest
+      ), null);
+    } else {
+      const plannedStart = (segment.wallStartMs - originWallMs) / 1000;
+      const plannedEnd = plannedStart + durationSec;
+      run = runs.reduce((bestRun, entry) => {
+        const overlap = Math.min(plannedEnd, entry.endSec) - Math.max(plannedStart, entry.startSec);
+        const distance = Math.abs(entry.endSec - plannedEnd);
+        if (!bestRun || overlap > bestRun.overlap || (overlap === bestRun.overlap && distance < bestRun.distance)) {
+          return { entry, overlap, distance };
+        }
+        return bestRun;
+      }, null).entry;
+    }
+    const contentStart = Math.max(0, run.startSec);
+    const contentEnd = Math.min(rawDurationSec, run.endSec);
+    let startSec;
+    if (count === 1 || originWallMs == null) {
+      startSec = Math.max(contentStart, contentEnd - durationSec);
+    } else {
+      const plannedStart = (segment.wallStartMs - originWallMs) / 1000;
+      startSec = Math.min(
+        Math.max(plannedStart, contentStart),
+        Math.max(contentStart, contentEnd - durationSec),
+      );
+    }
+    startSec = Math.floor(Math.max(0, startSec) * 1000) / 1000;
+    return toWindow(segment, startSec);
   });
 }
 
