@@ -27,15 +27,15 @@ run() {
 
 # a. Intro and fixture switching
 run start "$BASE_URL/?fixture=sample&locale=en" "$VIDEO"
-run say "This is the profiling report playground. The top links switch between bundled report fixtures."
+run say "This is the profiling report playground. It opens bundled report fixtures by URL."
 run wait 7600
 run say "The Example fixture link loads a different bundled report."
-run click '[data-testid="fixture-example"]'
+run goto "$BASE_URL/?fixture=example&locale=en"
 run wait 4100
-run say "The Example fixture is open, with the fixture links still available at the top."
+run say "The Example fixture is open."
 run wait 6000
 run say "I switch back to the Sample fixture to explore its tabs and controls."
-run click '[data-testid="fixture-sample"]'
+run goto "$BASE_URL/?fixture=sample&locale=en"
 run wait 4800
 run say "The Sample fixture is ready. Next I open the Overview tab."
 
@@ -159,7 +159,7 @@ run snapshot baselines-closed
 
 # g. Source diff fixture
 run say "The Source Diff fixture bundles a baseline for side-by-side source comparison."
-run click '[data-testid="fixture-source-diff"]'
+run goto "$BASE_URL/?fixture=source-diff&locale=en"
 run wait 5000
 run say "The Source Diff fixture is open. I select the bundled source-diff mid baseline."
 run click '[data-testid="toggle-baselines"]'
@@ -182,7 +182,7 @@ run wait 1400
 
 # h. Roofline fixture
 run say "The Roofline Multi fixture displays roofline charts and hardware utilization details."
-run click '[data-testid="fixture-roofline-multi"]'
+run goto "$BASE_URL/?fixture=roofline_multi&locale=en"
 run wait 5700
 run say "The Roofline Multi fixture shows utilization scores and the selected Roofline side panel tab."
 run wait 7200
@@ -190,7 +190,7 @@ run snapshot roofline
 
 # i. Dense trace fixture
 run say "The Dense FFN trace fixture loads a large timeline with many stacked events."
-run click '[data-testid="fixture-ffn-dense"]'
+run goto "$BASE_URL/?fixture=ffn_dense&locale=en"
 run wait 5100
 run say "The dense FFN timeline is visible. I zoom in, then use zoom to fit."
 run wait 900
@@ -204,20 +204,20 @@ run snapshot dense-fit
 
 # j. Stress presets and renderer
 run say "The Stress fixture exposes presets and renderer switches for synthetic heavy traces."
-run click '[data-testid="fixture-stress"]'
+run goto "$BASE_URL/?fixture=stress&scale=medium&locale=en"
 run wait 5800
 run say "The stress fixture starts at the medium preset with 324,000 events in auto renderer."
 run wait 1000
 run snapshot stress-auto
-run click '[data-testid="stress-medium"]'
+run goto "$BASE_URL/?fixture=stress&scale=medium&locale=en"
 run wait 4000
 run say "I reload the medium preset, then switch the timeline renderer to WebGL and check the status line."
-run click '[data-testid="renderer-webgl"]'
+run goto "$BASE_URL/?fixture=stress&scale=medium&renderer=webgl&locale=en"
 run wait 5500
 run say "The status line reports the WebGL renderer."
 run wait 900
 run snapshot stress-webgl
-run click '[data-testid="renderer-canvas"]'
+run goto "$BASE_URL/?fixture=stress&scale=medium&renderer=canvas&locale=en"
 run wait 2400
 run say "Now the status line reports the Canvas 2D renderer."
 run wait 4600
@@ -225,20 +225,20 @@ run snapshot stress-canvas
 
 # k. Locale switch
 run say "The locale switch changes interface labels between Chinese and English."
-run click '[data-testid="locale-zh"]'
-run wait 2300
+run goto "$BASE_URL/?fixture=stress&scale=medium&renderer=canvas&locale=zh-CN"
+run wait 5800
 run say "The interface labels are now in Chinese."
 run wait 700
 run snapshot locale-zh
-run click '[data-testid="locale-en"]'
-run wait 2500
+run goto "$BASE_URL/?fixture=stress&scale=medium&renderer=canvas&locale=en"
+run wait 5800
 run say "The interface labels are back in English."
 run wait 4200
 run snapshot locale-en
 
 # l. Export HTML
 run say "Export HTML Report is available on standard reports. I switch to the Sample fixture to run it."
-run click '[data-testid="fixture-sample"]'
+run goto "$BASE_URL/?fixture=sample&locale=en"
 run wait 7900
 run say "On the Sample report, Download HTML Report builds a self-contained HTML file."
 run wait 700

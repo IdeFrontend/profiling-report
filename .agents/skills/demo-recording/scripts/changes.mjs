@@ -13,7 +13,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../../..');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const FONT = process.env.FFMPEG_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
-const SCENE_MS = 10000;
+const SCENE_MS = 18000;
+const CHROME_CSS = '.playground__chrome { display: none !important; }';
 
 function loadPlaywright() {
   const require = createRequire(path.join(REPO_ROOT, 'package.json'));
@@ -83,8 +84,8 @@ const SCENES = [
     highlight: { selector: '[data-testid="source-diff-view"]' },
   },
   {
-    caption: 'Roofline: new Throughput tab and SOL card; AIV and AIC legend heads toggle series',
-    highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-tab-throughput"]'] },
+    caption: 'Roofline: SOL card and roofline panel; AIV and AIC legend heads toggle series',
+    highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
   },
   {
     caption: 'Memory heatmap: Free and Used blue gradient with a cell detail tooltip on hover',
@@ -100,8 +101,16 @@ const SCENE_CAPTIONS = SCENES.map((scene) => scene.caption);
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 async function addCursor(context) {
-  await context.addInitScript(() => {
+  await context.addInitScript((chromeCss) => {
+    const mountChrome = () => {
+      if (document.getElementById('__changes_hide_chrome')) return;
+      const style = document.createElement('style');
+      style.id = '__changes_hide_chrome';
+      style.textContent = chromeCss;
+      (document.head || document.documentElement).appendChild(style);
+    };
     const mount = () => {
+      mountChrome();
       if (document.getElementById('__changes_cursor')) return;
       const cursor = document.createElement('div');
       cursor.id = '__changes_cursor';
@@ -115,12 +124,21 @@ async function addCursor(context) {
     };
     if (document.documentElement) mount();
     else document.addEventListener('DOMContentLoaded', mount, { once: true });
-  });
+  }, CHROME_CSS);
+}
+
+async function hideChrome(page) {
+  await page.addStyleTag({ content: CHROME_CSS }).catch(() => {});
+}
+
+async function gotoPage(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await hideChrome(page);
 }
 
 async function waitReport(page) {
   await page.waitForSelector('[data-testid="profiling-report"]', { timeout: 30000 });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(2000);
 }
 
 async function clickIf(page, selector) {
@@ -131,7 +149,7 @@ async function clickIf(page, selector) {
   return true;
 }
 
-async function moveTo(page, x, y, steps = 14, delay = 45) {
+async function moveTo(page, x, y, steps = 18, delay = 80) {
   for (let i = 1; i <= steps; i++) {
     await page.mouse.move(x, y, { steps: 1 });
     await page.waitForTimeout(delay);
@@ -189,79 +207,77 @@ async function highlightRegion(page, highlight) {
 async function runScene(page, n, proofDir, side, checks) {
   const t0 = Date.now();
   if (n === 1) {
-    await page.goto(`${page.__base}/?fixture=sample&locale=en`, { waitUntil: 'domcontentloaded' });
+    await gotoPage(page, `${page.__base}/?fixture=sample&locale=en`);
     await waitReport(page);
     await page.locator('[data-testid="tab-source"]').click();
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2000);
     await page.mouse.move(420, 360);
-    await moveTo(page, 760, 520, 16, 55);
+    await moveTo(page, 760, 520, 18, 95);
     checks.sourceView = await page.locator('[data-testid="source-view"]').count() > 0;
   } else if (n === 2) {
-    await page.goto(`${page.__base}/?fixture=source-diff&locale=en`, { waitUntil: 'domcontentloaded' });
+    await gotoPage(page, `${page.__base}/?fixture=source-diff&locale=en`);
     await waitReport(page);
     await page.locator('[data-testid="toggle-baselines"]').click();
-    await page.waitForTimeout(650);
+    await page.waitForTimeout(1100);
     await page.locator('.pr-baseline__item:has-text("source-diff mid")').first().click();
-    await page.waitForTimeout(850);
-    await clickIf(page, '[data-testid="baselines-close"]');
-    await page.waitForTimeout(400);
-    await page.locator('[data-testid="tab-source"]').click();
-    await page.waitForTimeout(700);
-    await page.locator('[data-testid="compare-enter"]').click();
     await page.waitForTimeout(1400);
+    await clickIf(page, '[data-testid="baselines-close"]');
+    await page.waitForTimeout(650);
+    await page.locator('[data-testid="tab-source"]').click();
+    await page.waitForTimeout(1100);
+    await page.locator('[data-testid="compare-enter"]').click();
+    await page.waitForTimeout(2300);
     await page.mouse.move(340, 360);
-    await moveTo(page, 920, 520, 16, 55);
+    await moveTo(page, 920, 520, 18, 95);
     checks.sourceDiffView = await page.locator('[data-testid="source-diff-view"]').count() > 0;
   } else if (n === 3) {
-    await page.goto(`${page.__base}/?fixture=roofline_multi&locale=en`, { waitUntil: 'domcontentloaded' });
+    await gotoPage(page, `${page.__base}/?fixture=roofline_multi&locale=en`);
     await waitReport(page);
-    checks.rooflineThroughputBeforeClick = await page.locator('[data-testid="roofline-tab-throughput"]').count() > 0;
+    checks.rooflinePanelBeforeClick = await page.locator('[data-testid="roofline-panel"]').count() > 0;
     checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
     await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aiv"]');
-    await page.waitForTimeout(750);
+    await page.waitForTimeout(1200);
     const aivPressed = await page.locator('[data-testid="roofline-leg-head"][data-group="aiv"]').first().getAttribute('aria-pressed').catch(() => null);
     checks.rooflineLegendToggle = aivPressed !== null;
     await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aic"]');
-    await page.waitForTimeout(750);
-    await clickIf(page, '[data-testid="roofline-tab-throughput"]');
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2400);
     const sol = await page.locator('[data-testid="sol-card"]').count() > 0
       ? await page.locator('[data-testid="sol-card"]').boundingBox({ timeout: 1000 }).catch(() => null)
       : null;
     if (sol) {
       await page.mouse.move(sol.x + 80, sol.y + 70);
-      await moveTo(page, sol.x + sol.width - 60, sol.y + 140, 12, 55);
+      await moveTo(page, sol.x + sol.width - 60, sol.y + 140, 14, 95);
     }
-    checks.rooflineThroughput = await page.locator('[data-testid="roofline-tab-throughput"]').count() > 0;
+    checks.rooflinePanel = await page.locator('[data-testid="roofline-panel"]').count() > 0;
   } else if (n === 4) {
-    await page.goto(`${page.__base}/?fixture=gelu&locale=en`, { waitUntil: 'domcontentloaded' });
+    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
     await waitReport(page);
     await page.locator('[data-testid="topology-fullscreen"]').first().click();
-    await page.waitForTimeout(1300);
+    await page.waitForTimeout(2100);
     checks.heatmap = await page.locator('[data-testid="memory-heatmap-panel"]').count() > 0;
     const target = page.locator('[data-testid="heat-canvas-bright"], [data-testid="heat-grid"]').first();
     const box = await target.boundingBox().catch(() => null);
     if (box) {
       await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
-      await moveTo(page, box.x + box.width * 0.5, box.y + box.height * 0.5, 18, 55);
-      await page.waitForTimeout(600);
+      await moveTo(page, box.x + box.width * 0.5, box.y + box.height * 0.5, 20, 95);
+      await page.waitForTimeout(1000);
     }
     checks.heatTooltip = await page.locator('[data-testid="heat-cell-tooltip"]').count() > 0;
   } else if (n === 5) {
-    await page.goto(`${page.__base}/?fixture=gelu&locale=en`, { waitUntil: 'domcontentloaded' });
+    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
     await waitReport(page);
     const body = await page.locator('[data-testid="swim-body"]').boundingBox();
     await page.mouse.move(body.x + 260, body.y + 240);
     for (let i = 0; i < 30; i++) {
       await page.mouse.wheel(0, 1200);
-      await page.waitForTimeout(80);
+      await page.waitForTimeout(130);
     }
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(2300);
     const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText));
     checks.aicoreCard = strips.some((text) => text.includes('AICore utilization'));
     checks.subcoreCard = strips.some((text) => text.includes('Sub-Core utilization'));
     await page.mouse.move(body.x + 300, body.y + body.height - 120);
-    await moveTo(page, body.x + 420, body.y + body.height - 90, 10, 55);
+    await moveTo(page, body.x + 420, body.y + body.height - 90, 12, 95);
   }
   if (side === 'after') {
     checks[`highlightScene${n}`] = await highlightRegion(page, SCENES[n - 1].highlight);
@@ -286,8 +302,12 @@ async function record(base, outFile, side, proofDir) {
       recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
     });
     await addCursor(context);
+    context.on('page', (p) => {
+      p.waitForLoadState('domcontentloaded').then(() => hideChrome(p)).catch(() => {});
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
+    page.on('load', () => { hideChrome(page).catch(() => {}); });
     page.__base = base;
     const checks = { base };
     const sceneStarts = [];
@@ -316,7 +336,8 @@ function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, aft
     fs.writeFileSync(f, text);
     return f;
   });
-  const sceneFrames = (i) => `enable='between(t,${i * 10},${(i + 1) * 10})'`;
+  const sceneSeconds = SCENE_MS / 1000;
+  const sceneFrames = (i) => `enable='between(t,${i * sceneSeconds},${(i + 1) * sceneSeconds})'`;
   const filters = [
     '[0:v]fps=25,scale=960:600,pad=960:700:0:44:color=0x101010[a0]',
     '[1:v]fps=25,scale=960:600,pad=960:700:0:44:color=0x101010[a1]',
