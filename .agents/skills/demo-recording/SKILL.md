@@ -159,8 +159,51 @@ The label is optional and may contain spaces. `duration_ms` is optional and
 defaults to `5200`; the valid range is 100 to 60000. The overlay is pointer
 inert, sits above the page, appears in the recorded video, and removes itself
 after the duration. `scenario.sh` uses `run highlight '<selector>' '<label>'
-<duration_ms>` lines for the Source view, Source diff compare view, and Export
-HTML button. The scenario already adds these three highlight steps.
+<duration_ms>` lines on major feature areas, including Source view, Source diff
+compare, Roofline, Speed of Light, memory heatmap, topology, baselines, hints,
+CSV fields, and Export HTML.
+
+### Feature coverage
+
+`scenario.sh` covers all headless-drivable playground features with capability
+commands and URL navigation. Wrappers are hidden by injected CSS, so fixture,
+stress, renderer, and locale states use query parameters.
+
+- Overview: filter clear, sort, row select, operator open, dock suggestion, banner.
+- Timeline: zoom, shortcuts, WASD, wheel pan, Shift+P hints, measure on and off,
+  display controls and depth, trace and operator selectors, marquee, Alt-drag,
+  right-click menu, card metric, lane pin, collapse, utilization tip, overview
+  chart hover, counter tooltip, detail panel, gutter resize, event hover.
+- Stats aside: close and reopen, card tooltips, pipe details, memory category
+  tabs and search, hardware details, baseline bar rows and operator metrics.
+- Baselines: picker open, cancel, confirm, recent rows, remove row.
+- Source: typed search and clear, find next and prev, highest and lowest,
+  sort asc and desc, metric and stack tooltips, Sudu right-click copy, view,
+  file, navigate, and assembly selectors.
+- Source diff: baseline select, compare enter and exit, search, navigation,
+  sorting, compare report and operator selects.
+- Roofline: AIV and AIC legend toggles with state checks, knee, point, and mix
+  tooltips, Speed of Light tooltip.
+- Memory: heat tab switch, metric picker, cell tooltip fields, topology zoom,
+  unit hover, metric selector, fullscreen enter and exit.
+- Dense trace: wheel scroll, zoom, measure, display controls, trace selector,
+  event hover, detail panel, hints dock.
+- CSV report: `exp` fixture CSV tabs, search, clear, fields, view full CSV.
+- Tour states: `vector_muladd` fixture, export dialog and download, stress
+  small, medium, large, and lanes presets, WebGL and Canvas renderers, Chinese
+  and English locale persistence across reload.
+
+Skipped because headless Chromium cannot drive them safely: native OS file
+pickers for Open file, baseline report file, and source workspace pick; the
+external User guide link; and native browser dialogs.
+
+`scripts/changes.mjs` shows the main capability set in each of the five scenes:
+source search, navigation, metrics, and Sudu; source-diff baseline pick,
+compare search, navigation, selects, and exit; roofline legend toggles and
+tooltips plus Speed of Light; memory heat tabs, metric picker, hover fields,
+and topology zoom and fullscreen; timeline card metric, lane controls, overview
+hover, details, measure, zoom, and context menu. Each scene keeps its caption,
+AFTER highlight selector, and checks JSON entries aligned with `SCENE_MS`.
 
 ## Environment variables
 
