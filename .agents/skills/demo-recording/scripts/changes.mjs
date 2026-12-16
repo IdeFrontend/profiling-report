@@ -159,7 +159,7 @@ const SCENE_SPECS = [
     caption: TEXT.captions[4],
     highlight: { selector: '[data-testid^="card-strip-"]' },
     segments: [
-      { fixture: 'gelu', durationMs: 7600, run: runScene5Gelu },
+      { fixture: 'gelu', durationMs: 10000, run: runScene5Gelu },
       { fixture: 'sample', durationMs: 9600, run: runScene5Sample },
     ],
   },
