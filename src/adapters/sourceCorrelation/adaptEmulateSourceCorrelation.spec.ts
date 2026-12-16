@@ -748,4 +748,23 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(line3.values.vfCall).toBe(100);
     expect(line3.vfCallBreakdown?.map((r) => r.metric)).toEqual(['retired', 'frontend_bound']);
   });
+
+  it('PR-SRC-023: a level-2 child is not a VFCALL segment when its parent is dangling or cyclic', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
+      [
+        'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue',
+        '1,2,1,retired,,,1,40',
+        '1,2,2,retired,99,missing,2,999',
+        '1,2,3,frontend_bound,4,backend,2,70',
+        '1,2,4,backend_vec_bound,3,frontend,2,80',
+      ].join('\n'),
+    );
+    payloads['ExecutedInstructions.csv'] = enc(
+      'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass\n1,0,1,0\n',
+    );
+    const line3 = adaptEmulateSourceCorrelation(payloads)!.files[0]!.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(40);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([['retired', 40]]);
+  });
 });

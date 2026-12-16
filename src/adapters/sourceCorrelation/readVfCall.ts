@@ -193,8 +193,7 @@ export function readVfCallComposition(
   const l1ByLabel = new Map<string, SynthRow>();
   for (const r of aggregated) {
     const key = r.name.toLowerCase();
-    if (!L1_SET.has(key)) continue;
-    if (!(r.parentId == null || r.level === 1)) continue;
+    if (!L1_SET.has(key) || r.level !== 1) continue;
     l1ByLabel.set(key, r);
   }
   const l1 = [...l1ByLabel.values()].filter((r) => r.value > 0);
