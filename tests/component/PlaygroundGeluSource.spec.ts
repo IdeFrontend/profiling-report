@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import {
@@ -10,6 +10,7 @@ import {
   type PickSourceWorkspace,
   type SourceCorrelationModel,
 } from '../../src/index';
+import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import { t } from '../../src/i18n';
 import App from '../../playground/App.vue';
@@ -45,6 +46,11 @@ function geluRepBytes(): Uint8Array | null {
 }
 
 describe('PR-PLAYGROUND: gelu demo Source tab', () => {
+  beforeEach(() => {
+    // The App mount passes raw bytes; skip sql.js wasm init that outlives teardown.
+    vi.spyOn(adapters, 'ensurePcSamplingSql').mockResolvedValue(undefined);
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
