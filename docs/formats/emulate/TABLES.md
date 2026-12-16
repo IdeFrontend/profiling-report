@@ -87,7 +87,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`AiCoreOccupancy`](AiCoreOccupancy.csv.md) | view | 3 | AICore occupancy intervals |
 | [`CoreTypes`](CoreTypes.csv.md) | table | 3 | Core type names |
 | [`SpeedOfLightData`](SpeedOfLightData.csv.md) | table | 3 | Demo inject (DATA-65 / #384); Cube / Vector / Memory SOL bars |
-| [`VfPMUSynthViewPerSubcore`](VfPMUSynthViewPerSubcore.csv.md) | view | 11 | Demo inject (UI-72 / #343); source VFCALL. AIV0/AIV1 L1 average to 128. Level-2 child and AIC row are not segments |
+| [`VfPMUSynthViewPerSubcore`](VfPMUSynthViewPerSubcore.csv.md) | view | 11 | Demo inject (UI-72 / #343); source VFCALL. AIV0/AIV1 L1 average to 128, overridden per source line. Level-2 child and AIC row are not segments |
 | [`ICacheStartingPCs`](ICacheStartingPCs.csv.md) | table | 3 | |
 
 Plus leaf JSON (not contract tables): `core_0_tracing_report_0.json`, `aicore_utilization.json`, `manifest.json`.

@@ -708,6 +708,43 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(line5.vfCallBreakdown).toBeUndefined();
   });
 
+  it('PR-SRC-023: per-line VFCALL counts replace the shared mix', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(synthView);
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,1,0',
+        '2,4,2,0',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,VfCallRetired,VfCallFrontendBound,VfCallBackendVecBound,VfCallBackendAsuBound',
+        '7,3,10,100,0.5,0.25,80,9,40,6,2',
+        '7,5,0,,,0,,,,,',
+      ].join('\n'),
+    );
+    const file = adaptEmulateSourceCorrelation(payloads)!.files[0]!;
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(57);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['frontend_bound', 40],
+      ['retired', 9],
+      ['backend_vec_bound', 6],
+      ['backend_asu_bound', 2],
+    ]);
+    // Line 5 is VF-class and omits the counts, so it keeps the shared mix.
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBe(110);
+    expect(line5.vfCallBreakdown?.map((r) => r.metric)).toEqual([
+      'retired',
+      'frontend_bound',
+      'backend_vec_bound',
+      'backend_asu_bound',
+    ]);
+  });
+
   it('PR-SRC-023: omits VFCALL without synth rows or without a VF-class instruction', () => {
     const classOnly = fullElfPayloads();
     classOnly['ExecutedInstructions.csv'] = enc(

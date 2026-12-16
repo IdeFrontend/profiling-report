@@ -13,7 +13,7 @@ import type {
 } from '../../domain/types';
 import { cell, csvRows } from './emulateCsvHelpers';
 import { readSimdStallsByPc, readSimdStallsBySourceLine } from './readSimdStallSampling';
-import { readVfCallComposition, readVfClassPcs } from './readVfCall';
+import { readVfCallBySourceLine, readVfCallComposition, readVfClassPcs } from './readVfCall';
 import { missingSourceEmbedText } from './resolveSourceFile';
 
 export const EMULATE_SOURCE_EMBED_NAMES = {
@@ -240,6 +240,7 @@ export function adaptEmulateSourceCorrelation(
   const simdStallsBySourceLine = readSimdStallsBySourceLine(payloads, sourceMetricRows);
   const vfCall = readVfCallComposition(payloads);
   const vfPcs = vfCall ? readVfClassPcs(payloads) : new Set<number>();
+  const vfCallByLine = vfCall ? readVfCallBySourceLine(sourceMetricRows) : new Map();
 
   const insns =
     instrRows.length > 0
@@ -529,8 +530,9 @@ export function adaptEmulateSourceCorrelation(
       .sort((a, b) => a - b)
       .map((line) => {
         const m = fileMetrics.get(line) ?? emptyMetrics();
-        const stall = simdStallsBySourceLine.get(`${fileId}:${line}`);
-        const mix = vfCall != null && vfLines.has(`${fileId}:${line}`) ? vfCall : null;
+        const lineKey = `${fileId}:${line}`;
+        const stall = simdStallsBySourceLine.get(lineKey);
+        const mix = vfLines.has(lineKey) ? (vfCallByLine.get(lineKey) ?? vfCall) : null;
         return {
           line,
           values: {

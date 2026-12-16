@@ -1,11 +1,10 @@
 /**
- * Emulate VF Top-down → one Vector L1 composition for the source VFCALL column.
- * Data source is `VfPMUSynthViewPerSubcore` (else Types + ValuesPerSubcore).
- * No per-line split: the caller stamps this mix only on lines that map to a
- * VF-class instruction.
+ * Emulate VF Top-down → Vector L1 compositions for the source VFCALL column.
+ * The shared mix comes from `VfPMUSynthViewPerSubcore` (else Types +
+ * ValuesPerSubcore). A `SourceLineMetrics` row may replace that mix with its
+ * own L1 counts.
  */
 
-import type { SourceStallBreakdown } from '../../domain/types';
 import { coreNameToPipeSide } from '../pipeOccupancyEmulate';
 import { cell, csvRows } from './emulateCsvHelpers';
 
@@ -17,6 +16,14 @@ const L1_ORDER = [
 ] as const;
 
 const L1_SET = new Set<string>(L1_ORDER);
+
+/** Per-line overrides on `SourceLineMetrics`. Empty cells keep the shared mix. */
+const PER_LINE_COLUMNS = [
+  ['VfCallRetired', 'retired'],
+  ['VfCallFrontendBound', 'frontend_bound'],
+  ['VfCallBackendVecBound', 'backend_vec_bound'],
+  ['VfCallBackendAsuBound', 'backend_asu_bound'],
+] as const;
 
 const EMBED = {
   view: ['VfPMUSynthViewPerSubcore.csv', 'vfpmusynthviewpersubcore.csv'],
@@ -173,6 +180,28 @@ function vectorRows(rows: SynthRow[], names: Map<number, string>): SynthRow[] {
   return rows.filter((r) => isVectorCore(r.coreTypeId, names));
 }
 
+function compositionFromLabeled(
+  parts: { name: string; value: number }[],
+): VfCallComposition | null {
+  const positive = parts.filter((p) => p.value > 0);
+  if (positive.length === 0) return null;
+  positive.sort((a, b) => {
+    if (b.value !== a.value) return b.value - a.value;
+    return L1_ORDER.indexOf(a.name.toLowerCase() as (typeof L1_ORDER)[number])
+      - L1_ORDER.indexOf(b.name.toLowerCase() as (typeof L1_ORDER)[number]);
+  });
+  const total = positive.reduce((s, r) => s + r.value, 0);
+  if (total <= 0) return null;
+  return {
+    total,
+    breakdown: positive.map((r) => ({
+      metric: r.name,
+      value: r.value,
+      percent: (r.value / total) * 100,
+    })),
+  };
+}
+
 /**
  * One Vector L1 mix. Prefer the view CSV; an empty or non-Vector view falls
  * through to Types + ValuesPerSubcore. Raw `SynthValue` — no percent rescale.
@@ -196,22 +225,36 @@ export function readVfCallComposition(
     if (!L1_SET.has(key) || r.level !== 1) continue;
     l1ByLabel.set(key, r);
   }
-  const l1 = [...l1ByLabel.values()].filter((r) => r.value > 0);
-  if (l1.length === 0) return null;
+  return compositionFromLabeled(
+    [...l1ByLabel.values()].map((r) => ({ name: r.name, value: r.value })),
+  );
+}
 
-  l1.sort((a, b) => {
-    if (b.value !== a.value) return b.value - a.value;
-    return L1_ORDER.indexOf(a.name.toLowerCase() as (typeof L1_ORDER)[number])
-      - L1_ORDER.indexOf(b.name.toLowerCase() as (typeof L1_ORDER)[number]);
-  });
-  const total = l1.reduce((s, r) => s + r.value, 0);
-  if (total <= 0) return null;
-  const breakdown: SourceStallBreakdown[] = l1.map((r) => ({
-    metric: r.name,
-    value: r.value,
-    percent: (r.value / total) * 100,
-  }));
-  return { total, breakdown };
+/**
+ * Per-line L1 counts. A row with no positive override is omitted so the
+ * caller keeps the shared mix.
+ */
+export function readVfCallBySourceLine(
+  rows: Record<string, string>[],
+): Map<string, VfCallComposition> {
+  const out = new Map<string, VfCallComposition>();
+  for (const row of rows) {
+    const fileId = cell(row, 'FileId', 'SourceFileId');
+    const line = Number(cell(row, 'LineNum'));
+    if (!fileId || !Number.isFinite(line) || line <= 0) continue;
+    const parts: { name: string; value: number }[] = [];
+    for (const [column, name] of PER_LINE_COLUMNS) {
+      const raw = cell(row, column);
+      if (raw === '') continue;
+      const value = parseNum(raw);
+      if (value == null) continue;
+      parts.push({ name, value });
+    }
+    if (parts.length === 0) continue;
+    const mix = compositionFromLabeled(parts);
+    if (mix) out.set(`${fileId}:${line}`, mix);
+  }
+  return out;
 }
 
 /** PCs with a non-zero VF or SIMT VF class on any executed instruction. */

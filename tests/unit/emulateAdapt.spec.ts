@@ -1386,8 +1386,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
       (l) => (l.values.simdStallSampling as number) > 0,
     );
     expect(stallHot?.stallBreakdown?.length).toBeGreaterThan(1);
-    // UI-72: demo VfPMUSynthViewPerSubcore on VF-class source lines only.
-    // AIV0/AIV1 average to retired 60 + frontend 40 + vec 20 + asu 8 = 128.
+    // UI-72: each VF-class source line carries its own L1 counts. Line 22 stays empty.
     const sourceFile = adapted.reportModel.sourceCorrelation?.files[0];
     expect(sourceFile?.metricsColumns.at(-1)).toMatchObject({
       id: 'vfCall',
@@ -1398,14 +1397,23 @@ describe('npu-rep / loadReportSource profile routing', () => {
       adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some((c) => c.id === 'vfCall'),
     ).toBe(false);
     expect(adapted.reportModel.sourceCorrelation?.navigateBy).toContain('vfCall');
-    const vfLine = sourceFile?.lines.find((l) => l.line === 20);
-    expect(vfLine?.values.vfCall).toBe(128);
-    expect(vfLine?.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
-      ['retired', 60],
-      ['frontend_bound', 40],
-      ['backend_vec_bound', 20],
-      ['backend_asu_bound', 8],
+    const vfRows = sourceFile?.lines.filter((l) => typeof l.values.vfCall === 'number') ?? [];
+    expect(vfRows.length).toBe(35);
+    const shapes = vfRows.map((l) =>
+      (l.vfCallBreakdown ?? []).map((r) => `${r.metric}:${r.percent.toFixed(1)}`).join(','),
+    );
+    expect(new Set(shapes).size).toBe(vfRows.length);
+    const line20 = sourceFile?.lines.find((l) => l.line === 20);
+    expect(line20?.values.vfCall).toBe(66);
+    expect(line20?.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['retired', 45],
+      ['frontend_bound', 11],
+      ['backend_vec_bound', 7],
+      ['backend_asu_bound', 3],
     ]);
+    const line21 = sourceFile?.lines.find((l) => l.line === 21);
+    expect(line21?.values.vfCall).toBe(125);
+    expect(line21?.vfCallBreakdown?.[0]?.metric).toBe('frontend_bound');
     expect(sourceFile?.lines.find((l) => l.line === 22)?.values.vfCall).toBeUndefined();
 
     // M4 performance-hints join: 25 instruction + 20 source-line + 8 kernel.

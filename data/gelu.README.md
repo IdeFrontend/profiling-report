@@ -33,7 +33,7 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 | `SpeedOfLightData.csv` | Speed Of Light card (Cube / Vector / Memory) — [DATA-65](../docs/context/decisions/DATA.md); gated by a passing `speed_of_light` row in `AnalysisState.csv` |
-| `VfPMUSynthViewPerSubcore.csv` | Source **VFCALL** stack on VF-class lines — [UI-72](../docs/context/decisions/UI.md); not on `gelu_workspace.npu-rep` |
+| `VfPMUSynthViewPerSubcore.csv` | Source **VFCALL** stack on VF-class lines — [UI-72](../docs/context/decisions/UI.md); per-line counts live on `SourceLineMetrics`; not on `gelu_workspace.npu-rep` |
 
 ## Packed embeds (66)
 
@@ -56,4 +56,4 @@ SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` fil
 
 Speed Of Light demo embeds injected 2026-12-16: `SpeedOfLightData.csv` (CUBE 22.0 / VECTOR 74.5 / MEMORY 38.25) plus a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` mounts the standalone SOL card ([DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). The same inject is on `gelu_workspace.npu-rep`.
 
-VF Top-down demo embed injected 2026-12-16: `VfPMUSynthViewPerSubcore.csv` (11 rows). Vector L1 nodes on core types AIV0 and AIV1 average to retired 60, frontend_bound 40, backend_vec_bound 20, backend_asu_bound 8 (total **128**). A level-2 `vec_issue` child and an AIC `retired` row are packed and are not segments. Existing `ExecutedInstructions` VF-class PCs already map through `AsmMetrics` FileId/LineNum, so source lines such as 20 show **VFCALL** and line 22 stays empty ([UI-72](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343)). `gelu_workspace.npu-rep` does not carry this view.
+VF Top-down demo embed injected 2026-12-16: `VfPMUSynthViewPerSubcore.csv` (11 rows). Vector L1 nodes on core types AIV0 and AIV1 average to retired 60, frontend_bound 40, backend_vec_bound 20, backend_asu_bound 8 (total **128**). A level-2 `vec_issue` child and an AIC `retired` row are packed and are not segments. That average is the fallback only. Each VF-class source line sets its own `VfCallRetired`, `VfCallFrontendBound`, `VfCallBackendVecBound`, and `VfCallBackendAsuBound` on `SourceLineMetrics`, and no two of those lines share a segment shape (line 20 is 45 / 11 / 7 / 3, line 21 is 39 / 58 / 18 / 10). Line 22 stays empty ([UI-72](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343)). `gelu_workspace.npu-rep` does not carry this view.
