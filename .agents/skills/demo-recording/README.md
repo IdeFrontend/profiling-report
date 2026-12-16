@@ -1,7 +1,7 @@
 # demo-recording skill
 
 Browser demo recorder for the profiling-report playground. It contains two
-modes: weekly before/after split-screen changes and a presenter-narrated tour.
+modes: weekly single-screen changes and a presenter-narrated tour.
 
 Both modes hide the top fixtures bar in recordings by injecting CSS through
 Playwright: `.playground__chrome { display: none !important; }`. The CSS is
@@ -12,12 +12,13 @@ parameters (`fixture`, `scale`, `renderer`, `locale`) instead of clicking it.
 ## Layout
 
 - `SKILL.md`: agent instructions and triggers.
-- `scripts/run-changes.sh`: mode 1 wrapper. Prepares the old worktree, starts
-  servers 5174 and 5173, records, composites, and cleans up.
+- `scripts/run-changes.sh`: mode 1 wrapper. Starts server 5173, records the
+  after-only clip, composites the single screen, and cleans up.
 - `scripts/run-tour.sh`: mode 2 wrapper. Starts server 5173, runs the scenario
   from the required `--scenario <path>`, and optionally adds voiceover.
-- `scripts/changes.mjs`: records the five before/after scenes, draws
-  per-segment AFTER highlight frames and badges, and runs ffmpeg.
+- `scripts/changes.mjs`: records the five after-only scenes, draws
+  per-segment highlight frames and badges on a single 1280x900 screen, and runs
+  ffmpeg.
 - `examples/scenario.sh`: example full presenter-narrated playground scenario
   with highlight steps.
 - `scripts/agent.mjs`: Playwright HTTP bridge with cursor, captions, subtitles,
@@ -25,7 +26,7 @@ parameters (`fixture`, `scale`, `renderer`, `locale`) instead of clicking it.
 - `scripts/narrate.py`: edge-tts clip synthesis, timing fit, and Opus mux for the
   tour video.
 - `scripts/narrate-changes.py`: per-scene edge-tts narration, timing fit, and
-  Opus mux for the before/after video.
+  Opus mux for the single-screen changes video.
 
 ## Setup
 
@@ -41,32 +42,16 @@ set `EDGE_TTS=/path/to/edge-tts`, or put it on `PATH`. Both `narrate.py` and
 `narrate-changes.py` need only the Python standard library; `python3` on `PATH`
 is enough. Override with `PYTHON`.
 
-## Weekly before/after example
+## Weekly single-screen example
 
 ```bash
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
-  --out-dir /tmp/opencode/demo-changes \
-  --base-ref ef35962e
-```
-
-Without `--base-ref`, the wrapper picks the last commit before seven days ago:
-
-```bash
-BASE_SHA="$(git rev-list -1 --before='7 days ago' HEAD)"
-echo "$BASE_SHA"
-```
-
-Use another date expression with `BASE_BEFORE`:
-
-```bash
-BASE_BEFORE='last Thursday 23:59:59' \
-  bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes
 ```
 
-The old worktree links `node_modules` from the repo root. It needs the repo's
-installed dependencies and a clean working tree. The wrapper refuses to start
-when port 5173 or 5174 already serves HTTP.
+The wrapper needs the repo's installed dependencies and a free port 5173. It
+starts one Vite server for current HEAD and refuses to start when port 5173
+already serves HTTP.
 
 Example output paths:
 
@@ -75,18 +60,14 @@ Example output paths:
 /tmp/opencode/demo-changes/changes-checks.json
 ```
 
-Direct script use against running servers:
+Direct script use against a running server:
 
 ```bash
-BEFORE_URL=http://127.0.0.1:5174 \
 AFTER_URL=http://127.0.0.1:5173 \
-BEFORE_REF=ef35962e \
 DEMO_OUT_DIR=/tmp/opencode/demo-changes \
 FFMPEG=/path/to/ffmpeg \
 node .agents/skills/demo-recording/scripts/changes.mjs \
-  --before-url http://127.0.0.1:5174 \
   --after-url http://127.0.0.1:5173 \
-  --base-ref ef35962e \
   --out-dir /tmp/opencode/demo-changes
 ```
 
@@ -97,7 +78,6 @@ EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes \
-  --base-ref ef35962e \
   --narrate
 ```
 
@@ -108,14 +88,13 @@ EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes-en \
-  --base-ref ef35962e \
   --locale en \
   --narrate
 ```
 
 `--locale zh|en` defaults to `zh`. The wrapper validates it before creating the
 output directory and exports `DEMO_LOCALE`. For `zh`, UI URLs use `locale=zh-CN`,
-captions and labels are Chinese, and the default voice is
+the header, badges, and captions are Chinese, and the default voice is
 `zh-CN-XiaoxiaoNeural`. For `en`, UI URLs use `locale=en` and the default voice
 is `en-US-AriaNeural`. Voice precedence is `--voice`, then `EDGE_VOICE`, then
 the locale default. `changes.mjs` checks the Chinese `AICore 并行使用率` card
@@ -148,10 +127,11 @@ tools with `EDGE_TTS`, `FFMPEG`, `EDGE_VOICE`, and `--edge-tts`, `--ffmpeg`,
 
 Each scene's duration is the sum of its segment `durationMs` entries; current
 scene totals are 11, 12, 12, 11, and 19.6 s. Cursor movement, fixed waits, and
-scroll delays follow those durations, and the split-screen caption timing
-follows the computed scene starts and totals. Each `SCENE_SPECS` entry in
-`changes.mjs` has a `caption` and `segments` with `fixture`, `durationMs`,
-`run`, and optional per-segment `highlights` for the AFTER pane:
+scroll delays follow those durations, and the single-screen header and
+caption timing follows the computed scene starts and totals. Each `SCENE_SPECS`
+entry in `changes.mjs` has a `caption` and `segments` with `fixture`,
+`durationMs`, `run`, and optional per-segment `highlights` for the single-screen
+clip:
 
 ```js
 {
@@ -173,13 +153,13 @@ accepts one highlight object or an array. Add an optional `badge` label,
 segment runner by default; set `highlightAtMs` to apply them at that offset
 instead, or call `ctx.applyHighlights()` from a runner after a key action.
 Scene 3 highlights only the final `simt_roofline` segment, and scene 4 has no
-highlights. The overlay stays inside the recorded viewport, so
-split-screen labels and the caption band remain uncovered. Legacy
+highlights. The 1280x800 app clip sits at y=44 between the 44px header band and
+56px caption band, so highlights stay clear of both bands. Legacy
 `highlightSceneN` checks keep the first highlight object or null;
 `highlightsSceneN` and summary `sceneHighlightItems` carry all highlights.
 
-Labels in the video come from `--base-ref` and `--after-ref` (`HEAD` by default).
-The proof screenshots are under `<out-dir>/proof/`.
+The summary records `--after-ref` (`HEAD` by default) in `output.afterRef` and
+`output.afterLabel`. The proof screenshots are under `<out-dir>/proof/`.
 
 ## Narrated tour example
 
@@ -293,8 +273,8 @@ sort, selects, and exit; roofline legend toggles with real state change, point,
 knee, mix, and SOL tooltips; memory heat tabs, metric picker, hover fields,
 topology zoom, and fullscreen with no highlight; gelu timeline detail, scroll,
 card metric, and counter tooltip, plus sample lane pin and collapse, overview
-hover, measure, zoom, and context menu. Captions, per-segment AFTER highlights
-and badges, and `changes-checks.json` record the corresponding checks.
+hover, measure, zoom, and context menu. Captions, per-segment single-screen
+highlights and badges, and `changes-checks.json` record the corresponding checks.
 
 Short manual agent check against a running server (add `DEMO_LOCALE=en` for English captions):
 

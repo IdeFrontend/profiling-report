@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add per-scene narration to a before/after changes WebM.
+"""Add per-scene narration to a single-screen changes WebM.
 
 Supports zh (default) and en narration locales. The default voice is
 zh-CN-XiaoxiaoNeural for zh and en-US-AriaNeural for en; an explicit --voice wins.

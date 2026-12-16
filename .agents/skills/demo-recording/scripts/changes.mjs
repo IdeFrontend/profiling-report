@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global document, window */
-// Records BEFORE (base ref) and AFTER (HEAD by default) clips for the 5 UI changes,
-// then composites a split-screen WebM with labels and per-scene captions.
+// Records the current single-screen app for the 5 UI changes,
+// then composites a 1280x900 WebM with a localized header, feature accents, and per-scene captions.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,9 +66,7 @@ function git(args) {
 function parseOptions(argv) {
   const options = {
     outDir: process.env.DEMO_OUT_DIR || path.join(os.tmpdir(), 'profiling-report-demo'),
-    beforeUrl: process.env.BEFORE_URL || 'http://127.0.0.1:5174',
     afterUrl: process.env.AFTER_URL || 'http://127.0.0.1:5173',
-    baseRef: process.env.BEFORE_REF || process.env.BASE_REF || '',
     afterRef: process.env.AFTER_REF || 'HEAD',
   };
   for (let i = 0; i < argv.length; i++) {
@@ -77,22 +75,11 @@ function parseOptions(argv) {
     const key = eq === -1 ? arg : arg.slice(0, eq);
     const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
     if (key === '--out-dir') options.outDir = value;
-    else if (key === '--before-url') options.beforeUrl = value;
     else if (key === '--after-url') options.afterUrl = value;
-    else if (key === '--base-ref') options.baseRef = value;
     else if (key === '--after-ref') options.afterRef = value;
     else throw new Error(`unknown option: ${arg}`);
   }
   return options;
-}
-
-function defaultBaseRef() {
-  const before = process.env.BASE_BEFORE || '7 days ago';
-  const r = git(['rev-list', '-1', `--before=${before}`, 'HEAD']);
-  if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-  const fallback = git(['rev-parse', 'HEAD~1']);
-  if (fallback.status === 0) return fallback.stdout.trim();
-  throw new Error(`cannot resolve default base ref before "${before}"`);
 }
 
 function refLabel(ref, name = '') {
@@ -106,7 +93,7 @@ function refLabel(ref, name = '') {
   return `${display}, ${date.stdout.trim()}`;
 }
 
-// Segment highlights draw on the AFTER pane only. Each highlight accepts a
+// Segment highlights draw on the recorded single screen. Each highlight accepts a
 // selector (string or fallback list), an optional viewport-relative region
 // { x, y, width, height } in the 1280x800 clip, an optional badge label, an
 // optional badgeAnchor { x, y } in the clip, and an optional tone ('neutral'
@@ -114,28 +101,40 @@ function refLabel(ref, name = '') {
 // apply highlights at that offset instead of after its runner returns.
 const LOCALE_TEXT = {
   zh: {
-    before: '之前',
-    after: '之后',
+    header: '新增内容',
     aicoreUtilization: 'AICore 并行使用率',
     captions: [
       '汇编：指令、寄存器与立即数已按语法着色',
-      '源码对比：两栏从第一行打开，滚动同步',
+      '源码对比：从第 1 行打开，滚动保持同步',
       '新增 Speed Of Light 卡片：Cube、Vector、Memory 进度条与悬浮提示',
       '内存视图本次区间无改动',
       '子核利用率改为阶梯式 CounterTrack；单轨迹显示流水视图选择器',
     ],
+    badges: {
+      syntaxColours: '新增 · 语法高亮',
+      fromRow1ScrollSync: '从第 1 行打开 · 滚动同步',
+      sol: '新增 · SOL',
+      counterTrack: '新增 · CounterTrack',
+      traceSelector: '新增 · trace selector',
+    },
   },
   en: {
-    before: 'BEFORE',
-    after: 'AFTER',
+    header: "What's new",
     aicoreUtilization: 'AICore utilization',
     captions: [
       'Assembly: instructions, registers and immediates are syntax-coloured',
-      'Source diff: opens at row 1; panes scroll in sync',
+      'Source diff: opens at row 1 with synchronized scrolling',
       'New Speed Of Light card: Cube, Vector and Memory bars with tooltip',
       'Memory view: no changes in this range',
       'Sub-Core utilization uses step-after CounterTrack; single trace shows pipeline selector',
     ],
+    badges: {
+      syntaxColours: 'NEW · syntax colours',
+      fromRow1ScrollSync: 'FROM ROW 1 · scroll sync',
+      sol: 'NEW · SOL',
+      counterTrack: 'NEW · CounterTrack',
+      traceSelector: 'NEW · trace selector',
+    },
   },
 };
 const TEXT = LOCALE_TEXT[LOCALE];
@@ -150,7 +149,7 @@ const SCENE_SPECS = [
       highlightAtMs: 6500,
       highlights: [{
         selector: '[data-testid="source-pane-asm"]',
-        badge: 'NEW · syntax colours',
+        badge: TEXT.badges.syntaxColours,
         badgeAnchor: { x: 76, y: 183 },
       }],
     }],
@@ -163,7 +162,7 @@ const SCENE_SPECS = [
       run: runScene2,
       highlights: [{
         selector: '[data-testid="source-diff-view"]',
-        badge: 'FROM ROW 1 · scroll sync',
+        badge: TEXT.badges.fromRow1ScrollSync,
         tone: 'neutral',
         badgeAnchor: { x: 20, y: 158 },
       }],
@@ -179,7 +178,7 @@ const SCENE_SPECS = [
         run: runScene3Sol,
         highlights: [{
           selector: '[data-testid="sol-card"]',
-          badge: 'NEW · SOL',
+          badge: TEXT.badges.sol,
           badgeAnchor: { x: 1025, y: 421 },
         }],
       },
@@ -202,12 +201,12 @@ const SCENE_SPECS = [
               '[data-testid="card-strip-p-subcore-util"]',
               '[data-testid="gutter-lane-t-subcore-AIC"]',
             ],
-            badge: 'NEW · CounterTrack',
+            badge: TEXT.badges.counterTrack,
             badgeAnchor: { x: 300, y: 562 },
           },
           {
             selector: '[data-testid="timeline-trace-selector"]',
-            badge: 'NEW · trace selector',
+            badge: TEXT.badges.traceSelector,
             badgeAnchor: { x: 300, y: 170 },
           },
         ],
@@ -1072,7 +1071,7 @@ function computeSegmentWindows(videoPath, rawDurationSec, recordedSegments, endW
   });
 }
 
-async function recordChanges(options, proofDir, beforeFile, afterFile) {
+async function recordChanges(options, proofDir, afterFile) {
   const { chromium } = loadPlaywright();
   const launchOptions = {
     headless: true,
@@ -1080,11 +1079,10 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
   };
   if (process.env.AGENT_EXECUTABLE_PATH) launchOptions.executablePath = process.env.AGENT_EXECUTABLE_PATH;
   const browser = await chromium.launch(launchOptions);
-  const sides = [];
+  let side = null;
   const timeline = computeTimeline(SCENE_SPECS, TRANSITION_SEC);
   try {
-    sides.push(await createSide(browser, 'before', options.beforeUrl));
-    sides.push(await createSide(browser, 'after', options.afterUrl));
+    side = await createSide(browser, 'after', options.afterUrl);
     for (let sceneIndex = 0; sceneIndex < SCENE_SPECS.length; sceneIndex++) {
       const scene = SCENE_SPECS[sceneIndex];
       const sceneId = sceneIndex + 1;
@@ -1092,141 +1090,122 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
         const segment = scene.segments[segmentIndex];
         const isLastSegment = segmentIndex === scene.segments.length - 1;
         const highlights = normalizeHighlights(segment.highlights);
-        await Promise.all(sides.map((side) => preparePage(side, sceneId, segment.fixture)));
+        await preparePage(side, sceneId, segment.fixture);
         const start = Date.now();
-        const sideStates = await Promise.all(sides.map(async (side) => {
-          const ctx = makeSceneContext(side, sceneId, start);
-          let highlightAtMs = null;
-          let highlightsApplied = false;
-          const applyHighlights = async () => {
-            if (highlightsApplied) return;
-            highlightsApplied = true;
-            const outcome = await highlightRegion(side.page, highlights).catch(() => null);
-            const items = outcome?.items ?? highlights.map((item) => ({
-              found: false,
-              selector: item.selector ?? null,
-              badge: item.badge ?? null,
-            }));
-            const found = items
-              .filter((item) => item.found)
-              .map((item) => {
-                const rest = { ...item };
-                delete rest.found;
-                return rest;
-              });
-            for (const item of items.filter((entry) => !entry.found)) {
-              side.checks.missingSelectors.push({
-                side: side.name,
-                scene: sceneId,
-                selector: item.selector == null ? 'null' : JSON.stringify(item.selector),
-                action: 'highlight',
-              });
-            }
-            side.checks[`highlightScene${sceneId}`] = found[0] ?? null;
-            side.checks[`highlightsScene${sceneId}`] = found;
-            highlightAtMs = Date.now() - start;
-          };
-          if (side.name === 'after' && highlights.length > 0) {
-            ctx.applyHighlights = applyHighlights;
-            if (Number.isFinite(segment.highlightAtMs)) {
-              const scheduled = (async () => {
-                await sleepUntil(start + segment.highlightAtMs);
-                await applyHighlights();
-              })();
-              await Promise.all([segment.run(ctx), scheduled]);
-            } else {
-              await segment.run(ctx);
-              if (!highlightsApplied) await applyHighlights();
-            }
+        const ctx = makeSceneContext(side, sceneId, start);
+        let highlightAtMs = null;
+        let highlightsApplied = false;
+        const applyHighlights = async () => {
+          if (highlightsApplied) return;
+          highlightsApplied = true;
+          const outcome = await highlightRegion(side.page, highlights).catch(() => null);
+          const items = outcome?.items ?? highlights.map((item) => ({
+            found: false,
+            selector: item.selector ?? null,
+            badge: item.badge ?? null,
+          }));
+          const found = items
+            .filter((item) => item.found)
+            .map((item) => {
+              const rest = { ...item };
+              delete rest.found;
+              return rest;
+            });
+          for (const item of items.filter((entry) => !entry.found)) {
+            side.checks.missingSelectors.push({
+              side: side.name,
+              scene: sceneId,
+              selector: item.selector == null ? 'null' : JSON.stringify(item.selector),
+              action: 'highlight',
+            });
+          }
+          side.checks[`highlightScene${sceneId}`] = found[0] ?? null;
+          side.checks[`highlightsScene${sceneId}`] = found;
+          highlightAtMs = Date.now() - start;
+        };
+        if (highlights.length > 0) {
+          ctx.applyHighlights = applyHighlights;
+          if (Number.isFinite(segment.highlightAtMs)) {
+            const scheduled = (async () => {
+              await sleepUntil(start + segment.highlightAtMs);
+              await applyHighlights();
+            })();
+            await Promise.all([segment.run(ctx), scheduled]);
           } else {
             await segment.run(ctx);
+            if (!highlightsApplied) await applyHighlights();
           }
-          return { actionMs: Date.now() - start, highlightAtMs };
-        }));
-        const actionMsBySide = sideStates.map((state) => state.actionMs);
+        } else {
+          await segment.run(ctx);
+        }
+        let actionMs = Date.now() - start;
         if (isLastSegment) {
-          const afterSide = sides.find((side) => side.name === 'after');
-          if (afterSide && !(`highlightScene${sceneId}` in afterSide.checks)) {
-            afterSide.checks[`highlightScene${sceneId}`] = null;
+          if (!(`highlightScene${sceneId}` in side.checks)) {
+            side.checks[`highlightScene${sceneId}`] = null;
           }
-          if (afterSide && !(`highlightsScene${sceneId}` in afterSide.checks)) {
-            afterSide.checks[`highlightsScene${sceneId}`] = [];
+          if (!(`highlightsScene${sceneId}` in side.checks)) {
+            side.checks[`highlightsScene${sceneId}`] = [];
           }
         }
         if (isLastSegment || highlights.length > 0) {
           const proofSuffix = isLastSegment ? '' : `-seg${segmentIndex + 1}`;
-          for (let sideIndex = 0; sideIndex < sides.length; sideIndex++) {
-            const side = sides[sideIndex];
-            const proofStart = Date.now();
-            await side.page.screenshot({
-              path: path.join(proofDir, `${side.name}-scene${sceneId}${proofSuffix}.png`),
-              timeout: 5000,
-            }).catch(() => {});
-            actionMsBySide[sideIndex] += Date.now() - proofStart;
-          }
+          const proofStart = Date.now();
+          await side.page.screenshot({
+            path: path.join(proofDir, `${side.name}-scene${sceneId}${proofSuffix}.png`),
+            timeout: 5000,
+          }).catch(() => {});
+          actionMs += Date.now() - proofStart;
         }
         await sleepUntil(start + segment.durationMs);
         const durationSec = Number((segment.durationMs / 1000).toFixed(3));
-        for (let sideIndex = 0; sideIndex < sides.length; sideIndex++) {
-          const side = sides[sideIndex];
-          const actionMs = actionMsBySide[sideIndex];
-          if (actionMs > segment.durationMs) {
-            side.checks.overruns.push({
-              scene: sceneId,
-              fixture: segment.fixture,
-              actionMs,
-              durationMs: segment.durationMs,
-            });
-          }
-          const highlightAtMs = sideStates[sideIndex].highlightAtMs;
-          side.recordedSegments.push({
+        if (actionMs > segment.durationMs) {
+          side.checks.overruns.push({
             scene: sceneId,
             fixture: segment.fixture,
-            wallStartMs: start,
-            durationSec,
             actionMs,
-            ...(highlightAtMs == null ? {} : { highlightAtMs }),
+            durationMs: segment.durationMs,
           });
         }
+        side.recordedSegments.push({
+          scene: sceneId,
+          fixture: segment.fixture,
+          wallStartMs: start,
+          durationSec,
+          actionMs,
+          ...(highlightAtMs == null ? {} : { highlightAtMs }),
+        });
       }
     }
     await sleep(END_PAD_MS);
-    await Promise.all(sides.map((side) => {
-      side.endWallMs = Date.now();
-      return side.context.close().catch(() => {});
-    }));
-    for (const side of sides) {
-      const videoPath = await side.page.video().path();
-      const rawDurationSec = probeRawDuration(videoPath);
-      fs.copyFileSync(videoPath, side.name === 'before' ? beforeFile : afterFile);
-      side.checks.clipSeconds = Number(rawDurationSec.toFixed(2));
-      side.checks.segments = computeSegmentWindows(
-        videoPath,
-        rawDurationSec,
-        side.recordedSegments,
-        side.endWallMs,
-      );
-      side.checks.sceneStarts = timeline.starts;
-      side.checks.sceneDurations = timeline.durations;
-    }
-    return { before: sides[0].checks, after: sides[1].checks };
+    side.endWallMs = Date.now();
+    await side.context.close().catch(() => {});
+    const videoPath = await side.page.video().path();
+    const rawDurationSec = probeRawDuration(videoPath);
+    fs.copyFileSync(videoPath, afterFile);
+    side.checks.clipSeconds = Number(rawDurationSec.toFixed(2));
+    side.checks.segments = computeSegmentWindows(
+      videoPath,
+      rawDurationSec,
+      side.recordedSegments,
+      side.endWallMs,
+    );
+    side.checks.sceneStarts = timeline.starts;
+    side.checks.sceneDurations = timeline.durations;
+    return side.checks;
   } finally {
-    await Promise.all(sides.map((side) => side.context.close().catch(() => {})));
+    if (side) await side.context.close().catch(() => {});
     await browser.close().catch(() => {});
-    for (const side of sides) fs.rmSync(side.tmpDir, { recursive: true, force: true });
+    if (side) fs.rmSync(side.tmpDir, { recursive: true, force: true });
   }
 }
 
 function buildCompositeArgs({
-  beforeFile,
   afterFile,
   outFile,
   captionFiles,
-  beforeLabel,
-  afterLabel,
+  headerFile,
   font,
   sceneSpecs,
-  beforeWindows,
   afterWindows,
   transitionSec,
   starts,
@@ -1243,71 +1222,58 @@ function buildCompositeArgs({
   }
   const count = segments.length;
   const filters = [];
-  filters.push(`[0:v]split=${count}${segments.map((_, i) => `[braw${i}]`).join('')}`);
-  filters.push(`[1:v]split=${count}${segments.map((_, i) => `[araw${i}]`).join('')}`);
-  const sides = [
-    { name: 'b', raw: 'braw', windows: beforeWindows },
-    { name: 'a', raw: 'araw', windows: afterWindows },
-  ];
-  for (const side of sides) {
-    for (let i = 0; i < count; i++) {
-      const win = side.windows[i];
-      const plannedDurationSec = segments[i].durationSec;
-      const sourceDurationSec = Math.min(plannedDurationSec, win.durationSec ?? plannedDurationSec);
-      const padSec = plannedDurationSec - sourceDurationSec;
-      const padFilter = padSec > 0.0005
-        ? `tpad=stop_mode=clone:stop_duration=${(padSec + 0.1).toFixed(3)},trim=duration=${plannedDurationSec},setpts=PTS-STARTPTS,`
-        : '';
+  filters.push(`[0:v]split=${count}${segments.map((_, i) => `[raw${i}]`).join('')}`);
+  for (let i = 0; i < count; i++) {
+    const win = afterWindows[i];
+    const plannedDurationSec = segments[i].durationSec;
+    const sourceDurationSec = Math.min(plannedDurationSec, win.durationSec ?? plannedDurationSec);
+    const padSec = plannedDurationSec - sourceDurationSec;
+    const padFilter = padSec > 0.0005
+      ? `tpad=stop_mode=clone:stop_duration=${(padSec + 0.1).toFixed(3)},trim=duration=${plannedDurationSec},setpts=PTS-STARTPTS,`
+      : '';
+    filters.push(
+      `[raw${i}]trim=start=${win.startSec}:duration=${sourceDurationSec},setpts=PTS-STARTPTS,`
+      + `fps=${SEGMENT_FPS},${padFilter}scale=1280:800,pad=1280:900:0:44:color=0x101010,format=yuv420p,settb=AVTB[seg${i}]`,
+    );
+  }
+  for (let sceneIndex = 0; sceneIndex < sceneSpecs.length; sceneIndex++) {
+    const indices = segments
+      .map((segment, index) => (segment.sceneIndex === sceneIndex ? index : -1))
+      .filter((index) => index >= 0);
+    if (indices.length === 1) {
+      filters.push(`[seg${indices[0]}]null[scene${sceneIndex}]`);
+    } else {
       filters.push(
-        `[${side.raw}${i}]trim=start=${win.startSec}:duration=${sourceDurationSec},setpts=PTS-STARTPTS,`
-        + `fps=${SEGMENT_FPS},${padFilter}scale=960:600,pad=960:700:0:44:color=0x101010,format=yuv420p,settb=AVTB[${side.name}seg${i}]`,
+        `${indices.map((index) => `[seg${index}]`).join('')}`
+        + `concat=n=${indices.length}:v=1:a=0[scene${sceneIndex}]`,
       );
     }
   }
-  for (let sceneIndex = 0; sceneIndex < sceneSpecs.length; sceneIndex++) {
-    for (const side of sides) {
-      const indices = segments
-        .map((segment, index) => (segment.sceneIndex === sceneIndex ? index : -1))
-        .filter((index) => index >= 0);
-      if (indices.length === 1) {
-        const label = `${side.name}scene${sceneIndex}`;
-        filters.push(`[${side.name}seg${indices[0]}]null[${label}]`);
-      } else {
-        filters.push(
-          `${indices.map((index) => `[${side.name}seg${index}]`).join('')}`
-          + `concat=n=${indices.length}:v=1:a=0[${side.name}scene${sceneIndex}]`,
-        );
-      }
-    }
-    filters.push(`[bscene${sceneIndex}][ascene${sceneIndex}]hstack=inputs=2[stack${sceneIndex}]`);
-  }
-  let previous = '[stack0]';
+  let previous = '[scene0]';
   let accumulated = Number((sceneSpecs[0].segments.reduce((sum, segment) => sum + segment.durationMs, 0) / 1000).toFixed(3));
   for (let i = 1; i < sceneSpecs.length; i++) {
     const sceneDuration = Number((sceneSpecs[i].segments.reduce((sum, segment) => sum + segment.durationMs, 0) / 1000).toFixed(3));
     const offset = Math.max(0, accumulated - transitionSec).toFixed(3);
     const outLabel = i === sceneSpecs.length - 1 ? '[xfaded]' : `[x${i}]`;
     filters.push(
-      `${previous}[stack${i}]xfade=transition=fade:duration=${transitionSec.toFixed(3)}:offset=${offset}${outLabel}`,
+      `${previous}[scene${i}]xfade=transition=fade:duration=${transitionSec.toFixed(3)}:offset=${offset}${outLabel}`,
     );
     previous = outLabel;
     accumulated = accumulated + sceneDuration - transitionSec;
   }
   const drawFilters = [
-    'drawbox=x=0:y=0:w=1920:h=44:color=0x1b1b1b:t=fill',
-    'drawbox=x=0:y=644:w=1920:h=56:color=0x151515:t=fill',
-    'drawbox=x=959:y=0:w=2:h=700:color=0x555555:t=fill',
-    `drawtext=fontfile=${font}:text='${TEXT.before} (${beforeLabel})':fontcolor=white:fontsize=22:x=480-text_w/2:y=10`,
-    `drawtext=fontfile=${font}:text='${TEXT.after} (${afterLabel})':fontcolor=white:fontsize=22:x=1440-text_w/2:y=10`,
+    'drawbox=x=0:y=0:w=1280:h=44:color=0x1b1b1b:t=fill',
+    'drawbox=x=0:y=844:w=1280:h=56:color=0x151515:t=fill',
+    `drawtext=fontfile=${font}:textfile=${headerFile}:fontcolor=white:fontsize=22:x=(w-text_w)/2:y=10`,
     ...captionFiles.map((file, i) => {
       const end = i + 1 < starts.length ? starts[i + 1] : totalSeconds;
-      return `drawtext=fontfile=${font}:textfile=${file}:fontcolor=0xf0f0f0:fontsize=22:x=(w-text_w)/2:y=661:enable='gte(t,${starts[i]})*lt(t,${end})'`;
+      return `drawtext=fontfile=${font}:textfile=${file}:fontcolor=0xf0f0f0:fontsize=22:x=(w-text_w)/2:y=861:enable='gte(t,${starts[i]})*lt(t,${end})'`;
     }),
   ];
   filters.push(`[${previous.slice(1, -1)}]${drawFilters.join(',')}[v]`);
   return [
     '-y', '-hide_banner', '-loglevel', 'error',
-    '-i', beforeFile, '-i', afterFile,
+    '-i', afterFile,
     '-filter_complex', filters.join(';'),
     '-map', '[v]', '-t', String(totalSeconds),
     '-r', String(SEGMENT_FPS), '-threads', '1', '-c:v', 'libvpx', '-b:v', '2400k', '-crf', '10', '-deadline', 'good', '-cpu-used', '2',
@@ -1315,23 +1281,22 @@ function buildCompositeArgs({
   ];
 }
 
-function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel, font, beforeChecks, afterChecks, timeline) {
+function composite(afterFile, outFile, captionsDir, font, afterChecks, timeline) {
   fs.mkdirSync(captionsDir, { recursive: true });
+  const headerFile = path.join(captionsDir, 'header.txt');
+  fs.writeFileSync(headerFile, TEXT.header);
   const files = SCENE_CAPTIONS.map((text, i) => {
     const f = path.join(captionsDir, `caption-${i + 1}.txt`);
     fs.writeFileSync(f, text);
     return f;
   });
   const args = buildCompositeArgs({
-    beforeFile,
     afterFile,
     outFile,
     captionFiles: files,
-    beforeLabel,
-    afterLabel,
+    headerFile,
     font,
     sceneSpecs: SCENE_SPECS,
-    beforeWindows: beforeChecks.segments,
     afterWindows: afterChecks.segments,
     transitionSec: TRANSITION_SEC,
     starts: timeline.starts,
@@ -1346,37 +1311,29 @@ async function main() {
   const options = parseOptions(process.argv.slice(2));
   const font = resolveFont(LOCALE);
   const outDir = path.resolve(options.outDir);
-  const baseRef = options.baseRef || defaultBaseRef();
-  const beforeLabel = refLabel(baseRef);
   const afterLabel = refLabel(options.afterRef, options.afterRef === 'HEAD' ? 'HEAD' : '');
   const proofDir = process.env.PROOF_DIR || path.join(outDir, 'proof');
   const captionsDir = path.join(outDir, 'captions');
   fs.mkdirSync(outDir, { recursive: true });
   fs.mkdirSync(proofDir, { recursive: true });
-  const beforeFile = path.join(outDir, 'changes-before.webm');
   const afterFile = path.join(outDir, 'changes-after.webm');
   const outFile = path.join(outDir, 'demo-changes.webm');
   const timeline = computeTimeline(SCENE_SPECS, TRANSITION_SEC);
 
-  const { before, after } = await recordChanges(options, proofDir, beforeFile, afterFile);
-  composite(
-    beforeFile,
-    afterFile,
-    outFile,
-    captionsDir,
-    beforeLabel,
-    afterLabel,
-    font,
-    before,
-    after,
-    timeline,
-  );
+  const after = await recordChanges(options, proofDir, afterFile);
+  composite(afterFile, outFile, captionsDir, font, after, timeline);
   const summary = {
-    before,
+    mode: 'single-screen',
     after,
     output: {
       file: outFile,
+      mode: 'single-screen',
+      screen: 'after',
+      afterOnly: true,
+      width: 1280,
+      height: 900,
       locale: LOCALE,
+      header: TEXT.header,
       scenes: SCENE_CAPTIONS,
       sceneHighlights: SCENE_SPECS.map((scene) => scene.highlight),
       sceneHighlightItems: SCENE_SPECS.map((scene) => scene.highlightItems),
@@ -1384,8 +1341,7 @@ async function main() {
       sceneDurations: timeline.durations,
       transitionSeconds: TRANSITION_SEC,
       durationSeconds: timeline.total,
-      baseRef,
-      beforeLabel,
+      afterRef: options.afterRef,
       afterLabel,
     },
   };
@@ -1393,7 +1349,7 @@ async function main() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-export { buildCompositeArgs, computeSegmentWindows, computeTimeline, probeRawDuration, SCENE_SPECS, TRANSITION_SEC };
+export { buildCompositeArgs, computeSegmentWindows, computeTimeline, LOCALE_TEXT, probeRawDuration, SCENE_SPECS, TRANSITION_SEC };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
