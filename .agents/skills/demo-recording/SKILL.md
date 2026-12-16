@@ -170,7 +170,7 @@ commands and URL navigation. Wrappers are hidden by injected CSS, so fixture,
 stress, renderer, and locale states use query parameters.
 
 - Overview: filter clear, sort, row select, operator open, dock suggestion, banner.
-- Timeline: zoom, shortcuts, WASD, wheel pan, Shift+P hints, measure on and off,
+- Timeline: zoom, shortcuts, WASD, wheel pan, Shift+P lane pin, hints dock from the Performance analysis trigger, measure on and off,
   display controls and depth, trace and operator selectors, marquee, Alt-drag,
   right-click menu, card metric, lane pin, collapse, utilization tip, overview
   chart hover, counter tooltip, detail panel, gutter resize, event hover.
@@ -182,8 +182,8 @@ stress, renderer, and locale states use query parameters.
   file, navigate, and assembly selectors.
 - Source diff: baseline select, compare enter and exit, search, navigation,
   sorting, compare report and operator selects.
-- Roofline: AIV and AIC legend toggles with state checks, knee, point, and mix
-  tooltips, Speed of Light tooltip.
+- Roofline: AIV and AIC legend toggles with state checks, knee and point
+  tooltips, mix labels, Speed of Light tooltip.
 - Memory: heat tab switch, metric picker, cell tooltip fields, topology zoom,
   unit hover, metric selector, fullscreen enter and exit.
 - Dense trace: wheel scroll, zoom, measure, display controls, trace selector,

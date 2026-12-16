@@ -24,10 +24,22 @@ run() {
   node agent.mjs "$@" --out-dir "$OUT_DIR" 2>&1 | tee -a "$LOG"
 }
 
+STOP_AGENT=0
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  if [[ "$STOP_AGENT" == 1 ]]; then
+    node agent.mjs stop --out-dir "$OUT_DIR" >/dev/null 2>&1 || true
+  fi
+  exit "$status"
+}
+trap cleanup EXIT INT TERM
+
 SAMPLE="$BASE_URL/?fixture=sample&locale=en"
 
 # a. Intro and fixture switching
 run start "$SAMPLE" "$VIDEO"
+STOP_AGENT=1
 run say "This is the profiling report playground. It opens bundled report fixtures by URL."
 run highlight '[data-testid="profiling-report"]' 'Profiling report' 2200
 run wait 6200
@@ -64,20 +76,29 @@ run snapshot overview-sort
 run click '.pr-operator-overview__row .pr-operator-overview__op-name:has-text("add_custom")'
 run wait 1000
 run snapshot overview-operator-open
+run click '[data-testid="tab-overview"]'
+run wait 500
 run say "The dock carries the optimization suggestion trigger, and the banner marks an underutilized operator."
 run highlight '[data-testid="operator-overview-dock"]' 'Overview dock' 2400
 run wait 2800
 run snapshot overview-dock
+run goto "$BASE_URL/?fixture=example&locale=en"
+run wait 4600
 run click '[data-testid="tab-overview"]'
-run wait 500
+run wait 600
 run highlight '[data-testid="operator-overview-banner"]' 'Underutilization banner' 2000
 run wait 2300
+run snapshot overview-banner
+run goto "$SAMPLE"
+run wait 4800
+run click '[data-testid="tab-overview"]'
+run wait 600
 run click '[data-testid="overview-optimize-trigger"]'
 run wait 800
 run snapshot overview-suggestion
 run wait 1000
 
-# c. Timeline toolbar, WASD, wheel, Shift+P, marquee, Alt measure, context menu
+# c. Timeline toolbar, WASD, wheel, hints trigger, marquee, Alt measure, context menu
 run say "The Timeline tab shows traces with zoom, shortcuts, display controls, trace selector, operator selector, and editing gestures."
 run click '[data-testid="tab-timeline"]'
 run wait 5200
@@ -98,7 +119,7 @@ run click '[data-testid="zoom-out"]'
 run wait 650
 run click '[data-testid="zoom-to-fit"]'
 run wait 900
-run say "Keyboard gestures pan with W, A, S, and D, and Shift plus P toggles the performance hints dock."
+run say "Keyboard gestures pan with W, A, S, and D. The Performance analysis trigger opens the hints dock."
 run press KeyD
 run wait 350
 run press KeyS
@@ -109,7 +130,7 @@ run press KeyW
 run wait 700
 run wheel '[data-testid="swim-body"]' 0 240 3
 run wait 700
-run press Shift+P
+run click '[data-testid="performance-hints-trigger"]'
 run wait 900
 run snapshot hints-dock
 run highlight '[data-testid="performance-hints-dock"]' 'Performance hints dock' 2200
@@ -119,7 +140,7 @@ run wait 700
 run snapshot hints-expanded
 run click '[data-testid="performance-hints-close"]'
 run wait 700
-run press Shift+P
+run click '[data-testid="toggle-shortcuts"]'
 run wait 800
 run snapshot shortcuts
 run click '[data-testid="shortcut-help-close"]'
@@ -127,7 +148,7 @@ run wait 700
 run click '[data-testid="toggle-display-control"]'
 run wait 700
 run snapshot display-control
-run click '[data-testid="connection-level-help"]'
+run hover '.pr-toolbar__display-help' 0.5 0.5
 run wait 700
 run snapshot connection-help
 run click '[data-testid="time-display-mode"]'
@@ -162,12 +183,19 @@ run wait 700
 run snapshot measure-off
 
 # d. Timeline cards and panels
-run say "Cards show event tooltips, metric selectors, lane gutters with pin, collapse, utilization tooltip, and overview charts with counter tooltips."
+run say "Cards show event tooltips, metric selectors, lane gutters with pin, collapse, utilization tooltip, and overview chart hover."
 run highlight '[data-testid^="card-strip-"]' 'Timeline cards' 2200
 run wait 2400
-run hover '[data-testid^="card-strip-"]' 0.5 0.5
+run click '[data-testid="zoom-to-fit"]'
+run wait 1200
+run hover '[data-testid="swim-body"]' 0.594 0.34
 run wait 800
 run snapshot event-tooltip
+run clickAt '[data-testid="swim-body"]' 0.594 0.34
+run wait 900
+run snapshot detail-panel
+run click '[data-testid="detail-panel-close"]'
+run wait 600
 run click '[data-testid="card-metric-select"]'
 run wait 600
 run snapshot card-metric-menu
@@ -185,19 +213,10 @@ run wait 800
 run snapshot lane-collapsed
 run click '[data-testid^="gutter-collapse-"]'
 run wait 700
-run say "Overview charts hover shows samples and the counter hover surface shows per-counter values."
+run say "Overview charts hover shows samples."
 run hover '[data-testid="overview-chart-col"]' 0.45 0.5
 run wait 900
 run snapshot overview-chart-hover
-run hover '[data-testid="counter-hover-clip"]' 0.4 0.5
-run wait 900
-run snapshot counter-tooltip
-run hover '[data-testid^="card-strip-"]' 0.5 0.5
-run click '[data-testid^="card-strip-"]'
-run wait 900
-run snapshot detail-panel
-run click '[data-testid="detail-panel-close"]'
-run wait 600
 run hover '[data-testid="gutter-resize-handle"]' 0.5 0.5
 run drag '[data-testid="gutter-resize-handle"]' 0.5 0.5 0.6 0.5
 run wait 700
@@ -314,9 +333,6 @@ run wait 2500
 run hover '[data-testid="source-metric-bar"]' 0.5 0.5
 run wait 850
 run snapshot source-metric-tooltip
-run hover '[data-testid="source-metric-stack-bar"]' 0.5 0.5
-run wait 850
-run snapshot source-stack-tooltip
 run rclick '[data-testid="sudu-editor-host"]' 0.45 0.45
 run wait 800
 run snapshot sudu-context-menu
@@ -417,7 +433,6 @@ run wait 500
 run click '[data-testid="compare-operator-menu"] [role="option"]'
 run wait 700
 run snapshot compare-selects
-run press Escape
 run highlight '[data-testid="source-diff-view"]' 'Source diff compare' 2600
 run wait 2900
 run click '[data-testid="compare-exit"]'
@@ -425,7 +440,7 @@ run wait 900
 run snapshot source-diff-exited
 
 # j. Roofline and SOL
-run say "The Roofline fixture shows legend group toggles with real series effect, point, knee, mix, and SOL tooltips."
+run say "The Roofline fixture shows legend group toggles with real series effect, point and knee tooltips, and mix labels."
 run goto "$BASE_URL/?fixture=roofline_multi&locale=en"
 run wait 5200
 run snapshot roofline
@@ -451,17 +466,32 @@ run snapshot roofline-legend-item
 run hover '[data-testid="roofline-mix"]' 0.5 0.5
 run wait 750
 run snapshot roofline-mix
+run say "The emulation fixture adds the Speed of Light card with per-metric tooltips."
+run goto "$BASE_URL/?fixture=simt_roofline&locale=en"
+run wait 5200
+run snapshot sol
 run hover '[data-testid="sol-track"]' 0.5 0.5
 run wait 750
 run snapshot sol-tooltip
 run highlight '[data-testid="sol-card"]' 'Speed of Light card' 2200
 run wait 2500
 
-# k. Memory fixture: heat tabs, metric, hover tooltip, topology
-run say "The gelu fixture adds memory heat maps with tabs, view metric picker, detailed hover fields, and topology zoom and fullscreen."
+# k. Memory fixture: topology fullscreen, heat tabs, heat view metric, tooltips, metric menu
+run say "The gelu fixture adds a fullscreen topology with memory heat maps, tabs, view metric picker, and detailed hover fields."
 run goto "$BASE_URL/?fixture=gelu&locale=en"
 run wait 5000
 run snapshot gelu
+run say "Counter lanes show per-counter values on hover."
+run wheel '[data-testid="swim-body"]' 0 900 30
+run wait 900
+run hover '[data-testid="swimlane"]' 0.45 0.693
+run wait 900
+run snapshot counter-tooltip
+run click '[data-testid="topology-zoom-in"]'
+run wait 700
+run click '[data-testid="topology-fullscreen"]'
+run wait 1100
+run snapshot heat-fullscreen-topology
 run highlight '[data-testid="memory-heatmap-panel"]' 'Memory heatmap' 2200
 run wait 2500
 run click '[data-testid="heat-tab-ub"]'
@@ -478,12 +508,7 @@ run press Escape
 run hover '[data-testid="heat-grid"]' 0.45 0.45
 run wait 950
 run snapshot heat-cell-tooltip
-run click '[data-testid="topology-zoom-in"]'
-run wait 700
-run click '[data-testid="topology-fullscreen"]'
-run wait 1100
-run snapshot heat-fullscreen-topology
-run hover '[data-testid="memory-unit-ub"]' 0.5 0.5
+run hover '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-unit-ub"]' 0.5 0.5
 run wait 800
 run snapshot topology-unit-hover
 run click '[data-testid="topology-fullscreen-back"]'
@@ -493,12 +518,12 @@ run wait 500
 run snapshot topology-metric-menu
 run press Escape
 
-# l. Dense FFN: scroll, measure, display controls, trace selector, event hover, detail, hints
-run say "The Dense FFN fixture loads a large timeline with scrolling, measure, display controls, trace selector, event hover, details, and hints."
+# l. Dense FFN: scroll, measure, display controls, event hover, detail
+run say "The Dense FFN fixture loads a large timeline with scrolling, measure, display controls, event hover, and details."
 run goto "$BASE_URL/?fixture=ffn_dense&locale=en"
 run wait 5000
 run snapshot dense
-run wheel '[data-testid="swim-body"]' 0 420 4
+run wheel '[data-testid="swim-body"]' 0 420 1
 run wait 900
 run snapshot dense-scroll
 run click '[data-testid="zoom-in"]'
@@ -514,31 +539,24 @@ run wait 650
 run snapshot dense-display-control
 run click '[data-testid="display-control-close"]'
 run wait 550
-run click '[data-testid="toggle-timeline-trace"]'
-run wait 600
-run snapshot dense-trace-selector
-run press Escape
-run hover '[data-testid^="card-strip-"]' 0.5 0.5
+run hover '[data-testid="swim-body"]' 0.32 0.12
 run wait 850
 run snapshot dense-event-hover
-run click '[data-testid^="card-strip-"]'
+run clickAt '[data-testid="swim-body"]' 0.32 0.12
 run wait 800
 run snapshot dense-detail
 run click '[data-testid="detail-panel-close"]'
 run wait 600
-run press Shift+P
-run wait 850
-run snapshot dense-hints
-run click '[data-testid="performance-hints-close"]'
-run wait 650
 run click '[data-testid="zoom-to-fit"]'
 run wait 1400
 
-# m. CSV-only report, export dialog
-run say "The exp fixture is a metrics-only pack with CSV tables. I open the CSV details, search fields, and view full CSV."
+# m. Metrics-only report CSV details, export dialog
+run say "The exp fixture is a metrics-only pack. I open memory CSV details, search fields, and view full CSV."
 run goto "$BASE_URL/?fixture=exp&locale=en"
 run wait 5200
 run snapshot csv-report
+run click '[data-testid="topology-details"]'
+run wait 700
 run highlight '[data-testid="csv-field-list"]' 'CSV field list' 2200
 run wait 2500
 run click '[data-testid="csv-tabs"] button:nth-of-type(2)'
@@ -596,3 +614,4 @@ run goto "$BASE_URL/?fixture=stress&scale=medium&renderer=canvas&locale=en"
 run wait 5200
 run snapshot locale-en
 run stop
+STOP_AGENT=0
