@@ -34,7 +34,7 @@ All scripts resolve the repo root from their own path. Run them from anywhere.
 
 ## Mode 1: weekly single-screen changes
 
-Record five UI scenes from current HEAD with yellow feature accents, then
+Record three UI scenes from current HEAD with yellow feature accents, then
 composite a single-screen 1280x900 WebM with a localized top header band and
 bottom caption band. The 1280x800 app clip sits at y=44.
 
@@ -96,12 +96,13 @@ Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
 
 Edit `SCENE_SPECS` and the `runScene*` functions in `scripts/changes.mjs` to
 match the changes of the week. Each scene's duration is the sum of its
-segments' `durationMs`; current scene totals are 11, 12, 12, 11, and 19.6 s.
+segments' `durationMs`; current scene totals are 9, 6.5, and 9 s.
 Each `SCENE_SPECS` entry has a `caption` and `segments`; each segment has
 `fixture`, `durationMs`, `run`, and optional `highlights` applied on the
 single-screen clip. Localized header, badges, and captions live in
-`LOCALE_TEXT`. Scene 3 highlights only its final `simt_roofline` segment;
-scene 4 has no highlights. A segment may pass one highlight object or an array.
+`LOCALE_TEXT`. Scene 1 highlights the assembly pane, scene 2 the SOL card,
+and scene 3 the Sub-Core CounterTrack and trace selector. A segment may pass
+one highlight object or an array.
 Each highlight accepts:
 `{ selector: '[data-testid="..."]' }`, a fallback list
 `{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
@@ -118,9 +119,9 @@ object or null, plus `highlightsSceneN` and summary `sceneHighlightItems` arrays
 Run `scripts/changes.mjs` directly against an existing server with
 `--after-url`, `--after-ref`, and `--out-dir`, or with `AFTER_URL`, `AFTER_REF`,
 and `DEMO_OUT_DIR`.
-Set `DEMO_LOCALE=zh|en` (default `zh`) to select URLs, header, badges,
-captions, and the AICore utilization text check. For `zh`, `changes.mjs` resolves a CJK-capable
-font from installed candidates or `fc-list :lang=zh`; override with
+Set `DEMO_LOCALE=zh|en` (default `zh`) to select URLs, header, badges, and
+captions. For `zh`, `changes.mjs` resolves a CJK-capable font from installed
+candidates or `fc-list :lang=zh`; override with
 `FFMPEG_FONT=<path>`. `en` keeps DejaVu Sans at
 `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`.
 Run `narrate-changes.py` directly with configurable paths:
@@ -264,14 +265,11 @@ Skipped because headless Chromium cannot drive them safely: native OS file
 pickers for Open file, baseline report file, and source workspace pick; the
 external User guide link; and native browser dialogs.
 
-`scripts/changes.mjs` shows this week's five scenes: assembly syntax colouring;
-source-diff baseline pick, compare search, navigation, sort, selects, and exit;
-roofline legend toggles and tooltips plus Speed of Light on the final segment;
-memory heat tabs, metric picker, hover fields, and topology zoom and fullscreen
-with no highlight; gelu timeline detail, scroll, card metric, CounterTrack
-tooltip, plus sample lane controls, overview hover, measure, zoom, and context
-menu. Each scene keeps its caption, per-segment highlights and badges, and
-checks JSON entries aligned with the scene's `durationMs` totals.
+`scripts/changes.mjs` shows this week's three scenes: assembly syntax colouring
+with the SIMD Stall Sampling stack-bar hover tooltip; opening the Speed of
+Light card and hovering its track tooltip; gelu Sub-Core CounterTrack hover
+plus the single-trace selector. Each scene keeps its caption, highlights and
+badges, and checks JSON entries aligned with the scene's `durationMs` totals.
 
 ## Environment variables
 

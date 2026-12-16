@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* global document, window */
-// Records the current single-screen app for the 5 UI changes,
+// Records the current single-screen app for the 3 UI changes,
 // then composites a 1280x900 WebM with a localized header, feature accents, and per-scene captions.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,17 +102,13 @@ function refLabel(ref, name = '') {
 const LOCALE_TEXT = {
   zh: {
     header: '新增内容',
-    aicoreUtilization: 'AICore 并行使用率',
     captions: [
-      '汇编：指令、寄存器与立即数已按语法着色',
-      '源码对比：从第 1 行打开，滚动保持同步',
+      '汇编：指令、寄存器与立即数已按语法着色；SIMD Stall Sampling 堆叠条可悬浮查看提示',
       '新增 Speed Of Light 卡片：Cube、Vector、Memory 进度条与悬浮提示',
-      '内存视图本次区间无改动',
-      '子核利用率改为阶梯式 CounterTrack；单轨迹显示流水视图选择器',
+      '新增子核利用率阶梯式 CounterTrack；单轨迹显示流水视图选择器',
     ],
     badges: {
       syntaxColours: '新增 · 语法高亮',
-      fromRow1ScrollSync: '从第 1 行打开 · 滚动同步',
       sol: '新增 · SOL',
       counterTrack: '新增 · CounterTrack',
       traceSelector: '新增 · trace selector',
@@ -120,17 +116,13 @@ const LOCALE_TEXT = {
   },
   en: {
     header: "What's new",
-    aicoreUtilization: 'AICore utilization',
     captions: [
-      'Assembly: instructions, registers and immediates are syntax-coloured',
-      'Source diff: opens at row 1 with synchronized scrolling',
+      'Assembly: syntax-coloured instructions, registers and immediates; hover the SIMD Stall Sampling stack bar for its tooltip',
       'New Speed Of Light card: Cube, Vector and Memory bars with tooltip',
-      'Memory view: no changes in this range',
       'Sub-Core utilization uses step-after CounterTrack; single trace shows pipeline selector',
     ],
     badges: {
       syntaxColours: 'NEW · syntax colours',
-      fromRow1ScrollSync: 'FROM ROW 1 · scroll sync',
       sol: 'NEW · SOL',
       counterTrack: 'NEW · CounterTrack',
       traceSelector: 'NEW · trace selector',
@@ -143,10 +135,10 @@ const SCENE_SPECS = [
   {
     caption: TEXT.captions[0],
     segments: [{
-      fixture: 'sample',
-      durationMs: 11000,
+      fixture: 'gelu',
+      durationMs: 9000,
       run: runScene1,
-      highlightAtMs: 6500,
+      highlightAtMs: 5000,
       highlights: [{
         selector: '[data-testid="source-pane-asm"]',
         badge: TEXT.badges.syntaxColours,
@@ -157,62 +149,38 @@ const SCENE_SPECS = [
   {
     caption: TEXT.captions[1],
     segments: [{
-      fixture: 'source-diff',
-      durationMs: 12000,
-      run: runScene2,
+      fixture: 'simt_roofline',
+      durationMs: 6500,
+      run: runScene2Sol,
       highlights: [{
-        selector: '[data-testid="source-diff-view"]',
-        badge: TEXT.badges.fromRow1ScrollSync,
-        tone: 'neutral',
-        badgeAnchor: { x: 20, y: 158 },
+        selector: '[data-testid="sol-card"]',
+        badge: TEXT.badges.sol,
+        badgeAnchor: { x: 1025, y: 421 },
       }],
     }],
   },
   {
     caption: TEXT.captions[2],
-    segments: [
-      { fixture: 'roofline_multi', durationMs: 8000, run: runScene3Roofline },
-      {
-        fixture: 'simt_roofline',
-        durationMs: 4000,
-        run: runScene3Sol,
-        highlights: [{
-          selector: '[data-testid="sol-card"]',
-          badge: TEXT.badges.sol,
-          badgeAnchor: { x: 1025, y: 421 },
-        }],
-      },
-    ],
-  },
-  {
-    caption: TEXT.captions[3],
-    segments: [{ fixture: 'gelu', durationMs: 11000, run: runScene4 }],
-  },
-  {
-    caption: TEXT.captions[4],
-    segments: [
-      {
-        fixture: 'gelu',
-        durationMs: 10000,
-        run: runScene5Gelu,
-        highlights: [
-          {
-            selector: [
-              '[data-testid="card-strip-p-subcore-util"]',
-              '[data-testid="gutter-lane-t-subcore-AIC"]',
-            ],
-            badge: TEXT.badges.counterTrack,
-            badgeAnchor: { x: 300, y: 562 },
-          },
-          {
-            selector: '[data-testid="timeline-trace-selector"]',
-            badge: TEXT.badges.traceSelector,
-            badgeAnchor: { x: 300, y: 170 },
-          },
-        ],
-      },
-      { fixture: 'sample', durationMs: 9600, run: runScene5Sample },
-    ],
+    segments: [{
+      fixture: 'gelu',
+      durationMs: 9000,
+      run: runScene3,
+      highlights: [
+        {
+          selector: [
+            '[data-testid="card-strip-p-subcore-util"]',
+            '[data-testid="gutter-lane-t-subcore-AIC"]',
+          ],
+          badge: TEXT.badges.counterTrack,
+          badgeAnchor: { x: 300, y: 562 },
+        },
+        {
+          selector: '[data-testid="timeline-trace-selector"]',
+          badge: TEXT.badges.traceSelector,
+          badgeAnchor: { x: 300, y: 170 },
+        },
+      ],
+    }],
   },
 ];
 // Legacy scene-level summary fields keep the first highlight; items carry all.
@@ -309,37 +277,6 @@ async function inViewport(page, selector) {
   return null;
 }
 
-async function clickIf(ctx, selector) {
-  const target = await inViewport(ctx.page, selector);
-  if (!target) {
-    ctx.noteMissing(selector, 'clickIf');
-    return false;
-  }
-  try {
-    await target.item.click({ timeout: ACTION_TIMEOUT_MS });
-    return true;
-  } catch {
-    ctx.noteMissing(selector, 'clickIf');
-    return false;
-  }
-}
-
-async function clickUnique(ctx, selector) {
-  const { page } = ctx;
-  const loc = page.locator(selector).first();
-  if (await loc.count() === 0) {
-    ctx.noteMissing(selector, 'clickUnique');
-    return false;
-  }
-  try {
-    await loc.click({ timeout: ACTION_TIMEOUT_MS });
-    return true;
-  } catch {
-    ctx.noteMissing(selector, 'clickUnique');
-    return false;
-  }
-}
-
 async function hoverIf(ctx, selector, fx = 0.5, fy = 0.5) {
   const target = await inViewport(ctx.page, selector);
   if (!target) {
@@ -357,73 +294,19 @@ async function hoverIf(ctx, selector, fx = 0.5, fy = 0.5) {
   }
 }
 
-async function clickAtIf(ctx, selector, fx = 0.5, fy = 0.5) {
-  const target = await inViewport(ctx.page, selector);
-  if (!target) {
-    ctx.noteMissing(selector, 'clickAtIf');
-    return false;
-  }
-  const { box } = target;
-  try {
-    await ctx.page.mouse.move(box.x + box.width * fx, box.y + box.height * fy, { steps: 10 });
-    await ctx.page.mouse.down();
-    await ctx.page.waitForTimeout(120);
-    await ctx.page.mouse.up();
-    await ctx.page.waitForTimeout(250);
-    return true;
-  } catch {
-    ctx.noteMissing(selector, 'clickAtIf');
-    return false;
-  }
-}
-
-async function hoverStallBar(ctx) {
+async function hoverSubCoreLane(ctx) {
   const { page } = ctx;
-  const loc = page.locator('[data-testid="source-metric-bar"]');
-  const vp = page.viewportSize();
-  let tried = 0;
-  for (let i = 0; i < await loc.count() && tried < 8; i++) {
-    const item = loc.nth(i);
-    if (!(await item.isVisible().catch(() => false))) continue;
-    const box = await item.boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
-    if (!box) continue;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    if (x < 0 || y < 0 || x > vp.width || y > vp.height) continue;
-    const hit = await item.evaluate((el, point) => {
-      const top = document.elementFromPoint(point.x, point.y);
-      return !!top && (top === el || el.contains(top));
-    }, { x, y }).catch(() => false);
-    if (!hit) continue;
-    tried += 1;
-    await page.mouse.move(x, y, { steps: 5 });
-    await page.waitForTimeout(220);
-    if (await page.locator('[data-testid="stall-tooltip"]').count() > 0) return true;
-  }
-  if (tried === 0) ctx.noteMissing('[data-testid="source-metric-bar"]', 'hoverStallBar');
-  return false;
-}
-
-async function hoverCounterLane(ctx) {
-  const { page } = ctx;
-  const lane = await page.locator('[data-testid="gutter-lane-aicore-util-AIC"]')
+  const lane = await page.locator('[data-testid="gutter-lane-t-subcore-AIC"]')
     .boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
   const canvas = await page.locator('[data-testid="swimlane"]')
     .boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
   if (!lane || !canvas) {
-    ctx.noteMissing('[data-testid="gutter-lane-aicore-util-AIC"], [data-testid="swimlane"]', 'hoverCounterLane');
+    ctx.noteMissing('[data-testid="gutter-lane-t-subcore-AIC"], [data-testid="swimlane"]', 'hoverSubCoreLane');
     return false;
   }
   await page.mouse.move(canvas.x + canvas.width * 0.45, lane.y + lane.height / 2, { steps: 10 });
   await page.waitForTimeout(250);
   return true;
-}
-
-async function moveTo(page, x, y, steps = 18, delay = 80) {
-  for (let i = 1; i <= steps; i++) {
-    await page.mouse.move(x, y, { steps: 1 });
-    await page.waitForTimeout(delay);
-  }
 }
 
 function normalizeHighlights(highlights) {
@@ -596,125 +479,26 @@ async function runScene1(ctx) {
   const { page, checks, at, act } = ctx;
   await at(0);
   await act('click tab-source', '[data-testid="tab-source"]', () => page.locator('[data-testid="tab-source"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(1000);
-  checks.sourceView = await page.locator('[data-testid="source-view"]').count() > 0;
-  await at(1100);
-  await act('fill source-search', '[data-testid="source-search"]', () => page.locator('[data-testid="source-search"]').fill('add', { timeout: ACTION_TIMEOUT_MS }));
-  await at(1700);
-  await clickIf(ctx, '[data-testid="source-find-next"]');
-  await at(2200);
-  await clickIf(ctx, '[data-testid="source-find-prev"]');
-  await at(2700);
-  await clickIf(ctx, '[data-testid="source-nav-highest"]');
-  await at(3200);
-  await clickIf(ctx, '[data-testid="source-sort-desc"]');
-  await at(3700);
-  await clickIf(ctx, '[data-testid="source-sort-asc"]');
-  await at(4300);
-  await hoverStallBar(ctx);
-  await at(5000);
-  checks.sourceMetricTip = await page.locator('[data-testid="stall-tooltip"]').count() > 0;
-  await at(5100);
-  await hoverIf(ctx, '[data-testid="source-metric-stack-bar"]');
-  await at(5600);
-  await act('right-click sudu-editor-host', '[data-testid="sudu-editor-host"]', () => page.locator('[data-testid="sudu-editor-host"]').click({ button: 'right', position: { x: 220, y: 180 }, timeout: ACTION_TIMEOUT_MS }));
-  await at(5900);
-  checks.suduContextMenu = await page.locator('[data-testid="sudu-context-menu"]').count() > 0;
-  await at(6000);
-  await clickIf(ctx, '[data-testid="sudu-context-copy"]');
-  await at(6250);
-  await page.mouse.move(420, 360);
-  await moveTo(page, 760, 520, 3, 60);
-}
-
-async function runScene2(ctx) {
-  const { page, checks, at, act } = ctx;
-  await at(0);
-  await act('click toggle-baselines', '[data-testid="toggle-baselines"]', () => page.locator('[data-testid="toggle-baselines"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(450);
-  await act('click baseline source-diff mid', '.pr-baseline__item:has-text("source-diff mid")', () => page.locator('.pr-baseline__item:has-text("source-diff mid")').first().click({ timeout: ACTION_TIMEOUT_MS }));
   await at(900);
-  checks.sourceDiffBaselineSelected = await page.locator('.pr-baseline__item--check input:checked').count() > 0;
-  await at(1000);
-  await clickIf(ctx, '[data-testid="baselines-close"]');
-  await at(1500);
-  await act('click tab-source', '[data-testid="tab-source"]', () => page.locator('[data-testid="tab-source"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(2100);
-  await act('click compare-enter', '[data-testid="compare-enter"]', () => page.locator('[data-testid="compare-enter"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(2800);
-  checks.sourceDiffView = await page.locator('[data-testid="source-diff-view"]').count() > 0;
-  await at(2900);
-  await act('fill compare-search', '[data-testid="compare-search"]', () => page.locator('[data-testid="compare-search"]').fill('add', { timeout: ACTION_TIMEOUT_MS }));
-  await at(3400);
-  await clickIf(ctx, '[data-testid="compare-find-next"]');
-  await at(3900);
-  await clickIf(ctx, '[data-testid="compare-find-prev"]');
-  await at(4400);
-  await clickIf(ctx, '[data-testid="compare-nav-highest"]');
-  await at(4900);
-  await clickIf(ctx, '[data-testid="compare-nav-lowest"]');
-  await at(5400);
-  await clickIf(ctx, '[data-testid="compare-sort-asc"]');
-  await at(5900);
-  await clickIf(ctx, '[data-testid="compare-sort-desc"]');
-  await at(6400);
-  await clickIf(ctx, '[data-testid="compare-report-select"], [data-testid="compare-report"]');
-  await at(6750);
-  checks.sourceDiffCompareSelects = await page.locator('[data-testid^="compare-report-option"], [data-testid="compare-operator-select"]').count() > 0;
-  await at(6850);
-  await page.keyboard.press('Escape');
-  await page.mouse.move(340, 360);
-  await at(6900);
-  await moveTo(page, 920, 520, 4, 80);
-  await at(7300);
-  await clickIf(ctx, '[data-testid="compare-exit"]');
-  await at(7700);
-  checks.sourceDiffExit = await page.locator('[data-testid="source-diff-view"]').count() === 0;
-  await at(7850);
-  await clickIf(ctx, '[data-testid="compare-enter"]');
-}
-
-async function runScene3Roofline(ctx) {
-  const { page, checks, at, act } = ctx;
-  await at(0);
-  checks.rooflinePanel = await page.locator('[data-testid="roofline-panel"]').count() > 0;
-  await at(100);
-  const aivSelector = '[data-testid="roofline-leg-head"][data-group="aiv"]';
-  const aiv = page.locator(aivSelector).first();
-  const hasAiv = await aiv.count() > 0;
-  if (!hasAiv) ctx.noteMissing(aivSelector, 'roofline aiv toggle');
-  const aivBefore = hasAiv ? await aiv.getAttribute('aria-pressed', { timeout: ACTION_TIMEOUT_MS }).catch(() => null) : null;
-  if (hasAiv) await act('click aiv legend', aivSelector, () => aiv.click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(800);
-  const aivAfter = hasAiv ? await aiv.getAttribute('aria-pressed', { timeout: ACTION_TIMEOUT_MS }).catch(() => null) : null;
-  checks.rooflineLegendToggle = aivBefore !== null && aivAfter !== null && aivBefore !== aivAfter;
-  if (hasAiv) await act('click aiv legend again', aivSelector, () => aiv.click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(1400);
-  await clickIf(ctx, '[data-testid="roofline-leg-head"][data-group="aic"]');
-  await at(2000);
-  await clickIf(ctx, '[data-testid="roofline-leg-head"][data-group="aic"]');
+  checks.sourceView = await page.locator('[data-testid="source-view"]').count() > 0;
+  await act('click source-view-select', '[data-testid="source-view-select"]', () => page.locator('[data-testid="source-view-select"]').click({ timeout: ACTION_TIMEOUT_MS }));
+  await at(1200);
+  await act('click source-view-select asm', '[data-testid="source-view-select-option"][data-value="asm"]', () => page.locator('[data-testid="source-view-select-option"][data-value="asm"]').click({ timeout: ACTION_TIMEOUT_MS }));
+  await at(1800);
+  checks.asmPane = await page.locator('[data-testid="source-pane-asm"]').count() > 0;
+  checks.syntaxColours = await page.locator('[data-testid="source-pane-asm"] .pr-src-asm__tok--mnemonic').count() > 0;
+  await page.locator('[data-testid="source-metrics-scroll"]').evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('scroll'));
+  }).catch(() => {});
+  await page.waitForTimeout(120);
+  await at(1900);
+  await hoverIf(ctx, '[data-testid="source-metric-stack-bar"]');
   await at(2600);
-  await hoverIf(ctx, '[data-testid="roofline-knee-hit"]');
-  await at(3100);
-  checks.rooflineKneeTip = await page.locator('[data-testid="roofline-tooltip"]').count() > 0;
-  await at(3200);
-  await hoverIf(ctx, '[data-testid="roofline-point"]', 0.5, 0.5);
-  await at(3700);
-  checks.rooflinePointTip = await page.locator('[data-testid="roofline-tooltip"]').count() > 0;
-  const mixCount = await page.locator('[data-testid="roofline-mix"]').count();
-  const mixText = mixCount > 0
-    ? await page.locator('[data-testid="roofline-mix"]').textContent({ timeout: ACTION_TIMEOUT_MS }).catch(() => '')
-    : '';
-  checks.rooflineMixLabels = mixCount > 0 && (mixText ?? '').trim().length > 0;
-  if (mixCount === 0) ctx.noteMissing('[data-testid="roofline-mix"]', 'roofline mix labels');
-  await at(3900);
-  await clickIf(ctx, '[data-testid="roofline-leg-item"]');
-  await at(4500);
-  await page.mouse.move(360, 360);
-  await moveTo(page, 700, 480, 12, 80);
+  checks.stallTooltip = await page.locator('[data-testid="stall-tooltip"]').count() > 0;
 }
 
-async function runScene3Sol(ctx) {
+async function runScene2Sol(ctx) {
   const { page, checks, at } = ctx;
   await at(0);
   checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
@@ -725,121 +509,22 @@ async function runScene3Sol(ctx) {
   checks.solTooltip = await page.locator('[data-testid="sol-tooltip"]').count() > 0;
 }
 
-async function runScene4(ctx) {
+async function runScene3(ctx) {
   const { page, checks, at } = ctx;
   await at(0);
-  await clickUnique(ctx, '[data-testid="topology-zoom-in"]');
-  await at(600);
-  checks.topologyZoom = await page.locator('[data-testid="topology-zoom-percent"]').count() > 0;
-  await at(700);
-  await clickUnique(ctx, '[data-testid="topology-fullscreen"]');
-  await at(1600);
-  checks.topologyFullscreen = await page.locator('[data-testid="topology-fullscreen-overlay"]').count() > 0;
-  checks.heatmap = await page.locator('[data-testid="memory-heatmap-panel"]').count() > 0;
-  checks.heatTabs = await page.locator('[data-testid^="heat-tab-"]').count() > 1;
-  await at(2100);
-  await clickUnique(ctx, '[data-testid="heat-tab-l0c"]');
-  await at(2700);
-  await clickUnique(ctx, '[data-testid="heat-tab-ub"]');
-  await at(3400);
-  await clickUnique(ctx, '[data-testid="heat-view-select"]');
-  await at(4000);
-  checks.heatMetricPicker = await page.locator('[data-testid="heat-view-select-menu"]').count() > 0;
-  await at(4100);
-  await page.keyboard.press('Escape');
-  await at(4400);
-  await hoverIf(ctx, '[data-testid="heat-grid"]', 0.45, 0.45);
-  await at(5100);
-  checks.heatTooltip = await page.locator('[data-testid="heat-cell-tooltip"]').count() > 0;
-  checks.heatTooltipFields = await page.locator('[data-testid^="heat-cell-tip-"]').count() >= 3;
-  await at(5200);
-  await hoverIf(ctx, '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-unit-ub"]');
-}
-
-async function runScene5Gelu(ctx) {
-  const { page, checks, at } = ctx;
-  await at(0);
-  await hoverIf(ctx, '[data-testid="swim-body"]', 0.543, 0.077);
-  await at(400);
-  await clickAtIf(ctx, '[data-testid="swim-body"]', 0.543, 0.077);
+  await page.locator('[data-testid="lane-gutter"]').evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('scroll'));
+  }).catch(() => {});
+  await page.waitForSelector('[data-testid="card-strip-p-subcore-util"]', { timeout: 1500 }).catch(() => {});
+  checks.subCoreCard = await page.locator('[data-testid="card-strip-p-subcore-util"]').count() > 0;
+  checks.traceSelector = await page.locator('[data-testid="timeline-trace-selector"]').count() > 0;
+  await at(300);
+  await hoverSubCoreLane(ctx);
   await at(900);
-  checks.detailPanel = await page.locator('[data-testid="detail-panel"]').count() > 0;
-  await clickIf(ctx, '[data-testid="detail-panel-close"]');
-  await at(1200);
-  const geluBody = await page.locator('[data-testid="swim-body"]')
-    .boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
-  if (!geluBody) {
-    ctx.noteMissing('[data-testid="swim-body"]', 'scroll bounds');
-  } else {
-    await page.mouse.move(geluBody.x + 260, geluBody.y + 240);
-    for (let i = 0; i < 3; i++) {
-      await page.mouse.wheel(0, 3000);
-      await page.waitForTimeout(80);
-    }
-  }
-  await at(2600);
-  const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText)).catch(() => []);
-  checks.aicoreCard = strips.some((text) => text.includes(TEXT.aicoreUtilization));
-  await hoverCounterLane(ctx);
-  await at(3000);
   checks.counterTooltip = await page.locator('[data-testid="counter-hover-tooltip"]').count() > 0;
-  await at(3100);
-  await page.mouse.move(150, 20);
-  await at(3250);
+  await at(1000);
   await ctx.applyHighlights?.();
-  await at(3500);
-  await clickIf(ctx, '[data-testid="card-metric-select"]');
-  await at(3800);
-  await clickIf(ctx, '[data-testid="card-metric-option-utilization"]');
-}
-
-async function runScene5Sample(ctx) {
-  const { page, checks, at, act } = ctx;
-  await at(0);
-  await hoverIf(ctx, '[data-testid="lane-util"][tabindex="0"]');
-  await at(600);
-  checks.laneUtilTip = await page.locator('[data-testid="lane-util-tip"]').count() > 0;
-  await clickIf(ctx, '[data-testid="lane-pin"]');
-  await at(1100);
-  await clickIf(ctx, '[data-testid^="gutter-collapse-"]');
-  await at(1700);
-  await hoverIf(ctx, '[data-testid="overview-chart-col"]', 0.45, 0.5);
-  await at(2300);
-  checks.overviewHover = await page.locator('[data-testid="overview-value-tooltip"]').count() > 0;
-  const body = await page.locator('[data-testid="swim-body"]')
-    .boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
-  if (!body) ctx.noteMissing('[data-testid="swim-body"]', 'measure bounds');
-  await at(2500);
-  await clickIf(ctx, '[data-testid="toggle-measure"]');
-  await at(3100);
-  if (body) {
-    await page.mouse.move(body.x + 340, body.y + 260);
-    await page.mouse.down();
-    await page.mouse.move(body.x + 560, body.y + 260, { steps: 12 });
-    await page.mouse.up();
-  }
-  await at(3900);
-  await clickIf(ctx, '[data-testid="toggle-measure"]');
-  await at(4400);
-  await clickIf(ctx, '[data-testid="zoom-in"]');
-  await at(5000);
-  const laneRows = await page.locator('[data-testid^="gutter-lane-"]').evaluateAll((els) => els.map((e) => {
-    const r = e.getBoundingClientRect();
-    return { y: r.y, h: r.height, w: r.width };
-  })).catch(() => []);
-  const lane = body
-    ? laneRows.find((r) => r.w > 0 && r.y > body.y && r.y + r.h < body.y + body.height)
-    : null;
-  if (body && lane) {
-    await act('right-click swim-body lane', '[data-testid="swim-body"]', () => page.locator('[data-testid="swim-body"]').click({
-      button: 'right',
-      position: { x: 360, y: Math.round(lane.y + lane.h / 2 - body.y) },
-      timeout: ACTION_TIMEOUT_MS,
-    }));
-  }
-  await at(5800);
-  checks.contextMenu = await page.locator('[data-testid="context-menu"]').count() > 0;
-  await clickIf(ctx, '[data-testid="context-menu-scrim"]');
 }
 
 function makeSceneContext(side, sceneId, start) {
