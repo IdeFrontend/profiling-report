@@ -1,35 +1,25 @@
-# Playground GELU Source Manifest
+# Playground gelu source
 
 | spec-id-prefix |
 |----------------|
 | PR-PLAYGROUND-* |
 
-Demo-only `SourceCorrelationModel` for the playground gelu fixture, whose committed `data/gelu.npu-rep` carries no `SourceFiles` rows.
+The playground gelu fixture loads `data/gelu.npu-rep` through the same byte path as every other file fixture. The Source tab shows the pack's embedded source ([#385](https://github.com/IdeFrontend/profiling-report/pull/385) / [DATA-61](../../docs/context/decisions/DATA.md)): one file, `/demo/gelu_custom.cpp`. The playground does not replace that model with path placeholders.
 
-```ts
-GELU_SOURCE_PATHS: readonly string[]
-geluSourceCorrelation(): SourceCorrelationModel
-```
-
-## Unit contract
-
-- `GELU_SOURCE_PATHS` holds the three demo paths in manifest order.
-- Each file **id** is its path basename and its **language** is `text`.
-- Text starts as the shared missing-embed placeholder (`missingSourceEmbedText(path, 1)`), one line, until the root pick fills it.
-- `mock` stays `false`; **assembly** is the empty `gelu.asc` row; `asmToSource` and `navigateBy` are empty.
+`gelu_workspace.npu-rep` stays the missing-embed pick path ([UI-64](../../docs/context/decisions/UI.md)).
 
 ## Behavior
 
-**Placeholder paths.** `geluSourceCorrelation()` returns one `SourceFileModel` per manifest path so the Source tab lists the demo files before any text load.
+**Embedded file.** Opening `?fixture=gelu` adapts the pack. The source file select lists `/demo/gelu_custom.cpp`. Its text is the packed `SourceLines` body, including the kernel include. The missing-source card is not shown.
 
-**Playground wiring.** [`playground/App.vue`](../../playground/App.vue) attaches the correlation plus the **`sourceTab`** capability only for the gelu fixture (`demoSources`), through a host-managed pack. The pack also carries the raw report bytes and passes them as `source` with `allowHtmlExport` so `export-html` stays available. Other fixtures, stress presets, dependency traces, and opened files clear that pack.
-
-**Root pick.** Picking the repo root fills each listed path with its real file text; the no-content card yields to the pane-bar pick after the first fill.
+**Export.** The gelu fixture still passes the raw bytes with HTML export enabled.
 
 ## Acceptance Criteria
 
-1. **PR-PLAYGROUND-001** — Demo paths list and fill from picked root.
-1. **PR-PLAYGROUND-002** — App wires the gelu demo source manifest and keeps HTML export available.
+1. **PR-PLAYGROUND-001** — Adapted gelu source is `/demo/gelu_custom.cpp` with embedded text.
+1. **PR-PLAYGROUND-002** — App gelu fixture lists that file, hides the missing-source card, and keeps HTML export.
 
 ## Changelog
+
+- **2026-12-16** — Gelu fixture shows the packed source instead of the placeholder paths (`unpack_rep.py` and siblings).
 - **2026-12-10** — Initial spec (playground gelu demo source paths).
