@@ -180,6 +180,36 @@ current page; both reapply the hidden-chrome CSS. `scenario.sh` uses `run goto`
 with `fixture`, `scale`, `renderer`, and `locale` query parameters, and keeps
 `locale=en` for English scenes.
 
+The scenario covers every headless-drivable feature area: overview filters,
+sort, dock, banner, and operator open; timeline keyboard pan, wheel, hints,
+measure, marquee, Alt-measure, context menu, display controls, selectors,
+tooltips, cards, lanes, overview charts, counters, details, and resize; stats
+aside cards, baselines, pipe, memory category and CSV fields, hardware,
+roofline, Speed of Light, and topology; source search, find, sort, metrics,
+Sudu, assembly, and views; source-diff baseline, compare, search, navigation,
+sorting, selects, and exit; roofline legend, points, knee, mix, and SOL tooltips;
+memory heat tabs, metric picker, tooltip fields, topology zoom and fullscreen;
+dense FFN scroll, measure, display, trace, hover, details, and hints; CSV-only
+report tabs, search, fields, and full CSV view; stress presets small, medium,
+large, and lanes with WebGL and Canvas; Chinese and English locale persistence;
+export dialog and download; and the URL-only `vector_muladd` fixture.
+
+Native file pickers (Open file, baseline file input, source workspace pick),
+the external User guide link, and non-drivable browser dialogs stay excluded.
+The agent exposes `hover`, `type`, `rclick`, `wheel`, and `drag` commands in
+addition to the original click, goto, reload, press, snapshot, say, highlight,
+wait, start, and stop commands. Its HTTP and CLI contracts remain backward
+compatible.
+
+Mode 1 scenes show the main capability set per feature area: source search,
+find, sort, metrics, and Sudu; source-diff baseline pick, compare enter,
+search, navigation, and exit; roofline legend toggles with real state change,
+point, knee, mix, and SOL tooltips; memory heat tabs, metric picker, hover
+fields, topology zoom, and fullscreen; timeline card metric, lane pin and
+collapse, utilization tip, overview chart hover, counter tooltip, detail panel,
+measure, zoom, and context menu. Captions, AFTER highlights, and
+`changes-checks.json` record the corresponding checks.
+
 Short manual agent check against a running server:
 
 ```bash
@@ -197,8 +227,8 @@ node .agents/skills/demo-recording/scripts/agent.mjs stop
 Highlight syntax is `highlight <selector> [label] [duration_ms]`. The default
 duration is 5200 ms. The attention frame and dimmed page appear in the recorded
 video and remove themselves after the duration. In `scenario.sh`, write
-`run highlight '<selector>' '<label>' <duration_ms>`; the script includes three
-steps for Source view, Source diff compare view, and Download HTML Report.
+`run highlight '<selector>' '<label>' <duration_ms>`; highlights mark the
+major feature areas across the tour.
 
 ## Notes
 

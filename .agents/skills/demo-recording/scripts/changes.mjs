@@ -76,23 +76,23 @@ function refLabel(ref, name = '') {
 // or a viewport-relative region { x, y, width, height } in the 1280x800 clip.
 const SCENES = [
   {
-    caption: 'Source: assembly syntax colors, hidden empty metric columns, and redesigned pills',
+    caption: 'Source: typed search, find and sort navigation, metric tooltips, and Sudu actions',
     highlight: { selector: '[data-testid="source-view"]' },
   },
   {
-    caption: 'Source diff: new frame and chrome, matched labels, and source import icon',
+    caption: 'Source diff: baseline pick, compare search and navigation, selects, and exit',
     highlight: { selector: '[data-testid="source-diff-view"]' },
   },
   {
-    caption: 'Roofline: SOL card and roofline panel; AIV and AIC legend heads toggle series',
+    caption: 'Roofline: legend toggles, point, knee, and mix tooltips, plus Speed of Light tooltip',
     highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
   },
   {
-    caption: 'Memory heatmap: Free and Used blue gradient with a cell detail tooltip on hover',
+    caption: 'Memory: heat tabs, metric picker, hover fields, and topology zoom and fullscreen',
     highlight: { selector: '[data-testid="memory-heatmap-panel"]' },
   },
   {
-    caption: 'Timeline: AICore utilization and Sub-Core utilization cards appear on the gelu fixture',
+    caption: 'Timeline: card metric, lane pin and collapse, overview hover, details, measure, and zoom',
     highlight: { selector: '[data-testid^="card-strip-"]' },
   },
 ];
@@ -146,6 +146,18 @@ async function clickIf(page, selector) {
   if (await loc.count() === 0) return false;
   if (!(await loc.isVisible().catch(() => false))) return false;
   await loc.click();
+  return true;
+}
+
+async function hoverIf(page, selector, fx = 0.5, fy = 0.5) {
+  const loc = page.locator(selector).first();
+  if (await loc.count() === 0) return false;
+  if (!(await loc.isVisible().catch(() => false))) return false;
+  await loc.scrollIntoViewIfNeeded();
+  const box = await loc.boundingBox();
+  if (!box) return false;
+  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy, { steps: 10 });
+  await page.waitForTimeout(220);
   return true;
 }
 
@@ -210,74 +222,173 @@ async function runScene(page, n, proofDir, side, checks) {
     await gotoPage(page, `${page.__base}/?fixture=sample&locale=en`);
     await waitReport(page);
     await page.locator('[data-testid="tab-source"]').click();
-    await page.waitForTimeout(2000);
-    await page.mouse.move(420, 360);
-    await moveTo(page, 760, 520, 18, 95);
+    await page.waitForTimeout(1200);
     checks.sourceView = await page.locator('[data-testid="source-view"]').count() > 0;
+    await page.locator('[data-testid="source-search"]').fill('add');
+    await page.waitForTimeout(500);
+    await clickIf(page, '[data-testid="source-find-next"]');
+    await page.waitForTimeout(350);
+    await clickIf(page, '[data-testid="source-find-prev"]');
+    await page.waitForTimeout(350);
+    await clickIf(page, '[data-testid="source-nav-highest"]');
+    await page.waitForTimeout(350);
+    await clickIf(page, '[data-testid="source-sort-desc"]');
+    await page.waitForTimeout(350);
+    await clickIf(page, '[data-testid="source-sort-asc"]');
+    await page.waitForTimeout(350);
+    await hoverIf(page, '[data-testid="source-metric-bar"]');
+    checks.sourceMetricTip = await page.locator('[data-testid="stall-tooltip"]').count() > 0;
+    await hoverIf(page, '[data-testid="source-metric-stack-bar"]');
+    await page.locator('[data-testid="sudu-editor-host"]').click({ button: 'right', position: { x: 220, y: 180 } });
+    await page.waitForTimeout(450);
+    checks.suduContextMenu = await page.locator('[data-testid="sudu-context-menu"]').count() > 0;
+    await clickIf(page, '[data-testid="sudu-context-copy"]');
+    await page.waitForTimeout(400);
+    await page.mouse.move(420, 360);
+    await moveTo(page, 760, 520, 14, 80);
   } else if (n === 2) {
     await gotoPage(page, `${page.__base}/?fixture=source-diff&locale=en`);
     await waitReport(page);
     await page.locator('[data-testid="toggle-baselines"]').click();
-    await page.waitForTimeout(1100);
+    await page.waitForTimeout(700);
     await page.locator('.pr-baseline__item:has-text("source-diff mid")').first().click();
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(800);
+    checks.sourceDiffBaselineSelected = await page.locator('.pr-baseline__item--check input:checked').count() > 0;
     await clickIf(page, '[data-testid="baselines-close"]');
-    await page.waitForTimeout(650);
+    await page.waitForTimeout(500);
     await page.locator('[data-testid="tab-source"]').click();
-    await page.waitForTimeout(1100);
+    await page.waitForTimeout(700);
     await page.locator('[data-testid="compare-enter"]').click();
-    await page.waitForTimeout(2300);
-    await page.mouse.move(340, 360);
-    await moveTo(page, 920, 520, 18, 95);
+    await page.waitForTimeout(900);
     checks.sourceDiffView = await page.locator('[data-testid="source-diff-view"]').count() > 0;
+    await page.locator('[data-testid="compare-search"]').fill('add');
+    await page.waitForTimeout(500);
+    await clickIf(page, '[data-testid="compare-find-next"]');
+    await page.waitForTimeout(280);
+    await clickIf(page, '[data-testid="compare-find-prev"]');
+    await page.waitForTimeout(280);
+    await clickIf(page, '[data-testid="compare-nav-highest"]');
+    await page.waitForTimeout(280);
+    await clickIf(page, '[data-testid="compare-nav-lowest"]');
+    await page.waitForTimeout(280);
+    await clickIf(page, '[data-testid="compare-sort-asc"]');
+    await page.waitForTimeout(280);
+    await clickIf(page, '[data-testid="compare-sort-desc"]');
+    await page.waitForTimeout(350);
+    await clickIf(page, '[data-testid="compare-report-select"], [data-testid="compare-report"]');
+    await page.waitForTimeout(300);
+    checks.sourceDiffCompareSelects = await page.locator('[data-testid^="compare-report-option"], [data-testid="compare-operator-select"]').count() > 0;
+    await page.keyboard.press('Escape');
+    await page.mouse.move(340, 360);
+    await moveTo(page, 920, 520, 14, 80);
+    await clickIf(page, '[data-testid="compare-exit"]');
+    await page.waitForTimeout(550);
+    checks.sourceDiffExit = await page.locator('[data-testid="source-diff-view"]').count() === 0;
+    await clickIf(page, '[data-testid="compare-enter"]');
+    await page.waitForTimeout(650);
   } else if (n === 3) {
     await gotoPage(page, `${page.__base}/?fixture=roofline_multi&locale=en`);
     await waitReport(page);
-    checks.rooflinePanelBeforeClick = await page.locator('[data-testid="roofline-panel"]').count() > 0;
-    checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
-    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aiv"]');
-    await page.waitForTimeout(1200);
-    const aivPressed = await page.locator('[data-testid="roofline-leg-head"][data-group="aiv"]').first().getAttribute('aria-pressed').catch(() => null);
-    checks.rooflineLegendToggle = aivPressed !== null;
-    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aic"]');
-    await page.waitForTimeout(2400);
-    const sol = await page.locator('[data-testid="sol-card"]').count() > 0
-      ? await page.locator('[data-testid="sol-card"]').boundingBox({ timeout: 1000 }).catch(() => null)
-      : null;
-    if (sol) {
-      await page.mouse.move(sol.x + 80, sol.y + 70);
-      await moveTo(page, sol.x + sol.width - 60, sol.y + 140, 14, 95);
-    }
     checks.rooflinePanel = await page.locator('[data-testid="roofline-panel"]').count() > 0;
+    checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
+    const aiv = page.locator('[data-testid="roofline-leg-head"][data-group="aiv"]').first();
+    const aivBefore = await aiv.getAttribute('aria-pressed').catch(() => null);
+    if (await aiv.count()) await aiv.click();
+    await page.waitForTimeout(650);
+    const aivAfter = await aiv.getAttribute('aria-pressed').catch(() => null);
+    checks.rooflineLegendToggle = aivBefore !== null && aivAfter !== null && aivBefore !== aivAfter;
+    if (await aiv.count()) await aiv.click();
+    await page.waitForTimeout(550);
+    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aic"]');
+    await page.waitForTimeout(550);
+    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aic"]');
+    await page.waitForTimeout(550);
+    await hoverIf(page, '[data-testid="roofline-knee-hit"]');
+    checks.rooflineKneeTip = await page.locator('[data-testid="roofline-tooltip"]').count() > 0;
+    await hoverIf(page, '[data-testid="roofline-point"]', 0.5, 0.5);
+    checks.rooflinePointTip = await page.locator('[data-testid="roofline-tooltip"]').count() > 0;
+    await hoverIf(page, '[data-testid="roofline-mix"]', 0.5, 0.5);
+    checks.rooflineMixTip = await page.locator('[data-testid="roofline-tooltip"]').count() > 0;
+    await hoverIf(page, '[data-testid="sol-track"]', 0.5, 0.5);
+    await page.waitForTimeout(450);
+    checks.solTooltip = await page.locator('[data-testid="sol-tooltip"]').count() > 0;
+    await clickIf(page, '[data-testid="roofline-leg-item"]');
+    await page.waitForTimeout(500);
+    await page.mouse.move(360, 360);
+    await moveTo(page, 700, 480, 12, 80);
   } else if (n === 4) {
     await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
     await waitReport(page);
-    await page.locator('[data-testid="topology-fullscreen"]').first().click();
-    await page.waitForTimeout(2100);
     checks.heatmap = await page.locator('[data-testid="memory-heatmap-panel"]').count() > 0;
-    const target = page.locator('[data-testid="heat-canvas-bright"], [data-testid="heat-grid"]').first();
-    const box = await target.boundingBox().catch(() => null);
-    if (box) {
-      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
-      await moveTo(page, box.x + box.width * 0.5, box.y + box.height * 0.5, 20, 95);
-      await page.waitForTimeout(1000);
-    }
+    checks.heatTabs = await page.locator('[data-testid^="heat-tab-"]').count() > 1;
+    await clickIf(page, '[data-testid="heat-tab-l0c"]');
+    await page.waitForTimeout(550);
+    await clickIf(page, '[data-testid="heat-tab-ub"]');
+    await page.waitForTimeout(650);
+    await clickIf(page, '[data-testid="heat-view-select"]');
+    await page.waitForTimeout(550);
+    checks.heatMetricPicker = await page.locator('[data-testid="heat-view-select-menu"]').count() > 0;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    await hoverIf(page, '[data-testid="heat-grid"]', 0.45, 0.45);
+    await page.waitForTimeout(500);
     checks.heatTooltip = await page.locator('[data-testid="heat-cell-tooltip"]').count() > 0;
+    checks.heatTooltipFields = await page.locator('[data-testid^="heat-cell-tip-"]').count() >= 3;
+    await clickIf(page, '[data-testid="topology-zoom-in"]');
+    await page.waitForTimeout(550);
+    checks.topologyZoom = await page.locator('[data-testid="topology-zoom-percent"]').count() > 0;
+    await clickIf(page, '[data-testid="topology-fullscreen"]');
+    await page.waitForTimeout(850);
+    checks.topologyFullscreen = await page.locator('[data-testid="topology-fullscreen-overlay"]').count() > 0;
+    await hoverIf(page, '[data-testid="memory-unit-ub"]');
+    await clickIf(page, '[data-testid="topology-fullscreen-back"]');
+    await page.waitForTimeout(500);
   } else if (n === 5) {
     await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
     await waitReport(page);
     const body = await page.locator('[data-testid="swim-body"]').boundingBox();
     await page.mouse.move(body.x + 260, body.y + 240);
-    for (let i = 0; i < 30; i++) {
-      await page.mouse.wheel(0, 1200);
-      await page.waitForTimeout(130);
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(2300);
+    await page.waitForTimeout(900);
     const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText));
     checks.aicoreCard = strips.some((text) => text.includes('AICore utilization'));
-    checks.subcoreCard = strips.some((text) => text.includes('Sub-Core utilization'));
+    await clickIf(page, '[data-testid="card-metric-select"]');
+    await page.waitForTimeout(450);
+    await clickIf(page, '[data-testid="card-metric-option-utilization"]');
+    await page.waitForTimeout(450);
+    await hoverIf(page, '[data-testid="lane-util"]');
+    checks.laneUtilTip = await page.locator('[data-testid="lane-util-tip"]').count() > 0;
+    await clickIf(page, '[data-testid="lane-pin"]');
+    await page.waitForTimeout(450);
+    await clickIf(page, '[data-testid^="gutter-collapse-"]');
+    await page.waitForTimeout(400);
+    await hoverIf(page, '[data-testid="overview-chart-col"]', 0.45, 0.5);
+    checks.overviewHover = await page.locator('[data-testid="overview-value-tooltip"]').count() > 0;
+    await hoverIf(page, '[data-testid="counter-hover-clip"]', 0.4, 0.5);
+    checks.counterTooltip = await page.locator('[data-testid="counter-hover-tooltip"]').count() > 0;
+    await clickIf(page, '[data-testid^="card-strip-"]');
+    await page.waitForTimeout(550);
+    checks.detailPanel = await page.locator('[data-testid="detail-panel"]').count() > 0;
+    await clickIf(page, '[data-testid="detail-panel-close"]');
+    await clickIf(page, '[data-testid="toggle-measure"]');
+    await page.waitForTimeout(450);
+    await page.mouse.move(body.x + 340, body.y + 260);
+    await page.mouse.down();
+    await page.mouse.move(body.x + 560, body.y + 260, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(450);
+    await clickIf(page, '[data-testid="zoom-in"]');
+    await page.waitForTimeout(450);
+    await page.locator('[data-testid="swim-body"]').click({ button: 'right', position: { x: 360, y: 220 } });
+    await page.waitForTimeout(400);
+    checks.contextMenu = await page.locator('[data-testid="context-menu"]').count() > 0;
+    await clickIf(page, '[data-testid="context-menu-scrim"]');
+    await page.waitForTimeout(350);
     await page.mouse.move(body.x + 300, body.y + body.height - 120);
-    await moveTo(page, body.x + 420, body.y + body.height - 90, 12, 95);
+    await moveTo(page, body.x + 420, body.y + body.height - 90, 10, 70);
   }
   if (side === 'after') {
     checks[`highlightScene${n}`] = await highlightRegion(page, SCENES[n - 1].highlight);
