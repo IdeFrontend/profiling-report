@@ -22,6 +22,12 @@ function meanUtilization(nodes: SwimThread[]): number | undefined {
 /** Flat CTEF `Core0.Cube/SCALAR` → Core0 + Cube + SCALAR. */
 const CORE_UNIT_PIPE = /^(Core\d+)\.([^/]+)\/([^/]+)$/;
 
+/**
+ * Compute product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` (no process_name).
+ * Card = N, Core = M, Unit = Vec | Cube.
+ */
+const GROUP_CORE_PID = /^group(\d+)\.(veccore|aicore)(\d+)$/i;
+
 /** Emulate `AIV0_SCALAR (scalar_instr)` → unit + rest + kind. */
 const EMULATE_PROC = /^(AIC|AIV\d+)_(.+)\s*\(([^)]+)\)\s*$/;
 
@@ -174,6 +180,11 @@ function mergeCollapsed(
   return collapsed.length > 0 ? collapsed : undefined;
 }
 
+function processPid(id: string): string | undefined {
+  const m = /^p-(?:counter-)?(.+)$/.exec(id);
+  return m?.[1];
+}
+
 function cardFolderFromProcess(proc: SwimProcess, children: SwimThread[]): SwimThread {
   return {
     id: proc.id,
@@ -184,18 +195,86 @@ function cardFolderFromProcess(proc: SwimProcess, children: SwimThread[]): SwimT
   };
 }
 
+function groupCorePid(proc: SwimProcess): { card: string; core: string; unit: string } | null {
+  const pid = processPid(proc.id) ?? proc.name;
+  const m = GROUP_CORE_PID.exec(pid);
+  if (!m) return null;
+  const kind = m[2]!.toLowerCase();
+  return {
+    card: `Card${m[1]}`,
+    core: `Core${m[3]}`,
+    unit: kind === 'aicore' ? 'Cube' : 'Vec',
+  };
+}
+
+function pipeNameFromThread(t: SwimThread): string {
+  const fromCorePipe = CORE_UNIT_PIPE.exec(t.name);
+  if (fromCorePipe) return fromCorePipe[3]!;
+  if (/^tid-/i.test(t.name)) return t.name.slice(4);
+  return t.name;
+}
+
+function pushCard(
+  cards: Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>,
+  cardName: string,
+  cardId: string,
+): { id: string; cores: CoreBin; loose: SwimThread[] } {
+  let card = cards.get(cardName);
+  if (!card) {
+    card = { id: cardId, cores: emptyCores(), loose: [] };
+    cards.set(cardName, card);
+  }
+  return card;
+}
+
+function materializeNamedCards(
+  cards: Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>,
+): SwimThread[] {
+  return [...cards.entries()]
+    .sort(([a], [b]) => {
+      const na = /^Card(\d+)$/.exec(a);
+      const nb = /^Card(\d+)$/.exec(b);
+      if (na && nb) return Number(na[1]) - Number(nb[1]);
+      return a.localeCompare(b);
+    })
+    .map(([name, card]) => {
+      const children = [...materializeCores(card.id, card.cores), ...card.loose];
+      return {
+        id: card.id,
+        name,
+        events: [] as SwimEvent[],
+        utilization: meanUtilization(children),
+        children,
+      };
+    });
+}
+
 /**
- * Compute opt-in: flat `CoreN.Unit/PIPE` → Onboard → Card → Core → Unit → Pipe.
- * No-op when no thread name matches. Leaf ids stay put for dependency EventRefs.
- * Card and Core folders are always emitted (even for a single card / core).
- * Card folders are always `Card0`…`CardN` (UI-71) — never the CTEF process_name
- * (`PipeTrace` / `Communication` / …), which is the timeline catalog embed, not a Card.
+ * Compute nest: `CoreN.Unit/PIPE` threads and product pid `groupN.veccoreM` /
+ * `groupN.aicoreM` → Onboard → Card → Core → Unit → Pipe.
+ * No-op when nothing matches (DATA-35: do not invent from AIV0/PIPE_*).
+ * Leaf ids stay put for dependency EventRefs. Card folders are `Card0`…`CardN`
+ * (UI-71) — never the CTEF process_name (`PipeTrace` / …).
  */
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
-  const cards: SwimThread[] = [];
+  const namedCards = new Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>();
+  const sequential: SwimThread[] = [];
   let any = false;
+  let anyNamed = false;
 
   for (const proc of model.processes) {
+    const group = groupCorePid(proc);
+    if (group) {
+      any = true;
+      anyNamed = true;
+      const card = pushCard(namedCards, group.card, `card-${group.card.toLowerCase()}`);
+      for (const t of proc.threads) {
+        const pipe = pipeNameFromThread(t);
+        placePipeLeaf(unitBin(card.cores, group.core, group.unit), pipe, { ...t, name: pipe });
+      }
+      continue;
+    }
+
     const cores = emptyCores();
     const loose: SwimThread[] = [];
     let matched = false;
@@ -209,19 +288,21 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
       const [, core, unit, pipe] = m;
       placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
     }
-    const cardName = `Card${cards.length}`;
+    const cardName = `Card${sequential.length + namedCards.size}`;
     if (!matched) {
-      cards.push({ ...cardFolderFromProcess(proc, proc.threads), name: cardName });
+      sequential.push({ ...cardFolderFromProcess(proc, proc.threads), name: cardName });
       continue;
     }
     any = true;
-    cards.push({
+    sequential.push({
       ...cardFolderFromProcess(proc, [...materializeCores(proc.id, cores), ...loose]),
       name: cardName,
     });
   }
 
   if (!any) return model;
+
+  const cards = anyNamed ? [...materializeNamedCards(namedCards), ...sequential] : sequential;
 
   const root: SwimProcess = {
     id: 'root-onboard',
@@ -238,11 +319,6 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
       ...(collapsed ? { defaultCollapsedIds: collapsed } : {}),
     },
   };
-}
-
-function processPid(id: string): string | undefined {
-  const m = /^p-(?:counter-)?(.+)$/.exec(id);
-  return m?.[1];
 }
 
 /** Map emulate process token/kind → pipe folder name (UI-71: always Unit→Pipe). */

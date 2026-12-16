@@ -119,6 +119,50 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     ).toBe('communication');
   });
 
+  it('nests product groupN.veccoreM pids without nestCardTree (UI-71)', () => {
+    const pipeTrace = JSON.stringify({
+      displayTimeUnit: 'ns',
+      traceEvents: [
+        {
+          ph: 'X',
+          name: 'VECTOR',
+          pid: 'group0.veccore0',
+          tid: 'VECTOR',
+          ts: 0,
+          dur: 10,
+        },
+        {
+          ph: 'X',
+          name: 'SCALAR',
+          pid: 'group0.veccore0',
+          tid: 'SCALAR',
+          ts: 0,
+          dur: 1,
+        },
+        {
+          ph: 'X',
+          name: 'VECTOR',
+          pid: 'group1.veccore0',
+          tid: 'VECTOR',
+          ts: 0,
+          dur: 9,
+        },
+      ],
+    });
+    const bundle = buildTimelineTraceBundle(
+      { 'PipeTrace.json': enc.encode(pipeTrace) },
+      [],
+    );
+    expect(bundle).not.toBeNull();
+    const root = bundle!.swimlaneModel.processes[0]!;
+    expect(root.name).toBe('Onboard');
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0', 'Card1']);
+    const card0 = root.threads[0]!;
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core0']);
+    const pipes = card0.children![0]!.children![0]!.children!.map((p) => p.name).sort();
+    expect(pipes).toEqual(['SCALAR', 'VECTOR']);
+  });
+
   it('PR-TLTRACE-004: builds one swimlane per present catalog file', () => {
     const bundle = buildTimelineTraceBundle(
       {

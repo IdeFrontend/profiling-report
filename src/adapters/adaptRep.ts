@@ -1224,11 +1224,9 @@ function swimlaneFromClassicTraceJson(
   }
   const model = chromeTraceToSwimlane(trace, { sourceTimeUnit: 'ns' });
   // Util on flat names first (`laneColorKey` uses Core.*/PIPE suffix); nest keeps leaf util.
-  // Nesting is producer opt-in (`nestCardTree` in trace.json) — never invent for arbitrary .rep.
+  // Nested tree when nestCardTree is set or pid is `groupN.veccoreM` (UI-71); else no-op.
   const withUtil = withPipeLaneUtilizations(model, pipes);
-  return model.metadata?.nestCardTree === true
-    ? nestCardTreeFromFlatCorePipes(withUtil)
-    : withUtil;
+  return nestCardTreeFromFlatCorePipes(withUtil);
 }
 
 /** Map parsed `.rep` embeds → swimlane + report view-models. */

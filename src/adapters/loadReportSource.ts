@@ -1,3 +1,4 @@
+import { nestCardTreeFromFlatCorePipes } from '../domain/swimTree';
 import { adaptPayloads, adaptRep, emptyReportViewModel } from './adaptRep';
 import { adaptEmulate, readEmulateManifest } from './adaptEmulate';
 import { chromeTraceToSwimlane } from './chromeTraceToSwimlane';
@@ -28,7 +29,9 @@ function looksLikeCannRep(bytes: Uint8Array): boolean {
 
 /** Chrome Trace object or CTEF JSON document → AdaptedReport (no CSV aside). */
 export function adaptChromeTrace(trace: unknown): AdaptedReport {
-  const swimlaneModel = mergeCounterTracksFromTrace(chromeTraceToSwimlane(trace), trace);
+  const swimlaneModel = nestCardTreeFromFlatCorePipes(
+    mergeCounterTracksFromTrace(chromeTraceToSwimlane(trace), trace),
+  );
   return {
     swimlaneModel,
     reportModel: emptyReportViewModel(),

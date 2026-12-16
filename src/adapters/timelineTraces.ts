@@ -95,9 +95,8 @@ function swimlaneFromUsTrace(
   }
   const model = chromeTraceToSwimlane(trace, { sourceTimeUnit: 'us' });
   const withUtil = withPipeLaneUtilizations(model, pipes);
-  return model.metadata?.nestCardTree === true
-    ? nestCardTreeFromFlatCorePipes(withUtil)
-    : withUtil;
+  // nestCardTree flag (sample) or product pid `groupN.veccoreM` (UI-71).
+  return nestCardTreeFromFlatCorePipes(withUtil);
 }
 
 export interface TimelineTraceBundle {

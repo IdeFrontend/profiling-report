@@ -579,6 +579,71 @@ describe('swimTree + nested layout', () => {
     expect(nested.metadata?.defaultCollapsedIds).toBeUndefined();
   });
 
+  it('nestCardTreeFromFlatCorePipes folds groupN.veccoreM pids into Card → Core → Vec → pipe', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-group0.veccore0',
+          name: 'Process group0.veccore0',
+          threads: [
+            {
+              id: 't-g0-0-s',
+              name: 'tid-SCALAR',
+              events: [{ id: 'e1', name: 'SCALAR', startTime: 0, duration: 1 }],
+            },
+            {
+              id: 't-g0-0-v',
+              name: 'tid-VECTOR',
+              utilization: 0.99,
+              events: [{ id: 'e2', name: 'VECTOR', startTime: 0, duration: 8 }],
+            },
+          ],
+        },
+        {
+          id: 'p-group0.veccore1',
+          name: 'Process group0.veccore1',
+          threads: [
+            {
+              id: 't-g0-1-v',
+              name: 'VECTOR',
+              events: [{ id: 'e3', name: 'VECTOR', startTime: 0, duration: 7 }],
+            },
+          ],
+        },
+        {
+          id: 'p-group4.veccore0',
+          name: 'Process group4.veccore0',
+          threads: [
+            {
+              id: 't-g4-0-v',
+              name: 'tid-VECTOR',
+              events: [{ id: 'e4', name: 'VECTOR', startTime: 0, duration: 6 }],
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestCardTreeFromFlatCorePipes(flat);
+    expect(nested.processes).toHaveLength(1);
+    expect(nested.processes[0]!.name).toBe('Onboard');
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0', 'Card4']);
+    const card0 = nested.processes[0]!.threads[0]!;
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core0', 'Core1']);
+    const core0 = card0.children!.find((c) => c.name === 'Core0')!;
+    expect(core0.children!.map((c) => c.name)).toEqual(['Vec']);
+    const vec = core0.children![0]!;
+    expect(vec.children!.map((p) => p.name).sort()).toEqual(['SCALAR', 'VECTOR']);
+    expect(vec.children!.map((p) => p.id).sort()).toEqual(['t-g0-0-s', 't-g0-0-v']);
+    expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual([
+      'e1',
+      'e2',
+      'e3',
+      'e4',
+    ]);
+  });
+
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {
     const flat: SwimlaneModel = {
       minTime: 0,
