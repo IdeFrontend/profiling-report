@@ -117,6 +117,20 @@ The timing file records starts, ends, tempo, and zero overlaps.
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
   --scenario .agents/skills/demo-recording/examples/scenario.sh \
   --out-dir /tmp/opencode/demo-tour \
+  --locale zh \
+  --narrate
+```
+
+`--locale zh|en` selects UI language and narration language. Default is `zh`.
+`zh` uses UI locale `zh-CN` and voice `zh-CN-XiaoxiaoNeural`; `en` uses UI
+locale `en` and voice `en-US-AriaNeural`. Voice precedence is `--voice`, then
+`EDGE_VOICE`, then the locale default. Record an English tour:
+
+```bash
+bash .agents/skills/demo-recording/scripts/run-tour.sh \
+  --scenario .agents/skills/demo-recording/examples/scenario.sh \
+  --out-dir /tmp/opencode/demo-tour-en \
+  --locale en \
   --narrate
 ```
 
@@ -129,10 +143,11 @@ env fallback. The example resolves
 `${DEMO_SCRIPTS_DIR:-$SCRIPT_DIR/../scripts}/agent.mjs` and works from any
 current directory.
 
-The wrapper runs `predev`, starts Vite on 127.0.0.1:5173, runs the scenario
-file, and kills the server and restores the vendor file on exit. `--narrate`
-runs `narrate.py` after recording. Omit it for a silent video. Use `--voice` or
-`EDGE_VOICE` to change the voice.
+The wrapper validates `--locale` before creating the output directory, exports
+`DEMO_LOCALE=zh|en`, runs `predev`, starts Vite on 127.0.0.1:5173, runs the
+scenario file, and kills the server and restores the vendor file on exit.
+`--narrate` runs `narrate.py` with `--locale` after recording. Omit it for a
+silent video. Use `--voice` or `EDGE_VOICE` to change the voice.
 
 Outputs in `--out-dir`: `demo.webm`, `narration.json`, `run.log`, optional
 `audio-timing.json`, and logs. `narrate.py` overwrites `demo.webm` with the
@@ -141,20 +156,26 @@ Opus voiceover.
 Run the example scenario directly against a running server on 5173:
 
 ```bash
+DEMO_LOCALE=zh \
 DEMO_OUT_DIR=/tmp/opencode/demo-tour \
 DEMO_URL=http://127.0.0.1:5173 \
 bash .agents/skills/demo-recording/examples/scenario.sh
 ```
 
+`DEMO_LOCALE` defaults to `zh`. The example scenario writes Simplified Chinese
+narration such as `这是性能分析报告演示界面。` for `zh`, keeps English text for
+`en`, and maps `zh` to `locale=zh-CN` in scene URLs and locale-dependent
+aria-label selectors (`筛选 Optype`, `排序 Task Duration`). The final scene
+switches between Chinese and English and checks reload persistence.
+
 `agent.mjs` writes bridge logs and `narration.json` to `DEMO_OUT_DIR`. The video
 path is the second argument to `start`. Use `agent.mjs snapshot` to inspect
 visible test ids before changing selectors. Use `agent.mjs goto <url>` for
 navigation and `agent.mjs reload` for reloads; both reapply the hidden-chrome CSS.
-`examples/scenario.sh` uses `run goto "$BASE_URL/?fixture=...&locale=en"` (plus
-`scale` and `renderer` for stress scenes) instead of clicking hidden chrome
-links, and preserves `locale=en` when later scenes need English labels. Cursor
-movement, pre-click, mouse-down, post-click, and key waits are slower to match
-the changes pacing.
+`examples/scenario.sh` uses `run goto "$BASE_URL/?fixture=...&locale=$UI_LOCALE"`
+(plus `scale` and `renderer` for stress scenes) instead of clicking hidden chrome
+links. Cursor movement, pre-click, mouse-down, post-click, and key waits are
+slower to match the changes pacing.
 
 ### Highlight overlay
 
@@ -224,5 +245,8 @@ AFTER highlight selector, and checks JSON entries aligned with `SCENE_MS`.
 - `EDGE_TTS`, `EDGE_VOICE`, `PYTHON`: voiceover tool, voice, and interpreter for
   both modes; `narrate-changes.py` also accepts `--edge-tts`, `--ffmpeg`,
   `--voice`, `--checks`, `--video`, `--output`, `--timing`, `--clips-dir`.
+- `DEMO_LOCALE`: tour locale, `zh` (default) or `en`. Set by `run-tour.sh
+  --locale`; also read by `examples/scenario.sh` and `scripts/agent.mjs`.
+  `narrate.py` accepts `--locale zh|en` (default `zh`) and `--voice`.
 - `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `BASE_BEFORE`: mode 1 inputs.
 - `AGENT_EXECUTABLE_PATH`: optional Chromium binary override.
