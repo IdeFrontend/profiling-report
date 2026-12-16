@@ -1,4 +1,4 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,13 +22,17 @@ function assertNotLfsPointer(path) {
   }
 }
 
-function copyIfExists(from, to) {
+/** Skip identical copies so a second sync in the same test run costs no I/O. */
+function copyIfChanged(from, to) {
   try {
-    copyFileSync(from, to)
-    return true
+    const src = statSync(from)
+    const dst = statSync(to)
+    if (src.size === dst.size && dst.mtimeMs >= src.mtimeMs) return false
   } catch {
-    return false
+    // Missing destination: copy below.
   }
+  copyFileSync(from, to)
+  return true
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -60,8 +64,9 @@ const copies = [
 for (const [from, name] of copies) {
   const src = join(root, from)
   assertNotLfsPointer(src)
-  copyFileSync(src, join(destDir, name))
-  console.log(`synced ${from} -> playground/public/data/${name}`)
+  if (copyIfChanged(src, join(destDir, name))) {
+    console.log(`synced ${from} -> playground/public/data/${name}`)
+  }
 }
 
 /** 源码对比 demo: nested container plus the three leaf files. */
@@ -71,8 +76,9 @@ for (const name of ['demo.npu-rep', 'left.npu-rep', 'mid.npu-rep', 'right.npu-re
   const from = `data/source-diff/${name}`
   const src = join(root, from)
   assertNotLfsPointer(src)
-  copyFileSync(src, join(sourceDiffDir, name))
-  console.log(`synced ${from} -> playground/public/data/source-diff/${name}`)
+  if (copyIfChanged(src, join(sourceDiffDir, name))) {
+    console.log(`synced ${from} -> playground/public/data/source-diff/${name}`)
+  }
 }
 
 /** Sudu Source-tab worker (TeaVM) — served same-origin from playground. */
@@ -80,8 +86,9 @@ const suduDir = join(root, 'playground/public/sudu')
 mkdirSync(suduDir, { recursive: true })
 const suduWorker = join(root, 'node_modules/@sudu-ide/code-review/src/worker.js')
 try {
-  copyFileSync(suduWorker, join(suduDir, 'worker.js'))
-  console.log('synced @sudu-ide/code-review worker -> playground/public/sudu/worker.js')
+  if (copyIfChanged(suduWorker, join(suduDir, 'worker.js'))) {
+    console.log('synced @sudu-ide/code-review worker -> playground/public/sudu/worker.js')
+  }
 } catch (e) {
   console.warn('[sync:demo-fixtures] sudu worker not copied:', e instanceof Error ? e.message : e)
 }
@@ -90,14 +97,17 @@ try {
 const sqljsDir = join(root, 'playground/public/sqljs')
 mkdirSync(sqljsDir, { recursive: true })
 const sqlWasm = join(root, 'node_modules/sql.js/dist/sql-wasm.wasm')
-if (copyIfExists(sqlWasm, join(sqljsDir, 'sql-wasm.wasm'))) {
+if (!existsSync(sqlWasm)) {
+  console.warn('[sync:demo-fixtures] sql.js wasm not copied (npm install sql.js)')
+} else if (copyIfChanged(sqlWasm, join(sqljsDir, 'sql-wasm.wasm'))) {
   console.log('synced sql-wasm.wasm -> playground/public/sqljs/sql-wasm.wasm')
 } else {
-  console.warn('[sync:demo-fixtures] sql.js wasm not copied (npm install sql.js)')
+  // Already current.
 }
 
 const shellTemplate = join(root, 'dist/report-shell/template.html')
 if (existsSync(shellTemplate)) {
-  copyFileSync(shellTemplate, join(root, 'playground/public/npu-rep-html-template.txt'))
-  console.log('synced dist/report-shell/template.html -> playground/public/npu-rep-html-template.txt')
+  if (copyIfChanged(shellTemplate, join(root, 'playground/public/npu-rep-html-template.txt'))) {
+    console.log('synced dist/report-shell/template.html -> playground/public/npu-rep-html-template.txt')
+  }
 }

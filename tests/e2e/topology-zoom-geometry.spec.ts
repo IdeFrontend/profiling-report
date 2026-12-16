@@ -465,7 +465,9 @@ test('PR-MEMTOP-019: a ladder step contracts the bar at once and tweens the draw
   // scroll further, and that scroll belongs to the click's actionability window, not to the 200ms
   // tween this test measures.
   await aside.getByTestId('topology-zoom-in').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(50);
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 
   // The flight is sampled *inside* the page, flag and height read together in the same frame: two
   // round-trips can straddle the landing, and an upper bound alone (`< stop`) passes on a stage

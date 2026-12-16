@@ -83,6 +83,56 @@ async function probeSwimlane(
   const maxLanes = opts.maxLanes ?? 12;
   const fractions = opts.xFractions ?? EVENT_X_FRACTIONS;
   const hitTimeoutMs = opts.hitTimeoutMs ?? 400;
+  const overlay = page.getByTestId('swimlane-canvas');
+  const candidates = await overlay.evaluate((canvas, max) => {
+    type Hooks = {
+      hitTestCss: (x: number, y: number) => string | null;
+      eventScreenRectCss: (
+        id: string,
+      ) => { x: number; y: number; w: number; h: number } | null;
+    };
+    const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {
+      __prSwimlaneTestHooks?: Hooks;
+    };
+    const hooks = wrap?.__prSwimlaneTestHooks;
+    if (!hooks) return [] as { clientX: number; clientY: number }[];
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const origin = wrap.getBoundingClientRect();
+    const seen = new Set<string>();
+    const out: { clientX: number; clientY: number }[] = [];
+    for (let y = 24; y < h - 8 && out.length < max; y += 14) {
+      for (let x = 12; x < w - 8 && out.length < max; x += 36) {
+        const id = hooks.hitTestCss(x, y);
+        if (!id || seen.has(id)) continue;
+        const rect = hooks.eventScreenRectCss(id);
+        if (!rect || rect.w < 2 || rect.h < 2) continue;
+        seen.add(id);
+        out.push({
+          clientX: origin.left + rect.x + rect.w / 2,
+          clientY: origin.top + rect.y + rect.h / 2,
+        });
+      }
+    }
+    return out;
+  }, 64);
+
+  if (candidates.length > 0) {
+    const target = page.getByTestId(opts.expectTestId);
+    for (const hit of candidates) {
+      if (opts.action === 'move') await page.mouse.move(hit.clientX, hit.clientY);
+      else await page.mouse.click(hit.clientX, hit.clientY);
+      const visible = await target
+        .waitFor({ state: 'visible', timeout: hitTimeoutMs })
+        .then(() => true)
+        .catch(() => false);
+      if (!visible) continue;
+      if (opts.predicate && !(await opts.predicate())) continue;
+      return true;
+    }
+    return false;
+  }
+
   const topPad = await overviewTopPad(page);
   for (let lane = 0; lane < maxLanes; lane++) {
     const y = box.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
@@ -314,6 +364,8 @@ test.describe('PR-E2E feature paths', () => {
 
   test('PR-E2E-008: measure toggle activates and retints its masked design icon', async ({ page }) => {
     await page.goto('/');
+    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 15_000 });
     const btn = page.getByTestId('toggle-measure');
     await expect(btn).toBeVisible({ timeout: 15_000 });
     await btn.click();
@@ -768,7 +820,12 @@ test.describe('PR-E2E feature paths', () => {
       .poll(
         async () => {
           const h1 = (await wrap.boundingBox())?.height ?? 0;
-          await page.waitForTimeout(40);
+          await page.evaluate(
+            () =>
+              new Promise<void>((r) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => r())),
+              ),
+          );
           const h2 = (await wrap.boundingBox())?.height ?? 0;
           return Math.abs(h1 - h2) < 1 ? h2 : 0;
         },
@@ -1005,7 +1062,9 @@ test('PR-STATS-059: comparison tiles go vertical before their diff chips overlap
     await page.mouse.down();
     await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(120);
+    await page.evaluate(
+      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+    );
   };
 
   await dragSplitter(-260);
@@ -1571,7 +1630,13 @@ test('PR-E2E-022: the aside Baseline bar hides until checked and follows the che
   await expect
     .poll(async () => page.getByTestId('aside-baseline-select').getAttribute('data-value'))
     .toBe('demo-recent-2');
-  await page.waitForTimeout(400);
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () => (window as unknown as { __trackSamples: number[] }).__trackSamples.length,
+      ),
+    )
+    .toBeGreaterThan(5);
   const samples = await page.evaluate(() => {
     (window as unknown as { __trackSampling: boolean }).__trackSampling = false;
     return (window as unknown as { __trackSamples: number[] }).__trackSamples;
@@ -2225,7 +2290,13 @@ test('PR-E2E-025: memory topology node percentages paint in-place baseline badge
     .toBe('demo-recent-2');
   // Different baselines paint different deltas on the same nodes.
   await expect.poll(async () => (await titlesNow()).join(',')).not.toBe(beforeSwitch);
-  await page.waitForTimeout(400);
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () => (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples.length,
+      ),
+    )
+    .toBeGreaterThan(5);
   const samples = await page.evaluate(() => {
     (window as unknown as { __topoBadgeSampling: boolean }).__topoBadgeSampling = false;
     return (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples;

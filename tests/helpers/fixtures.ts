@@ -64,9 +64,12 @@ export function loadRooflineMultiNpuRepBytes(): Uint8Array {
   return new Uint8Array(readFileSync(ROOFLINE_MULTI_NPU_REP));
 }
 
+let sampleRepBytesCache: Uint8Array | undefined;
+
 /** Lite sample.lite.rep on disk → full bytes with op2 trace hydrated in memory. */
 export function loadSampleRepBytes(): Uint8Array {
-  return hydrateSampleRep(readFileSync(SAMPLE_LITE_REP));
+  sampleRepBytesCache ??= hydrateSampleRep(readFileSync(SAMPLE_LITE_REP));
+  return sampleRepBytesCache.slice();
 }
 
 export function liteSampleRepByteLength(): number {
