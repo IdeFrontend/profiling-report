@@ -681,6 +681,40 @@ describe('swimTree + nested layout', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it('nestCardTreeFromFlatCorePipes mixed group0+group2 plus flat does not collide on Card2', () => {
+    const leaf = (id: string, name: string): SwimThread => ({
+      id,
+      name,
+      events: [{ id: `e-${id}`, name: 'op', startTime: 0, duration: 1 }],
+    });
+    const nested = nestCardTreeFromFlatCorePipes({
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-group0.veccore0',
+          name: 'Process group0.veccore0',
+          threads: [leaf('t-g0', 'VECTOR')],
+        },
+        {
+          id: 'p-group2.veccore0',
+          name: 'Process group2.veccore0',
+          threads: [leaf('t-g2', 'VECTOR')],
+        },
+        {
+          id: 'p-flat',
+          name: 'PipeTrace',
+          threads: [leaf('t-flat', 'Core0.Cube/SCALAR')],
+        },
+      ],
+    });
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual([
+      'Card0',
+      'Card2',
+      'Card1',
+    ]);
+  });
+
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {
     const flat: SwimlaneModel = {
       minTime: 0,

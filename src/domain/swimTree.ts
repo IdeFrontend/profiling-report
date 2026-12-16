@@ -215,20 +215,20 @@ function pipeNameFromThread(t: SwimThread): string {
 }
 
 function pushCard(
-  cards: Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>,
+  cards: Map<string, { id: string; cores: CoreBin }>,
   cardName: string,
   cardId: string,
-): { id: string; cores: CoreBin; loose: SwimThread[] } {
+): { id: string; cores: CoreBin } {
   let card = cards.get(cardName);
   if (!card) {
-    card = { id: cardId, cores: emptyCores(), loose: [] };
+    card = { id: cardId, cores: emptyCores() };
     cards.set(cardName, card);
   }
   return card;
 }
 
 function materializeNamedCards(
-  cards: Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>,
+  cards: Map<string, { id: string; cores: CoreBin }>,
 ): SwimThread[] {
   return [...cards.entries()]
     .sort(([a], [b]) => {
@@ -238,7 +238,7 @@ function materializeNamedCards(
       return a.localeCompare(b);
     })
     .map(([name, card]) => {
-      const children = [...materializeCores(card.id, card.cores), ...card.loose];
+      const children = materializeCores(card.id, card.cores);
       return {
         id: card.id,
         name,
@@ -265,7 +265,7 @@ function nextUnusedCardName(used: Set<string>): string {
 }
 
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
-  const namedCards = new Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>();
+  const namedCards = new Map<string, { id: string; cores: CoreBin }>();
   const sequential: SwimThread[] = [];
   let any = false;
   let anyNamed = false;
