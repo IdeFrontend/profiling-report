@@ -83,7 +83,7 @@ AIC counterparts (`aic_cube_*`, `aic_mte*_*`, `aic_fixpipe_*`, …) populate Cub
 
 **Overview charts:** Fill `OverviewSeries` from product `Sampling.json` `ph:"C"` counters — **one track per distinct counter `name` present** ([DATA-39](../../context/decisions/DATA.md)). **Hide** when empty ([DATA-32](../../context/decisions/DATA.md)). Do **not** derive from PipeUtilization ratios.
 
-**Lane hierarchy:** Use producer `thread_name` / process names as-is ([DATA-35](../../context/decisions/DATA.md)); do not invent Card/`CoreN.*` hierarchy in the viewer from flat AIV pipe strings. Nested Card → category → Core → pipe trees come from explicit `SwimThread.children` (stress / future producer), not CTEF heuristics.
+**Lane hierarchy:** Nested **Onboard → Card → Core → Unit → Pipe** comes from producer `nestCardTree` (`CoreN.Unit/PIPE` thread names) or product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` ([UI-71](../../context/decisions/UI.md)). Those pids fold under **one Card0** (`groupN` is not a Card). Do not invent Card/`CoreN.*` from flat AIV pipe strings ([DATA-35](../../context/decisions/DATA.md)). Other CTEF stays as producer `thread_name` / process names.
 
 **Card gutter 时钟周期 ([DATA-38](../../context/decisions/DATA.md) / [UI-46](../../context/decisions/UI.md)):** **labels** are **absolute clock cycles** from mapped pipe `*_total_cycles`; bare integers; **barWidth** shared with utilization (event coverage). Folders **sum distinct** pipe keys for cycle **labels** (same-key multi-core siblings count once). Dropdown = **利用率** + **时钟周期** only. Normative domain ACs: [gutter-metrics.spec.md](../../../specs/core/gutter-metrics.spec.md).
 

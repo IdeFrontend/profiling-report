@@ -32,8 +32,28 @@ import {
   NPU160_TYPE_JSON,
   packNpuRep160,
 } from '../../playground/packNpuRep160';
+import { findThreadById, isFolderNode } from '../../src/domain/swimTree';
+import type { SwimlaneModel, SwimThread } from '../../src/domain/types';
 
 const enc = new TextEncoder();
+
+/** Top-level process or Card folder under Simulator/Onboard (UI-71). */
+function findSwimCard(
+  model: SwimlaneModel | null | undefined,
+  pred: (card: { id: string; name: string; threads: SwimThread[] }) => boolean,
+): { id: string; name: string; threads: SwimThread[] } | undefined {
+  if (!model) return undefined;
+  const top = model.processes.find((p) => pred(p));
+  if (top) return top;
+  if (model.processes.length !== 1) return undefined;
+  const root = model.processes[0]!;
+  for (const t of root.threads) {
+    if (!isFolderNode(t)) continue;
+    const card = { id: t.id, name: t.name, threads: t.children ?? [] };
+    if (pred(card)) return card;
+  }
+  return undefined;
+}
 
 function minimalTraceUs(): string {
   return JSON.stringify({
@@ -319,8 +339,9 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     expect(
       adapted.timelineTraceModels?.communication?.processes.some((p) => p.id === 'p-counter-22'),
     ).toBe(false);
-    const counterProc = adapted.swimlaneModel?.processes.find((p) => p.id === 'p-counter-22');
-    expect(counterProc?.threads.map((t) => t.name)).toEqual(['memory_utilization']);
+    const counterLane = findThreadById(adapted.swimlaneModel!, 'counter-22-memory_utilization');
+    expect(counterLane?.name).toBe('memory_utilization');
+    expect(adapted.swimlaneModel?.processes[0]?.name).toBe('Simulator');
     expect(adapted.swimlaneModel?.metadata?.defaultCollapsedIds).toContain(
       'counter-22-memory_utilization',
     );
@@ -383,8 +404,9 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(JSON.stringify(trace)),
     });
-    expect(adapted.swimlaneModel?.processes.some((p) => p.id === 'p-counter-10')).toBe(true);
-    expect(adapted.swimlaneModel?.processes.some((p) => p.id === 'p-counter-11')).toBe(false);
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-10-unit_utilization')).toBeTruthy();
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-11-unit_utilization')).toBeNull();
+    expect(adapted.swimlaneModel?.processes[0]?.name).toBe('Simulator');
   });
 
   it('PR-ASIM-017: queue-util ph:C → CounterTracks with depth Y (incl. non-PUSHQ)', () => {
@@ -475,11 +497,10 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(JSON.stringify(trace)),
     });
-    expect(adapted.swimlaneModel?.processes.filter((p) => p.id.startsWith('p-counter-')).map((p) => p.id)).toEqual([
-      'p-counter-30',
-      'p-counter-31',
-      'p-counter-40',
-    ]);
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-30-issue_queue_utilization')).toBeTruthy();
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-31-exec_queue_utilization')).toBeTruthy();
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-40-exec_queue_utilization')).toBeTruthy();
+    expect(adapted.swimlaneModel?.processes[0]?.name).toBe('Simulator');
   });
 
   it('PR-ASIM-018: adaptChromeTrace standalone JSON also merges ph:C CounterTracks', () => {
@@ -525,7 +546,7 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     });
   });
 
-  it('PR-ASIM-005: emulate leaves summary empty (no KernelInfo → cards; DATA-47)', () => {
+  it('PR-ASIM-005: emulate maps KernelInfo name → summary.opName only (DATA-47 brand; no cards)', () => {
     const csv = 'KernelInfoAttr,KernelInfoVal\nOp Name,my_kernel\nTask Duration(us),12.5\n';
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
@@ -533,7 +554,8 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
       'KernelInfo.csv': enc.encode(csv),
     });
     expect(adapted.reportModel.profile).toBe('emulate');
-    expect(adapted.reportModel.summary).toEqual({});
+    expect(adapted.reportModel.summary).toEqual({ opName: 'my_kernel' });
+    expect(adapted.reportModel.summary).not.toHaveProperty('taskDurationUs');
   });
 
   it('PR-ASIM-006: corrupt PipeTrace throws; absent PipeTrace does not', () => {
@@ -808,8 +830,8 @@ describe('npu-rep / loadReportSource profile routing', () => {
       ]),
     );
     expect(adapted.reportModel.profile).toBe('emulate');
-    // DATA-47: KernelInfo does not populate summary chrome
-    expect(adapted.reportModel.summary).toEqual({});
+    // DATA-47: KernelInfo → opName for brand only (no duration/meta cards)
+    expect(adapted.reportModel.summary).toEqual({ opName: 'routed' });
     // Would not come from compute OpBasicInfo path
     expect(adapted.reportModel.pipeOccupancy).toEqual([]);
   });
@@ -1015,7 +1037,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
       'PipeTrace.json': enc.encode(minimalTraceUs()),
       'aicore_utilization.json': enc.encode(utilJson),
     });
-    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(adapted.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card).toBeDefined();
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     const aic = card!.threads[0]!;
@@ -1060,7 +1082,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
       'PipeTrace.json': enc.encode(minimalTraceUs()),
       'aicore_utilization.json': enc.encode(utilJson),
     });
-    const jsonCard = jsonDup.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const jsonCard = findSwimCard(jsonDup.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(jsonCard!.threads).toHaveLength(1);
     expect(jsonCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(77);
     expect(jsonCard!.threads[0]!.counter!.points[0]!.t).toBeCloseTo(5 * 1e3, 6);
@@ -1075,9 +1097,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
       ),
     });
-    const csvCard = noCoreTypes.swimlaneModel!.processes.find(
-      (p) => p.name === AICORE_UTIL_CARD_NAME,
-    );
+    const csvCard = findSwimCard(noCoreTypes.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(csvCard!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(csvCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
 
@@ -1093,9 +1113,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
       ),
     });
-    const partialCard = partialTypes.swimlaneModel!.processes.find(
-      (p) => p.name === AICORE_UTIL_CARD_NAME,
-    );
+    const partialCard = findSwimCard(partialTypes.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(partialCard!.threads.map((t) => t.name)).toEqual(['AIC']);
     expect(partialCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
   });
@@ -1112,7 +1130,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.65\nname,smoke\n',
       ),
     });
-    const card = csvOnly.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(csvOnly.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card).toBeDefined();
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     // AIC coverage (9275-3673)/(11762-3621) = 5602/8141 ≈ 68.81%
@@ -1123,9 +1141,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
       'manifest.json': enc.encode(emulateManifest()),
       'PipeTrace.json': enc.encode(minimalTraceUs()),
     });
-    expect(none.swimlaneModel!.processes.some((p) => p.name === AICORE_UTIL_CARD_NAME)).toBe(
-      false,
-    );
+    expect(findSwimCard(none.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME)).toBeUndefined();
   });
 
   it('PR-ASIM-020: JSON preferred when both embeds present; Occupancy without frequency_ghz → no Card', () => {
@@ -1156,7 +1172,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.65\nname,smoke\n',
       ),
     });
-    const card = both.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(both.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC']);
     expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(42);
     expect(card!.threads[0]!.counter!.points[0]!.t).toBeCloseTo(10 * 1e3, 6);
@@ -1168,9 +1184,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
       'CoreTypes.csv': enc.encode(coreTypes),
       'KernelInfo.csv': enc.encode('KernelInfoAttr,KernelInfoVal\nname,smoke\n'),
     });
-    expect(noFreq.swimlaneModel!.processes.some((p) => p.name === AICORE_UTIL_CARD_NAME)).toBe(
-      false,
-    );
+    expect(findSwimCard(noFreq.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME)).toBeUndefined();
   });
 
   it('PR-ASIM-020: blank TickStart/TickEnd cells are skipped (no Number empty→0 skew)', () => {
@@ -1185,7 +1199,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
       ),
     });
-    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(adapted.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     // Blank AIC row dropped; AIV0 alone → 100% over its own span.
     expect(card!.threads.map((t) => t.name)).toEqual(['AIV0']);
     expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
@@ -1210,7 +1224,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         }),
       ),
     });
-    const jsonCard = badJson.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const jsonCard = findSwimCard(badJson.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(jsonCard!.threads.map((t) => t.name)).toEqual(['AIV0']);
     expect(jsonCard!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(80);
   });
@@ -1228,7 +1242,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
         'KernelInfoAttr,KernelInfoVal\nfrequency_ghz,1.0\nname,smoke\n',
       ),
     });
-    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(adapted.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
     // overall = 1000 - 0; AIC 100%, AIV0 5%
     expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(100);
@@ -1263,13 +1277,13 @@ describe('npu-rep / loadReportSource profile routing', () => {
       'PipeTrace.json': enc.encode(minimalTraceUs()),
       'aicore_utilization.json': enc.encode(utilJson),
     });
-    const card = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const card = findSwimCard(adapted.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(card!.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0']);
     expect(card!.threads[0]!.counter!.points[0]!.v).toBeCloseTo(40);
     expect(card!.threads[1]!.counter!.points[0]!.v).toBeCloseTo(80);
   });
 
-  it('PR-ASIM-009: gelu.npu-rep opens as emulate with swimlane + PIPE + ArchDiagram + 53 performance hints (no summary chrome)', () => {
+  it('PR-ASIM-009: gelu.npu-rep opens as emulate with swimlane + PIPE + ArchDiagram + 53 performance hints (opName brand only)', () => {
     const bytes = new Uint8Array(
       readFileSync(resolve(__dirname, '../../data/gelu.npu-rep')),
     );
@@ -1283,55 +1297,40 @@ describe('npu-rep / loadReportSource profile routing', () => {
       { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
     ]);
     expect(adapted.selectedTimelineTraceId).toBe('pipeTrace');
-    // DATA-57: gelu Trace packs populated ph:C util pipes → CounterTrack processes.
-    const counterProcs = adapted.swimlaneModel!.processes.filter((p) =>
-      p.id.startsWith('p-counter-'),
-    );
-    expect(counterProcs.length).toBeGreaterThanOrEqual(1);
-    expect(
-      counterProcs.some(
-        (p) =>
-          /UTILIZATION/i.test(p.name) &&
-          p.threads.some(
-            (t) => t.counter || (t.counterSeries?.length ?? 0) > 0 || t.children?.some((c) => c.counter),
-          ),
-      ),
-    ).toBe(true);
-    // Leaf has `counter`; multi-series folder has `counterSeries` + child leaves.
-    const hasPoints = (t: (typeof counterProcs)[number]['threads'][number]): boolean => {
-      if ((t.counter?.points.length ?? 0) > 0) return true;
-      if ((t.counterSeries?.length ?? 0) > 0) {
-        return t.counterSeries!.every((s) => s.points.length > 0);
-      }
-      if (t.children?.length) {
-        return t.children.every((c) => (c.counter?.points.length ?? 0) > 0);
+    // DATA-57 / UI-71: gelu Trace ph:C util pipes fold under Simulator → Card0 → Core → Unit → Pipe.
+    expect(adapted.swimlaneModel!.processes[0]?.name).toBe('Simulator');
+    expect(adapted.swimlaneModel!.processes[0]!.threads.some((t) => t.name === 'Card0')).toBe(true);
+    const hasCounterPoints = (nodes: import('../../src/domain/types').SwimThread[]): boolean => {
+      for (const t of nodes) {
+        if ((t.counter?.points.length ?? 0) > 0) return true;
+        if ((t.counterSeries?.length ?? 0) > 0) return true;
+        if (t.children && hasCounterPoints(t.children)) return true;
       }
       return false;
     };
-    expect(counterProcs.every((p) => p.threads.every(hasPoints))).toBe(true);
+    expect(hasCounterPoints(adapted.swimlaneModel!.processes[0]!.threads)).toBe(true);
     // #180 / DATA-60: gelu packs aicore_utilization.json → AICore utilization Card.
-    const aicore = adapted.swimlaneModel!.processes.find((p) => p.name === AICORE_UTIL_CARD_NAME);
+    const aicore = findSwimCard(adapted.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(aicore?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(aicore?.threads[0]?.counter?.points[0]?.v).toBeCloseTo(68.81, 1);
     // Demo fixture aicore_util.npu-rep must stay wired to the same Card (not gelu-only).
     const aicoreUtilPack = loadReportSource(
       new Uint8Array(readFileSync(resolve(__dirname, '../../data/aicore_util.npu-rep'))),
     );
-    const aicoreDemo = aicoreUtilPack.swimlaneModel!.processes.find(
-      (p) => p.name === AICORE_UTIL_CARD_NAME,
-    );
+    const aicoreDemo = findSwimCard(aicoreUtilPack.swimlaneModel, (p) => p.name === AICORE_UTIL_CARD_NAME);
     expect(aicoreDemo?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(aicoreDemo?.threads[0]?.counter?.points[0]?.v).toBeCloseTo(68.81, 1);
     expect(aicoreDemo?.threads[0]?.counter?.yMax).toBe(100);
     expect(aicoreDemo?.threads[0]?.counter?.colorHex).toBe('#3B82F6');
     // #181 / DATA-63: UnitUtilization → Sub-Core utilization CounterTrack Card.
-    const subCore = adapted.swimlaneModel!.processes.find((p) => p.id === 'p-subcore-util');
+    const subCore = findSwimCard(adapted.swimlaneModel, (p) => p.id === 'p-subcore-util');
     expect(subCore?.name).toBe('Sub-Core utilization');
     expect(subCore?.threads.map((t) => t.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(subCore?.threads.every((t) => t.counter != null && t.events.length === 0)).toBe(true);
     expect(subCore?.threads[0]?.counter?.yMax).toBe(100);
     expect(adapted.reportModel.profile).toBe('emulate');
-    expect(adapted.reportModel.summary).toEqual({});
+    expect(adapted.reportModel.summary).toEqual({ opName: 'gelu_kernel' });
+    expect(adapted.reportModel.summary).not.toHaveProperty('taskDurationUs');
     expect(adapted.reportModel.pipeOccupancy.length).toBeGreaterThan(0);
     const sides = new Set(adapted.reportModel.pipeOccupancy.map((p) => p.side));
     expect([...sides].sort()).toEqual(['aic', 'aiv0', 'aiv1']);
@@ -1399,7 +1398,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const summaryPayload = buildCannbotPayload('summary', adapted.reportModel, {
       name: 'gelu.npu-rep',
     });
-    expect(summaryPayload.op_name).toBe('');
+    expect(summaryPayload.op_name).toBe('gelu_kernel');
     expect((summaryPayload.data as { pipeOccupancy: unknown[] }).pipeOccupancy.length).toBeGreaterThan(
       0,
     );
@@ -1451,6 +1450,56 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(conflictEvents.map((e) => e.args?.instr_id).sort((a, b) => Number(a) - Number(b))).toEqual([
       434, 769, 774, 903, 1017,
     ]);
+  });
+
+  it('PR-ASIM-025: native cores nest Simulator → Card → Core → Unit → Pipe → Slot', () => {
+    const core = () =>
+      JSON.stringify({
+        traceEvents: [
+          { ph: 'M', name: 'process_name', pid: 0, args: { name: 'AIV0_SCALAR (scalar_instr)' } },
+          { ph: 'M', name: 'thread_name', pid: 0, tid: 1, args: { name: 'SCALAR_SLOT00' } },
+          { ph: 'X', name: 'op', pid: 0, tid: 1, ts: 0, dur: 10 },
+          {
+            ph: 'M',
+            name: 'process_name',
+            pid: 1,
+            args: { name: 'AIV0_UB_UTILIZATION (memory_utilization)' },
+          },
+          { ph: 'M', name: 'thread_name', pid: 1, tid: 0, args: { name: 'memory_utilization' } },
+          {
+            ph: 'C',
+            name: 'memory_utilization',
+            pid: 1,
+            tid: 0,
+            ts: 1,
+            args: { 'Utilization (%)': 10 },
+          },
+        ],
+      });
+    const adapted = adaptEmulate({
+      'manifest.json': enc.encode(exportCatalogManifest()),
+      'KernelInfo.csv': enc.encode('KernelInfoAttr,KernelInfoVal\nname,rms_norm_quant\n'),
+      'core_7_tracing_report_0.json': enc.encode(core()),
+      'core_0_tracing_report_0.json': enc.encode(core()),
+    });
+    const root = adapted.swimlaneModel!.processes[0]!;
+    expect(adapted.swimlaneModel!.processes).toHaveLength(1);
+    expect(root.name).toBe('Simulator');
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0']);
+    expect(adapted.reportModel.summary).toEqual({ opName: 'rms_norm_quant' });
+    const card = root.threads[0]!;
+    expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core7']);
+    const aiv = card.children![0]!.children!.find((u) => u.name === 'AIV0')!;
+    const scalar = aiv.children!.find((p) => p.name === 'SCALAR')!;
+    expect(scalar.children!.map((s) => ({ id: s.id, name: s.name }))).toEqual([
+      { id: 't-0-1', name: 'SCALAR_SLOT00' },
+    ]);
+    expect(findThreadById(adapted.swimlaneModel!, 'counter-1-memory_utilization')?.name).toBe(
+      'memory_utilization',
+    );
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds).toEqual(
+      expect.arrayContaining(['card-emulate/Core7']),
+    );
   });
 
   it('PR-ASIM-007: native core_*_tracing_report_*.json used when PipeTrace.json absent', () => {

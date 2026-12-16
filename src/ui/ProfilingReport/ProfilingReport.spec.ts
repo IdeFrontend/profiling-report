@@ -2978,6 +2978,41 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-036: single-op brand prefers short summary.opName over host title; multi-op keeps selector', async () => {
+    const withOp = mount(ProfilingReport, {
+      props: {
+        title: 'gelu.npu-rep',
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          profile: 'emulate',
+          summary: { opName: 'void gelu_kernel(float*)' },
+        },
+      },
+    });
+    expect(withOp.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(withOp.find('[data-testid="tab-brand"]').text()).toBe('gelu_kernel');
+    expect(withOp.find('.pr-tabs__brand').attributes('title')).toBe('gelu_kernel');
+    withOp.unmount();
+
+    const noOp = mount(ProfilingReport, {
+      props: {
+        title: 'archive-stem',
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+      },
+    });
+    expect(noOp.find('[data-testid="tab-brand"]').text()).toBe('archive-stem');
+    noOp.unmount();
+
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const multi = mount(ProfilingReport, { props: { source: loadNpuRepBuffer() } });
+    await flushPromises();
+    expect(multi.find('[data-testid="op-selector"]').exists()).toBe(true);
+    expect(multi.find('[data-testid="tab-brand"]').exists()).toBe(false);
+    multi.unmount();
+  });
+
   it('PR-ROOT-038: a failed load while 概览 is active keeps the tab strip on 时间线', async () => {
     const spy = vi.spyOn(adapters, 'loadReportSource').mockImplementation(() => {
       throw new Error('corrupt bytes');

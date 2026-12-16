@@ -16,7 +16,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 **Swimlane.** Prefer the §11.14 catalog when present ([DATA-56](../../docs/context/decisions/DATA.md) / [timeline-traces](./timeline-traces.spec.md)). Else when `PipeTrace.json` **or** one or more native `*_tracing_report_*.json` embeds are present, build `SwimlaneModel` via `chromeTraceToSwimlane` with `sourceTimeUnit: 'us'` ([DATA-46](../../docs/context/decisions/interim/DATA.md#data-46)). Multiple native core reports are **merged** with remapped pids ([PR-ASIM-007](#acceptance-criteria)). That native fallback also becomes the single **pipeTrace** entry in **timelineTraces** (with **selectedTimelineTraceId** and **timelineTraceModels**), so 流水视图显示 stays visible without a catalog ([DATA-56](../../docs/context/decisions/DATA.md), [#336](https://github.com/IdeFrontend/profiling-report/pull/336)). When absent, `swimlaneModel` is **null** and the timeline-trace fields are omitted (open still succeeds). Corrupt Trace JSON → throw.
 
-**Summary chrome.** Emulate does **not** populate `reportModel.summary` from KernelInfo (or any embed). Set `reportModel.profile: 'emulate'`. Aside omits summary cards and the pid / opType / Blocks / 更多 meta row ([DATA-47](../../docs/context/decisions/DATA.md)). KernelInfo may still be packed in `csvTexts` when present.
+**Summary chrome.** Emulate sets `reportModel.profile: 'emulate'`. Aside omits summary cards and the pid / opType / Blocks / 更多 meta row ([DATA-47](../../docs/context/decisions/DATA.md)). KernelInfo `name` / `op_name` / `op name` / `kernel_name` / `kernel name` may fill **`summary.opName` only** (tab-strip brand). Other KernelInfo attrs stay out of `summary`. KernelInfo may still be packed in `csvTexts`. Swimlane Card under Simulator is always **`Card0`** ([UI-71](../../docs/context/decisions/UI.md)).
 
 **PIPE occupancy (Sept 30 / M4 / UI-54 / UI-55).** When `PipeUtilizationHist.csv` or `PipesUtilization.csv` is present, map into `pipeOccupancy` / `computeTables` without inventing `PipeUtilization.csv` ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)). Prefer hist: `CoreName` → `side` `aic`/`aiv0`/`aiv1` (never average AIV cores); project Utilization onto sparse `aic_`/`aiv0_`/`aiv1_` `*_ratio` keys for 详情 and omit raw util CSV when hist projects.
 
@@ -44,9 +44,9 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 
 1. **PR-ASIM-001** — `adaptEmulate` produces non-null `swimlaneModel` from valid emulate `PipeTrace.json` (µs).
 2. **PR-ASIM-002** — Without pipe util embeds, `pipeOccupancy` is empty and no synthetic `PipeUtilization.csv` is required; with `PipesUtilization` / hist, `pipeOccupancy` is non-empty.
-3. **PR-ASIM-003** — Missing or present KernelInfo yields AdaptedReport without hard error; summary chrome stays empty.
+3. **PR-ASIM-003** — Missing or present KernelInfo yields AdaptedReport without hard error (aside cards/meta stay off; name → `opName` is PR-ASIM-005).
 4. **PR-ASIM-004** — Does not invent compute-shaped metric CSV payloads ([DATA-45](../../docs/context/decisions/interim/DATA.md#data-45)).
-5. **PR-ASIM-005** — `reportModel.summary` is `{}` and `profile` is `'emulate'` even when KernelInfo attrs are present ([DATA-47](../../docs/context/decisions/DATA.md)).
+5. **PR-ASIM-005** — `profile` is `'emulate'`; KernelInfo name attrs → `summary.opName` only (no `taskDurationUs` / meta); missing name → `summary` `{}` ([DATA-47](../../docs/context/decisions/DATA.md)).
 6. **PR-ASIM-006** — Missing Trace → `swimlaneModel === null` without throw; corrupt Trace JSON → throw.
 7. **PR-ASIM-007** — When `PipeTrace.json` is absent, every native `core_*_tracing_report_*.json` (non–critical-path) is merged into one swimlane; pids are remapped so cores that each use `pid: 0` stay distinct. Cores are ordered by numeric core index when the basename matches `core_<n>_…`. The native fallback is exposed as the single **pipeTrace** `timelineTraces` entry (`selectedTimelineTraceId: 'pipeTrace'`, `timelineTraceModels.pipeTrace === swimlaneModel`); a present §11.14 catalog still wins, and a metrics-only pack omits the fields.
 8. **PR-ASIM-008** — `ArchDiagramMetrics.csv` → drawable `memoryTopology` + capability **`archDiagram`**; empty/unmapped → omit (DATA-48a). Do not set `memoryDiagram` on emulate.
@@ -67,6 +67,7 @@ adaptEmulate(payloads: Record<string, Uint8Array>): AdaptedReport
 23. **PR-ASIM-022** — `UnitUtilization.csv` + CoreTypes + KernelInfo → **Sub-Core utilization** CounterTrack Card (AIC/AIV0/AIV1 leaves, `yMax` 100); same-Tick keeps last (#181 / DATA-63 / UI-68).
 24. **PR-ASIM-023** — Without UnitUtilization (or tick scale) → no Sub-Core utilization process.
 25. **PR-ASIM-024** — Emulate `reportModel.speedOfLight` (DATA-65 / #384) is read straight from the packed `SpeedOfLightData.csv` (`SolType` / `SolThroughput`): Cube / Vector / Memory rows in canonical order, `ratio = SolThroughput / 100`, absent / `NA` / non-numeric / negative rows omitted, a real 0 kept, and no usable row omits the model. Emulate never derives SOL from `PipeUtilizationHist` / `PipesUtilization`, `RooflinePoints`, `RooflineBandwidthPeaks`, or `roofline.json`. A packed `AnalysisState.csv` gates the snapshot (the latest `speed_of_light` row must have `AnalysisPassed = 1`; absent AnalysisState still adapts). No `speedOfLight` capability is added. This is the **only** producer of SOL: the npu-compute adapter never emits it (the view-models spec's npu-compute SOL AC).
+26. **PR-ASIM-025** — Native `core_*_tracing_report_*.json` merge stamps remapped pid → core index; after counters, nest **Simulator → Card → Core → Unit → Pipe → Slot** ([UI-71](../../docs/context/decisions/UI.md)); `memory_utilization` under Unit→Pipe; slot leaves keep the pipe token in the display name; non-pipe Cards (AICore / Sub-Core) are sibling Card folders under Simulator.
 
 ## Edge Cases
 
@@ -85,6 +86,7 @@ DATA-48 — Product-final ArchDiagramMetrics → Architecture Diagram slot map (
 Emulate Source follow-ons (IPC / richer metrics / tick→ns / SASS label): interim [DATA-53b](../../docs/context/decisions/interim/DATA.md#data-53b)–[DATA-53e](../../docs/context/decisions/interim/DATA.md#data-53e), [UI-53a](../../docs/context/decisions/interim/UI.md#ui-53a). Stall sampling shipped ([DATA-64](../../docs/context/decisions/DATA.md) / [UI-69](../../docs/context/decisions/UI.md)).
 
 ## Changelog
+- **2026-12-15** — PR-ASIM-025: Simulator → Card → Core → Unit → Pipe → Slot nest (UI-71 / #354).
 - **2026-12-11** — PR-ASIM-009b: `gelu_workspace.npu-rep` missing-embed Source + `data/demo/gelu_custom.cpp` for UI-64 workspace pick.
 - **2026-12-10** — PR-ASIM-007: the native `core_*_tracing_report_*.json` fallback (single or merged cores) is exposed as the single **pipeTrace** timelineTrace (`selectedTimelineTraceId` / `timelineTraceModels`); a present §11.14 catalog still wins, and a metrics-only pack omits the fields (#336).
 - **2026-12-08** — PR-ASIM-022 / 023: Sub-Core Utilization from UnitUtilization (#181 / DATA-63 / UI-68).

@@ -87,6 +87,7 @@ import {
   isFolderNode,
 } from '../../domain/swimTree';
 import { t, archMetricModeLabel } from '../../i18n';
+import { shortOperatorName } from '../../domain/operatorName';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
 import EventTooltip from '../EventTooltip/EventTooltip.vue';
@@ -508,6 +509,14 @@ const report = computed(() => {
 });
 /** Host-managed mode has no adapter to ask, so adapter flags must not survive the switch. */
 const hostManaged = computed(() => props.swimlaneModel != null || props.reportModel != null);
+/** Single-operator packs brand with the op name; multi-operator packs keep the archive name. */
+const toolbarBrand = computed(() => {
+  if (operators.value.length <= 1) {
+    const opName = shortOperatorName(report.value?.summary.opName);
+    if (opName) return opName;
+  }
+  return props.title;
+});
 /** Host prop wins; otherwise the ones the adapter derived from the loaded source. */
 const caps = computed<ReportCapability[]>(() => {
   if (props.capabilities) return props.capabilities;
@@ -2645,6 +2654,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     <ReportToolbar
       v-if="loadError || (!showTimeline && !showSource && !showOverviewTab)"
       ref="toolbarRef"
+      :title="toolbarBrand"
       :search-query="viewState.searchQuery"
       :aside-visible="viewState.asideVisible"
       :aside-available="asideAvailable"
@@ -2710,6 +2720,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
         <ReportToolbar
           v-if="showTimeline || showSource || showOverviewTab"
           ref="toolbarRef"
+          :title="toolbarBrand"
           :search-query="viewState.searchQuery"
           :aside-visible="viewState.asideVisible"
           :aside-available="asideAvailable"

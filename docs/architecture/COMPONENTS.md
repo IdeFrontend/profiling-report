@@ -69,7 +69,7 @@ Root timeline document: `processes[]`, `minTime`, `maxTime` (**nanoseconds**), o
   - **Folder** = non-empty `children` → lane-style gutter row (chevron + util); events ignored
 - **Event** — interval: `id`, `name`, `startTime`, `duration`, optional `dependencies`, `args`
 
-**Why:** Matches sketch Card → category → Core → pipe hierarchy. Only Card uses group-header chrome. Optional `args` / `dependencies` hold format extras. Missing utilization → gutter without bars. Flat CTEF stays valid (no `children`).
+**Why:** Matches Onboard/Simulator → Card → Core → Unit → Pipe → Slot ([UI-71](../context/decisions/UI.md)). Only the root `SwimProcess` uses group-header chrome. Optional `args` / `dependencies` hold format extras. Missing utilization → gutter without bars. Flat CTEF stays valid (no `children`).
 
 ### `ReportViewModel` (M)
 

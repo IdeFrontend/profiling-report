@@ -405,3 +405,22 @@ Format and statuses: [README.md](README.md).
 - **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.6:1 on every row plane.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-036`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
 - **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).
+
+---
+
+## UI-71
+
+- **Resolved:** 2026-12-15
+- **Was:** Sketch Card → 通信/计算/储存HBM → Core → pipes; PR #355 kept those categories while adding Unit/Slot
+- **Question:** How should compute and emulate swimlanes share one hierarchy ([#354](https://github.com/IdeFrontend/profiling-report/issues/354))?
+- **Decision:**
+  1. **One root header:** compute **Onboard**, emulate **Simulator** — the only `SwimProcess` group-header chrome for the nested tree.
+  2. **Folders under the root:** **Card → Core → Unit → Pipe → Slot** (Slot only when the producer emits `*_SLOTnn`). Card and Core folders are always shown, including single-card / single-core reports.
+  3. **No Comm / Compute / HBM Storage** category spacers.
+  4. **Memory util** and other parsed Trace util kinds hang under Unit → Pipe in that tree (CounterTrack paint unchanged; [DATA-57](./DATA.md) / [UI-61](./UI.md)).
+  5. **Non-pipe Cards** (AICore utilization, Sub-Core utilization, …) are sibling Card folders under the same Simulator/Onboard root.
+  6. Compute nesting: producer `nestCardTree` (`CoreN.Unit/PIPE`) **and** product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` (no `process_name`) fold in the adapter under **one Card0** (`groupN` is a producer process group, not a Card). Emulate nests after counters merge when names parse. Do not invent from `AIV0/PIPE_*` ([DATA-35](./DATA.md)).
+- **Specs:** [UI_OVERVIEW](../../ui/UI_OVERVIEW.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [stress-swimlane](../../../specs/core/stress-swimlane.spec.md)
+- **Source:** Product comment on [#354](https://github.com/IdeFrontend/profiling-report/issues/354#issuecomment-7582508729) (nikitinas, 2026-12-10).
+- **Amendment (2026-12-16):** product compute `PipeTrace.json` uses pid `group{N}.veccore{M}` / `group{N}.aicore{M}` and no `process_name`; those pids fold in the adapter (item 6) so each core is not its own process-group header.
+- **Amendment (2026-12-16, card count):** `groupN` is not a physical Card. One-device packs (`npu count: 1`) nest all such pids under **Card0**; cores are `Core{N}_{M}`.

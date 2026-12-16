@@ -335,12 +335,12 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-47
 
-- **Resolved:** 2026-09-18
+- **Resolved:** 2026-09-18; **amended** 2026-12-15
 - **Was:** open question DATA-47 (Emulate KernelInfo → summary cards)
 - **Question:** Which `KernelInfo.csv` attributes map to `ReportViewModel.summary` for emulate Sept 30 (op name, type, `taskDurationUs`, block dim, pid)? Exact formulas for ticks → `taskDurationUs` when frequency is absent?
-- **Decision:** Emulate does **not** drive summary cards or the pid / 算子类型 / Blocks / 更多 meta header. `adaptEmulate` leaves `reportModel.summary` empty and sets `profile: 'emulate'`; `StatsAside` omits the card group and meta row entirely (including summary CANNBot). KernelInfo may still be packed for catalog detection / `csvTexts`, but it does **not** map into summary chrome. Compute packs keep UI-30/31 **更多** and summary cards unchanged.
-- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-005, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-007, [report-summary](../../views/report-summary.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [view-models](../../../specs/core/view-models.spec.md)
-- **Source:** Product (2026-09-18). Supersedes interim [`DATA-47a`](interim/DATA.md).
+- **Decision:** Emulate does **not** drive summary cards or the pid / 算子类型 / Blocks / 更多 meta header. `adaptEmulate` sets `profile: 'emulate'`; `StatsAside` omits the card group and meta row entirely (including summary CANNBot). **Amendment (2026-12-15):** KernelInfo `name` / `op_name` / `op name` / `kernel_name` / `kernel name` may fill **`summary.opName` only** — for the single-op tab-strip brand (and related identity), not for aside cards or meta. Other KernelInfo attrs (duration, block dim, …) stay out of `summary`. KernelInfo remains packed for catalog / tick scale / `csvTexts`. Swimlane Card folder under Simulator is always **`Card0`** ([UI-71](./UI.md)), not the kernel name. Compute packs keep UI-30/31 **更多** and summary cards unchanged.
+- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-005, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-007, [report-summary](../../views/report-summary.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [view-models](../../../specs/core/view-models.spec.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md) PR-TOOLBAR-014
+- **Source:** Product (2026-09-18); brand/`opName` amendment Product chat (2026-12-15). Supersedes interim [`DATA-47a`](interim/DATA.md).
 
 
 ---
