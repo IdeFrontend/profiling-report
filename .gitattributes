@@ -1,8 +1,19 @@
+# Design export batches under docs/ui/source/ — bytes live in Git LFS, not the
+# git object store. Raster was always here; svg/json/html/fonts are the rest of
+# an Octo ingest (arkUIDSL, stock html, assets, HarmonyOS). Commit with
+# `git lfs install` so `npm run check:design` stays green.
 docs/ui/source/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
 docs/ui/source/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 docs/ui/source/**/*.png filter=lfs diff=lfs merge=lfs -text
 docs/ui/source/**/*.webp filter=lfs diff=lfs merge=lfs -text
 docs/ui/source/**/*.gif filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.svg filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.json filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.html filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.woff2 filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.woff filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.ttf filter=lfs diff=lfs merge=lfs -text
+docs/ui/source/**/*.otf filter=lfs diff=lfs merge=lfs -text
 data/**/*.npu-rep filter=lfs diff=lfs merge=lfs -text
 data/**/*.db filter=lfs diff=lfs merge=lfs -text
 data/source-diff/*.npu-rep -filter -diff -merge -text

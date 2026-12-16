@@ -12,7 +12,7 @@ description: >
 
 # Design tools (930 / 1130 / 1230)
 
-Prerequisite: this repo, Node >= 20, the `design:*` npm scripts. Design roots:
+Prerequisite: this repo, Node >= 20, Git LFS (`git lfs install` once per clone), the `design:*` npm scripts. Design roots:
 `docs/ui/source/1130` (the scripts' default), `docs/ui/source/930`, and
 `docs/ui/source/1230` (first-class batches — pass one as the trailing root argument). Per screen: `arkUIDSL.json` (node tree: `meta.octoName`,
 `meta.bbox`, `content`, `src`, `styles`), `screenshot.png` (the design's own render),
@@ -102,7 +102,11 @@ One command does the whole flow and verifies itself:
     pageIds preserved; the table width follows the columns actually emitted).
 11. Cleanup: temporary `_rebuilt.html` renders (from `design:render` / the diff verification)
     are removed — the sanitized stock `index.html` is the only html kept in the repo.
-12. Delete the zip on success (keep with `--keep-zip`).
+12. Delete the zip on success (keep with `--keep-zip`). Do **not** commit the zip.
+    Commit the sanitized batch with Git LFS installed: screenshots, SVG assets,
+    `arkUIDSL.json`, stock `index.html`, and fonts are LFS-tracked under
+    `docs/ui/source/` (see `.gitattributes`). `npm run check:design` fails if any of
+    those files landed as regular git blobs.
 
 Speed notes: the zip is extracted with Windows' `tar.exe` when it understands zips (falls
 back to `Expand-Archive`); SVG optimization verification runs on a pool of 8; screen
@@ -191,3 +195,6 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 ## 5. After success
 
 Report: the element's chain + mapped component, the render path, and the diff % if asked.
+
+After a new ingest, `git add` the batch only with LFS filters active (`git lfs install`).
+The zip is gone; the tree under `docs/ui/source/<batch>/` is what lands, as LFS pointers.

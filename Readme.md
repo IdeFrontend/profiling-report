@@ -132,7 +132,7 @@ Library timeline MVP (engineering milestones 1–4) is green on `master` (`npm r
 
 Interim product defaults: [decisions/interim/](docs/context/decisions/interim/). See [specs/README.md](specs/README.md) for the spec index and `npm run check:specs` for traceability validation.
 
-UI source mockups under [`docs/ui/source/`](docs/ui/source/) use **Git LFS**. Install once (`git lfs install`) before cloning; otherwise you get pointer files instead of images.
+UI source mockups under [`docs/ui/source/`](docs/ui/source/) use **Git LFS** (screenshots, SVG assets, `arkUIDSL.json`, stock HTML, fonts). Install once (`git lfs install`) before cloning or ingesting a design zip; otherwise you get pointer files instead of the export, and `npm run check:design` fails if those paths were committed as git blobs.
 
 ```bash
 npm install

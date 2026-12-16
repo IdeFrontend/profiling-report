@@ -13,12 +13,21 @@ source/
                     Source/SASS view, official chrome SVG, roofline review card); everything else
                     from the old dumps is superseded by 930/ and removed
   1130/             1130 Octo/HDesign export — same per-screen layout, indexed in ../DESIGN_INDEX.md
+  1230/             1230 Octo/HDesign export — same per-screen layout, indexed in ../DESIGN_INDEX.md
 ```
 
-The 930 and 1130 batches are **not** the append-only jpeg convention: each screen is a folder
+The 930, 1130, and 1230 batches are **not** the append-only jpeg convention: each screen is a folder
 with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`, sanitized
 `index.html`, `assets/`). Work with it via the design-tools skill
 (`.agents/skills/design-tools/SKILL.md`): `npm run design:sanitize|render|diff|find`.
+
+## Git LFS
+
+Design-export bytes (screenshots, SVG assets, `arkUIDSL.json`, stock `index.html`, fonts)
+are **Git LFS**, not git blobs. `.gitattributes` tracks `docs/ui/source/**` for those
+extensions. Install once (`git lfs install`) before ingesting or committing a batch;
+`npm run check:design` fails if a matching file is a regular git object. The zip itself
+is deleted on a successful `design:sanitize` and is not committed.
 
 ## Naming
 

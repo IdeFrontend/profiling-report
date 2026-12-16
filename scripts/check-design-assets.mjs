@@ -7,11 +7,13 @@
  * - each provenance source id resolves via source/manifest.yaml
  * - markdown links to design images under src/ui, docs/ui, and docs/context resolve
  * - open-question annotated crops in docs/context/visual/questions/ match manifest.yaml
+ * - docs/ui/source files matching .gitattributes LFS patterns are Git LFS pointers
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkDesignSourceLfs } from './check-design-lfs.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -393,6 +395,7 @@ checkVisualPacks(maps);
 checkHqVisuals(maps);
 checkMarkdownLinks();
 checkMarkdownTable(resolve(DOCS_UI, 'DESIGN_INDEX.md'));
+for (const e of checkDesignSourceLfs(ROOT)) fail(e);
 
 for (const w of warnings) console.warn(`WARN: ${w}`);
 if (errors.length) {

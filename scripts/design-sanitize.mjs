@@ -1303,6 +1303,11 @@ if (fix) {
 console.log(`screens: ${screens.length} | fixes applied: ${fixCount} | problems: ${problems.length} | warnings: ${warnings.length}`);
 for (const p of problems) console.log('  problem: ' + p);
 for (const w of warnings) console.log('  warn: ' + w);
+if (fix || zipPath) {
+  console.log(
+    'git: docs/ui/source png/jpeg/svg/json/html/fonts are Git LFS — run `git lfs install` before commit (`npm run check:design` verifies pointers)',
+  );
+}
 
 // documented export gaps (warnings) do not block success — only real problems/verify failures do
 if (zipPath && !keepZip && !failed && !problems.length) {
