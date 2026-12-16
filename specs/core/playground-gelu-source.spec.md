@@ -22,14 +22,14 @@ geluSourceCorrelation(): SourceCorrelationModel
 
 **Placeholder paths.** `geluSourceCorrelation()` returns one `SourceFileModel` per manifest path so the Source tab lists the demo files before any text load.
 
-**Playground wiring.** [`playground/App.vue`](../../playground/App.vue) attaches the correlation plus the **`sourceTab`** capability only for the gelu fixture (`demoSources`), through a host-managed pack. Other fixtures, stress presets, dependency traces, and opened files clear that pack.
+**Playground wiring.** [`playground/App.vue`](../../playground/App.vue) attaches the correlation plus the **`sourceTab`** capability only for the gelu fixture (`demoSources`), through a host-managed pack. The pack also carries the raw report bytes and passes them as `source` with `allowHtmlExport` so `export-html` stays available. Other fixtures, stress presets, dependency traces, and opened files clear that pack.
 
 **Root pick.** Picking the repo root fills each listed path with its real file text; the no-content card yields to the pane-bar pick after the first fill.
 
 ## Acceptance Criteria
 
 1. **PR-PLAYGROUND-001** — Demo paths list and fill from picked root.
-1. **PR-PLAYGROUND-002** — App wires the gelu demo source manifest.
+1. **PR-PLAYGROUND-002** — App wires the gelu demo source manifest and keeps HTML export available.
 
 ## Changelog
 - **2026-12-10** — Initial spec (playground gelu demo source paths).

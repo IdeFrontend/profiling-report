@@ -163,6 +163,7 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
       );
 
       // 1. App's gelu branch attaches the capability + the manifest correlation.
+      expect(wrapper.find('[data-testid="export-html"]').exists()).toBe(true);
       await wrapper.get('[data-testid="tab-source"]').trigger('click');
       await flushPromises();
       expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);

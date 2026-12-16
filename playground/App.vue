@@ -79,6 +79,7 @@ type HostReportPack = {
   swimlaneModel: SwimlaneModel | null;
   reportModel?: ReportViewModel;
   capabilities?: ReportCapability[];
+  source?: ArrayBuffer;
 };
 const geluPack = shallowRef<HostReportPack | null>(null);
 const hostPack = computed<HostReportPack | null>(() => {
@@ -248,6 +249,7 @@ async function loadUrl(
         sourceCorrelation: geluSourceCorrelation(),
       },
       capabilities: caps.includes('sourceTab') ? caps : [...caps, 'sourceTab'],
+      source: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
     };
   } else {
     source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -569,6 +571,8 @@ onMounted(async () => {
         :swimlane-model="hostPack.swimlaneModel ?? undefined"
         :report-model="hostPack.reportModel"
         :capabilities="hostPack.capabilities"
+        :source="hostPack.source"
+        :allow-html-export="true"
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"
