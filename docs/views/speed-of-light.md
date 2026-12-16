@@ -45,7 +45,7 @@ None — SOL is **emulate-only** (issue [#384](https://github.com/IdeFrontend/pr
 
 The producer writes a `MEMORY` row only when the DDR data was collected and valid; when it is absent the Memory bar is simply omitted (it does not mean 0).
 
-Demo data: [`data/simt_gather_1d_roofline.npu-rep`](../../data/simt_gather_1d_roofline.npu-rep) packs `SpeedOfLightData.csv` (Cube / Vector / Memory) and a passing `speed_of_light` row in `AnalysisState.csv`, so the playground `?fixture=simt_roofline` shows the card.
+Demo data: [`data/gelu.npu-rep`](../../data/gelu.npu-rep) packs `SpeedOfLightData.csv` (Cube 22.0 / Vector 74.5 / Memory 38.25) and a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` shows the card. Thin pack [`data/simt_gather_1d_roofline.npu-rep`](../../data/simt_gather_1d_roofline.npu-rep) (`?fixture=simt_roofline`) keeps a second SOL-only smoke.
 
 ## Related
 
