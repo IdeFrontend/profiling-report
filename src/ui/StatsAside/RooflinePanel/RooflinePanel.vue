@@ -564,7 +564,7 @@ async function onCopyTip() {
   } catch {
     return;
   }
-  if (selectedMarker.value !== sel) return;
+  if (selectedMarker.value !== sel || pinnedBody.value !== body) return;
   copied.value = true;
   clearCopiedTimer();
   copiedTimer = setTimeout(() => {

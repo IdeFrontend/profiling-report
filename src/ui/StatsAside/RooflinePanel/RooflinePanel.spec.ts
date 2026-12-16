@@ -820,6 +820,40 @@ describe('RooflinePanel', () => {
     }
   });
 
+  it('PR-ROOF-016: a copy that finishes after the tip values change does not mark it copied', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    let release: () => void = () => {};
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const prevClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      document.querySelector<HTMLButtonElement>('[data-testid="roofline-tip-copy"]')!.click();
+      await wrapper.setProps({
+        model: {
+          ...sample,
+          points: [{ ...sample.points[0]!, intensity: 12, performance: 4 }],
+        },
+      });
+      await nextTick();
+      release();
+      await nextTick();
+      const tip = document.querySelector('[data-testid="roofline-tooltip"][data-pinned="true"]')!;
+      expect(tip.textContent).toContain('12.000');
+      expect(tip.querySelector('[data-testid="roofline-tip-copy"]')!.getAttribute('aria-label')).toBe(
+        '复制',
+      );
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClipboard });
+    }
+  });
+
   it('PR-ROOF-016: a hovered knee that disappears drops its emphasis', async () => {
     const aiv = {
       id: 'aiv-fp16',
