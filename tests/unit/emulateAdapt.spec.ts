@@ -1338,6 +1338,15 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.capabilities).toContain('archDiagram');
     expect(adapted.capabilities).not.toContain('memoryDiagram');
     expect(adapted.reportModel.roofline).toBeUndefined();
+    // DATA-65: demo SpeedOfLightData.csv + passing speed_of_light AnalysisState.
+    expect(adapted.reportModel.speedOfLight).toEqual({
+      bars: [
+        { id: 'cube', ratio: 0.22 },
+        { id: 'vector', ratio: 0.745 },
+        { id: 'memory', ratio: 0.3825 },
+      ],
+    });
+    expect((adapted.capabilities ?? []).map(String)).not.toContain('speedOfLight');
     // Layout+Cells demo embeds → multi-unit heat with independent UB views.
     expect(adapted.capabilities).toContain('memoryHeatmap');
     expect(adapted.reportModel.memoryHeatmap?.units.map((u) => u.id)).toEqual([
@@ -1432,6 +1441,13 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(
       corr?.assembly.metricsColumns.some((c) => c.id === 'ubCrossInstructionBankConflicts'),
     ).toBe(true);
+    expect(adapted.reportModel.speedOfLight).toEqual({
+      bars: [
+        { id: 'cube', ratio: 0.22 },
+        { id: 'vector', ratio: 0.745 },
+        { id: 'memory', ratio: 0.3825 },
+      ],
+    });
   });
 
   it('PR-ASIM-021: simd_bank_conflicts.npu-rep ships conflict_count / conflict_instructions args (#182 / DATA-62)', () => {

@@ -5,10 +5,10 @@ Primary committed emulate fixture and playground sample (sibling [`gelu_workspac
 | Item | Value |
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `805212b5edb4426f0d708d3cc267d396b05c2e534141da0967c8adf657431a04` |
-| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md)) |
-| Contract DB objects | 124 (101 tables + 23 views), 162375 rows total |
-| Leaf embeds | `manifest.json` + **61** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
+| SHA-256 | `51d4bb90a015d93873b76e753d6c2c096a93e5ba2d0b848ef54b83a3f1ac2f91` |
+| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md); Speed Of Light `SpeedOfLightData.csv` + passing `speed_of_light` AnalysisState injected 2026-12-16 for [DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)) |
+| Contract DB objects | 125 (102 tables + 23 views), 162379 rows total |
+| Leaf embeds | `manifest.json` + **62** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)
 
@@ -32,10 +32,11 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `MemoryHeatmapLayout.csv` + `MemoryHeatmapCells.csv` | Memory Utilization Heatmap (§11.2.3.2) — producer lattice + capacity (demo embeds from FALite pack, 2026-10-29; [DATA-50](../docs/context/decisions/DATA.md)) |
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
+| `SpeedOfLightData.csv` | Speed Of Light card (Cube / Vector / Memory) — [DATA-65](../docs/context/decisions/DATA.md); gated by a passing `speed_of_light` row in `AnalysisState.csv` |
 
-## Packed embeds (64)
+## Packed embeds (65)
 
-61 contract CSVs + `manifest.json`, plus:
+62 CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`
@@ -48,6 +49,8 @@ Mem util CounterTrack pipes injected 2026-11-18 into `core_0_tracing_report_0.js
 
 Source | SASS demo embeds injected 2026-12-07 from `ExecutedInstructions` aggregation: `AsmMetrics.csv` (924 PCs with `ExecutionCount` / `TickCount` / `RelTime` + non-null `UBCrossInstructionBankConflicts` on memory-ish PCs; `WarpOccupancy`, `VectorUtilization`, and `UBBankConflicts` left empty) and `UbBankConflictsCross.csv` (12 detail rows, data-only). Also ships demo `SourceFiles` / `SourceLines` / `SourceLineMetrics` (AscendC-ish `gelu_custom.cpp`, FileId/LineNum on AsmMetrics) so both Source and SASS panes show Cross-Instruction Bank Conflicts. [DATA-61](../docs/context/decisions/DATA.md) / #184.
 
-**Workspace-pick sibling:** [`gelu_workspace.npu-rep`](gelu_workspace.npu-rep) is the same leaf with `SourceLines` omitted (`SourceFiles` + `SourceLineMetrics` + AsmMetrics maps kept; catalog `total_rows` 162303). Source pane shows the missing-embed placeholder and **Pick source workspace** ([UI-64](../docs/context/decisions/UI.md)). On-disk text lives at [`demo/gelu_custom.cpp`](demo/gelu_custom.cpp) — in playground open `gelu_workspace.npu-rep`, go to 源码, pick a folder that contains `gelu_custom.cpp` (e.g. `data/demo/`).
+**Workspace-pick sibling:** [`gelu_workspace.npu-rep`](gelu_workspace.npu-rep) is the same leaf with `SourceLines` omitted (`SourceFiles` + `SourceLineMetrics` + AsmMetrics maps kept; catalog `total_rows` 162307). Source pane shows the missing-embed placeholder and **Pick source workspace** ([UI-64](../docs/context/decisions/UI.md)). On-disk text lives at [`demo/gelu_custom.cpp`](demo/gelu_custom.cpp) — in playground open `gelu_workspace.npu-rep`, go to 源码, pick a folder that contains `gelu_custom.cpp` (e.g. `data/demo/`).
 
 SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` filled with multi-reason `StallsJson` (totals from `SIMDSamplingStats`) + `SIMDStallReasonTypes.csv` so Assembly stack bars paint ([DATA-64](../docs/context/decisions/DATA.md) / #183).
+
+Speed Of Light demo embeds injected 2026-12-16: `SpeedOfLightData.csv` (CUBE 22.0 / VECTOR 74.5 / MEMORY 38.25) plus a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` mounts the standalone SOL card ([DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). The same inject is on `gelu_workspace.npu-rep`.

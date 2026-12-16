@@ -5,7 +5,7 @@
 
 **Profile:** `emulate` (npu_emulate contract SQLite / CSV export).
 
-Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=124`, tables=101, views=23, rows=162375 after #184 AsmMetrics / SourceFiles/Lines/LineMetrics / UbBankConflictsCross demo inject).
+Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=125`, tables=102, views=23, rows=162379 after the Speed Of Light demo inject).
 
 Descriptions marked *inferred* are guesses from column names and known product surfaces (MHTML §11.2.3 / Phase 1), **not** producer documentation. Empty export types are shown as `(unspecified)`.
 
@@ -15,12 +15,12 @@ When refreshing [`gelu.npu-rep`](../../../data/gelu.npu-rep), re-sync this page 
 
 ## Contents
 
-- [Tables (101)](#tables)
+- [Tables (102)](#tables)
 - [Flag-gated (absent from committed gelu fixture)](#flag-gated)
 - [Views (23)](#views)
 - [Naming / type notes](#naming--type-notes)
 
-## Tables (101) {#tables}
+## Tables (102) {#tables}
 
 - [`AnalysisState`](#analysisstate)
 - [`ArchDiagramMetrics`](#archdiagrammetrics)
@@ -95,6 +95,7 @@ When refreshing [`gelu.npu-rep`](../../../data/gelu.npu-rep), re-sync this page 
 - [`SourceInstructions`](#sourceinstructions)
 - [`SourceLineHints`](#sourcelinehints)
 - [`SourceLines`](#sourcelines)
+- [`SpeedOfLightData`](#speedoflightdata)
 - [`SprInfoPerInstr`](#sprinfoperinstr)
 - [`SprWriteEvents`](#sprwriteevents)
 - [`SubQueueTypes`](#subqueuetypes)
@@ -129,7 +130,7 @@ When refreshing [`gelu.npu-rep`](../../../data/gelu.npu-rep), re-sync this page 
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 31 |
+| Gelu rows | 32 |
 | CSV file | `AnalysisState.csv` |
 | Role | Which analyzers ran and whether each passed. |
 
@@ -1062,13 +1063,12 @@ When refreshing [`gelu.npu-rep`](../../../data/gelu.npu-rep), re-sync this page 
 
 ## Flag-gated (absent from committed gelu fixture) {#flag-gated}
 
-Not in the committed [`gelu.npu-rep`](../../../data/gelu.npu-rep) `manifest.json` 101-table catalog. Produced under `--roofline`; may ship on other gelu packs (e.g. gelu_2x128) and on [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep) ([DATA-57a](../../context/decisions/interim/DATA.md#data-57a); [TABLES.md §4](TABLES.md)).
+Not in the committed [`gelu.npu-rep`](../../../data/gelu.npu-rep) `manifest.json` 102-table catalog. Produced under `--roofline`; may ship on other gelu packs (e.g. gelu_2x128) and on [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep) ([DATA-57a](../../context/decisions/interim/DATA.md#data-57a); [TABLES.md §4](TABLES.md)).
 
 - [`RooflineBandwidthPeaks`](#rooflinebandwidthpeaks)
 - [`RooflineComputePeaks`](#rooflinecomputepeaks)
 - [`RooflineMetadata`](#rooflinemetadata)
 - [`RooflinePoints`](#rooflinepoints)
-- [`SpeedOfLightData`](#speedoflightdata) — `sol` analyzer, packed when non-empty ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384))
 
 ### `RooflineBandwidthPeaks` {#rooflinebandwidthpeaks}
 
@@ -1114,7 +1114,7 @@ See [RooflineMetadata.csv.md](RooflineMetadata.csv.md).
 
 See [RooflinePoints.csv.md](RooflinePoints.csv.md).
 
-## Tables (101), continued
+## Tables (102), continued
 
 Remaining gelu `manifest.json` tables.
 
@@ -1383,6 +1383,22 @@ Remaining gelu `manifest.json` tables.
 | `SourceLineNum` | `INTEGER` | 1-based line number in that file (current layout). |
 | `SourceLineId` | `INTEGER` | Identifier for `SourceLine`; joined from `DebugInfo` / `SourceLineMetrics`. |
 | `SourceLine` | `VARCHAR` | Raw line text; may contain commas/quotes (RFC-4180 quoted). |
+
+### `SpeedOfLightData` {#speedoflightdata}
+
+| | |
+|--|--|
+| Kind | table |
+| Gelu rows | 3 (demo inject) |
+| CSV file | `SpeedOfLightData.csv` |
+| Role | Producer-calculated Cube / Vector / Memory SOL percentages, consumed directly by the viewer — never derived from Roofline or PIPE rows. Emulate-only: npu-compute reports never carry it, so their SOL section stays hidden ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). |
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `SolType` | `VARCHAR(8)` | Metric identifier: `CUBE` / `VECTOR` / `MEMORY` (primary key). |
+| `SolThroughput` | `REAL` | Percentage of the corresponding hardware peak; a metric that could not be computed has no row. |
+
+Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simulator/blob/master/npusim/prof/docs/sol_data_format.md). Flat doc: [`SpeedOfLightData.csv.md`](SpeedOfLightData.csv.md).
 
 ### `SprInfoPerInstr` {#sprinfoperinstr}
 
@@ -2319,19 +2335,3 @@ Remaining gelu `manifest.json` tables.
 - **Hub join.** Most fact tables join on `ExecInstrId` → `ExecutedInstructions`.
 - **Dictionaries.** `CoreTypes`, `InstrTypes`, `InstrQueueTypes`, `HintTypes`, and similar are name lookups; often present in DB but omitted from slim packs — see [TABLES.md](TABLES.md).
 - **ELF / flag gated.** Call*, Source*, Functions, DebugInfo, BasicBlocks, many SIMT/VfSimt*, TraceBubble* stay at 0 rows unless analyzers / `--object-file` run.
-
-### `SpeedOfLightData` {#speedoflightdata}
-
-| | |
-|--|--|
-| Kind | table |
-| Gelu rows | absent (`sol` analyzer) |
-| CSV file | `SpeedOfLightData.csv` |
-| Role | Producer-calculated Cube / Vector / Memory SOL percentages, consumed directly by the viewer — never derived from Roofline or PIPE rows. Emulate-only: npu-compute reports never carry it, so their SOL section stays hidden ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). |
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `SolType` | `VARCHAR(8)` | Metric identifier: `CUBE` / `VECTOR` / `MEMORY` (primary key). |
-| `SolThroughput` | `REAL` | Percentage of the corresponding hardware peak; a metric that could not be computed has no row. |
-
-Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simulator/blob/master/npusim/prof/docs/sol_data_format.md). Flat doc: [`SpeedOfLightData.csv.md`](SpeedOfLightData.csv.md).

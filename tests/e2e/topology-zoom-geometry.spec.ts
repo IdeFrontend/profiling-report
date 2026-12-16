@@ -535,6 +535,9 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
 
   const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   await expect(aside).toBeVisible({ timeout: 60_000 });
+  // SOL sits above topology in the stacked aside; scroll the diagram into the well before
+  // mapping chrome units through the CTM (same pattern as PR-MEMTOP-019).
+  await aside.scrollIntoViewIfNeeded();
   // Clicking a heat unit on the stacked diagram opens the overlay already on that unit.
   // The click lands inside the AIV Scalar unit control (chrome 280,315), whose opaque cover
   // sits over the UB hit box: the control must stay click-through (PR-MEMTOP-021).
