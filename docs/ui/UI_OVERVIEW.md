@@ -64,7 +64,7 @@ Onboard | Simulator           ← only group header (40px)
 
 **Row chrome:** only the **Onboard / Simulator** root uses process group-header chrome. Card / Core / Unit / Pipe folders are **lane-style rows** (22px + chevron + util). Pipe/Slot leaves paint events. No Comm / Compute / HBM Storage category spacers. Non-pipe Cards (AICore utilization, Sub-Core, …) are sibling Card folders under the same root.
 
-**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Compute nesting applies `nestCardTree` (`CoreN.Unit/PIPE`) and product pid `groupN.veccoreM`; emulate nests in the adapter when names parse. Sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Onboard tree.
+**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Compute nesting applies `nestCardTree` (`CoreN.Unit/PIPE`) and product pid `groupN.veccoreM` (one Card0 per device; `groupN` is not a Card); emulate nests in the adapter when names parse. Sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Onboard tree.
 
 Reference: `source/930/EntryPoint/screenshot.png`, `source/930/ReportStatisticsMoreHardwareInfo/screenshot.png` (expanded Core2.Cube).
 

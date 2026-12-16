@@ -419,7 +419,8 @@ Format and statuses: [README.md](README.md).
   3. **No Comm / Compute / HBM Storage** category spacers.
   4. **Memory util** and other parsed Trace util kinds hang under Unit → Pipe in that tree (CounterTrack paint unchanged; [DATA-57](./DATA.md) / [UI-61](./UI.md)).
   5. **Non-pipe Cards** (AICore utilization, Sub-Core utilization, …) are sibling Card folders under the same Simulator/Onboard root.
-  6. Compute nesting: producer `nestCardTree` (`CoreN.Unit/PIPE`) **and** product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` (no `process_name`) fold in the adapter. Emulate nests after counters merge when names parse. Do not invent from `AIV0/PIPE_*` ([DATA-35](./DATA.md)).
+  6. Compute nesting: producer `nestCardTree` (`CoreN.Unit/PIPE`) **and** product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` (no `process_name`) fold in the adapter under **one Card0** (`groupN` is a producer process group, not a Card). Emulate nests after counters merge when names parse. Do not invent from `AIV0/PIPE_*` ([DATA-35](./DATA.md)).
 - **Specs:** [UI_OVERVIEW](../../ui/UI_OVERVIEW.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [stress-swimlane](../../../specs/core/stress-swimlane.spec.md)
 - **Source:** Product comment on [#354](https://github.com/IdeFrontend/profiling-report/issues/354#issuecomment-7582508729) (nikitinas, 2026-12-10).
 - **Amendment (2026-12-16):** product compute `PipeTrace.json` uses pid `group{N}.veccore{M}` / `group{N}.aicore{M}` and no `process_name`; those pids fold in the adapter (item 6) so each core is not its own process-group header.
+- **Amendment (2026-12-16, card count):** `groupN` is not a physical Card. One-device packs (`npu count: 1`) nest all such pids under **Card0**; cores are `Core{N}_{M}`.

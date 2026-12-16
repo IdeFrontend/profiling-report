@@ -628,10 +628,10 @@ describe('swimTree + nested layout', () => {
     const nested = nestCardTreeFromFlatCorePipes(flat);
     expect(nested.processes).toHaveLength(1);
     expect(nested.processes[0]!.name).toBe('Onboard');
-    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0', 'Card4']);
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0']);
     const card0 = nested.processes[0]!.threads[0]!;
-    expect(card0.children!.map((c) => c.name)).toEqual(['Core0', 'Core1']);
-    const core0 = card0.children!.find((c) => c.name === 'Core0')!;
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core0_0', 'Core0_1', 'Core4_0']);
+    const core0 = card0.children!.find((c) => c.name === 'Core0_0')!;
     expect(core0.children!.map((c) => c.name)).toEqual(['Vec']);
     const vec = core0.children![0]!;
     expect(vec.children!.map((p) => p.name).sort()).toEqual(['SCALAR', 'VECTOR']);
@@ -672,11 +672,9 @@ describe('swimTree + nested layout', () => {
       ],
     };
     const nested = nestCardTreeFromFlatCorePipes(flat);
-    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual([
-      'Card1',
-      'Card2',
-      'Card0',
-    ]);
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0', 'Card1']);
+    const card0 = nested.processes[0]!.threads[0]!;
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core1_0', 'Core2_0']);
     const names = nested.processes[0]!.threads.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
   });
@@ -708,10 +706,10 @@ describe('swimTree + nested layout', () => {
         },
       ],
     });
-    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual([
-      'Card0',
-      'Card2',
-      'Card1',
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0', 'Card1']);
+    expect(nested.processes[0]!.threads[0]!.children!.map((c) => c.name)).toEqual([
+      'Core0_0',
+      'Core2_0',
     ]);
   });
 

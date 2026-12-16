@@ -24,7 +24,9 @@ const CORE_UNIT_PIPE = /^(Core\d+)\.([^/]+)\/([^/]+)$/;
 
 /**
  * Compute product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` (no process_name).
- * Card = N, Core = M, Unit = Vec | Cube.
+ * One device = one Card0. `groupN` is a producer process group, not a Card
+ * (HardwareInfo `npu count` is 1 on these packs). Core label keeps both
+ * indices so group0.veccore1 and group4.veccore1 stay distinct.
  */
 const GROUP_CORE_PID = /^group(\d+)\.(veccore|aicore)(\d+)$/i;
 
@@ -65,10 +67,18 @@ function pipeBin(unit: UnitBin, pipe: string): PipeBin {
   return bin;
 }
 
+function coreKey(name: string): [number, number] | null {
+  const pair = /^Core(\d+)_(\d+)$/.exec(name);
+  if (pair) return [Number(pair[1]), Number(pair[2])];
+  const one = /^Core(\d+)$/.exec(name);
+  if (one) return [0, Number(one[1])];
+  return null;
+}
+
 function coreSort(a: string, b: string): number {
-  const na = /^Core(\d+)$/.exec(a);
-  const nb = /^Core(\d+)$/.exec(b);
-  if (na && nb) return Number(na[1]) - Number(nb[1]) || a.localeCompare(b);
+  const ka = coreKey(a);
+  const kb = coreKey(b);
+  if (ka && kb) return ka[0] - kb[0] || ka[1] - kb[1];
   return a.localeCompare(b);
 }
 
@@ -136,7 +146,7 @@ function materializeCores(cardId: string, cores: CoreBin): SwimThread[] {
 function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
   const ids: string[] = [];
   const walk = (nodes: readonly SwimThread[]) => {
-    const cores = nodes.filter((n) => /^Core\d+$/.test(n.name) && isFolderNode(n));
+    const cores = nodes.filter((n) => /^Core[\d_]+$/.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
       for (const n of cores) {
         if (n.name !== 'Core0') ids.push(n.id);
@@ -200,9 +210,11 @@ function groupCorePid(proc: SwimProcess): { card: string; core: string; unit: st
   const m = GROUP_CORE_PID.exec(pid);
   if (!m) return null;
   const kind = m[2]!.toLowerCase();
+  const group = m[1]!;
+  const core = m[3]!;
   return {
-    card: `Card${m[1]}`,
-    core: `Core${m[3]}`,
+    card: 'Card0',
+    core: `Core${group}_${core}`,
     unit: kind === 'aicore' ? 'Cube' : 'Vec',
   };
 }

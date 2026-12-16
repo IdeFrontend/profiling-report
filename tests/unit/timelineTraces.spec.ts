@@ -156,9 +156,9 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(bundle).not.toBeNull();
     const root = bundle!.swimlaneModel.processes[0]!;
     expect(root.name).toBe('Onboard');
-    expect(root.threads.map((t) => t.name)).toEqual(['Card0', 'Card1']);
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0']);
     const card0 = root.threads[0]!;
-    expect(card0.children!.map((c) => c.name)).toEqual(['Core0']);
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core0_0', 'Core1_0']);
     const pipes = card0.children![0]!.children![0]!.children!.map((p) => p.name).sort();
     expect(pipes).toEqual(['SCALAR', 'VECTOR']);
   });
