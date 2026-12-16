@@ -1,0 +1,443 @@
+#!/usr/bin/env node
+/* global document, window, location, getComputedStyle */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const HOST = '127.0.0.1';
+const PORT = Number(process.env.AGENT_PORT || 4399);
+const DEFAULT_URL = 'http://127.0.0.1:5173/?fixture=sample&locale=en';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, '../../../..');
+
+function parseOutDir(argv) {
+  let outDir = process.env.DEMO_OUT_DIR || path.join(os.tmpdir(), 'profiling-report-demo');
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--out-dir') {
+      outDir = argv[++i] ?? outDir;
+    } else if (argv[i].startsWith('--out-dir=')) {
+      outDir = argv[i].slice('--out-dir='.length);
+    } else {
+      rest.push(argv[i]);
+    }
+  }
+  return { outDir: path.resolve(outDir), rest };
+}
+
+const { outDir, rest: cliArgs } = parseOutDir(process.argv.slice(2));
+process.env.DEMO_OUT_DIR = outDir;
+
+function recordingsDir() {
+  return path.resolve(process.env.DEMO_OUT_DIR || outDir);
+}
+
+function loadPlaywright() {
+  const require = createRequire(path.join(REPO_ROOT, 'package.json'));
+  try {
+    return require('playwright');
+  } catch {
+    return require('@playwright/test');
+  }
+}
+
+async function post(action, arg) {
+  const res = await fetch(`http://${HOST}:${PORT}/action`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action, arg }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text);
+  return text;
+}
+
+async function isUp() {
+  try {
+    const res = await fetch(`http://${HOST}:${PORT}/health`);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function startSubtitle(url) {
+  try {
+    const u = new URL(url);
+    const fixture = u.searchParams.get('fixture');
+    const locale = u.searchParams.get('locale');
+    if (fixture) return `Open playground fixture ${fixture}${locale ? ` (${locale})` : ''}`;
+    return `Open ${u.host}${u.pathname}`;
+  } catch {
+    return `Open ${url}`;
+  }
+}
+
+async function start(url, video) {
+  if (await isUp()) throw new Error('bridge already running on 127.0.0.1:4399; run stop first');
+  fs.mkdirSync(recordingsDir(), { recursive: true });
+  const target = video || path.join(recordingsDir(), 'demo.webm');
+  const logPath = path.join(recordingsDir(), 'bridge-server.log');
+  const logFd = fs.openSync(logPath, 'a');
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(import.meta.url), 'serve', url || DEFAULT_URL, target],
+    { detached: true, stdio: ['ignore', logFd, logFd] }
+  );
+  child.unref();
+  fs.closeSync(logFd);
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await isUp()) {
+      console.log(`started ${url || DEFAULT_URL} -> ${target}; subtitle "${startSubtitle(url || DEFAULT_URL)}"`);
+      return;
+    }
+    if (child.exitCode !== null) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  const log = fs.readFileSync(logPath, 'utf8').trim().split('\n').slice(-10).join('\n');
+  throw new Error(`bridge failed to start\n${log}`);
+}
+
+async function serve(url, video) {
+  if (!video) video = path.join(recordingsDir(), 'demo.webm');
+  video = path.resolve(video);
+  fs.mkdirSync(recordingsDir(), { recursive: true });
+  fs.mkdirSync(path.dirname(video), { recursive: true });
+  const { chromium } = loadPlaywright();
+  const launchOptions = {
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  };
+  if (process.env.AGENT_EXECUTABLE_PATH) launchOptions.executablePath = process.env.AGENT_EXECUTABLE_PATH;
+  const browser = await chromium.launch(launchOptions);
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    recordVideo: { dir: recordingsDir(), size: { width: 1280, height: 800 } },
+  });
+  await context.addInitScript(() => {
+    const mount = () => {
+      if (document.getElementById('__agent_overlay')) return;
+      const root = document.createElement('div');
+      root.id = '__agent_overlay';
+      root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
+      const cursor = document.createElement('div');
+      cursor.style.cssText = 'position:fixed;left:0;top:0;width:18px;height:18px;border-radius:50%;border:2px solid #fff;background:rgba(255,64,64,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.55),0 2px 8px rgba(0,0,0,0.45);transform:translate(-50%,-50%);pointer-events:none';
+      const caption = document.createElement('div');
+      caption.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;font:600 13px/1.2 system-ui,sans-serif;color:#fff;background:rgba(20,20,20,0.88);padding:5px 9px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.4);white-space:nowrap;opacity:0;transition:opacity 150ms ease';
+      const subtitle = document.createElement('div');
+      subtitle.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);max-width:80vw;pointer-events:none;font:600 18px/1.35 system-ui,sans-serif;color:#fff;text-align:center;background:rgba(16,16,16,0.78);padding:10px 18px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,0.45);white-space:normal;overflow-wrap:anywhere;opacity:0;transition:opacity 150ms ease';
+      const highlight = document.createElement('div');
+      highlight.style.cssText = 'position:fixed;display:none;pointer-events:none;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6);z-index:1';
+      const highlightLabel = document.createElement('div');
+      highlightLabel.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#ffd54f;color:#111;font:700 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:none';
+      highlight.appendChild(highlightLabel);
+      root.append(highlight, cursor, caption, subtitle);
+      document.documentElement.appendChild(root);
+      let pos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      let hideTimer = null;
+      let highlightTimer = null;
+      const place = () => {
+        cursor.style.transform = `translate(${pos.x}px, ${pos.y}px) translate(-50%, -50%)`;
+        caption.style.transform = `translate(${pos.x + 16}px, ${pos.y + 16}px)`;
+      };
+      place();
+      window.addEventListener('mousemove', (e) => {
+        pos = { x: e.clientX, y: e.clientY };
+        place();
+      }, true);
+      window.addEventListener('mousedown', (e) => {
+        const ripple = document.createElement('div');
+        ripple.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid #ff4040;background:rgba(255,64,64,0.22);pointer-events:none`;
+        root.appendChild(ripple);
+        const anim = ripple.animate([
+          { transform: 'scale(1)', opacity: 0.95 },
+          { transform: 'scale(4.5)', opacity: 0 },
+        ], { duration: 550, easing: 'ease-out' });
+        anim.onfinish = () => ripple.remove();
+      }, true);
+      window.__agentOverlay = {
+        setAction(text) {
+          pos = pos || { x: 0, y: 0 };
+          caption.textContent = text;
+          caption.style.opacity = '1';
+          place();
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(() => { caption.style.opacity = '0'; }, 1400);
+        },
+        setSubtitle(text) {
+          subtitle.textContent = text;
+          subtitle.style.opacity = text ? '1' : '0';
+        },
+        setHighlight(rect, label, durationMs) {
+          highlight.style.display = 'block';
+          highlight.style.left = `${rect.x}px`;
+          highlight.style.top = `${rect.y}px`;
+          highlight.style.width = `${rect.width}px`;
+          highlight.style.height = `${rect.height}px`;
+          const text = String(label || '').trim();
+          highlightLabel.textContent = text;
+          highlightLabel.style.display = text ? 'block' : 'none';
+          if (text) {
+            if (rect.y >= 48) {
+              highlightLabel.style.top = 'auto';
+              highlightLabel.style.bottom = 'calc(100% + 8px)';
+            } else {
+              highlightLabel.style.bottom = 'auto';
+              highlightLabel.style.top = 'calc(100% + 8px)';
+            }
+          }
+          clearTimeout(highlightTimer);
+          highlightTimer = setTimeout(() => { highlight.style.display = 'none'; }, durationMs);
+        },
+      };
+    };
+    if (document.documentElement) mount();
+    else document.addEventListener('DOMContentLoaded', mount, { once: true });
+  });
+  const narrationPath = path.join(recordingsDir(), 'narration.json');
+  const narration = [];
+  fs.writeFileSync(narrationPath, '[]\n');
+  const videoStart = Date.now();
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  let lastDownload = null;
+  page.on('download', (download) => {
+    lastDownload = download.suggestedFilename();
+  });
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.evaluate((text) => window.__agentOverlay?.setSubtitle(text), startSubtitle(url)).catch(() => {});
+
+  const handlers = {
+    async snapshot() {
+      const data = await page.evaluate(() => {
+        document.querySelectorAll('[data-agent-ref]').forEach((el) => el.removeAttribute('data-agent-ref'));
+        const visible = (el) => {
+          const r = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+        };
+        const selector = [
+          'a[href]', 'button', 'input', 'select', 'textarea', 'summary',
+          '[role="button"]', '[role="tab"]', '[role="link"]', '[tabindex]',
+        ].join(',');
+        const elements = [];
+        const seen = new Set();
+        let n = 0;
+        for (const el of document.querySelectorAll(selector)) {
+          if (seen.has(el) || !visible(el)) continue;
+          seen.add(el);
+          const ref = `e${++n}`;
+          el.setAttribute('data-agent-ref', ref);
+          const label = (
+            el.getAttribute('aria-label') ||
+            el.innerText ||
+            el.value ||
+            el.getAttribute('placeholder') ||
+            el.getAttribute('title') ||
+            ''
+          ).replace(/\s+/g, ' ').trim().slice(0, 80);
+          const id = el.id ? `#${el.id}` : '';
+          const testId = el.getAttribute('data-testid');
+          const testAttr = testId ? `[data-testid=${testId}]` : '';
+          const role = el.getAttribute('role') || el.tagName.toLowerCase();
+          const extra = el.getAttribute('aria-selected') === 'true' ? ' selected' : '';
+          const value = el.tagName === 'SELECT' ? ` value=${el.value}` : '';
+          elements.push(`${ref} ${role} "${label}" ${id}${testAttr}${extra}${value}`.replace(/\s+/g, ' ').trim());
+        }
+        const bodyText = (document.body?.innerText || '')
+          .replace(/[ \t]+\n/g, '\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+          .slice(0, 800);
+        const ready = !!document.querySelector('[data-testid="playground-ready"]');
+        return { title: document.title, url: location.href, ready, elements, bodyText };
+      });
+      return [
+        `url: ${data.url}`,
+        `title: ${data.title}`,
+        `ready: ${data.ready}`,
+        'elements:',
+        ...data.elements.map((line) => `  ${line}`),
+        'text:',
+        ...data.bodyText.split('\n').map((line) => `  ${line}`),
+      ].join('\n');
+    },
+    async click(arg) {
+      if (!arg) throw new Error('click needs a ref (e1) or selector');
+      let selector = arg;
+      const match = /^@?(e\d+)$/.exec(arg);
+      if (match) selector = `[data-agent-ref="${match[1]}"]`;
+      const locator = page.locator(selector).first();
+      await locator.waitFor({ state: 'visible' });
+      await locator.scrollIntoViewIfNeeded();
+      const info = await locator.evaluate((el) => {
+        const role = el.getAttribute('role') || el.tagName.toLowerCase();
+        const name = (
+          el.getAttribute('aria-label') ||
+          el.innerText ||
+          el.value ||
+          el.getAttribute('placeholder') ||
+          el.getAttribute('title') ||
+          ''
+        ).replace(/\s+/g, ' ').trim().slice(0, 80);
+        return { role, name, ref: el.getAttribute('data-agent-ref') || '' };
+      });
+      const captionText = `click ${info.name || info.ref || arg}`;
+      const box = await locator.boundingBox();
+      if (!box) throw new Error(`no bounding box for ${arg}`);
+      const tx = box.x + box.width / 2;
+      const ty = box.y + box.height / 2;
+      const start = await page.evaluate(() => {
+        const c = document.getElementById('__agent_overlay')?.firstElementChild;
+        const m = c ? /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(c.style.transform) : null;
+        return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+      }) || { x: 640, y: 400 };
+      const steps = 24;
+      await page.evaluate((text) => {
+        window.__agentOverlay?.setAction(text);
+      }, captionText);
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const ease = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+        await page.mouse.move(start.x + (tx - start.x) * ease, start.y + (ty - start.y) * ease);
+        await page.waitForTimeout(15);
+      }
+      await page.mouse.move(tx, ty);
+      await page.waitForTimeout(60);
+      await page.mouse.down();
+      await page.waitForTimeout(90);
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+      return `clicked ${arg}; caption "${captionText}"; moved mouse (${start.x.toFixed(0)},${start.y.toFixed(0)}) -> (${tx.toFixed(0)},${ty.toFixed(0)}) in ${steps} steps; click at (${tx.toFixed(0)},${ty.toFixed(0)})${lastDownload ? `; download "${lastDownload}"` : ''}`;
+    },
+    async press(arg) {
+      if (!arg) throw new Error('press needs a key name');
+      await page.evaluate((text) => {
+        window.__agentOverlay?.setAction(text);
+      }, `press ${arg}`);
+      await page.keyboard.press(arg);
+      await page.waitForTimeout(100);
+      return `pressed ${arg}; caption "press ${arg}"`;
+    },
+    async highlight(arg) {
+      let tokens = [];
+      if (typeof arg === 'string') {
+        const trimmed = arg.trim();
+        if (trimmed.startsWith('[')) {
+          try { const parsed = JSON.parse(trimmed); if (Array.isArray(parsed)) tokens = parsed.map(String); } catch { /* ignore malformed JSON */ }
+        }
+        if (!tokens.length) tokens = trimmed.split(/\s+/).filter(Boolean);
+      } else if (Array.isArray(arg)) {
+        tokens = arg.map(String);
+      }
+      if (!tokens.length) throw new Error('highlight needs a selector');
+      let durationMs = 3000;
+      if (tokens.length > 1 && /^\d+$/.test(tokens[tokens.length - 1])) {
+        durationMs = Number(tokens.pop());
+        if (!Number.isFinite(durationMs) || durationMs < 100 || durationMs > 60000) {
+          throw new Error('highlight duration_ms must be 100..60000');
+        }
+      }
+      const selector = tokens.shift();
+      const label = tokens.join(' ').trim();
+      const locator = page.locator(selector).first();
+      await locator.waitFor({ state: 'visible' });
+      await locator.scrollIntoViewIfNeeded();
+      const box = await locator.boundingBox();
+      if (!box) throw new Error(`no bounding box for ${selector}`);
+      await page.evaluate(({ box, label, durationMs }) => {
+        const pad = 6;
+        const x = Math.max(0, box.x - pad);
+        const y = Math.max(0, box.y - pad);
+        const width = Math.min(window.innerWidth - x, box.width + pad * 2);
+        const height = Math.min(window.innerHeight - y, box.height + pad * 2);
+        window.__agentOverlay?.setHighlight({ x, y, width, height }, label, durationMs);
+      }, { box, label, durationMs });
+      return `highlighted ${selector} for ${durationMs}ms${label ? ` with label "${label}"` : ''}`;
+    },
+    async say(arg) {
+      const text = String(arg || '').replace(/\s+/g, ' ').trim();
+      if (!text) throw new Error('say needs subtitle text');
+      await page.evaluate((value) => window.__agentOverlay?.setSubtitle(value), text);
+      const time = Number(((Date.now() - videoStart) / 1000).toFixed(2));
+      narration.push({ time, text });
+      fs.writeFileSync(narrationPath, `${JSON.stringify(narration, null, 2)}\n`);
+      return `said at ${time}s: "${text}"`;
+    },
+    async wait(arg) {
+      const ms = Number(arg);
+      if (!Number.isFinite(ms) || ms < 0 || ms > 60000) throw new Error('wait needs milliseconds 0..60000');
+      await page.waitForTimeout(ms);
+      return `waited ${ms}ms${lastDownload ? `; download "${lastDownload}"` : ''}`;
+    },
+    async stop() {
+      await context.close();
+      let src = null;
+      try {
+        src = await page.video().path();
+      } catch { /* video unavailable */ }
+      await browser.close();
+      if (!src || !fs.existsSync(src)) throw new Error('video file was not produced');
+      if (path.resolve(src) !== video) {
+        fs.mkdirSync(path.dirname(video), { recursive: true });
+        fs.copyFileSync(src, video);
+        fs.unlinkSync(src);
+      }
+      return `stopped; video ${video}`;
+    },
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.method === 'GET' && req.url === '/health') {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end('ok');
+        return;
+      }
+      if (req.method !== 'POST' || req.url !== '/action') {
+        res.writeHead(404, { 'content-type': 'text/plain' });
+        res.end('not found');
+        return;
+      }
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { action, arg } = JSON.parse(body || '{}');
+      if (!handlers[action]) throw new Error(`unknown action: ${action}`);
+      const output = await handlers[action](arg);
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end(output);
+      if (action === 'stop') {
+        server.close();
+        setTimeout(() => process.exit(0), 100);
+      }
+    } catch (err) {
+      res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end(String(err && err.stack ? err.stack : err));
+    }
+  });
+  server.listen(PORT, HOST);
+}
+
+const [cmd, ...args] = cliArgs;
+try {
+  if (cmd === 'serve') {
+    await serve(args[0], args[1]);
+  } else if (cmd === 'start') {
+    await start(args[0], args[1]);
+  } else if (cmd === 'highlight') {
+    console.log(await post(cmd, JSON.stringify(args)));
+  } else if (['snapshot', 'click', 'press', 'say', 'wait', 'stop'].includes(cmd)) {
+    console.log(await post(cmd, args.join(' ')));
+  } else {
+    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | press <key> | say <text> | highlight <selector> [label] [duration_ms] | wait <ms> | stop');
+    process.exit(1);
+  }
+} catch (err) {
+  console.error(String(err && err.message ? err.message : err));
+  process.exit(1);
+}

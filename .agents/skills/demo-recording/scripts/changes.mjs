@@ -1,0 +1,377 @@
+#!/usr/bin/env node
+/* global document, window */
+// Records BEFORE (base ref) and AFTER (HEAD by default) clips for the 5 UI changes,
+// then composites a split-screen WebM with labels and per-scene captions.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, '../../../..');
+const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const FONT = process.env.FFMPEG_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+const SCENE_MS = 10000;
+
+function loadPlaywright() {
+  const require = createRequire(path.join(REPO_ROOT, 'package.json'));
+  try {
+    return require('playwright');
+  } catch {
+    return require('@playwright/test');
+  }
+}
+
+function git(args) {
+  return spawnSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8' });
+}
+
+function parseOptions(argv) {
+  const options = {
+    outDir: process.env.DEMO_OUT_DIR || path.join(os.tmpdir(), 'profiling-report-demo'),
+    beforeUrl: process.env.BEFORE_URL || 'http://127.0.0.1:5174',
+    afterUrl: process.env.AFTER_URL || 'http://127.0.0.1:5173',
+    baseRef: process.env.BEFORE_REF || process.env.BASE_REF || '',
+    afterRef: process.env.AFTER_REF || 'HEAD',
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const eq = arg.indexOf('=');
+    const key = eq === -1 ? arg : arg.slice(0, eq);
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (key === '--out-dir') options.outDir = value;
+    else if (key === '--before-url') options.beforeUrl = value;
+    else if (key === '--after-url') options.afterUrl = value;
+    else if (key === '--base-ref') options.baseRef = value;
+    else if (key === '--after-ref') options.afterRef = value;
+    else throw new Error(`unknown option: ${arg}`);
+  }
+  return options;
+}
+
+function defaultBaseRef() {
+  const before = process.env.BASE_BEFORE || '7 days ago';
+  const r = git(['rev-list', '-1', `--before=${before}`, 'HEAD']);
+  if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  const fallback = git(['rev-parse', 'HEAD~1']);
+  if (fallback.status === 0) return fallback.stdout.trim();
+  throw new Error(`cannot resolve default base ref before "${before}"`);
+}
+
+function refLabel(ref, name = '') {
+  if (!ref) return 'HEAD';
+  const full = git(['rev-parse', '--verify', `${ref}^{commit}`]);
+  if (full.status !== 0) return ref;
+  const sha = full.stdout.trim();
+  const date = git(['log', '-1', '--format=%cd', '--date=format:%b %e', sha]);
+  const short = git(['rev-parse', '--short', sha]);
+  const display = name || (ref === 'HEAD' ? 'HEAD' : short.stdout.trim());
+  return `${display}, ${date.stdout.trim()}`;
+}
+
+// Each scene has an optional AFTER highlight: a selector (string or fallback list)
+// or a viewport-relative region { x, y, width, height } in the 1280x800 clip.
+const SCENES = [
+  {
+    caption: 'Source: assembly syntax colors, hidden empty metric columns, and redesigned pills',
+    highlight: { selector: '[data-testid="source-view"]' },
+  },
+  {
+    caption: 'Source diff: new frame and chrome, matched labels, and source import icon',
+    highlight: { selector: '[data-testid="source-diff-view"]' },
+  },
+  {
+    caption: 'Roofline: new Throughput tab and SOL card; AIV and AIC legend heads toggle series',
+    highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-tab-throughput"]'] },
+  },
+  {
+    caption: 'Memory heatmap: Free and Used blue gradient with a cell detail tooltip on hover',
+    highlight: { selector: '[data-testid="memory-heatmap-panel"]' },
+  },
+  {
+    caption: 'Timeline: AICore utilization and Sub-Core utilization cards appear on the gelu fixture',
+    highlight: { selector: '[data-testid^="card-strip-"]' },
+  },
+];
+const SCENE_CAPTIONS = SCENES.map((scene) => scene.caption);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+async function addCursor(context) {
+  await context.addInitScript(() => {
+    const mount = () => {
+      if (document.getElementById('__changes_cursor')) return;
+      const cursor = document.createElement('div');
+      cursor.id = '__changes_cursor';
+      cursor.style.cssText = 'position:fixed;left:0;top:0;width:16px;height:16px;border-radius:50%;border:2px solid #fff;background:rgba(255,64,64,0.9);box-shadow:0 0 0 2px rgba(0,0,0,0.55),0 2px 8px rgba(0,0,0,0.45);transform:translate(-50%,-50%);pointer-events:none;z-index:2147483647';
+      document.documentElement.appendChild(cursor);
+      const place = (x, y) => {
+        cursor.style.left = `${x}px`;
+        cursor.style.top = `${y}px`;
+      };
+      window.addEventListener('mousemove', (e) => place(e.clientX, e.clientY), true);
+    };
+    if (document.documentElement) mount();
+    else document.addEventListener('DOMContentLoaded', mount, { once: true });
+  });
+}
+
+async function waitReport(page) {
+  await page.waitForSelector('[data-testid="profiling-report"]', { timeout: 30000 });
+  await page.waitForTimeout(1200);
+}
+
+async function clickIf(page, selector) {
+  const loc = page.locator(selector).first();
+  if (await loc.count() === 0) return false;
+  if (!(await loc.isVisible().catch(() => false))) return false;
+  await loc.click();
+  return true;
+}
+
+async function moveTo(page, x, y, steps = 14, delay = 45) {
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(x, y, { steps: 1 });
+    await page.waitForTimeout(delay);
+  }
+}
+
+async function highlightRegion(page, highlight) {
+  return page.evaluate((meta) => {
+    const selectors = meta.selector
+      ? (Array.isArray(meta.selector) ? meta.selector : [meta.selector])
+      : [];
+    let rect = null;
+    for (const selector of selectors) {
+      const el = document.querySelector(selector);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rect = { x: r.left, y: r.top, width: r.width, height: r.height };
+        break;
+      }
+    }
+    if (!rect && meta.region) rect = meta.region;
+    if (!rect) return null;
+    const pad = 6;
+    const x = Math.max(0, Math.min(window.innerWidth - 4, rect.x - pad));
+    const y = Math.max(0, Math.min(window.innerHeight - 4, rect.y - pad));
+    const width = Math.min(window.innerWidth - x, rect.width + pad * 2);
+    const height = Math.min(window.innerHeight - y, rect.height + pad * 2);
+    let root = document.getElementById('__changes_highlight');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = '__changes_highlight';
+      root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden';
+      const frame = document.createElement('div');
+      frame.id = '__changes_highlight_frame';
+      frame.style.cssText = 'position:fixed;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6)';
+      root.appendChild(frame);
+      document.documentElement.appendChild(root);
+    }
+    const frame = document.getElementById('__changes_highlight_frame');
+    frame.style.left = `${x}px`;
+    frame.style.top = `${y}px`;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+    return {
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.round(width),
+      height: Math.round(height),
+      selector: meta.selector || null,
+    };
+  }, highlight);
+}
+
+async function runScene(page, n, proofDir, side, checks) {
+  const t0 = Date.now();
+  if (n === 1) {
+    await page.goto(`${page.__base}/?fixture=sample&locale=en`, { waitUntil: 'domcontentloaded' });
+    await waitReport(page);
+    await page.locator('[data-testid="tab-source"]').click();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(420, 360);
+    await moveTo(page, 760, 520, 16, 55);
+    checks.sourceView = await page.locator('[data-testid="source-view"]').count() > 0;
+  } else if (n === 2) {
+    await page.goto(`${page.__base}/?fixture=source-diff&locale=en`, { waitUntil: 'domcontentloaded' });
+    await waitReport(page);
+    await page.locator('[data-testid="toggle-baselines"]').click();
+    await page.waitForTimeout(650);
+    await page.locator('.pr-baseline__item:has-text("source-diff mid")').first().click();
+    await page.waitForTimeout(850);
+    await clickIf(page, '[data-testid="baselines-close"]');
+    await page.waitForTimeout(400);
+    await page.locator('[data-testid="tab-source"]').click();
+    await page.waitForTimeout(700);
+    await page.locator('[data-testid="compare-enter"]').click();
+    await page.waitForTimeout(1400);
+    await page.mouse.move(340, 360);
+    await moveTo(page, 920, 520, 16, 55);
+    checks.sourceDiffView = await page.locator('[data-testid="source-diff-view"]').count() > 0;
+  } else if (n === 3) {
+    await page.goto(`${page.__base}/?fixture=roofline_multi&locale=en`, { waitUntil: 'domcontentloaded' });
+    await waitReport(page);
+    checks.rooflineThroughputBeforeClick = await page.locator('[data-testid="roofline-tab-throughput"]').count() > 0;
+    checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
+    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aiv"]');
+    await page.waitForTimeout(750);
+    const aivPressed = await page.locator('[data-testid="roofline-leg-head"][data-group="aiv"]').first().getAttribute('aria-pressed').catch(() => null);
+    checks.rooflineLegendToggle = aivPressed !== null;
+    await clickIf(page, '[data-testid="roofline-leg-head"][data-group="aic"]');
+    await page.waitForTimeout(750);
+    await clickIf(page, '[data-testid="roofline-tab-throughput"]');
+    await page.waitForTimeout(1200);
+    const sol = await page.locator('[data-testid="sol-card"]').count() > 0
+      ? await page.locator('[data-testid="sol-card"]').boundingBox({ timeout: 1000 }).catch(() => null)
+      : null;
+    if (sol) {
+      await page.mouse.move(sol.x + 80, sol.y + 70);
+      await moveTo(page, sol.x + sol.width - 60, sol.y + 140, 12, 55);
+    }
+    checks.rooflineThroughput = await page.locator('[data-testid="roofline-tab-throughput"]').count() > 0;
+  } else if (n === 4) {
+    await page.goto(`${page.__base}/?fixture=gelu&locale=en`, { waitUntil: 'domcontentloaded' });
+    await waitReport(page);
+    await page.locator('[data-testid="topology-fullscreen"]').first().click();
+    await page.waitForTimeout(1300);
+    checks.heatmap = await page.locator('[data-testid="memory-heatmap-panel"]').count() > 0;
+    const target = page.locator('[data-testid="heat-canvas-bright"], [data-testid="heat-grid"]').first();
+    const box = await target.boundingBox().catch(() => null);
+    if (box) {
+      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+      await moveTo(page, box.x + box.width * 0.5, box.y + box.height * 0.5, 18, 55);
+      await page.waitForTimeout(600);
+    }
+    checks.heatTooltip = await page.locator('[data-testid="heat-cell-tooltip"]').count() > 0;
+  } else if (n === 5) {
+    await page.goto(`${page.__base}/?fixture=gelu&locale=en`, { waitUntil: 'domcontentloaded' });
+    await waitReport(page);
+    const body = await page.locator('[data-testid="swim-body"]').boundingBox();
+    await page.mouse.move(body.x + 260, body.y + 240);
+    for (let i = 0; i < 30; i++) {
+      await page.mouse.wheel(0, 1200);
+      await page.waitForTimeout(80);
+    }
+    await page.waitForTimeout(1400);
+    const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText));
+    checks.aicoreCard = strips.some((text) => text.includes('AICore utilization'));
+    checks.subcoreCard = strips.some((text) => text.includes('Sub-Core utilization'));
+    await page.mouse.move(body.x + 300, body.y + body.height - 120);
+    await moveTo(page, body.x + 420, body.y + body.height - 90, 10, 55);
+  }
+  if (side === 'after') {
+    checks[`highlightScene${n}`] = await highlightRegion(page, SCENES[n - 1].highlight);
+  }
+  await page.screenshot({ path: path.join(proofDir, `${side}-scene${n}.png`) });
+  await sleep(SCENE_MS - (Date.now() - t0));
+}
+
+async function record(base, outFile, side, proofDir) {
+  const { chromium } = loadPlaywright();
+  const launchOptions = {
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  };
+  if (process.env.AGENT_EXECUTABLE_PATH) launchOptions.executablePath = process.env.AGENT_EXECUTABLE_PATH;
+  const browser = await chromium.launch(launchOptions);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `changes-${side}-`));
+  let video;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
+    });
+    await addCursor(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    page.__base = base;
+    const checks = { base };
+    const sceneStarts = [];
+    const start = Date.now();
+    for (let n = 1; n <= SCENES.length; n++) {
+      sceneStarts.push(Number(((Date.now() - start) / 1000).toFixed(2)));
+      await runScene(page, n, proofDir, side, checks);
+    }
+    const clipSeconds = Number(((Date.now() - start) / 1000).toFixed(2));
+    await context.close();
+    video = await page.video().path();
+    fs.copyFileSync(video, outFile);
+    checks.clipSeconds = clipSeconds;
+    checks.sceneStarts = sceneStarts;
+    return checks;
+  } finally {
+    await browser.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel) {
+  fs.mkdirSync(captionsDir, { recursive: true });
+  const files = SCENE_CAPTIONS.map((text, i) => {
+    const f = path.join(captionsDir, `caption-${i + 1}.txt`);
+    fs.writeFileSync(f, text);
+    return f;
+  });
+  const sceneFrames = (i) => `enable='between(t,${i * 10},${(i + 1) * 10})'`;
+  const filters = [
+    '[0:v]fps=25,scale=960:600,pad=960:700:0:44:color=0x101010[a0]',
+    '[1:v]fps=25,scale=960:600,pad=960:700:0:44:color=0x101010[a1]',
+    '[a0][a1]hstack=inputs=2[stack]',
+    '[stack]drawbox=x=0:y=0:w=1920:h=44:color=0x1b1b1b:t=fill',
+    'drawbox=x=0:y=644:w=1920:h=56:color=0x151515:t=fill',
+    'drawbox=x=959:y=0:w=2:h=700:color=0x555555:t=fill',
+    `drawtext=fontfile=${FONT}:text='BEFORE (${beforeLabel})':fontcolor=white:fontsize=22:x=480-text_w/2:y=10`,
+    `drawtext=fontfile=${FONT}:text='AFTER (${afterLabel})':fontcolor=white:fontsize=22:x=1440-text_w/2:y=10`,
+    ...files.map((f, i) => `drawtext=fontfile=${FONT}:textfile=${f}:fontcolor=0xf0f0f0:fontsize=22:x=(w-text_w)/2:y=661:${sceneFrames(i)}`),
+  ].join(',') + '[v]';
+  const args = [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-i', beforeFile, '-i', afterFile,
+    '-filter_complex', filters,
+    '-map', '[v]', '-t', String((SCENES.length * SCENE_MS) / 1000),
+    '-r', '25', '-c:v', 'libvpx', '-b:v', '2400k', '-crf', '10', '-deadline', 'good', '-cpu-used', '2',
+    '-an', outFile,
+  ];
+  const result = spawnSync(FFMPEG, args, { encoding: 'utf8' });
+  if (result.error) throw new Error(`ffmpeg failed (${FFMPEG}): ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`ffmpeg failed: ${result.stderr || result.stdout}`);
+}
+
+async function main() {
+  const options = parseOptions(process.argv.slice(2));
+  const outDir = path.resolve(options.outDir);
+  const baseRef = options.baseRef || defaultBaseRef();
+  const beforeLabel = refLabel(baseRef);
+  const afterLabel = refLabel(options.afterRef, options.afterRef === 'HEAD' ? 'HEAD' : '');
+  const proofDir = process.env.PROOF_DIR || path.join(outDir, 'proof');
+  const captionsDir = path.join(outDir, 'captions');
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(proofDir, { recursive: true });
+  const beforeFile = path.join(outDir, 'changes-before.webm');
+  const afterFile = path.join(outDir, 'changes-after.webm');
+  const outFile = path.join(outDir, 'demo-changes.webm');
+
+  const before = await record(options.beforeUrl, beforeFile, 'before', proofDir);
+  const after = await record(options.afterUrl, afterFile, 'after', proofDir);
+  composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel);
+  const summary = {
+    before,
+    after,
+    output: {
+      file: outFile,
+      scenes: SCENE_CAPTIONS,
+      sceneHighlights: SCENES.map((scene) => scene.highlight),
+      baseRef,
+      beforeLabel,
+      afterLabel,
+    },
+  };
+  fs.writeFileSync(path.join(outDir, 'changes-checks.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(JSON.stringify(summary, null, 2));
+}
+
+await main();
