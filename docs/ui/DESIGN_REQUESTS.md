@@ -76,7 +76,7 @@ Request these even when there is no matching open feature issue. Behavior specs 
 |---|---------|--------------|------------------|--------------|
 | 21 | **Baselines as-shipped** | [`baselines.md`](../views/baselines.md) diverges from 1130 “Add baseline” flows (PR #273) | 1130: `NoBaseline`, `BaselineAddAndSelectGuide`, `BaselineAdded*`, `BaselineInProgressCancelCompare`, … | Checkbox picker + Compare/Cancel; aside comparison rows `+/−`; multi-baseline delta hover popup on cards / PIPE / topology |
 | 22 | **Source \| Assembly main view** | [`source.md`](../views/source.md) | Legacy jpeg only: [`930-legacy/.../source-correlation.jpeg`](./source/930-legacy/v930-source/source-correlation.jpeg). 1130 covers **compare** (`SourceCodeCompare*`) | Full Octo Source \| Assembly dual-pane (idle, metrics, sparse/missing-embed) |
-| 23 | **Roofline card refresh** | Fold [#292](https://github.com/IdeFrontend/profiling-report/issues/292) label rename + sticky selection (#16) | Legacy PNG + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Updated card with “Roofline performance model” + selection states |
+| 23 | **Roofline card refresh** | Copy [#292](https://github.com/IdeFrontend/profiling-report/issues/292) shipped (`t('roofline')`); still need Octo frames for the new title + sticky selection (#16) | Legacy PNG + [`1130/RooflineThroughput`](./source/1130/RooflineThroughput/) | Updated card with “Roofline performance model” + selection states |
 | 24 | **Roofline AIC/AIV legend toggles** | [#293](https://github.com/IdeFrontend/profiling-report/issues/293) (closed; shipped in [#347](https://github.com/IdeFrontend/profiling-report/pull/347)) — control lives in `RooflinePanel.vue` | Same as #23; no Octo frames for the shipped legend heads | Octo frames of the shipped AIC/AIV legend toggles (on / off visibility) |
 | 25 | **Memory topology fullscreen + heatmap panel** | [`memory-topology`](../views/memory-topology.md), UI-60 | Legacy: [`930-legacy/.../memory-topology-fullscreen.jpeg`](./source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg). Zoom in-aside: 930 `MemoryLoadAnalysisZoomFullscreen*` | Octo export of fullscreen overlay + heat panel (tabs, legend, grid) |
 | 26 | **Gap measure + Alt event measure** | [`INTERACTIONS.md`](./INTERACTIONS.md) (implemented) | No dedicated frames | Default-mode gap Δt overlay; Alt+click anchor + Alt+hover measure |
@@ -92,7 +92,7 @@ Not designer requests (keep out of Octo backlog until Product reopens them as UI
 - The open `needs-decision` issues (#305, #306, #307, #309, #311–#314, #321–#324) and PKG / DATA / PROC / UI product questions (closed #308, #310, #315–#320 are already decided)
 - [#334](https://github.com/IdeFrontend/profiling-report/issues/334) playground project-root button
 - [#304](https://github.com/IdeFrontend/profiling-report/issues/304) open-questions hygiene
-- Pure copy rename [#292](https://github.com/IdeFrontend/profiling-report/issues/292) as a standalone ticket — fold into row **#23** instead
+- Pure copy rename [#292](https://github.com/IdeFrontend/profiling-report/issues/292) — shipped in product copy; Octo catch-up stays in row **#23**
 
 ---
 

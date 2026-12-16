@@ -43,7 +43,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 
 | Token | Value |
 |-------|--------|
-| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `#ffffff`, Roofline 瓶颈分析) sits outside the raised card |
+| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `#ffffff`, `t('roofline')`: **Roofline 性能模型** / **Roofline performance model**, issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292)) sits outside the raised card |
 | Raised card | Uniform `#262626` for header + plot + tick gutters; `8px` radius; soft inset top highlight (no outer border) |
 | Chart title | **Omitted** inside the card (section-head title only) |
 | Plot well | `#262626` (same as card) |
@@ -66,6 +66,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 [view-models](../../../../specs/core/view-models.spec.md) (PR-VM-009), DATA-37a–f, [roofline](../../../../docs/views/roofline.md).
 
 ## Changelog
+- **2026-12-16** — Issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292): section title `t('roofline')` is **Roofline 性能模型** / **Roofline performance model** (was 瓶颈分析 / bottleneck analysis).
 - **2026-12-11** — DATA-65 re-resolved for issue #384: the **Roofline | Throughput** tabs and the SOL card are removed from this panel. SOL lives in its own `SpeedOfLightPanel` section and is not derived from Roofline metrics.
 - **2026-12-03** — AIV/AIC legend heads independently toggle that group's roofs (issue #293 / PR-ROOF-010).
 - **2026-12-03** — New SOL labels are localized for both product locales even where the 1130 mock shows English: zh-CN **吞吐量** tab, **光速（SOL）[%]** title, **Cube / Vector / 内存** rows; en keeps the mock wording. `Roofline` and the Cube/Vector unit names stay English in both (DATA-65).

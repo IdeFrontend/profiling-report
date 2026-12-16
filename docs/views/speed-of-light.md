@@ -13,7 +13,7 @@
 
 ![SOL card (1130 Roofline / Throughput state)](../ui/source/1130/RooflineThroughput/screenshot.png)
 
-The card chrome (bars, hatch, axis) comes from this export. Its **placement** differs from the mock: issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) moves it out of the **Roofline 瓶颈分析** section into its own stacked section directly after Roofline.
+The card chrome (bars, hatch, axis) comes from this export. Its **placement** differs from the mock: issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) moves it out of the **Roofline 性能模型** section into its own stacked section directly after Roofline.
 
 ## Purpose
 
