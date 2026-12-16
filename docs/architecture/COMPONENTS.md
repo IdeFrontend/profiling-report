@@ -311,7 +311,7 @@ Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops
 
 Standalone **Speed Of Light (SOL) [%]** card (DATA-65 / issue #384): Cube / Vector / Memory bars on a 0–100% track with hatched remainders, integer percent labels, and a raw-percent hover tip. The bars are read directly from the producer's `SpeedOfLightData.csv` — the panel never derives SOL from Roofline, pipe utilization, or bandwidth rows. SOL is emulate-only: npu-compute reports never carry it, so the section is always hidden for them (no placeholder). Mounted on the StatsAside stacked report directly after the Roofline section; hide when the carrier has no bars. No capability flag.
 
-**Why:** npu-emulate issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) — the producer calculates the three metrics independently, so they must not be re-derived or buried under the Roofline bottleneck analysis.
+**Why:** npu-emulate issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) — the producer calculates the three metrics independently, so they must not be re-derived or buried under the Roofline performance model.
 
 ### `MemoryTopologyPanel` (M2)
 

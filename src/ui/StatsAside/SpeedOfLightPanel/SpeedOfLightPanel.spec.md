@@ -4,7 +4,7 @@
 |----------------|
 | PR-SOL-*       |
 
-Standalone **Speed Of Light (SOL) [%]** card (DATA-65 / issue #384) in the stacked `StatsAside`. `StatsAside` mounts it as its own section, directly after **Roofline 瓶颈分析**, when `report.speedOfLight.bars` is non-empty. The panel takes no capability flag and has no dependency on `roofline.points`. It is **not** a tab of the Roofline bottleneck analysis.
+Standalone **Speed Of Light (SOL) [%]** card (DATA-65 / issue #384) in the stacked `StatsAside`. `StatsAside` mounts it as its own section, directly after **Roofline 性能模型**, when `report.speedOfLight.bars` is non-empty. The panel takes no capability flag and has no dependency on `roofline.points`. It is **not** a tab of the Roofline performance model.
 
 ## Inputs
 
@@ -26,7 +26,7 @@ Hovering or focusing a track opens one teleported tooltip with the row label and
 
 ## Visual
 
-The card states come from [`1130/RooflineThroughput`](../../../../docs/ui/source/1130/RooflineThroughput/screenshot.png) (bar images and axis). The placement differs from that mock by design: issue #384 moves the card out of the Roofline bottleneck analysis into its own section.
+The card states come from [`1130/RooflineThroughput`](../../../../docs/ui/source/1130/RooflineThroughput/screenshot.png) (bar images and axis). The placement differs from that mock by design: issue #384 moves the card out of the Roofline performance model into its own section.
 
 | Token | Value |
 |-------|-------|
@@ -41,6 +41,7 @@ The card states come from [`1130/RooflineThroughput`](../../../../docs/ui/source
 
 ## Changelog
 
+- **2026-12-16** — Neighbor section title is **Roofline 性能模型** / **Roofline performance model** (issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292)).
 - **2026-12-11** — New panel for issue #384: the SOL card moves out of `RooflinePanel` into its own StatsAside section, fed by `SpeedOfLightData.csv`; the tooltip keeps only the raw SOL percent (no achieved/peak/level basis).
 - **2026-12-11** — Review follow-up: drop the unreachable `.pr-sol:focus-visible` rule; only the focusable tracks paint the keyboard ring.
 - **2026-12-15** — Review follow-up: move the teleported SOL tooltip chrome to an unscoped style block (RooflinePanel / EventTooltip parity) so its background, padding, border, and stacked layout paint on the `body`-teleported node; card styles stay scoped.

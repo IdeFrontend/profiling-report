@@ -2251,6 +2251,15 @@ describe('StatsAside', () => {
     });
     expect(withRoof.find('[data-testid="stats-roofline"]').exists()).toBe(true);
     expect(withRoof.find('[data-testid="roofline-panel"]').exists()).toBe(true);
+    expect(withRoof.get('[data-testid="stats-roofline"] .pr-stack-section__head h4').text()).toBe(
+      'Roofline 性能模型',
+    );
+    const withRoofEn = mount(StatsAside, {
+      props: { capabilities: ['roofline'], report: roofReport, locale: 'en' },
+    });
+    expect(withRoofEn.get('[data-testid="stats-roofline"] .pr-stack-section__head h4').text()).toBe(
+      'Roofline performance model',
+    );
 
     // Without the capability the card stays hidden even when points exist.
     const unflagged = mount(StatsAside, { props: { report: roofReport } });
@@ -3862,7 +3871,7 @@ describe('StatsAside', () => {
     const rooflineSection = wrapper.get('[data-testid="stats-roofline"]');
     expect(rooflineSection.find('.pr-panel').exists()).toBe(false);
     // Title moved from RooflinePanel to the aside section head (PR-STATS-026 roofline anchor).
-    expect(rooflineSection.find('.pr-stack-section__head h4').exists()).toBe(true);
+    expect(rooflineSection.find('.pr-stack-section__head h4').text()).toBe('Roofline 性能模型');
     expect(rooflineSection.find('.pr-roofline__title').exists()).toBe(false);
     expect(rooflineSection.find('.pr-roofline__card').exists()).toBe(true);
   });
