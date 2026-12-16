@@ -491,7 +491,7 @@ function markerElement(sel: SelectedMarker): Element | null {
 
 function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
   if (isSelected(kind, id)) {
-    clearSelection();
+    clearSelection({ keepFloat: true });
     return;
   }
   const sameHover = hoverTip.value?.kind === kind && hoverTip.value.id === id;
@@ -556,7 +556,7 @@ function onDocumentClick(e: MouseEvent) {
   if (pinEl.value?.contains(target) || tipEl.value?.contains(target)) return;
   const marker = markerElement(sel);
   if (marker === target || marker?.contains(target)) return;
-  clearSelection();
+  clearSelection({ keepFloat: true });
 }
 
 function onDocumentKeydown(e: KeyboardEvent) {
@@ -917,11 +917,15 @@ watch(hasPoints, (ok) => {
 });
 watch(visiblePoints, (points) => {
   const sel = selectedMarker.value;
-  if (sel?.kind === 'point' && !points.some((p) => p.id === sel.id)) clearSelection();
+  if (sel?.kind === 'point' && !points.some((p) => p.id === sel.id)) {
+    clearSelection({ keepFloat: true });
+  }
 });
 watch(visibleSeries, (series) => {
   const sel = selectedMarker.value;
-  if (sel?.kind === 'knee' && !series.some((s) => s.id === sel.id)) clearSelection();
+  if (sel?.kind === 'knee' && !series.some((s) => s.id === sel.id)) {
+    clearSelection({ keepFloat: true });
+  }
   if (seriesHoverId.value && !series.some((s) => s.id === seriesHoverId.value)) {
     seriesHoverId.value = null;
   }

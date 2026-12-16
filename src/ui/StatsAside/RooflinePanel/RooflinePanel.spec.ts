@@ -960,6 +960,61 @@ describe('RooflinePanel', () => {
     host.remove();
   });
 
+  it('PR-ROOF-016: hiding the selected group keeps a hover tip from another group', async () => {
+    const model: RooflineViewModel = {
+      ...sample,
+      points: [
+        sample.points[0]!,
+        {
+          id: 'cube',
+          label: 'Cube',
+          intensity: 1.2,
+          performance: 4,
+          style: 'solid',
+          color: '#B4E04A',
+          seriesId: 'aic-fp32',
+        },
+      ],
+      series: [
+        sample.series[0]!,
+        {
+          id: 'aic-fp32',
+          group: 'aic',
+          label: 'AIC fp32',
+          color: '#B4E04A',
+          peakComputeTops: 20,
+          peakBandwidthGBs: 1600,
+          slopeStyle: 'solid',
+        },
+      ],
+    };
+    const wrapper = mount(RooflinePanel, { props: { model }, attachTo: document.body });
+    const tips = () => [...document.querySelectorAll('[data-testid="roofline-tooltip"]')];
+    const pinAiv = async () => {
+      await wrapper.get('[data-point-id="gm"]').trigger('click', { clientX: 40, clientY: 80 });
+      await nextTick();
+    };
+    await pinAiv();
+    await wrapper.get('[data-point-id="cube"]').trigger('mouseenter', { clientX: 90, clientY: 40 });
+    expect(tips()).toHaveLength(2);
+    const head = wrapper.get('[data-testid="roofline-leg-head"][data-group="aiv"]');
+    await head.trigger('click');
+    await nextTick();
+    expect(tips()).toHaveLength(1);
+    expect(tips()[0]!.getAttribute('data-pinned')).toBe('false');
+    expect(tips()[0]!.textContent).toContain('Cube');
+
+    await head.trigger('click');
+    await nextTick();
+    await pinAiv();
+    expect(tips().some((node) => node.getAttribute('data-pinned') === 'true')).toBe(true);
+    await wrapper.get('[data-point-id="gm"]').trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    expect(tips()).toHaveLength(1);
+    expect(tips()[0]!.getAttribute('data-pinned')).toBe('false');
+    expect(tips()[0]!.textContent).toContain('Cube');
+  });
+
   it('PR-ROOF-016: a pinned tip is a dialog and the hover tip stays a tooltip', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     const point = wrapper.get('[data-testid="roofline-point"]');
