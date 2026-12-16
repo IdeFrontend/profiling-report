@@ -31,7 +31,9 @@ const READY_SETTLE_MS = 2000;
 const END_PAD_MS = 400;
 const TRANSITION_SEC = 0.4;
 const SEGMENT_FPS = 25;
-const BLANK_LUMA_MAX = 24;
+const BLANK_BACKGROUND_MAX = 48;
+const BLANK_CONTRAST_DELTA = 16;
+const MIN_CONTENT_PIXELS = 4;
 const CURSOR_MASK_PX = 80;
 
 function resolveFont(locale) {
@@ -922,16 +924,43 @@ function probeContentRuns(filePath) {
   for (let frame = 0; frame <= frameCount; frame++) {
     let blank = frame === frameCount;
     if (!blank) {
-      let max = 0;
+      const histogram = new Uint32Array(256);
       const offset = frame * frameBytes;
-      for (let y = 0; y < height && max <= BLANK_LUMA_MAX; y++) {
+      let samples = 0;
+      for (let y = 0; y < height; y++) {
         const row = offset + y * width;
         for (let x = 0; x < width; x++) {
           if (x < cursorMaskW && y < cursorMaskH) continue;
-          if (result.stdout[row + x] > max) max = result.stdout[row + x];
+          histogram[result.stdout[row + x]]++;
+          samples++;
         }
       }
-      blank = max <= BLANK_LUMA_MAX;
+      let median = 0;
+      let accumulated = 0;
+      for (let value = 0; value < 256; value++) {
+        accumulated += histogram[value];
+        if (accumulated * 2 >= samples) {
+          median = value;
+          break;
+        }
+      }
+      // Blank loading frames are uniform dark backgrounds; content has contrast.
+      let content = median > BLANK_BACKGROUND_MAX;
+      for (let y = 0; y < height && !content; y++) {
+        const row = offset + y * width;
+        let outliers = 0;
+        for (let x = 0; x < width; x++) {
+          if (x < cursorMaskW && y < cursorMaskH) continue;
+          if (Math.abs(result.stdout[row + x] - median) > BLANK_CONTRAST_DELTA) {
+            outliers++;
+            if (outliers >= MIN_CONTENT_PIXELS) {
+              content = true;
+              break;
+            }
+          }
+        }
+      }
+      blank = !content;
     }
     if (!blank && runStart == null) runStart = frame;
     if (blank && runStart != null) {
@@ -947,11 +976,11 @@ function probeContentRuns(filePath) {
 function computeSegmentWindows(videoPath, rawDurationSec, recordedSegments, endWallMs) {
   // Raw video tails can outlast the segment end; trim to detected non-blank runs.
   const runs = probeContentRuns(videoPath);
-  const toWindow = (segment, startSec) => ({
+  const toWindow = (segment, startSec, durationSec = segment.durationSec) => ({
     scene: segment.scene,
     fixture: segment.fixture,
     startSec,
-    durationSec: segment.durationSec,
+    durationSec,
     actionMs: segment.actionMs,
     ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
   });
@@ -1027,18 +1056,19 @@ function computeSegmentWindows(videoPath, rawDurationSec, recordedSegments, endW
     }
     const contentStart = Math.max(0, run.startSec);
     const contentEnd = Math.min(rawDurationSec, run.endSec);
+    const windowDurationSec = Math.min(durationSec, Math.max(0, contentEnd - contentStart));
     let startSec;
     if (count === 1 || originWallMs == null) {
-      startSec = Math.max(contentStart, contentEnd - durationSec);
+      startSec = Math.max(contentStart, contentEnd - windowDurationSec);
     } else {
       const plannedStart = (segment.wallStartMs - originWallMs) / 1000;
       startSec = Math.min(
         Math.max(plannedStart, contentStart),
-        Math.max(contentStart, contentEnd - durationSec),
+        Math.max(contentStart, contentEnd - windowDurationSec),
       );
     }
     startSec = Math.floor(Math.max(0, startSec) * 1000) / 1000;
-    return toWindow(segment, startSec);
+    return toWindow(segment, startSec, windowDurationSec);
   });
 }
 
@@ -1218,9 +1248,15 @@ function buildCompositeArgs({
   for (const side of sides) {
     for (let i = 0; i < count; i++) {
       const win = side.windows[i];
+      const plannedDurationSec = segments[i].durationSec;
+      const sourceDurationSec = Math.min(plannedDurationSec, win.durationSec ?? plannedDurationSec);
+      const padSec = plannedDurationSec - sourceDurationSec;
+      const padFilter = padSec > 0.0005
+        ? `tpad=stop_mode=clone:stop_duration=${(padSec + 0.1).toFixed(3)},trim=duration=${plannedDurationSec},setpts=PTS-STARTPTS,`
+        : '';
       filters.push(
-        `[${side.raw}${i}]trim=start=${win.startSec}:duration=${segments[i].durationSec},setpts=PTS-STARTPTS,`
-        + `fps=${SEGMENT_FPS},scale=960:600,pad=960:700:0:44:color=0x101010,format=yuv420p,settb=AVTB[${side.name}seg${i}]`,
+        `[${side.raw}${i}]trim=start=${win.startSec}:duration=${sourceDurationSec},setpts=PTS-STARTPTS,`
+        + `fps=${SEGMENT_FPS},${padFilter}scale=960:600,pad=960:700:0:44:color=0x101010,format=yuv420p,settb=AVTB[${side.name}seg${i}]`,
       );
     }
   }
