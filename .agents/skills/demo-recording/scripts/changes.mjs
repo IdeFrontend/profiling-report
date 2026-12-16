@@ -1109,7 +1109,11 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
             }));
             const found = items
               .filter((item) => item.found)
-              .map(({ found: _found, ...rest }) => rest);
+              .map((item) => {
+                const rest = { ...item };
+                delete rest.found;
+                return rest;
+              });
             for (const item of items.filter((entry) => !entry.found)) {
               side.checks.missingSelectors.push({
                 side: side.name,
