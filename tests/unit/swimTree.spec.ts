@@ -644,6 +644,43 @@ describe('swimTree + nested layout', () => {
     ]);
   });
 
+  it('nestCardTreeFromFlatCorePipes mixed group pids keep unused CardN for CoreN.Unit/PIPE', () => {
+    const leaf = (id: string, name: string): SwimThread => ({
+      id,
+      name,
+      events: [{ id: `e-${id}`, name: 'op', startTime: 0, duration: 1 }],
+    });
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-group1.veccore0',
+          name: 'Process group1.veccore0',
+          threads: [leaf('t-g1', 'VECTOR')],
+        },
+        {
+          id: 'p-group2.veccore0',
+          name: 'Process group2.veccore0',
+          threads: [leaf('t-g2', 'VECTOR')],
+        },
+        {
+          id: 'p-flat',
+          name: 'PipeTrace',
+          threads: [leaf('t-flat', 'Core0.Cube/SCALAR')],
+        },
+      ],
+    };
+    const nested = nestCardTreeFromFlatCorePipes(flat);
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual([
+      'Card1',
+      'Card2',
+      'Card0',
+    ]);
+    const names = nested.processes[0]!.threads.map((t) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {
     const flat: SwimlaneModel = {
       minTime: 0,

@@ -256,6 +256,14 @@ function materializeNamedCards(
  * Leaf ids stay put for dependency EventRefs. Card folders are `Card0`…`CardN`
  * (UI-71) — never the CTEF process_name (`PipeTrace` / …).
  */
+function nextUnusedCardName(used: Set<string>): string {
+  let i = 0;
+  while (used.has(`Card${i}`)) i += 1;
+  const name = `Card${i}`;
+  used.add(name);
+  return name;
+}
+
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
   const namedCards = new Map<string, { id: string; cores: CoreBin; loose: SwimThread[] }>();
   const sequential: SwimThread[] = [];
@@ -288,20 +296,20 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
       const [, core, unit, pipe] = m;
       placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
     }
-    const cardName = `Card${sequential.length + namedCards.size}`;
     if (!matched) {
-      sequential.push({ ...cardFolderFromProcess(proc, proc.threads), name: cardName });
+      sequential.push(cardFolderFromProcess(proc, proc.threads));
       continue;
     }
     any = true;
-    sequential.push({
-      ...cardFolderFromProcess(proc, [...materializeCores(proc.id, cores), ...loose]),
-      name: cardName,
-    });
+    sequential.push(
+      cardFolderFromProcess(proc, [...materializeCores(proc.id, cores), ...loose]),
+    );
   }
 
   if (!any) return model;
 
+  const used = new Set(namedCards.keys());
+  for (const card of sequential) card.name = nextUnusedCardName(used);
   const cards = anyNamed ? [...materializeNamedCards(namedCards), ...sequential] : sequential;
 
   const root: SwimProcess = {
