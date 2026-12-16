@@ -251,6 +251,10 @@ identical screens and assets are left untouched — this section is regenerated 
 | `LightTheme_Overview` | 浅色典型页-概况 | screenshot.png (1920×1080) | assets: 41 shared, 0 local |
 | `LightTheme_Pipeline` | 浅色典型页-流水 | screenshot.png (1920×1080) | assets: 283 shared, 8 local |
 | `LightTheme_SourceCode` | 浅色典型页-源码 | screenshot.png (1920×1080) | assets: 226 shared, 8 local |
+| `PipelineHierarchy_OnBoard_MultiCard` | 上板on board 层级-多card | screenshot.png (1920×1080) | assets: 81 shared, 0 local |
+| `PipelineHierarchy_Simulate_SingleCard` | 仿真simulate层级-单card | screenshot.png (1920×1080) | assets: 71 shared, 0 local |
+| `VFCall_SIMDStallSampling` | 指令-SIMD Stall Sampling | screenshot.png (1920×1080) | assets: 204 shared, 0 local |
+| `VFCall_SourceCode` | 源码-VFCALL | screenshot.png (1920×1080) | assets: 171 shared, 6 local |
 | `Welcome1_NewProject_CustomOperator` | 欢迎1-新建算子工程-标准自定义算子 | screenshot.png (1920×1080) | assets: 45 shared, 0 local |
 | `Welcome1_NewProject_PyAsc` | 欢迎1-新建算子工程-PyAsc 算子 | screenshot.png (1920×1080) | assets: 35 shared, 2 local |
 | `Welcome1_NewProject_SpecialOps` | 欢迎1-新建算子工程-_算子 | screenshot.png (1920×1080) | assets: 39 shared, 0 local |
