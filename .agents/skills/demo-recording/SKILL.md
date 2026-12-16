@@ -100,13 +100,15 @@ Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
 
 Edit `SCENES` and `runScene` in `scripts/changes.mjs` to match the changes of the
 week. Each scene holds for `SCENE_MS` = 18000 ms, with slowed cursor moves,
-fixed waits, and scroll delays. Each `SCENES` entry has a `caption` and a
-`highlight` metadata object:
+fixed waits, and scroll delays. Each `SCENES` entry has a `caption` and
+per-segment `highlights` applied on the AFTER pane after that segment's actions.
+Each highlight accepts:
 `{ selector: '[data-testid="..."]' }`, a fallback list
 `{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
 viewport-relative `{ region: { x, y, width, height } }` in the 1280x800 clip.
-The highlight draws on the AFTER pane only and stays inside the recorded
-viewport, so top labels and the bottom caption band stay clear.
+Add an optional `badge` label and `tone: 'neutral'` for a non-new-change frame.
+Highlights stay inside the recorded viewport, so top labels and the bottom
+caption band stay clear. Scenes may show several highlights at once.
 
 Run `scripts/changes.mjs` directly against existing servers with
 `--before-url`, `--after-url`, `--base-ref`, `--after-ref`, and `--out-dir`, or
@@ -263,7 +265,7 @@ compare search, navigation, selects, and exit; roofline legend toggles and
 tooltips plus Speed of Light; memory heat tabs, metric picker, hover fields,
 and topology zoom and fullscreen; timeline card metric, lane controls, overview
 hover, details, measure, zoom, and context menu. Each scene keeps its caption,
-AFTER highlight selector, and checks JSON entries aligned with `SCENE_MS`.
+segment highlights and badges, and checks JSON entries aligned with `SCENE_MS`.
 
 ## Environment variables
 
