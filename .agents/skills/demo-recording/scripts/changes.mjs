@@ -24,7 +24,7 @@ const CJK_FONT_CANDIDATES = [
   '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
 ];
 const CHROME_CSS = '.playground__chrome { display: none !important; }';
-const ACTION_TIMEOUT_MS = 400;
+const ACTION_TIMEOUT_MS = 1500;
 const LOAD_TIMEOUT_MS = 30000;
 const READY_TIMEOUT_MS = 15000;
 const READY_SETTLE_MS = 2000;
@@ -693,7 +693,6 @@ async function createSide(browser, name, base) {
     recordVideo: { dir: tmpDir, size: { width: 1280, height: 800 } },
   });
   await addCursor(context);
-  const epoch = Date.now();
   const page = await context.newPage();
   page.setDefaultTimeout(ACTION_TIMEOUT_MS);
   await page.emulateMedia({ colorScheme: 'dark' }).catch(() => {});
@@ -706,7 +705,24 @@ async function createSide(browser, name, base) {
   page.on('load', () => { hideChrome(page).catch(() => {}); });
   page.__base = base;
   const checks = { base, missingSelectors: [], overruns: [], segments: [] };
-  return { name, base, tmpDir, context, page, epoch, checks };
+  return { name, base, tmpDir, context, page, checks, recordedSegments: [] };
+}
+
+function probeRawDuration(filePath) {
+  const result = spawnSync(FFMPEG, ['-hide_banner', '-i', filePath], { encoding: 'utf8' });
+  if (result.error) {
+    throw new Error(`failed to probe raw video duration (${FFMPEG}): ${result.error.message}`);
+  }
+  const output = `${result.stderr || ''}\n${result.stdout || ''}`;
+  const match = output.match(/\bDuration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (!match) {
+    throw new Error(`failed to probe raw video duration for ${filePath}: ffmpeg reported no Duration`);
+  }
+  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error(`failed to probe raw video duration for ${filePath}: invalid Duration ${match[0]}`);
+  }
+  return seconds;
 }
 
 async function recordChanges(options, proofDir, beforeFile, afterFile) {
@@ -735,7 +751,9 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
           return Date.now() - start;
         }));
         if (isLastSegment) {
-          for (const side of sides) {
+          for (let sideIndex = 0; sideIndex < sides.length; sideIndex++) {
+            const side = sides[sideIndex];
+            const proofStart = Date.now();
             if (side.name === 'after') {
               const highlight = await highlightRegion(side.page, scene.highlight).catch(() => null);
               side.checks[`highlightScene${sceneId}`] = highlight;
@@ -752,6 +770,7 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
               path: path.join(proofDir, `${side.name}-scene${sceneId}.png`),
               timeout: 5000,
             }).catch(() => {});
+            actionMsBySide[sideIndex] += Date.now() - proofStart;
           }
         }
         await sleepUntil(start + segment.durationMs);
@@ -767,10 +786,10 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
               durationMs: segment.durationMs,
             });
           }
-          side.checks.segments.push({
+          side.recordedSegments.push({
             scene: sceneId,
             fixture: segment.fixture,
-            startSec: Number(((start - side.epoch) / 1000).toFixed(3)),
+            wallStartMs: start,
             durationSec,
             actionMs,
           });
@@ -778,12 +797,29 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
       }
     }
     await sleep(END_PAD_MS);
-    const endedAt = Date.now();
-    await Promise.all(sides.map((side) => side.context.close().catch(() => {})));
+    await Promise.all(sides.map((side) => {
+      side.endWallMs = Date.now();
+      return side.context.close().catch(() => {});
+    }));
     for (const side of sides) {
       const videoPath = await side.page.video().path();
+      const rawDurationSec = probeRawDuration(videoPath);
+      const originWall = side.endWallMs - rawDurationSec * 1000;
       fs.copyFileSync(videoPath, side.name === 'before' ? beforeFile : afterFile);
-      side.checks.clipSeconds = Number(((endedAt - side.epoch) / 1000).toFixed(2));
+      side.checks.clipSeconds = Number(rawDurationSec.toFixed(2));
+      side.checks.segments = side.recordedSegments.map((segment) => {
+        const rawStartSec = (segment.wallStartMs - originWall) / 1000;
+        const maxStartSec = Math.max(0, rawDurationSec - segment.durationSec);
+        const clampedStartSec = Math.max(0, Math.min(rawStartSec, maxStartSec));
+        const startSec = Math.floor(clampedStartSec * 1000) / 1000;
+        return {
+          scene: segment.scene,
+          fixture: segment.fixture,
+          startSec,
+          durationSec: segment.durationSec,
+          actionMs: segment.actionMs,
+        };
+      });
       side.checks.sceneStarts = timeline.starts;
       side.checks.sceneDurations = timeline.durations;
     }
@@ -964,7 +1000,7 @@ async function main() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-export { buildCompositeArgs, computeTimeline, SCENE_SPECS, TRANSITION_SEC };
+export { buildCompositeArgs, computeTimeline, probeRawDuration, SCENE_SPECS, TRANSITION_SEC };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
