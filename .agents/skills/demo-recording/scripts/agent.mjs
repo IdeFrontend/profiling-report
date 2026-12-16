@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.AGENT_PORT || 4399);
-const DEFAULT_URL = 'http://127.0.0.1:5173/?fixture=sample&locale=en';
+const DEMO_LOCALE = process.env.DEMO_LOCALE === 'en' ? 'en' : 'zh';
+const UI_LOCALE = DEMO_LOCALE === 'zh' ? 'zh-CN' : 'en';
+const IS_ZH = DEMO_LOCALE === 'zh';
+const DEFAULT_URL = `http://127.0.0.1:5173/?fixture=sample&locale=${UI_LOCALE}`;
 const CHROME_CSS = '.playground__chrome { display: none !important; }';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../../..');
@@ -71,11 +74,28 @@ function startSubtitle(url) {
     const u = new URL(url);
     const fixture = u.searchParams.get('fixture');
     const locale = u.searchParams.get('locale');
-    if (fixture) return `Open playground fixture ${fixture}${locale ? ` (${locale})` : ''}`;
-    return `Open ${u.host}${u.pathname}`;
+    if (fixture) {
+      if (IS_ZH) return `打开 playground 样例 ${fixture}${locale ? `（${locale}）` : ''}`;
+      return `Open playground fixture ${fixture}${locale ? ` (${locale})` : ''}`;
+    }
+    return IS_ZH ? `打开 ${u.host}${u.pathname}` : `Open ${u.host}${u.pathname}`;
   } catch {
-    return `Open ${url}`;
+    return IS_ZH ? `打开 ${url}` : `Open ${url}`;
   }
+}
+
+function actionCaption(action, detail) {
+  if (!IS_ZH) return `${action} ${detail}`;
+  const labels = {
+    click: '点击',
+    hover: '悬停',
+    type: '输入',
+    'right-click': '右键点击',
+    wheel: '滚动',
+    drag: '拖动',
+    press: '按下',
+  };
+  return `${labels[action] || action} ${detail}`;
 }
 
 async function start(url, video) {
@@ -141,13 +161,13 @@ async function serve(url, video) {
       const cursor = document.createElement('div');
       cursor.style.cssText = 'position:fixed;left:0;top:0;width:18px;height:18px;border-radius:50%;border:2px solid #fff;background:rgba(255,64,64,0.85);box-shadow:0 0 0 2px rgba(0,0,0,0.55),0 2px 8px rgba(0,0,0,0.45);transform:translate(-50%,-50%);pointer-events:none';
       const caption = document.createElement('div');
-      caption.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;font:600 13px/1.2 system-ui,sans-serif;color:#fff;background:rgba(20,20,20,0.88);padding:5px 9px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.4);white-space:nowrap;opacity:0;transition:opacity 150ms ease';
+      caption.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;font:600 13px/1.2 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;color:#fff;background:rgba(20,20,20,0.88);padding:5px 9px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.4);white-space:nowrap;opacity:0;transition:opacity 150ms ease';
       const subtitle = document.createElement('div');
-      subtitle.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);max-width:80vw;pointer-events:none;font:600 18px/1.35 system-ui,sans-serif;color:#fff;text-align:center;background:rgba(16,16,16,0.78);padding:10px 18px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,0.45);white-space:normal;overflow-wrap:anywhere;opacity:0;transition:opacity 150ms ease';
+      subtitle.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);max-width:80vw;pointer-events:none;font:600 18px/1.35 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;color:#fff;text-align:center;background:rgba(16,16,16,0.78);padding:10px 18px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,0.45);white-space:normal;overflow-wrap:anywhere;opacity:0;transition:opacity 150ms ease';
       const highlight = document.createElement('div');
       highlight.style.cssText = 'position:fixed;display:none;pointer-events:none;box-sizing:border-box;border:3px solid #ffd54f;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0.55),0 0 0 2px rgba(0,0,0,0.6);z-index:1';
       const highlightLabel = document.createElement('div');
-      highlightLabel.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#ffd54f;color:#111;font:700 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:none';
+      highlightLabel.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#ffd54f;color:#111;font:700 14px/1.2 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:none';
       highlight.appendChild(highlightLabel);
       root.append(highlight, cursor, caption, subtitle);
       document.documentElement.appendChild(root);
@@ -305,7 +325,7 @@ async function serve(url, video) {
         ).replace(/\s+/g, ' ').trim().slice(0, 80);
         return { role, name, ref: el.getAttribute('data-agent-ref') || '' };
       });
-      const captionText = `click ${info.name || info.ref || arg}`;
+      const captionText = actionCaption('click', info.name || info.ref || arg);
       const box = await locator.boundingBox();
       if (!box) throw new Error(`no bounding box for ${arg}`);
       const tx = box.x + box.width / 2;
@@ -350,7 +370,7 @@ async function serve(url, video) {
       if (!box) throw new Error(`no bounding box for ${selector}`);
       const x = box.x + box.width * fx;
       const y = box.y + box.height * fy;
-      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `click ${selector}`);
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), actionCaption('click', selector));
       await page.mouse.move(x, y, { steps: 12 });
       await page.mouse.down();
       await page.waitForTimeout(120);
@@ -376,7 +396,7 @@ async function serve(url, video) {
       if (!box) throw new Error(`no bounding box for ${selector}`);
       const x = box.x + box.width * fx;
       const y = box.y + box.height * fy;
-      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `hover ${selector}`);
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), actionCaption('hover', selector));
       await page.mouse.move(x, y, { steps: 12 });
       await page.waitForTimeout(280);
       return `hovered ${selector} at (${x.toFixed(0)},${y.toFixed(0)})`;
@@ -392,7 +412,7 @@ async function serve(url, video) {
       await locator.scrollIntoViewIfNeeded();
       await locator.click();
       await locator.fill(text);
-      await page.evaluate((value) => window.__agentOverlay?.setAction(value), `type ${text}`);
+      await page.evaluate((value) => window.__agentOverlay?.setAction(value), actionCaption('type', text));
       await page.waitForTimeout(240);
       return `typed "${text}" into ${selector}`;
     },
@@ -414,7 +434,7 @@ async function serve(url, video) {
       if (!box) throw new Error(`no bounding box for ${selector}`);
       const x = box.x + box.width * fx;
       const y = box.y + box.height * fy;
-      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `right-click ${selector}`);
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), actionCaption('right-click', selector));
       await page.mouse.move(x, y, { steps: 12 });
       await page.mouse.down({ button: 'right' });
       await page.waitForTimeout(100);
@@ -441,7 +461,7 @@ async function serve(url, video) {
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       await page.mouse.move(x, y);
-      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `wheel ${dx},${dy} x${count}`);
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), actionCaption('wheel', `${dx},${dy} x${count}`));
       for (let i = 0; i < count; i++) {
         await page.mouse.wheel(dx, dy);
         await page.waitForTimeout(120);
@@ -465,7 +485,7 @@ async function serve(url, video) {
       const y1 = box.y + box.height * fy1;
       const x2 = box.x + box.width * fx2;
       const y2 = box.y + box.height * fy2;
-      await page.evaluate((text) => window.__agentOverlay?.setAction(text), `drag ${selector}`);
+      await page.evaluate((text) => window.__agentOverlay?.setAction(text), actionCaption('drag', selector));
       if (modifier) await page.keyboard.down(modifier);
       try {
         await page.mouse.move(x1, y1, { steps: 8 });
@@ -495,12 +515,13 @@ async function serve(url, video) {
     },
     async press(arg) {
       if (!arg) throw new Error('press needs a key name');
+      const captionText = actionCaption('press', arg);
       await page.evaluate((text) => {
         window.__agentOverlay?.setAction(text);
-      }, `press ${arg}`);
+      }, captionText);
       await page.keyboard.press(arg);
       await page.waitForTimeout(180);
-      return `pressed ${arg}; caption "press ${arg}"`;
+      return `pressed ${arg}; caption "${captionText}"`;
     },
     async highlight(arg) {
       let tokens = [];

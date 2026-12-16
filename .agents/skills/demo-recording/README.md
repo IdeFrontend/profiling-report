@@ -151,12 +151,25 @@ committing it. `run-tour.sh` exports `DEMO_SCRIPTS_DIR` as the absolute skill
 `scripts/` directory; copied scenarios that need helper scripts should use that
 env fallback.
 
-Record the example full scenario:
+Record the example full scenario in Simplified Chinese (default):
 
 ```bash
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
   --scenario .agents/skills/demo-recording/examples/scenario.sh \
-  --out-dir /tmp/opencode/demo-tour
+  --out-dir /tmp/opencode/demo-tour \
+  --locale zh
+```
+
+Record and add Chinese voiceover:
+
+```bash
+EDGE_TTS=/path/to/edge-tts \
+FFMPEG=/path/to/ffmpeg \
+bash .agents/skills/demo-recording/scripts/run-tour.sh \
+  --scenario .agents/skills/demo-recording/examples/scenario.sh \
+  --out-dir /tmp/opencode/demo-tour \
+  --locale zh \
+  --narrate
 ```
 
 Record and add English voiceover:
@@ -166,10 +179,17 @@ EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
   --scenario .agents/skills/demo-recording/examples/scenario.sh \
-  --out-dir /tmp/opencode/demo-tour \
+  --out-dir /tmp/opencode/demo-tour-en \
+  --locale en \
   --narrate \
   --voice en-US-AriaNeural
 ```
+
+`--locale zh|en` defaults to `zh`. The wrapper validates the value before
+creating the output directory. `zh` maps to UI locale `zh-CN` and default voice
+`zh-CN-XiaoxiaoNeural`; `en` maps to UI locale `en` and default voice
+`en-US-AriaNeural`. Voice precedence is `--voice`, then `EDGE_VOICE`, then the
+locale default. `run-tour.sh` exports `DEMO_LOCALE=zh|en` to the scenario.
 
 Outputs:
 
@@ -188,9 +208,24 @@ four-minute recording. The example script resolves `agent.mjs` via
 directory.
 
 `agent.mjs goto <url>` navigates to a URL and `agent.mjs reload` reloads the
-current page; both reapply the hidden-chrome CSS. `examples/scenario.sh` uses
-`run goto` with `fixture`, `scale`, `renderer`, and `locale` query parameters,
-and keeps `locale=en` for English scenes.
+current page; both reapply the hidden-chrome CSS. `examples/scenario.sh` reads
+`DEMO_LOCALE` (default `zh`), uses `run goto` with `fixture`, `scale`,
+`renderer`, and `locale` query parameters, and selects `locale=zh-CN` for `zh`
+or `locale=en` for `en`. It localizes all narration and highlight labels for
+`zh` (for example `这是性能分析报告演示界面。`) and keeps English text for `en`.
+The final scene switches between Chinese and English and checks reload
+persistence under both locales.
+
+`agent.mjs` reads `DEMO_LOCALE` (default `zh`). For `zh`, it localizes action
+captions such as `点击`, `悬停`, `输入`, `右键点击`, `滚动`, `拖动`, and `按下`,
+and the default subtitle `打开 playground 样例 ...`. Overlay caption, subtitle,
+and highlight CSS include CJK fallbacks before `sans-serif`:
+`"Noto Sans SC","Microsoft YaHei","PingFang SC"`. The default URL uses the
+selected locale (`locale=zh-CN` for `zh`).
+
+`narrate.py` accepts `--locale zh|en` (default `zh`) and `--voice`. The default
+voice is `zh-CN-XiaoxiaoNeural` for `zh` and `en-US-AriaNeural` for `en`; an
+explicit `--voice` wins. `EDGE_VOICE` overrides the locale default when set.
 
 The example scenario covers every headless-drivable feature area: overview
 filters, sort, dock, banner, and operator open; timeline keyboard pan, wheel,
@@ -222,7 +257,7 @@ collapse, utilization tip, overview chart hover, counter tooltip, detail panel,
 measure, zoom, and context menu. Captions, AFTER highlights, and
 `changes-checks.json` record the corresponding checks.
 
-Short manual agent check against a running server:
+Short manual agent check against a running server (add `DEMO_LOCALE=en` for English captions):
 
 ```bash
 DEMO_OUT_DIR=/tmp/opencode/demo-smoke \
@@ -246,6 +281,9 @@ major feature areas across the tour.
 
 - Generated videos, logs, and proof images stay in the output directory. The
   default is `${TMPDIR:-/tmp}/profiling-report-demo`; never commit them.
+- `DEMO_LOCALE` selects tour language (`zh` default, or `en`). `narrate.py`
+  takes `--locale zh|en` and `--voice`; locale defaults are
+  `zh-CN-XiaoxiaoNeural` and `en-US-AriaNeural`.
 - `predev` may rewrite `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
   Both wrappers restore it on exit.
 - Both recording scripts hide `.playground__chrome` with injected CSS in

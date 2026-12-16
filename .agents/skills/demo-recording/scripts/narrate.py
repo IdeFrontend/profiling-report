@@ -46,13 +46,20 @@ def main():
     parser.add_argument("--out-dir", default=default_out)
     parser.add_argument("--edge-tts", default=os.environ.get("EDGE_TTS") or shutil.which("edge-tts") or "edge-tts")
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG") or shutil.which("ffmpeg") or "ffmpeg")
-    parser.add_argument("--voice", default=os.environ.get("EDGE_VOICE") or "en-US-AriaNeural")
+    parser.add_argument("--locale", choices=("zh", "en"), default="zh")
+    parser.add_argument("--voice", default=None)
     parser.add_argument("--clips-dir")
     parser.add_argument("--narration")
     parser.add_argument("--video")
     parser.add_argument("--timing")
     parser.add_argument("--keep-clips", action="store_true")
     args = parser.parse_args()
+
+    default_voices = {
+        "zh": "zh-CN-XiaoxiaoNeural",
+        "en": "en-US-AriaNeural",
+    }
+    args.voice = args.voice or os.environ.get("EDGE_VOICE") or default_voices[args.locale]
 
     out_dir = Path(args.out_dir)
     clips_dir_arg = args.clips_dir or str(out_dir / "clips")
