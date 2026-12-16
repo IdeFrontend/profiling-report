@@ -19,5 +19,6 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['src/**/*.spec.ts', 'tests/unit/**/*.spec.ts', 'tests/component/**/*.spec.ts'],
     globals: false,
+    maxWorkers: 4,
   },
 });
