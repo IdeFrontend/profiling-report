@@ -476,7 +476,7 @@ const operators = ref<ReportOperator[]>([]);
 /** Shallow: avoid deep-proxying every swim event in every operator pack. */
 const operatorReports = shallowRef<Record<string, AdaptedReport>>({});
 const selectedOperatorId = ref<string | null>(null);
-/** §11.14 multi-timeline catalog for the active leaf (empty when only one / none). */
+/** Timeline sources for the active leaf (catalog embeds or the emulate native trace; one source keeps the selector visible). */
 const timelineTraces = ref<TimelineTraceOption[]>([]);
 const timelineTraceModels = shallowRef<Record<string, SwimlaneModel>>({});
 const selectedTimelineTraceId = ref<TimelineTraceKind | null>(null);
@@ -1365,6 +1365,8 @@ function reportHasAsideContent(
   const hasSummaryCategories = (rm.summaryCategories?.length ?? 0) > 0;
   const hasRoofline =
     capabilities.includes('roofline') && (rm.roofline?.points?.length ?? 0) > 0;
+  // DATA-65: SOL is its own section — its carrier is the gate, no capability.
+  const hasSpeedOfLight = (rm.speedOfLight?.bars.length ?? 0) > 0;
   const hasHardware = (rm.hardwareDetails?.sections.length ?? 0) > 0;
   const hasTopology = (rm.memoryTopology?.edges.some((e) => e.label) ?? false);
   const hasPerformanceHints =
@@ -1378,6 +1380,7 @@ function reportHasAsideContent(
     hasMemoryTables ||
     hasSummaryCategories ||
     hasRoofline ||
+    hasSpeedOfLight ||
     hasHardware ||
     hasTopology ||
     hasPerformanceHints
@@ -1645,7 +1648,7 @@ function onOperatorChange(id: string) {
   );
 }
 
-/** Swap among §11.14 catalog CTEF embeds without re-parsing the leaf. */
+/** Swap among the leaf's pre-adapted timeline sources without re-parsing it. */
 function onTimelineTraceChange(id: TimelineTraceKind) {
   const model = timelineTraceModels.value[id];
   if (!model || id === selectedTimelineTraceId.value) return;

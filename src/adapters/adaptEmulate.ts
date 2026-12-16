@@ -11,6 +11,7 @@ import type {
   ReportCapability,
   ReportViewModel,
   SwimlaneModel,
+  TimelineTraceOption,
 } from '../domain/types';
 import { hasDependencies } from '../domain/dependencies';
 import { chromeTraceToSwimlane } from './chromeTraceToSwimlane';
@@ -29,11 +30,7 @@ import {
 import { withPipeLaneUtilizations } from './withPipeLaneUtilizations';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromEmulateTexts } from './rooflineEmulate';
-import {
-  speedOfLightFromPipeOccupancy,
-  speedOfLightMemoryFromRooflineTexts,
-  speedOfLightModelFromBars,
-} from './speedOfLight';
+import { speedOfLightFromSources } from './speedOfLight';
 import { buildTimelineTraceBundle } from './timelineTraces';
 
 export {
@@ -86,6 +83,10 @@ const ROOFLINE_COMPUTE_PEAKS_NAMES = ['RooflineComputePeaks.csv', 'rooflinecompu
 const ROOFLINE_BANDWIDTH_PEAKS_NAMES = [
   'RooflineBandwidthPeaks.csv',
   'rooflinebandwidthpeaks.csv',
+];
+const SPEED_OF_LIGHT_DATA_NAMES = [
+  'SpeedOfLightData.csv',
+  'speedoflightdata.csv',
 ];
 const ROOFLINE_JSON_NAMES = ['roofline.json', 'Roofline.json'];
 
@@ -353,12 +354,15 @@ export function adaptEmulate(
   // misleading displayTimeUnit:"ns" on native emulate traces.
   let swimlaneModel: SwimlaneModel | null = null;
   let counterTraceJson: unknown | null = null;
+  /** Producer basename of the native fallback trace (`a+b` when cores are merged). */
+  let nativeTraceName: string | null = null;
   const catalog = buildTimelineTraceBundle(payloads, pipeOccupancy);
   if (catalog) {
     swimlaneModel = catalog.swimlaneModel;
   } else {
     const trace = findEmulateTracePayload(payloads);
     if (trace) {
+      nativeTraceName = trace.name;
       try {
         counterTraceJson = JSON.parse(decodeUtf8(trace.bytes));
       } catch {
@@ -482,16 +486,14 @@ export function adaptEmulate(
     bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
     json: pickText(ROOFLINE_JSON_NAMES),
   });
-  // DATA-65: Cube / Vector from emulate PIPE occupancy (AIV0/AIV1 max, UI-54);
-  // Memory from RooflinePoints + RooflineBandwidthPeaks (DATA-57a gated).
-  const speedOfLight = speedOfLightModelFromBars([
-    ...speedOfLightFromPipeOccupancy(pipeOccupancy),
-    speedOfLightMemoryFromRooflineTexts({
-      analysisState: pickText(ANALYSIS_STATE_NAMES),
-      pointsCsv: pickText(ROOFLINE_POINTS_NAMES),
-      bandwidthCsv: pickText(ROOFLINE_BANDWIDTH_PEAKS_NAMES),
-    }),
-  ]);
+  // DATA-65 / #384: SOL is the producer's own `SpeedOfLightData.csv` table —
+  // never derived from pipe occupancy or the Roofline CSVs. The packed
+  // AnalysisState gates a stale snapshot (absent still adapts).
+  const solPayload = payloadEntry(payloads, SPEED_OF_LIGHT_DATA_NAMES);
+  const speedOfLight = speedOfLightFromSources({
+    dataCsv: solPayload ? decodeUtf8(solPayload.bytes) : undefined,
+    analysisState: pickText(ANALYSIS_STATE_NAMES),
+  });
 
   const reportModel: ReportViewModel = {
     ...emptyReportViewModel(),
@@ -521,6 +523,15 @@ export function adaptEmulate(
   // mergeCounterTracksFromTrace returns a new model. The catalog map still
   // holds the pre-merge object, and the trace selector installs that object.
   // Prefer fully decorated catalog entries; keep selected identical to swimlaneModel.
+  // Without a catalog the native producer trace is the pipe trace, exposed as the
+  // one 流水视图显示 row so the toolbar control stays visible (#336).
+  const nativeTraces: TimelineTraceOption[] | undefined =
+    !catalog && swimlaneModel && nativeTraceName
+      ? [{ id: 'pipeTrace', embedName: nativeTraceName }]
+      : undefined;
+  const timelineTraces = catalog?.timelineTraces ?? nativeTraces;
+  const selectedTimelineTraceId =
+    catalog?.selectedTimelineTraceId ?? (nativeTraces ? 'pipeTrace' : undefined);
   const timelineTraceModels =
     timelineTraceModelsDecorated ??
     (catalog && swimlaneModel
@@ -528,18 +539,15 @@ export function adaptEmulate(
           ...catalog.timelineTraceModels,
           [catalog.selectedTimelineTraceId]: swimlaneModel,
         }
-      : catalog?.timelineTraceModels);
+      : catalog?.timelineTraceModels ??
+        (nativeTraces && swimlaneModel ? { pipeTrace: swimlaneModel } : undefined));
 
   return {
     swimlaneModel,
     reportModel,
     capabilities,
-    ...(catalog
-      ? {
-          timelineTraces: catalog.timelineTraces,
-          selectedTimelineTraceId: catalog.selectedTimelineTraceId,
-          timelineTraceModels,
-        }
+    ...(timelineTraces && selectedTimelineTraceId && timelineTraceModels
+      ? { timelineTraces, selectedTimelineTraceId, timelineTraceModels }
       : {}),
   };
 }

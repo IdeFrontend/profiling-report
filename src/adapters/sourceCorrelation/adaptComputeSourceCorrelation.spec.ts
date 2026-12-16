@@ -185,6 +185,79 @@ describe('adaptComputeSourceCorrelation', () => {
     expect(parseObjdump(text).length).toBe(124);
   });
 
+  it('PR-SRC-011: parseObjdump attaches file:line annotations to following rows', () => {
+    const insns = parseObjdump(readFileSync(join(gather, 'objdump.txt'), 'utf8'));
+    const linesByPath = new Map<string, Set<number>>();
+    for (const insn of insns) {
+      if (!insn.source) continue;
+      const lines = linesByPath.get(insn.source.path) ?? new Set<number>();
+      lines.add(insn.source.line);
+      linesByPath.set(insn.source.path, lines);
+    }
+    const paths = [...linesByPath.keys()].sort();
+    expect(paths.length).toBe(2);
+    const ascPath = paths.find((p) => p.endsWith('gather_2d.asc'))!;
+    const headerPath = paths.find((p) => p.endsWith('__clang_cce_simt_builtin_vars.h'))!;
+    expect(ascPath).toBe(
+      '/home/chenning/asc-devkit/examples/03_simt_api/00_introduction/01_gather/basic_gather/gather_2d/gather_2d.asc',
+    );
+    expect(headerPath).toBe(
+      '/home/chenning/AscendEnv/0930_test/cann-9.3.0/tools/bisheng_compiler/lib/clang/15.0.5/include/__clang_cce_simt_builtin_vars.h',
+    );
+    expect([...linesByPath.get(ascPath)!].sort((a, b) => a - b)).toEqual([
+      23, 25, 27, 30, 35, 36, 37, 38, 39, 41,
+    ]);
+    expect([...linesByPath.get(headerPath)!].sort((a, b) => a - b)).toEqual([59, 73, 83]);
+    // Every row in the fixture follows an annotation, so none stays unmapped.
+    expect(insns.filter((insn) => insn.source).length).toBe(124);
+  });
+
+  it('PR-SRC-012: objdump annotations replace a missing symbolizer.json', () => {
+    const model = adaptSourceCorrelation({
+      'objdump.txt': new Uint8Array(readFileSync(join(gather, 'objdump.txt'))),
+      'summary.db': new Uint8Array(readFileSync(join(gather, 'summary.db'))),
+    })!;
+    expect(model).not.toBeNull();
+    expect(model.mock).toBe(false);
+    expect(model.files.map((f) => f.id).sort()).toEqual([
+      '__clang_cce_simt_builtin_vars.h',
+      'gather_2d.asc',
+    ]);
+    expect(model.files.every((f) => f.text.startsWith('// missing source embed:'))).toBe(true);
+    const asc = model.files.find((f) => f.id === 'gather_2d.asc')!;
+    expect(asc.sourceToAsm!.get(23)?.length).toBeGreaterThan(0);
+    expect(asc.sourceToAsm!.get(25)?.length).toBeGreaterThan(0);
+    expect(model.asmToSource.size).toBeGreaterThan(0);
+    // summary.db stalls still roll up through the annotation mapping.
+    expect(asc.lines.some((l) => (l.values.samplingStall as number) > 0)).toBe(true);
+  });
+
+  it('keeps distinct objdump paths with the same basename as separate source files', () => {
+    const enc = (text: string) => new TextEncoder().encode(text);
+    const pathA = '/opt/arch_a/cube_datamove_intf_impl.h';
+    const pathB = '/opt/arch_b/cube_datamove_intf_impl.h';
+    const model = adaptSourceCorrelation({
+      'objdump.txt': enc(
+        [
+          `${pathA}:10`,
+          '     100:\t11111111\tADD r0, r1',
+          `${pathB}:20`,
+          '     104:\t22222222\tADD r2, r3',
+        ].join('\n'),
+      ),
+      'symbolizer.json': enc('[]'),
+    })!;
+    expect(model).not.toBeNull();
+    expect(model.files).toHaveLength(2);
+    expect(model.files.map((f) => f.path)).toEqual([pathA, pathB]);
+    const [fileA, fileB] = model.files;
+    expect(fileA!.id).not.toBe(fileB!.id);
+    expect(fileA!.sourceToAsm?.get(10)).toEqual([1]);
+    expect(fileB!.sourceToAsm?.get(20)).toEqual([2]);
+    expect(model.asmToSource.get(1)).toEqual({ fileId: fileA!.id, line: 10 });
+    expect(model.asmToSource.get(2)).toEqual({ fileId: fileB!.id, line: 20 });
+  });
+
   it('PR-SRC-008: gather_2d.npu-rep load yields real sourceCorrelation (with .asc embed)', async () => {
     const bytes = new Uint8Array(readFileSync(join(root, 'data/gather_2d.npu-rep')));
     const adapted = loadReportSource(bytes);

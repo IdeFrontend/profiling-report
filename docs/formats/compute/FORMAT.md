@@ -36,4 +36,5 @@ Producer field catalog notes: [SCHEMA.md](SCHEMA.md). UI fill crosswalk: [METRIC
 - §11.14 流水视图显示 catalog embeds (`Communication.json` / `PipeTrace.json` / `SimtWarpOccpy.json`, µs) win over classic [`trace.json`](trace.json.md) when present ([DATA-56](../../context/decisions/DATA.md)).
 - Optional Ascend C / C++ source text embeds (`.asc` / `.cpp` / `.h`) have **variable** basenames; matching rules live under [`symbolizer.json.md`](symbolizer.json.md#source-text).
 - Nested SQLite tables `pc_sampling` / `PcSampling` are specified **inside** [`summary.db.md`](summary.db.md), not as separate files.
+- **No Speed Of Light.** [`SpeedOfLightData.csv`](../emulate/SpeedOfLightData.csv.md) is produced only by npu_emulate, so npu-compute packs never carry it. The compute adapter never emits `speedOfLight` and never derives SOL from `PipeUtilization` / `Memory` / Roofline rows — the SOL section is always hidden for npu-compute ([DATA-65](../../context/decisions/DATA.md), issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384)).
 - Lookup accepts `Summary.jsonl` / `SUMMARY.jsonl` as the same embed; only [`summary.jsonl.md`](summary.jsonl.md) is kept.
