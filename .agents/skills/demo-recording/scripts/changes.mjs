@@ -103,8 +103,10 @@ function refLabel(ref, name = '') {
 
 // Segment highlights draw on the AFTER pane only. Each highlight accepts a
 // selector (string or fallback list), an optional viewport-relative region
-// { x, y, width, height } in the 1280x800 clip, an optional badge label, and an
-// optional tone ('neutral' avoids the yellow new-change frame).
+// { x, y, width, height } in the 1280x800 clip, an optional badge label, an
+// optional badgeAnchor { x, y } in the clip, and an optional tone ('neutral'
+// avoids the yellow new-change frame). A segment may set highlightAtMs to
+// apply highlights at that offset instead of after its runner returns.
 const LOCALE_TEXT = {
   zh: {
     before: '之前',
@@ -140,9 +142,11 @@ const SCENE_SPECS = [
       fixture: 'sample',
       durationMs: 11000,
       run: runScene1,
+      highlightAtMs: 6500,
       highlights: [{
         selector: '[data-testid="source-pane-asm"]',
         badge: 'NEW · syntax colours',
+        badgeAnchor: { x: 76, y: 183 },
       }],
     }],
   },
@@ -156,6 +160,7 @@ const SCENE_SPECS = [
         selector: '[data-testid="source-diff-view"]',
         badge: 'FROM ROW 1 · scroll sync',
         tone: 'neutral',
+        badgeAnchor: { x: 20, y: 158 },
       }],
     }],
   },
@@ -170,6 +175,7 @@ const SCENE_SPECS = [
         highlights: [{
           selector: '[data-testid="sol-card"]',
           badge: 'NEW · SOL',
+          badgeAnchor: { x: 926, y: 416 },
         }],
       },
     ],
@@ -192,10 +198,12 @@ const SCENE_SPECS = [
               '[data-testid="gutter-lane-t-subcore-AIC"]',
             ],
             badge: 'NEW · CounterTrack',
+            badgeAnchor: { x: 160, y: 562 },
           },
           {
             selector: '[data-testid="timeline-trace-selector"]',
             badge: 'NEW · trace selector',
+            badgeAnchor: { x: 403, y: 2 },
           },
         ],
       },
@@ -203,10 +211,11 @@ const SCENE_SPECS = [
     ],
   },
 ];
-// Legacy scene-level summary field, derived from the segment highlights.
+// Legacy scene-level summary fields keep the first highlight; items carry all.
 for (const scene of SCENE_SPECS) {
-  const highlights = scene.segments.flatMap((segment) => segment.highlights ?? []);
-  scene.highlight = highlights.length === 0 ? null : (highlights.length === 1 ? highlights[0] : highlights);
+  const highlights = scene.segments.flatMap((segment) => normalizeHighlights(segment.highlights));
+  scene.highlight = highlights[0] ?? null;
+  scene.highlightItems = highlights;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
@@ -459,6 +468,7 @@ async function highlightRegion(page, highlights) {
         height: Math.round(height),
         selector: meta.selector || null,
         badge: meta.badge || null,
+        badgeAnchor: meta.badgeAnchor || null,
         tone: meta.tone || null,
       });
     }
@@ -503,14 +513,15 @@ async function highlightRegion(page, highlights) {
       if (!box.badge) continue;
       const badge = document.createElement('div');
       badge.textContent = box.badge;
-      badge.style.cssText = 'position:fixed;box-sizing:border-box;padding:5px 12px;border-radius:6px;white-space:nowrap;font:700 28px/1.2 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.55),0 0 0 1px rgba(0,0,0,0.5);pointer-events:none;visibility:hidden';
+      badge.style.cssText = 'position:fixed;box-sizing:border-box;padding:3px 8px;border-radius:6px;white-space:nowrap;font:700 26px/1.1 system-ui,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.55),0 0 0 1px rgba(0,0,0,0.5);pointer-events:none;visibility:hidden';
       badge.style.background = neutral ? '#e6e6e6' : '#ffd54f';
       badge.style.color = '#111111';
       root.appendChild(badge);
-      const bw = badge.offsetWidth;
-      const bh = badge.offsetHeight;
+      const badgeBox = badge.getBoundingClientRect();
+      const bw = Math.ceil(badgeBox.width);
+      const bh = Math.ceil(badgeBox.height);
       const gap = 10;
-      const edge = 4;
+      const edge = 1;
       const fits = (rect) => rect.x >= edge && rect.y >= edge
         && rect.x + rect.width <= vw - edge && rect.y + rect.height <= vh - edge;
       const free = (rect) => !boxes.some((other) => overlaps(rect, other))
@@ -518,8 +529,8 @@ async function highlightRegion(page, highlights) {
       const pick = (candidates) => {
         for (const candidate of candidates) {
           const rect = {
-            x: Math.round(candidate.x),
-            y: Math.round(candidate.y),
+            x: Math.floor(candidate.x),
+            y: Math.floor(candidate.y),
             width: bw,
             height: bh,
           };
@@ -527,16 +538,29 @@ async function highlightRegion(page, highlights) {
         }
         return null;
       };
+      const anchor = box.badgeAnchor;
+      let chosen = anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.y)
+        ? {
+          x: Math.max(edge, Math.min(Math.floor(vw - bw - edge), Math.floor(anchor.x))),
+          y: Math.max(edge, Math.min(Math.floor(vh - bh - edge), Math.floor(anchor.y))),
+          width: bw,
+          height: bh,
+        }
+        : null;
       const centeredX = box.x + (box.width - bw) / 2;
       const centeredY = box.y + (box.height - bh) / 2;
-      let chosen = pick([
-        { x: centeredX, y: box.y - bh - gap },
-        { x: centeredX, y: box.y + box.height + gap },
-        { x: box.x + box.width + gap, y: centeredY },
-        { x: box.x - bw - gap, y: centeredY },
-        { x: box.x, y: box.y - bh - gap },
-        { x: box.x, y: box.y + box.height + gap },
-      ]);
+      if (!chosen) {
+        chosen = pick([
+          { x: box.x + box.width + gap, y: centeredY },
+          { x: box.x - bw - gap, y: centeredY },
+          { x: box.x + box.width + gap, y: box.y },
+          { x: box.x - bw - gap, y: box.y },
+          { x: centeredX, y: box.y - bh - gap },
+          { x: centeredX, y: box.y + box.height + gap },
+          { x: box.x, y: box.y - bh - gap },
+          { x: box.x, y: box.y + box.height + gap },
+        ]);
+      }
       if (!chosen) {
         chosen = pick([
           { x: edge, y: edge },
@@ -548,12 +572,13 @@ async function highlightRegion(page, highlights) {
       if (!chosen) {
         const fallbackY = box.y >= bh + gap + edge ? box.y - bh - gap : box.y + box.height + gap;
         chosen = {
-          x: Math.max(edge, Math.min(vw - bw - edge, box.x)),
-          y: Math.max(edge, Math.min(vh - bh - edge, fallbackY)),
+          x: Math.max(edge, Math.min(Math.floor(vw - bw - edge), box.x)),
+          y: Math.max(edge, Math.min(Math.floor(vh - bh - edge), Math.floor(fallbackY))),
           width: bw,
           height: bh,
         };
       }
+      box.badgeRect = chosen;
       badge.style.left = `${chosen.x}px`;
       badge.style.top = `${chosen.y}px`;
       badge.style.visibility = 'visible';
@@ -583,65 +608,65 @@ async function runScene1(ctx) {
   await clickIf(ctx, '[data-testid="source-sort-asc"]');
   await at(4300);
   await hoverStallBar(ctx);
-  await at(6200);
+  await at(5000);
   checks.sourceMetricTip = await page.locator('[data-testid="stall-tooltip"]').count() > 0;
-  await at(6300);
+  await at(5100);
   await hoverIf(ctx, '[data-testid="source-metric-stack-bar"]');
-  await at(6800);
+  await at(5600);
   await act('right-click sudu-editor-host', '[data-testid="sudu-editor-host"]', () => page.locator('[data-testid="sudu-editor-host"]').click({ button: 'right', position: { x: 220, y: 180 }, timeout: ACTION_TIMEOUT_MS }));
-  await at(7400);
+  await at(5900);
   checks.suduContextMenu = await page.locator('[data-testid="sudu-context-menu"]').count() > 0;
-  await at(7500);
+  await at(6000);
   await clickIf(ctx, '[data-testid="sudu-context-copy"]');
-  await at(8000);
+  await at(6250);
   await page.mouse.move(420, 360);
-  await moveTo(page, 760, 520, 14, 80);
+  await moveTo(page, 760, 520, 3, 60);
 }
 
 async function runScene2(ctx) {
   const { page, checks, at, act } = ctx;
   await at(0);
   await act('click toggle-baselines', '[data-testid="toggle-baselines"]', () => page.locator('[data-testid="toggle-baselines"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(700);
+  await at(450);
   await act('click baseline source-diff mid', '.pr-baseline__item:has-text("source-diff mid")', () => page.locator('.pr-baseline__item:has-text("source-diff mid")').first().click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(1500);
+  await at(900);
   checks.sourceDiffBaselineSelected = await page.locator('.pr-baseline__item--check input:checked').count() > 0;
-  await at(1600);
+  await at(1000);
   await clickIf(ctx, '[data-testid="baselines-close"]');
-  await at(2200);
+  await at(1500);
   await act('click tab-source', '[data-testid="tab-source"]', () => page.locator('[data-testid="tab-source"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(3000);
+  await at(2100);
   await act('click compare-enter', '[data-testid="compare-enter"]', () => page.locator('[data-testid="compare-enter"]').click({ timeout: ACTION_TIMEOUT_MS }));
-  await at(3900);
+  await at(2800);
   checks.sourceDiffView = await page.locator('[data-testid="source-diff-view"]').count() > 0;
-  await at(4000);
+  await at(2900);
   await act('fill compare-search', '[data-testid="compare-search"]', () => page.locator('[data-testid="compare-search"]').fill('add', { timeout: ACTION_TIMEOUT_MS }));
-  await at(4600);
+  await at(3400);
   await clickIf(ctx, '[data-testid="compare-find-next"]');
-  await at(5100);
+  await at(3900);
   await clickIf(ctx, '[data-testid="compare-find-prev"]');
-  await at(5600);
+  await at(4400);
   await clickIf(ctx, '[data-testid="compare-nav-highest"]');
-  await at(6100);
+  await at(4900);
   await clickIf(ctx, '[data-testid="compare-nav-lowest"]');
-  await at(6600);
+  await at(5400);
   await clickIf(ctx, '[data-testid="compare-sort-asc"]');
-  await at(7100);
+  await at(5900);
   await clickIf(ctx, '[data-testid="compare-sort-desc"]');
-  await at(7600);
+  await at(6400);
   await clickIf(ctx, '[data-testid="compare-report-select"], [data-testid="compare-report"]');
-  await at(8000);
+  await at(6750);
   checks.sourceDiffCompareSelects = await page.locator('[data-testid^="compare-report-option"], [data-testid="compare-operator-select"]').count() > 0;
-  await at(8100);
+  await at(6850);
   await page.keyboard.press('Escape');
   await page.mouse.move(340, 360);
-  await at(8200);
-  await moveTo(page, 920, 520, 14, 80);
-  await at(9500);
+  await at(6900);
+  await moveTo(page, 920, 520, 4, 80);
+  await at(7300);
   await clickIf(ctx, '[data-testid="compare-exit"]');
-  await at(10000);
+  await at(7700);
   checks.sourceDiffExit = await page.locator('[data-testid="source-diff-view"]').count() === 0;
-  await at(10100);
+  await at(7850);
   await clickIf(ctx, '[data-testid="compare-enter"]');
 }
 
@@ -691,7 +716,7 @@ async function runScene3Sol(ctx) {
   checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
   await at(100);
   await hoverIf(ctx, '[data-testid="sol-track"]', 0.5, 0.5);
-  await at(700);
+  await at(450);
   checks.solTooltip = await page.locator('[data-testid="sol-tooltip"]').count() > 0;
 }
 
@@ -732,32 +757,35 @@ async function runScene5Gelu(ctx) {
   await hoverIf(ctx, '[data-testid="swim-body"]', 0.543, 0.077);
   await at(400);
   await clickAtIf(ctx, '[data-testid="swim-body"]', 0.543, 0.077);
-  await at(1000);
+  await at(900);
   checks.detailPanel = await page.locator('[data-testid="detail-panel"]').count() > 0;
   await clickIf(ctx, '[data-testid="detail-panel-close"]');
-  await at(1500);
+  await at(1200);
   const geluBody = await page.locator('[data-testid="swim-body"]')
     .boundingBox({ timeout: ACTION_TIMEOUT_MS }).catch(() => null);
   if (!geluBody) {
     ctx.noteMissing('[data-testid="swim-body"]', 'scroll bounds');
   } else {
     await page.mouse.move(geluBody.x + 260, geluBody.y + 240);
-    for (let i = 0; i < 10; i++) {
-      await page.mouse.wheel(0, 900);
-      await page.waitForTimeout(100);
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.wheel(0, 3000);
+      await page.waitForTimeout(80);
     }
   }
-  await at(3700);
+  await at(2600);
   const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText)).catch(() => []);
   checks.aicoreCard = strips.some((text) => text.includes(TEXT.aicoreUtilization));
-  await at(3900);
-  await clickIf(ctx, '[data-testid="card-metric-select"]');
-  await at(4400);
-  await clickIf(ctx, '[data-testid="card-metric-option-utilization"]');
-  await at(4900);
   await hoverCounterLane(ctx);
-  await at(5700);
+  await at(3000);
   checks.counterTooltip = await page.locator('[data-testid="counter-hover-tooltip"]').count() > 0;
+  await at(3100);
+  await page.mouse.move(150, 20);
+  await at(3250);
+  await ctx.applyHighlights?.();
+  await at(3500);
+  await clickIf(ctx, '[data-testid="card-metric-select"]');
+  await at(3800);
+  await clickIf(ctx, '[data-testid="card-metric-option-utilization"]');
 }
 
 async function runScene5Sample(ctx) {
@@ -890,16 +918,17 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
       for (let segmentIndex = 0; segmentIndex < scene.segments.length; segmentIndex++) {
         const segment = scene.segments[segmentIndex];
         const isLastSegment = segmentIndex === scene.segments.length - 1;
-        const highlights = segment.highlights ?? [];
+        const highlights = normalizeHighlights(segment.highlights);
         await Promise.all(sides.map((side) => preparePage(side, sceneId, segment.fixture)));
         const start = Date.now();
-        const actionMsBySide = await Promise.all(sides.map(async (side) => {
-          await segment.run(makeSceneContext(side, sceneId, start));
-          let actionMs = Date.now() - start;
-          if (side.name === 'after' && highlights.length > 0) {
-            const proofStart = Date.now();
+        const sideStates = await Promise.all(sides.map(async (side) => {
+          const ctx = makeSceneContext(side, sceneId, start);
+          let highlightAtMs = null;
+          let highlightsApplied = false;
+          const applyHighlights = async () => {
+            if (highlightsApplied) return;
+            highlightsApplied = true;
             const outcome = await highlightRegion(side.page, highlights).catch(() => null);
-            actionMs += Date.now() - proofStart;
             const items = outcome?.items ?? highlights.map((item) => ({
               found: false,
               selector: item.selector ?? null,
@@ -916,16 +945,35 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
                 action: 'highlight',
               });
             }
-            side.checks[`highlightScene${sceneId}`] = highlights.length === 1
-              ? (found[0] ?? null)
-              : found;
+            side.checks[`highlightScene${sceneId}`] = found[0] ?? null;
+            side.checks[`highlightsScene${sceneId}`] = found;
+            highlightAtMs = Date.now() - start;
+          };
+          if (side.name === 'after' && highlights.length > 0) {
+            ctx.applyHighlights = applyHighlights;
+            if (Number.isFinite(segment.highlightAtMs)) {
+              const scheduled = (async () => {
+                await sleepUntil(start + segment.highlightAtMs);
+                await applyHighlights();
+              })();
+              await Promise.all([segment.run(ctx), scheduled]);
+            } else {
+              await segment.run(ctx);
+              if (!highlightsApplied) await applyHighlights();
+            }
+          } else {
+            await segment.run(ctx);
           }
-          return actionMs;
+          return { actionMs: Date.now() - start, highlightAtMs };
         }));
+        const actionMsBySide = sideStates.map((state) => state.actionMs);
         if (isLastSegment) {
           const afterSide = sides.find((side) => side.name === 'after');
           if (afterSide && !(`highlightScene${sceneId}` in afterSide.checks)) {
             afterSide.checks[`highlightScene${sceneId}`] = null;
+          }
+          if (afterSide && !(`highlightsScene${sceneId}` in afterSide.checks)) {
+            afterSide.checks[`highlightsScene${sceneId}`] = [];
           }
         }
         if (isLastSegment || highlights.length > 0) {
@@ -953,12 +1001,14 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
               durationMs: segment.durationMs,
             });
           }
+          const highlightAtMs = sideStates[sideIndex].highlightAtMs;
           side.recordedSegments.push({
             scene: sceneId,
             fixture: segment.fixture,
             wallStartMs: start,
             durationSec,
             actionMs,
+            ...(highlightAtMs == null ? {} : { highlightAtMs }),
           });
         }
       }
@@ -985,6 +1035,7 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
           startSec,
           durationSec: segment.durationSec,
           actionMs: segment.actionMs,
+          ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
         };
       });
       side.checks.sceneStarts = timeline.starts;
@@ -1154,6 +1205,7 @@ async function main() {
       locale: LOCALE,
       scenes: SCENE_CAPTIONS,
       sceneHighlights: SCENE_SPECS.map((scene) => scene.highlight),
+      sceneHighlightItems: SCENE_SPECS.map((scene) => scene.highlightItems),
       sceneStarts: timeline.starts,
       sceneDurations: timeline.durations,
       transitionSeconds: TRANSITION_SEC,
