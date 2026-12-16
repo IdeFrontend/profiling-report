@@ -29,24 +29,56 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
   const gap = page.locator('[data-testid="gap-measure"]');
   const leftStick = page.locator('[data-testid="gap-measure-stick-left"]');
   const rightStick = page.locator('[data-testid="gap-measure-stick-right"]');
-  let foundBoth = false;
-  // UI-71 adds Card/Core/Unit folder rows under Onboard. Prefer a mid-viewport gap
-  // so both sticks render (left edge-trimmed gaps hide showLeft).
-  for (let lane = 0; lane < 40; lane++) {
-    const y = box!.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
-    if (y > box!.y + box!.height - 2) break;
-    for (let px = 80; px < box!.width - 80; px += 8) {
-      await page.mouse.move(box!.x + px, y);
-      if ((await gap.count()) === 0) continue;
-      if ((await leftStick.count()) > 0 && (await rightStick.count()) > 0) {
-        foundBoth = true;
-        break;
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
+  const hit = await canvas.evaluate(
+    (el, args) => {
+      type Hooks = {
+        hitTestCss: (x: number, y: number) => string | null;
+      };
+      const wrap = el.closest('[data-testid="swimlane"]') as HTMLElement & {
+        __prSwimlaneTestHooks?: Hooks;
+      };
+      const hooks = wrap?.__prSwimlaneTestHooks;
+      if (!hooks) return null;
+      const origin = wrap.getBoundingClientRect();
+      // UI-71 adds Card/Core/Unit folder rows under Onboard. Prefer a mid-viewport gap
+      // so both sticks render (left edge-trimmed gaps hide showLeft).
+      for (let lane = 0; lane < 40; lane++) {
+        const y =
+          args.topPad +
+          args.groupHeader +
+          lane * args.laneHeight +
+          args.laneHeight / 2;
+        if (y > wrap.clientHeight - 2) break;
+        let prevId: string | null = null;
+        let runStart: number | null = null;
+        for (let x = 80; x < wrap.clientWidth - 80; x += 2) {
+          const id = hooks.hitTestCss(x, y);
+          if (id) {
+            if (runStart != null && prevId != null && id !== prevId && x - runStart >= 16) {
+              return { clientX: origin.left + (runStart + x) / 2, clientY: origin.top + y };
+            }
+            prevId = id;
+            runStart = null;
+          } else if (runStart == null) {
+            runStart = x;
+          }
+        }
       }
-    }
-    if (foundBoth) break;
-  }
+      return null;
+    },
+    {
+      topPad,
+      groupHeader: LANE_GROUP_HEADER_HEIGHT,
+      laneHeight: LANE_HEIGHT,
+    },
+  );
+  expect(hit, 'a hover gap between adjacent events exists on a visible lane').toBeTruthy();
+  await page.mouse.move(hit!.clientX, hit!.clientY);
 
-  expect(foundBoth).toBe(true);
+  await expect(gap).toBeVisible();
   await expect(leftStick).toBeVisible();
   await expect(rightStick).toBeVisible();
   await expect(page.locator('[data-testid="measure-label"]')).toBeVisible();
