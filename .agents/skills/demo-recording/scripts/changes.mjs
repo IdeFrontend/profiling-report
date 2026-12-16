@@ -30,6 +30,9 @@ const READY_TIMEOUT_MS = 15000;
 const READY_SETTLE_MS = 2000;
 const END_PAD_MS = 400;
 const TRANSITION_SEC = 0.4;
+const SEGMENT_FPS = 25;
+const SEGMENT_FRAME_SEC = 1 / SEGMENT_FPS;
+const BLANK_LUMA_MAX = 24;
 
 function resolveFont(locale) {
   if (process.env.FFMPEG_FONT) return process.env.FFMPEG_FONT;
@@ -900,6 +903,86 @@ function probeRawDuration(filePath) {
   return seconds;
 }
 
+function probeContentRuns(filePath) {
+  const width = 64;
+  const height = 40;
+  const result = spawnSync(FFMPEG, [
+    '-hide_banner', '-loglevel', 'error', '-i', filePath,
+    '-vf', `fps=${SEGMENT_FPS},scale=${width}:${height},format=gray`,
+    '-f', 'rawvideo', '-',
+  ], { maxBuffer: 64 * 1024 * 1024 });
+  if (result.error || result.status !== 0 || !result.stdout?.length) return null;
+  const frameBytes = width * height;
+  const frameCount = Math.floor(result.stdout.length / frameBytes);
+  const runs = [];
+  let runStart = null;
+  for (let frame = 0; frame <= frameCount; frame++) {
+    let blank = frame === frameCount;
+    if (!blank) {
+      let max = 0;
+      const offset = frame * frameBytes;
+      for (let i = offset; i < offset + frameBytes; i++) {
+        if (result.stdout[i] > max) max = result.stdout[i];
+      }
+      blank = max <= BLANK_LUMA_MAX;
+    }
+    if (!blank && runStart == null) runStart = frame;
+    if (blank && runStart != null) {
+      const startSec = runStart / SEGMENT_FPS;
+      const endSec = frame / SEGMENT_FPS;
+      if (endSec - startSec >= 1) runs.push({ startSec, endSec });
+      runStart = null;
+    }
+  }
+  return runs;
+}
+
+function computeSegmentWindows(videoPath, rawDurationSec, recordedSegments, endWallMs) {
+  // Raw video tails can outlast the segment end; trim to detected non-blank runs.
+  const runs = probeContentRuns(videoPath);
+  if (runs && runs.length === recordedSegments.length) {
+    const count = recordedSegments.length;
+    const offsets = recordedSegments.slice(0, -1).map((segment, index) => (
+      segment.wallStartMs + segment.durationSec * 1000 - runs[index].endSec * 1000
+    )).sort((a, b) => a - b);
+    const originWallMs = offsets.length > 0 ? offsets[Math.floor(offsets.length / 2)] : null;
+    return recordedSegments.map((segment, index) => {
+      let contentEndSec;
+      if (index < count - 1) {
+        contentEndSec = runs[index].endSec;
+      } else if (originWallMs != null) {
+        contentEndSec = (segment.wallStartMs + segment.durationSec * 1000 - originWallMs) / 1000;
+      } else {
+        contentEndSec = rawDurationSec;
+      }
+      const endSec = Math.min(contentEndSec - SEGMENT_FRAME_SEC, rawDurationSec - SEGMENT_FRAME_SEC);
+      const startSec = Math.floor(Math.max(0, endSec - segment.durationSec) * 1000) / 1000;
+      return {
+        scene: segment.scene,
+        fixture: segment.fixture,
+        startSec,
+        durationSec: segment.durationSec,
+        actionMs: segment.actionMs,
+        ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
+      };
+    });
+  }
+  const originWall = endWallMs - rawDurationSec * 1000;
+  return recordedSegments.map((segment) => {
+    const rawStartSec = (segment.wallStartMs - originWall) / 1000;
+    const maxStartSec = Math.max(0, rawDurationSec - segment.durationSec);
+    const startSec = Math.floor(Math.max(0, Math.min(rawStartSec, maxStartSec)) * 1000) / 1000;
+    return {
+      scene: segment.scene,
+      fixture: segment.fixture,
+      startSec,
+      durationSec: segment.durationSec,
+      actionMs: segment.actionMs,
+      ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
+    };
+  });
+}
+
 async function recordChanges(options, proofDir, beforeFile, afterFile) {
   const { chromium } = loadPlaywright();
   const launchOptions = {
@@ -1022,23 +1105,14 @@ async function recordChanges(options, proofDir, beforeFile, afterFile) {
     for (const side of sides) {
       const videoPath = await side.page.video().path();
       const rawDurationSec = probeRawDuration(videoPath);
-      const originWall = side.endWallMs - rawDurationSec * 1000;
       fs.copyFileSync(videoPath, side.name === 'before' ? beforeFile : afterFile);
       side.checks.clipSeconds = Number(rawDurationSec.toFixed(2));
-      side.checks.segments = side.recordedSegments.map((segment) => {
-        const rawStartSec = (segment.wallStartMs - originWall) / 1000;
-        const maxStartSec = Math.max(0, rawDurationSec - segment.durationSec);
-        const clampedStartSec = Math.max(0, Math.min(rawStartSec, maxStartSec));
-        const startSec = Math.floor(clampedStartSec * 1000) / 1000;
-        return {
-          scene: segment.scene,
-          fixture: segment.fixture,
-          startSec,
-          durationSec: segment.durationSec,
-          actionMs: segment.actionMs,
-          ...(segment.highlightAtMs == null ? {} : { highlightAtMs: segment.highlightAtMs }),
-        };
-      });
+      side.checks.segments = computeSegmentWindows(
+        videoPath,
+        rawDurationSec,
+        side.recordedSegments,
+        side.endWallMs,
+      );
       side.checks.sceneStarts = timeline.starts;
       side.checks.sceneDurations = timeline.durations;
     }
@@ -1087,7 +1161,7 @@ function buildCompositeArgs({
       const win = side.windows[i];
       filters.push(
         `[${side.raw}${i}]trim=start=${win.startSec}:duration=${segments[i].durationSec},setpts=PTS-STARTPTS,`
-        + `fps=25,scale=960:600,pad=960:700:0:44:color=0x101010,format=yuv420p,settb=AVTB[${side.name}seg${i}]`,
+        + `fps=${SEGMENT_FPS},scale=960:600,pad=960:700:0:44:color=0x101010,format=yuv420p,settb=AVTB[${side.name}seg${i}]`,
       );
     }
   }
@@ -1137,7 +1211,7 @@ function buildCompositeArgs({
     '-i', beforeFile, '-i', afterFile,
     '-filter_complex', filters.join(';'),
     '-map', '[v]', '-t', String(totalSeconds),
-    '-r', '25', '-threads', '1', '-c:v', 'libvpx', '-b:v', '2400k', '-crf', '10', '-deadline', 'good', '-cpu-used', '2',
+    '-r', String(SEGMENT_FPS), '-threads', '1', '-c:v', 'libvpx', '-b:v', '2400k', '-crf', '10', '-deadline', 'good', '-cpu-used', '2',
     '-an', outFile,
   ];
 }
@@ -1220,7 +1294,7 @@ async function main() {
   console.log(JSON.stringify(summary, null, 2));
 }
 
-export { buildCompositeArgs, computeTimeline, probeRawDuration, SCENE_SPECS, TRANSITION_SEC };
+export { buildCompositeArgs, computeSegmentWindows, computeTimeline, probeRawDuration, SCENE_SPECS, TRANSITION_SEC };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
