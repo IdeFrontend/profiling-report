@@ -9,10 +9,11 @@ BASE_REF="${BEFORE_REF:-}"
 BASE_BEFORE="${BASE_BEFORE:-7 days ago}"
 PYTHON="${PYTHON:-python3}"
 NARRATE=0
-VOICE="${EDGE_VOICE:-en-US-AriaNeural}"
+LOCALE="zh"
+VOICE=""
 
 usage() {
-  echo "usage: run-changes.sh [--base-ref <ref>] [--out-dir <dir>] [--narrate] [--voice <name>]" >&2
+  echo "usage: run-changes.sh [--base-ref <ref>] [--out-dir <dir>] [--locale zh|en] [--narrate] [--voice <name>]" >&2
 }
 
 while [[ $# -gt 0 ]]; do
@@ -23,6 +24,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --out-dir)
       OUT_DIR="${2:?--out-dir needs a value}"
+      shift 2
+      ;;
+    --locale)
+      LOCALE="${2:?--locale needs a value}"
       shift 2
       ;;
     --narrate)
@@ -44,6 +49,31 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+case "$LOCALE" in
+  zh)
+    UI_LOCALE="zh-CN"
+    DEFAULT_VOICE="zh-CN-XiaoxiaoNeural"
+    ;;
+  en)
+    UI_LOCALE="en"
+    DEFAULT_VOICE="en-US-AriaNeural"
+    ;;
+  *)
+    echo "invalid --locale: $LOCALE (expected zh or en)" >&2
+    usage
+    exit 2
+    ;;
+esac
+
+if [[ -z "$VOICE" ]]; then
+  if [[ -n "${EDGE_VOICE:-}" ]]; then
+    VOICE="$EDGE_VOICE"
+  else
+    VOICE="$DEFAULT_VOICE"
+  fi
+fi
+export DEMO_LOCALE="$LOCALE"
 
 mkdir -p "$OUT_DIR"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
@@ -137,8 +167,8 @@ wait_url() {
   return 1
 }
 
-wait_url "http://127.0.0.1:5174/?fixture=sample&locale=en" "$OUT_DIR/before-server.log" "$BEFORE_PID"
-wait_url "http://127.0.0.1:5173/?fixture=sample&locale=en" "$OUT_DIR/after-server.log" "$AFTER_PID"
+wait_url "http://127.0.0.1:5174/?fixture=sample&locale=${UI_LOCALE}" "$OUT_DIR/before-server.log" "$BEFORE_PID"
+wait_url "http://127.0.0.1:5173/?fixture=sample&locale=${UI_LOCALE}" "$OUT_DIR/after-server.log" "$AFTER_PID"
 
 node "$SCRIPT_DIR/changes.mjs" \
   --before-url "http://127.0.0.1:5174" \
@@ -152,6 +182,7 @@ if [[ "$NARRATE" == 1 ]]; then
     --checks "$OUT_DIR/changes-checks.json" \
     --video "$OUT_DIR/demo-changes.webm" \
     --output "$OUT_DIR/demo-changes.webm" \
+    --locale "$LOCALE" \
     --voice "$VOICE"
 fi
 

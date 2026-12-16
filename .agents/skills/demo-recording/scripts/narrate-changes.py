@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Add per-scene English narration to a before/after changes WebM."""
+"""Add per-scene narration to a before/after changes WebM.
+
+Supports zh (default) and en narration locales. The default voice is
+zh-CN-XiaoxiaoNeural for zh and en-US-AriaNeural for en; an explicit --voice wins.
+"""
 import argparse
 import json
 import os
@@ -93,10 +97,17 @@ def main():
     parser.add_argument("--timing", help="timing JSON path (default: <checks-dir>/changes-audio-timing.json)")
     parser.add_argument("--edge-tts", default=os.environ.get("EDGE_TTS") or shutil.which("edge-tts") or "edge-tts")
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG") or shutil.which("ffmpeg") or "ffmpeg")
-    parser.add_argument("--voice", default=os.environ.get("EDGE_VOICE") or "en-US-AriaNeural")
+    parser.add_argument("--locale", choices=("zh", "en"), default="zh")
+    parser.add_argument("--voice", default=None)
     parser.add_argument("--clips-dir")
     parser.add_argument("--keep-clips", action="store_true")
     args = parser.parse_args()
+
+    default_voices = {
+        "zh": "zh-CN-XiaoxiaoNeural",
+        "en": "en-US-AriaNeural",
+    }
+    args.voice = args.voice or os.environ.get("EDGE_VOICE") or default_voices[args.locale]
 
     out_dir = Path(args.out_dir)
     checks_path = Path(args.checks) if args.checks else out_dir / "changes-checks.json"
@@ -197,6 +208,7 @@ def main():
         shutil.copy2(tmp_video, output_path)
 
         timing = {
+            "locale": args.locale,
             "voice": args.voice,
             "checks": str(checks_path),
             "video": str(video_path),

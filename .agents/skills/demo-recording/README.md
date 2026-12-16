@@ -90,7 +90,7 @@ node .agents/skills/demo-recording/scripts/changes.mjs \
   --out-dir /tmp/opencode/demo-changes
 ```
 
-Add per-scene English narration to the before/after video:
+Add per-scene Simplified Chinese narration (default `--locale zh`):
 
 ```bash
 EDGE_TTS=/path/to/edge-tts \
@@ -98,23 +98,47 @@ FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes \
   --base-ref ef35962e \
-  --narrate \
-  --voice en-US-AriaNeural
+  --narrate
 ```
 
-`narrate-changes.py` reads `<out-dir>/changes-checks.json` for scene text and
-starts, synthesizes one English clip per scene, fits each clip into its scene
-slot with `atempo` up to 1.8x, mixes the track with `adelay` and `amix`, and
-muxes Opus 96k into `demo-changes.webm` while copying the video stream. It
-writes `changes-audio-timing.json` and reports zero overlaps. Run it directly
-with explicit paths:
+Record English captions and narration:
+
+```bash
+EDGE_TTS=/path/to/edge-tts \
+FFMPEG=/path/to/ffmpeg \
+bash .agents/skills/demo-recording/scripts/run-changes.sh \
+  --out-dir /tmp/opencode/demo-changes-en \
+  --base-ref ef35962e \
+  --locale en \
+  --narrate
+```
+
+`--locale zh|en` defaults to `zh`. The wrapper validates it before creating the
+output directory and exports `DEMO_LOCALE`. For `zh`, UI URLs use `locale=zh-CN`,
+captions and labels are Chinese, and the default voice is
+`zh-CN-XiaoxiaoNeural`. For `en`, UI URLs use `locale=en` and the default voice
+is `en-US-AriaNeural`. Voice precedence is `--voice`, then `EDGE_VOICE`, then
+the locale default. `changes.mjs` checks the Chinese `AICore 并行使用率` card
+label for `zh` and resolves a CJK font from installed candidates or
+`fc-list :lang=zh`; it fails with an actionable error when no CJK font exists.
+`FFMPEG_FONT` overrides the font. For `en`, the default font is DejaVu Sans.
+
+`narrate-changes.py` accepts `--locale zh|en` (default `zh`) and `--voice`. An
+explicit `--voice` wins over `EDGE_VOICE` and the locale default. It reads
+`<out-dir>/changes-checks.json` for scene text and starts, synthesizes one clip
+per scene, fits each clip into its scene slot with `atempo` up to 1.8x, mixes
+the track with `adelay` and `amix`, and muxes Opus 96k into `demo-changes.webm`
+while copying the video stream. It writes `changes-audio-timing.json` and
+reports zero overlaps. Run it directly with explicit paths:
 
 ```bash
 python3 .agents/skills/demo-recording/scripts/narrate-changes.py \
   --checks /path/changes-checks.json \
   --video /path/demo-changes.webm \
   --output /path/demo-changes.webm \
-  --timing /path/changes-audio-timing.json
+  --timing /path/changes-audio-timing.json \
+  --locale en \
+  --voice en-US-AriaNeural
 ```
 
 Defaults are `<out-dir>/changes-checks.json`, the sibling `demo-changes.webm`,
@@ -281,9 +305,10 @@ major feature areas across the tour.
 
 - Generated videos, logs, and proof images stay in the output directory. The
   default is `${TMPDIR:-/tmp}/profiling-report-demo`; never commit them.
-- `DEMO_LOCALE` selects tour language (`zh` default, or `en`). `narrate.py`
-  takes `--locale zh|en` and `--voice`; locale defaults are
-  `zh-CN-XiaoxiaoNeural` and `en-US-AriaNeural`.
+- `DEMO_LOCALE` selects language for both modes (`zh` default, or `en`). Both
+  `run-changes.sh` and `run-tour.sh` set it from `--locale`. `narrate.py` and
+  `narrate-changes.py` take `--locale zh|en` and `--voice`; locale defaults are
+  `zh-CN-XiaoxiaoNeural` and `en-US-AriaNeural`, and `--voice` wins.
 - `predev` may rewrite `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
   Both wrappers restore it on exit.
 - Both recording scripts hide `.playground__chrome` with injected CSS in

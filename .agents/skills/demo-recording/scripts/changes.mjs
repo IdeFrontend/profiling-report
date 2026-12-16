@@ -12,9 +12,33 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../../..');
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
-const FONT = process.env.FFMPEG_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+const LOCALE = process.env.DEMO_LOCALE === 'en' ? 'en' : 'zh';
+const UI_LOCALE = LOCALE === 'zh' ? 'zh-CN' : 'en';
+const EN_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+const CJK_FONT_CANDIDATES = [
+  '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+  '/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf',
+  '/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc',
+  '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+  '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+  '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+];
 const SCENE_MS = 18000;
 const CHROME_CSS = '.playground__chrome { display: none !important; }';
+
+function resolveFont(locale) {
+  if (process.env.FFMPEG_FONT) return process.env.FFMPEG_FONT;
+  if (locale !== 'zh') return EN_FONT;
+  const fc = spawnSync('fc-list', [':lang=zh', '-f', '%{file}\n'], { encoding: 'utf8' });
+  const fcFonts = fc.status === 0
+    ? fc.stdout.split('\n').map((line) => line.trim()).filter(Boolean)
+    : [];
+  const font = CJK_FONT_CANDIDATES.find((candidate) => fs.existsSync(candidate)) || fcFonts.find((candidate) => fs.existsSync(candidate));
+  if (!font) {
+    throw new Error('zh captions need a CJK-capable font; install Noto Sans CJK or WenQuanYi Zen Hei, or set FFMPEG_FONT to a CJK font file');
+  }
+  return font;
+}
 
 function loadPlaywright() {
   const require = createRequire(path.join(REPO_ROOT, 'package.json'));
@@ -74,27 +98,42 @@ function refLabel(ref, name = '') {
 
 // Each scene has an optional AFTER highlight: a selector (string or fallback list)
 // or a viewport-relative region { x, y, width, height } in the 1280x800 clip.
+const LOCALE_TEXT = {
+  zh: {
+    before: '之前',
+    after: '之后',
+    aicoreUtilization: 'AICore 并行使用率',
+    captions: [
+      '源码：带类型提示的搜索、查找与排序导航、指标悬浮提示，以及 Sudu 操作',
+      '源码对比：基线选择、对比搜索与导航、下拉选择与退出',
+      'Roofline：图例开关、拐点与数据点悬浮提示、混合标签，以及 Speed of Light 悬浮提示',
+      '内存：热力图标签页、指标选择器、悬停字段，以及拓扑缩放与全屏',
+      '时间线：卡片指标、泳道置顶与折叠、概览悬停、详情、测距与缩放',
+    ],
+  },
+  en: {
+    before: 'BEFORE',
+    after: 'AFTER',
+    aicoreUtilization: 'AICore utilization',
+    captions: [
+      'Source: typed search, find and sort navigation, metric tooltips, and Sudu actions',
+      'Source diff: baseline pick, compare search and navigation, selects, and exit',
+      'Roofline: legend toggles, knee and point tooltips, mix labels, plus Speed of Light tooltip',
+      'Memory: heat tabs, metric picker, hover fields, and topology zoom and fullscreen',
+      'Timeline: card metric, lane pin and collapse, overview hover, details, measure, and zoom',
+    ],
+  },
+};
+const TEXT = LOCALE_TEXT[LOCALE];
 const SCENES = [
+  { caption: TEXT.captions[0], highlight: { selector: '[data-testid="source-view"]' } },
+  { caption: TEXT.captions[1], highlight: { selector: '[data-testid="source-diff-view"]' } },
   {
-    caption: 'Source: typed search, find and sort navigation, metric tooltips, and Sudu actions',
-    highlight: { selector: '[data-testid="source-view"]' },
-  },
-  {
-    caption: 'Source diff: baseline pick, compare search and navigation, selects, and exit',
-    highlight: { selector: '[data-testid="source-diff-view"]' },
-  },
-  {
-    caption: 'Roofline: legend toggles, knee and point tooltips, mix labels, plus Speed of Light tooltip',
+    caption: TEXT.captions[2],
     highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
   },
-  {
-    caption: 'Memory: heat tabs, metric picker, hover fields, and topology zoom and fullscreen',
-    highlight: { selector: '[data-testid="memory-heatmap-panel"]' },
-  },
-  {
-    caption: 'Timeline: card metric, lane pin and collapse, overview hover, details, measure, and zoom',
-    highlight: { selector: '[data-testid^="card-strip-"]' },
-  },
+  { caption: TEXT.captions[3], highlight: { selector: '[data-testid="memory-heatmap-panel"]' } },
+  { caption: TEXT.captions[4], highlight: { selector: '[data-testid^="card-strip-"]' } },
 ];
 const SCENE_CAPTIONS = SCENES.map((scene) => scene.caption);
 
@@ -290,7 +329,7 @@ async function highlightRegion(page, highlight) {
 async function runScene(page, n, proofDir, side, checks) {
   const t0 = Date.now();
   if (n === 1) {
-    await gotoPage(page, `${page.__base}/?fixture=sample&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=sample&locale=${UI_LOCALE}`);
     await waitReport(page);
     await page.locator('[data-testid="tab-source"]').click();
     await page.waitForTimeout(1200);
@@ -318,7 +357,7 @@ async function runScene(page, n, proofDir, side, checks) {
     await page.mouse.move(420, 360);
     await moveTo(page, 760, 520, 14, 80);
   } else if (n === 2) {
-    await gotoPage(page, `${page.__base}/?fixture=source-diff&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=source-diff&locale=${UI_LOCALE}`);
     await waitReport(page);
     await page.locator('[data-testid="toggle-baselines"]').click();
     await page.waitForTimeout(700);
@@ -358,7 +397,7 @@ async function runScene(page, n, proofDir, side, checks) {
     await clickIf(page, '[data-testid="compare-enter"]');
     await page.waitForTimeout(650);
   } else if (n === 3) {
-    await gotoPage(page, `${page.__base}/?fixture=roofline_multi&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=roofline_multi&locale=${UI_LOCALE}`);
     await waitReport(page);
     checks.rooflinePanel = await page.locator('[data-testid="roofline-panel"]').count() > 0;
     const aiv = page.locator('[data-testid="roofline-leg-head"][data-group="aiv"]').first();
@@ -383,14 +422,14 @@ async function runScene(page, n, proofDir, side, checks) {
     await page.waitForTimeout(500);
     await page.mouse.move(360, 360);
     await moveTo(page, 700, 480, 12, 80);
-    await gotoPage(page, `${page.__base}/?fixture=simt_roofline&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=simt_roofline&locale=${UI_LOCALE}`);
     await waitReport(page);
     checks.rooflineSolCard = await page.locator('[data-testid="sol-card"]').count() > 0;
     await hoverIf(page, '[data-testid="sol-track"]', 0.5, 0.5);
     await page.waitForTimeout(450);
     checks.solTooltip = await page.locator('[data-testid="sol-tooltip"]').count() > 0;
   } else if (n === 4) {
-    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=${UI_LOCALE}`);
     await waitReport(page);
     await clickUnique(page, '[data-testid="topology-zoom-in"]');
     await page.waitForTimeout(550);
@@ -416,7 +455,7 @@ async function runScene(page, n, proofDir, side, checks) {
     await hoverIf(page, '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-unit-ub"]');
     await page.waitForTimeout(300);
   } else if (n === 5) {
-    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=gelu&locale=${UI_LOCALE}`);
     await waitReport(page);
     await hoverIf(page, '[data-testid="swim-body"]', 0.543, 0.077);
     await clickAtIf(page, '[data-testid="swim-body"]', 0.543, 0.077);
@@ -432,14 +471,14 @@ async function runScene(page, n, proofDir, side, checks) {
     }
     await page.waitForTimeout(900);
     const strips = await page.locator('[data-testid^="card-strip-"]').evaluateAll((els) => els.map((e) => e.innerText));
-    checks.aicoreCard = strips.some((text) => text.includes('AICore utilization'));
+    checks.aicoreCard = strips.some((text) => text.includes(TEXT.aicoreUtilization));
     await clickIf(page, '[data-testid="card-metric-select"]');
     await page.waitForTimeout(450);
     await clickIf(page, '[data-testid="card-metric-option-utilization"]');
     await page.waitForTimeout(450);
     await hoverCounterLane(page);
     checks.counterTooltip = await page.locator('[data-testid="counter-hover-tooltip"]').count() > 0;
-    await gotoPage(page, `${page.__base}/?fixture=sample&locale=en`);
+    await gotoPage(page, `${page.__base}/?fixture=sample&locale=${UI_LOCALE}`);
     await waitReport(page);
     await hoverIf(page, '[data-testid="lane-util"][tabindex="0"]');
     await page.waitForTimeout(450);
@@ -529,7 +568,7 @@ async function record(base, outFile, side, proofDir) {
   }
 }
 
-function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel) {
+function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel, font) {
   fs.mkdirSync(captionsDir, { recursive: true });
   const files = SCENE_CAPTIONS.map((text, i) => {
     const f = path.join(captionsDir, `caption-${i + 1}.txt`);
@@ -545,9 +584,9 @@ function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, aft
     '[stack]drawbox=x=0:y=0:w=1920:h=44:color=0x1b1b1b:t=fill',
     'drawbox=x=0:y=644:w=1920:h=56:color=0x151515:t=fill',
     'drawbox=x=959:y=0:w=2:h=700:color=0x555555:t=fill',
-    `drawtext=fontfile=${FONT}:text='BEFORE (${beforeLabel})':fontcolor=white:fontsize=22:x=480-text_w/2:y=10`,
-    `drawtext=fontfile=${FONT}:text='AFTER (${afterLabel})':fontcolor=white:fontsize=22:x=1440-text_w/2:y=10`,
-    ...files.map((f, i) => `drawtext=fontfile=${FONT}:textfile=${f}:fontcolor=0xf0f0f0:fontsize=22:x=(w-text_w)/2:y=661:${sceneFrames(i)}`),
+    `drawtext=fontfile=${font}:text='${TEXT.before} (${beforeLabel})':fontcolor=white:fontsize=22:x=480-text_w/2:y=10`,
+    `drawtext=fontfile=${font}:text='${TEXT.after} (${afterLabel})':fontcolor=white:fontsize=22:x=1440-text_w/2:y=10`,
+    ...files.map((f, i) => `drawtext=fontfile=${font}:textfile=${f}:fontcolor=0xf0f0f0:fontsize=22:x=(w-text_w)/2:y=661:${sceneFrames(i)}`),
   ].join(',') + '[v]';
   const args = [
     '-y', '-hide_banner', '-loglevel', 'error',
@@ -564,6 +603,7 @@ function composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, aft
 
 async function main() {
   const options = parseOptions(process.argv.slice(2));
+  const font = resolveFont(LOCALE);
   const outDir = path.resolve(options.outDir);
   const baseRef = options.baseRef || defaultBaseRef();
   const beforeLabel = refLabel(baseRef);
@@ -578,12 +618,13 @@ async function main() {
 
   const before = await record(options.beforeUrl, beforeFile, 'before', proofDir);
   const after = await record(options.afterUrl, afterFile, 'after', proofDir);
-  composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel);
+  composite(beforeFile, afterFile, outFile, captionsDir, beforeLabel, afterLabel, font);
   const summary = {
     before,
     after,
     output: {
       file: outFile,
+      locale: LOCALE,
       scenes: SCENE_CAPTIONS,
       sceneHighlights: SCENES.map((scene) => scene.highlight),
       baseRef,

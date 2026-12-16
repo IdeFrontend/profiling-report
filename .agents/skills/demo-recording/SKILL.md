@@ -43,7 +43,7 @@ bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --base-ref ef35962e
 ```
 
-Add English narration per scene with `--narrate`:
+Add Simplified Chinese narration per scene with `--narrate` (default `--locale zh`):
 
 ```bash
 EDGE_TTS=/path/to/edge-tts \
@@ -51,9 +51,28 @@ FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes \
   --base-ref ef35962e \
-  --narrate \
-  --voice en-US-AriaNeural
+  --narrate
 ```
+
+Record English captions and narration:
+
+```bash
+EDGE_TTS=/path/to/edge-tts \
+FFMPEG=/path/to/ffmpeg \
+bash .agents/skills/demo-recording/scripts/run-changes.sh \
+  --out-dir /tmp/opencode/demo-changes-en \
+  --base-ref ef35962e \
+  --locale en \
+  --narrate
+```
+
+`--locale zh|en` selects UI language, captions, before/after labels, and
+narration language. Default is `zh`. The wrapper validates `--locale` before
+creating the output directory. `zh` maps to UI query `locale=zh-CN` and voice
+`zh-CN-XiaoxiaoNeural`; `en` maps to `locale=en` and `en-US-AriaNeural`. Voice
+precedence is `--voice`, then `EDGE_VOICE`, then the locale default. The wrapper
+exports `DEMO_LOCALE=zh|en` to `changes.mjs` and passes `--locale` to
+`narrate-changes.py`.
 
 Default base ref: the commit before `7 days ago` on HEAD. Override with
 `--base-ref <ref>` or `BEFORE_REF=<ref>`. Set `BASE_BEFORE` to another date
@@ -67,8 +86,8 @@ The wrapper:
 4. Starts old Vite on 127.0.0.1:5174 and current Vite on 127.0.0.1:5173.
 5. Runs `changes.mjs` to record and composite the clips. The AFTER pane draws a
    highlight frame around each scene's changed region.
-6. With `--narrate`, runs `narrate-changes.py` to synthesize one English clip per
-   scene, align them inside scene slots, and mux Opus 96k audio into
+6. With `--narrate`, runs `narrate-changes.py` with `--locale` to synthesize one
+   clip per scene, align them inside scene slots, and mux Opus 96k audio into
    `demo-changes.webm` with video stream copy.
 7. On exit, kills both servers, removes the temporary worktree, and restores
    `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
@@ -92,6 +111,11 @@ viewport, so top labels and the bottom caption band stay clear.
 Run `scripts/changes.mjs` directly against existing servers with
 `--before-url`, `--after-url`, `--base-ref`, `--after-ref`, and `--out-dir`, or
 with `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `DEMO_OUT_DIR`.
+Set `DEMO_LOCALE=zh|en` (default `zh`) to select URLs, captions, labels, and the
+AICore utilization text check. For `zh`, `changes.mjs` resolves a CJK-capable
+font from installed candidates or `fc-list :lang=zh`; override with
+`FFMPEG_FONT=<path>`. `en` keeps DejaVu Sans at
+`/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`.
 Run `narrate-changes.py` directly with configurable paths:
 
 ```bash
@@ -100,12 +124,16 @@ python3 .agents/skills/demo-recording/scripts/narrate-changes.py \
   --video /path/demo-changes.webm \
   --output /path/demo-changes.webm \
   --timing /path/changes-audio-timing.json \
-  --voice en-US-AriaNeural
+  --locale zh \
+  --voice zh-CN-XiaoxiaoNeural
 ```
 
-Defaults: `--checks <out-dir>/changes-checks.json`, `--video` next to the checks
-file named `demo-changes.webm`, `--output` equal to `--video`, and `--timing`
-next to the checks file named `changes-audio-timing.json`. It reads scene text
+Defaults: `--locale zh`, default voice `zh-CN-XiaoxiaoNeural` for `zh` and
+`en-US-AriaNeural` for `en`, `--checks <out-dir>/changes-checks.json`, `--video`
+next to the checks file named `demo-changes.webm`, `--output` equal to
+`--video`, and `--timing` next to the checks file named
+`changes-audio-timing.json`. An explicit `--voice` wins over `EDGE_VOICE` and
+the locale default. It reads scene text
 from `output.scenes` (or `output.narration`) and scene starts from
 `output.sceneStarts`, `after.sceneStarts`, `before.sceneStarts`, or a `scenes`
 list with `start` fields. It speeds a clip up to 1.8x and trims only when needed.
@@ -241,12 +269,17 @@ AFTER highlight selector, and checks JSON entries aligned with `SCENE_MS`.
 
 - `DEMO_OUT_DIR`: output directory. Default `${TMPDIR:-/tmp}/profiling-report-demo`.
 - `FFMPEG`: ffmpeg binary. Default `ffmpeg` on `PATH`.
-- `FFMPEG_FONT`: font for split-screen labels. Default DejaVu Sans.
+- `FFMPEG_FONT`: font for split-screen labels. Default DejaVu Sans for `en`;
+  for `zh`, `changes.mjs` picks an installed CJK font or `fc-list :lang=zh`.
 - `EDGE_TTS`, `EDGE_VOICE`, `PYTHON`: voiceover tool, voice, and interpreter for
   both modes; `narrate-changes.py` also accepts `--edge-tts`, `--ffmpeg`,
-  `--voice`, `--checks`, `--video`, `--output`, `--timing`, `--clips-dir`.
-- `DEMO_LOCALE`: tour locale, `zh` (default) or `en`. Set by `run-tour.sh
-  --locale`; also read by `examples/scenario.sh` and `scripts/agent.mjs`.
-  `narrate.py` accepts `--locale zh|en` (default `zh`) and `--voice`.
+  `--locale`, `--voice`, `--checks`, `--video`, `--output`, `--timing`,
+  `--clips-dir`.
+- `DEMO_LOCALE`: locale, `zh` (default) or `en`, for both modes. Set by
+  `run-changes.sh` and `run-tour.sh` from `--locale`; also read by
+  `scripts/changes.mjs`, `examples/scenario.sh`, and `scripts/agent.mjs`.
+  `changes.mjs` maps `zh` to `locale=zh-CN` and `en` to `locale=en`. Both
+  `narrate.py` and `narrate-changes.py` accept `--locale zh|en` (default `zh`)
+  and `--voice`.
 - `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `BASE_BEFORE`: mode 1 inputs.
 - `AGENT_EXECUTABLE_PATH`: optional Chromium binary override.
