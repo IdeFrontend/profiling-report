@@ -508,6 +508,18 @@ function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
 }
 
 /**
+ * The card's own `display` stays `flex` when `v-show` or a parent sets `display: none`.
+ * A zero box is also pre-layout, so that alone must not clear the pin.
+ */
+function chartIsHidden(card: HTMLElement): boolean {
+  if (!card.isConnected) return true;
+  for (let node: Element | null = card; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return true;
+  }
+  return false;
+}
+
+/**
  * Re-place a pinned tip on its marker. A hidden chart or a missing marker clears the pin.
  * Returns false when the marker has no box yet (jsdom / pre-layout) so the caller can clamp.
  */
@@ -515,7 +527,7 @@ function anchorSelectedTip(): boolean {
   const sel = selectedMarker.value;
   if (!sel) return false;
   const card = chartCardEl.value;
-  if (!card || getComputedStyle(card).display === 'none') {
+  if (!card || chartIsHidden(card)) {
     clearSelection({ keepFloat: true });
     return true;
   }

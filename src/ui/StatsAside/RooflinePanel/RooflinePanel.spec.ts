@@ -946,6 +946,20 @@ describe('RooflinePanel', () => {
     ).toBe('true');
   });
 
+  it('PR-ROOF-016: a display:none ancestor clears the pinned tip', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: host });
+    await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    expect(document.querySelector('[data-testid="roofline-tooltip"][data-pinned="true"]')).toBeTruthy();
+    host.style.display = 'none';
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
+    host.remove();
+  });
+
   it('PR-ROOF-016: a pinned tip is a dialog and the hover tip stays a tooltip', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     const point = wrapper.get('[data-testid="roofline-point"]');
