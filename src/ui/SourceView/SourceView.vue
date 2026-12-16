@@ -683,6 +683,14 @@ const panesEl = ref<HTMLElement | null>(null);
 const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
+/**
+ * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
+ * `min-width: 0` so the button can shrink. The probe still counts this floor:
+ * reading the wrapped min-width would let a short label unwrap a bar the
+ * 96px button does not fit.
+ */
+const SOURCE_PICK_MIN_PX = 96;
+
 function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number; available: number } | null {
   const lead = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-lead');
   const nav = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-nav');
@@ -698,11 +706,13 @@ function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number
     const range = document.createRange();
     range.selectNodeContents(pick);
     const text = range.getBoundingClientRect().width;
-    if (!(text > 0)) return width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth);
     const pickStyle = getComputedStyle(pick);
     const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
       + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
-    return text + chrome;
+    const content = !(text > 0)
+      ? width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth)
+      : text + chrome;
+    return Math.max(content, SOURCE_PICK_MIN_PX);
   })();
   return {
     lead: width(lead),
@@ -748,6 +758,8 @@ watch(
     workspacePickable.value,
     suduLoadError.value,
     sourceNoContentCard.value,
+    // zh → en lengthens the import label; the bars must remeasure without a resize.
+    props.locale,
   ],
   () => {
     // A boot failure removes the canvas: drop the caret row it can no longer paint.
@@ -1275,6 +1287,7 @@ onBeforeUnmount(() => {
    The 8px top margin matches the nav row so both sit on the same baseline. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
+  width: auto;
   min-width: 0;
   margin-top: 8px;
   overflow: hidden;
@@ -1283,7 +1296,7 @@ onBeforeUnmount(() => {
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
 
-/* Pane-bar import button: 96x28, right edge, flat #363636. */
+/* Pane-bar import button: 96px is the Chinese design floor; longer labels grow. */
 .pr-source-view__workspace-pick {
   box-sizing: border-box;
   display: inline-flex;
@@ -1291,7 +1304,8 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 4px;
   flex: 0 0 auto;
-  width: 96px;
+  width: max-content;
+  min-width: 96px;
   margin-left: auto;
   height: var(--pr-src-control-h, 28px);
   padding: 0 6px;
