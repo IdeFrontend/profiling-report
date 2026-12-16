@@ -2417,6 +2417,60 @@ describe('SourceView', () => {
     }
   });
 
+  it('PR-SOURCE-022: a wrapped bar keeps the 96px floor when the locale shortens the label', async () => {
+    let labelWidth = 200;
+    const range = vi.spyOn(document, 'createRange').mockImplementation(() => ({
+      selectNodeContents: () => {},
+      getBoundingClientRect: () => ({ width: labelWidth }) as DOMRect,
+    }) as unknown as Range);
+    try {
+      const wrapper = mount(SourceView, {
+        props: { model: mockSourceCorrelation(), workspaceAvailable: true, locale: 'en' },
+        attachTo: document.body,
+      });
+      await flushPromises();
+      const bars = wrapper.findAll('[data-testid="source-pane-bar"]').map((b) => b.element);
+      expect(bars).toHaveLength(2);
+
+      function box(el: Element, width: number, which: 'client' | 'rect') {
+        if (which === 'client') {
+          Object.defineProperty(el, 'clientWidth', { configurable: true, value: width });
+          return;
+        }
+        Object.defineProperty(el, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => ({ width }) as DOMRect,
+        });
+      }
+
+      // Narrower than the 96px floor, wider than a short Chinese label.
+      for (const bar of bars) {
+        box(bar, 80, 'client');
+        box(bar.querySelector('.pr-source-view__pane-bar-lead')!, 1, 'rect');
+        box(bar.querySelector('.pr-source-view__pane-bar-nav')!, 1, 'rect');
+      }
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+
+      labelWidth = 20;
+      await wrapper.setProps({ locale: 'zh-CN' });
+      await wrapper.vm.$nextTick();
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-workspace-hint"]').text()).toBe(t('sourceImport', 'zh-CN'));
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('two');
+
+      // The same short label unwraps once the bar can hold the 96px floor.
+      for (const bar of bars) box(bar, 400, 'client');
+      window.dispatchEvent(new Event('resize'));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="source-view"]').attributes('data-pane-bars')).toBe('one');
+      wrapper.unmount();
+    } finally {
+      range.mockRestore();
+    }
+  });
+
   it('PR-SOURCE-029: device pixel ratio change refreshes metrics row height', async () => {
     const { newEditor } = await import('@sudu-ide/code-review');
     const original = vi.mocked(newEditor).getMockImplementation();

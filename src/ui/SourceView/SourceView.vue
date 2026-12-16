@@ -683,6 +683,14 @@ const panesEl = ref<HTMLElement | null>(null);
 const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
+/**
+ * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
+ * `min-width: 0` so the button can shrink. The probe still counts this floor:
+ * reading the wrapped min-width would let a short label unwrap a bar the
+ * 96px button does not fit.
+ */
+const SOURCE_PICK_MIN_PX = 96;
+
 function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number; available: number } | null {
   const lead = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-lead');
   const nav = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-nav');
@@ -698,14 +706,13 @@ function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number
     const range = document.createRange();
     range.selectNodeContents(pick);
     const text = range.getBoundingClientRect().width;
-    if (!(text > 0)) return width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth);
     const pickStyle = getComputedStyle(pick);
     const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
       + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
-    // The 96px floor is real width on one line. A wrapped row sets min-width: 0,
-    // so the label — not the stretched flex box — decides when one line fits again.
-    const min = parseFloat(pickStyle.minWidth) || 0;
-    return Math.max(text + chrome, min);
+    const content = !(text > 0)
+      ? width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth)
+      : text + chrome;
+    return Math.max(content, SOURCE_PICK_MIN_PX);
   })();
   return {
     lead: width(lead),
