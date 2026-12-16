@@ -5,6 +5,7 @@
  * own L1 counts.
  */
 
+import type { SourceStallBreakdown } from '../../domain/types';
 import { coreNameToPipeSide } from '../pipeOccupancyEmulate';
 import { cell, csvRows } from './emulateCsvHelpers';
 
