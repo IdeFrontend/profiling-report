@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import type { SourceCorrelationModel } from '../../domain/types';
 import { t } from '../../i18n';
@@ -109,6 +109,8 @@ vi.mock('@sudu-ide/code-review', () => ({
   newTextModel: vi.fn(() => ({ dispose: vi.fn() })),
   newTextModelFromLines: vi.fn(() => ({ dispose: vi.fn() })),
 }));
+
+enableAutoUnmount(afterEach);
 
 async function pickNavigate(
   wrapper: { get: (sel: string) => { trigger: (ev: string) => Promise<void> }; vm: { $nextTick: () => Promise<void> } },

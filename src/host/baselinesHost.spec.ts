@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import {
@@ -50,6 +50,12 @@ function pickHost(options: { demoPicks?: boolean } = {}) {
 }
 
 describe('createBaselinesHost', () => {
+  let sampleReportModel: ReportViewModel;
+
+  beforeAll(() => {
+    sampleReportModel = loadReportSource(loadSampleRepBytes()).reportModel!;
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -689,7 +695,7 @@ describe('createBaselinesHost', () => {
       ...m.computeTables.filter((t) => t.fileName === 'PipeUtilization.csv'),
     ];
     const topoOf = (m: ReportViewModel, id: string) => buildMemoryTopology(tablesOf(m), id);
-    const current = loadReportSource(loadSampleRepBytes()).reportModel!;
+    const current = structuredClone(sampleReportModel);
     const blocks =
       tablesOf(current).find((t) => t.fileName === 'PipeUtilization.csv')?.blockIds ?? [];
     expect(blocks.length).toBeGreaterThan(1);
@@ -748,7 +754,7 @@ describe('createBaselinesHost', () => {
     { timeout: 90_000 },
     () => {
       const ops = ['matmul', 'matmul_t', 'add_n', 'relu', 'gelu', 'layernorm', 'softmax', 'conv2d'];
-      const current = loadReportSource(loadSampleRepBytes()).reportModel!;
+      const current = structuredClone(sampleReportModel);
       const numeric = (value: string): number | null => {
         const trimmed = value.trim();
         if (trimmed === '' || trimmed === 'NA') return null;
