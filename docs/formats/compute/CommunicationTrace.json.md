@@ -18,4 +18,4 @@ Present with other catalog files → toolbar radio menu; alone → swimlane with
 
 ## Related
 
-- Per-device summary (schema open): [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md)
+- Per-device summary ([DATA-67](../../context/decisions/DATA.md)): [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md)

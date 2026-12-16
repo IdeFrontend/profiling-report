@@ -12,8 +12,8 @@ Discover and adapt §11.14 catalog CTEF embeds so the toolbar can switch among p
 
 | Kind | Aliases (preferred first) |
 |------|---------|
-| `communication` | `CommunicationTrace.json`, `Communication.json` |
-| `occupancy` | `Occupancy.json` |
+| `communication` | `CommunicationTrace.json`, `Communication.json`, `communication.json` |
+| `occupancy` | `Occupancy.json`, `occupancy.json` |
 | `warpOccupy` | `SimtWarpOccupancy.json`, `SimtWarpOccpy.json`, `SimtWarpOccupy.json`, `simt_warp_occupancy.json` |
 | `pipeTrace` | `PipeTrace.json`, `pipetrace.json` |
 

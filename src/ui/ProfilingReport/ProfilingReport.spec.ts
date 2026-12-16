@@ -1714,7 +1714,7 @@ describe('ProfilingReport scaffold', () => {
     }
   });
 
-  it('PR-ROOT-034: 统计分析 shows for pipeTrace and catalog-absent; hides for communication and warpOccupy', async () => {
+  it('PR-ROOT-034: 统计分析 shows for pipeTrace and catalog-absent; hides for communication, occupancy, and warpOccupy', async () => {
     const { vi } = await import('vitest');
     const adapters = await import('../../adapters');
     const swimPipe = {
@@ -1768,6 +1768,23 @@ describe('ProfilingReport scaffold', () => {
       minTime: 0,
       maxTime: 20,
     };
+    const swimOccupancy = {
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [
+            {
+              id: 't',
+              name: 'occ-lane',
+              events: [{ id: 'eo', name: 'occ-op', startTime: 0, duration: 30 }],
+            },
+          ],
+        },
+      ],
+      minTime: 0,
+      maxTime: 30,
+    };
     const overviewSeries = [
       { id: 'Cube', label: 'Cube', points: [{ t: 0, v: 1 }, { t: 10, v: 2 }] },
     ];
@@ -1793,12 +1810,14 @@ describe('ProfilingReport scaffold', () => {
         capabilities: [],
         timelineTraces: [
           { id: 'communication', embedName: 'Communication.json' },
+          { id: 'occupancy', embedName: 'Occupancy.json' },
           { id: 'warpOccupy', embedName: 'SimtWarpOccupy.json' },
           { id: 'pipeTrace', embedName: 'PipeTrace.json' },
         ],
         selectedTimelineTraceId: 'pipeTrace',
         timelineTraceModels: {
           communication: swimComm,
+          occupancy: swimOccupancy,
           warpOccupy: swimWarp,
           pipeTrace: swimPipe,
         },
@@ -1815,6 +1834,10 @@ describe('ProfilingReport scaffold', () => {
 
       await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
       await wrapper.find('[data-trace-id="communication"]').trigger('click');
+      expect(wrapper.findComponent(TimelineView).props('showOverviewCharts')).toBe(false);
+
+      await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+      await wrapper.find('[data-trace-id="occupancy"]').trigger('click');
       expect(wrapper.findComponent(TimelineView).props('showOverviewCharts')).toBe(false);
 
       await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');

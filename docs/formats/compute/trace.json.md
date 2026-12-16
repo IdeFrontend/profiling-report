@@ -2,7 +2,7 @@
 
 ## Timeline / trace payload
 
-Docx §11.2.8 tables for timeline and pipeline details are **empty**. Classic / sample packs embed `trace.json` (Chrome Trace Event format, **ns**) as the legacy swimlane source when the §11.14 catalog is empty ([DATA-56](../../context/decisions/DATA.md)). The main playground sample (`data/sample.lite.rep` op1) prefers catalog CTEF embeds (`Communication.json` / preferred `CommunicationTrace.json`, `PipeTrace.json`, `SimtWarpOccpy.json` / preferred `SimtWarpOccupancy.json`, plus `Occupancy.json` when present; µs) so 流水视图显示 is visible.
+Docx §11.2.8 tables for timeline and pipeline details are **empty**. Classic / sample packs embed `trace.json` (Chrome Trace Event format, **ns**) as the legacy swimlane source when the §11.14 catalog is empty ([DATA-56](../../context/decisions/DATA.md)). The main playground sample (`data/sample.lite.rep` op1) embeds the **legacy** catalog CTEF names (`Communication.json`, `PipeTrace.json`, `SimtWarpOccpy.json`; µs) so 流水视图显示 is visible. The sample builder (`data/build_sample_rep.py` `op1_catalog_traces`) does **not** write the preferred producer basenames `CommunicationTrace.json`, `SimtWarpOccupancy.json`, or `Occupancy.json`; those are discovered as aliases when a pack ships them ([DATA-56](../../context/decisions/DATA.md)).
 
 ### 4.1 Top level
 

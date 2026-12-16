@@ -642,6 +642,40 @@ Format and statuses: [README.md](README.md).
      Instruction time, instruction type, and live register are **not** SourceCounter columns; they stay on objdump / SASS / other Source fields.
 
   4. **Stalls / warp occupancy stay elsewhere:** Sampling Stall = sum of `pc_sampling` / `PcSampling` counters. Warp occupancy remains on the SIMT Occupancy / hibit path, not this table. Open [DATA-55](../questions/DATA.md) stays `partial` for warp occupancy / branch efficiency / register status / fixtures.
-  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. Reader implementation is a follow-on slice; this decision is the normative schema.
+  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. `readPcSamplingDb` already accepts `SourceCounter` / `source_counter` (#392) as a stall-table fallback: `instructions*` → Instructions Executed; leftover numeric columns currently sum into Sampling Stall. **Follow-on:** map GM Pattern / `ub_bank_conflict` / `active_threads` to their own Source | SASS columns — do not treat those producer columns as stall reasons. This decision remains the normative schema.
 - **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
 - **Source:** npu-compute SourceCounter SQLite writer (`CREATE TABLE SourceCounter…`); [#366](https://github.com/IdeFrontend/profiling-report/issues/366).
+
+## DATA-66
+
+- **Resolved:** 2026-12-16
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-66; board [#367](https://github.com/IdeFrontend/profiling-report/issues/367)
+- **Question:** What is the producer **单位映射表** (unit mapping table) inside `summary.db` — name, columns — and which UI surface consumes it?
+- **Decision:**
+  1. **Table:** `FieldUnitMap`. Created when at least one CSV with data records is imported into [`summary.db`](../../formats/compute/summary.db.md). SourceCounter also inserts its column units into this table.
+  2. **Schema:** `field_name TEXT PRIMARY KEY`, `unit TEXT` (`NULL` when the column has no unit). CSV headers such as `time(us)` are split: the SQLite metric column is `time`, and `FieldUnitMap` stores `field_name='time'`, `unit='us'`. A unit conflict across CSVs (same field, different unit) keeps the first successful table and skips the conflicting CSV.
+  3. **Consuming surface:** **none as a dedicated UI.** This is adapter metadata so a `summary.db` CSV-mirror reader can reconstitute unit-suffixed keys (`time` + `us` → `time(us)`). It is not Source, memory topology (`EDGE_MAP`), or timeline chrome.
+  4. **Viewer today** still prefers the packed CSVs ([SCHEMA.md](../../formats/compute/SCHEMA.md)); `FieldUnitMap` stays unused until a CSV-mirror DB path exists. Relationship: shared by CSV-producing Sections, PmSampling, and SourceCounter in the same embed.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md), [compute SCHEMA](../../formats/compute/SCHEMA.md)
+- **Source:** [#367](https://github.com/IdeFrontend/profiling-report/issues/367#issuecomment-7616840744) (wk8123, 2026-12-11) pointing at producer `summary_db.md`; npu-compute `FieldUnitMap` writer / sqlite finalizer tests.
+
+## DATA-67
+
+- **Resolved:** 2026-12-16 (registry id — board [#365](https://github.com/IdeFrontend/profiling-report/issues/365) originally asked this as DATA-64, which `master` already owns for emulate SIMD Stall Sampling)
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-64 (colliding id, retired); board [#365](https://github.com/IdeFrontend/profiling-report/issues/365)
+- **Question:** What is the exact record shape of producer `app_communication_summary.jsonl`, and how should the viewer consume it?
+- **Decision:**
+  1. **Embed:** [`app_communication_summary.jsonl`](../../formats/compute/app_communication_summary.jsonl.md) — one JSON object per line. Communication Section, application replay, **no Set**. Also accept the legacy basename `app_summary.jsonl` if a pack still ships it.
+  2. **Records.** Two categories:
+     - **`DeviceCommunicationSummary`** — one row per device. `Scope` is `"Device"`; `Device Id` is a non-negative integer.
+     - **`AppCommunicationSummary`** — optional whole-run row. `Scope` is `"All Devices"`; `Device Id` is `"All"`; may carry `Status` (e.g. `"complete"`).
+  3. **Duration fields** (all microseconds; numeric or `"NA"` when the interval is unavailable — an overlap that depends on a missing interval is also `"NA"`):
+     | Field | Meaning |
+     |---|---|
+     | `Compute Duration(us)` | Length of compute intervals on the fusion tracks |
+     | `Communication Duration(us)` | Length of communication intervals |
+     | `Overlap Duration(us)` | Length of their intersection |
+  4. **UI.** Feed the **existing** 整体耗时 duration-breakdown bar ([UI-32](./UI.md) / [UI-33](./UI.md)) — not new summary cards. Display stays **ms** with 2 decimals (screenshot on [#365](https://github.com/IdeFrontend/profiling-report/issues/365#issuecomment-7616741383)). Map `Compute Duration(us)` → 计算, `Communication Duration(us)` → 通信, `Overlap Duration(us)` → 通算重叠 (tooltip). This jsonl has **no** 头开销 field; `OpInfoSummary.compute_overhead_time` remains the 头开销 source when present. Device-scope: prefer the row whose `Device Id` matches the open report, else the `All Devices` row. `NA` / missing bar sources omit the breakdown ([DATA-30](./DATA.md)).
+  5. **Parser** is a follow-on slice; this decision is the normative schema + surface. Distinct from per-op `OpInfoSummary` `communication_time` / overlap in [`summary.jsonl`](../../formats/compute/summary.jsonl.md).
+- **Specs:** [`app_communication_summary.jsonl.md`](../../formats/compute/app_communication_summary.jsonl.md), [report-summary](../../views/report-summary.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md), [view-models](../../../specs/core/view-models.spec.md), [UI-32](./UI.md)
+- **Source:** [#365](https://github.com/IdeFrontend/profiling-report/issues/365#issuecomment-7616655180) (wk8123, 2026-12-11) producer `app_communication_summary.md`; duration-bar screenshot on the same issue; npu-compute Communication artifact tests.
