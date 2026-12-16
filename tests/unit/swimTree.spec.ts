@@ -642,6 +642,10 @@ describe('swimTree + nested layout', () => {
       'e3',
       'e4',
     ]);
+    const collapsed = nested.metadata?.defaultCollapsedIds ?? [];
+    expect(collapsed).not.toContain(card0.children!.find((c) => c.name === 'Core0_0')!.id);
+    expect(collapsed).not.toContain(card0.children!.find((c) => c.name === 'Core0_1')!.id);
+    expect(collapsed).toContain(card0.children!.find((c) => c.name === 'Core4_0')!.id);
   });
 
   it('nestCardTreeFromFlatCorePipes mixed group pids keep unused CardN for CoreN.Unit/PIPE', () => {
@@ -710,6 +714,42 @@ describe('swimTree + nested layout', () => {
     expect(nested.processes[0]!.threads[0]!.children!.map((c) => c.name)).toEqual([
       'Core0_0',
       'Core2_0',
+    ]);
+  });
+
+  it('nestCardTreeFromFlatCorePipes keeps unmatched process_name as sibling Card', () => {
+    const nested = nestCardTreeFromFlatCorePipes({
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-group0.veccore0',
+          name: 'Process group0.veccore0',
+          threads: [
+            {
+              id: 't-v',
+              name: 'VECTOR',
+              events: [{ id: 'e1', name: 'VECTOR', startTime: 0, duration: 1 }],
+            },
+          ],
+        },
+        {
+          id: 'p-util',
+          name: 'AICore utilization',
+          threads: [
+            {
+              id: 't-aic',
+              name: 'AIC',
+              events: [],
+              counter: { points: [{ t: 0, v: 50 }], yMax: 100 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual([
+      'Card0',
+      'AICore utilization',
     ]);
   });
 

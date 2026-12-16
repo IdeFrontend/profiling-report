@@ -149,7 +149,8 @@ function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
     const cores = nodes.filter((n) => /^Core[\d_]+$/.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
       for (const n of cores) {
-        if (n.name !== 'Core0') ids.push(n.id);
+        // Core0 and product Core0_* stay open so the Card is not empty of work.
+        if (n.name !== 'Core0' && !n.name.startsWith('Core0_')) ids.push(n.id);
       }
     }
     for (const n of nodes) {
@@ -279,6 +280,7 @@ function nextUnusedCardName(used: Set<string>): string {
 export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneModel {
   const namedCards = new Map<string, { id: string; cores: CoreBin }>();
   const sequential: SwimThread[] = [];
+  const otherCards: SwimThread[] = [];
   let any = false;
   let anyNamed = false;
 
@@ -309,7 +311,7 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
       placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
     }
     if (!matched) {
-      sequential.push(cardFolderFromProcess(proc, proc.threads));
+      otherCards.push(cardFolderFromProcess(proc, proc.threads));
       continue;
     }
     any = true;
@@ -322,7 +324,11 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
 
   const used = new Set(namedCards.keys());
   for (const card of sequential) card.name = nextUnusedCardName(used);
-  const cards = anyNamed ? [...materializeNamedCards(namedCards), ...sequential] : sequential;
+  const cards = [
+    ...(anyNamed ? materializeNamedCards(namedCards) : []),
+    ...sequential,
+    ...otherCards,
+  ];
 
   const root: SwimProcess = {
     id: 'root-onboard',

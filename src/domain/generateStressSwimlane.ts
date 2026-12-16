@@ -359,7 +359,7 @@ export function stressDefaultCollapsedIds(model: SwimlaneModel): string[] {
     const cores = nodes.filter((n) => /^Core\d+$/.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
       for (const n of cores) {
-        if (n.name !== 'Core0') collapsed.push(n.id);
+        if (n.name !== 'Core0' && !n.name.startsWith('Core0_')) collapsed.push(n.id);
       }
     }
     for (const n of nodes) {
