@@ -2,9 +2,9 @@
 name: demo-recording
 description: >
   Record browser demo videos of the profiling-report playground.
-  Use for demo video, weekly changes, before/after split-screen, or voiceover tasks.
-  Mode 1 records weekly before/after UI changes from a base ref and current HEAD
-  with two Vite servers, composites demo-changes.webm, and optionally adds per-scene
+  Use for demo video, weekly single-screen changes, or voiceover tasks.
+  Mode 1 records weekly single-screen UI changes from current HEAD
+  with one Vite server, composites demo-changes.webm, and optionally adds per-scene
   edge-tts narration. Mode 2 records a narrated playground tour from a
   task-supplied scenario file (example: examples/scenario.sh), with highlight
   overlays and optional edge-tts voiceover.
@@ -32,15 +32,15 @@ parameters (`fixture`, `scale`, `renderer`, `locale`) instead.
 
 All scripts resolve the repo root from their own path. Run them from anywhere.
 
-## Mode 1: weekly before/after split-screen
+## Mode 1: weekly single-screen changes
 
-Record the same five UI scenes against an old worktree and current HEAD, then
-composite a labelled 1920x700 split-screen WebM.
+Record five UI scenes from current HEAD with yellow feature accents, then
+composite a single-screen 1280x900 WebM with a localized top header band and
+bottom caption band. The 1280x800 app clip sits at y=44.
 
 ```bash
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
-  --out-dir /tmp/opencode/demo-changes \
-  --base-ref ef35962e
+  --out-dir /tmp/opencode/demo-changes
 ```
 
 Add Simplified Chinese narration per scene with `--narrate` (default `--locale zh`):
@@ -50,7 +50,6 @@ EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes \
-  --base-ref ef35962e \
   --narrate
 ```
 
@@ -61,50 +60,48 @@ EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-changes.sh \
   --out-dir /tmp/opencode/demo-changes-en \
-  --base-ref ef35962e \
   --locale en \
   --narrate
 ```
 
-`--locale zh|en` selects UI language, captions, before/after labels, and
-narration language. Default is `zh`. The wrapper validates `--locale` before
+`--locale zh|en` selects UI language, top header, feature badges, captions,
+and narration language. Default is `zh`. The wrapper validates `--locale` before
 creating the output directory. `zh` maps to UI query `locale=zh-CN` and voice
 `zh-CN-XiaoxiaoNeural`; `en` maps to `locale=en` and `en-US-AriaNeural`. Voice
 precedence is `--voice`, then `EDGE_VOICE`, then the locale default. The wrapper
 exports `DEMO_LOCALE=zh|en` to `changes.mjs` and passes `--locale` to
 `narrate-changes.py`.
 
-Default base ref: the commit before `7 days ago` on HEAD. Override with
-`--base-ref <ref>` or `BEFORE_REF=<ref>`. Set `BASE_BEFORE` to another date
-expression such as `"last Thursday 23:59:59"` when no ref is given.
+Mode 1 records only the current worktree (`AFTER_REF`, default `HEAD`;
+`--after-ref <ref>` sets its summary label). No base ref, old worktree, or before
+pane is required.
 
 The wrapper:
 
-1. Resolves the base commit and creates a detached temporary worktree.
-2. Links `node_modules` into the worktree and syncs fixtures.
-3. Runs `predev` in the current repo.
-4. Starts old Vite on 127.0.0.1:5174 and current Vite on 127.0.0.1:5173.
-5. Runs `changes.mjs` to record and composite the clips. The AFTER pane draws
-   per-segment highlight frames and badges on changed regions.
-6. With `--narrate`, runs `narrate-changes.py` with `--locale` to synthesize one
+1. Runs `predev` in the current repo.
+2. Starts one Vite server on 127.0.0.1:5173.
+3. Runs `changes.mjs` to record the after-only clip and composite it at
+   1280x900. The single screen draws per-segment highlight frames and badges on
+   changed regions.
+4. With `--narrate`, runs `narrate-changes.py` with `--locale` to synthesize one
    clip per scene, align them inside scene slots, and mux Opus 96k audio into
    `demo-changes.webm` with video stream copy.
-7. On exit, kills both servers, removes the temporary worktree, and restores
+5. On exit, kills the server and restores
    `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
-8. Prints the output paths.
+6. Prints the output paths.
 
 Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
-`demo-changes.webm`, `changes-before.webm`, `changes-after.webm`,
-`changes-checks.json`, `proof/`, `captions/`, server logs, and with `--narrate`
-`changes-audio-timing.json`.
+`demo-changes.webm`, `changes-after.webm`, `changes-checks.json`, `proof/`,
+`captions/`, server logs, and with `--narrate` `changes-audio-timing.json`.
 
 Edit `SCENE_SPECS` and the `runScene*` functions in `scripts/changes.mjs` to
 match the changes of the week. Each scene's duration is the sum of its
 segments' `durationMs`; current scene totals are 11, 12, 12, 11, and 19.6 s.
 Each `SCENE_SPECS` entry has a `caption` and `segments`; each segment has
-`fixture`, `durationMs`, `run`, and optional `highlights` applied on the AFTER
-pane. Scene 3 highlights only its final `simt_roofline` segment; scene 4 has
-no highlights. A segment may pass one highlight object or an array.
+`fixture`, `durationMs`, `run`, and optional `highlights` applied on the
+single-screen clip. Localized header, badges, and captions live in
+`LOCALE_TEXT`. Scene 3 highlights only its final `simt_roofline` segment;
+scene 4 has no highlights. A segment may pass one highlight object or an array.
 Each highlight accepts:
 `{ selector: '[data-testid="..."]' }`, a fallback list
 `{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
@@ -113,16 +110,16 @@ Add an optional `badge` label, `badgeAnchor: { x, y }` in the clip for safe
 placement, and `tone: 'neutral'` for a non-new-change frame. Segment highlights
 apply after the segment runner by default; set `highlightAtMs` to apply them at
 that offset instead, or call `ctx.applyHighlights()` from a runner after a key
-action. Highlights stay inside the recorded viewport, so top labels and the
-bottom caption band stay clear. Scenes may show several
-highlights at once. Checks keep legacy `highlightSceneN` as the first highlight
+action. The 1280x800 app clip sits at y=44 between the 44px header band and
+56px caption band, so highlights stay clear of both bands. Scenes may show
+several highlights at once. Checks keep legacy `highlightSceneN` as the first highlight
 object or null, plus `highlightsSceneN` and summary `sceneHighlightItems` arrays.
 
-Run `scripts/changes.mjs` directly against existing servers with
-`--before-url`, `--after-url`, `--base-ref`, `--after-ref`, and `--out-dir`, or
-with `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `DEMO_OUT_DIR`.
-Set `DEMO_LOCALE=zh|en` (default `zh`) to select URLs, captions, labels, and the
-AICore utilization text check. For `zh`, `changes.mjs` resolves a CJK-capable
+Run `scripts/changes.mjs` directly against an existing server with
+`--after-url`, `--after-ref`, and `--out-dir`, or with `AFTER_URL`, `AFTER_REF`,
+and `DEMO_OUT_DIR`.
+Set `DEMO_LOCALE=zh|en` (default `zh`) to select URLs, header, badges,
+captions, and the AICore utilization text check. For `zh`, `changes.mjs` resolves a CJK-capable
 font from installed candidates or `fc-list :lang=zh`; override with
 `FFMPEG_FONT=<path>`. `en` keeps DejaVu Sans at
 `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`.
@@ -145,8 +142,8 @@ next to the checks file named `demo-changes.webm`, `--output` equal to
 `changes-audio-timing.json`. An explicit `--voice` wins over `EDGE_VOICE` and
 the locale default. It reads scene text
 from `output.scenes` (or `output.narration`) and scene starts from
-`output.sceneStarts`, `after.sceneStarts`, `before.sceneStarts`, or a `scenes`
-list with `start` fields. It speeds a clip up to 1.8x and trims only when needed.
+`output.sceneStarts`, `after.sceneStarts`, legacy `before.sceneStarts`, or a
+`scenes` list with `start` fields. It speeds a clip up to 1.8x and trims only when needed.
 The timing file records starts, ends, tempo, and zero overlaps.
 
 ## Mode 2: narrated tour
@@ -280,7 +277,7 @@ checks JSON entries aligned with the scene's `durationMs` totals.
 
 - `DEMO_OUT_DIR`: output directory. Default `${TMPDIR:-/tmp}/profiling-report-demo`.
 - `FFMPEG`: ffmpeg binary. Default `ffmpeg` on `PATH`.
-- `FFMPEG_FONT`: font for split-screen labels. Default DejaVu Sans for `en`;
+- `FFMPEG_FONT`: font for the header and captions. Default DejaVu Sans for `en`;
   for `zh`, `changes.mjs` picks an installed CJK font or `fc-list :lang=zh`.
 - `EDGE_TTS`, `EDGE_VOICE`, `PYTHON`: voiceover tool, voice, and interpreter for
   both modes; `narrate-changes.py` also accepts `--edge-tts`, `--ffmpeg`,
@@ -292,5 +289,5 @@ checks JSON entries aligned with the scene's `durationMs` totals.
   `changes.mjs` maps `zh` to `locale=zh-CN` and `en` to `locale=en`. Both
   `narrate.py` and `narrate-changes.py` accept `--locale zh|en` (default `zh`)
   and `--voice`.
-- `BEFORE_URL`, `AFTER_URL`, `BEFORE_REF`, `AFTER_REF`, `BASE_BEFORE`: mode 1 inputs.
+- `AFTER_URL`, `AFTER_REF`: mode 1 server URL and summary label inputs. `DEMO_OUT_DIR` is the default output directory.
 - `AGENT_EXECUTABLE_PATH`: optional Chromium binary override.
