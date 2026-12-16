@@ -1,20 +1,20 @@
 ---
 name: design-tools
 description: >
-  Work with Octo/HDesign design exports under docs/ui/source/930 and docs/ui/source/1130 — ingest a fresh export
+  Work with Octo/HDesign design exports under docs/ui/source/930, docs/ui/source/1130, and docs/ui/source/1230 — ingest a fresh export
   zip (extract, sanitize, asset dedupe, verify), render any screen from arkUIDSL.json to
   html, pixel-diff the render against the design screenshot, and instantly locate a UI
   element by name across all screens.
   Use when the user names a design element to fix or inspect (e.g. "the UB element in
   Memory Load analysis"), when a new design zip arrives, when comparing a component with
-  its design, or when asked to sanitize/render/diff/find anything in a 930 / 1130 screen.
+  its design, or when asked to sanitize/render/diff/find anything in a 930 / 1130 / 1230 screen.
 ---
 
-# Design tools (930 / 1130)
+# Design tools (930 / 1130 / 1230)
 
 Prerequisite: this repo, Node >= 20, the `design:*` npm scripts. Design roots:
-`docs/ui/source/1130` (the scripts' default) and `docs/ui/source/930` (first-class batch —
-pass it as the trailing root argument). Per screen: `arkUIDSL.json` (node tree: `meta.octoName`,
+`docs/ui/source/1130` (the scripts' default), `docs/ui/source/930`, and
+`docs/ui/source/1230` (first-class batches — pass one as the trailing root argument). Per screen: `arkUIDSL.json` (node tree: `meta.octoName`,
 `meta.bbox`, `content`, `src`, `styles`), `screenshot.png` (the design's own render),
 `index.html` (sanitized stock export). Shared: `_shared/fonts/`, `_shared/tailwind-play.js`,
 `_shared/assets/` (deduped assets). The per-batch section of `docs/ui/DESIGN_INDEX.md` is the

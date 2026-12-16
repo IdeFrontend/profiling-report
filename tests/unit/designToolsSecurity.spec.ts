@@ -216,6 +216,73 @@ describe('design-sanitize check-only', () => {
   }, 120000);
 });
 
+describe('design-sanitize remote fonts', () => {
+  const remoteHtml = `<html><head><script src="../_shared/tailwind-play.js"></script><style>
+@font-face { font-family: "HarmonyOS Sans SC"; src: url("http://fonts.example.test/OnlyRemote.woff2") format("woff2"); }
+@font-face { font-family: "HMSymbol"; src: url("http://fonts.example.test/HMSymbolVF.ttf") format("truetype"); }
+</style></head><body>plain</body></html>`;
+
+  function remoteBatch(): string {
+    const root = tempRoot('design-font-');
+    const dir = join(root, 'Screen');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'index.html'), remoteHtml);
+    writeFileSync(join(dir, 'arkUIDSL.json'), JSON.stringify({ page: { name: 'Screen' }, ui: { styles: { width: 10, height: 10 } } }));
+    mkdirSync(join(root, '_shared', 'd2c'), { recursive: true });
+    writeFileSync(join(root, '_shared', 'd2c', 'note.txt'), 'polish');
+    writeFileSync(join(dir, 'D2C.md'), 'see ../_shared/d2c\n');
+    return root;
+  }
+
+  function joinedHttp(root: string): boolean {
+    const walk = (dir: string): boolean => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.name.includes('http:')) return true;
+        if (e.isDirectory() && walk(join(dir, e.name))) return true;
+      }
+      return false;
+    };
+    return walk(root);
+  }
+
+  it('check-only reports a remote font and does not join it as a path', () => {
+    const root = remoteBatch();
+    const res = spawnSync(process.execPath, [SANITIZE, root], { encoding: 'utf-8' });
+
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain('remote font has no local donor: http://fonts.example.test/OnlyRemote.woff2');
+    expect(res.stdout).toContain('HMSymbolVF.ttf is unused by any design text');
+    expect(res.stdout).toContain('_shared/d2c present');
+    expect(res.stdout).toContain('D2C.md present on 1 screen(s)');
+    expect(readFileSync(join(root, 'Screen', 'index.html'), 'utf-8')).toBe(remoteHtml);
+    expect(joinedHttp(root)).toBe(false);
+  }, 120000);
+
+  it('--fix copies a same-named donor font and strips an unused remote HMSymbol face', () => {
+    const root = remoteBatch();
+    const donor = join(process.cwd(), 'docs', 'ui', 'source', `zz-font-donor-${process.pid}`);
+    mkdirSync(join(donor, '_shared', 'fonts'), { recursive: true });
+    writeFileSync(join(donor, '_shared', 'fonts', 'OnlyRemote.woff2'), Buffer.from('font-bytes'));
+    const idx = join(process.cwd(), 'docs', 'ui', 'DESIGN_INDEX.md');
+    const before = readFileSync(idx, 'utf-8');
+    try {
+      const res = spawnSync(process.execPath, [SANITIZE, root, '--fix', '--skip-verify'], { encoding: 'utf-8' });
+      const html = readFileSync(join(root, 'Screen', 'index.html'), 'utf-8');
+      expect(res.status, res.stdout + res.stderr).toBe(0);
+      expect(html).toContain('url("../_shared/fonts/OnlyRemote.woff2")');
+      expect(html).not.toContain('http://');
+      expect(html).not.toContain('HMSymbol');
+      expect(readFileSync(join(root, '_shared', 'fonts', 'OnlyRemote.woff2')).equals(Buffer.from('font-bytes'))).toBe(true);
+      expect(existsSync(join(root, '_shared', 'd2c'))).toBe(false);
+      expect(existsSync(join(root, 'Screen', 'D2C.md'))).toBe(false);
+      expect(joinedHttp(root)).toBe(false);
+    } finally {
+      writeFileSync(idx, before);
+      rmSync(donor, { recursive: true, force: true });
+    }
+  }, 120000);
+});
+
 describe('design-sanitize batch revision', () => {
   function dsl(text: string, octoId: string): unknown {
     return {

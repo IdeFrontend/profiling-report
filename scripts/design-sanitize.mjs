@@ -391,18 +391,22 @@ function ensureTailwind() {
 const tailwindLocal = ensureTailwind();
 
 // --- per-screen fixes ---
-function hoistFonts(screen, url, writable) {
-  if (url.includes('_shared')) return url;
-  const from = safeRefPath(join(root, screen), url);
-  if (!from) { problems.push(`${screen}: font url escapes the batch: ${url}`); return url; }
+// A remote @font-face is not a relative path. path.join would keep the http URL as a
+// missing file and write it back, so a later --fix never repairs it.
+function fontFileName(url) {
   const name = basename(url.split('?')[0]);
-  if (!writable) {
-    // check-only (and screens an update did not import) never modifies the batch
-    if (!existsSync(from)) problems.push(`${screen}: font file missing on disk: ${url}`);
-    else problems.push(`${screen}: font url ${url} (--fix hoists it into _shared/fonts/)`);
-    return url;
+  return name && name !== '.' && name !== '..' && !/[/\\]/.test(name) ? name : null;
+}
+function donorFont(name) {
+  const own = join(root, '_shared', 'fonts', name);
+  if (existsSync(own)) return own;
+  for (const batchName of listBatchFolders()) {
+    const other = join(SOURCE, batchName, '_shared', 'fonts', name);
+    if (existsSync(other)) return other;
   }
-  if (!existsSync(from)) { problems.push(`${screen}: font file missing on disk: ${url}`); return url; }
+  return null;
+}
+function placeSharedFont(from, name) {
   const shared = join(root, '_shared', 'fonts');
   mkdirSync(shared, { recursive: true });
   const to = join(shared, name);
@@ -410,6 +414,34 @@ function hoistFonts(screen, url, writable) {
   if (!existsSync(to) || !readFileSync(to).equals(readFileSync(from))) copyFileSync(from, to);
   fixCount++;
   return `../_shared/fonts/${name}`;
+}
+function hoistFonts(screen, url, writable) {
+  if (url.includes('_shared')) return url;
+  const name = fontFileName(url);
+  if (/^https?:/i.test(url)) {
+    if (!name) { problems.push(`${screen}: remote font url has no file name: ${url}`); return url; }
+    // HMSymbol is stripped later when no design text uses it; don't demand a donor just to delete the face.
+    const from = donorFont(name);
+    if (!from) {
+      if (name !== 'HMSymbolVF.ttf') problems.push(`${screen}: remote font has no local donor: ${url}`);
+      return url;
+    }
+    if (!writable) {
+      problems.push(`${screen}: remote font url ${url} (--fix copies ${name} into _shared/fonts/)`);
+      return url;
+    }
+    return placeSharedFont(from, name);
+  }
+  const from = safeRefPath(join(root, screen), url);
+  if (!from) { problems.push(`${screen}: font url escapes the batch: ${url}`); return url; }
+  if (!writable) {
+    // check-only (and screens an update did not import) never modifies the batch
+    if (!existsSync(from)) problems.push(`${screen}: font file missing on disk: ${url}`);
+    else problems.push(`${screen}: font url ${url} (--fix hoists it into _shared/fonts/)`);
+    return url;
+  }
+  if (!existsSync(from)) { problems.push(`${screen}: font file missing on disk: ${url}`); return url; }
+  return placeSharedFont(from, name || basename(from));
 }
 
 for (const s of screens) {
@@ -527,13 +559,48 @@ for (const s of screens) {
   }
 }
 
+// Octo ships D2C polish skills next to the screens, plus a per-screen D2C.md that only
+// links at that folder. Neither is part of a design batch (930 / 1130 keep only assets,
+// fonts, and tailwind-play.js).
+{
+  const d2c = join(root, '_shared', 'd2c');
+  const d2cScreens = screens.filter((s) => existsSync(join(root, s, 'D2C.md')));
+  if (existsSync(d2c) || d2cScreens.length) {
+    if (fix) {
+      if (existsSync(d2c)) {
+        rmSync(d2c, { recursive: true, force: true });
+        fixCount++;
+        console.log('  removed _shared/d2c (Octo polish tooling, not part of the batch)');
+      }
+      let stubs = 0;
+      for (const s of (update ? importedScreens : screens)) {
+        const stub = join(root, s, 'D2C.md');
+        if (!existsSync(stub)) continue;
+        unlinkSync(stub);
+        stubs++;
+      }
+      if (stubs) { fixCount++; console.log(`  removed ${stubs} screen D2C.md stub(s)`); }
+    } else {
+      if (existsSync(d2c)) problems.push('_shared/d2c present (Octo polish tooling — removed by --fix)');
+      if (d2cScreens.length) problems.push(`D2C.md present on ${d2cScreens.length} screen(s) (removed by --fix)`);
+    }
+  }
+}
+
 // Unused icon font: HMSymbolVF covers supplementary private-use glyphs (U+F0000–F126D).
 // The exporter always ships it and lists it first in the body font-family fallback, but
 // the file is ~4 MB. Remove it only after proving that no design text uses a PUA glyph —
 // scan every string in every arkUIDSL.json and every index.html of the batch.
 {
   const iconFont = join(root, '_shared', 'fonts', 'HMSymbolVF.ttf');
-  if (existsSync(iconFont)) {
+  const iconFace = /@font-face\s*\{[^}]*font-family:\s*["']HMSymbol["']/;
+  const iconReferenced = existsSync(iconFont) || screens.some((s) => {
+    const hp = join(root, s, 'index.html');
+    return existsSync(hp) && iconFace.test(readFileSync(hp, 'utf-8'));
+  });
+  // A remote face never lands a local ttf (no donor, or the file was already stripped).
+  // Still remove it when no design text uses a PUA glyph.
+  if (iconReferenced) {
     let used = false;
     for (const s of screens) {
       if (used) break;
@@ -561,7 +628,8 @@ for (const s of screens) {
       }
     }
     if (used) {
-      console.log('icon font HMSymbolVF.ttf is used by design text — kept');
+      if (existsSync(iconFont)) console.log('icon font HMSymbolVF.ttf is used by design text — kept');
+      else problems.push('HMSymbolVF.ttf is used by design text but missing on disk');
     } else if (fix) {
       let fontSize = 0;
       try { fontSize = statSync(iconFont).size; } catch { /* already removed */ }
@@ -1217,6 +1285,7 @@ ${mEnd}`;
   } else {
     idx += '\n' + section;
   }
+  if (!idx.endsWith('\n')) idx += '\n';
   writeFileSync(idxPath, idx);
   console.log(`DESIGN_INDEX.md ${batch} section updated`);
 }
