@@ -62,11 +62,11 @@ Open **UI** questions (presentation / UX). Status enum, prefix taxonomy, and mig
 
 **Specs when answered:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [UX_SPEC](../../ui/UX_SPEC.md).
 
-### UI-71 — Baselines control icon and chrome
+### UI-72 — Baselines control icon and chrome
 
 **Status:** `partial`
 
-**Registry:** assigned 2026-12-16 — this row used colliding **UI-62**, which `master` already owns for CounterTrack gutter hide ([UI-62](../decisions/UI.md)).
+**Registry:** assigned 2026-12-16 — this row used colliding **UI-62** (`master` owns it for CounterTrack gutter hide, [UI-62](../decisions/UI.md)), then **UI-71** (`master` owns it for the swimlane hierarchy, [UI-71](../decisions/UI.md)).
 
 **Question:** Which icon does the baselines (对比基线) toolbar control use, and is the popover chrome (title copy, row layout, + placement) Product-approved?
 
