@@ -290,7 +290,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - **2026-11-13** — **概览** is gated by `overviewTabEnabled` (default false / hidden); **时间线** stays rendered (`PR-TOOLBAR-031`, `PR-TOOLBAR-026`).
 - **2026-11-12** — Design crop for 流水视图显示 radio selector from 1130 mockup (`timeline-trace-selector.png`).
 - **2026-11-12** — **概览** added first in the tab strip; **时间线** stays the default landing tab (`PR-TOOLBAR-026`).
-- **2026-11-11** — Baselines trigger glyph replaced: the mockup's own add-baseline icon (extracted from `docs/ui/source/1130/add-baseline.jpeg`) replaces the flag (Product decision, [UI-71](../../../docs/context/questions/UI.md) icon part; registry id was colliding UI-62, which `master` owns for CounterTrack gutter hide).
+- **2026-11-11** — Baselines trigger glyph replaced: the mockup's own add-baseline icon (extracted from `docs/ui/source/1130/add-baseline.jpeg`) replaces the flag (Product decision, [UI-72](../../../docs/context/questions/UI.md) icon part; registry id was colliding UI-62 and UI-71, which `master` owns for CounterTrack gutter hide and the swimlane hierarchy).
 - **2026-11-10** — Review pass 2: clip scan re-runs when a conditional clip member (baselines trigger, HTML export) appears/disappears — their scrollWidth change does not fire the ResizeObserver; PR-TOOLBAR-020 restated to include the baselines trigger.
 - **2026-11-10** — Review pass: action-icon button block moved to the shared `tokens.css` (the BaselinePicker trigger in a child component needs it too; PR-TOOLBAR-009c now reads tokens.css); flag row = HDesign 时间轴打点 export.
 - **2026-11-10** — Baselines (对比基线) control after the aside toggle; hidden without `pickBaselineFile`; forwards `update:baselines` (`PR-TOOLBAR-032` / `033`).
