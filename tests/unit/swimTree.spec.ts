@@ -353,6 +353,7 @@ describe('swimTree + nested layout', () => {
     const flat: SwimlaneModel = {
       minTime: 0,
       maxTime: 100,
+      metadata: { nestCardTree: true },
       processes: [
         {
           id: '1',
@@ -644,7 +645,7 @@ describe('swimTree + nested layout', () => {
     ]);
     const collapsed = nested.metadata?.defaultCollapsedIds ?? [];
     expect(collapsed).not.toContain(card0.children!.find((c) => c.name === 'Core0_0')!.id);
-    expect(collapsed).not.toContain(card0.children!.find((c) => c.name === 'Core0_1')!.id);
+    expect(collapsed).toContain(card0.children!.find((c) => c.name === 'Core0_1')!.id);
     expect(collapsed).toContain(card0.children!.find((c) => c.name === 'Core4_0')!.id);
   });
 
@@ -657,6 +658,7 @@ describe('swimTree + nested layout', () => {
     const flat: SwimlaneModel = {
       minTime: 0,
       maxTime: 10,
+      metadata: { nestCardTree: true },
       processes: [
         {
           id: 'p-group1.veccore0',
@@ -692,6 +694,7 @@ describe('swimTree + nested layout', () => {
     const nested = nestCardTreeFromFlatCorePipes({
       minTime: 0,
       maxTime: 10,
+      metadata: { nestCardTree: true },
       processes: [
         {
           id: 'p-group0.veccore0',
@@ -751,6 +754,27 @@ describe('swimTree + nested layout', () => {
       'Card0',
       'AICore utilization',
     ]);
+  });
+
+  it('nestCardTreeFromFlatCorePipes leaves CoreN.Unit/PIPE flat without nestCardTree flag', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: '1',
+          name: 'P',
+          threads: [
+            {
+              id: 't-1-1',
+              name: 'Core0.Cube/SCALAR',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(nestCardTreeFromFlatCorePipes(flat)).toBe(flat);
   });
 
   it('nestCardTreeFromFlatCorePipes no-ops on AIV pipe-state names', () => {

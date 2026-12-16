@@ -351,15 +351,16 @@ function wireCardCoreDependencies(card: SwimThread): void {
 
 /**
  * Ids to collapse so first paint matches sketches:
- * Onboard + Card + Core0 open; other Cores collapsed when a Card has 2+ cores.
+ * Onboard + Card + first sorted core open; other Cores collapsed when a Card has 2+ cores.
  */
 export function stressDefaultCollapsedIds(model: SwimlaneModel): string[] {
   const collapsed: string[] = [];
   const walk = (nodes: readonly SwimThread[]) => {
     const cores = nodes.filter((n) => /^Core\d+$/.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
+      const keep = cores[0]?.name;
       for (const n of cores) {
-        if (n.name !== 'Core0' && !n.name.startsWith('Core0_')) collapsed.push(n.id);
+        if (n.name !== keep) collapsed.push(n.id);
       }
     }
     for (const n of nodes) {

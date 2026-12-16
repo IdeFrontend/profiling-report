@@ -140,17 +140,17 @@ function materializeCores(cardId: string, cores: CoreBin): SwimThread[] {
 }
 
 /**
- * Non-Core0 core folders start collapsed when a Card has 2+ Core folders.
- * A sole core (even Core7) stays open so the Simulator/Onboard card is not empty.
+ * When a Card has 2+ Core folders, keep the first sorted core open
+ * (`Core0`, `Core0_0`, …) and collapse the rest. A sole core stays open.
  */
 function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
   const ids: string[] = [];
   const walk = (nodes: readonly SwimThread[]) => {
     const cores = nodes.filter((n) => /^Core[\d_]+$/.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
+      const keep = cores[0]?.name;
       for (const n of cores) {
-        // Core0 and product Core0_* stay open so the Card is not empty of work.
-        if (n.name !== 'Core0' && !n.name.startsWith('Core0_')) ids.push(n.id);
+        if (n.name !== keep) ids.push(n.id);
       }
     }
     for (const n of nodes) {
@@ -283,6 +283,7 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
   const otherCards: SwimThread[] = [];
   let any = false;
   let anyNamed = false;
+  const allowCoreUnitPipe = model.metadata?.nestCardTree === true;
 
   for (const proc of model.processes) {
     const group = groupCorePid(proc);
@@ -300,15 +301,17 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
     const cores = emptyCores();
     const loose: SwimThread[] = [];
     let matched = false;
-    for (const t of proc.threads) {
-      const m = CORE_UNIT_PIPE.exec(t.name);
-      if (!m) {
-        loose.push(t);
-        continue;
+    if (allowCoreUnitPipe) {
+      for (const t of proc.threads) {
+        const m = CORE_UNIT_PIPE.exec(t.name);
+        if (!m) {
+          loose.push(t);
+          continue;
+        }
+        matched = true;
+        const [, core, unit, pipe] = m;
+        placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
       }
-      matched = true;
-      const [, core, unit, pipe] = m;
-      placePipeLeaf(unitBin(cores, core!, unit!), pipe!, { ...t, name: pipe! });
     }
     if (!matched) {
       otherCards.push(cardFolderFromProcess(proc, proc.threads));
