@@ -14,12 +14,12 @@ parameters (`fixture`, `scale`, `renderer`, `locale`) instead of clicking it.
 - `SKILL.md`: agent instructions and triggers.
 - `scripts/run-changes.sh`: mode 1 wrapper. Prepares the old worktree, starts
   servers 5174 and 5173, records, composites, and cleans up.
-- `scripts/run-tour.sh`: mode 2 wrapper. Starts server 5173, runs the tour
-  scenario, and optionally adds voiceover.
+- `scripts/run-tour.sh`: mode 2 wrapper. Starts server 5173, runs the scenario
+  from the required `--scenario <path>`, and optionally adds voiceover.
 - `scripts/changes.mjs`: records the five before/after scenes, highlights the
   changed AFTER region per scene, and runs ffmpeg.
-- `scripts/scenario.sh`: full presenter-narrated playground scenario with
-  highlight steps.
+- `examples/scenario.sh`: example full presenter-narrated playground scenario
+  with highlight steps.
 - `scripts/agent.mjs`: Playwright HTTP bridge with cursor, captions, subtitles,
   highlight overlays, and narration timestamps.
 - `scripts/narrate.py`: edge-tts clip synthesis, timing fit, and Opus mux for the
@@ -144,10 +144,18 @@ The proof screenshots are under `<out-dir>/proof/`.
 
 ## Narrated tour example
 
-Record the full scenario:
+`run-tour.sh` requires `--scenario <path>`. The full tour example lives at
+`.agents/skills/demo-recording/examples/scenario.sh`. Each task should put its
+own scenario in the task directory or `$DEMO_OUT_DIR/scenario.sh` without
+committing it. `run-tour.sh` exports `DEMO_SCRIPTS_DIR` as the absolute skill
+`scripts/` directory; copied scenarios that need helper scripts should use that
+env fallback.
+
+Record the example full scenario:
 
 ```bash
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
+  --scenario .agents/skills/demo-recording/examples/scenario.sh \
   --out-dir /tmp/opencode/demo-tour
 ```
 
@@ -157,6 +165,7 @@ Record and add English voiceover:
 EDGE_TTS=/path/to/edge-tts \
 FFMPEG=/path/to/ffmpeg \
 bash .agents/skills/demo-recording/scripts/run-tour.sh \
+  --scenario .agents/skills/demo-recording/examples/scenario.sh \
   --out-dir /tmp/opencode/demo-tour \
   --narrate \
   --voice en-US-AriaNeural
@@ -171,18 +180,21 @@ Outputs:
 /tmp/opencode/demo-tour/audio-timing.json   # with --narrate
 ```
 
-`run-tour.sh` runs `npm run predev`, starts Vite on 5173, runs the scenario, and
-cleans up the server and vendor file in `trap`. Slower cursor and click pacing
-makes the full scenario longer than the old four-minute recording.
+`run-tour.sh` runs `npm run predev`, starts Vite on 5173, runs the scenario
+from `--scenario`, and cleans up the server and vendor file in `trap`. Slower
+cursor and click pacing makes the full example scenario longer than the old
+four-minute recording. The example script resolves `agent.mjs` via
+`${DEMO_SCRIPTS_DIR:-$SCRIPT_DIR/../scripts}` and works from any current
+directory.
 
 `agent.mjs goto <url>` navigates to a URL and `agent.mjs reload` reloads the
-current page; both reapply the hidden-chrome CSS. `scenario.sh` uses `run goto`
-with `fixture`, `scale`, `renderer`, and `locale` query parameters, and keeps
-`locale=en` for English scenes.
+current page; both reapply the hidden-chrome CSS. `examples/scenario.sh` uses
+`run goto` with `fixture`, `scale`, `renderer`, and `locale` query parameters,
+and keeps `locale=en` for English scenes.
 
-The scenario covers every headless-drivable feature area: overview filters,
-sort, dock, banner, and operator open; timeline keyboard pan, wheel, hints,
-measure, marquee, Alt-measure, context menu, display controls, selectors,
+The example scenario covers every headless-drivable feature area: overview
+filters, sort, dock, banner, and operator open; timeline keyboard pan, wheel,
+hints, measure, marquee, Alt-measure, context menu, display controls, selectors,
 tooltips, cards, lanes, overview charts, counters, details, and resize; stats
 aside cards, baselines, pipe, memory category and CSV fields, hardware,
 roofline, Speed of Light, and topology; source search, find, sort, metrics,
@@ -226,8 +238,8 @@ node .agents/skills/demo-recording/scripts/agent.mjs stop
 
 Highlight syntax is `highlight <selector> [label] [duration_ms]`. The default
 duration is 5200 ms. The attention frame and dimmed page appear in the recorded
-video and remove themselves after the duration. In `scenario.sh`, write
-`run highlight '<selector>' '<label>' <duration_ms>`; highlights mark the
+video and remove themselves after the duration. In a scenario, write
+`run highlight '<selector>' '<label>' <duration_ms>`; the example marks the
 major feature areas across the tour.
 
 ## Notes
