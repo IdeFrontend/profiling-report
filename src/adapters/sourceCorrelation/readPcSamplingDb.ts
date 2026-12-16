@@ -292,10 +292,6 @@ function columnIndex(columns: string[], aliases: readonly string[]): number {
   return -1;
 }
 
-function firstMatchingIndex(columns: string[], test: (name: string) => boolean): number {
-  return columns.findIndex(test);
-}
-
 const SOURCE_COUNTER_PC_COLUMNS = ['address', 'pc_offset'] as const;
 
 /** FieldUnitMap unit is `%`; `percent` columns store 0–1. */
@@ -306,7 +302,6 @@ function utilizationRatio(v: number): number {
 type SourceCounterExtra = Pick<
   PcSamplingRow,
   | 'instructionsExecuted'
-  | 'warpOccupancy'
   | 'cacheLineCount'
   | 'cacheLineUtilization'
   | 'ubBankConflict'
@@ -323,7 +318,6 @@ function overlaySourceCounter(base: PcSamplingRow, extra: PcSamplingRow): PcSamp
     ...(extra.instructionsExecuted != null
       ? { instructionsExecuted: extra.instructionsExecuted }
       : {}),
-    ...(extra.warpOccupancy != null ? { warpOccupancy: extra.warpOccupancy } : {}),
     ...(extra.cacheLineCount != null ? { cacheLineCount: extra.cacheLineCount } : {}),
     ...(extra.cacheLineUtilization != null
       ? { cacheLineUtilization: extra.cacheLineUtilization }
@@ -366,10 +360,7 @@ function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] 
       `[profiling-report] ${tableName} missing PC column: ${SOURCE_COUNTER_PC_COLUMNS.join(' / ')}`,
     );
   }
-  let instrIdx = columnIndex(table.columns, ['instructions_executed']);
-  if (instrIdx < 0) instrIdx = firstMatchingIndex(table.columns, (c) => /instr/i.test(c));
-  let warpIdx = columnIndex(table.columns, ['warp_occupancy']);
-  if (warpIdx < 0) warpIdx = firstMatchingIndex(table.columns, (c) => /occupan/i.test(c));
+  const instrIdx = columnIndex(table.columns, ['instructions_executed']);
   const cacheCountIdx = columnIndex(table.columns, ['avg_cache_lines_num']);
   const cacheUtilIdx = columnIndex(table.columns, ['avg_cache_line_utilization']);
   const ubBankIdx = columnIndex(table.columns, ['ub_bank_conflict']);
@@ -383,10 +374,9 @@ function sourceCounterRows(tableName: string, table: SqlTable): PcSamplingRow[] 
       continue;
     }
     const extra: SourceCounterExtra = {};
-    if (instrIdx >= 0) extra.instructionsExecuted = num(row[instrIdx]);
-    if (warpIdx >= 0) {
-      const occ = optionalNum(row[warpIdx]);
-      if (occ != null) extra.warpOccupancy = occ;
+    if (instrIdx >= 0) {
+      const n = optionalNum(row[instrIdx]);
+      if (n != null) extra.instructionsExecuted = n;
     }
     if (cacheCountIdx >= 0) {
       const n = optionalNum(row[cacheCountIdx]);

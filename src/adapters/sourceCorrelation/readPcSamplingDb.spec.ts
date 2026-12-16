@@ -172,7 +172,7 @@ describe('readPcSamplingDb', () => {
     const first = rows[0]!;
     expect(first.pcOffset).toBe('0x200');
     expect(first.instructionsExecuted).toBe(42);
-    expect(first.warpOccupancy).toBe(0.5);
+    expect(first.warpOccupancy).toBeUndefined();
     expect(first.samplingStall).toBe(0);
     expect(first.ibufEmpty).toBe(0);
     expect(first.stallBreakdown).toEqual([]);
@@ -236,7 +236,7 @@ describe('readPcSamplingDb', () => {
     const row = rows[0]!;
     expect(row.pcOffset).toBe('0x200');
     expect(row.instructionsExecuted).toBe(42);
-    expect(row.warpOccupancy).toBe(0.5);
+    expect(row.warpOccupancy).toBeUndefined();
     expect(row.samplingStall).toBe(0);
     expect(row.stallBreakdown).toEqual([]);
   });
@@ -275,6 +275,38 @@ describe('readPcSamplingDb', () => {
     expect(row.cacheLineUtilization).toBeCloseTo(0.5);
     expect(row.ubBankConflict).toBe(7);
     expect(row.activeThreads).toBe(4);
+  });
+
+  it('merge ignores SourceCounter warp occupancy and NULL instructions', async () => {
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(`CREATE TABLE PcSampling (
+      address INTEGER PRIMARY KEY,
+      ibuf_empty INTEGER, nop_cycles INTEGER, scoreboard_not_ready INTEGER,
+      register_bank_conflict INTEGER, resource_conflict INTEGER,
+      warp_level_sync INTEGER, divergence_stack_spill INTEGER, others INTEGER,
+      Instructions_Executed INTEGER, Warp_Occupancy REAL
+    )`);
+    db.run('INSERT INTO PcSampling VALUES (512, 0, 0, 12, 0, 0, 0, 0, 3, 11, 0.4)');
+    db.run(`CREATE TABLE SourceCounter(
+      address INTEGER,
+      instructions_executed INTEGER,
+      Warp_Occupancy REAL,
+      PipeBusy INTEGER,
+      avg_cache_lines_num REAL
+    )`);
+    db.run('INSERT INTO SourceCounter VALUES (512, NULL, 0.9, 7, 2)');
+    const bytes = db.export();
+    db.close();
+    const rows = await readPcSamplingDb(bytes);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.instructionsExecuted).toBe(11);
+    expect(row.warpOccupancy).toBe(0.4);
+    expect(row.cacheLineCount).toBe(2);
+    expect(row.samplingStall).toBe(15);
   });
 
   it('rejects summary.db with neither pc_sampling nor PcSampling', async () => {
