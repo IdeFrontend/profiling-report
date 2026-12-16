@@ -3,6 +3,12 @@
 Browser demo recorder for the profiling-report playground. It contains two
 modes: weekly before/after split-screen changes and a presenter-narrated tour.
 
+Both modes hide the top fixtures bar in recordings by injecting CSS through
+Playwright: `.playground__chrome { display: none !important; }`. The CSS is
+reapplied after every navigation, reload, and newly created page. The chrome
+stays in the DOM for selector compatibility, but scripts navigate by URL query
+parameters (`fixture`, `scale`, `renderer`, `locale`) instead of clicking it.
+
 ## Layout
 
 - `SKILL.md`: agent instructions and triggers.
@@ -116,13 +122,15 @@ the same output path, and the sibling `changes-audio-timing.json`. Override the
 tools with `EDGE_TTS`, `FFMPEG`, `EDGE_VOICE`, and `--edge-tts`, `--ffmpeg`,
 `--voice`.
 
-Each `SCENES` entry in `changes.mjs` includes highlight metadata for the AFTER
-pane:
+Each scene holds for `SCENE_MS = 18000` ms. Cursor movement, fixed waits, and
+scroll delays use slower pacing, and the split-screen caption timing follows
+`SCENE_MS`. Each `SCENES` entry in `changes.mjs` includes highlight metadata for
+the AFTER pane:
 
 ```js
 {
   caption: 'Roofline: ...',
-  highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-tab-throughput"]'] },
+  highlight: { selector: ['[data-testid="sol-card"]', '[data-testid="roofline-panel"]'] },
 }
 ```
 
@@ -164,8 +172,13 @@ Outputs:
 ```
 
 `run-tour.sh` runs `npm run predev`, starts Vite on 5173, runs the scenario, and
-cleans up the server and vendor file in `trap`. Full scenario recording takes
-about four minutes.
+cleans up the server and vendor file in `trap`. Slower cursor and click pacing
+makes the full scenario longer than the old four-minute recording.
+
+`agent.mjs goto <url>` navigates to a URL and `agent.mjs reload` reloads the
+current page; both reapply the hidden-chrome CSS. `scenario.sh` uses `run goto`
+with `fixture`, `scale`, `renderer`, and `locale` query parameters, and keeps
+`locale=en` for English scenes.
 
 Short manual agent check against a running server:
 
@@ -182,7 +195,7 @@ node .agents/skills/demo-recording/scripts/agent.mjs stop
 ```
 
 Highlight syntax is `highlight <selector> [label] [duration_ms]`. The default
-duration is 3000 ms. The attention frame and dimmed page appear in the recorded
+duration is 5200 ms. The attention frame and dimmed page appear in the recorded
 video and remove themselves after the duration. In `scenario.sh`, write
 `run highlight '<selector>' '<label>' <duration_ms>`; the script includes three
 steps for Source view, Source diff compare view, and Download HTML Report.
@@ -193,5 +206,7 @@ steps for Source view, Source diff compare view, and Download HTML Report.
   default is `${TMPDIR:-/tmp}/profiling-report-demo`; never commit them.
 - `predev` may rewrite `integrations/dsh-profiling-report/vendor/npu-rep-html.mjs`.
   Both wrappers restore it on exit.
+- Both recording scripts hide `.playground__chrome` with injected CSS in
+  recordings only; the app source is unchanged.
 - Mode 1 records scenes defined in `changes.mjs`. Keep the selectors aligned with
   the playground when the weekly change list changes.

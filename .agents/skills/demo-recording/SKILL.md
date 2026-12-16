@@ -14,6 +14,13 @@ description: >
 Two modes cover playground demo videos. Outputs go to an external directory; do
 not commit generated videos.
 
+Both recording scripts hide the top playground fixtures bar in the recorded video.
+They inject CSS through Playwright that sets `.playground__chrome` to
+`display: none !important` after every navigation, reload, and newly created
+page. The header stays in the DOM, so existing test ids remain queryable. Do not
+click its fixture, stress, renderer, or locale links; navigate with URL query
+parameters (`fixture`, `scale`, `renderer`, `locale`) instead.
+
 ## Prerequisites
 
 - Node.js 20 or newer with repo dependencies installed (`npm ci` in the repo root).
@@ -72,7 +79,9 @@ Outputs in `--out-dir` (default `${TMPDIR:-/tmp}/profiling-report-demo`):
 `changes-audio-timing.json`.
 
 Edit `SCENES` and `runScene` in `scripts/changes.mjs` to match the changes of the
-week. Each `SCENES` entry has a `caption` and a `highlight` metadata object:
+week. Each scene holds for `SCENE_MS` = 18000 ms, with slowed cursor moves,
+fixed waits, and scroll delays. Each `SCENES` entry has a `caption` and a
+`highlight` metadata object:
 `{ selector: '[data-testid="..."]' }`, a fallback list
 `{ selector: ['[data-testid="primary"]', '[data-testid="fallback"]'] }`, or a
 viewport-relative `{ region: { x, y, width, height } }` in the 1280x800 clip.
@@ -128,7 +137,13 @@ bash .agents/skills/demo-recording/scripts/scenario.sh
 
 `agent.mjs` writes bridge logs and `narration.json` to `DEMO_OUT_DIR`. The video
 path is the second argument to `start`. Use `agent.mjs snapshot` to inspect
-visible test ids before changing selectors.
+visible test ids before changing selectors. Use `agent.mjs goto <url>` for
+navigation and `agent.mjs reload` for reloads; both reapply the hidden-chrome CSS.
+`scenario.sh` uses `run goto "$BASE_URL/?fixture=...&locale=en"` (plus `scale`
+and `renderer` for stress scenes) instead of clicking hidden chrome links, and
+preserves `locale=en` when later scenes need English labels. Cursor movement,
+pre-click, mouse-down, post-click, and key waits are slower to match the
+changes pacing.
 
 ### Highlight overlay
 
@@ -141,7 +156,7 @@ node .agents/skills/demo-recording/scripts/agent.mjs highlight \
 
 Syntax: `highlight <selector> [label] [duration_ms]`. The selector is required.
 The label is optional and may contain spaces. `duration_ms` is optional and
-defaults to `3000`; the valid range is 100 to 60000. The overlay is pointer
+defaults to `5200`; the valid range is 100 to 60000. The overlay is pointer
 inert, sits above the page, appears in the recorded video, and removes itself
 after the duration. `scenario.sh` uses `run highlight '<selector>' '<label>'
 <duration_ms>` lines for the Source view, Source diff compare view, and Export

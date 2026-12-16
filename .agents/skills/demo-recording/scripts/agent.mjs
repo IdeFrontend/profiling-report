@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.AGENT_PORT || 4399);
 const DEFAULT_URL = 'http://127.0.0.1:5173/?fixture=sample&locale=en';
+const CHROME_CSS = '.playground__chrome { display: none !important; }';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../../..');
 
@@ -103,6 +104,10 @@ async function start(url, video) {
   throw new Error(`bridge failed to start\n${log}`);
 }
 
+async function hideChrome(page) {
+  await page.addStyleTag({ content: CHROME_CSS }).catch(() => {});
+}
+
 async function serve(url, video) {
   if (!video) video = path.join(recordingsDir(), 'demo.webm');
   video = path.resolve(video);
@@ -119,8 +124,16 @@ async function serve(url, video) {
     viewport: { width: 1280, height: 800 },
     recordVideo: { dir: recordingsDir(), size: { width: 1280, height: 800 } },
   });
-  await context.addInitScript(() => {
+  await context.addInitScript((chromeCss) => {
+    const mountChrome = () => {
+      if (document.getElementById('__agent_hide_chrome')) return;
+      const style = document.createElement('style');
+      style.id = '__agent_hide_chrome';
+      style.textContent = chromeCss;
+      (document.head || document.documentElement).appendChild(style);
+    };
     const mount = () => {
+      mountChrome();
       if (document.getElementById('__agent_overlay')) return;
       const root = document.createElement('div');
       root.id = '__agent_overlay';
@@ -198,18 +211,23 @@ async function serve(url, video) {
     };
     if (document.documentElement) mount();
     else document.addEventListener('DOMContentLoaded', mount, { once: true });
-  });
+  }, CHROME_CSS);
   const narrationPath = path.join(recordingsDir(), 'narration.json');
   const narration = [];
   fs.writeFileSync(narrationPath, '[]\n');
   const videoStart = Date.now();
+  context.on('page', (p) => {
+    p.waitForLoadState('domcontentloaded').then(() => hideChrome(p)).catch(() => {});
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
+  page.on('load', () => { hideChrome(page).catch(() => {}); });
   let lastDownload = null;
   page.on('download', (download) => {
     lastDownload = download.suggestedFilename();
   });
   await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await hideChrome(page);
   await page.evaluate((text) => window.__agentOverlay?.setSubtitle(text), startSubtitle(url)).catch(() => {});
 
   const handlers = {
@@ -297,7 +315,7 @@ async function serve(url, video) {
         const m = c ? /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(c.style.transform) : null;
         return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
       }) || { x: 640, y: 400 };
-      const steps = 24;
+      const steps = 36;
       await page.evaluate((text) => {
         window.__agentOverlay?.setAction(text);
       }, captionText);
@@ -305,15 +323,28 @@ async function serve(url, video) {
         const t = i / steps;
         const ease = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
         await page.mouse.move(start.x + (tx - start.x) * ease, start.y + (ty - start.y) * ease);
-        await page.waitForTimeout(15);
+        await page.waitForTimeout(22);
       }
       await page.mouse.move(tx, ty);
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(110);
       await page.mouse.down();
-      await page.waitForTimeout(90);
+      await page.waitForTimeout(160);
       await page.mouse.up();
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(280);
       return `clicked ${arg}; caption "${captionText}"; moved mouse (${start.x.toFixed(0)},${start.y.toFixed(0)}) -> (${tx.toFixed(0)},${ty.toFixed(0)}) in ${steps} steps; click at (${tx.toFixed(0)},${ty.toFixed(0)})${lastDownload ? `; download "${lastDownload}"` : ''}`;
+    },
+    async goto(arg) {
+      const target = String(arg || '').trim();
+      if (!target) throw new Error('goto needs a url');
+      await page.goto(target, { waitUntil: 'domcontentloaded' });
+      await hideChrome(page);
+      await page.evaluate((text) => window.__agentOverlay?.setSubtitle(text), startSubtitle(target)).catch(() => {});
+      return `navigated to ${page.url()}`;
+    },
+    async reload() {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await hideChrome(page);
+      return `reloaded ${page.url()}`;
     },
     async press(arg) {
       if (!arg) throw new Error('press needs a key name');
@@ -321,7 +352,7 @@ async function serve(url, video) {
         window.__agentOverlay?.setAction(text);
       }, `press ${arg}`);
       await page.keyboard.press(arg);
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(180);
       return `pressed ${arg}; caption "press ${arg}"`;
     },
     async highlight(arg) {
@@ -336,7 +367,7 @@ async function serve(url, video) {
         tokens = arg.map(String);
       }
       if (!tokens.length) throw new Error('highlight needs a selector');
-      let durationMs = 3000;
+      let durationMs = 5200;
       if (tokens.length > 1 && /^\d+$/.test(tokens[tokens.length - 1])) {
         durationMs = Number(tokens.pop());
         if (!Number.isFinite(durationMs) || durationMs < 100 || durationMs > 60000) {
@@ -431,10 +462,10 @@ try {
     await start(args[0], args[1]);
   } else if (cmd === 'highlight') {
     console.log(await post(cmd, JSON.stringify(args)));
-  } else if (['snapshot', 'click', 'press', 'say', 'wait', 'stop'].includes(cmd)) {
+  } else if (['snapshot', 'click', 'goto', 'reload', 'press', 'say', 'wait', 'stop'].includes(cmd)) {
     console.log(await post(cmd, args.join(' ')));
   } else {
-    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | press <key> | say <text> | highlight <selector> [label] [duration_ms] | wait <ms> | stop');
+    console.error('usage: agent.mjs [--out-dir <dir>] start <url> <video> | snapshot | click <ref|selector> | goto <url> | reload | press <key> | say <text> | highlight <selector> [label] [duration_ms] | wait <ms> | stop');
     process.exit(1);
   }
 } catch (err) {
