@@ -1299,6 +1299,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
       <template v-if="compareMode">
         <div class="pr-compare__left">
           <span class="pr-compare__title">{{ t('sourceDiffTitle', locale) }}</span>
+          <span class="pr-compare__baseline">{{ t('sourceDiffBaseline', locale) }}</span>
           <!-- Same labeled shared field as the aside baseline row (Report / Operator). -->
           <span class="pr-compare__field">
             <span class="pr-compare__sub pr-compare__sub--report">
@@ -1344,6 +1345,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
             class="pr-compare-search"
             :model-value="compareSearchQuery"
             :locale="locale"
+            :placeholder="t('sourceSearchPlaceholder', locale)"
             input-test-id="compare-search"
             @update:model-value="emit('update:compareSearchQuery', $event)"
             @submit="emit('compare-find-search')"
@@ -2305,6 +2307,13 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   font-size: 12px;
   font-weight: 400;
   color: #ffffff;
+  white-space: nowrap;
+}
+
+.pr-compare__baseline {
+  font-size: 13px;
+  line-height: 20px;
+  color: #b3b3b3;
   white-space: nowrap;
 }
 

@@ -1,208 +1,198 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pickSourceWorkspace, SOURCE_WORKSPACE_FOCUS_CANCEL_MS } from './sourceWorkspaceHost';
+import { pickSourceWorkspace } from './sourceWorkspaceHost';
 
-type FakeFile = {
-  name: string;
-  webkitRelativePath: string;
-  size?: number;
-  text: () => Promise<string>;
-};
+type FakeNode =
+  | { kind: 'file'; name: string; size?: number; text: () => Promise<string> }
+  | { kind: 'directory'; name: string; children: Record<string, FakeNode> };
 
-function hiddenInput(): HTMLInputElement | null {
-  return document.body.querySelector('input[type="file"][webkitdirectory]');
+function makeHandle(node: FakeNode): unknown {
+  if (node.kind === 'file') {
+    const file = {
+      size: node.size ?? 0,
+      text: node.text,
+    };
+    return {
+      kind: 'file',
+      name: node.name,
+      getFile: async () => file,
+    };
+  }
+  return {
+    kind: 'directory',
+    name: node.name,
+    entries: async function* () {
+      for (const [name, child] of Object.entries(node.children)) {
+        yield [name, makeHandle(child)] as const;
+      }
+    },
+  };
 }
 
-function setFiles(input: HTMLInputElement, files: FakeFile[]): void {
-  Object.defineProperty(input, 'files', {
+function directory(
+  name: string,
+  children: Record<string, FakeNode>,
+): FileSystemDirectoryHandle {
+  return makeHandle({ kind: 'directory', name, children }) as FileSystemDirectoryHandle;
+}
+
+function file(
+  name: string,
+  text: () => Promise<string>,
+  size?: number,
+): FakeNode {
+  return { kind: 'file', name, size, text };
+}
+
+function setDirectoryPicker(picker: unknown): void {
+  Object.defineProperty(window, 'showDirectoryPicker', {
     configurable: true,
-    value: files.map((file) => ({ size: 0, ...file })),
+    writable: true,
+    value: picker,
   });
 }
 
 afterEach(() => {
-  document.body.querySelectorAll('input[webkitdirectory]').forEach((input) => input.remove());
+  delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
 });
 
 describe('pickSourceWorkspace host', () => {
-  it('reads only the requested basenames and returns their relative paths', async () => {
+  it('walks nested directories and returns root-prefixed relative paths', async () => {
     const wanted = vi.fn(async () => 'int kernel() {}\n');
     const unwanted = vi.fn(async () => 'nope\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: wanted },
-      { name: 'other.asc', webkitRelativePath: 'ws/src/other.asc', text: unwanted },
-    ]);
-    input.dispatchEvent(new Event('change'));
-
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
+    const root = directory('ws', {
+      src: {
+        kind: 'directory',
+        name: 'src',
+        children: {
+          nested: {
+            kind: 'directory',
+            name: 'nested',
+            children: { 'kernel.asc': file('kernel.asc', wanted) },
+          },
+          'other.asc': file('other.asc', unwanted),
+        },
+      },
     });
+    const picker = vi.fn(async () => root);
+    setDirectoryPicker(picker);
+
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).resolves.toEqual({
+      files: [{ path: 'ws/src/nested/kernel.asc', text: 'int kernel() {}\n' }],
+    });
+    expect(picker).toHaveBeenCalledWith({ mode: 'read' });
     expect(wanted).toHaveBeenCalledTimes(1);
     expect(unwanted).not.toHaveBeenCalled();
-    expect(hiddenInput()).toBeNull();
   });
 
-  it('skips node_modules, dot directories and files over the size cap', async () => {
+  it('skips node_modules, dot paths and files over the size cap', async () => {
     const read = vi.fn(async () => 'int kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/node_modules/pkg/kernel.asc', text: read },
-      { name: 'kernel.asc', webkitRelativePath: 'ws/.git/kernel.asc', text: read },
-      { name: 'kernel.asc', webkitRelativePath: 'ws/build/kernel.asc', size: 256 * 1024 + 1, text: read },
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
-    ]);
-    input.dispatchEvent(new Event('change'));
+    const root = directory('ws', {
+      node_modules: {
+        kind: 'directory',
+        name: 'node_modules',
+        children: {
+          pkg: {
+            kind: 'directory',
+            name: 'pkg',
+            children: { 'kernel.asc': file('kernel.asc', read) },
+          },
+        },
+      },
+      '.git': {
+        kind: 'directory',
+        name: '.git',
+        children: { 'kernel.asc': file('kernel.asc', read) },
+      },
+      '.config.asc': file('.config.asc', read),
+      build: {
+        kind: 'directory',
+        name: 'build',
+        children: {
+          'kernel.asc': file('kernel.asc', read, 256 * 1024 + 1),
+        },
+      },
+      src: {
+        kind: 'directory',
+        name: 'src',
+        children: { 'kernel.asc': file('kernel.asc', read) },
+      },
+    });
+    setDirectoryPicker(vi.fn(async () => root));
 
-    await expect(promise).resolves.toEqual({
+    await expect(
+      pickSourceWorkspace([
+        { fileName: '/sdk/.config.asc', basename: '.config.asc' },
+        { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
+      ]),
+    ).resolves.toEqual({
       files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
     });
     expect(read).toHaveBeenCalledTimes(1);
-  });
-
-  it('skips a root dotfile and a dot directory, matching the CLI reader', async () => {
-    const readable = vi.fn(async () => 'int readable() {}\n');
-    const skipped = vi.fn(async () => 'int skipped() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/.config.asc', basename: '.config.asc' },
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    setFiles(input, [
-      // Root of the picked directory: the dot rule must cover the basename.
-      { name: '.config.asc', webkitRelativePath: 'ws/.config.asc', text: skipped },
-      { name: 'kernel.asc', webkitRelativePath: 'ws/.hidden/kernel.asc', text: skipped },
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: readable },
-    ]);
-    input.dispatchEvent(new Event('change'));
-
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int readable() {}\n' }],
-    });
-    expect(readable).toHaveBeenCalledTimes(1);
-    expect(skipped).not.toHaveBeenCalled();
-  });
-
-  it('resolves null and removes the input on cancel', async () => {
-    const promise = pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]);
-    const input = hiddenInput()!;
-    input.dispatchEvent(new Event('cancel'));
-
-    await expect(promise).resolves.toBeNull();
-    expect(hiddenInput()).toBeNull();
-  });
-
-  it('resolves null when the dialog closes without change or cancel', async () => {
-    vi.useFakeTimers();
-    const promise = pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]);
-    const input = hiddenInput()!;
-    window.dispatchEvent(new Event('focus'));
-    await vi.advanceTimersByTimeAsync(SOURCE_WORKSPACE_FOCUS_CANCEL_MS);
-
-    await expect(promise).resolves.toBeNull();
-    expect(input.isConnected).toBe(false);
-    expect(hiddenInput()).toBeNull();
-    vi.useRealTimers();
-  });
-
-  it('keeps a pick when focus returns before change', async () => {
-    vi.useFakeTimers();
-    const read = vi.fn(async () => 'int kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    window.dispatchEvent(new Event('focus'));
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
-    ]);
-    input.dispatchEvent(new Event('change'));
-    await vi.advanceTimersByTimeAsync(SOURCE_WORKSPACE_FOCUS_CANCEL_MS);
-
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
-    });
-    expect(read).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
   });
 
   it('reads a basename that differs only by case', async () => {
     const read = vi.fn(async () => 'int Kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    setFiles(input, [
-      { name: 'Kernel.asc', webkitRelativePath: 'ws/src/Kernel.asc', text: read },
-    ]);
-    input.dispatchEvent(new Event('change'));
+    const root = directory('ws', {
+      src: {
+        kind: 'directory',
+        name: 'src',
+        children: { 'Kernel.asc': file('Kernel.asc', read) },
+      },
+    });
+    setDirectoryPicker(vi.fn(async () => root));
 
-    await expect(promise).resolves.toEqual({
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).resolves.toEqual({
       files: [{ path: 'ws/src/Kernel.asc', text: 'int Kernel() {}\n' }],
     });
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a pick whose change lands well after focus', async () => {
-    vi.useFakeTimers();
-    const read = vi.fn(async () => 'int kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    window.dispatchEvent(new Event('focus'));
-    // Slower than a frame, far below the fallback: some hosts deliver `change` late.
-    await vi.advanceTimersByTimeAsync(1000);
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
-    ]);
-    input.dispatchEvent(new Event('change'));
+  it('returns null when the directory picker is aborted', async () => {
+    const abort = new DOMException('cancelled', 'AbortError');
+    setDirectoryPicker(vi.fn(async () => Promise.reject(abort)));
 
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
-    });
-    vi.useRealTimers();
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).resolves.toBeNull();
   });
 
-  it('adopts the files already picked when the change event never fires', async () => {
-    vi.useFakeTimers();
-    const read = vi.fn(async () => 'int kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    window.dispatchEvent(new Event('focus'));
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
-    ]);
-    await vi.advanceTimersByTimeAsync(SOURCE_WORKSPACE_FOCUS_CANCEL_MS);
+  it('rethrows non-cancel picker errors', async () => {
+    const denied = new DOMException('denied', 'SecurityError');
+    setDirectoryPicker(vi.fn(async () => Promise.reject(denied)));
 
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
-    });
-    vi.useRealTimers();
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).rejects.toBe(denied);
   });
 
-  it('keeps the picked files when focus follows change', async () => {
-    const read = vi.fn(async () => 'int kernel() {}\n');
-    const promise = pickSourceWorkspace([
-      { fileName: '/sdk/kernel.asc', basename: 'kernel.asc' },
-    ]);
-    const input = hiddenInput()!;
-    setFiles(input, [
-      { name: 'kernel.asc', webkitRelativePath: 'ws/src/kernel.asc', text: read },
-    ]);
-    input.dispatchEvent(new Event('change'));
-    window.dispatchEvent(new Event('focus'));
+  it('throws a clear error when showDirectoryPicker is unavailable', async () => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
 
-    await expect(promise).resolves.toEqual({
-      files: [{ path: 'ws/src/kernel.asc', text: 'int kernel() {}\n' }],
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).rejects.toThrow('window.showDirectoryPicker is not available in this browser');
+  });
+
+  it('returns null when reading a picked file fails', async () => {
+    const root = directory('ws', {
+      src: {
+        kind: 'directory',
+        name: 'src',
+        children: {
+          'kernel.asc': file('kernel.asc', async () => {
+            throw new Error('read failed');
+          }),
+        },
+      },
     });
-    expect(read).toHaveBeenCalledTimes(1);
+    setDirectoryPicker(vi.fn(async () => root));
+
+    await expect(
+      pickSourceWorkspace([{ fileName: '/sdk/kernel.asc', basename: 'kernel.asc' }]),
+    ).resolves.toBeNull();
   });
 });
