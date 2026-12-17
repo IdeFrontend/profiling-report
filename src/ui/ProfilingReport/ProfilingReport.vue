@@ -3665,10 +3665,27 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 .pr-source-mismatch__path {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
   white-space: nowrap;
   text-align: left;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: #6e6e6e transparent;
+}
+
+.pr-source-mismatch__path::-webkit-scrollbar {
+  height: 4px;
+}
+
+.pr-source-mismatch__path::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pr-source-mismatch__path::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: #6e6e6e;
 }
 
 .pr-source-mismatch__scope {

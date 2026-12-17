@@ -3441,6 +3441,10 @@ describe('ProfilingReport scaffold', () => {
     expect(dialog.text()).toContain('Current report');
     expect(dialog.text()).toContain(missingPath);
     expect(dialog.text()).toContain('1 of 2 lines differ');
+    const src = (await import('./ProfilingReport.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*overflow-x:\s*auto/);
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*user-select:\s*text/);
+    expect(src).not.toMatch(/\.pr-source-mismatch__path\s*\{[^}]*text-overflow:\s*ellipsis/);
 
     // Modal guard: WASD must not zoom / pan the timeline behind the dialog.
     const span = () => wrapper.vm.viewState.endTime - wrapper.vm.viewState.startTime;
