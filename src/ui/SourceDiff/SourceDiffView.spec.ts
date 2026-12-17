@@ -898,8 +898,7 @@ describe('SourceDiffView', () => {
       },
       attachTo: document.body,
     });
-    await flushPromises();
-    await nextTick();
+    await settleGeometry();
     try {
       const leftTable = wrapper
         .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
@@ -952,8 +951,7 @@ describe('SourceDiffView', () => {
       },
       attachTo: document.body,
     });
-    await flushPromises();
-    await nextTick();
+    await settleGeometry();
     try {
       const leftTable = wrapper
         .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
@@ -1309,8 +1307,7 @@ describe('SourceDiffView', () => {
       attachTo: document.body,
     });
     try {
-      await flushPromises();
-      await nextTick();
+      await settleGeometry();
       (wrapper.vm as unknown as { findNext: () => void }).findNext();
       const leftTable = wrapper
         .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')

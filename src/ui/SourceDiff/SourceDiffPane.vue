@@ -665,6 +665,8 @@ function onEditorScroll(vScrollPos: number): void {
   }
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
+  // An accepted editor scroll wins over a pre-boot jump.
+  pendingScrollRow = null;
   emitScrollDevice(applied);
 }
 
@@ -677,8 +679,15 @@ function onMetricsScrollLeft(left: number): void {
 
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
+  if (!scroll) return;
+  if (!view) {
+    // A user scroll before boot wins over a pre-boot jump or seed.
+    pendingScrollRow = null;
+    pendingScrollCss = null;
+    pendingScroll = null;
+    return;
+  }
   const dpr = window.devicePixelRatio || 1;
-  if (!view || !scroll) return;
   if (mirroredScrollTop != null) {
     if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
       mirroredScrollTop = null;
@@ -689,6 +698,8 @@ function onTableScroll(): void {
   }
   const devicePos = deviceScrollFromCss(scroll.scrollTop, dpr);
   if (devicePos === pendingEcho) return;
+  // An accepted user scroll wins over a pre-boot jump.
+  pendingScrollRow = null;
   pendingEcho = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
@@ -1113,11 +1124,15 @@ async function boot(): Promise<void> {
     // The seed carries its producing ratio: a zoom without a resize event must not
     // reinterpret the device offset at the live ratio.
     const pendingRow = pendingScrollRow;
-    const seeded = pendingScrollCss != null || pendingScroll != null || pendingRow != null;
-    const initial =
-      (pendingRow != null ? revealTargetCss(pendingRow, tableScrollEl.value) : null) ??
+    const pendingBase =
       pendingScrollCss ??
-      (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null) ??
+      (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null);
+    const seeded = pendingBase != null || pendingRow != null;
+    const initial =
+      (pendingRow != null
+        ? revealTargetCss(pendingRow, tableScrollEl.value, pendingBase ?? undefined)
+        : null) ??
+      pendingBase ??
       (tableScrollEl.value ? getScrollCss() : null);
     pendingScroll = null;
     pendingScrollCss = null;
@@ -1319,12 +1334,16 @@ function setScrollCss(css: number): number | null {
  * Target scroll offset for a view row: a visible row stays put, an off-screen
  * row reveals one neighbor on each side.
  */
-function revealTargetCss(index: number, scroll: HTMLElement | null): number {
+function revealTargetCss(
+  index: number,
+  scroll: HTMLElement | null,
+  viewTopOverride?: number,
+): number {
   const rowHeight = rowH.value;
   const rowTop = Math.max(0, index * rowHeight);
   const viewHeight = scroll?.clientHeight ?? 0;
   if (!scroll || viewHeight <= 0) return rowTop;
-  const viewTop = scroll.scrollTop;
+  const viewTop = viewTopOverride ?? scroll.scrollTop;
   const viewBottom = viewTop + viewHeight;
   if (rowTop >= viewTop - 0.5 && rowTop + rowHeight <= viewBottom + 0.5) return viewTop;
   if (rowTop < viewTop) return Math.max(0, (index - 1) * rowHeight);
@@ -1334,19 +1353,20 @@ function revealTargetCss(index: number, scroll: HTMLElement | null): number {
 
 /** Jump to a view row (change navigation); returns the applied device offset, or null when the write deferred. */
 function scrollToRow(index: number): number | null {
+  const row = Math.max(0, index);
   const scroll = tableScrollEl.value;
-  if (!view || !scroll) {
-    pendingScrollRow = Math.max(0, index);
-    pendingScrollCss = null;
-    pendingScroll = null;
-    if (!measurement.value) return null;
-    const adopted = setScrollCss(revealTargetCss(index, null));
+  if (!measurement.value || !view || !scroll) {
+    pendingScrollRow = row;
+    // Keep any pending mirror as the base offset; boot evaluates the jump against it.
+    if (!measurement.value || !view) return null;
+    const adopted = setScrollCss(revealTargetCss(row, null));
     if (adopted == null) return null;
     return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
   }
-  const css = revealTargetCss(index, scroll);
+  pendingScrollRow = null;
+  const css = revealTargetCss(row, scroll);
   const adopted = css === getScrollCss() ? css : setScrollCss(css);
-  if (adopted == null || !measurement.value) return null;
+  if (adopted == null) return null;
   return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
 }
 

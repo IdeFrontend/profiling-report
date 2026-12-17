@@ -20,10 +20,11 @@ Sudu `SideDiff` views fed by one shared diff model.
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Both panes paint that query on their own source text as it changes; an empty
-  query clears the marks. Search does not move the Navigate By cursor. Navigate By and
-  the vertical caret keys reveal the target row in both panes: a pane scrolls only when
-  the target row is not fully visible (including partially clipped) in its viewport,
-  revealing one row before and after it when the file bounds allow. A Navigate By jump and a metrics-row click
+  query clears the marks. Search does not move the Navigate By cursor. Navigate By jumps
+  reveal the target row in both panes: a pane scrolls only when the target row is not
+  fully visible (including partially clipped) in its viewport, revealing one row before
+  and after it when the file bounds allow. Vertical caret keys use the edge reveal from
+  PR-DIFF-224. A Navigate By jump and a metrics-row click
   write the silent SideDiff caret when that side has a line, while a vertical caret
   key or canvas click leaves the caret where the editor put it. Each of those paths
   marks the same 1-based view row on both panes where each editor paints a line
