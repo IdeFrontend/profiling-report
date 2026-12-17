@@ -80,7 +80,14 @@ describe('SourceMetricsTable countBar / bar cells', () => {
       clientX: 100,
       clientY: 100,
     });
-    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeTruthy();
+    const computeTip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(computeTip).toBeTruthy();
+    expect(computeTip!.getAttribute('data-tip-variant')).toBe('compute');
+    expect(computeTip!.classList.contains('pr-src-metrics__tip--simd')).toBe(false);
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe(
+      'Value',
+    );
+    expect(computeTip!.querySelectorAll('.pr-src-metrics__tip-swatch')).toHaveLength(0);
     await hot.find('td[data-col="samplingStall"]').trigger('mouseleave');
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
 
@@ -165,14 +172,24 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(hot.find('.pr-src-metrics__bar-label').text()).toBe('72');
     const segs = hot.findAll('.pr-src-metrics__bar-seg');
     expect(segs).toHaveLength(2);
-    // File-wide sorted union: Execution, InstrFetch, Memory → Memory is index 2 (#C75050).
-    expect(segs[1]!.attributes('style')).toContain('background: #C75050');
+    // Yangqi triad: Memory → #A44B32 (semantic, not sorted-index).
+    expect(segs[1]!.attributes('style')).toContain('--seg-color: #A44B32');
+    expect(segs[0]!.attributes('style')).toContain('--seg-hover: #EEC060');
+    expect(segs[1]!.attributes('style')).toContain('--seg-hover: #FFB5A0');
 
     const richer = wrapper.find('tr[data-line="2"] td[data-col="simdStallSampling"]');
     const richerSegs = richer.findAll('.pr-src-metrics__bar-seg');
     expect(richerSegs).toHaveLength(3);
-    const memorySeg = richerSegs.find((s) => s.attributes('style')?.includes('background: #C75050'));
+    const memorySeg = richerSegs.find((s) =>
+      s.attributes('style')?.includes('--seg-color: #A44B32'),
+    );
     expect(memorySeg).toBeTruthy();
+    // InstrFetch is non-semantic → first fallback (#C4A035); no triad hover lift.
+    const fetchSeg = richerSegs.find((s) =>
+      s.attributes('style')?.includes('--seg-color: #C4A035'),
+    );
+    expect(fetchSeg).toBeTruthy();
+    expect(fetchSeg!.attributes('style')).toContain('--seg-hover: #C4A035');
 
     expect(wrapper.find('tr[data-line="3"] [data-testid="source-metric-stack-bar"]').exists()).toBe(
       false,
@@ -181,11 +198,20 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     await hot.trigger('mouseenter', { clientX: 80, clientY: 80 });
     const tip = document.querySelector('[data-testid="stall-tooltip"]');
     expect(tip).toBeTruthy();
+    expect(tip!.getAttribute('data-tip-variant')).toBe('simd');
+    expect(tip!.classList.contains('pr-src-metrics__tip--simd')).toBe(true);
+    expect(tip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    const swatches = tip!.querySelectorAll('.pr-src-metrics__tip-swatch');
+    expect(swatches).toHaveLength(2);
+    const swatch0 = (swatches[0] as HTMLElement).getAttribute('style') ?? '';
+    const swatch1 = (swatches[1] as HTMLElement).getAttribute('style') ?? '';
+    expect(swatch0).toMatch(/background:\s*(#7D6300|rgb\(125,\s*99,\s*0\))/i);
+    expect(swatch1).toMatch(/background:\s*(#A44B32|rgb\(164,\s*75,\s*50\))/i);
     const tipFills = tip!.querySelectorAll('.pr-src-metrics__bar-fill');
     expect(tipFills.length).toBe(2);
-    // Same file-wide palette as the cell: Execution index 0, Memory index 2.
-    expect(tipFills[0]!.getAttribute('style')).toContain('background: #B868F8');
-    expect(tipFills[1]!.getAttribute('style')).toContain('background: #C75050');
+    // 1230: tip % bars stay shared blue — no per-reason background override.
+    expect(tipFills[0]!.getAttribute('style') ?? '').not.toMatch(/background:/);
+    expect(tipFills[1]!.getAttribute('style') ?? '').not.toMatch(/background:/);
     await hot.trigger('mouseleave');
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
 
