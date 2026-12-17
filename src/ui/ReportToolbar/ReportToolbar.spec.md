@@ -145,7 +145,7 @@ Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1
 | Operator select | inline `CardMetricSelect` (`compare-operator-select`); value ellipsis; lists the selected baseline's operators, labelled by `ReportOperator.label` then the id; aria label `sourceDiffOperator: <label>`; emits `update:compareOperatorId` |
 | Exit comparison | label `--pr-text-muted`; box `114.41×28`, bg `--pr-pipe-toggle-active` |
 | Right group | after exit: search, then 6 icon actions (find next/prev, highest, sort asc/desc, lowest); gaps `8px` |
-| Narrow widths | each select stays capped at `11.5rem` and ellipsizes its label; when the band runs out of room the compare toolbar wraps (`flex-wrap: wrap`, `overflow-x: visible`) and the right group drops to a second row instead of being cropped |
+| Narrow widths | each select stays capped at `11.5rem` and ellipsizes its label; when the band runs out of room the compare toolbar wraps (`flex-wrap: wrap`, `overflow-x: visible`) and both the left group and the right group wrap their own controls onto extra rows without cropping or overlap |
 | Search pill | width `190px`, radius `4px`, input padding-left `32px`, icon `16px` at `left: 10px`, placeholder `--pr-toolbar-placeholder` (`#808080` dark / `#999999` light); label→field gap `4px` |
 | Action icons | radius `6px` (Timeline base); `28×28`, gap `8px` |
 
