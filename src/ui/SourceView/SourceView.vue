@@ -1337,6 +1337,9 @@ onBeforeUnmount(() => {
 .pr-source-view__actions {
   display: inline-flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
 }
