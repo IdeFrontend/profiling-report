@@ -303,7 +303,7 @@ Searchable `summary.jsonl` category tabs + field list for **All** block scope in
 
 ### `RooflinePanel` (M2)
 
-Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Legend AIV/AIC heads independently toggle that group's roofs and measured points. 内存单元 / 通路 / 搬运 tabs remain omitted (DATA-37f). Mounted on the StatsAside stacked report after the duration card; hide when no points. The **Speed Of Light (SOL) [%]** card is a separate `SpeedOfLightPanel` section after Roofline, never a tab of this panel (DATA-65 / issue #384).
+Log-log roofline chart from `RooflineViewModel` (DATA-37a–f interim). Axes Ops/Byte × TOps/s; roof polyline; GM point(s); op-mix labels; hover tooltip. Clicking a measured point or a ridge square pins that tooltip, and hovering another marker opens a second tip without closing the pin (PR-ROOF-016). A selected square keeps the other roofs dimmed, the same as hovering that square. The pinned tip has a copy button for its label and values. Legend AIV/AIC heads independently toggle that group's roofs and measured points. 内存单元 / 通路 / 搬运 tabs remain omitted (DATA-37f). Mounted on the StatsAside stacked report after the duration card; hide when no points. The **Speed Of Light (SOL) [%]** card is a separate `SpeedOfLightPanel` section after Roofline, never a tab of this panel (DATA-65 / issue #384).
 
 **Why:** FEATURE_MATRIX / sketches; the DATA-37 chart math lives on one chart, and the DATA-65 SOL card is its own section.
 

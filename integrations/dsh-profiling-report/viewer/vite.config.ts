@@ -16,6 +16,18 @@ export function buildDep(name: string): string {
   return existsSync(pluginDep) ? pluginDep : resolve(repoRoot, 'node_modules', name)
 }
 
+/** Git on Windows checks sources out as CRLF. CI builds the LF blobs. */
+function normalizeSourceEol(): Plugin {
+  return {
+    name: 'normalize-source-eol',
+    enforce: 'pre',
+    transform(code) {
+      if (!code.includes('\r')) return null
+      return code.replace(/\r\n/g, '\n')
+    },
+  }
+}
+
 /** Inline topology SVG (same idea as report-shell). */
 function inlineMemoryTopologySvg(): Plugin {
   const virtualId = '\0npu-rep-memory-topology-data-url'
@@ -28,7 +40,10 @@ function inlineMemoryTopologySvg(): Plugin {
     },
     load(id) {
       if (id !== virtualId) return null
-      const b64 = readFileSync(svgPath).toString('base64')
+      // Windows checkout is CRLF. CI builds the LF blob. Base64 must use LF
+      // or vendor:check drifts by the encoded carriage returns.
+      const text = readFileSync(svgPath, 'utf8').replace(/\r\n/g, '\n')
+      const b64 = Buffer.from(text, 'utf8').toString('base64')
       return `export default ${JSON.stringify(`data:image/svg+xml;base64,${b64}`)};`
     },
   }
@@ -52,7 +67,7 @@ function stripRootCss(): Plugin {
 
 export default defineConfig({
   root,
-  plugins: [inlineMemoryTopologySvg(), vue(), stripRootCss()],
+  plugins: [normalizeSourceEol(), inlineMemoryTopologySvg(), vue(), stripRootCss()],
   resolve: {
     alias: {
       '@profiling-report': resolve(repoRoot, 'src'),
