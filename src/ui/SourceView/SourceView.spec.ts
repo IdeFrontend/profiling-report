@@ -2308,13 +2308,14 @@ describe('SourceView', () => {
     expect(twoLinePick?.[1]).toMatch(/max-width:\s*max-content/);
     expect(twoLinePick?.[1]).not.toMatch(/max-width:\s*max\(96px/);
     expect(twoLinePick?.[1]).not.toMatch(/calc-size/);
-    expect(twoLinePick?.[1]).toMatch(/min-width:\s*min\(96px,\s*100%\)/);
+    expect(twoLinePick?.[1]).toMatch(/min-width:\s*min\(96px,\s*max\(0px,\s*calc\(100% - 10px\)\)\)/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
     // The pick shares the nav row's 8px top offset, so both sit on one baseline.
     expect(twoLinePick?.[1]).toMatch(/margin-top:\s*8px/);
-    // Nav reserves the gap and a visible pick, so the row cannot wrap again.
+    // Nav reserves the 10px gap and 96px pick floor, so the row cannot wrap again.
     const twoLineNav = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
-    expect(twoLineNav?.[1]).toMatch(/max-width:\s*calc\(100% - 48px\)/);
+    expect(twoLineNav?.[1]).toMatch(/max-width:\s*max\(0px,\s*calc\(100% - 106px\)\)/);
+    expect(twoLineNav?.[1]).toMatch(/overflow:\s*hidden/);
     wrapper.unmount();
   });
 
