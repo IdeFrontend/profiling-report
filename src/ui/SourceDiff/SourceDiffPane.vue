@@ -646,8 +646,14 @@ function onEditorScroll(vScrollPos: number): void {
   // A caret write can reveal itself before the pane restored its own offset.
   if (applyingCaret) return;
   // The guard holds while the editor has no height, so the boot offset cannot bounce.
-  if (view?.getEditorHeight() === 0) {
-    setScrollCss(getScrollCss());
+  if (view && view.getEditorHeight() === 0) {
+    // Drop the notification without clearing a held pre-boot jump or mirror seed.
+    const applied = getScrollCss();
+    const devicePos = deviceScrollFromCss(applied, window.devicePixelRatio || 1);
+    pendingEcho = devicePos;
+    view.setVScrollPos(devicePos);
+    pendingEcho = -1;
+    scrollCss.value = applied;
     return;
   }
   const dpr = window.devicePixelRatio || 1;
@@ -665,8 +671,10 @@ function onEditorScroll(vScrollPos: number): void {
   }
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
-  // An accepted editor scroll wins over a pre-boot jump.
+  // An accepted editor scroll wins over a pre-boot jump or mirror seed.
   pendingScrollRow = null;
+  pendingScrollCss = null;
+  pendingScroll = null;
   emitScrollDevice(applied);
 }
 
@@ -698,8 +706,10 @@ function onTableScroll(): void {
   }
   const devicePos = deviceScrollFromCss(scroll.scrollTop, dpr);
   if (devicePos === pendingEcho) return;
-  // An accepted user scroll wins over a pre-boot jump.
+  // An accepted user scroll wins over a pre-boot jump or mirror seed.
   pendingScrollRow = null;
+  pendingScrollCss = null;
+  pendingScroll = null;
   pendingEcho = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
@@ -1358,10 +1368,7 @@ function scrollToRow(index: number): number | null {
   if (!measurement.value || !view || !scroll) {
     pendingScrollRow = row;
     // Keep any pending mirror as the base offset; boot evaluates the jump against it.
-    if (!measurement.value || !view) return null;
-    const adopted = setScrollCss(revealTargetCss(row, null));
-    if (adopted == null) return null;
-    return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
+    return null;
   }
   pendingScrollRow = null;
   const css = revealTargetCss(row, scroll);

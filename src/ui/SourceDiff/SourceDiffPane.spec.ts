@@ -1293,7 +1293,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('drops a pre-boot CSS seed when a device seed from the parent arrives', async () => {
+  it('drops a pending pre-boot jump when a device seed from the parent arrives', async () => {
     const wrapper = mount(SourceDiffPane, {
       props: {
         rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
@@ -1309,7 +1309,7 @@ describe('SourceDiffPane', () => {
       scrollToRow: (index: number) => number | null;
       setScrollDevice: (devicePos: number, dpr: number) => void;
     };
-    // A navigation jump before boot leaves its CSS offset as the pending seed.
+    // A navigation jump before boot holds row 2 as a pending jump.
     expect(pane.scrollToRow(2)).toBeNull();
     pane.setScrollDevice(80, 2);
     await wrapper.setProps({ workers: sudu.pool });
@@ -1319,7 +1319,7 @@ describe('SourceDiffPane', () => {
     await nextFrames(2);
     const scroll = wrapper.get('[data-testid="source-metrics-scroll"]').element;
     const view = sudu.views.at(-1)!;
-    // The parent seed is device px, so the stale 36 CSS px jump seed must not win.
+    // The parent seed is device px, so the stale pending jump must not win.
     expect(scroll.scrollTop).toBe(40);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
     wrapper.unmount();
@@ -3389,6 +3389,74 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: a table scroll during geometry wait clears a pending mirror seed', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const exposed = wrapper.vm as unknown as {
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+    };
+    exposed.setScrollDevice(80, 1);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    table.scrollTop = 40;
+    table.dispatchEvent(new Event('scroll'));
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(40);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: an editor scroll during geometry wait clears a pending mirror seed', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const exposed = wrapper.vm as unknown as {
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+    };
+    exposed.setScrollDevice(80, 1);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    (view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void)(40);
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(40);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-244: an editor scroll during geometry wait wins over a pending jump', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
@@ -3508,6 +3576,45 @@ describe('SourceDiffPane', () => {
     expect(view.setVScrollPos).toHaveBeenCalledTimes(1);
     expect(view.setVScrollPos).toHaveBeenLastCalledWith(40);
     pane.unmount();
+  });
+
+  it('PR-DIFF-236: a zero-height notification during geometry wait keeps a held pre-boot jump and mirror', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const exposed = wrapper.vm as unknown as {
+      scrollToRow: (index: number) => number | null;
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+    };
+    exposed.setScrollDevice(72, 1);
+    // Row 5 (index 4) is fully visible at the pending 72px mirror.
+    expect(exposed.scrollToRow(4)).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const view = sudu.views.at(-1)!;
+    view.getEditorHeight.mockReturnValue(0);
+    const notify = view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void;
+    notify(999);
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(72);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(72);
+    wrapper.unmount();
   });
 
   it('PR-DIFF-236: a notification at normal editor height moves the table', async () => {
