@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { LANE_GROUP_HEADER_HEIGHT, LANE_HEIGHT } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED, DOCK_HEIGHT_MARQUEE_PREVIEW } from '../../src/ui/panelResize';
 import { DEMO_RECENT_BASELINES } from '../../src/host/baselinesHost';
@@ -2275,4 +2275,316 @@ test('PR-E2E-025: memory topology node percentages paint in-place baseline badge
   }
   await expect(page.getByTestId('stats-baseline-bar')).toHaveCount(0);
   await expect.poll(async () => badges.count()).toBe(0);
+});
+
+type LayoutBox = { x: number; y: number; width: number; height: number };
+
+function expectLayoutDisjoint(items: { name: string; box: LayoutBox }[]): void {
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) {
+      const a = items[i]!;
+      const b = items[j]!;
+      const overlapX = Math.min(a.box.x + a.box.width, b.box.x + b.box.width) - Math.max(a.box.x, b.box.x);
+      const overlapY = Math.min(a.box.y + a.box.height, b.box.y + b.box.height) - Math.max(a.box.y, b.box.y);
+      expect(overlapX > 1 && overlapY > 1, `${a.name} overlaps ${b.name}`).toBe(false);
+    }
+  }
+}
+
+function expectLayoutInside(inner: LayoutBox, outer: LayoutBox, name: string, tolerance = 1): void {
+  expect(inner.x, `${name} left`).toBeGreaterThanOrEqual(outer.x - tolerance);
+  expect(inner.y, `${name} top`).toBeGreaterThanOrEqual(outer.y - tolerance);
+  expect(inner.x + inner.width, `${name} right`).toBeLessThanOrEqual(outer.x + outer.width + tolerance);
+  expect(inner.y + inner.height, `${name} bottom`).toBeLessThanOrEqual(outer.y + outer.height + tolerance);
+}
+
+async function contentBoxWidth(locator: Locator): Promise<number> {
+  return locator.evaluate((el) => {
+    const node = el as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const style = getComputedStyle(node);
+    return (
+      range.getBoundingClientRect().width +
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.paddingRight) +
+      parseFloat(style.borderLeftWidth) +
+      parseFloat(style.borderRightWidth)
+    );
+  });
+}
+
+async function openSourceDiffCompare(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?fixture=source-diff');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('toggle-baselines').click();
+  await page.locator('.pr-baseline__item', { hasText: 'source-diff mid' }).first().click();
+  await page.getByTestId('baselines-close').click();
+  await expect(page.getByTestId('baselines-popover')).toBeHidden();
+  await page.getByTestId('tab-source').click();
+  await page.getByTestId('compare-enter').click();
+  await expect(page.getByTestId('source-diff-view')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('source-diff-workspace-pick-right')).toBeVisible({ timeout: 15_000 });
+}
+
+test('PR-SOURCE-048: source toolbar wraps controls inside the 640px viewport without overlap', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('tab-source').click();
+  await expect(page.getByTestId('source-view')).toBeVisible({ timeout: 15_000 });
+  await page.setViewportSize({ width: 640, height: 900 });
+  const host = page.getByTestId('source-chrome-host');
+  const toolbar = page.getByTestId('source-view-toolbar');
+  await expect(toolbar).toBeVisible();
+  await expect.poll(async () => (await toolbar.boundingBox())?.height ?? 0).toBeGreaterThan(28);
+  const hostBox = (await host.boundingBox())!;
+  const toolbarBox = (await toolbar.boundingBox())!;
+  expect(hostBox).not.toBeNull();
+  expect(toolbarBox).not.toBeNull();
+
+  const viewField = toolbar.locator('.pr-source-view__field').first();
+  const search = toolbar.locator('.pr-toolbar__search');
+  const actions = toolbar.getByTestId('source-toolbar-actions');
+  for (const locator of [viewField, search, actions, toolbar.getByTestId('source-view-select'), toolbar.getByTestId('source-search')]) {
+    await expect(locator).toBeVisible();
+  }
+  const controls = [
+    { name: 'View field', locator: viewField },
+    { name: 'search', locator: search },
+    { name: 'actions', locator: actions },
+  ].map(({ name, locator }) => ({ name, box: null as LayoutBox | null, locator }));
+  for (const control of controls) {
+    const box = await control.locator.boundingBox();
+    expect(box, control.name).not.toBeNull();
+    control.box = box!;
+    expectLayoutInside(box!, toolbarBox, control.name);
+    expectLayoutInside(box!, hostBox, control.name);
+  }
+  expectLayoutDisjoint(controls.map(({ name, box }) => ({ name, box: box! })));
+
+  const fieldBox = (await viewField.boundingBox())!;
+  expect(fieldBox.width).toBeGreaterThanOrEqual(44);
+  const actionsBox = (await actions.boundingBox())!;
+  const buttons = actions.locator('button');
+  await expect(buttons).toHaveCount(7);
+  const buttonBoxes: { name: string; box: LayoutBox }[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const button = buttons.nth(i);
+    await expect(button).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(28);
+    expect(box.height).toBeGreaterThanOrEqual(28);
+    expectLayoutInside(box, actionsBox, `action ${i}`);
+    buttonBoxes.push({ name: `action ${i}`, box });
+  }
+  expectLayoutDisjoint(buttonBoxes);
+  const searchBox = (await search.boundingBox())!;
+  const inputBox = (await toolbar.getByTestId('source-search').boundingBox())!;
+  expectLayoutInside(inputBox, searchBox, 'search input');
+});
+
+test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in one-line, wrapped, and narrow rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('tab-source').click();
+  const sourceView = page.getByTestId('source-view');
+  await expect(sourceView).toBeVisible({ timeout: 15_000 });
+  await expect(sourceView).toHaveAttribute('data-pane-bars', 'one');
+  const pick = page.getByTestId('source-workspace-hint');
+  const bar = page.getByTestId('source-pane-bar').first();
+  await expect(pick).toBeVisible();
+  const zhBox = (await pick.boundingBox())!;
+  const zhBarBox = (await bar.boundingBox())!;
+  expect(Math.abs(zhBox.width - 96)).toBeLessThanOrEqual(1.5);
+  expect(zhBarBox.width - zhBox.width).toBeGreaterThan(100);
+
+  await page.goto('/?locale=en');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('tab-source').click();
+  await expect(sourceView).toBeVisible({ timeout: 15_000 });
+  await expect(sourceView).toHaveAttribute('data-pane-bars', 'one');
+  const enPick = page.getByTestId('source-workspace-hint');
+  await expect(enPick).toHaveText('Import source');
+  const enNatural = Math.max(96, await contentBoxWidth(enPick));
+  expect(enNatural).toBeGreaterThan(96);
+  const enOneLineBox = (await enPick.boundingBox())!;
+  const enOneLineBarBox = (await bar.boundingBox())!;
+  expect(Math.abs(enOneLineBox.width - enNatural)).toBeLessThanOrEqual(1.5);
+  expect(enOneLineBarBox.width - enOneLineBox.width).toBeGreaterThan(100);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(sourceView).toHaveAttribute('data-pane-bars', 'two');
+  await expect.poll(async () => (await enPick.boundingBox())?.width ?? 0).toBeLessThan(130);
+  const enWrappedBox = (await enPick.boundingBox())!;
+  const enWrappedBarBox = (await bar.boundingBox())!;
+  expect(Math.abs(enWrappedBox.width - enNatural)).toBeLessThanOrEqual(1.5);
+  expect(enWrappedBarBox.width - enWrappedBox.width).toBeGreaterThan(100);
+
+  await page.goto('/');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('tab-source').click();
+  await expect(sourceView).toBeVisible({ timeout: 15_000 });
+  await expect(sourceView).toHaveAttribute('data-pane-bars', 'two');
+  const wrappedZhBox = (await pick.boundingBox())!;
+  const wrappedZhBarBox = (await bar.boundingBox())!;
+  expect(Math.abs(wrappedZhBox.width - 96)).toBeLessThanOrEqual(1.5);
+  expect(wrappedZhBarBox.width - wrappedZhBox.width).toBeGreaterThan(100);
+
+  for (const width of [260, 240]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await pick.boundingBox())?.width ?? 0).toBeLessThan(96);
+    const pickBox = (await pick.boundingBox())!;
+    const barBox = (await bar.boundingBox())!;
+    const inner = await bar.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const paddingLeft = parseFloat(cs.paddingLeft);
+      const paddingRight = parseFloat(cs.paddingRight);
+      return {
+        left: rect.left + paddingLeft,
+        right: rect.right - paddingRight,
+        width: rect.width - paddingLeft - paddingRight,
+      };
+    });
+    const expectedWidth = Math.min(96, Math.max(0, inner.width - 10));
+    expect(expectedWidth, `width ${width} shrinks below floor`).toBeLessThan(96);
+    expect(Math.abs(pickBox.width - expectedWidth), `width ${width}`).toBeLessThanOrEqual(1.5);
+    expect(pickBox.width).toBeLessThan(96);
+    expect(pickBox.height).toBeGreaterThan(0);
+    expect(pickBox.x).toBeGreaterThanOrEqual(inner.left - 1);
+    expect(pickBox.x + pickBox.width).toBeLessThanOrEqual(inner.right + 1);
+    expectLayoutInside(pickBox, barBox, `pick at ${width}`);
+    await expect(pick).toBeVisible();
+  }
+});
+
+test('PR-DIFF-112: narrow compare diff pane bar wraps controls, ellipsizes captions, and preserves pick width', async ({ page }) => {
+  await openSourceDiffCompare(page);
+  await page.setViewportSize({ width: 400, height: 900 });
+  const pane = page.getByTestId('source-diff-pane-right');
+  await expect(pane).toBeVisible();
+  await expect.poll(async () => (await pane.boundingBox())?.width ?? 0).toBeLessThan(190);
+  const bar = pane.locator('.pr-src-diff-pane__bar');
+  const pick = pane.getByTestId('source-diff-workspace-pick-right');
+  const fileField = bar.locator('.pr-src-diff-pane__file');
+  const navField = bar.locator('.pr-src-diff-pane__nav');
+  for (const locator of [bar, pick, fileField, navField, pane.getByTestId('source-diff-file-right'), pane.getByTestId('source-diff-navigate-right')]) {
+    await expect(locator).toBeVisible();
+  }
+  await expect(bar.locator(':scope > *').last()).toHaveAttribute('data-testid', 'source-diff-workspace-pick-right');
+  const barBox = (await bar.boundingBox())!;
+  const paneBox = (await pane.boundingBox())!;
+  const pickBox = (await pick.boundingBox())!;
+  const fileBox = (await fileField.boundingBox())!;
+  const navBox = (await navField.boundingBox())!;
+  expectLayoutDisjoint([
+    { name: 'file field', box: fileBox },
+    { name: 'navigate field', box: navBox },
+    { name: 'workspace pick', box: pickBox },
+  ]);
+  for (const [name, box] of [['file field', fileBox], ['navigate field', navBox], ['workspace pick', pickBox]] as const) {
+    expectLayoutInside(box, barBox, name);
+    expectLayoutInside(box, paneBox, name);
+  }
+  expect(fileBox.width).toBeGreaterThanOrEqual(44);
+  expect(navBox.width).toBeGreaterThanOrEqual(44);
+  expect(fileBox.height).toBeGreaterThanOrEqual(27.5);
+  expect(navBox.height).toBeGreaterThanOrEqual(27.5);
+  const pickNatural = Math.max(96, await contentBoxWidth(pick));
+  expect(pickNatural).toBe(96);
+  expect(Math.abs(pickBox.width - pickNatural)).toBeLessThanOrEqual(1.5);
+  expect(pickBox.width).toBeLessThanOrEqual(96 + 1.5);
+  expect(pickBox.height).toBeGreaterThanOrEqual(27.5);
+  for (const label of [fileField.locator('label'), navField.locator('label')]) {
+    const state = await label.evaluate((el) => {
+      const node = el as HTMLElement;
+      const cs = getComputedStyle(node);
+      return {
+        overflow: cs.overflow,
+        textOverflow: cs.textOverflow,
+        whiteSpace: cs.whiteSpace,
+        clientWidth: node.clientWidth,
+        scrollWidth: node.scrollWidth,
+      };
+    });
+    expect(state.overflow).toBe('hidden');
+    expect(state.textOverflow).toBe('ellipsis');
+    expect(state.whiteSpace).toBe('nowrap');
+    expect(state.scrollWidth).toBeGreaterThan(state.clientWidth);
+  }
+  await expect(pick).toBeEnabled();
+  await pick.click({ trial: true });
+});
+
+test('PR-TOOLBAR-041/042: compare controls stay disjoint inside chrome host at 640px and exit keeps natural width', async ({ page }) => {
+  await openSourceDiffCompare(page);
+  await page.setViewportSize({ width: 640, height: 900 });
+  const host = page.getByTestId('source-chrome-host');
+  await expect(host).toBeVisible();
+  await expect.poll(async () => (await host.boundingBox())?.width ?? 0).toBeLessThan(640);
+  const hostBox = (await host.boundingBox())!;
+  const title = host.locator('.pr-compare__title');
+  const baseline = host.locator('.pr-compare__baseline');
+  const field = host.locator('.pr-compare__field');
+  const reportSelect = host.getByTestId('compare-report-select');
+  const operatorSelect = host.getByTestId('compare-operator-select');
+  const exit = host.getByTestId('compare-exit');
+  const search = host.locator('.pr-compare__right .pr-toolbar__search');
+  const actionIds = [
+    'compare-find-next',
+    'compare-find-prev',
+    'compare-nav-highest',
+    'compare-sort-asc',
+    'compare-sort-desc',
+    'compare-nav-lowest',
+  ];
+  const actionLocators = actionIds.map((id) => host.getByTestId(id));
+  for (const locator of [title, baseline, field, reportSelect, operatorSelect, exit, search, host.getByTestId('compare-search'), ...actionLocators]) {
+    await expect(locator).toBeVisible();
+  }
+  const controls = [
+    { name: 'title', locator: title },
+    { name: 'baseline', locator: baseline },
+    { name: 'compare field', locator: field },
+    { name: 'compare exit', locator: exit },
+    { name: 'compare search', locator: search },
+    ...actionLocators.map((locator, index) => ({ name: `compare action ${actionIds[index]}`, locator })),
+  ];
+  const items: { name: string; box: LayoutBox }[] = [];
+  for (const { name, locator } of controls) {
+    const box = (await locator.boundingBox())!;
+    expectLayoutInside(box, hostBox, name);
+    items.push({ name, box });
+  }
+  expectLayoutDisjoint(items);
+  const fieldBox = (await field.boundingBox())!;
+  expect(fieldBox.width).toBeGreaterThanOrEqual(44);
+  expect(fieldBox.height).toBeGreaterThanOrEqual(27.5);
+  const reportBox = (await reportSelect.boundingBox())!;
+  const operatorBox = (await operatorSelect.boundingBox())!;
+  expectLayoutInside(reportBox, fieldBox, 'report select');
+  expectLayoutInside(operatorBox, fieldBox, 'operator select');
+  expectLayoutDisjoint([
+    { name: 'report select', box: reportBox },
+    { name: 'operator select', box: operatorBox },
+  ]);
+  const captions = field.locator('.pr-compare__k');
+  await expect(captions).toHaveCount(2);
+  for (let i = 0; i < 2; i += 1) {
+    await expect(captions.nth(i)).toBeVisible();
+  }
+  const searchBox = (await search.boundingBox())!;
+  expectLayoutInside((await host.getByTestId('compare-search').boundingBox())!, searchBox, 'compare search input');
+  const exitBox = (await exit.boundingBox())!;
+  const exitNatural = await contentBoxWidth(exit);
+  expect(exitNatural).toBeGreaterThan(0);
+  expect(Math.abs(exitBox.width - exitNatural)).toBeLessThanOrEqual(1.5);
+  expect(exitBox.width).toBeLessThan(100);
+  expect(exitBox.height).toBeGreaterThanOrEqual(27.5);
+  expect(exitBox.height).toBeLessThanOrEqual(29);
+  const hostOverflow = await host.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  expect(hostOverflow.scrollWidth).toBeLessThanOrEqual(hostOverflow.clientWidth + 1);
 });
