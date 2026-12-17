@@ -2305,7 +2305,7 @@ describe('SourceView', () => {
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     const twoLinePick = /\.pr-source-view--pane-bars-two \.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLinePick?.[1]).toMatch(/flex:\s*1 1 0/);
-    expect(twoLinePick?.[1]).toMatch(/max-width:\s*max-content/);
+    expect(twoLinePick?.[1]).toMatch(/max-width:\s*max\(96px,\s*max-content\)/);
     expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
     // The pick shares the nav row's 8px top offset, so both sit on one baseline.
@@ -2316,7 +2316,7 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-048: source and diff toolbars wrap or clip instead of overlapping or stretching', async () => {
+  it('PR-SOURCE-048: source and diff toolbars wrap instead of overlapping or stretching', async () => {
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     const pillSrc = (await import('./SourcePillSelect.vue?raw')).default as string;
     expect(viewSrc).toMatch(/\.pr-source-view__views-row\s*\{[^}]*flex-wrap:\s*wrap/);
