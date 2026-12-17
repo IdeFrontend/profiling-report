@@ -2327,11 +2327,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-compare__left {
+  flex-wrap: wrap;
   gap: 8px;
   flex: 1 1 auto;
 }
 
 .pr-compare__right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }
@@ -2431,6 +2434,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-compare__exit {
+  flex: 0 0 auto;
   height: 28px;
   padding: 0 12px;
   border: 0;
