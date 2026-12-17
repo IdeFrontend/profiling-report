@@ -455,8 +455,11 @@ const dockSessionExpanded = computed(() => dockHeight.value >= DOCK_HEIGHT_EXPAN
 const hintsDockOpen = ref(false);
 
 const topologyFullscreen = ref(false);
+const heatmap3dOpen = ref(false);
 const fullscreenTopology = ref<MemoryTopologyModel | null>(null);
 const fullscreenBackRef = ref<HTMLButtonElement | null>(null);
+const heatmap3dCloseRef = ref<HTMLButtonElement | null>(null);
+let heatmap3dReturnFocus: HTMLElement | null = null;
 /**
  * §11.2.3.2 heat panel selection — owned here because the diagram and the tab strip are two
  * views of one selection (the diagram emits the unit, the tab strip reads it back).
@@ -554,6 +557,26 @@ const activeMemoryUnit = computed(
 function onSelectMemoryUnit(unit: MemoryHeatmapUnitId) {
   selectedMemoryUnit.value = unit;
 }
+
+function openHeatmap3d() {
+  if (!hasMemoryHeatmap.value || htmlExportOpen.value) return;
+  heatmap3dReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  heatmap3dOpen.value = true;
+  void nextTick(() => heatmap3dCloseRef.value?.focus());
+}
+
+function closeHeatmap3d() {
+  if (!heatmap3dOpen.value) return;
+  heatmap3dOpen.value = false;
+  selectedMemoryUnit.value = null;
+  const target = heatmap3dReturnFocus;
+  heatmap3dReturnFocus = null;
+  void nextTick(() => target?.focus());
+}
+
+watch(hasMemoryHeatmap, (available) => {
+  if (!available) closeHeatmap3d();
+});
 
 watch(isArchDiagram, (on) => {
   if (!on) archMetricMode.value = ARCH_DIAGRAM_DEFAULT_METRIC_MODE;
@@ -1527,6 +1550,7 @@ function applyAdapted(adapted: AdaptedReport) {
   bumpSourceSession();
   resetViewFromModel(adapted.swimlaneModel, reportAutoOpensAside(adapted.reportModel, caps.value));
   loadError.value = null;
+  selectedMemoryUnit.value = null;
   emit('ready');
 }
 
@@ -1573,6 +1597,7 @@ function failLoad(cause: unknown) {
   hovered.value = null;
   viewState.value = createViewState(null);
   closeTopologyFullscreen();
+  closeHeatmap3d();
   activeTab.value = 'timeline';
   loadError.value = cause instanceof Error ? cause.message : String(cause);
   emit('error', { message: loadError.value, cause });
@@ -1929,6 +1954,8 @@ watch(
 watch(
   () => props.reportModel ?? internalReport.value,
   () => {
+    closeHeatmap3d();
+    selectedMemoryUnit.value = null;
     closeTopologyFullscreen();
   },
 );
@@ -1993,6 +2020,11 @@ function onRootKeydown(e: KeyboardEvent) {
     closeSourceMismatch();
     return;
   }
+  if (e.key === 'Escape' && heatmap3dOpen.value) {
+    e.preventDefault();
+    closeHeatmap3d();
+    return;
+  }
   if (e.key === 'Escape' && (viewState.value.measureMode || viewState.value.measureRange)) {
     e.preventDefault();
     viewState.value = clearMeasure(viewState.value);
@@ -2027,6 +2059,7 @@ function onRootKeydown(e: KeyboardEvent) {
   if (
     htmlExportOpen.value ||
     sourceMismatchOpen.value ||
+    heatmap3dOpen.value ||
     topologyFullscreen.value ||
     fullscreenTopology.value != null
   ) {
@@ -2848,6 +2881,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       v-if="loadError || (!showTimeline && !showSource && !showOverviewTab)"
       ref="toolbarRef"
       :title="toolbarBrand"
+      :inert="heatmap3dOpen || htmlExportOpen || undefined"
       :search-query="viewState.searchQuery"
       :aside-visible="viewState.asideVisible"
       :aside-available="asideAvailable"
@@ -2868,11 +2902,13 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       :overview-tab-enabled="overviewTabEnabled"
       :hide-tabs="compareOnly"
       :html-export-available="htmlExportAvailable"
+      :heatmap-available="hasMemoryHeatmap"
       :baselines="baselines"
       :pick-baseline-file="pickBaselineFile"
       :recent-baselines="recentBaselines"
       :comparing="baselineComparing"
       @update:search-query="onSearch"
+      @open-heatmap="openHeatmap3d"
       @update:selected-operator-id="onOperatorChange"
       @update:selected-timeline-trace-id="onTimelineTraceChange"
       @update:aside-visible="onAside"
@@ -2896,6 +2932,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     <p
       v-if="loadError"
       class="pr-error"
+      :inert="heatmap3dOpen || undefined"
       data-testid="load-error"
     >
       {{ loadError }}
@@ -2904,6 +2941,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     <ReportLayout
       v-else-if="showTimeline || showAside || showSource || showOverviewTab"
       ref="layoutRef"
+      :inert="heatmap3dOpen || undefined"
       :show-aside="showAside && !showSource && !showOverviewTab"
       :aside-width="asideWidth"
       :locale="locale"
@@ -2914,6 +2952,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           v-if="showTimeline || showSource || showOverviewTab"
           ref="toolbarRef"
           :title="toolbarBrand"
+          :inert="heatmap3dOpen || htmlExportOpen || undefined"
           :search-query="viewState.searchQuery"
           :aside-visible="viewState.asideVisible"
           :aside-available="asideAvailable"
@@ -2939,11 +2978,13 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :compare-operator-id="compareSelectedOperatorId"
           :compare-search-query="compareSearchQuery"
           :html-export-available="htmlExportAvailable"
+          :heatmap-available="hasMemoryHeatmap"
           :baselines="baselines"
           :pick-baseline-file="pickBaselineFile"
           :recent-baselines="recentBaselines"
           :comparing="baselineComparing"
           @update:search-query="onSearch"
+          @open-heatmap="openHeatmap3d"
           @update:selected-operator-id="onOperatorChange"
           @update:selected-timeline-trace-id="onTimelineTraceChange"
           @update:aside-visible="onAside"
@@ -3113,6 +3154,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       <footer
         v-if="(showTimelineSurface && (selected || multiSelected.length || (marqueeLive && livePreviewCount >= 2) || (marqueeLive && !marqueeFromClosed))) || (hintsDockOpen && hasPerformanceHints && !showSource && !showOverviewTab)"
         class="pr-dock"
+        :inert="heatmap3dOpen || undefined"
         :class="{ 'pr-dock--live': marqueeLive }"
         data-testid="dock"
         :style="{ '--pr-dock-h': `${dockDisplayHeight}px` }"
@@ -3183,6 +3225,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       <div
         v-if="topologyFullscreen && (fullscreenTopology || isArchDiagram)"
         class="pr-topo-fs"
+        :inert="heatmap3dOpen || undefined"
         role="dialog"
         aria-modal="true"
         aria-labelledby="pr-topo-fs-title"
@@ -3373,8 +3416,66 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     </div>
 
     <div
+      v-if="heatmap3dOpen && hasMemoryHeatmap"
+      class="pr-heatmap3d"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pr-heatmap3d-title"
+      data-testid="heatmap-3d-modal"
+    >
+      <div class="pr-heatmap3d__head">
+        <button
+          ref="heatmap3dCloseRef"
+          type="button"
+          class="pr-heatmap3d__back"
+          data-testid="heatmap-3d-close"
+          :aria-label="t('back', locale)"
+          :title="t('back', locale)"
+          @click="closeHeatmap3d"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <path
+              d="M10 3.5L4.5 8 10 12.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M5 8h8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <h3 id="pr-heatmap3d-title">
+          {{ t('memoryHeatmap3d', locale) }}
+        </h3>
+      </div>
+      <div class="pr-heatmap3d__body">
+        <MemoryHeatmapPanel
+          class="pr-heatmap3d__panel"
+          renderer="columns"
+          :model="memoryHeatmap"
+          :selected-unit="activeMemoryUnit"
+          :locale="locale"
+          @select-unit="onSelectMemoryUnit"
+        />
+      </div>
+    </div>
+
+    <div
       v-if="htmlExportOpen"
       class="pr-export-modal"
+      :inert="heatmap3dOpen || undefined"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pr-export-modal-title"
@@ -3739,6 +3840,76 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   background: var(--pr-topo-fs-bar, #262626);
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.pr-heatmap3d {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 12px;
+  background: #1a1a1a;
+  overflow: hidden;
+}
+
+.pr-heatmap3d__head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-heatmap3d__head h3 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.pr-heatmap3d__back {
+  appearance: none;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #e6e6e6;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.pr-heatmap3d__back:hover {
+  color: #ffffff;
+}
+
+.pr-heatmap3d__body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pr-heatmap3d__panel {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 .pr-export-modal {

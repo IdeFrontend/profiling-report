@@ -769,6 +769,26 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-044: heatmap trigger is gated, sits before user-guide and emits open-heatmap', async () => {
+    const hidden = mount(ReportToolbar, { props: defaultProps });
+    expect(hidden.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    hidden.unmount();
+
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, htmlExportAvailable: true, heatmapAvailable: true },
+    });
+    const actions = wrapper.findAll('[data-toolbar-clip]');
+    expect(actions[actions.length - 1].attributes('data-testid')).toBe('open-user-guide');
+    expect(actions[actions.length - 2].attributes('data-testid')).toBe('open-heatmap');
+    expect(actions[actions.length - 3].attributes('data-testid')).toBe('export-html');
+    const heatmap = wrapper.get('[data-testid="open-heatmap"]');
+    expect(heatmap.attributes('aria-label')).toBeTruthy();
+    expect(heatmap.attributes('title')).toBeUndefined();
+    await heatmap.trigger('click');
+    expect(wrapper.emitted('open-heatmap')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-032: baselines control sits after the aside toggle and before export/user-guide', () => {
     const wrapper = mount(ReportToolbar, {
       props: {
