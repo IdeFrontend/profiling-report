@@ -1220,7 +1220,7 @@ onBeforeUnmount(() => {
   --pr-src-ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -1230,6 +1230,7 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   min-width: 0;
   justify-content: flex-end;
+  overflow-x: clip;
   color: var(--pr-src-label);
   font-family: var(--pr-src-ui-font);
   font-size: 12px;
@@ -1283,11 +1284,13 @@ onBeforeUnmount(() => {
   max-width: calc(100% - 48px);
 }
 
-/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row.
+/* The wrapped row must fit: grow only to the natural width, then shrink to an
+   ellipsis instead of stretching across the row or starting a third row.
    The 8px top margin matches the nav row so both sit on the same baseline. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
   width: auto;
+  max-width: max-content;
   min-width: 0;
   margin-top: 8px;
   overflow: hidden;
@@ -1332,6 +1335,7 @@ onBeforeUnmount(() => {
 
 .pr-source-view__actions {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
 }
@@ -1340,6 +1344,7 @@ onBeforeUnmount(() => {
 .pr-source-view__icon-btn {
   box-sizing: border-box;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: var(--pr-src-control-h, 28px);
