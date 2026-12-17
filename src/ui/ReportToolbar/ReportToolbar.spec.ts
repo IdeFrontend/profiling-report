@@ -21,6 +21,7 @@ describe('ReportToolbar', () => {
   it('PR-TOOLBAR-001: emits update:searchQuery on text input', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     const input = wrapper.find('[data-testid="search-input"]');
+    expect(input.attributes('placeholder')).toBe(t('searchPlaceholder', 'zh-CN'));
     await input.setValue('test query');
     expect(wrapper.emitted('update:searchQuery')).toEqual([['test query']]);
   });
@@ -527,14 +528,23 @@ describe('ReportToolbar', () => {
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
   });
 
-  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator', () => {
+  it('PR-TOOLBAR-014: OP selector hidden for zero or one operator; brand shown', () => {
     const single = mount(ReportToolbar, {
-      props: { ...defaultProps, operators: [{ id: 'op1', label: 'op1' }] },
+      props: { ...defaultProps, operators: [{ id: 'op1', label: 'op1' }], title: 'gelu_kernel' },
     });
     expect(single.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(single.find('[data-testid="tab-brand"]').text()).toBe('gelu_kernel');
+    expect(single.find('.pr-tabs__brand').attributes('title')).toBe('gelu_kernel');
+
+    const longTitle = 'Long Report Name That The 200px Brand Box Clips Mid Word';
+    const clipped = mount(ReportToolbar, {
+      props: { ...defaultProps, title: longTitle, operators: [{ id: 'op1', label: 'op1' }] },
+    });
+    expect(clipped.find('.pr-tabs__brand').attributes('title')).toBe(longTitle);
 
     const none = mount(ReportToolbar, { props: defaultProps });
     expect(none.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(none.find('[data-testid="tab-brand"]').exists()).toBe(true);
   });
 
   it('PR-TOOLBAR-015: OP selector is text+chevron (no pill fill or divider)', async () => {
@@ -851,6 +861,10 @@ describe('ReportToolbar', () => {
     expect(hidden.find('[data-testid="compare-report-select"]').exists()).toBe(true);
     expect(hidden.find('[data-testid="compare-operator-select"]').exists()).toBe(true);
     expect(hidden.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'en-US'));
+    expect(hidden.find('.pr-compare__baseline').text()).toBe(t('sourceDiffBaseline', 'en-US'));
+    expect(hidden.get('[data-testid="compare-search"]').attributes('placeholder')).toBe(
+      t('sourceSearchPlaceholder', 'en-US'),
+    );
     expect(hidden.find('.pr-compare__field').exists()).toBe(true);
     expect(hidden.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
       `${t('sourceDiffReport', 'en-US')}:`,
@@ -860,6 +874,10 @@ describe('ReportToolbar', () => {
 
     const zh = mount(ReportToolbar, { props: { ...base, locale: 'zh-CN' } });
     expect(zh.find('.pr-compare__title').text()).toBe(t('sourceDiffTitle', 'zh-CN'));
+    expect(zh.find('.pr-compare__baseline').text()).toBe(t('sourceDiffBaseline', 'zh-CN'));
+    expect(zh.get('[data-testid="compare-search"]').attributes('placeholder')).toBe(
+      t('sourceSearchPlaceholder', 'zh-CN'),
+    );
     expect(zh.findAll('.pr-compare__k').map((n) => n.text())).toEqual([
       `${t('sourceDiffReport', 'zh-CN')}：`,
       `${t('sourceDiffOperator', 'zh-CN')}：`,
@@ -891,7 +909,7 @@ describe('ReportToolbar', () => {
     // Aside chevron: masked glyph, CSS triangle hidden (bare 20px box looked broken).
     expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev\)\s*\{[^}]*mask:\s*url\('\.\.\/icons\/chevron-down\.png'\)/);
     expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev::before\)\s*\{[^}]*display:\s*none/);
-    expect(src).not.toMatch(/\.pr-compare__baseline/);
+    expect(src).toMatch(/\.pr-compare__baseline\s*\{[^}]*color:\s*#b3b3b3/);
     expect(src).not.toMatch(/\.pr-compare__select/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*background:\s*#343434/);
@@ -965,6 +983,7 @@ describe('ReportToolbar', () => {
     const offBtn = off.get('[data-testid="compare-enter"]');
     expect(offBtn.attributes('disabled')).toBeDefined();
     expect(offBtn.classes()).toContain('pr-compare__btn--text');
+    expect(offBtn.text()).toBe(t('sourceDiffEnter', 'zh-CN'));
     off.unmount();
 
     const on = mount(ReportToolbar, { props: { ...base, compareAvailable: true } });

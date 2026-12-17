@@ -9,7 +9,7 @@
 | | |
 |--|--|
 | Kind | table |
-| Gelu rows | 31 |
+| Gelu rows | 32 |
 | CSV file | `AnalysisState.csv` |
 | Role | Which analyzers ran and whether each passed. |
 

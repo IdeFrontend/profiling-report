@@ -70,7 +70,7 @@ Code: `reportModelFromPayloads` / `summaryFrom*` / `computeCard*` / `bandwidthCa
 | 1 | 进程ID | `PID` / `Pid` | [`OpBasicInfo.csv`](../formats/compute/OpBasicInfo.csv.md) | |
 | 2 | 算子类型 | `OpType` / `Op Type` | [`OpBasicInfo.csv`](../formats/compute/OpBasicInfo.csv.md) | e.g. `vector`, `MIX` |
 | 3 | Blocks | `Block Dim` | [`OpBasicInfo.csv`](../formats/compute/OpBasicInfo.csv.md) | |
-| 4 | 整体耗时 | `Task Duration（us）` / `Task Duration(us)` | [`OpBasicInfo.csv`](../formats/compute/OpBasicInfo.csv.md) (total); segments from [`Summary.jsonl`](../formats/compute/summary.jsonl.md) `OpInfoSummary` | Total **confirmed** (§11.2.4). Segments (µs): `compute_overhead_time` = 头开销, `communication_time` = 通信, `compute_communication_overlap_time` = 通算重叠 (tooltip only). **计算时间** = max(0, total − communication − overhead). Omit the bar when either bar source is absent / `null` |
+| 4 | 整体耗时 | `Task Duration（us）` / `Task Duration(us)` | [`OpBasicInfo.csv`](../formats/compute/OpBasicInfo.csv.md) (total); segments from [`Summary.jsonl`](../formats/compute/summary.jsonl.md) `OpInfoSummary`. Application Communication packs overlay 通信 / 通算重叠 from [`app_communication_summary.jsonl`](../formats/compute/app_communication_summary.jsonl.md) ([DATA-67](../context/decisions/DATA.md) / PR-VM-026b) | Total **confirmed** (§11.2.4). Segments (µs): `compute_overhead_time` = 头开销, `communication_time` = 通信, `compute_communication_overlap_time` = 通算重叠 (tooltip only). **计算时间** = max(0, total − communication − overhead). Jsonl `Communication Duration(us)` overlays 通信, `Overlap Duration(us)` overlays 通算重叠; jsonl `Compute Duration(us)` is not the 计算 segment (remainder still). That file has no 头开销 field — OpInfoSummary overhead stays, else 0 when jsonl supplies 通信. Omit the bar when either bar source is absent / `null` |
 | 5 | 算力情况 | measured / peak TFLOPS | [`ArithmeticUtilization.csv`](../formats/compute/ArithmeticUtilization.csv.md) + [`HardwareInfo.jsonl`](../formats/compute/HardwareInfo.jsonl.md) | **Interim DATA-33h** (DATA-2..4, UI-33). Sketch: **Cube \| Vector** columns |
 | 6 | 带宽利用率 | measured / peak read \| write BW | [`summary.jsonl`](../formats/compute/summary.jsonl.md) `OpInfoSummary` (+ `category: Memory` fallback) | Sketch: one card **读 \| 写**. Measured read / write = the producer's summed sides `aicore_gm_read_bw` / `aicore_gm_write_bw`; peak SOL **1600 GB/s** shared by both sides; each direction's score = measured ÷ peak ([DATA-8](../context/decisions/DATA.md)). One block selector for the aggregation ([DATA-19](../context/decisions/DATA.md) / [DATA-28](../context/decisions/DATA.md) / [DATA-29](../context/decisions/DATA.md)). Source is **not** `Report.csv`. |
 | 7 | AICore 并行使用率 | `aicore_parallel_utilization` / `aicore_parallel_balance` | [`summary.jsonl`](../formats/compute/summary.jsonl.md) | **DATA-9 / DATA-10**. Sketch: **并行使用率** \| **负载均衡度** |
@@ -126,17 +126,18 @@ Compute uses interim [DATA-33h](../context/decisions/interim/DATA.md) (MFU formu
 
 | Adapted field | Embed | Columns / notes | Status |
 |---------------|-------|-----------------|--------|
-| `summary.*` | — | Empty; `profile: 'emulate'` | **out** ([DATA-47](../context/decisions/DATA.md)) |
+| `summary.opName` | KernelInfo `name` / `op_name` / … | Brand only | Tab strip; cards/meta still **out** ([DATA-47](../context/decisions/DATA.md)) |
+| other `summary.*` | — | Empty; `profile: 'emulate'` | **out** ([DATA-47](../context/decisions/DATA.md)) |
 | `computeCard` / `bandwidthCards` | — | No compute-equivalent pack promised | `gap` → hide |
 
-No joins — `adaptEmulate` leaves `reportModel.summary` empty and does not map KernelInfo into summary chrome.
+No joins beyond the name → `opName` brand map — other KernelInfo attrs stay out of `summary` / aside chrome ([DATA-47](../context/decisions/DATA.md)).
 
 ## Adapter
 
 | Profile | Entry | Notes |
 |---------|-------|-------|
 | compute | `adaptPayloads` | Full summary path |
-| emulate | `adaptEmulate` | Does not map KernelInfo → summary |
+| emulate | `adaptEmulate` | KernelInfo name attrs → `summary.opName` brand only; cards/meta still out ([DATA-47](../context/decisions/DATA.md)) |
 
 ## Related
 

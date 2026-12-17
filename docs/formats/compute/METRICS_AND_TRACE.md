@@ -35,9 +35,12 @@ Time units in CSVs are typically **microseconds** (`*(us)`). Bandwidth columns u
 | [`L2Cache.csv`](L2Cache.csv.md) | — | Cache tab / L2 hit-rate panels |
 | [`ResourceConflictRatio.csv`](ResourceConflictRatio.csv.md) | — | Stall/conflict insights in details |
 | [`trace.json`](trace.json.md) | Swimlane lanes and event intervals (legacy when no §11.14 catalog file) | Dependency overlays if args provide them; markers |
-| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
-| [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog |
-| [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog |
+| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / Occupancy / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
+| [`CommunicationTrace.json`](CommunicationTrace.json.md) / legacy [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog; Communication Section (application) |
+| [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
+| [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog; Occupancy Section |
+| [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | Duration bar 通信 / 通算重叠 overlay; 计算 stays remainder ([DATA-67](../../context/decisions/DATA.md) / PR-VM-026b) | Application Communication per-device times |
+| [`summary.db`](summary.db.md) | Source PC sampling + SourceCounter named metrics ([DATA-68](../../context/decisions/DATA.md) / PR-SRC-022); unit map [DATA-66](../../context/decisions/DATA.md) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
 
 Sketches: [`docs/ui/`](../../ui/), [`1130/pipeline-display-filter`](../../ui/source/1130/PipelineDisplayFilter/screenshot.png).
 
@@ -80,7 +83,7 @@ AIC counterparts (`aic_cube_*`, `aic_mte*_*`, `aic_fixpipe_*`, …) populate Cub
 
 **Overview charts:** Fill `OverviewSeries` from product `Sampling.json` `ph:"C"` counters — **one track per distinct counter `name` present** ([DATA-39](../../context/decisions/DATA.md)). **Hide** when empty ([DATA-32](../../context/decisions/DATA.md)). Do **not** derive from PipeUtilization ratios.
 
-**Lane hierarchy:** Use producer `thread_name` / process names as-is ([DATA-35](../../context/decisions/DATA.md)); do not invent Card/`CoreN.*` hierarchy in the viewer from flat AIV pipe strings. Nested Card → category → Core → pipe trees come from explicit `SwimThread.children` (stress / future producer), not CTEF heuristics.
+**Lane hierarchy:** Nested **Onboard → Card → Core → Unit → Pipe** comes from producer `nestCardTree` (`CoreN.Unit/PIPE` thread names) or product pid `group{N}.veccore{M}` / `group{N}.aicore{M}` ([UI-71](../../context/decisions/UI.md)). Those pids fold under **one Card0** (`groupN` is not a Card). Do not invent Card/`CoreN.*` from flat AIV pipe strings ([DATA-35](../../context/decisions/DATA.md)). Other CTEF stays as producer `thread_name` / process names.
 
 **Card gutter 时钟周期 ([DATA-38](../../context/decisions/DATA.md) / [UI-46](../../context/decisions/UI.md)):** **labels** are **absolute clock cycles** from mapped pipe `*_total_cycles`; bare integers; **barWidth** shared with utilization (event coverage). Folders **sum distinct** pipe keys for cycle **labels** (same-key multi-core siblings count once). Dropdown = **利用率** + **时钟周期** only. Normative domain ACs: [gutter-metrics.spec.md](../../../specs/core/gutter-metrics.spec.md).
 

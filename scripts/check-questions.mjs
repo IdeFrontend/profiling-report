@@ -9,6 +9,8 @@
  *      docs/context/questions/ ∪ docs/context/decisions/ (resolved + interim).
  *   3. Every decision entry (in docs/context/decisions/*.md) links at least one owning spec.
  *   4. Only the canonical status enum (open|partial|interim|deferred) is used on the open list.
+ *   5. Registry ids are unique: no duplicate heading in questions or decisions, and no
+ *      same bare id as both an open-question heading and a decision heading.
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -140,8 +142,74 @@ function checkIdResolution() {
   }
 }
 
+function headingIds(path, pattern) {
+  const hits = [];
+  if (!existsSync(path)) return hits;
+  const text = readFileSync(path, 'utf8');
+  for (const m of text.matchAll(pattern)) hits.push(m[1]);
+  return hits;
+}
+
+function checkIdUniqueness() {
+  const qPattern = /^###\s+((?:DATA|UI|PROC|PKG)-\d+)\b/gm;
+  const dPattern = /^##\s+((?:DATA|UI|PROC|PKG)-\d+)\b/gm;
+  const iPattern = /^###\s+((?:DATA|UI|PROC|PKG)-\d+[a-z]?)\b/gm;
+
+  const questions = new Map();
+  for (const file of QUESTION_FILES) {
+    const rel = `docs/context/questions/${file}`;
+    for (const id of headingIds(join(QUESTIONS_DIR, file), qPattern)) {
+      if (!questions.has(id)) questions.set(id, []);
+      questions.get(id).push(rel);
+    }
+  }
+  if (existsSync(DEFERRED)) {
+    const rel = 'docs/context/questions/deferred.md';
+    for (const id of headingIds(DEFERRED, qPattern)) {
+      if (!questions.has(id)) questions.set(id, []);
+      questions.get(id).push(rel);
+    }
+  }
+
+  const decisions = new Map();
+  for (const file of DECISION_FILES) {
+    const rel = `docs/context/decisions/${file}`;
+    for (const id of headingIds(join(DECISIONS_DIR, file), dPattern)) {
+      if (!decisions.has(id)) decisions.set(id, []);
+      decisions.get(id).push(rel);
+    }
+  }
+
+  const interim = new Map();
+  for (const file of INTERIM_FILES) {
+    const rel = `docs/context/decisions/interim/${file}`;
+    for (const id of headingIds(join(INTERIM_DIR, file), iPattern)) {
+      if (!interim.has(id)) interim.set(id, []);
+      interim.get(id).push(rel);
+    }
+  }
+
+  for (const [id, files] of questions) {
+    if (files.length > 1) errors.push(`duplicate question heading "${id}" in: ${files.join(', ')}`);
+  }
+  for (const [id, files] of decisions) {
+    if (files.length > 1) errors.push(`duplicate decision heading "${id}" in: ${files.join(', ')}`);
+  }
+  for (const [id, files] of interim) {
+    if (files.length > 1) errors.push(`duplicate interim heading "${id}" in: ${files.join(', ')}`);
+  }
+  for (const [id, qFiles] of questions) {
+    if (decisions.has(id)) {
+      errors.push(
+        `colliding registry id "${id}": open question in ${qFiles.join(', ')} and decision in ${decisions.get(id).join(', ')} — assign a new id; never reuse master's`,
+      );
+    }
+  }
+}
+
 checkOpenStatus();
 checkDecisionLinks();
+checkIdUniqueness();
 checkIdResolution();
 
 for (const w of warnings) console.warn(`WARN: ${w}`);

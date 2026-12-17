@@ -58,7 +58,7 @@ Hard error only if the source cannot be parsed. Empty events → empty lanes (st
 
 | Adapted field | Embed | Columns / notes | Schema SSOT |
 |---------------|-------|-----------------|-------------|
-| `SwimlaneModel` | §11.14 catalog when present ([`Communication.json`](../formats/compute/Communication.json.md) / [`PipeTrace.json`](../formats/compute/PipeTrace.json.md) / SimtWarp*, µs); else classic [`trace.json`](../formats/compute/trace.json.md) (ns) | CTEF `ph:X` events; catalog present → 流水视图显示 radios, single file included ([DATA-56](../context/decisions/DATA.md)); 统计分析 (Sampling) only for **pipeTrace** / catalog-absent | [compute/FORMAT](../formats/compute/FORMAT.md), [METRICS](../formats/compute/METRICS_AND_TRACE.md) |
+| `SwimlaneModel` | §11.14 catalog when present ([`CommunicationTrace.json`](../formats/compute/CommunicationTrace.json.md) / [`Communication.json`](../formats/compute/Communication.json.md) / [`Occupancy.json`](../formats/compute/Occupancy.json.md) / [`SimtWarpOccupancy.json`](../formats/compute/SimtWarpOccupancy.json.md) / SimtWarp legacy / [`PipeTrace.json`](../formats/compute/PipeTrace.json.md), µs); else classic [`trace.json`](../formats/compute/trace.json.md) (ns) | CTEF `ph:X` events; catalog present → 流水视图显示 radios, single file included ([DATA-56](../context/decisions/DATA.md)); 统计分析 (Sampling) only for **pipeTrace** / catalog-absent | [compute/FORMAT](../formats/compute/FORMAT.md), [COLLECTION_SECTIONS](../formats/compute/COLLECTION_SECTIONS.md), [METRICS](../formats/compute/METRICS_AND_TRACE.md) |
 
 <a id="structure"></a>
 
@@ -66,7 +66,7 @@ Hard error only if the source cannot be parsed. Empty events → empty lanes (st
 
 | UI region | Content |
 | --- | --- |
-| Left tree | Hierarchical **Card** → 通信 / 计算 / 储存HBM → `CoreN.Cube` / `CoreN.Vec*` → pipes (`ALL`, `SCALAR`, `FLOWCTRL`, `MTE1/2/3`, `CUBE`, `FIXP`, `CACHEMISS`, …) with utilization % bars. Only Card is a group header; nested folders are lane-style expandable rows |
+| Left tree | Hierarchical **Onboard** (compute) / **Simulator** (emulate) → Card → Core → Unit → Pipe → Slot ([UI-71](../context/decisions/UI.md)) with utilization % bars. Only the root is a group header; nested folders are lane-style expandable rows |
 | Main pane | Gantt / swimlane blocks on a time or **时钟周期** axis |
 | Selection | Click block → bottom **详情** ([event-details](event-details.md) §11.2.8.1) |
 | Dependencies | Curved connectors between related blocks |
@@ -103,7 +103,7 @@ Utilization % per row and nested `ProfilerStep#*` / ISA-like labels in the mocku
 
 | Adapted field | Embed | Columns / notes | Status |
 |---------------|-------|-----------------|--------|
-| `SwimlaneModel` | §11.14 catalog when present (`Communication.json` / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) / SimtWarp*, µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). Without a catalog the native trace is exposed as the one **pipe trace** 流水视图显示 row, so the selector stays visible; a metrics-only pack has none ([DATA-56](../context/decisions/DATA.md)). Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)). AICore utilization Card from `aicore_utilization.json` / `AiCoreOccupancy` ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | `same-path` + CounterTracks + AICore Card |
+| `SwimlaneModel` | §11.14 catalog when present (`CommunicationTrace` / `Communication` / `Occupancy` / `SimtWarpOccupancy` / SimtWarp legacy / [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md), µs, one model per file); else [`PipeTrace.json`](../formats/emulate/PipeTrace.json.md) or `*_tracing_report_*.json` (not critical_path) | Producer converts ticks → µs ([DATA-46](../context/decisions/interim/DATA.md#data-46)). Without a catalog the native trace is exposed as the one **pipe trace** 流水视图显示 row, so the selector stays visible; a metrics-only pack has none ([DATA-56](../context/decisions/DATA.md)). Mem util CounterTracks from Trace `ph:C` ([DATA-57](../context/decisions/DATA.md)). AICore utilization Card from `aicore_utilization.json` / `AiCoreOccupancy` ([DATA-60](../context/decisions/DATA.md) / [UI-66](../context/decisions/UI.md)) | `same-path` + CounterTracks + AICore Card |
 
 <a id="emulate-vm-derivation"></a>
 

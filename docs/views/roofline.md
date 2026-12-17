@@ -3,6 +3,7 @@
 | | |
 |--|--|
 | **Id** | `roofline` |
+| **Title** | `t('roofline')` — **Roofline 性能模型** / **Roofline performance model** ([#292](https://github.com/IdeFrontend/profiling-report/issues/292)) |
 | **Panel / component** | `RooflinePanel` → `src/ui/StatsAside/RooflinePanel/` |
 | **Capability** | `roofline` |
 | **Phase** | M2 |

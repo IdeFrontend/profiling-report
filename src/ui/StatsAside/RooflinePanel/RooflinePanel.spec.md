@@ -43,7 +43,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 
 | Token | Value |
 |-------|--------|
-| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `#ffffff`, Roofline 瓶颈分析) sits outside the raised card |
+| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `#ffffff`, `t('roofline')`: **Roofline 性能模型** / **Roofline performance model**, issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292)) sits outside the raised card |
 | Raised card | Uniform `#262626` for header + plot + tick gutters; `8px` radius; soft inset top highlight (no outer border) |
 | Chart title | **Omitted** inside the card (section-head title only) |
 | Plot well | `#262626` (same as card) |
@@ -66,6 +66,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 [view-models](../../../../specs/core/view-models.spec.md) (PR-VM-009), DATA-37a–f, [roofline](../../../../docs/views/roofline.md).
 
 ## Changelog
+- **2026-12-16** — Issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292): section title `t('roofline')` is **Roofline 性能模型** / **Roofline performance model** (was 瓶颈分析 / bottleneck analysis).
 - **2026-12-16** — Hiding the selected marker's group leaves a hover tip from another group (PR-ROOF-016).
 - **2026-12-16** — Hiding the chart through an ancestor clears the pinned tip (PR-ROOF-016).
 - **2026-12-16** — Removing a series hovered from its roof or legend clears that emphasis (PR-ROOF-016).

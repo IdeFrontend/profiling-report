@@ -12,6 +12,12 @@ describe('i18n', () => {
   it('resolves chrome strings for both locales', () => {
     expect(t('searchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('searchPlaceholder', 'en')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'en')).toBe('Search');
+    expect(t('sourceDiffEnter', 'zh-CN')).toBe('源码对比');
+    expect(t('sourceDiffEnter', 'en')).toBe('Compare source');
+    expect(t('sourceDiffBaseline', 'zh-CN')).toBe('基线：');
+    expect(t('sourceDiffBaseline', 'en')).toBe('Baseline');
     expect(t('resizeLaneGutter', 'en')).toBe('Resize lane gutter');
     expect(t('memoryTopology', 'zh-CN')).toBe('内存拓扑');
     expect(t('fullscreen', 'zh-CN')).toBe('全屏');
@@ -52,8 +58,8 @@ describe('i18n', () => {
     // DATA-65 standalone Speed Of Light section. The labels are localized for
     // both product locales: Cube / Vector stay English unit names, Memory is
     // 内存 in zh-CN; the section title keeps the SOL acronym.
-    expect(t('roofline', 'zh-CN')).toBe('Roofline 瓶颈分析');
-    expect(t('roofline', 'en')).toBe('Roofline bottleneck analysis');
+    expect(t('roofline', 'zh-CN')).toBe('Roofline 性能模型');
+    expect(t('roofline', 'en')).toBe('Roofline performance model');
     expect(t('solTitle', 'zh-CN')).toBe('光速（SOL）[%]');
     expect(t('solTitle', 'en')).toBe('Speed Of Light (SOL) [%]');
     expect(t('solTitle', 'en')).toContain('(SOL)');

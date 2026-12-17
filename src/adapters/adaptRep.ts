@@ -33,6 +33,11 @@ import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { adaptSourceCorrelation } from './sourceCorrelation/adaptSourceCorrelation';
 import { rooflineFromRows } from './roofline';
 import { buildTimelineTraceBundle } from './timelineTraces';
+import {
+  APP_COMMUNICATION_SUMMARY_NAMES,
+  readAppCommunicationSummary,
+  type AppCommunicationDurations,
+} from './readAppCommunicationSummary';
 
 export { rooflineFromRows } from './roofline';
 
@@ -190,6 +195,24 @@ function durationBreakdownFromOpInfo(
     computeUs: compute,
     ...(overlapUs == null ? {} : { overlapUs: Math.max(0, overlapUs) }),
   };
+}
+
+/**
+ * Overlay application Communication jsonl onto the OpInfoSummary bar (DATA-67).
+ * Communication / overlap win when collected; 头开销 stays OpInfoSummary (0 when
+ * the jsonl supplies 通信 and overhead was not collected). 计算 stays remainder.
+ */
+function durationBreakdownWithCommunicationSummary(
+  taskDurationUs: number | undefined,
+  fromOpInfo: DurationBreakdown | undefined,
+  comm: AppCommunicationDurations | undefined,
+): DurationBreakdown | undefined {
+  if (taskDurationUs == null) return undefined;
+  const communicationUs = comm?.communicationUs ?? fromOpInfo?.communicationUs;
+  const overlapUs = comm?.overlapUs ?? fromOpInfo?.overlapUs;
+  const overheadUs =
+    fromOpInfo?.overheadUs ?? (comm?.communicationUs != null ? 0 : undefined);
+  return durationBreakdownFromOpInfo(taskDurationUs, communicationUs, overheadUs, overlapUs);
 }
 
 function optionalText(raw: string | undefined): string | undefined {
@@ -1006,6 +1029,9 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
   // Present CSV fields win per field. An absent name must not wipe a jsonl name,
   // and a finite CSV duration still wins when that name is blank / NA (PR-VM-026).
   const taskDurationUs = fromCsv.taskDurationUs ?? fromJsonl.taskDurationUs;
+  const communicationSummary = readAppCommunicationSummary(
+    payloadByName(payloads, APP_COMMUNICATION_SUMMARY_NAMES),
+  );
   const summary = summaryWithHardwareCoreCount(
     {
       opName: fromCsv.opName ?? fromJsonl.opName,
@@ -1016,15 +1042,11 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
       blockDim: fromCsv.blockDim ?? fromJsonl.blockDim,
       mixBlockDim: fromCsv.mixBlockDim ?? fromJsonl.mixBlockDim,
       ...(taskDurationUs != null ? { taskDurationUs } : {}),
-      durationBreakdown:
-        taskDurationUs == null
-          ? undefined
-          : durationBreakdownFromOpInfo(
-              taskDurationUs,
-              fromJsonl.durationBreakdown?.communicationUs,
-              fromJsonl.durationBreakdown?.overheadUs,
-              fromJsonl.durationBreakdown?.overlapUs,
-            ),
+      durationBreakdown: durationBreakdownWithCommunicationSummary(
+        taskDurationUs,
+        fromJsonl.durationBreakdown,
+        communicationSummary,
+      ),
       aicFlops: fromJsonl.aicFlops,
       aivFlops: fromJsonl.aivFlops,
       aicFlopsTheoretical: fromJsonl.aicFlopsTheoretical,
@@ -1202,11 +1224,9 @@ function swimlaneFromClassicTraceJson(
   }
   const model = chromeTraceToSwimlane(trace, { sourceTimeUnit: 'ns' });
   // Util on flat names first (`laneColorKey` uses Core.*/PIPE suffix); nest keeps leaf util.
-  // Nesting is producer opt-in (`nestCardTree` in trace.json) — never invent for arbitrary .rep.
+  // Nested tree when nestCardTree is set or pid is `groupN.veccoreM` (UI-71); else no-op.
   const withUtil = withPipeLaneUtilizations(model, pipes);
-  return model.metadata?.nestCardTree === true
-    ? nestCardTreeFromFlatCorePipes(withUtil)
-    : withUtil;
+  return nestCardTreeFromFlatCorePipes(withUtil);
 }
 
 /** Map parsed `.rep` embeds → swimlane + report view-models. */
@@ -1236,7 +1256,7 @@ export function adaptPayloads(payloads: Record<string, Uint8Array>): AdaptedRepo
     'CoreTypes.csv': coreTypes ? decodeUtf8(coreTypes) : undefined,
   });
   if (memoryHeatmap) reportModel.memoryHeatmap = memoryHeatmap;
-  // §11.14 catalog (Communication / PipeTrace / SimtWarp) wins over classic trace.json.
+  // §11.14 catalog (Communication / Occupancy / PipeTrace / SimtWarp) wins over classic trace.json.
   const catalog = buildTimelineTraceBundle(payloads, reportModel.pipeOccupancy);
   const swimlaneModel =
     catalog?.swimlaneModel ?? swimlaneFromClassicTraceJson(payloads, reportModel.pipeOccupancy);

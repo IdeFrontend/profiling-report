@@ -33,13 +33,13 @@ interface SwimEvent    {
 }
 ```
 
-**Folder vs leaf:** non-empty `children` ⇒ folder (lane-style gutter row; `events` ignored / `[]`). Otherwise leaf (may paint events; spacer leaves may use `events: []`). A leaf with `counter` is a **CounterTrack** lane: `events` stay `[]`; layout marks `FlatLane.counter`, sets band height to `COUNTER_LANE_HEIGHT` (26px; interval lanes stay `LANE_HEIGHT` 22px), and the Canvas overlay paints a step-after area ([UI-61](../../docs/context/decisions/UI.md) / [DATA-57](../../docs/context/decisions/DATA.md)). A folder with `counterSeries` is a multi-series CounterTrack: when collapsed (`children: []`), it also uses `COUNTER_LANE_HEIGHT` and paints every series overlaid; when expanded, the folder row is chevron-only (`LANE_HEIGHT`) and each child leaf paints one series. Points are `{ t, v, values? }` (`values` = full numeric `ph:C` args for the tip); optional `colorHex` overrides lane paint color. Only `SwimProcess` (Card) uses group-header chrome.
+**Folder vs leaf:** non-empty `children` ⇒ folder (lane-style gutter row; `events` ignored / `[]`). Otherwise leaf (may paint events; spacer leaves may use `events: []`). A leaf with `counter` is a **CounterTrack** lane: `events` stay `[]`; layout marks `FlatLane.counter`, sets band height to `COUNTER_LANE_HEIGHT` (26px; interval lanes stay `LANE_HEIGHT` 22px), and the Canvas overlay paints a step-after area ([UI-61](../../docs/context/decisions/UI.md) / [DATA-57](../../docs/context/decisions/DATA.md)). A folder with `counterSeries` is a multi-series CounterTrack: when collapsed (`children: []`), it also uses `COUNTER_LANE_HEIGHT` and paints every series overlaid; when expanded, the folder row is chevron-only (`LANE_HEIGHT`) and each child leaf paints one series. Points are `{ t, v, values? }` (`values` = full numeric `ph:C` args for the tip); optional `colorHex` overrides lane paint color. Only `SwimProcess` (Onboard / Simulator root after [UI-71](../../docs/context/decisions/UI.md) nest; otherwise a flat Card) uses group-header chrome.
 
 **`skipCardHeaders`:** when `true`, `rebuildLayout` / `contentHeightFromModel` skip Card header rows. Used only for the viewer-built pinned sticky-strip model — never on adapter/producer models.
 
 **Collapsed-group summary events:** `filterCollapsedTree` prunes descendants of collapsed ids and attaches `summaryEvents` — the disjoint union (merged overlapping *and touching* intervals) of every descendant leaf event, sorted by `startTime`. Each summary event carries `taskCount` = the number of leaf tasks merged into its interval. A **single-event** union also keeps that leaf's `name`, source `laneName`, and `sourceEvent` (for select-on-expand). A **multi-event** union keeps `sourceEvents` (the merged leaves, for multi-select-on-expand). Expanded folders omit `summaryEvents`. These gray bars are painted on the collapsed folder's own lane by the renderer, labeled "N tasks" in a dimmed foreground, hover-highlighted, and click-to-expand; the viewer may keep the expanded tree and paint those bars via `setCollapsedIds` without calling `filterCollapsedTree` on the hot path (see [`swimlane-renderer.spec.md`](swimlane-renderer.spec.md)). Producers/adapters do not emit `summaryEvents` — it is viewer-built in the collapse pass.
 
-**Card nesting:** `adaptRep` applies `nestCardTreeFromFlatCorePipes` only when the producer sets `nestCardTree: true` on the trace doc (`sample.rep`). Real traces without the flag stay flat even if thread names look like `CoreN.*/PIPE`.
+**Card nesting:** `adaptRep` / catalog adapt always call `nestCardTreeFromFlatCorePipes`. **Onboard → Card0 → Core → Unit → Pipe** is built when CTEF `pid` is `group{N}.veccore{M}` / `group{N}.aicore{M}` (product compute, no `process_name`; `groupN` is not a Card; [UI-71](../../docs/context/decisions/UI.md)). `CoreN.Unit/PIPE` thread names nest only when the producer sets `nestCardTree: true` (`sample.rep`); leftover such processes then get sequential unused `CardN` names. Real traces with neither the flag nor those pids stay flat (DATA-35: do not invent from `AIV0/PIPE_*`). Emulate uses `nestEmulateHardwareTree` after counters merge (**Simulator → Card → Core → Unit → Pipe → Slot**).
 
 ## Unit contract
 
@@ -79,7 +79,7 @@ interface SwimEvent    {
 1. **PR-SWIM-012**: A flow in a gap under an enclosing slice binds the enclosing event.
 1. **PR-SWIM-013**: Touching X intervals (`end === next.start`) are siblings, not nested.
 1. **PR-SWIM-014**: A collapsed folder in the collapse-filtered tree exposes `summaryEvents` (disjoint union of descendant leaf intervals, each carrying `taskCount` = merged task count; a single-event union also keeps the leaf `name`, source `laneName`, and `sourceEvent`; a multi-event union keeps `sourceEvents` = the merged leaves); an expanded folder omits `summaryEvents`.
-1. **PR-SWIM-015**: Producer `nestCardTree: true` is recorded in `metadata`; absent → no nest flag (adaptRep does not invent Card nesting).
+1. **PR-SWIM-015**: Producer `nestCardTree: true` is recorded in `metadata`; absent → no nest flag. Adapter nest still runs for `groupN.veccoreM` pids (Onboard → Card0); `CoreN.Unit/PIPE` thread names nest only when the flag is set (DATA-35).
 1. **PR-SWIM-016**: `findEventInModel` indexes leaf `events` and collapsed-folder `summaryEvents` once per model identity, then looks up by id in O(1).
 1. **PR-SWIM-017**: Emulate `ph:i` with positive finite `dur` becomes an interval bar and counts toward derived utilization (#207); missing/zero `dur` is PR-SWIM-018 instead.
 1. **PR-SWIM-018**: Instant `ph:i` (finite `ts`, no/zero `dur`) becomes a duration-0 event (#205); s/f stays on the enclosing interval.
@@ -98,6 +98,7 @@ interface SwimEvent    {
 DATA-35 — Lane hierarchy; use producer thread_name as-is; nesting only via explicit `children`.
 
 ## Changelog
+- **2026-12-16** — PR-SWIM-015: `CoreN.Unit/PIPE` nest stays producer `nestCardTree` opt-in; `groupN.veccoreM` pid fold is unconditional. Collapse keeps the first sorted Core folder open (`Core0_0`).
 - **2026-11-20** — #205: swimlane-model paint wording aligned with PR-RENDER-064 (additive + count-hit; not source-over).
 - **2026-11-18** — #205: duration-0 encode is next-float32 not ≥1 ns (PR-RENDER-065); model still emits duration 0. (Earlier same-day note said source-over `tickChunks`; superseded by unified additive mesh.)
 - **2026-11-18** — PR-SWIM-018: non-finite `ts`/`dur` dropped; s/f at a duration-0 timestamp stays on the positive-duration interval that contains it, including that interval's inclusive end.

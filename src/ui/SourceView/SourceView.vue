@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SourceFrameTarget } from '../../adapters/sourceCorrelation/resolveSourceFrame';
-import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
+import { isMissingSourceEmbed, sourceResolveRequests } from '../../adapters/sourceCorrelation/resolveSourceFile';
+import type {
+  SourceCorrelationModel,
+  SourceFileModel,
+  SourceLineMetrics,
+} from '../../domain/types';
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 import ToolbarSearch from '../ReportToolbar/ToolbarSearch.vue';
 import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import asmEmptyImage from './assets/835_462.png';
+import sourceEmptyImage from './assets/835_370.png';
+import importIcon from './assets/835_5.svg';
+import incompleteIcon from './assets/840_358.svg';
+import incompleteCloseIcon from './assets/840_363.svg';
 import AsmTablePane from './AsmTablePane.vue';
 import { paneBarsUseTwoLines } from './paneBarLayout';
 import SourcePillSelect from './SourcePillSelect.vue';
@@ -47,7 +57,7 @@ const props = withDefaults(
     locale?: string;
     suduWorkerUrl?: string;
     userGuideUrl?: string;
-    /** Show the workspace picker button (at least one file needs source text). */
+    /** Show the workspace picker button when a workspace pick hook is available. */
     workspaceAvailable?: boolean;
   }>(),
   {
@@ -72,7 +82,12 @@ type PaneApi = {
   stepSearch?: (dir: 1 | -1) => void;
 };
 
+const workspacePickable = computed(
+  () => props.workspaceAvailable && sourceResolveRequests(props.model).length > 0,
+);
 const selectedFileId = ref(props.model.files[0]?.id ?? '');
+/** Sudu boot error; the pane bar hides its workspace pick while it is set. */
+const suduLoadError = ref<string | null>(null);
 const sourceNavigateBy = ref(
   firstListedNavigate(
     props.model.navigateBy,
@@ -112,6 +127,8 @@ const showFileMatch = ref(false);
 
 /** Last `{fileId}:{line}` applied from `focus`, so a manual file change is left alone. */
 let appliedFocusKey = '';
+/** File the user picked by hand; a same-session model refresh must not blank it. */
+let explicitPickId: string | null = null;
 
 function focusKey(focus: SourceFrameTarget | null | undefined): string {
   return focus ? `${focus.fileId}:${focus.line}` : '';
@@ -120,8 +137,11 @@ function focusKey(focus: SourceFrameTarget | null | undefined): string {
 function clearFocusCaret() {
   appliedFocusKey = '';
   sourceLine.value = null;
+  sourceDocRow.value = null;
+  sourceOnGap.value = false;
   asmLine.value = null;
   syncOrigin.value = null;
+  showFileMatch.value = false;
   sourcePane.value?.clearLine?.();
   asmPane.value?.clearLine?.();
 }
@@ -152,19 +172,30 @@ watch(
     // keep caret, search, and file selection. A new session (operator / load /
     // host report swap) always resets, even when basenames still match.
     const sameSession = prevSession === props.session;
+    if (!sameSession) explicitPickId = null;
     const sameShape =
       prevModel != null &&
       prevModel.files.length === m.files.length &&
       prevModel.files.every((f, i) => f.id === m.files[i]?.id) &&
       prevModel.assembly.id === m.assembly.id;
-    if (sameSession && sameShape && m.files.some((f) => f.id === selectedFileId.value)) {
+    const selected = m.files.find((f) => f.id === selectedFileId.value);
+    const selectionBlank =
+      selected != null &&
+      isMissingSourceEmbed(selected.text) &&
+      m.files.some((f) => !isMissingSourceEmbed(f.text));
+    if (sameSession && sameShape && selected != null && !selectionBlank) {
       return;
     }
-    selectedFileId.value = m.files[0]?.id ?? '';
-    sourceNavigateBy.value = firstListedNavigate(
-      m.navigateBy,
-      m.files[0] ? visibleMetricsColumns(m.files[0]) : [],
-    );
+    const firstReal = m.files.find((f) => !isMissingSourceEmbed(f.text)) ?? m.files[0];
+    // An explicit pick of a placeholder survives a same-session model refresh;
+    // a session change still resets to the first file that has real source.
+    if (!(sameSession && selectionBlank && selected?.id === explicitPickId)) {
+      selectedFileId.value = firstReal?.id ?? '';
+      sourceNavigateBy.value = firstListedNavigate(
+        m.navigateBy,
+        firstReal ? visibleMetricsColumns(firstReal) : [],
+      );
+    }
     asmNavigateBy.value = firstListedNavigate(m.navigateBy, visibleMetricsColumns(m.assembly));
     sourceLine.value = null;
     asmLine.value = null;
@@ -178,6 +209,7 @@ watch(
     syncOrigin.value = null;
     showFileMatch.value = false;
     sourceView.value = 'both';
+    selectedPane.value = 'source';
     appliedFocusKey = '';
     applyFocus();
   },
@@ -214,6 +246,13 @@ function sourceMappedAsm(file: SourceFileModel | null | undefined, line: number)
 
 function onSourceCaretDoc(row: number | null) {
   sourceDocRow.value = row;
+  // Only the no-content card clears the row; a real file's clearLine is transient, so keep its table row.
+  if (row == null && sourceNoContentCard.value) {
+    sourceLine.value = null;
+    // The asm pane can still be mounted beside the card; a row it no longer maps must go.
+    asmLine.value = null;
+    asmPane.value?.clearLine?.();
+  }
   const layout = sourceFile.value && row != null ? sparseLayout(sourceFile.value) : null;
   const at = row == null || !layout ? -1 : (layout[row - 1] ?? 0);
   sourceOnGap.value = at === 0;
@@ -221,6 +260,8 @@ function onSourceCaretDoc(row: number | null) {
 
 /** File picker only — asm→source correlation may change `selectedFileId` without reset. */
 function onSourceFileChange(fileId: string) {
+  // An explicit pick wins over the reset: it stays until the session changes.
+  explicitPickId = fileId;
   selectedFileId.value = fileId;
   sourceLine.value = null;
   sourceDocRow.value = null;
@@ -234,6 +275,27 @@ function onSourceFileChange(fileId: string) {
 const sourceFile = computed<SourceFileModel | null>(() => {
   return props.model.files.find((f) => f.id === selectedFileId.value) ?? props.model.files[0] ?? null;
 });
+/** Placeholder file with no canvas text: the pane shows a card instead of the bar pick. */
+const sourceNoContentCard = computed(
+  () => !!sourceFile.value && isMissingSourceEmbed(sourceFile.value.text),
+);
+
+/** Per-file dismissal of the incomplete-source banner; component-local by design. */
+const dismissedIncompleteBannerFiles = ref(new Set<string>());
+const showIncompleteSourceBanner = computed(() => {
+  const file = sourceFile.value;
+  return (
+    !!file &&
+    !sourceNoContentCard.value &&
+    file.sparse === true &&
+    !dismissedIncompleteBannerFiles.value.has(file.id)
+  );
+});
+
+function dismissIncompleteSourceBanner() {
+  const id = sourceFile.value?.id;
+  if (id) dismissedIncompleteBannerFiles.value.add(id);
+}
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -284,12 +346,6 @@ function selectPane(pane: 'source' | 'asm') {
   selectedPane.value = pane;
 }
 
-function metricValue(file: SourceFileModel, line: number, colId: string): number {
-  const row = file.lines.find((l) => l.line === line);
-  const v = row?.values[colId];
-  return typeof v === 'number' ? v : 0;
-}
-
 /**
  * Rows with Navigate By data, ordered by value.
  * Ascending visits the earlier line first on a tie; descending visits the later line first.
@@ -297,7 +353,10 @@ function metricValue(file: SourceFileModel, line: number, colId: string): number
 function hotLines(file: SourceFileModel, col: string, desc: boolean): number[] {
   const rows = file.lines
     .filter((l) => hasNavigateData(l.values[col]))
-    .map((l) => ({ line: l.line, value: metricValue(file, l.line, col) }));
+    .map((l) => {
+      const v = l.values[col];
+      return { line: l.line, value: typeof v === 'number' ? v : 0 };
+    });
   rows.sort((a, b) => {
     if (a.value !== b.value) return desc ? b.value - a.value : a.value - b.value;
     return desc ? b.line - a.line : a.line - b.line;
@@ -438,11 +497,6 @@ function selectedCaret(): number | null {
   return sourceLine.value;
 }
 
-function lineHasNavigateData(file: SourceFileModel, line: number, col: string): boolean {
-  const row = file.lines.find((l) => l.line === line);
-  return hasNavigateData(row?.values[col]);
-}
-
 /**
  * Next/previous data row relative to a gap caret. The stale source line is
  * the row just left, so stepping from it skips that row.
@@ -450,9 +504,11 @@ function lineHasNavigateData(file: SourceFileModel, line: number, col: string): 
 function stepFromGap(file: SourceFileModel, col: string, docRow: number, dir: 1 | -1): number | null {
   const layout = sparseLayout(file);
   if (!layout) return null;
+  const valuesByLine = new Map<number, SourceLineMetrics['values']>();
+  for (const line of file.lines) valuesByLine.set(line.line, line.values);
   const data = layout
     .map((line, i) => ({ line, doc: i + 1 }))
-    .filter((r) => r.line > 0 && lineHasNavigateData(file, r.line, col));
+    .filter((r) => r.line > 0 && hasNavigateData(valuesByLine.get(r.line)?.[col]));
   if (dir === 1) return data.find((r) => r.doc > docRow)?.line ?? null;
   for (let i = data.length - 1; i >= 0; i--) {
     if (data[i]!.doc < docRow) return data[i]!.line;
@@ -562,9 +618,11 @@ const sourceFileOptions = computed(() =>
   props.model.files.map((f) => ({ id: f.id, label: f.path })),
 );
 
-const asmFileOptions = computed(() => [
-  { id: props.model.assembly.id, label: props.model.assembly.path },
-]);
+const asmFileOptions = computed(() =>
+  props.model.assembly.lines.length
+    ? [{ id: props.model.assembly.id, label: props.model.assembly.path }]
+    : [],
+);
 
 const sourceNavigateOptions = computed(() =>
   navigateOptions(
@@ -574,7 +632,9 @@ const sourceNavigateOptions = computed(() =>
 );
 
 const asmNavigateOptions = computed(() =>
-  navigateOptions(props.model.navigateBy, navigableMetricsColumns(props.model.assembly)),
+  props.model.assembly.lines.length
+    ? navigateOptions(props.model.navigateBy, navigableMetricsColumns(props.model.assembly))
+    : [],
 );
 
 /**
@@ -623,15 +683,41 @@ const panesEl = ref<HTMLElement | null>(null);
 const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
-function paneBarBox(bar: HTMLElement): { lead: number; nav: number; available: number } | null {
+/**
+ * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
+ * `min-width: 0` so the button can shrink. The probe still counts this floor:
+ * reading the wrapped min-width would let a short label unwrap a bar the
+ * 96px button does not fit.
+ */
+const SOURCE_PICK_MIN_PX = 96;
+
+function paneBarBox(bar: HTMLElement): { lead: number; nav: number; pick: number; available: number } | null {
   const lead = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-lead');
   const nav = bar.querySelector<HTMLElement>('.pr-source-view__pane-bar-nav');
   if (!lead || !nav) return null;
+  const pick = bar.querySelector<HTMLElement>('.pr-source-view__workspace-pick');
   const style = getComputedStyle(bar);
   const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  const width = (el: HTMLElement) => el.getBoundingClientRect().width;
+  // Natural width: a grown or shrunk pick must keep the single-row decision.
+  // scrollWidth only helps while shrunk, so measure the text itself when possible.
+  const pickNatural = (() => {
+    if (!pick) return 0;
+    const range = document.createRange();
+    range.selectNodeContents(pick);
+    const text = range.getBoundingClientRect().width;
+    const pickStyle = getComputedStyle(pick);
+    const chrome = (parseFloat(pickStyle.paddingLeft) || 0) + (parseFloat(pickStyle.paddingRight) || 0)
+      + (parseFloat(pickStyle.borderLeftWidth) || 0) + (parseFloat(pickStyle.borderRightWidth) || 0);
+    const content = !(text > 0)
+      ? width(pick) + Math.max(0, pick.scrollWidth - pick.clientWidth)
+      : text + chrome;
+    return Math.max(content, SOURCE_PICK_MIN_PX);
+  })();
   return {
-    lead: lead.offsetWidth,
-    nav: nav.offsetWidth,
+    lead: width(lead),
+    nav: width(nav),
+    pick: pickNatural,
     available: Math.max(0, bar.clientWidth - pad),
   };
 }
@@ -654,7 +740,7 @@ function bindPaneBarObserver() {
   if (!root || typeof ResizeObserver === 'undefined') return;
   paneBarObserver = new ResizeObserver(() => syncPaneBars());
   paneBarObserver.observe(root);
-  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav')
+  root.querySelectorAll('.pr-source-view__pane-bar, .pr-source-view__pane-bar-lead, .pr-source-view__pane-bar-nav, .pr-source-view__workspace-pick')
     .forEach((el) => paneBarObserver?.observe(el));
 }
 
@@ -664,8 +750,29 @@ function refreshChromeHost() {
 }
 
 watch(
-  () => [selectedFileId.value, props.model.assembly.path, sourceNavigateBy.value, asmNavigateBy.value],
-  () => { void nextTick(syncPaneBars); },
+  () => [
+    selectedFileId.value,
+    props.model.assembly.path,
+    sourceNavigateBy.value,
+    asmNavigateBy.value,
+    workspacePickable.value,
+    suduLoadError.value,
+    sourceNoContentCard.value,
+    // zh → en lengthens the import label; the bars must remeasure without a resize.
+    props.locale,
+  ],
+  () => {
+    // A boot failure removes the canvas: drop the caret row it can no longer paint.
+    if (suduLoadError.value) {
+      sourceLine.value = null;
+      sourceDocRow.value = null;
+    }
+    // The pick mounts or unmounts with these sources, so re-observe it too.
+    void nextTick(() => {
+      syncPaneBars();
+      bindPaneBarObserver();
+    });
+  },
 );
 
 /** Scroll a just-mounted SASS pane to the caret, or the file-match row when there is none. */
@@ -684,7 +791,7 @@ watch(sourceView, (mode, prev) => {
   void nextTick(() => {
     syncPaneBars();
     bindPaneBarObserver();
-    if (mode === 'asm') syncOrigin.value = null;
+    if (mode !== 'asm') syncOrigin.value = null;
     if (prev === 'source') revealMountedAsm();
   });
 });
@@ -741,12 +848,14 @@ onBeforeUnmount(() => {
           :model-value="sourceView"
           :options="sourceViewOptions"
           test-id="source-view-select"
+          :locale="locale"
           @update:model-value="setSourceView"
         />
 
         <ToolbarSearch
           :model-value="searchQuery"
           :locale="locale"
+          :placeholder="t('sourceSearchPlaceholder', locale)"
           input-test-id="source-search"
           clear-test-id="source-search-clear"
           icon-test-id="source-search-magnifier"
@@ -852,19 +961,9 @@ onBeforeUnmount(() => {
               :model-value="selectedFileId"
               :options="sourceFileOptions"
               test-id="source-file-select"
+              :locale="locale"
               @update:model-value="onSourceFileChange"
             />
-            <button
-              v-if="workspaceAvailable"
-              type="button"
-              class="pr-source-view__icon-btn pr-icon-tip"
-              data-testid="source-workspace-pick"
-              :aria-label="t('sourceWorkspacePick', locale)"
-              :title="t('sourceWorkspacePick', locale)"
-              @click="emit('pick-workspace')"
-            >
-              <PrIcon name="add-baseline" />
-            </button>
           </div>
           <div class="pr-source-view__pane-bar-break" />
           <div class="pr-source-view__pane-bar-nav">
@@ -873,9 +972,26 @@ onBeforeUnmount(() => {
               :model-value="sourceNavigateBy"
               :options="sourceNavigateOptions"
               test-id="source-navigate-by"
+              :locale="locale"
               @update:model-value="setSourceNavigateBy"
             />
           </div>
+          <button
+            v-if="workspacePickable && suduLoadError == null"
+            type="button"
+            class="pr-source-view__workspace-pick"
+            data-testid="source-workspace-hint"
+            :aria-label="t('sourceImport', locale)"
+            :title="t('sourceImport', locale)"
+            @click="emit('pick-workspace')"
+          >
+            <img
+              :src="importIcon"
+              alt=""
+              class="pr-source-view__workspace-icon"
+            />
+            {{ t('sourceImport', locale) }}
+          </button>
         </div>
         <!-- v930-source: # + Source ≈ 63% of the left pane; metrics strip takes the rest. -->
         <SuduCodePane
@@ -889,9 +1005,80 @@ onBeforeUnmount(() => {
           :correlated-lines="correlatedSource"
           :search-query="trimmedSearch"
           :editor-ratio="0.62"
+          :workspace-available="workspacePickable"
+          :locale="locale"
           @update:current-line="onSourceLine"
           @update:caret-doc="onSourceCaretDoc"
+          @update:load-error="suduLoadError = $event"
+          @pick-workspace="emit('pick-workspace')"
         />
+        <div
+          v-else
+          class="pr-source-view__pane-body pr-source-view__empty-card"
+          data-testid="source-view-empty-source"
+          role="group"
+          :aria-label="t('sourceMissingSource', locale)"
+        >
+          <img
+            :src="sourceEmptyImage"
+            alt=""
+            class="pr-source-view__empty-image"
+          />
+          <span class="pr-source-view__empty-title">{{ t('sourceMissingSource', locale) }}</span>
+          <span class="pr-source-view__empty-hint">{{ t('sourceImportHintBefore', locale) }}<button
+            v-if="workspacePickable"
+            type="button"
+            class="pr-source-view__empty-link"
+            data-testid="source-view-source-workspace-pick"
+            :title="t('sourceWorkspacePick', locale)"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-workspace')"
+          >{{ t('sourceImport', locale) }}</button>{{ t('sourceImportHintAfter', locale) }}</span>
+        </div>
+        <div
+          v-if="showIncompleteSourceBanner"
+          class="pr-source-view__incomplete-banner"
+          data-testid="source-incomplete-banner"
+          role="status"
+        >
+          <div class="pr-source-view__incomplete-lead">
+            <img
+              :src="incompleteIcon"
+              alt=""
+              class="pr-source-view__incomplete-icon"
+            />
+            <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
+            <button
+              v-if="workspacePickable"
+              type="button"
+              class="pr-source-view__incomplete-action"
+              data-testid="source-incomplete-import"
+              @click="emit('pick-workspace')"
+            >{{ t('sourceImport', locale) }}</button>
+          </div>
+          <div class="pr-source-view__incomplete-trail">
+            <button
+              type="button"
+              class="pr-source-view__incomplete-action"
+              data-testid="source-incomplete-dismiss"
+              @click="dismissIncompleteSourceBanner"
+            >{{ t('sourceIncompleteDismiss', locale) }}</button>
+            <button
+              type="button"
+              class="pr-source-view__incomplete-close"
+              data-testid="source-incomplete-close"
+              :aria-label="t('sourceIncompleteDismiss', locale)"
+              :title="t('sourceIncompleteDismiss', locale)"
+              @click="dismissIncompleteSourceBanner"
+            >
+              <img
+                :src="incompleteCloseIcon"
+                alt=""
+                class="pr-source-view__incomplete-icon"
+              />
+            </button>
+          </div>
+        </div>
       </div>
       <div
         v-if="sourceView !== 'source'"
@@ -907,9 +1094,10 @@ onBeforeUnmount(() => {
           <div class="pr-source-view__pane-bar-lead">
             <SourcePillSelect
               :caption="t('sourceFile', locale)"
-              :model-value="model.assembly.id"
+              :model-value="model.assembly.lines.length ? model.assembly.id : ''"
               :options="asmFileOptions"
               test-id="source-asm-select"
+              :locale="locale"
             />
           </div>
           <div class="pr-source-view__pane-bar-break" />
@@ -919,9 +1107,26 @@ onBeforeUnmount(() => {
               :model-value="asmNavigateBy"
               :options="asmNavigateOptions"
               test-id="source-asm-navigate-by"
+              :locale="locale"
               @update:model-value="setAsmNavigateBy"
             />
           </div>
+          <button
+            v-if="workspacePickable && suduLoadError == null"
+            type="button"
+            class="pr-source-view__workspace-pick"
+            data-testid="source-asm-workspace-hint"
+            :aria-label="t('sourceImport', locale)"
+            :title="t('sourceImport', locale)"
+            @click="emit('pick-workspace')"
+          >
+            <img
+              :src="importIcon"
+              alt=""
+              class="pr-source-view__workspace-icon"
+            />
+            {{ t('sourceImport', locale) }}
+          </button>
         </div>
         <!-- SASS: Address + Assembly are table cells (sketch) — no Sudu editor. -->
         <AsmTablePane
@@ -929,19 +1134,36 @@ onBeforeUnmount(() => {
           ref="asmPane"
           class="pr-source-view__pane-body"
           :file="model.assembly"
+          :locale="locale"
           :current-line="asmLine"
           :correlated-lines="correlatedAsm"
           :match-lines="asmMatchLines"
           :search-query="trimmedSearch"
           @update:current-line="onAsmLine"
         />
-        <p
+        <div
           v-else
-          class="pr-source-view__pane-body pr-source-view__asm-empty"
+          class="pr-source-view__pane-body pr-source-view__empty-card"
           data-testid="asm-empty"
+          role="group"
+          :aria-label="t('sourceMissingAsm', locale)"
         >
-          {{ t('sourceAsmEmpty', locale) }}
-        </p>
+          <img
+            :src="asmEmptyImage"
+            alt=""
+            class="pr-source-view__empty-image"
+          />
+          <span class="pr-source-view__empty-title">{{ t('sourceMissingAsm', locale) }}</span>
+          <span class="pr-source-view__empty-hint">{{ t('sourceImportHintBefore', locale) }}<button
+            v-if="workspacePickable"
+            type="button"
+            class="pr-source-view__empty-link"
+            data-testid="source-view-asm-workspace-pick"
+            :title="t('sourceWorkspacePick', locale)"
+            :aria-label="t('sourceWorkspacePick', locale)"
+            @click="emit('pick-workspace')"
+          >{{ t('sourceImport', locale) }}</button>{{ t('sourceImportHintAfter', locale) }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -1015,6 +1237,13 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__pane-bar {
+  --pr-src-label: #b3b3b3;
+  --pr-src-text: #999999;
+  --pr-src-bg-control: #ffffff0d;
+  --pr-src-control-h: 28px;
+  --pr-src-control-radius: 4px;
+  --pr-src-pill-border: transparent;
+
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
@@ -1023,6 +1252,7 @@ onBeforeUnmount(() => {
   padding: 5px 10px;
   background: var(--pr-src-bg-deep);
   min-width: 0;
+  font-size: 13px;
 }
 
 .pr-source-view__pane-bar-lead,
@@ -1046,12 +1276,59 @@ onBeforeUnmount(() => {
   display: block;
 }
 
-/* One 8px row gap. A zero-height flex break would add row-gap on both sides. */
+/* One 8px row gap. A zero-height flex break would add row-gap on both sides.
+   Cap nav so the 10px gap and a visible pick still fit the wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
+  max-width: calc(100% - 48px);
+}
+
+/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row.
+   The 8px top margin matches the nav row so both sit on the same baseline. */
+.pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Closed-control pill size lives on SourcePillSelect (shared with heat view picker). */
+
+/* Pane-bar import button: 96px is the Chinese design floor; longer labels grow. */
+.pr-source-view__workspace-pick {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 96px;
+  margin-left: auto;
+  height: var(--pr-src-control-h, 28px);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #363636;
+  color: #b3b3b3;
+  font-family: var(--pr-src-ui-font);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-source-view__workspace-pick:hover {
+  background: #404040;
+}
+
+.pr-source-view__workspace-icon {
+  flex: 0 0 13px;
+  width: 13px;
+  height: 13px;
+}
 
 .pr-source-view__actions {
   display: inline-flex;
@@ -1107,11 +1384,72 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 50%;
   min-width: 0;
   min-height: 0;
+}
+
+.pr-source-view__incomplete-banner {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: max-content;
+  min-width: 421px;
+  max-width: calc(100% - 16px);
+  height: 26px;
+  padding: 3px 4px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: #1f1f1f;
+  color: #e6e6e6;
+  font-size: 13px;
+  line-height: 20px;
+  transform: translateX(-50%);
+}
+
+.pr-source-view__incomplete-lead,
+.pr-source-view__incomplete-trail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.pr-source-view__incomplete-icon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.pr-source-view__incomplete-action,
+.pr-source-view__incomplete-close {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.pr-source-view__incomplete-action {
+  color: #317af7;
+  white-space: nowrap;
+}
+
+.pr-source-view__incomplete-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pr-source-view__pane-body {
@@ -1128,13 +1466,47 @@ onBeforeUnmount(() => {
   border-color: var(--pr-src-accent, #3078f0);
 }
 
-.pr-source-view__asm-empty {
+.pr-source-view__empty-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  color: #b3b3b3;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.pr-source-view__empty-image {
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+}
+
+.pr-source-view__empty-title {
+  margin-top: 8px;
+  color: #b3b3b3;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.pr-source-view__empty-hint {
+  margin-top: 4px;
+}
+
+.pr-source-view__empty-link {
   margin: 0;
-  padding: 16px;
-  color: var(--pr-src-label);
-  text-align: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #317af7;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.pr-source-view__empty-link:focus-visible {
+  outline: 1px solid var(--pr-accent, #5291ff);
+  outline-offset: 2px;
 }
 </style>

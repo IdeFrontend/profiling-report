@@ -9,7 +9,7 @@ import { FIXED_TIP_OFFSET_PX, placeFixedTip } from '../../placeFixedTip';
  * DATA-65 Speed Of Light card. Bars come straight from the producer's
  * `SpeedOfLightData.csv` (Cube / Vector / Memory, each metric calculated
  * independently) — never derived from Roofline metrics. The panel is its own
- * StatsAside section, not a tab of the Roofline bottleneck analysis.
+ * StatsAside section, not a tab of the Roofline performance model.
  */
 const props = defineProps<{
   model: SpeedOfLightModel;
