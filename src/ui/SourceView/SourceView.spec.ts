@@ -2342,6 +2342,8 @@ describe('SourceView', () => {
     expect(viewSrc).toMatch(/\.pr-source-view__views-row\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(viewSrc).toMatch(/\.pr-source-view__views-row\s*\{[^}]*overflow-x:\s*clip/);
     expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*flex:\s*0 0 auto/);
+    expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*justify-content:\s*flex-end/);
     expect(viewSrc).toMatch(/\.pr-source-view__icon-btn\s*\{[^}]*flex:\s*0 0 auto/);
     expect(pillSrc).toMatch(/\.pr-source-view__field\s*\{[^}]*min-width:\s*44px[^}]*overflow:\s*hidden/);
     expect(pillSrc).toMatch(/\.pr-source-view__field > label\s*\{[^}]*min-width:\s*0[^}]*text-overflow:\s*ellipsis/);

@@ -1874,7 +1874,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   margin-left: auto;
   max-width: 200px;
   height: 28px;
-  min-width: 0;
+  min-width: min(96px, 100%);
   padding: 0 10px;
   border: 0;
   border-radius: 4px;
