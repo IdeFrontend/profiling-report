@@ -428,6 +428,9 @@ let pendingScroll: { devicePos: number; dpr: number } | null = null;
 let pendingScrollRow: number | null = null;
 /** A pre-boot table scroll must emit at boot even when its adopted offset is zero. */
 let preBootUserScroll = false;
+/** Last scroll offsets observed from the metrics table; filters horizontal-only events. */
+let lastTableScrollTop = 0;
+let lastTableScrollLeft = 0;
 /** Pointer gesture window: a moved press is a drag and must keep its selection. */
 let pointerDown = false;
 let pointerMoved = false;
@@ -693,6 +696,17 @@ function onMetricsScrollLeft(left: number): void {
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
   if (!scroll) return;
+  const top = scroll.scrollTop;
+  const left = scroll.scrollLeft;
+  const verticalChanged = top !== lastTableScrollTop;
+  const horizontalChanged = left !== lastTableScrollLeft;
+  // Horizontal scroll shares the same event; it must not clear vertical state.
+  if (!verticalChanged && horizontalChanged) {
+    lastTableScrollLeft = left;
+    return;
+  }
+  if (verticalChanged) lastTableScrollTop = top;
+  lastTableScrollLeft = left;
   if (!view) {
     // A user scroll before boot wins over a pre-boot jump or seed.
     pendingScrollRow = null;
@@ -1100,7 +1114,11 @@ function bindTableScroll(): void {
   if (tableScrollEl.value) return;
   tableScrollEl.value =
     rootEl.value?.querySelector<HTMLElement>('[data-testid="source-metrics-scroll"]') ?? null;
-  tableScrollEl.value?.addEventListener('scroll', onTableScroll);
+  if (tableScrollEl.value) {
+    lastTableScrollTop = tableScrollEl.value.scrollTop;
+    lastTableScrollLeft = tableScrollEl.value.scrollLeft;
+    tableScrollEl.value.addEventListener('scroll', onTableScroll);
+  }
 }
 
 /** The metrics table owns the gutter measurement; the head mirrors its value. */
