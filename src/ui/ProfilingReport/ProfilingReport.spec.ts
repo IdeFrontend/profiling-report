@@ -1810,7 +1810,7 @@ describe('ProfilingReport scaffold', () => {
         capabilities: [],
         timelineTraces: [
           { id: 'communication', embedName: 'Communication.json' },
-          { id: 'occupancy', embedName: 'Occupancy.json' },
+          { id: 'occupancy', embedName: 'AicoreOccupancy.json' },
           { id: 'warpOccupy', embedName: 'SimtWarpOccupy.json' },
           { id: 'pipeTrace', embedName: 'PipeTrace.json' },
         ],

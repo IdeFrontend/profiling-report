@@ -35,9 +35,9 @@ Time units in CSVs are typically **microseconds** (`*(us)`). Bandwidth columns u
 | [`L2Cache.csv`](L2Cache.csv.md) | — | Cache tab / L2 hit-rate panels |
 | [`ResourceConflictRatio.csv`](ResourceConflictRatio.csv.md) | — | Stall/conflict insights in details |
 | [`trace.json`](trace.json.md) | Swimlane lanes and event intervals (legacy when no §11.14 catalog file) | Dependency overlays if args provide them; markers |
-| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / Occupancy / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
+| [`PipeTrace.json`](PipeTrace.json.md) | Swimlane (µs); 流水视图显示 option **pipe trace** | Multi-trace switch with Communication / AicoreOccupancy / SimtWarp ([DATA-56](../../context/decisions/DATA.md)) |
 | [`CommunicationTrace.json`](CommunicationTrace.json.md) / legacy [`Communication.json`](Communication.json.md) | Swimlane (µs); option **communication 通信** | Same catalog; Communication Section (application) |
-| [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
+| [`AicoreOccupancy.json`](AicoreOccupancy.json.md) / legacy [`Occupancy.json`](Occupancy.json.md) | Swimlane (µs); option **occupancy** (AICore / task / block) | Same catalog; any kernel Section — not PIPE 占用率 |
 | [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) / legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md) / `simt_warp_occupancy.json` | Swimlane (µs); option **warp occupy** | Same catalog; Occupancy Section |
 | [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | Duration bar 通信 / 通算重叠 overlay; 计算 stays remainder ([DATA-67](../../context/decisions/DATA.md) / PR-VM-026b) | Application Communication per-device times |
 | [`summary.db`](summary.db.md) | Source PC sampling + SourceCounter named metrics ([DATA-68](../../context/decisions/DATA.md) / PR-SRC-022); unit map [DATA-66](../../context/decisions/DATA.md) | See [COLLECTION_SECTIONS](COLLECTION_SECTIONS.md) |
