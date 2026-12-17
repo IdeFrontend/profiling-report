@@ -990,7 +990,7 @@ onBeforeUnmount(() => {
               alt=""
               class="pr-source-view__workspace-icon"
             />
-            {{ t('sourceImport', locale) }}
+            <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
         </div>
         <!-- v930-source: # + Source ≈ 63% of the left pane; metrics strip takes the rest. -->
@@ -1125,7 +1125,7 @@ onBeforeUnmount(() => {
               alt=""
               class="pr-source-view__workspace-icon"
             />
-            {{ t('sourceImport', locale) }}
+            <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
         </div>
         <!-- SASS: Address + Assembly are table cells (sketch) — no Sudu editor. -->
@@ -1332,6 +1332,13 @@ onBeforeUnmount(() => {
   flex: 0 0 13px;
   width: 13px;
   height: 13px;
+}
+
+.pr-source-view__workspace-pick-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pr-source-view__actions {
