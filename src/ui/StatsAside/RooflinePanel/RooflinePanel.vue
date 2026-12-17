@@ -584,6 +584,22 @@ function onViewportChange() {
   if (pinned) anchorSelectedTip();
 }
 
+/** A `display: none` ancestor does not fire window resize. The card's box going to zero does. */
+let cardResizeObserver: ResizeObserver | null = null;
+
+function bindChartCardResize(card: HTMLElement | null) {
+  cardResizeObserver?.disconnect();
+  cardResizeObserver = null;
+  if (!card || typeof ResizeObserver === 'undefined') return;
+  cardResizeObserver = new ResizeObserver((entries) => {
+    if (!selectedMarker.value) return;
+    const box = entries[0]?.contentRect;
+    if (box && box.width > 0 && box.height > 0) return;
+    anchorSelectedTip();
+  });
+  cardResizeObserver.observe(card);
+}
+
 function onDocumentClick(e: MouseEvent) {
   const sel = selectedMarker.value;
   if (!sel) return;
@@ -921,6 +937,7 @@ function bindAsideScroll(el: HTMLElement | null) {
 }
 
 watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
+watch(chartCardEl, (card) => bindChartCardResize(card), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
   if (!body && hoverTip.value) {
@@ -976,6 +993,8 @@ onMounted(() => {
   document.addEventListener('keydown', onDocumentKeydown);
 });
 onBeforeUnmount(() => {
+  cardResizeObserver?.disconnect();
+  cardResizeObserver = null;
   window.removeEventListener('resize', onViewportChange);
   document.removeEventListener('click', onDocumentClick);
   document.removeEventListener('keydown', onDocumentKeydown);

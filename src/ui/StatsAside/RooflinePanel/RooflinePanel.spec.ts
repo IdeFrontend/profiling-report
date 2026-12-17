@@ -988,6 +988,60 @@ describe('RooflinePanel', () => {
     ).toBe('true');
   });
 
+  it('PR-ROOF-016: a display:none ancestor clears the pinned tip without a resize event', async () => {
+    let observed: Element | null = null;
+    let notify: ResizeObserverCallback = () => {};
+    class BoxObserver {
+      constructor(cb: ResizeObserverCallback) {
+        notify = cb;
+      }
+      observe(el: Element) {
+        observed = el;
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', BoxObserver);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    try {
+      const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: host });
+      await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });
+      await nextTick();
+      const tip = () => document.querySelector('[data-testid="roofline-tooltip"]');
+      expect(tip()?.getAttribute('data-pinned')).toBe('true');
+      expect(observed).toBe(wrapper.get('.pr-roofline__card').element);
+      const box = (width: number, height: number) =>
+        [
+          {
+            contentRect: {
+              width,
+              height,
+              x: 0,
+              y: 0,
+              top: 0,
+              left: 0,
+              right: width,
+              bottom: height,
+              toJSON() {
+                return {};
+              },
+            },
+          },
+        ] as unknown as ResizeObserverEntry[];
+      notify(box(10, 10), {} as ResizeObserver);
+      await nextTick();
+      expect(tip()).toBeTruthy();
+      host.style.display = 'none';
+      notify(box(0, 0), {} as ResizeObserver);
+      await nextTick();
+      expect(tip()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      host.remove();
+    }
+  });
+
   it('PR-ROOF-016: a display:none ancestor clears the pinned tip', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
