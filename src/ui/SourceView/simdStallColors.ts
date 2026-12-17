@@ -26,8 +26,7 @@ export const SIMD_STALL_FALLBACK_COLORS = [
   '#3F64AE', // slate blue
   '#5EC8D8', // cyan
   '#8E81F4', // lavender
-  '#A44830', // rust
-  '#C75050', // red
+  '#C75050', // red (kept distinct from Memory `#A44B32`)
 ] as const;
 
 /** Flat palette for docs (triad first, then fallbacks). */

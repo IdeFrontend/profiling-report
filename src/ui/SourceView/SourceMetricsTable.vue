@@ -108,7 +108,9 @@ const tip = ref<{
   x: number;
   y: number;
   title: string;
-  /** Metric swatch only (1230); tip % bars stay the shared blue fill. */
+  /** SIMD gets 1230 tip chrome; compute Sampling Stall keeps the pre-#379 card. */
+  variant: 'simd' | 'compute';
+  /** Metric swatch only (1230 SIMD); tip % bars stay the shared blue fill. */
   rows: (SourceStallBreakdown & { swatchColor?: string })[];
 } | null>(null);
 
@@ -608,17 +610,18 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
   const total = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
   const box = el?.getBoundingClientRect();
-  // 1230: SIMD tip shows reason swatches; % bars stay the shared blue countBar fill.
-  const reasonSwatches = colId === 'simdStallSampling';
+  // 1230: SIMD tip shows reason swatches + Count; compute keeps Value / old card chrome.
+  const isSimd = colId === 'simdStallSampling';
   const palette = stallReasonPalette.value;
   // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
     title: `Total Sample Count: ${total}`,
+    variant: isSimd ? 'simd' : 'compute',
     rows: row.stallBreakdown.map((r) => ({
       ...r,
-      ...(reasonSwatches ? { swatchColor: colorForStallReason(r.metric, palette) } : {}),
+      ...(isSimd ? { swatchColor: colorForStallReason(r.metric, palette) } : {}),
     })),
   };
 }
@@ -871,7 +874,9 @@ const styleVars = computed(() => {
       <div
         v-if="tip"
         class="pr-src-metrics__tip"
+        :class="{ 'pr-src-metrics__tip--simd': tip.variant === 'simd' }"
         data-testid="stall-tooltip"
+        :data-tip-variant="tip.variant"
         role="tooltip"
         :style="tipStyle"
       >
@@ -885,7 +890,7 @@ const styleVars = computed(() => {
                 Metric
               </th>
               <th class="pr-src-metrics__tip-th-value">
-                Count
+                {{ tip.variant === 'simd' ? 'Count' : 'Value' }}
               </th>
               <th class="pr-src-metrics__tip-th-pct">
                 Percentage
@@ -1392,7 +1397,8 @@ tr:hover td {
 }
 
 /* Stall breakdown tip — v930-source: padded card, pill header row, solid bars.
-   Teleported to body; z-index above Source chrome so a left-flipped tip stays visible. */
+   Teleported to body; z-index above Source chrome so a left-flipped tip stays visible.
+   Default = compute Sampling Stall (UI-69 §6); `.pr-src-metrics__tip--simd` is 1230. */
 .pr-src-metrics__tip {
   /* Teleported to body, outside `.pr-src-metrics`, so the hatch token must live here. */
   --table-bg: #1e1e1e;
@@ -1400,22 +1406,34 @@ tr:hover td {
   z-index: 1000;
   min-width: 340px;
   padding: 16px;
-  /* 1230 VFCall_SIMDStallSampling tip card. */
-  background: #262626;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-  box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
+  background: #2b2b2b;
+  border: 1px solid #4a4a4a;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   font-size: 12px;
   font-weight: 400;
   pointer-events: none;
+  color: #e8e8e8;
+}
+
+.pr-src-metrics__tip--simd {
+  background: #262626;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   color: #e6e6e6;
 }
 
 .pr-src-metrics__tip-title {
   margin: 0 0 12px;
-  font-weight: 400;
+  font-weight: 600;
   font-size: 13px;
+  color: #ffffff;
+}
+
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-title {
+  font-weight: 400;
   color: #e6e6e6;
 }
 
@@ -1463,9 +1481,14 @@ tr:hover td {
 }
 
 .pr-src-metrics__tip-metric {
-  color: #e6e6e6;
+  color: #e8e8e8;
   padding-right: 20px;
   white-space: nowrap;
+}
+
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-metric,
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-value {
+  color: #e6e6e6;
 }
 
 .pr-src-metrics__tip-swatch {
@@ -1478,7 +1501,7 @@ tr:hover td {
 }
 
 .pr-src-metrics__tip-value {
-  color: #e6e6e6;
+  color: #e8e8e8;
   padding-left: 16px;
   padding-right: 20px;
 }
