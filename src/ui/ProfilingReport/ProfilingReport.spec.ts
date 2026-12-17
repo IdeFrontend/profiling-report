@@ -3438,6 +3438,8 @@ describe('ProfilingReport scaffold', () => {
     await flushPromises();
     const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
     expect(dialog.exists()).toBe(true);
+    expect(dialog.text()).toContain('Source file mismatch');
+    expect(dialog.text()).toContain('disassembly report (objdump)');
     expect(dialog.text()).toContain('Current report');
     expect(dialog.text()).toContain(missingPath);
     expect(dialog.text()).toContain('1 of 2 lines differ');
@@ -3480,12 +3482,65 @@ describe('ProfilingReport scaffold', () => {
     expect(nextDialog.exists()).toBe(true);
     expect(nextDialog.text()).toContain(otherPath);
     expect(nextDialog.text()).not.toContain(missingPath);
-    await wrapper.get('[data-testid="source-mismatch-close"]').trigger('click');
+    await wrapper.get('[data-testid="source-mismatch-cancel"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
 
     // Escaped the modal: timeline shortcuts work again.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
     await nextTick();
     expect(span()).toBeLessThan(initialSpan);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: Re-import picks source again and closes when the mismatch clears', async () => {
+    const base = mockSourceCorrelation();
+    const path = '/home/build/gather_2d.asc';
+    const withMissing = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          id: 'gather_2d.asc',
+          path,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`,
+          referenceLines: new Map([
+            [1, '// expected first line'],
+            [2, '{'],
+          ]),
+        },
+      ],
+    };
+    const pickSourceWorkspace = vi.fn(async () => ({
+      files: [{ path: 'gather_2d.asc', text: '// expected first line\n{\n' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-reimport',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
+        pickSourceWorkspace,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="source-mismatch-reimport"]').text()).toBe('Re-import');
+    expect(wrapper.get('[data-testid="source-mismatch-cancel"]').text()).toBe('Cancel');
+
+    await wrapper.get('[data-testid="source-mismatch-reimport"]').trigger('click');
+    await flushPromises();
+    expect(pickSourceWorkspace).toHaveBeenCalledWith([
+      { fileName: path, basename: 'gather_2d.asc' },
+    ]);
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findComponent(SourceView).props('model').files[0].text).toBe(
+      '// expected first line\n{\n',
+    );
     wrapper.unmount();
   });
 
