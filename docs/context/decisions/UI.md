@@ -289,17 +289,18 @@ Format and statuses: [README.md](README.md).
 
 ## UI-69
 
-- **Resolved:** 2026-12-08
-- **Was:** Product UI Spec comment on [#183](https://github.com/IdeFrontend/profiling-report/issues/183) (no prior open-question row; guide §11 🟡)
+- **Resolved:** 2026-12-08 (revised 2026-12-17 — yangqi 1230 chrome)
+- **Was:** Product UI Spec comment on [#183](https://github.com/IdeFrontend/profiling-report/issues/183) (no prior open-question row; guide §11 🟡); design follow-up [#379](https://github.com/IdeFrontend/profiling-report/issues/379)
 - **Question:** How should SIMD Stall Sampling render in the Assembly / Source metrics table?
 - **Decision:**
   1. **Column:** **SIMD Stall Sampling** (`stackBar`) beside other Source | SASS metrics ([DATA-64](./DATA.md)).
-  2. **Chrome:** max-relative horizontal **stacked** bar — one segment color per stall reason (`SIMD_STALL_SEGMENT_COLORS`, indexed by the file-wide sorted reason-name union); absolute total label on the right (same 1130 label chrome as `countBar`).
-  3. **Hover:** existing stall tooltip lists every reason with value + percent (`stall-tooltip`); tip percentage bars use the same reason hues as the cell segments; title `Total Sample Count: {sum}`.
-  4. **Empty:** zero / missing totals stay blank (no stub track); column hides when every row is empty ([#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
-  5. Compute **Sampling Stall** stays a single blue `countBar` (tooltip only) — do not restyle it in this slice.
+  2. **Chrome:** max-relative horizontal **stacked** bar — one segment color per stall reason; absolute total label on the right (same 1130 label chrome as `countBar`). Hovering the cell lifts segment hues to the 1230 emphasis palette.
+  3. **Colors (1230 `VFCall_SIMDStallSampling`):** fixed yangqi triad — **Execution** `#7D6300`, **Memory** `#A44B32`, **Sync** `#6D58AB` (`SIMD_STALL_SEMANTIC_COLORS`). Any other reason name takes the next `SIMD_STALL_FALLBACK_COLORS` slot by sorted order among non-semantic reasons. Hover lifts: `#EEC060` / `#FFB5A0` / `#CEBDFF` for the triad.
+  4. **Hover tip:** `stall-tooltip` title `Total Sample Count: {sum}`; columns **Metric** (colored 10×10 swatch + reason name) / **Count** / **Percentage**; tip percentage bars stay the shared Source metrics blue (`#3F64AE`) — reason hue is the swatch only, not the tip fill.
+  5. **Empty:** zero / missing totals stay blank (no stub track); column hides when every row is empty ([#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
+  6. Compute **Sampling Stall** stays a single blue `countBar` (tooltip only, no reason swatches) — do not restyle it in this slice.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [source](../../views/source.md), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [DATA-64](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)
-- **Source:** Product comment on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06) + attached stack-bar crop.
+- **Source:** Product comment on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06) + attached stack-bar crop; superseded chrome by 1230 Octo [`VFCall_SIMDStallSampling`](../../ui/source/1230/VFCall_SIMDStallSampling/) ([#379](https://github.com/IdeFrontend/profiling-report/issues/379) / design ingest #396).
 
 ---
 

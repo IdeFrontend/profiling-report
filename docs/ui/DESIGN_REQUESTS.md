@@ -49,7 +49,7 @@ For each row: propose surface type (timeline overlay / table / aside) and ship a
 |---|---------|----------|------------------|--------------|
 | 10 | **Sub-Core / UnitUtilization chart** (beyond PIPE) | [#181](https://github.com/IdeFrontend/profiling-report/issues/181) | PIPE only: [`930/ComputeLoadAnalysis`](./source/930/ComputeLoadAnalysis/) | Dedicated `UnitUtilization` chart / counter-lane surface |
 | 11 | **SIMD Bank Conflicts (scatter/gather)** | [#182](https://github.com/IdeFrontend/profiling-report/issues/182) | Hints dock may mention conflicts; no conflict lattice / table | Conflict visualization (overlay, table, or aside) |
-| 12 | **SIMD Stall Sampling** | [#183](https://github.com/IdeFrontend/profiling-report/issues/183) | None | Stall-sampling UI (e.g. PC table / timeline overlay) |
+| 12 | **SIMD Stall Sampling** | [#183](https://github.com/IdeFrontend/profiling-report/issues/183), [#379](https://github.com/IdeFrontend/profiling-report/issues/379) | **Shipped** chrome: [`1230/VFCall_SIMDStallSampling`](./source/1230/VFCall_SIMDStallSampling/) ([UI-69](../context/decisions/UI.md)) | Assembly `stackBar` + tip (done); further surfaces only if Product reopens |
 | 13 | **Cross-Instruction Bank Conflicts** | [#184](https://github.com/IdeFrontend/profiling-report/issues/184) | None | Distinct from #11; cross-instruction conflict surface |
 
 ---
