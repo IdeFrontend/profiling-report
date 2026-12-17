@@ -426,6 +426,8 @@ let pendingScrollCss: number | null = null;
 let pendingScroll: { devicePos: number; dpr: number } | null = null;
 /** Navigation row requested before boot; boot reveals it once row height is measured. */
 let pendingScrollRow: number | null = null;
+/** A pre-boot table scroll must emit at boot even when its adopted offset is zero. */
+let preBootUserScroll = false;
 /** Pointer gesture window: a moved press is a drag and must keep its selection. */
 let pointerDown = false;
 let pointerMoved = false;
@@ -693,6 +695,7 @@ function onTableScroll(): void {
     pendingScrollRow = null;
     pendingScrollCss = null;
     pendingScroll = null;
+    preBootUserScroll = true;
     return;
   }
   const dpr = window.devicePixelRatio || 1;
@@ -1153,6 +1156,8 @@ async function boot(): Promise<void> {
         : null) ??
       pendingBase ??
       (tableScrollEl.value ? getScrollCss() : null);
+    const userScrolledBeforeBoot = preBootUserScroll;
+    preBootUserScroll = false;
     pendingScroll = null;
     pendingScrollCss = null;
     pendingScrollRow = null;
@@ -1162,7 +1167,7 @@ async function boot(): Promise<void> {
         if (disposed || !view) return;
         setScrollCss(initial);
         // An adopted table offset is a user scroll; mirror it to the sibling pane.
-        if (!seeded && initial) emitScrollDevice(getScrollCss());
+        if ((!seeded && initial) || userScrolledBeforeBoot) emitScrollDevice(getScrollCss());
       });
     }
     paintCanvasRanges();
@@ -1208,10 +1213,11 @@ function onViewportResize(): void {
   // A zoom that fires a resize re-measures both panes, so a seed produced at another
   // ratio is dropped. A resize that keeps the ratio keeps the seed.
   if (pendingScroll && pendingScroll.dpr !== currentDpr) pendingScroll = null;
-  if (!view || disposed || !suduApi || !props.workers) return;
   const held = measurement.value;
+  // Boot owns the first offset while geometry is pending; a resize must not replace its seeds.
+  if (!view || disposed || !suduApi || !props.workers || !held) return;
   // Equal ratio is no zoom, but a capped fallback read still needs its re-measure.
-  if (held?.settled && currentDpr === held.dpr) return;
+  if (held.settled && currentDpr === held.dpr) return;
   const oldRowH = rowH.value;
   const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
   const epoch = ++resizeEpoch;

@@ -3355,6 +3355,46 @@ describe('SourceDiffPane', () => {
     Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
   });
 
+  it('PR-DIFF-244: a resize during pending geometry preserves a mirror seed and jump', async () => {
+    const rows = Array.from({ length: 40 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 198 });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const exposed = wrapper.vm as unknown as {
+      scrollToRow: (index: number) => number | null;
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+      $: { setupState: { measurement: unknown; pendingScroll: unknown; pendingScrollRow: number | null } };
+    };
+    expect(sudu.views).toHaveLength(1);
+    expect(exposed.$.setupState.measurement).toBeNull();
+    exposed.setScrollDevice(72, 1);
+    expect(exposed.scrollToRow(29)).toBeNull();
+    window.dispatchEvent(new Event('resize'));
+    expect(exposed.$.setupState.pendingScroll).toEqual({ devicePos: 72, dpr: 1 });
+    expect(exposed.$.setupState.pendingScrollRow).toBe(29);
+
+    await nextFrames(4);
+    expect(table.scrollTop).toBe(360);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(360);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-235: bindDiffModel keeps a held pre-boot jump and mirror seed', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
@@ -3456,6 +3496,40 @@ describe('SourceDiffPane', () => {
     await nextTick();
     expect(table.scrollTop).toBe(40);
     expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(40);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a pre-boot table scroll to zero emits the adopted offset at boot', async () => {
+    const listener = vi.fn();
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })],
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const exposed = wrapper.vm as unknown as {
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+    };
+    exposed.setScrollDevice(80, 1);
+    table.scrollTop = 0;
+    table.dispatchEvent(new Event('scroll'));
+    expect(listener).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    expect(table.scrollTop).toBe(0);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(0);
+    expect(listener).toHaveBeenLastCalledWith(0, 1);
     wrapper.unmount();
   });
 
