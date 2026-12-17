@@ -711,10 +711,10 @@ const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
 /**
- * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
- * `min-width: min(96px, 100%)` so the button keeps the floor and still shrinks
- * on a narrower row. The probe still counts this floor: reading the wrapped
- * min-width would let a short label unwrap a bar the 96px button does not fit.
+ * One-line design floor (`min-width: 96px` on the pick). The wrapped rule
+ * reserves the gap and shrinks the floor with the row so it never starts a
+ * third line. The probe still counts this floor: reading the wrapped min-width
+ * would let a short label unwrap a bar the 96px button does not fit.
  */
 const SOURCE_PICK_MIN_PX = 96;
 
@@ -1337,10 +1337,11 @@ onBeforeUnmount(() => {
 }
 
 /* One 8px row gap. A zero-height flex break would add row-gap on both sides.
-   Cap nav so the 10px gap and a visible pick still fit the wrapped row. */
+   Cap nav so the 10px gap and the 96px pick floor still fit the wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
-  max-width: calc(100% - 48px);
+  max-width: max(0px, calc(100% - 106px));
+  overflow: hidden;
 }
 
 /* The wrapped row must fit: grow only to the natural width, then shrink to an
@@ -1350,7 +1351,7 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   width: auto;
   max-width: max-content;
-  min-width: min(96px, 100%);
+  min-width: min(96px, max(0px, calc(100% - 10px)));
   margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
