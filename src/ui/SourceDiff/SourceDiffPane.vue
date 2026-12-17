@@ -1303,10 +1303,34 @@ function setScrollCss(css: number): number | null {
   return applied;
 }
 
-/** Jump to a view row (change navigation); returns the applied device offset, or null when the write deferred. */
+/**
+ * Jump to a view row (change navigation), matching the Source tab: a row already
+ * fully visible does not scroll; an off-screen row scrolls to reveal one row
+ * before and after it when the file bounds allow.
+ * Returns the applied device offset, or null when the write deferred or the ratio
+ * is unmeasured so a CSS offset is not stored as device px.
+ */
 function scrollToRow(index: number): number | null {
-  const css = Math.max(0, index * rowH.value);
-  const adopted = setScrollCss(css);
+  const scroll = tableScrollEl.value;
+  const viewHeight = scroll?.clientHeight ?? 0;
+  const rowTop = Math.max(0, index * rowH.value);
+  let target = rowTop;
+  if (scroll && viewHeight > 0) {
+    const viewTop = scroll.scrollTop;
+    const viewBottom = viewTop + viewHeight;
+    const rowBottom = rowTop + rowH.value;
+    if (rowTop >= viewTop - 0.5 && rowBottom <= viewBottom + 0.5) {
+      target = viewTop;
+    } else if (rowTop < viewTop) {
+      target = Math.max(0, (index - 1) * rowH.value);
+    } else {
+      const contentHeight = props.rows.length * rowH.value;
+      const maxScroll = Math.max(0, contentHeight - viewHeight);
+      target = Math.min(maxScroll, Math.max(0, (index + 2) * rowH.value - viewHeight));
+    }
+  }
+  const current = getScrollCss();
+  const adopted = target !== current ? setScrollCss(target) : current;
   if (adopted == null || !measurement.value) return null;
   return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
 }

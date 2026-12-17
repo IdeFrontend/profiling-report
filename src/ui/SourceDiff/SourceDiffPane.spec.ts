@@ -3151,6 +3151,48 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-237: navigation scrolls only off-screen rows and reveals one neighbor row on each side', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = await mountPane(rows, 'left');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 10 rows of 18 CSS px each.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+
+    // Row 4 is fully visible: no scroll.
+    expect(scrollToRow(4)).toBe(0);
+    expect(table.scrollTop).toBe(0);
+
+    // Row 15 is below the viewport: reveal rows 14, 15 and 16.
+    scrollToRow(15);
+    expect(table.scrollTop).toBe(126);
+    expect(table.scrollTop).toBeLessThanOrEqual(14 * 18);
+    expect(table.scrollTop + 180).toBeGreaterThanOrEqual(17 * 18);
+
+    // Row 2 is above the viewport: reveal rows 1, 2 and 3.
+    table.scrollTop = 180;
+    scrollToRow(2);
+    expect(table.scrollTop).toBe(18);
+
+    // A partially clipped row scrolls to show it with its neighbors.
+    table.scrollTop = 75;
+    scrollToRow(4);
+    expect(table.scrollTop).toBe(54);
+
+    // File bounds clamp the reveal.
+    table.scrollTop = 0;
+    scrollToRow(29);
+    expect(table.scrollTop).toBe(30 * 18 - 180);
+    table.scrollTop = 30 * 18 - 180;
+    scrollToRow(0);
+    expect(table.scrollTop).toBe(0);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });

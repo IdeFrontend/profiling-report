@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, markRaw, nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
+import { t } from '../../i18n';
 import ProfilingReport from './ProfilingReport.vue';
 import { nextCompareBaselineId } from './compareBaselines';
 import { unionSourceResolveRequests } from './workspacePickRequests';
@@ -2384,6 +2385,94 @@ describe('ProfilingReport scaffold', () => {
     expect(overlay.get('[data-testid="heat-tab-l1"]').attributes('aria-selected')).toBe('true');
     expect(overlay.get('[data-testid="memory-unit-l1"]').classes()).toContain('pr-topo__unit--on');
     wrapper.unmount();
+  });
+
+  it('PR-ROOT-072: opens the 3D heatmap modal from the toolbar for a heatmap report without topology', async () => {
+    const { memoryTopology: _unused, ...base } = heatmapReport();
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d',
+        locale: 'en',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(base),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    const button = wrapper.get('[data-testid="open-heatmap"]');
+    expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+
+    await button.trigger('click');
+    const modal = wrapper.get('[data-testid="heatmap-3d-modal"]');
+    const panel = modal.get('[data-testid="memory-heatmap-panel"]');
+    expect(panel.find('[data-testid="heat-tab-ub"]').exists()).toBe(true);
+    expect(panel.find('[data-testid="sculta-heatmap-scene"]').exists()).toBe(true);
+    expect(panel.find('[data-testid="heat-grid"]').exists()).toBe(false);
+    expect(panel.find('[data-testid="heat-scene-mode"]').exists()).toBe(false);
+    expect(panel.findAll('[role="tab"]')).toHaveLength(5);
+    expect(panel.get('[data-testid="heat-tab-ub"]').attributes('aria-selected')).toBe('true');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    const plain = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d-hidden',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(topologyReport()),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    expect(plain.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    expect(plain.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+    plain.unmount();
+  });
+
+  it('PR-ROOT-073: export dialog blocks the 3D heatmap and keeps both toolbars inert', async () => {
+    const { flushPromises } = await import('@vue/test-utils');
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const { memoryTopology: _unused, ...base } = heatmapReport();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise(() => {
+            // Keep the export dialog open while the test drives the toolbar.
+          }),
+      ),
+    );
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        title: 'heatmap-3d-export',
+        source: loadNpuRepBuffer(),
+        allowHtmlExport: true,
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(base),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    await wrapper.get('[data-testid="export-html"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="html-export-dialog"]').exists()).toBe(true);
+    const toolbar = wrapper.findComponent(ReportToolbar);
+    expect(toolbar.attributes('inert')).toBeDefined();
+
+    // Programmatic/toolbar emit while export is open must not open the 3D modal.
+    toolbar.vm.$emit('open-heatmap');
+    await nextTick();
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="html-export-dialog"]').get('[data-testid="html-export-cancel"]').trigger('click');
+    await flushPromises();
+    expect(toolbar.attributes('inert')).toBeUndefined();
+    await wrapper.get('[data-testid="open-heatmap"]').trigger('click');
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(true);
+    expect(wrapper.findComponent(ReportToolbar).attributes('inert')).toBeDefined();
+    wrapper.unmount();
+    vi.unstubAllGlobals();
   });
 
   it('PR-ROOT-027: the heat column leaves the overlay’s diagram geometry alone', async () => {
