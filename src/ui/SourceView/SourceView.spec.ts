@@ -2305,7 +2305,9 @@ describe('SourceView', () => {
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     const twoLinePick = /\.pr-source-view--pane-bars-two \.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLinePick?.[1]).toMatch(/flex:\s*1 1 0/);
-    expect(twoLinePick?.[1]).toMatch(/max-width:\s*max\(96px,\s*max-content\)/);
+    expect(twoLinePick?.[1]).toMatch(/max-width:\s*max-content/);
+    expect(twoLinePick?.[1]).toMatch(/max-width:\s*calc-size\(max-content,\s*max\(96px,\s*size\)\)/);
+    expect(twoLinePick?.[1]).not.toMatch(/max-width:\s*max\(96px/);
     expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
     // The pick shares the nav row's 8px top offset, so both sit on one baseline.

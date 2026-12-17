@@ -1290,7 +1290,8 @@ onBeforeUnmount(() => {
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
   width: auto;
-  max-width: max(96px, max-content);
+  max-width: max-content;
+  max-width: calc-size(max-content, max(96px, size));
   min-width: 0;
   margin-top: 8px;
   overflow: hidden;
