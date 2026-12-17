@@ -1327,6 +1327,88 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(clamped).toEqual({ overheadUs: 500, communicationUs: 800, computeUs: 0 });
   });
 
+  it('PR-VM-026b: app_communication_summary.jsonl overlays 通信 / 通算重叠; 计算 stays remainder', () => {
+    const encoder = new TextEncoder();
+    const jsonl = (rows: Record<string, unknown>[]) =>
+      encoder.encode(rows.map((obj) => JSON.stringify(obj)).join('\n') + '\n');
+
+    const fromComm = adaptPayloads({
+      'OpBasicInfo.csv': encoder.encode('Op Name,Op Type,Task Duration(us)\nadd,vector,24600\n'),
+      'app_communication_summary.jsonl': jsonl([
+        {
+          category: 'DeviceCommunicationSummary',
+          Scope: 'Device',
+          'Device Id': 0,
+          'Compute Duration(us)': 3000,
+          'Communication Duration(us)': 10000,
+          'Overlap Duration(us)': 8400,
+        },
+      ]),
+    }).reportModel.summary;
+    expect(fromComm.taskDurationUs).toBe(24600);
+    expect(fromComm.durationBreakdown).toEqual({
+      overheadUs: 0,
+      communicationUs: 10000,
+      computeUs: 14600,
+      overlapUs: 8400,
+    });
+
+    // jsonl 通信 wins over OpInfoSummary; 头开销 stays OpInfoSummary; 计算 is remainder
+    // of the card total, not jsonl Compute Duration.
+    const overlay = adaptPayloads({
+      'Summary.jsonl': jsonl([
+        {
+          category: 'OpInfoSummary',
+          'Task Duration(us)': 24600,
+          communication_time: 1000,
+          compute_overhead_time: 2200,
+          compute_communication_overlap_time: 100,
+        },
+      ]),
+      'app_communication_summary.jsonl': jsonl([
+        {
+          category: 'AppCommunicationSummary',
+          Scope: 'All Devices',
+          'Device Id': 'All',
+          'Compute Duration(us)': 99999,
+          'Communication Duration(us)': 10000,
+          'Overlap Duration(us)': 8400,
+        },
+      ]),
+    }).reportModel.summary.durationBreakdown;
+    expect(overlay).toEqual({
+      overheadUs: 2200,
+      communicationUs: 10000,
+      computeUs: 12400,
+      overlapUs: 8400,
+    });
+
+    // NA communication does not invent a bar; overlap-only jsonl overlays an existing bar.
+    const naComm = adaptPayloads({
+      'Summary.jsonl': jsonl([
+        {
+          category: 'OpInfoSummary',
+          'Task Duration(us)': 24600,
+          communication_time: 10000,
+          compute_overhead_time: 2200,
+        },
+      ]),
+      'app_communication_summary.jsonl': jsonl([
+        {
+          category: 'DeviceCommunicationSummary',
+          'Communication Duration(us)': 'NA',
+          'Overlap Duration(us)': 8400,
+        },
+      ]),
+    }).reportModel.summary.durationBreakdown;
+    expect(naComm).toEqual({
+      overheadUs: 2200,
+      communicationUs: 10000,
+      computeUs: 12400,
+      overlapUs: 8400,
+    });
+  });
+
   it('PR-VM-027: Summary.jsonl PerformanceHints → performanceHints + capability (#177)', () => {
     const encoder = new TextEncoder();
     const present = adaptPayloads({

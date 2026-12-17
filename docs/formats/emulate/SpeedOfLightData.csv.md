@@ -4,7 +4,7 @@
 |--|--|
 | **Contract object** | `SpeedOfLightData` |
 | **Profile** | emulate (npu_emulate) — the only producer; npu-compute reports never carry it and never render SOL |
-| **Catalog** | [SCHEMA.md](SCHEMA.md) (flag-gated; demo-packed in [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep); not in the committed gelu snapshot) |
+| **Catalog** | [SCHEMA.md](SCHEMA.md) (demo-packed in [`data/gelu.npu-rep`](../../../data/gelu.npu-rep); thin pack [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep)) |
 
 | | |
 |--|--|
@@ -12,7 +12,7 @@
 | CSV file | `SpeedOfLightData.csv` |
 | Role | Producer-calculated **Speed Of Light (SOL) [%]** per metric — consumed directly by the viewer, never re-derived. |
 | Shipped | when non-empty; the viewer omits the SOL section when the file is absent |
-| Demo | [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep) (playground `?fixture=simt_roofline`) packs this table with a passing `speed_of_light` row |
+| Demo | [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (playground `?fixture=gelu`) packs Cube 22.0 / Vector 74.5 / Memory 38.25 with a passing `speed_of_light` row; thin pack [`data/simt_gather_1d_roofline.npu-rep`](../../../data/simt_gather_1d_roofline.npu-rep) (`?fixture=simt_roofline`) |
 
 | Column | Type | Description |
 |--------|------|-------------|

@@ -1714,7 +1714,7 @@ describe('ProfilingReport scaffold', () => {
     }
   });
 
-  it('PR-ROOT-034: 统计分析 shows for pipeTrace and catalog-absent; hides for communication and warpOccupy', async () => {
+  it('PR-ROOT-034: 统计分析 shows for pipeTrace and catalog-absent; hides for communication, occupancy, and warpOccupy', async () => {
     const { vi } = await import('vitest');
     const adapters = await import('../../adapters');
     const swimPipe = {
@@ -1768,6 +1768,23 @@ describe('ProfilingReport scaffold', () => {
       minTime: 0,
       maxTime: 20,
     };
+    const swimOccupancy = {
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [
+            {
+              id: 't',
+              name: 'occ-lane',
+              events: [{ id: 'eo', name: 'occ-op', startTime: 0, duration: 30 }],
+            },
+          ],
+        },
+      ],
+      minTime: 0,
+      maxTime: 30,
+    };
     const overviewSeries = [
       { id: 'Cube', label: 'Cube', points: [{ t: 0, v: 1 }, { t: 10, v: 2 }] },
     ];
@@ -1793,12 +1810,14 @@ describe('ProfilingReport scaffold', () => {
         capabilities: [],
         timelineTraces: [
           { id: 'communication', embedName: 'Communication.json' },
+          { id: 'occupancy', embedName: 'Occupancy.json' },
           { id: 'warpOccupy', embedName: 'SimtWarpOccupy.json' },
           { id: 'pipeTrace', embedName: 'PipeTrace.json' },
         ],
         selectedTimelineTraceId: 'pipeTrace',
         timelineTraceModels: {
           communication: swimComm,
+          occupancy: swimOccupancy,
           warpOccupy: swimWarp,
           pipeTrace: swimPipe,
         },
@@ -1815,6 +1834,10 @@ describe('ProfilingReport scaffold', () => {
 
       await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
       await wrapper.find('[data-trace-id="communication"]').trigger('click');
+      expect(wrapper.findComponent(TimelineView).props('showOverviewCharts')).toBe(false);
+
+      await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
+      await wrapper.find('[data-trace-id="occupancy"]').trigger('click');
       expect(wrapper.findComponent(TimelineView).props('showOverviewCharts')).toBe(false);
 
       await wrapper.find('[data-testid="toggle-timeline-trace"]').trigger('click');
@@ -2953,6 +2976,41 @@ describe('ProfilingReport scaffold', () => {
     expect(wrapper.find('[data-testid="operator-overview"]').exists()).toBe(true);
     expect(wrapper.findComponent(TimelineView).exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('PR-ROOT-036: single-op brand prefers short summary.opName over host title; multi-op keeps selector', async () => {
+    const withOp = mount(ProfilingReport, {
+      props: {
+        title: 'gelu.npu-rep',
+        swimlaneModel: depsModel(),
+        reportModel: {
+          ...emptyReportViewModel(),
+          profile: 'emulate',
+          summary: { opName: 'void gelu_kernel(float*)' },
+        },
+      },
+    });
+    expect(withOp.find('[data-testid="op-selector"]').exists()).toBe(false);
+    expect(withOp.find('[data-testid="tab-brand"]').text()).toBe('gelu_kernel');
+    expect(withOp.find('.pr-tabs__brand').attributes('title')).toBe('gelu_kernel');
+    withOp.unmount();
+
+    const noOp = mount(ProfilingReport, {
+      props: {
+        title: 'archive-stem',
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+      },
+    });
+    expect(noOp.find('[data-testid="tab-brand"]').text()).toBe('archive-stem');
+    noOp.unmount();
+
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const multi = mount(ProfilingReport, { props: { source: loadNpuRepBuffer() } });
+    await flushPromises();
+    expect(multi.find('[data-testid="op-selector"]').exists()).toBe(true);
+    expect(multi.find('[data-testid="tab-brand"]').exists()).toBe(false);
+    multi.unmount();
   });
 
   it('PR-ROOT-038: a failed load while 概览 is active keeps the tab strip on 时间线', async () => {

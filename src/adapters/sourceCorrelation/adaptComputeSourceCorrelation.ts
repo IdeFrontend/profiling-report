@@ -20,6 +20,14 @@ const SOURCE_COLUMNS: SourceMetricsColumn[] = [
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
 
+/** Optional SourceCounter metrics — attached only when a pack has values (DATA-68). */
+const SOURCE_COUNTER_COLUMNS: SourceMetricsColumn[] = [
+  { id: 'cacheLineCount', label: 'Cache Line Count', kind: 'countBar' },
+  { id: 'cacheLineUtilization', label: 'Cache Line Utilization', kind: 'percent' },
+  { id: 'ubBankConflict', label: 'UB Bank Conflict', kind: 'countBar' },
+  { id: 'activeThreads', label: 'Active Threads', kind: 'countBar' },
+];
+
 const ASM_COLUMNS: SourceMetricsColumn[] = [
   { id: 'address', label: 'Address', kind: 'text' },
   { id: 'assembly', label: 'Assembly', kind: 'text' },
@@ -27,6 +35,31 @@ const ASM_COLUMNS: SourceMetricsColumn[] = [
   { id: 'samplingStall', label: 'Sampling Stall', kind: 'countBar' },
   { id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' },
 ];
+
+function presentSourceCounterColumns(
+  rows: Iterable<PcSamplingRow>,
+): SourceMetricsColumn[] {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.cacheLineCount != null) seen.add('cacheLineCount');
+    if (row.cacheLineUtilization != null) seen.add('cacheLineUtilization');
+    if (row.ubBankConflict != null) seen.add('ubBankConflict');
+    if (row.activeThreads != null) seen.add('activeThreads');
+  }
+  return SOURCE_COUNTER_COLUMNS.filter((col) => seen.has(col.id));
+}
+
+function sourceCounterValues(row?: PcSamplingRow): Record<string, number> {
+  if (!row) return {};
+  return {
+    ...(row.cacheLineCount != null ? { cacheLineCount: row.cacheLineCount } : {}),
+    ...(row.cacheLineUtilization != null
+      ? { cacheLineUtilization: row.cacheLineUtilization }
+      : {}),
+    ...(row.ubBankConflict != null ? { ubBankConflict: row.ubBankConflict } : {}),
+    ...(row.activeThreads != null ? { activeThreads: row.activeThreads } : {}),
+  };
+}
 
 export const COMPUTE_SOURCE_EMBED_NAMES = {
   objdump: ['objdump.txt'],
@@ -138,6 +171,58 @@ interface BuiltSourceFile {
   /** Sum and count of mapped PC warp-occupancy fractions (mean, not sum). */
   occSumByLine: Map<number, number>;
   occCountByLine: Map<number, number>;
+  /** SourceCounter rollups: counts mean, utilization mean, bank conflicts sum. */
+  scByLine: Map<number, SourceCounterRollup>;
+}
+
+interface SourceCounterRollup {
+  cacheLineSum: number;
+  cacheLineN: number;
+  utilSum: number;
+  utilN: number;
+  ubBankSum: number;
+  ubBankN: number;
+  threadsSum: number;
+  threadsN: number;
+}
+
+function emptySourceCounterRollup(): SourceCounterRollup {
+  return {
+    cacheLineSum: 0,
+    cacheLineN: 0,
+    utilSum: 0,
+    utilN: 0,
+    ubBankSum: 0,
+    ubBankN: 0,
+    threadsSum: 0,
+    threadsN: 0,
+  };
+}
+
+function addSourceCounter(file: BuiltSourceFile, line: number, stall: PcSamplingRow): void {
+  const next = file.scByLine.get(line) ?? emptySourceCounterRollup();
+  let used = false;
+  if (stall.cacheLineCount != null) {
+    next.cacheLineSum += stall.cacheLineCount;
+    next.cacheLineN += 1;
+    used = true;
+  }
+  if (stall.cacheLineUtilization != null) {
+    next.utilSum += stall.cacheLineUtilization;
+    next.utilN += 1;
+    used = true;
+  }
+  if (stall.ubBankConflict != null) {
+    next.ubBankSum += stall.ubBankConflict;
+    next.ubBankN += 1;
+    used = true;
+  }
+  if (stall.activeThreads != null) {
+    next.threadsSum += stall.activeThreads;
+    next.threadsN += 1;
+    used = true;
+  }
+  if (used) file.scByLine.set(line, next);
 }
 
 /**
@@ -184,6 +269,7 @@ function sourceFilesFromSites(
       instrByLine: new Map(),
       occSumByLine: new Map(),
       occCountByLine: new Map(),
+      scByLine: new Map(),
     };
     byPath.set(fileName, built);
     order.push(built);
@@ -290,6 +376,7 @@ export function adaptComputeSourceCorrelation(
           (file.occCountByLine.get(site.line) ?? 0) + 1,
         );
       }
+      if (stall) addSourceCounter(file, site.line, stall);
     }
     return {
       line: i + 1,
@@ -299,6 +386,7 @@ export function adaptComputeSourceCorrelation(
         instructionsExecuted: executed,
         samplingStall,
         warpOccupancy: occupancy ?? 0,
+        ...sourceCounterValues(stall),
       },
       ...(stall?.stallBreakdown?.length ? { stallBreakdown: stall.stallBreakdown } : {}),
     };
@@ -309,6 +397,7 @@ export function adaptComputeSourceCorrelation(
       ...file.stallByLine.keys(),
       ...file.instrByLine.keys(),
       ...file.occCountByLine.keys(),
+      ...file.scByLine.keys(),
     ]);
     for (const line of lineIds) {
       if (line < 1 || line > file.metrics.length) continue;
@@ -319,6 +408,13 @@ export function adaptComputeSourceCorrelation(
       if (executed) row.values.instructionsExecuted = executed;
       const occN = file.occCountByLine.get(line) ?? 0;
       if (occN > 0) row.values.warpOccupancy = (file.occSumByLine.get(line) ?? 0) / occN;
+      const sc = file.scByLine.get(line);
+      if (sc) {
+        if (sc.cacheLineN > 0) row.values.cacheLineCount = sc.cacheLineSum / sc.cacheLineN;
+        if (sc.utilN > 0) row.values.cacheLineUtilization = sc.utilSum / sc.utilN;
+        if (sc.ubBankN > 0) row.values.ubBankConflict = sc.ubBankSum;
+        if (sc.threadsN > 0) row.values.activeThreads = sc.threadsSum / sc.threadsN;
+      }
       const parts = file.breakdownByLine.get(line);
       if (!parts?.size || stall <= 0) continue;
       const stallBreakdown: SourceStallBreakdown[] = [...parts.entries()]
@@ -332,6 +428,10 @@ export function adaptComputeSourceCorrelation(
     }
   }
 
+  const extraColumns = presentSourceCounterColumns(stallByPc.values());
+  const sourceColumns = [...SOURCE_COLUMNS, ...extraColumns];
+  const assemblyColumns = [...ASM_COLUMNS, ...extraColumns];
+
   const fn =
     sites.find((s) => s.functionName)?.functionName ||
     'kernel';
@@ -340,7 +440,7 @@ export function adaptComputeSourceCorrelation(
     path: `${basename(fn)}[abi:compute]`,
     language: 'sass',
     text: insns.map((i) => i.assembly).join('\n'),
-    metricsColumns: ASM_COLUMNS,
+    metricsColumns: assemblyColumns,
     lines: asmLines,
   };
 
@@ -376,7 +476,7 @@ export function adaptComputeSourceCorrelation(
       path: file.path,
       language: languageFor(file.path),
       text: file.text || missingSourceEmbedText(file.path, file.metrics.length),
-      metricsColumns: SOURCE_COLUMNS,
+      metricsColumns: sourceColumns,
       // Keep rolled-up metrics even when text is a placeholder so resolveSourceFile
       // can fill the editor without dropping stall / instr / occupancy.
       lines: file.metrics,
@@ -384,7 +484,7 @@ export function adaptComputeSourceCorrelation(
     })),
     assembly,
     asmToSource,
-    navigateBy: ['instructionsExecuted', 'samplingStall', 'warpOccupancy'],
+    navigateBy: sourceColumns.map((c) => c.id),
     mock: false,
   };
 }

@@ -87,6 +87,7 @@ import {
   isFolderNode,
 } from '../../domain/swimTree';
 import { t, archMetricModeLabel } from '../../i18n';
+import { shortOperatorName } from '../../domain/operatorName';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
 import EventTooltip from '../EventTooltip/EventTooltip.vue';
@@ -508,6 +509,14 @@ const report = computed(() => {
 });
 /** Host-managed mode has no adapter to ask, so adapter flags must not survive the switch. */
 const hostManaged = computed(() => props.swimlaneModel != null || props.reportModel != null);
+/** Single-operator packs brand with the op name; multi-operator packs keep the archive name. */
+const toolbarBrand = computed(() => {
+  if (operators.value.length <= 1) {
+    const opName = shortOperatorName(report.value?.summary.opName);
+    if (opName) return opName;
+  }
+  return props.title;
+});
 /** Host prop wins; otherwise the ones the adapter derived from the loaded source. */
 const caps = computed<ReportCapability[]>(() => {
   if (props.capabilities) return props.capabilities;
@@ -578,7 +587,7 @@ const clockFreqMHz = computed(() => resolveClockFreqMHz(report.value?.summary));
 /**
  * 统计分析 from Sampling.json — only with the pipe-trace timeline (or legacy
  * classic `trace.json` when the §11.14 catalog is absent). Hide when the
- * catalog selector is on communication / warpOccupy ([DATA-56]).
+ * catalog selector is on communication / occupancy / warpOccupy ([DATA-56]).
  */
 const showOverview = computed(() => {
   if ((report.value?.overviewSeries?.length ?? 0) === 0) return false;
@@ -2645,6 +2654,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
     <ReportToolbar
       v-if="loadError || (!showTimeline && !showSource && !showOverviewTab)"
       ref="toolbarRef"
+      :title="toolbarBrand"
       :search-query="viewState.searchQuery"
       :aside-visible="viewState.asideVisible"
       :aside-available="asideAvailable"
@@ -2710,6 +2720,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
         <ReportToolbar
           v-if="showTimeline || showSource || showOverviewTab"
           ref="toolbarRef"
+          :title="toolbarBrand"
           :search-query="viewState.searchQuery"
           :aside-visible="viewState.asideVisible"
           :aside-available="asideAvailable"

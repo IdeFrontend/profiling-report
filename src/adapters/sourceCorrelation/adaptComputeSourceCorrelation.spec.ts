@@ -281,6 +281,96 @@ describe('adaptComputeSourceCorrelation', () => {
     expect(srcHot?.stallBreakdown?.length).toBeGreaterThan(0);
   });
 
+  it('PR-SRC-022: SourceCounter columns attach on Source | SASS and roll up', async () => {
+    const enc = (text: string) => new TextEncoder().encode(text);
+    const SQL = await initSqlJs({
+      wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')),
+    });
+    const db = new SQL.Database();
+    db.run(
+      `CREATE TABLE pc_sampling (
+        pc_offset TEXT PRIMARY KEY,
+        IBuf_Empty INTEGER, Nop_Cycles INTEGER, Scoreboard_Not_Ready INTEGER,
+        Register_bank_conflict INTEGER, Resource_conflict INTEGER,
+        Warp_Level_Sync INTEGER, Divergence_Stack_Spill INTEGER, Others INTEGER,
+        Instructions_Executed INTEGER, Warp_Occupancy REAL
+      )`,
+    );
+    db.run('INSERT INTO pc_sampling VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
+      '0x100', 10, 0, 0, 0, 0, 0, 0, 0, 4, 0.2,
+    ]);
+    db.run('INSERT INTO pc_sampling VALUES (?,?,?,?,?,?,?,?,?,?,?)', [
+      '0x104', 30, 0, 0, 0, 0, 0, 0, 0, 6, 0.8,
+    ]);
+    db.run(`CREATE TABLE SourceCounter(
+      address INTEGER,
+      avg_cache_lines_num REAL,
+      avg_cache_line_utilization REAL,
+      ub_bank_conflict INTEGER,
+      instructions_executed INTEGER,
+      active_threads INTEGER
+    )`);
+    db.run('INSERT INTO SourceCounter VALUES (256, 2, 40, 1, 4, 8)');
+    db.run('INSERT INTO SourceCounter VALUES (260, 4, 80, 3, 6, 12)');
+    const summary = db.export();
+    db.close();
+    const model = adaptSourceCorrelation({
+      'objdump.txt': enc(
+        ['     100:\t11111111\tADD r0, r1', '     104:\t22222222\tADD r2, r3'].join('\n'),
+      ),
+      'symbolizer.json': enc(
+        JSON.stringify([
+          { Address: '0x100', Symbol: [{ FileName: '/src/a.cpp', FunctionName: 'fa', Line: 2 }] },
+          { Address: '0x104', Symbol: [{ FileName: '/src/a.cpp', FunctionName: 'fa', Line: 2 }] },
+        ]),
+      ),
+      'a.cpp': enc('line1\nline2\n'),
+      'summary.db': summary,
+    })!;
+    expect(model.assembly.metricsColumns.map((c) => c.id)).toEqual([
+      'address',
+      'assembly',
+      'instructionsExecuted',
+      'samplingStall',
+      'warpOccupancy',
+      'cacheLineCount',
+      'cacheLineUtilization',
+      'ubBankConflict',
+      'activeThreads',
+    ]);
+    expect(model.files[0]!.metricsColumns.map((c) => c.id)).toEqual([
+      'instructionsExecuted',
+      'samplingStall',
+      'warpOccupancy',
+      'cacheLineCount',
+      'cacheLineUtilization',
+      'ubBankConflict',
+      'activeThreads',
+    ]);
+    expect(model.navigateBy).toEqual([
+      'instructionsExecuted',
+      'samplingStall',
+      'warpOccupancy',
+      'cacheLineCount',
+      'cacheLineUtilization',
+      'ubBankConflict',
+      'activeThreads',
+    ]);
+    const asm0 = model.assembly.lines[0]!;
+    expect(asm0.values.samplingStall).toBe(10);
+    expect(asm0.values.cacheLineCount).toBe(2);
+    expect(asm0.values.cacheLineUtilization).toBeCloseTo(0.4);
+    expect(asm0.values.ubBankConflict).toBe(1);
+    expect(asm0.values.activeThreads).toBe(8);
+    const line2 = model.files[0]!.lines[1]!;
+    expect(line2.values.samplingStall).toBe(40);
+    expect(line2.values.cacheLineCount).toBe(3);
+    expect(line2.values.cacheLineUtilization).toBeCloseTo(0.6);
+    expect(line2.values.ubBankConflict).toBe(4);
+    expect(line2.values.activeThreads).toBe(10);
+    expect(model.files[0]!.lines[0]!.values.cacheLineCount).toBeUndefined();
+  });
+
   it('corrupt summary.db keeps compute model with zero stalls', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const payloads = loadGatherPayloads();

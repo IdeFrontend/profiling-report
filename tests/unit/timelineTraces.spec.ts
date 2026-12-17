@@ -46,6 +46,59 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(warpAlias.map((t) => t.embedName)).toEqual(['simt_warp_occupancy.json']);
   });
 
+  it('PR-TLTRACE-006: prefers CommunicationTrace / SimtWarpOccupancy / Occupancy basenames', () => {
+    const preferred = discoverTimelineTraces({
+      'CommunicationTrace.json': enc.encode(minimalCtefUs('comm')),
+      'Occupancy.json': enc.encode(minimalCtefUs('occ')),
+      'SimtWarpOccupancy.json': enc.encode(minimalCtefUs('warp')),
+      'PipeTrace.json': enc.encode(minimalCtefUs('pipe')),
+    });
+    expect(preferred.map((t) => t.id)).toEqual([
+      'communication',
+      'occupancy',
+      'warpOccupy',
+      'pipeTrace',
+    ]);
+    expect(preferred.map((t) => t.embedName)).toEqual([
+      'CommunicationTrace.json',
+      'Occupancy.json',
+      'SimtWarpOccupancy.json',
+      'PipeTrace.json',
+    ]);
+
+    // When both preferred and legacy communication names exist, preferred wins,
+    // including when only the preferred file's case differs.
+    const bothComm = discoverTimelineTraces({
+      'CommunicationTrace.json': enc.encode(minimalCtefUs('new')),
+      'Communication.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(bothComm).toEqual([
+      { id: 'communication', embedName: 'CommunicationTrace.json' },
+    ]);
+    const mixedComm = discoverTimelineTraces({
+      'communicationtrace.json': enc.encode(minimalCtefUs('new')),
+      'Communication.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(mixedComm).toEqual([
+      { id: 'communication', embedName: 'communicationtrace.json' },
+    ]);
+
+    const bothWarp = discoverTimelineTraces({
+      'SimtWarpOccupancy.json': enc.encode(minimalCtefUs('new')),
+      'SimtWarpOccpy.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(bothWarp).toEqual([
+      { id: 'warpOccupy', embedName: 'SimtWarpOccupancy.json' },
+    ]);
+    const mixedWarp = discoverTimelineTraces({
+      'simtwarpoccupancy.json': enc.encode(minimalCtefUs('new')),
+      'SimtWarpOccpy.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(mixedWarp).toEqual([
+      { id: 'warpOccupy', embedName: 'simtwarpoccupancy.json' },
+    ]);
+  });
+
   it('PR-TLTRACE-002: omits unmatched kinds (no stat)', () => {
     const traces = discoverTimelineTraces({
       'PipeTrace.json': enc.encode(minimalCtefUs('pipe')),
@@ -64,6 +117,50 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(
       defaultTimelineTraceId([{ id: 'communication', embedName: 'Communication.json' }]),
     ).toBe('communication');
+  });
+
+  it('nests product groupN.veccoreM pids without nestCardTree (UI-71)', () => {
+    const pipeTrace = JSON.stringify({
+      displayTimeUnit: 'ns',
+      traceEvents: [
+        {
+          ph: 'X',
+          name: 'VECTOR',
+          pid: 'group0.veccore0',
+          tid: 'VECTOR',
+          ts: 0,
+          dur: 10,
+        },
+        {
+          ph: 'X',
+          name: 'SCALAR',
+          pid: 'group0.veccore0',
+          tid: 'SCALAR',
+          ts: 0,
+          dur: 1,
+        },
+        {
+          ph: 'X',
+          name: 'VECTOR',
+          pid: 'group1.veccore0',
+          tid: 'VECTOR',
+          ts: 0,
+          dur: 9,
+        },
+      ],
+    });
+    const bundle = buildTimelineTraceBundle(
+      { 'PipeTrace.json': enc.encode(pipeTrace) },
+      [],
+    );
+    expect(bundle).not.toBeNull();
+    const root = bundle!.swimlaneModel.processes[0]!;
+    expect(root.name).toBe('Onboard');
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0']);
+    const card0 = root.threads[0]!;
+    expect(card0.children!.map((c) => c.name)).toEqual(['Core0_0', 'Core1_0']);
+    const pipes = card0.children![0]!.children![0]!.children!.map((p) => p.name).sort();
+    expect(pipes).toEqual(['SCALAR', 'VECTOR']);
   });
 
   it('PR-TLTRACE-004: builds one swimlane per present catalog file', () => {

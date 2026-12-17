@@ -1,16 +1,22 @@
-# `summary.db` (PC sampling)
+# `summary.db` (PC sampling + SourceCounter)
 
 | | |
 |--|--|
 | **Embed** | `summary.db` |
 | **FileInfo `type` (160-byte)** | `5` (sqlite3) |
 | **Required for Source tab?** | One of [symbolizer.json](symbolizer.json.md) / summary.db |
+| **Producer Sections** | CSV-producing Sections, **PmSampling**, and/or **SourceCounter** ([COLLECTION_SECTIONS](COLLECTION_SECTIONS.md)) |
+| **Replay mode** | kernel |
 | **Index** | [FORMAT.md](FORMAT.md) |
 | **View** | [source](../../views/source.md) |
-| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) |
-| **Open** | [DATA-55](../../context/questions/DATA.md) (extra metric columns) |
+| **Parser** | `readPcSamplingDb` (+ `ensurePcSamplingSql`) — PC sampling plus `SourceCounter` named metrics ([DATA-68](../../context/decisions/DATA.md) / PR-SRC-022) |
+| **Open** | [DATA-55](../../context/questions/DATA.md) (remaining compute Source metrics / fixtures) |
 
-SQLite. Reader accepts **exactly one** of two producer schemas (no mixing; case-significant column names). Prefer [`pc_sampling`](summary.db.md#pc_sampling) when both table names exist.
+SQLite. Generated when valid CSV data is written to the database, or when a **PmSampling** or **SourceCounter** collection completes. Metric CSVs may also appear as same-named tables ([SCHEMA.md](SCHEMA.md) § `summary.db`).
+
+## PC sampling (adapted)
+
+Reader accepts **exactly one** of two producer schemas (no mixing; case-significant column names). Prefer [`pc_sampling`](summary.db.md#pc_sampling) when both table names exist.
 
 **Sampling Stall** on a PC = sum of present stall counters (tooltip breakdown). Mapped source lines: sum stall + instructions; average occupancy. Hosts must `await ensurePcSamplingSql()` (or use ProfilingReport’s load path) before adapting packs with `summary.db`. Corrupt / missing sql.js → warn + zero stalls; report still loads.
 
@@ -100,3 +106,60 @@ Reader normalizes `address` to hex `pcOffset` for joins against [`objdump.txt`](
 
 - Alternate fixture spelling: [pc_sampling](summary.db.md#pc_sampling)
 - Embed rules: [summary.db](summary.db.md)
+
+## SourceCounter / `source_counter` {#sourcecounter}
+
+| | |
+|--|--|
+| **Parent embed** | [`summary.db`](summary.db.md) |
+| **Table name** | Prefer `source_counter`; also accept `SourceCounter` ([DATA-68](../../context/decisions/DATA.md)) |
+| **Producer Section** | **SourceCounter** (Set `full`, kernel) |
+| **Index** | [FORMAT.md](FORMAT.md) |
+| **Decision** | [DATA-68](../../context/decisions/DATA.md) |
+
+Distinct from [`pc_sampling`](summary.db.md#pc_sampling) / [`PcSampling`](summary.db.md#PcSampling); both may coexist in one DB. Pairs with [`objdump.txt`](objdump.txt.md) when SourceCounter (or PmSampling) is collected.
+
+**Join:** column **`address`** (integer PC; also accept `Address`) → hex `pcOffset` (same normalization as `PcSampling.address`) for joins against [`objdump.txt`](objdump.txt.md) / symbolizer.
+
+Authoritative producer schema:
+
+```sql
+CREATE TABLE SourceCounter(
+  address INTEGER,
+  avg_cache_lines_num REAL,
+  avg_cache_line_utilization REAL,
+  ub_bank_conflict INTEGER,
+  instructions_executed INTEGER,
+  active_threads INTEGER
+);
+```
+
+| Producer column | Issue #366 name | Source \| SASS fill |
+|-----------------|-----------------|---------------------|
+| `address` | (join) | Join key (not a metric column) |
+| `instructions_executed` | instruction execution count | Instructions Executed |
+| `active_threads` | SIMT active thread count | SIMT active thread count |
+| `avg_cache_lines_num` | SIMT GM Pattern | Cache line count |
+| `avg_cache_line_utilization` | SIMT GM Pattern | Cache line Utilization (%) |
+| `ub_bank_conflict` | SIMT/SIMD VF UB Bank conflicts | UB bank conflict count (one column; producer does not split SIMT vs SIMD VF) |
+
+Instruction time, instruction type, and live register are **not** this table. Missing/inapplicable values are SQL `NULL`; a measured zero is `0`. Readers match columns case-insensitively after normalizing spaces / dots / underscores.
+
+**Adapter** (`readPcSamplingDb`): table names matching `source` + `counter`/`count` are accepted. Named columns fill Instructions Executed, Cache Line Count, Cache Line Utilization (`%` → 0–1), UB Bank Conflict, and Active Threads. When `PcSampling` also has rows, merge by PC (stalls from sampling, named metrics from SourceCounter). Unknown leftover numerics are ignored — they are not stall reasons ([DATA-55](../../context/questions/DATA.md) / PR-SRC-022).
+
+## Unit mapping table (`FieldUnitMap`) {#unit-mapping}
+
+| | |
+|--|--|
+| **Parent embed** | [`summary.db`](summary.db.md) |
+| **Table name** | `FieldUnitMap` |
+| **Producer name** | 单位映射表 (unit mapping) |
+| **Decision** | [DATA-66](../../context/decisions/DATA.md) · board [#367](https://github.com/IdeFrontend/profiling-report/issues/367) |
+
+```sql
+CREATE TABLE FieldUnitMap(field_name TEXT PRIMARY KEY, unit TEXT);
+```
+
+`field_name` is the normalized SQLite column (CSV unit suffix stripped). `unit` is that suffix, or `NULL` when the column has no unit (`time(us)` → `time` + `us`). SourceCounter inserts `address` (`NULL`), `avg_cache_lines_num` (`count`), `avg_cache_line_utilization` (`%`), `ub_bank_conflict` (`count`), `instructions_executed` (`count`), `active_threads` (`count`).
+
+**No dedicated UI.** Adapters reconstituting CSV-mirror tables from `summary.db` reattach the suffix (`time` + `us` → `time(us)`). Not Source, memory topology `EDGE_MAP`, or timeline. The viewer still prefers packed CSVs today, so this table is unused until a CSV-mirror DB path exists.

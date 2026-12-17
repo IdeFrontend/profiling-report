@@ -34,7 +34,7 @@ interface ChromeTraceDoc {
   displayTimeUnit?: string;
   traceEvents?: ChromeTraceEvent[];
   /**
-   * Opt-in: nest flat CoreN.Cube|Vector/PIPE lanes into Card → category → Core → pipe.
+   * Opt-in: nest flat CoreN.Unit/PIPE lanes into Onboard → Card → Core → Unit → Pipe.
    * Absent/false → leave CTEF flat (production default).
    */
   nestCardTree?: boolean;

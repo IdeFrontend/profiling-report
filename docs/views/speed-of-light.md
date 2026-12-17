@@ -13,7 +13,7 @@
 
 ![SOL card (1130 Roofline / Throughput state)](../ui/source/1130/RooflineThroughput/screenshot.png)
 
-The card chrome (bars, hatch, axis) comes from this export. Its **placement** differs from the mock: issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) moves it out of the **Roofline 瓶颈分析** section into its own stacked section directly after Roofline.
+The card chrome (bars, hatch, axis) comes from this export. Its **placement** differs from the mock: issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) moves it out of the **Roofline 性能模型** section into its own stacked section directly after Roofline.
 
 ## Purpose
 
@@ -45,7 +45,7 @@ None — SOL is **emulate-only** (issue [#384](https://github.com/IdeFrontend/pr
 
 The producer writes a `MEMORY` row only when the DDR data was collected and valid; when it is absent the Memory bar is simply omitted (it does not mean 0).
 
-Demo data: [`data/simt_gather_1d_roofline.npu-rep`](../../data/simt_gather_1d_roofline.npu-rep) packs `SpeedOfLightData.csv` (Cube / Vector / Memory) and a passing `speed_of_light` row in `AnalysisState.csv`, so the playground `?fixture=simt_roofline` shows the card.
+Demo data: [`data/gelu.npu-rep`](../../data/gelu.npu-rep) packs `SpeedOfLightData.csv` (Cube 22.0 / Vector 74.5 / Memory 38.25) and a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` shows the card. Thin pack [`data/simt_gather_1d_roofline.npu-rep`](../../data/simt_gather_1d_roofline.npu-rep) (`?fixture=simt_roofline`) keeps a second SOL-only smoke.
 
 ## Related
 

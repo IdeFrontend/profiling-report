@@ -643,16 +643,18 @@ def scale_ctef_times(doc, factor):
 def op1_catalog_traces():
     """Return [(embedName, ctef_doc), ...] in menu order (µs CTEF)."""
     specs = [
+        # process_name is Card0 (UI-71 Card folder). Catalog kind lives in the
+        # embed basename / 流水视图显示 row, not the swimlane Card label.
         ("Communication.json", dict(
-            seed=0xC011, id_prefix="comm", process_name="Communication",
+            seed=0xC011, id_prefix="comm", process_name="Card0",
             multiheight=False,
         )),
         ("SimtWarpOccpy.json", dict(
-            seed=0xA17A, id_prefix="warp", process_name="WarpOccupy",
+            seed=0xA17A, id_prefix="warp", process_name="Card0",
             multiheight=False,
         )),
         ("PipeTrace.json", dict(
-            seed=0xA11CE, id_prefix="pipe", process_name="PipeTrace",
+            seed=0xA11CE, id_prefix="pipe", process_name="Card0",
             multiheight=True,
         )),
     ]

@@ -335,12 +335,12 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-47
 
-- **Resolved:** 2026-09-18
+- **Resolved:** 2026-09-18; **amended** 2026-12-15
 - **Was:** open question DATA-47 (Emulate KernelInfo → summary cards)
 - **Question:** Which `KernelInfo.csv` attributes map to `ReportViewModel.summary` for emulate Sept 30 (op name, type, `taskDurationUs`, block dim, pid)? Exact formulas for ticks → `taskDurationUs` when frequency is absent?
-- **Decision:** Emulate does **not** drive summary cards or the pid / 算子类型 / Blocks / 更多 meta header. `adaptEmulate` leaves `reportModel.summary` empty and sets `profile: 'emulate'`; `StatsAside` omits the card group and meta row entirely (including summary CANNBot). KernelInfo may still be packed for catalog detection / `csvTexts`, but it does **not** map into summary chrome. Compute packs keep UI-30/31 **更多** and summary cards unchanged.
-- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-005, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-007, [report-summary](../../views/report-summary.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [view-models](../../../specs/core/view-models.spec.md)
-- **Source:** Product (2026-09-18). Supersedes interim [`DATA-47a`](interim/DATA.md).
+- **Decision:** Emulate does **not** drive summary cards or the pid / 算子类型 / Blocks / 更多 meta header. `adaptEmulate` sets `profile: 'emulate'`; `StatsAside` omits the card group and meta row entirely (including summary CANNBot). **Amendment (2026-12-15):** KernelInfo `name` / `op_name` / `op name` / `kernel_name` / `kernel name` may fill **`summary.opName` only** — for the single-op tab-strip brand (and related identity), not for aside cards or meta. Other KernelInfo attrs (duration, block dim, …) stay out of `summary`. KernelInfo remains packed for catalog / tick scale / `csvTexts`. Swimlane Card folder under Simulator is always **`Card0`** ([UI-71](./UI.md)), not the kernel name. Compute packs keep UI-30/31 **更多** and summary cards unchanged.
+- **Specs:** [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-005, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-007, [report-summary](../../views/report-summary.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [view-models](../../../specs/core/view-models.spec.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md) PR-TOOLBAR-014
+- **Source:** Product (2026-09-18); brand/`opName` amendment Product chat (2026-12-15). Supersedes interim [`DATA-47a`](interim/DATA.md).
 
 
 ---
@@ -404,16 +404,16 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-56
 
-- **Resolved:** 2026-11-12 (revised 2026-12-03 — the toolbar control stays visible for a single catalog file; revised 2026-12-10 — the emulate native trace also keeps it visible)
+- **Resolved:** 2026-11-12 (revised 2026-12-03 — the toolbar control stays visible for a single catalog file; revised 2026-12-09 — preferred producer basenames + `occupancy` kind; revised 2026-12-10 — the emulate native trace also keeps it visible)
 - **Question:** Which CTEF embeds feed 流水视图显示, and how does the viewer switch among them?
 - **Decision:**
-  1. Catalog (µs CTEF): `Communication.json` → **communication 通信**; `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json` → **warp occupy**; `PipeTrace.json` → **pipe trace**.
+  1. Catalog (µs CTEF): preferred `CommunicationTrace.json` (legacy `Communication.json`) → **communication 通信**; preferred `SimtWarpOccupancy.json` (legacy `SimtWarpOccpy.json` / `SimtWarpOccupy.json` / `simt_warp_occupancy.json`) → **warp occupy**; `Occupancy.json` → **occupancy** (task / block; distinct from warp occupy and PIPE 占用率); `PipeTrace.json` → **pipe trace**.
   2. Menu is **single-select** (times are inconsistent across traces). Show the toolbar control whenever the selector list is non-empty: ≥1 §11.14 catalog file, or the emulate native `core_*_tracing_report_*.json` trace, which the adapter exposes as the single **pipe trace** row. A one-element list keeps the control visible (its menu holds the one checked row); hide it when the selector list is empty (no §11.14 catalog embed and no emulate native trace) — a classic `trace.json` leaf renders a timeline but no menu row (item 4). Omit unmatched options (including design **stat** until a matched embed exists).
   3. Default selection prefers **pipeTrace** when present.
   4. Classic `trace.json` (ns) remains the legacy fallback when the catalog is empty — not a menu row. The emulate native trace **is** a menu row (the **pipe trace** kind); multiple native core reports merge into that one row.
-  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **warpOccupy** hides the charts even when Sampling counters exist.
-- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md)
-- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19); single-file control revision on [#335](https://github.com/IdeFrontend/profiling-report/issues/335) (2026-12-03); emulate native trace revision on [#336](https://github.com/IdeFrontend/profiling-report/pull/336) (2026-12-10).
+  5. **统计分析** (`overviewSeries` from [`Sampling.json`](../../formats/compute/Sampling.json.md) / `sampling.json`) shows only while the active timeline is **pipeTrace**, or when the catalog is absent (legacy classic swimlane). Switching to **communication** / **occupancy** / **warpOccupy** hides the charts even when Sampling counters exist.
+- **Specs:** [timeline-traces](../../../specs/core/timeline-traces.spec.md), [timeline](../../views/timeline.md), [overview-charts](../../views/overview-charts.md), [ReportToolbar](../../../src/ui/ReportToolbar/ReportToolbar.spec.md), [ProfilingReport](../../../src/ui/ProfilingReport/ProfilingReport.spec.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** `npu-compute性能优化` §11.14 多流水显示; design `1130/流水显示筛选`; follow-up on [#218](https://github.com/IdeFrontend/profiling-report/pull/218) (2026-11-19); single-file control revision on [#335](https://github.com/IdeFrontend/profiling-report/issues/335) (2026-12-03); producer Section/file rename inventory [#364](https://github.com/IdeFrontend/profiling-report/issues/364) (2026-12-09); emulate native trace revision on [#336](https://github.com/IdeFrontend/profiling-report/pull/336) (2026-12-10).
 
 ---
 
@@ -605,6 +605,7 @@ Format and statuses: [README.md](README.md).
   6. **Fixture:** [`gelu.npu-rep`](../../../data/gelu.npu-rep) ships multi-reason `SIMDStallsByAddr.StallsJson` (totals from producer `SIMDSamplingStats`) + `SIMDStallReasonTypes` so playground stack bars paint.
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [SIMDStallsByAddr](../../formats/emulate/SIMDStallsByAddr.csv.md), [SIMDSamplingStats](../../formats/emulate/SIMDSamplingStats.csv.md), [SIMDStallReasonTypes](../../formats/emulate/SIMDStallReasonTypes.csv.md), [SIMDStallsByLine](../../formats/emulate/SIMDStallsByLine.csv.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md), [UI-69](./UI.md)
 - **Source:** Product UI Spec on [#183](https://github.com/IdeFrontend/profiling-report/issues/183#issuecomment-6687242557) (kirillp, 2026-11-06): Assembly column with multi-color horizontal bars per stall reason + hover tip.
+
 ## DATA-65
 
 - **Resolved:** 2026-12-11 (re-resolved for issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384); supersedes the 2026-12-02 Roofline → Throughput tab lock from issue [#328](https://github.com/IdeFrontend/profiling-report/issues/328))
@@ -613,9 +614,68 @@ Format and statuses: [README.md](README.md).
   1. **Source.** SOL is the producer's `SpeedOfLightData` table, packed as `SpeedOfLightData.csv` when non-empty. Only the simulator (npu_emulate, the `emulate` profile) produces it; npu-compute (device) reports never carry it. The producer calculates the three metrics independently; the viewer **must not derive them** from Roofline, `PipeUtilization`, `Memory`, or bandwidth rows. Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simulator/blob/master/npusim/prof/docs/sol_data_format.md).
   2. **Table.** `SolType` (`CUBE` / `VECTOR` / `MEMORY`) identifies the metric; `SolThroughput` (`REAL`) is its percentage of the corresponding hardware peak. Each metric appears at most once, and a metric that could not be computed has **no row** (it is never written as 0). A real 0 is valid data; `NA`, blank, and non-numeric cells are absent; a negative throughput is invalid telemetry and is skipped.
   3. **View-model.** `reportModel.speedOfLight.bars` carries one row per present metric in **Cube / Vector / Memory** order as `{ id, ratio }`, where `ratio = SolThroughput / 100` (a raw fraction that may exceed 1). The adapter does not clamp; no usable row → no model.
-  4. **Placement.** The SOL card is its **own** stacked section (title `光速（SOL）[%]` zh-CN / `Speed Of Light (SOL) [%]` en) in `StatsAside`, directly after **Roofline 瓶颈分析**. It is **not** a Roofline tab and never lives inside the Roofline bottleneck analysis. The section mounts whenever `speedOfLight.bars` is non-empty; there is no capability gate and no dependency on `roofline.points`.
+  4. **Placement.** The SOL card is its **own** stacked section (title `光速（SOL）[%]` zh-CN / `Speed Of Light (SOL) [%]` en) in `StatsAside`, directly after **Roofline 性能模型** / **Roofline performance model**. It is **not** a Roofline tab and never lives inside the Roofline performance model. The section mounts whenever `speedOfLight.bars` is non-empty; there is no capability gate and no dependency on `roofline.points`.
   5. **Scope and gating.** Only the `emulate` profile reads the CSV from the open operator's leaf; there are no block rows, so the block selector never rewrites SOL. For **npu-compute** the section is always hidden: `adaptPayloads` never reads `SpeedOfLightData.csv`, never derives bars from any device metric, and never emits the carrier (no placeholder card). When `AnalysisState.csv` is packed, the latest `speed_of_light` entry must have `AnalysisPassed = 1` — a failed entry must not render rows left from an earlier snapshot; an absent `AnalysisState` still adapts.
   6. **Labels.** Bar and axis labels are **integer percents** (`50%`, `0%`, `100%`) per the 1130 design — an explicit exception to [PR-STATS-060](../../../src/ui/StatsAside/StatsAside.spec.md); the tooltip keeps the aside's two-decimal format for the **raw** value (e.g. `150.00%`), and only the painted width / integer label clamp to 0–100%.
   7. **Localization.** zh-CN shows the **光速（SOL）[%]** title and **Cube / Vector / 内存** rows; en keeps **Speed Of Light (SOL) [%]** and **Cube / Vector / Memory**. `Cube` / `Vector` stay English in both locales.
 - **Specs:** [speed-of-light](../../views/speed-of-light.md), [view-models](../../../specs/core/view-models.spec.md) PR-VM-030 / PR-VM-030b / PR-VM-030c, [adapt-emulate](../../../specs/core/adapt-emulate.spec.md) PR-ASIM-024, [SpeedOfLightPanel.spec.md](../../../src/ui/StatsAside/SpeedOfLightPanel/SpeedOfLightPanel.spec.md) PR-SOL-001 / PR-SOL-002 / PR-SOL-003, [StatsAside.spec.md](../../../src/ui/StatsAside/StatsAside.spec.md) PR-STATS-071, [SpeedOfLightData.csv](../../formats/emulate/SpeedOfLightData.csv.md), [COMPONENTS](../../architecture/COMPONENTS.md)
 - **Source:** Issue [#384](https://github.com/IdeFrontend/profiling-report/issues/384) (npu-emulate team) against the npu-simulator SOL data contract; supersedes the 2026-12-02 product lock for the 1130 Roofline → Throughput tab (issue [#328](https://github.com/IdeFrontend/profiling-report/issues/328)).
+
+## DATA-68
+
+- **Resolved:** 2026-12-09 (registry id assigned 2026-12-16 — board [#366](https://github.com/IdeFrontend/profiling-report/issues/366) originally asked this as DATA-65, which `master` already owns for Speed Of Light)
+- **Was:** board [#366](https://github.com/IdeFrontend/profiling-report/issues/366) (no prior open-question row)
+- **Question:** What are the authoritative `summary.db` table name(s) and columns for Section **SourceCounter**, and how do they join Source / SASS (PC key)?
+- **Decision:**
+  1. **Table:** Section **SourceCounter** writes one SQLite table in [`summary.db`](../../formats/compute/summary.db.md). Prefer name **`source_counter`**; also accept **`SourceCounter`** (same dual-spelling pattern as `pc_sampling` / `PcSampling`). Distinct from PC-sampling stall tables; both may coexist in one DB.
+  2. **Join key:** column **`address`** (integer PC; also accept `Address`). Normalize to hex `pcOffset` the same way as `PcSampling.address` for joins to [`objdump.txt`](../../formats/compute/objdump.txt.md) / symbolizer.
+  3. **Producer `CREATE TABLE` → Source | SASS metrics.** Authoritative columns are the producer SQLite schema (`address`, `avg_cache_lines_num`, `avg_cache_line_utilization`, `ub_bank_conflict`, `instructions_executed`, `active_threads`). Issue [#366](https://github.com/IdeFrontend/profiling-report/issues/366) named SIMT GM Pattern and SIMT/SIMD VF UB Bank conflicts; those map onto this table, they are not extra columns:
+
+     | Producer column | Issue #366 name | Fills |
+     |---|---|---|
+     | `instructions_executed` | instruction execution count | Instructions Executed |
+     | `active_threads` | SIMT active thread count | SIMT active thread count |
+     | `avg_cache_lines_num` | SIMT GM Pattern | Cache line count (GM Pattern) |
+     | `avg_cache_line_utilization` | SIMT GM Pattern | Cache line Utilization (%) |
+     | `ub_bank_conflict` | SIMT/SIMD VF UB Bank conflicts | UB bank conflict count (one column; producer does not split SIMT vs SIMD VF). Distinct from emulate Cross-Instruction ([DATA-61](./DATA.md#data-61)) |
+
+     Instruction time, instruction type, and live register are **not** SourceCounter columns; they stay on objdump / SASS / other Source fields.
+
+  4. **Stalls / warp occupancy stay elsewhere:** Sampling Stall = sum of `pc_sampling` / `PcSampling` counters. Warp occupancy remains on the SIMT Occupancy / hibit path, not this table. Open [DATA-55](../questions/DATA.md) stays `partial` for warp occupancy / branch efficiency / register status / fixtures.
+  5. **Reader spelling:** match columns case-insensitively after normalizing spaces / dots / underscores; do not invent alternate `CREATE TABLE` names beyond the dual table title above. `readPcSamplingDb` maps named columns to their own Source | SASS metrics and, when `PcSampling` also has rows, merges by PC. Leftover unknown numerics are ignored — they are not stall reasons. Sampling Stall stays the sum of `pc_sampling` / `PcSampling` counters.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [VIEW_DATA_REQUIREMENTS §15](../../formats/VIEW_DATA_REQUIREMENTS.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md)
+- **Source:** npu-compute SourceCounter SQLite writer (`CREATE TABLE SourceCounter…`); [#366](https://github.com/IdeFrontend/profiling-report/issues/366).
+
+## DATA-66
+
+- **Resolved:** 2026-12-16
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-66; board [#367](https://github.com/IdeFrontend/profiling-report/issues/367)
+- **Question:** What is the producer **单位映射表** (unit mapping table) inside `summary.db` — name, columns — and which UI surface consumes it?
+- **Decision:**
+  1. **Table:** `FieldUnitMap`. Created when at least one CSV with data records is imported into [`summary.db`](../../formats/compute/summary.db.md). SourceCounter also inserts its column units into this table.
+  2. **Schema:** `field_name TEXT PRIMARY KEY`, `unit TEXT` (`NULL` when the column has no unit). CSV headers such as `time(us)` are split: the SQLite metric column is `time`, and `FieldUnitMap` stores `field_name='time'`, `unit='us'`. A unit conflict across CSVs (same field, different unit) keeps the first successful table and skips the conflicting CSV.
+  3. **Consuming surface:** **none as a dedicated UI.** This is adapter metadata so a `summary.db` CSV-mirror reader can reconstitute unit-suffixed keys (`time` + `us` → `time(us)`). It is not Source, memory topology (`EDGE_MAP`), or timeline chrome.
+  4. **Viewer today** still prefers the packed CSVs ([SCHEMA.md](../../formats/compute/SCHEMA.md)); `FieldUnitMap` stays unused until a CSV-mirror DB path exists. Relationship: shared by CSV-producing Sections, PmSampling, and SourceCounter in the same embed.
+- **Specs:** [`summary.db.md`](../../formats/compute/summary.db.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md), [compute SCHEMA](../../formats/compute/SCHEMA.md)
+- **Source:** [#367](https://github.com/IdeFrontend/profiling-report/issues/367#issuecomment-7616840744) (wk8123, 2026-12-11) pointing at producer `summary_db.md`; npu-compute `FieldUnitMap` writer / sqlite finalizer tests.
+
+## DATA-67
+
+- **Resolved:** 2026-12-16 (registry id — board [#365](https://github.com/IdeFrontend/profiling-report/issues/365) originally asked this as DATA-64, which `master` already owns for emulate SIMD Stall Sampling)
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-64 (colliding id, retired); board [#365](https://github.com/IdeFrontend/profiling-report/issues/365)
+- **Question:** What is the exact record shape of producer `app_communication_summary.jsonl`, and how should the viewer consume it?
+- **Decision:**
+  1. **Embed:** [`app_communication_summary.jsonl`](../../formats/compute/app_communication_summary.jsonl.md) — one JSON object per line. Communication Section, application replay, **no Set**. Also accept the legacy basename `app_summary.jsonl` if a pack still ships it.
+  2. **Records.** Two categories:
+     - **`DeviceCommunicationSummary`** — one row per device. `Scope` is `"Device"`; `Device Id` is a non-negative integer.
+     - **`AppCommunicationSummary`** — optional whole-run row. `Scope` is `"All Devices"`; `Device Id` is `"All"`; may carry `Status` (e.g. `"complete"`).
+  3. **Duration fields** (all microseconds; numeric or `"NA"` when the interval is unavailable — an overlap that depends on a missing interval is also `"NA"`):
+     | Field | Meaning |
+     |---|---|
+     | `Compute Duration(us)` | Length of compute intervals on the fusion tracks |
+     | `Communication Duration(us)` | Length of communication intervals |
+     | `Overlap Duration(us)` | Length of their intersection |
+  4. **UI.** Feed the **existing** 整体耗时 duration-breakdown bar ([UI-32](./UI.md) / [UI-33](./UI.md)) — not new summary cards. Display stays **ms** with 2 decimals (screenshot on [#365](https://github.com/IdeFrontend/profiling-report/issues/365#issuecomment-7616741383)). Map `Communication Duration(us)` → 通信, `Overlap Duration(us)` → 通算重叠 (tooltip). `Compute Duration(us)` is the fusion-track envelope, **not** the 计算 bar segment — 计算 stays the remainder of the displayed task duration (parser below). This jsonl has **no** 头开销 field; `OpInfoSummary.compute_overhead_time` remains the 头开销 source when present, else 0 when the jsonl supplies 通信. Reports have no Device Id: prefer the All Devices row unless that row is all-zero while a Device row has a collected duration; else the first Device row. `NA` / missing bar sources omit the breakdown ([DATA-30](./DATA.md)).
+  5. **Parser** overlays communication / overlap onto the existing 整体耗时 bar (`readAppCommunicationSummary` / PR-VM-026b). Jsonl `Compute Duration(us)` is the fusion-track envelope and is **not** the 计算 segment — 计算 stays the remainder of the displayed task duration so the three bar parts sum to the card total. Distinct from per-op `OpInfoSummary` `communication_time` / overlap in [`summary.jsonl`](../../formats/compute/summary.jsonl.md). Reports have no Device Id: prefer the All Devices row unless it is all-zero while a Device row has a collected duration; else the first Device row.
+- **Specs:** [`app_communication_summary.jsonl.md`](../../formats/compute/app_communication_summary.jsonl.md), [report-summary](../../views/report-summary.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md), [view-models](../../../specs/core/view-models.spec.md), [UI-32](./UI.md)
+- **Source:** [#365](https://github.com/IdeFrontend/profiling-report/issues/365#issuecomment-7616655180) (wk8123, 2026-12-11) producer `app_communication_summary.md`; duration-bar screenshot on the same issue; npu-compute Communication artifact tests.

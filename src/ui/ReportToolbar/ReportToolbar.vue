@@ -47,6 +47,8 @@ const props = withDefaults(
     clockFreqMHz?: number;
     dependencyDepth: number;
     locale?: string;
+    /** Single-op tab-strip brand (op name / host title); unused when OP selector shows. */
+    title?: string;
     measureMode?: boolean;
     operators?: ReportOperator[];
     selectedOperatorId?: string | null;
@@ -105,6 +107,7 @@ const props = withDefaults(
     htmlExportAvailable: false,
     clockFreqMHz: undefined,
     locale: undefined,
+    title: undefined,
     operators: undefined,
     selectedOperatorId: undefined,
     timelineTraces: undefined,
@@ -151,6 +154,7 @@ const emit = defineEmits<{
 
 const TIMELINE_TRACE_LABEL_KEY: Record<TimelineTraceKind, MessageKey> = {
   communication: 'timelineTraceCommunication',
+  occupancy: 'timelineTraceOccupancy',
   warpOccupy: 'timelineTraceWarpOccupy',
   pipeTrace: 'timelineTracePipeTrace',
 };
@@ -679,6 +683,12 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
           </li>
         </ul>
       </div>
+      <span
+        v-else
+        class="pr-tabs__brand"
+        data-testid="tab-brand"
+        :title="title || t('tabOp', locale)"
+      >{{ title || t('tabOp', locale) }}</span>
       <button
         v-if="overviewTabEnabled"
         type="button"
@@ -1482,6 +1492,21 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   gap: 2px;
   flex-shrink: 0;
   min-width: 0;
+}
+
+/* Matches .pr-op-select__trigger: brand and OP selector share the left slot. */
+.pr-tabs__brand {
+  max-width: 200px;
+  margin-right: 8px;
+  padding: 4px 8px;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 26px;
+  color: #ffffff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.95;
 }
 
 .pr-op-select {

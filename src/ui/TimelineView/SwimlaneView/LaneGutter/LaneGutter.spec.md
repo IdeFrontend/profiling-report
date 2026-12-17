@@ -14,7 +14,7 @@ Crops: [`visual/expanders.png`](./visual/expanders.png), [`visual/expander-detai
 
 **groups** is an array of Card groups `{ id, name, lanes }` where each lane is a recursive node `{ id, name, color, bar?, utilization?, children?, categoryKey? }`.
 
-- **Card** (`SwimProcess`) → group header only.
+- **Root** (`SwimProcess`: Onboard / Simulator after UI-71 nest, or a flat Card) → group header only.
 - **Nested folder** (`children` non-empty) → lane-style row with chevron + util bar; no canvas events.
 - **Leaf** (no children) → lane row; util bar optional.
 - **`categoryKey`** (`comm` \| `compute` \| `hbm`) — when set, gutter shows the localized label (`t(lane*)`) instead of raw `name`.
@@ -131,7 +131,7 @@ Source: `v930/hardware-more-detail` (Core2.Cube expanded gutter). See [`visual/p
 2. **PR-GUTTER-002** — Shows bar label **inside** the util track (right-aligned) on thick bars when **bar** or **utilization** is set.
 3. **PR-GUTTER-003** — Nested folders show open-angle carets; leaf lanes have **no** chevron; folder click emits `toggle-group` with node id. Card expand UI lives on SwimlaneView strips (gutter Card is a spacer).
 4. **PR-GUTTER-004** — When a Card id is in `collapsedIds`, child lanes are hidden. When a nested folder id is collapsed, its descendants are hidden but the folder row remains.
-5. **PR-GUTTER-005** — Nested indent increases with depth; only Card uses group-header spacer chrome.
+5. **PR-GUTTER-005** — Nested indent increases with depth; only the root `SwimProcess` uses group-header spacer chrome.
 6. **PR-GUTTER-006** — **Both metrics** (`thresholdColor`): red (`rgba(231,67,74,0.4)`) when `barWidth` &lt; 50 and gray (`rgba(255,255,255,0.08)`) when ≥ 50; never pipe-category colors. Thick class on folders/depth-0; thin on deeper leaves. Thin bars omit the in-track label (value via hover tooltip — **PR-GUTTER-016**). The fill sits on an opaque `--pr-util-track` base (solid, unhatched); thin radius 2px / thick 4px.
 7. **PR-GUTTER-007** — Filled util tracks show a vertical `1px dashed rgba(255,255,255,0.1)` midline at **50%** for both utilization and clockCycle (shared event-coverage bars); empty util slots do not.
 8. **PR-GUTTER-008** — Card row is a non-interactive 40px spacer (`data-testid` `gutter-group-*`); no Card toggle button in the gutter.
