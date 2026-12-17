@@ -913,6 +913,7 @@ describe('ReportToolbar', () => {
     expect(src).not.toMatch(/\.pr-compare__select/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);
     expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*background:\s*#343434/);
+    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*flex:\s*0 0 auto/);
     // Compare action icons inherit the 6px base radius; the right group gaps 8px.
     expect(src).not.toMatch(/\.pr-compare__right \.pr-toolbar__icon-btn/);
     expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
