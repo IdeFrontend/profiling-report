@@ -130,8 +130,11 @@ const emphasisSeriesId = computed(() => {
   const sel = selectedMarker.value;
   return sel?.kind === 'knee' ? sel.id : null;
 });
-/** Independent AIV / AIC group visibility (issue #293 / PR-ROOF-010). */
-const groupVisible = ref({ aiv: true, aic: true });
+/**
+ * Per-series visibility (issue #293 / #380 / PR-ROOF-010). Hidden ids only —
+ * missing id means on. Group heads derive on/off from any visible child.
+ */
+const hiddenSeriesIds = ref<ReadonlySet<string>>(new Set());
 /**
  * Sketch (report-stats-duration-source): filled rounded-square knees on the
  * roof ridges; measured points off the lines are filled circles.
@@ -192,45 +195,70 @@ const legendGridStyle = computed(() => ({
   gridTemplateColumns: `28px repeat(${legendColCount.value}, max-content)`,
 }));
 
-/** Series whose group is currently visible — drives roofs, knees, wash (not domain). */
-const visibleSeries = computed(() =>
-  seriesList.value.filter((s) => groupVisible.value[s.group]),
-);
-
-/** Point group via seriesId → series.group; unknown keeps the point drawn. */
-function pointGroup(p: RooflinePoint): 'aiv' | 'aic' | null {
-  if (!p.seriesId) return null;
-  return seriesList.value.find((s) => s.id === p.seriesId)?.group ?? null;
+function isSeriesVisible(id: string): boolean {
+  return !hiddenSeriesIds.value.has(id);
 }
 
-/** Measured points for the visible groups (unknown-group points always show). */
+/** Series currently drawn — roofs, knees, wash (not domain). */
+const visibleSeries = computed(() =>
+  seriesList.value.filter((s) => isSeriesVisible(s.id)),
+);
+
+/** Point series via seriesId; unknown / unmatched keeps the point drawn. */
+function pointSeriesId(p: RooflinePoint): string | null {
+  if (!p.seriesId) return null;
+  return seriesList.value.some((s) => s.id === p.seriesId) ? p.seriesId : null;
+}
+
+/** Measured points for visible series (unmatched seriesId always show). */
 const visiblePoints = computed(() =>
   props.model.points.filter((p) => {
-    const g = pointGroup(p);
-    return g == null || groupVisible.value[g];
+    const sid = pointSeriesId(p);
+    return sid == null || isSeriesVisible(sid);
   }),
 );
 
+/** Group head is on when at least one chart in the group is on (#293 / #380). */
 function isGroupVisible(group: 'aiv' | 'aic'): boolean {
-  return groupVisible.value[group];
+  const members = seriesList.value.filter((s) => s.group === group);
+  if (members.length === 0) return true;
+  return members.some((s) => isSeriesVisible(s.id));
 }
 
-function toggleGroup(group: 'aiv' | 'aic'): void {
-  const next = !groupVisible.value[group];
-  groupVisible.value = { ...groupVisible.value, [group]: next };
-  if (!next) {
-    if (seriesHoverId.value) {
-      const hoveredSeries = seriesList.value.find((s) => s.id === seriesHoverId.value);
-      if (hoveredSeries?.group === group) seriesHoverId.value = null;
-    }
-    if (hoverTip.value?.kind === 'knee') {
-      const tipSeries = seriesList.value.find((s) => s.id === hoverTip.value!.id);
-      if (tipSeries?.group === group) dismissTip();
-    } else if (hoverTip.value?.kind === 'point') {
-      const tipPoint = props.model.points.find((p) => p.id === hoverTip.value!.id);
-      if (tipPoint && pointGroup(tipPoint) === group) dismissTip();
-    }
+function clearHoverForSeriesIds(ids: ReadonlySet<string>): void {
+  if (seriesHoverId.value && ids.has(seriesHoverId.value)) seriesHoverId.value = null;
+  if (hoverTip.value?.kind === 'knee' && ids.has(hoverTip.value.id)) dismissTip();
+  else if (hoverTip.value?.kind === 'point') {
+    const tipPoint = props.model.points.find((p) => p.id === hoverTip.value!.id);
+    const sid = tipPoint ? pointSeriesId(tipPoint) : null;
+    if (sid && ids.has(sid)) dismissTip();
   }
+}
+
+function setSeriesHidden(ids: Iterable<string>, hidden: boolean): void {
+  const next = new Set(hiddenSeriesIds.value);
+  const touched = new Set<string>();
+  for (const id of ids) {
+    touched.add(id);
+    if (hidden) next.add(id);
+    else next.delete(id);
+  }
+  hiddenSeriesIds.value = next;
+  if (hidden) clearHoverForSeriesIds(touched);
+}
+
+function toggleSeries(id: string): void {
+  setSeriesHidden([id], isSeriesVisible(id));
+}
+
+/** Head click: any on → all off; all off → all on. */
+function toggleGroup(group: 'aiv' | 'aic'): void {
+  const members = seriesList.value.filter((s) => s.group === group);
+  if (members.length === 0) return;
+  setSeriesHidden(
+    members.map((s) => s.id),
+    isGroupVisible(group),
+  );
 }
 
 /** Paint highlighted roof last so it sits above siblings. */
@@ -923,8 +951,7 @@ function onKneeKeydown(e: KeyboardEvent, s: RooflineSeries) {
 }
 
 function onLegendEnter(id: string) {
-  const s = seriesList.value.find((series) => series.id === id);
-  if (s && !groupVisible.value[s.group]) return;
+  if (!isSeriesVisible(id)) return;
   seriesHoverId.value = id;
 }
 
@@ -1066,16 +1093,19 @@ onBeforeUnmount(() => {
               >
                 AIV:
               </button>
-              <span
+              <button
                 v-for="s in aivSeries"
                 :key="s.id"
+                type="button"
                 class="pr-roofline__leg-item"
                 :class="{
                   'pr-roofline__leg-item--lit': emphasisSeriesId === s.id,
-                  'pr-roofline__leg-item--off': !isGroupVisible('aiv'),
+                  'pr-roofline__leg-item--off': !isSeriesVisible(s.id),
                 }"
                 data-testid="roofline-leg-item"
                 :data-series-id="s.id"
+                :aria-pressed="isSeriesVisible(s.id)"
+                @click="toggleSeries(s.id)"
                 @mouseenter="onLegendEnter(s.id)"
                 @mouseleave="onLegendLeave"
               >
@@ -1084,7 +1114,7 @@ onBeforeUnmount(() => {
                   :style="{ background: s.color }"
                 />
                 {{ s.label }}
-              </span>
+              </button>
               <span
                 v-for="n in Math.max(0, legendColCount - aivSeries.length)"
                 :key="`aiv-pad-${n}`"
@@ -1104,16 +1134,19 @@ onBeforeUnmount(() => {
               >
                 AIC:
               </button>
-              <span
+              <button
                 v-for="s in aicSeries"
                 :key="s.id"
+                type="button"
                 class="pr-roofline__leg-item"
                 :class="{
                   'pr-roofline__leg-item--lit': emphasisSeriesId === s.id,
-                  'pr-roofline__leg-item--off': !isGroupVisible('aic'),
+                  'pr-roofline__leg-item--off': !isSeriesVisible(s.id),
                 }"
                 data-testid="roofline-leg-item"
                 :data-series-id="s.id"
+                :aria-pressed="isSeriesVisible(s.id)"
+                @click="toggleSeries(s.id)"
                 @mouseenter="onLegendEnter(s.id)"
                 @mouseleave="onLegendLeave"
               >
@@ -1122,7 +1155,7 @@ onBeforeUnmount(() => {
                   :style="{ background: s.color }"
                 />
                 {{ s.label }}
-              </span>
+              </button>
               <span
                 v-for="n in Math.max(0, legendColCount - aicSeries.length)"
                 :key="`aic-pad-${n}`"
@@ -1583,7 +1616,8 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #c4c4c4;
+  /* 1230/RooflineDisplayOptimization — on #B3B3B3, off disabled gray #666666 */
+  color: #b3b3b3;
   font: inherit;
   font-weight: 400;
   text-align: left;
@@ -1591,9 +1625,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__leg-head--off {
-  color: #6a6a6a;
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
+  color: #666666;
 }
 
 .pr-roofline__leg-head:focus-visible {
@@ -1606,7 +1638,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #8a8a8a;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #999999;
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
   white-space: nowrap;
   cursor: pointer;
   max-width: 100%;
@@ -1617,8 +1656,13 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__leg-item--off {
-  opacity: 0.4;
-  cursor: default;
+  color: #666666;
+}
+
+.pr-roofline__leg-item:focus-visible {
+  outline: 1px solid #3078f0;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .pr-roofline__leg-pad {
