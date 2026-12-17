@@ -3190,9 +3190,9 @@ describe('SourceView', () => {
     const banner = wrapper.get('[data-testid="source-incomplete-banner"]');
     expect(banner.text()).toContain('当前源码文件不完整');
     expect(banner.get('[data-testid="source-incomplete-import"]').text()).toBe('导入源码');
-    expect(banner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe('不再提示');
+    expect(banner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe('隐藏');
     expect(banner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
-      '不再提示',
+      '隐藏',
     );
     const icons = banner.findAll('img');
     expect(icons).toHaveLength(2);
