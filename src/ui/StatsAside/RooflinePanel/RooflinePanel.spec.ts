@@ -835,6 +835,59 @@ describe('RooflinePanel', () => {
     expect(knee.attributes('data-selected')).toBe('true');
   });
 
+  it('PR-ROOF-016: copy falls back when the clipboard API is missing or rejects', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    const copyBtn = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="roofline-tip-copy"]')!;
+    const prevClipboard = navigator.clipboard;
+    const exec = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      writable: true,
+      value: exec,
+    });
+    try {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      await point.trigger('click', { clientX: 40, clientY: 80 });
+      await nextTick();
+      await copyBtn().click();
+      await nextTick();
+      expect(exec).toHaveBeenCalledWith('copy');
+      expect(copyBtn().getAttribute('aria-label')).toBe('已复制');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      exec.mockClear().mockReturnValue(true);
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: vi.fn(async () => {
+            throw new Error('denied');
+          }),
+        },
+      });
+      await point.trigger('click', { clientX: 40, clientY: 80 });
+      await nextTick();
+      await copyBtn().click();
+      await nextTick();
+      expect(exec).toHaveBeenCalledWith('copy');
+      expect(copyBtn().getAttribute('aria-label')).toBe('已复制');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      exec.mockClear().mockReturnValue(false);
+      await point.trigger('click', { clientX: 40, clientY: 80 });
+      await nextTick();
+      await copyBtn().click();
+      await nextTick();
+      expect(copyBtn().getAttribute('aria-label')).toBe('复制');
+    } finally {
+      delete (document as { execCommand?: unknown }).execCommand;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: prevClipboard });
+    }
+  });
+
   it('PR-ROOF-016: a copy that finishes after the pin moves does not mark the new pin', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     await wrapper.get('[data-testid="roofline-point"]').trigger('click', { clientX: 40, clientY: 80 });

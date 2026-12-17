@@ -616,18 +616,42 @@ function onDocumentKeydown(e: KeyboardEvent) {
   clearSelection({ keepFloat: hoverTip.value != null });
 }
 
+/** file:// and other non-secure hosts have no `navigator.clipboard` (same path as Sudu). */
+function fallbackCopy(text: string): boolean {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    ta.remove();
+  }
+}
+
 async function onCopyTip() {
   const body = pinnedBody.value;
   const sel = selectedMarker.value;
   if (!body || !sel) return;
   const text = [body.name, ...body.lines].join('\n');
   const write = navigator.clipboard?.writeText?.bind(navigator.clipboard);
-  if (!write) return;
-  try {
-    await write(text);
-  } catch {
-    return;
+  let wrote = false;
+  if (write) {
+    try {
+      await write(text);
+      wrote = true;
+    } catch {
+      wrote = fallbackCopy(text);
+    }
+  } else {
+    wrote = fallbackCopy(text);
   }
+  if (!wrote) return;
   if (selectedMarker.value !== sel || pinnedBody.value !== body) return;
   copied.value = true;
   clearCopiedTimer();
