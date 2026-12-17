@@ -634,6 +634,8 @@ function emitScrollDevice(css: number): void {
 
 /** Parent-driven scroll in device px: back to CSS at the producing ratio, or seed boot. */
 function setScrollDevice(devicePos: number, dpr = window.devicePixelRatio || 1): void {
+  // A mirror seed supersedes an earlier pre-boot table scroll.
+  preBootUserScroll = false;
   if (!view || !measurement.value) {
     pendingScroll = { devicePos, dpr };
     pendingScrollCss = null;
@@ -674,6 +676,7 @@ function onEditorScroll(vScrollPos: number): void {
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
   // An accepted editor scroll wins over a pre-boot jump or mirror seed.
+  preBootUserScroll = false;
   pendingScrollRow = null;
   pendingScrollCss = null;
   pendingScroll = null;
@@ -710,6 +713,7 @@ function onTableScroll(): void {
   const devicePos = deviceScrollFromCss(scroll.scrollTop, dpr);
   if (devicePos === pendingEcho) return;
   // An accepted user scroll wins over a pre-boot jump or mirror seed.
+  preBootUserScroll = false;
   pendingScrollRow = null;
   pendingScrollCss = null;
   pendingScroll = null;
@@ -1167,7 +1171,7 @@ async function boot(): Promise<void> {
         if (disposed || !view) return;
         setScrollCss(initial);
         // An adopted table offset is a user scroll; mirror it to the sibling pane.
-        if ((!seeded && initial) || userScrolledBeforeBoot) emitScrollDevice(getScrollCss());
+        if (!seeded && (initial || userScrolledBeforeBoot)) emitScrollDevice(getScrollCss());
       });
     }
     paintCanvasRanges();
@@ -1382,6 +1386,8 @@ function scrollToRow(index: number): number | null {
   const row = Math.max(0, index);
   const scroll = tableScrollEl.value;
   if (!measurement.value || !view || !scroll) {
+    // A deferred jump supersedes an earlier pre-boot table scroll.
+    preBootUserScroll = false;
     pendingScrollRow = row;
     // Keep any pending mirror as the base offset; boot evaluates the jump against it.
     return null;

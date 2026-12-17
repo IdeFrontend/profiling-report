@@ -3533,6 +3533,42 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-235: a mirror seed after a pre-boot table scroll does not echo back', async () => {
+    const listener = vi.fn();
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const exposed = wrapper.vm as unknown as {
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+    };
+    table.scrollTop = 40;
+    table.dispatchEvent(new Event('scroll'));
+    exposed.setScrollDevice(80, 1);
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(80);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(80);
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-235: a mirror during geometry wait defers until the measured row height commits', async () => {
     sudu.dpr = 2;
     sudu.lineHeight = () => 40;
