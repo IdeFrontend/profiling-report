@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, markRaw, nextTick } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
-import { t } from '../../i18n';
 import ProfilingReport from './ProfilingReport.vue';
 import { nextCompareBaselineId } from './compareBaselines';
 import { unionSourceResolveRequests } from './workspacePickRequests';
