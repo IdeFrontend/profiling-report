@@ -16,7 +16,7 @@ import {
   SOURCE_COL_WIDTH_MIN,
   startSourceColBoundaryResize,
 } from './sourceColumnResize';
-import { colorForStallReason } from './simdStallColors';
+import { colorForStallReason, hoverColorForStall } from './simdStallColors';
 
 /** Above this, mount only the viewport window (large emulate asm / sparse source). */
 const VIRTUALIZE_AFTER = 300;
@@ -108,7 +108,10 @@ const tip = ref<{
   x: number;
   y: number;
   title: string;
-  rows: (SourceStallBreakdown & { color?: string })[];
+  /** SIMD gets 1230 tip chrome; compute Sampling Stall keeps the pre-#379 card. */
+  variant: 'simd' | 'compute';
+  /** Metric swatch only (1230 SIMD); tip % bars stay the shared blue fill. */
+  rows: (SourceStallBreakdown & { swatchColor?: string })[];
 } | null>(null);
 
 /** Pointer gap; matches StatsAside / timeline hover tips. */
@@ -577,18 +580,25 @@ function barWidth(row: SourceLineMetrics | null, colId: string): number {
   return 0;
 }
 
-function stackSegments(row: SourceLineMetrics | null, colId: string): { metric: string; widthPct: number; color: string }[] {
+function stackSegments(
+  row: SourceLineMetrics | null,
+  colId: string,
+): { metric: string; widthPct: number; color: string; hoverColor: string }[] {
   if (!row?.stallBreakdown?.length) return [];
   const totalWidth = barWidth(row, colId);
   if (totalWidth <= 0) return [];
   const sum = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   if (sum <= 0) return [];
   const reasons = stallReasonPalette.value;
-  return row.stallBreakdown.map((r) => ({
-    metric: r.metric,
-    widthPct: (r.value / sum) * totalWidth,
-    color: colorForStallReason(r.metric, reasons),
-  }));
+  return row.stallBreakdown.map((r) => {
+    const color = colorForStallReason(r.metric, reasons);
+    return {
+      metric: r.metric,
+      widthPct: (r.value / sum) * totalWidth,
+      color,
+      hoverColor: hoverColorForStall(color),
+    };
+  });
 }
 
 function showsStallTip(colId: string, row: SourceLineMetrics | null): boolean {
@@ -600,17 +610,18 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
   const total = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
   const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
   const box = el?.getBoundingClientRect();
-  // SIMD tip bars match stackBar segment hues; compute Sampling Stall stays blue.
-  const reasonColors = colId === 'simdStallSampling';
+  // 1230: SIMD tip shows reason swatches + Count; compute keeps Value / old card chrome.
+  const isSimd = colId === 'simdStallSampling';
   const palette = stallReasonPalette.value;
   // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
     title: `Total Sample Count: ${total}`,
+    variant: isSimd ? 'simd' : 'compute',
     rows: row.stallBreakdown.map((r) => ({
       ...r,
-      ...(reasonColors ? { color: colorForStallReason(r.metric, palette) } : {}),
+      ...(isSimd ? { swatchColor: colorForStallReason(r.metric, palette) } : {}),
     })),
   };
 }
@@ -787,7 +798,7 @@ const styleVars = computed(() => {
             >
               <template v-if="row.line == null" />
               <template v-else-if="col.kind === 'stackBar'">
-                <!-- UI-69: stacked reason colors + total label; tip lists all values. -->
+                <!-- UI-69 / #379: stacked reason colors + total label; tip lists Count + %. -->
                 <span
                   v-if="row.metrics != null && !isBlankRow(row) && hasBarValue(row.metrics, col.id)"
                   class="pr-src-metrics__bar"
@@ -799,7 +810,11 @@ const styleVars = computed(() => {
                       :key="seg.metric"
                       class="pr-src-metrics__bar-seg"
                       :title="seg.metric"
-                      :style="{ width: `${seg.widthPct}%`, background: seg.color }"
+                      :style="{
+                        width: `${seg.widthPct}%`,
+                        '--seg-color': seg.color,
+                        '--seg-hover': seg.hoverColor,
+                      }"
                     />
                   </span>
                   <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
@@ -859,7 +874,9 @@ const styleVars = computed(() => {
       <div
         v-if="tip"
         class="pr-src-metrics__tip"
+        :class="{ 'pr-src-metrics__tip--simd': tip.variant === 'simd' }"
         data-testid="stall-tooltip"
+        :data-tip-variant="tip.variant"
         role="tooltip"
         :style="tipStyle"
       >
@@ -873,7 +890,7 @@ const styleVars = computed(() => {
                 Metric
               </th>
               <th class="pr-src-metrics__tip-th-value">
-                Value
+                {{ tip.variant === 'simd' ? 'Count' : 'Value' }}
               </th>
               <th class="pr-src-metrics__tip-th-pct">
                 Percentage
@@ -886,20 +903,25 @@ const styleVars = computed(() => {
               :key="r.metric"
             >
               <td class="pr-src-metrics__tip-metric">
+                <span
+                  v-if="r.swatchColor"
+                  class="pr-src-metrics__tip-swatch"
+                  :style="{ background: r.swatchColor }"
+                  aria-hidden="true"
+                />
                 {{ r.metric }}
               </td>
               <td class="pr-src-metrics__tip-value">
                 {{ r.value }}
               </td>
               <td class="pr-src-metrics__tip-pct">
-                <!-- 1130 chrome; SIMD tip fill matches the cell stackBar segment hue. -->
+                <!-- 1230: tip % bars stay shared blue; reason hue is the metric swatch. -->
                 <span class="pr-src-metrics__bar pr-src-metrics__tip-bar">
                   <span class="pr-src-metrics__bar-track">
                     <span
                       class="pr-src-metrics__bar-fill"
                       :style="{
                         width: `${Math.min(100, Math.max(0, r.percent))}%`,
-                        ...(r.color ? { background: r.color } : {}),
                       }"
                     />
                   </span>
@@ -1172,6 +1194,11 @@ const styleVars = computed(() => {
   display: block;
   height: 100%;
   flex: 0 0 auto;
+  background: var(--seg-color);
+}
+
+.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-seg {
+  background: var(--seg-hover, var(--seg-color));
 }
 
 .pr-src-metrics__bar-label {
@@ -1370,7 +1397,8 @@ tr:hover td {
 }
 
 /* Stall breakdown tip — v930-source: padded card, pill header row, solid bars.
-   Teleported to body; z-index above Source chrome so a left-flipped tip stays visible. */
+   Teleported to body; z-index above Source chrome so a left-flipped tip stays visible.
+   Default = compute Sampling Stall (UI-69 §6); `.pr-src-metrics__tip--simd` is 1230. */
 .pr-src-metrics__tip {
   /* Teleported to body, outside `.pr-src-metrics`, so the hatch token must live here. */
   --table-bg: #1e1e1e;
@@ -1389,11 +1417,24 @@ tr:hover td {
   color: #e8e8e8;
 }
 
+.pr-src-metrics__tip--simd {
+  background: #262626;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
+  color: #e6e6e6;
+}
+
 .pr-src-metrics__tip-title {
   margin: 0 0 12px;
   font-weight: 600;
   font-size: 13px;
   color: #ffffff;
+}
+
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-title {
+  font-weight: 400;
+  color: #e6e6e6;
 }
 
 .pr-src-metrics__tip-table {
@@ -1442,6 +1483,21 @@ tr:hover td {
 .pr-src-metrics__tip-metric {
   color: #e8e8e8;
   padding-right: 20px;
+  white-space: nowrap;
+}
+
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-metric,
+.pr-src-metrics__tip--simd .pr-src-metrics__tip-value {
+  color: #e6e6e6;
+}
+
+.pr-src-metrics__tip-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: -1px;
 }
 
 .pr-src-metrics__tip-value {
