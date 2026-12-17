@@ -444,11 +444,36 @@ function clearCopiedTimer() {
   copiedTimer = null;
 }
 
+/** Keyboard-opened pin. Focus returns to this marker if it is still inside the dialog. */
+let keyboardPin: SelectedMarker | null = null;
+
+function focusPinnedCopy() {
+  void nextTick(() => {
+    pinEl.value?.querySelector<HTMLElement>('[data-testid="roofline-tip-copy"]')?.focus({
+      preventScroll: true,
+    });
+  });
+}
+
+function returnFocusFromPin() {
+  const sel = keyboardPin;
+  keyboardPin = null;
+  if (!sel) return;
+  const pin = pinEl.value;
+  const active = document.activeElement;
+  if (!pin || !(active instanceof Node) || !pin.contains(active)) return;
+  const marker = markerElement(sel);
+  if (marker instanceof HTMLElement || marker instanceof SVGElement) {
+    marker.focus({ preventScroll: true });
+  }
+}
+
 /**
  * Drop a pinned marker. A hover popup of a different marker stays when
  * `keepFloat` is set (Escape while that popup is open).
  */
 function clearSelection(opts?: { keepFloat?: boolean }) {
+  returnFocusFromPin();
   selectedMarker.value = null;
   pinnedPos.value = null;
   copied.value = false;
@@ -458,6 +483,7 @@ function clearSelection(opts?: { keepFloat?: boolean }) {
 
 /** Tip + series emphasis + pin. Drill-in / empty panel / stale target use the full clear. */
 function closePointTip() {
+  returnFocusFromPin();
   selectedMarker.value = null;
   pinnedPos.value = null;
   copied.value = false;
@@ -489,7 +515,13 @@ function markerElement(sel: SelectedMarker): Element | null {
   return null;
 }
 
-function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
+function pinMarker(
+  kind: 'point' | 'knee',
+  id: string,
+  x: number,
+  y: number,
+  fromKeyboard = false,
+) {
   if (isSelected(kind, id)) {
     clearSelection({ keepFloat: true });
     return;
@@ -505,6 +537,10 @@ function pinMarker(kind: 'point' | 'knee', id: string, x: number, y: number) {
   if (sameHover) dismissTip();
   if (hoverHere) void nextTick(() => clampTipToViewport('pin'));
   else placeTipAt(x, y, 'pin');
+  if (fromKeyboard) {
+    keyboardPin = { kind, id };
+    focusPinnedCopy();
+  } else keyboardPin = null;
 }
 
 /**
@@ -805,7 +841,7 @@ function onPointKeydown(e: KeyboardEvent, p: RooflinePoint) {
   e.preventDefault();
   if (e.repeat) return;
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
-  pinMarker('point', p.id, at.x, at.y);
+  pinMarker('point', p.id, at.x, at.y, true);
 }
 
 /** Roof path: emphasize series only — tip is knee-exclusive (PR-ROOF-009). */
@@ -843,7 +879,7 @@ function onKneeKeydown(e: KeyboardEvent, s: RooflineSeries) {
   e.preventDefault();
   if (e.repeat) return;
   const at = markerAnchor(e.currentTarget as SVGGraphicsElement);
-  pinMarker('knee', s.id, at.x, at.y);
+  pinMarker('knee', s.id, at.x, at.y, true);
 }
 
 function onLegendEnter(id: string) {

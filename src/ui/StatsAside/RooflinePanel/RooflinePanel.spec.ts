@@ -765,6 +765,48 @@ describe('RooflinePanel', () => {
     expect(pinned.style.left).not.toBe(`${405 + FIXED_TIP_OFFSET_PX}px`);
   });
 
+  it('PR-ROOF-016: a keyboard pin moves focus to the copy button', async () => {
+    const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
+    const point = wrapper.get('[data-testid="roofline-point"]');
+    const copy = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="roofline-tip-copy"]');
+    const escape = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    (point.element as SVGElement).focus();
+    await point.trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    expect(document.activeElement).toBe(copy());
+    escape();
+    await nextTick();
+    expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
+    expect(document.activeElement).toBe(point.element);
+
+    await point.trigger('click', { clientX: 40, clientY: 80 });
+    await nextTick();
+    expect(copy()).toBeTruthy();
+    expect(document.activeElement).not.toBe(copy());
+
+    escape();
+    await nextTick();
+    (point.element as SVGElement).focus();
+    await point.trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    document.body.focus();
+    escape();
+    await nextTick();
+    expect(document.activeElement).toBe(document.body);
+
+    const knee = wrapper.get('.pr-roofline__knee-g');
+    (knee.element as SVGGElement).focus();
+    await knee.trigger('keydown', { key: ' ' });
+    await nextTick();
+    expect(document.activeElement).toBe(copy());
+    escape();
+    await nextTick();
+    expect(document.activeElement).toBe(knee.element);
+  });
+
   it('PR-ROOF-016: a repeated Enter or Space does not toggle the pin', async () => {
     const wrapper = mount(RooflinePanel, { props: { model: sample }, attachTo: document.body });
     const point = wrapper.get('[data-testid="roofline-point"]');
