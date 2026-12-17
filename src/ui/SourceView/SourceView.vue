@@ -712,9 +712,9 @@ let paneBarObserver: ResizeObserver | null = null;
 
 /**
  * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
- * `min-width: 0` so the button can shrink. The probe still counts this floor:
- * reading the wrapped min-width would let a short label unwrap a bar the
- * 96px button does not fit.
+ * `min-width: min(96px, 100%)` so the button keeps the floor and still shrinks
+ * on a narrower row. The probe still counts this floor: reading the wrapped
+ * min-width would let a short label unwrap a bar the 96px button does not fit.
  */
 const SOURCE_PICK_MIN_PX = 96;
 
@@ -1350,8 +1350,7 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   width: auto;
   max-width: max-content;
-  max-width: calc-size(max-content, max(96px, size));
-  min-width: 0;
+  min-width: min(96px, 100%);
   margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
