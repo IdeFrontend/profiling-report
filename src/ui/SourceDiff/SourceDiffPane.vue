@@ -632,7 +632,7 @@ function emitScrollDevice(css: number): void {
 
 /** Parent-driven scroll in device px: back to CSS at the producing ratio, or seed boot. */
 function setScrollDevice(devicePos: number, dpr = window.devicePixelRatio || 1): void {
-  if (!view) {
+  if (!view || !measurement.value) {
     pendingScroll = { devicePos, dpr };
     pendingScrollCss = null;
     pendingScrollRow = null;
@@ -724,7 +724,16 @@ function bindDiffModel(model: ITextDiffModel | null | undefined): void {
   const keep = getScrollCss();
   applyModel(view, model);
   canvasText = textForSideDiff(props.metrics.text);
-  if (keep) setScrollCss(keep);
+  if (keep) {
+    // Restoring the model offset must keep a pre-boot jump or mirror seed.
+    const pendingRow = pendingScrollRow;
+    const pendingCss = pendingScrollCss;
+    const pendingDevice = pendingScroll;
+    setScrollCss(keep);
+    pendingScrollRow = pendingRow;
+    pendingScrollCss = pendingCss;
+    pendingScroll = pendingDevice;
+  }
 }
 
 /**
@@ -1291,6 +1300,7 @@ watch(
 );
 
 onMounted(() => {
+  bindTableScroll();
   window.addEventListener('resize', onViewportResize);
   window.addEventListener('pointermove', onEditorPointerMove);
   window.addEventListener('pointerup', onEditorPointerUp);
