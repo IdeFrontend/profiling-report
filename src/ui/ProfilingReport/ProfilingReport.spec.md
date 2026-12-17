@@ -256,6 +256,8 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 73. **PR-ROOT-073** — Leaving the Source tab clears the pending source focus, so a later remount starts with no current row instead of re-applying the caret the user left.
 74. **PR-ROOT-074** — A filled file that disagrees with the pack's recorded lines opens the source-mismatch dialog (1230 design): pane prefix, full scrollable/selectable path, and mismatched / compared count; rows are keyed by pane + file + path; Cancel / Close / Escape dismiss that set, Re-import picks again from the base model and re-checks (disabled without a hook), the dialog blocks WASD timeline shortcuts while open, stays closed for that set, and reopens for a new set or a new source session.
 75. **PR-ROOT-075** — `theme="light"` sets `data-theme="light"` on the report root; omitted or `theme="dark"` stays `data-theme="dark"`.
+76. **PR-ROOT-076** — The toolbar action `open-heatmap` renders only when the report carries the `memoryHeatmap` capability with a drawable unit; it opens `heatmap-3d-modal` even without a topology model, mounting [MemoryHeatmapPanel](../StatsAside/MemoryHeatmapPanel/MemoryHeatmapPanel.spec.md) with `renderer="columns"` (Sculta scene, no `heat-grid`). Escape closes the modal.
+77. **PR-ROOT-077** — Opening the 3D heatmap while `html-export-dialog` is open is rejected. Both toolbar render paths are `inert` while either `heatmap3dOpen` or `htmlExportOpen` is true, so focus cannot reach toolbar controls behind the modal or export dialog.
 
 ## Edge Cases
 

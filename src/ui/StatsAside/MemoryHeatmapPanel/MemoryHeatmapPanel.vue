@@ -31,6 +31,7 @@ import {
 import { mergeOccupancyBands } from './legendOccupancy';
 import { paintHeatLattice } from './paintHeatLattice';
 import { heatFill, heatLegendGradient, type HeatTheme } from './heatColors';
+import ScultaHeatmapScene from './ScultaHeatmapScene.vue';
 
 /**
  * biprof §11.2.3.2 Memory Utilization Heatmap panel — the right column of the topology 全屏
@@ -112,8 +113,9 @@ const props = withDefaults(
     /** Unit the host has selected — the tab to show and highlight (mirrors the diagram). */
     selectedUnit?: MemoryHeatmapUnitId | null;
     locale?: string;
+    renderer?: 'lattice' | 'columns';
   }>(),
-  { model: null, selectedUnit: null, locale: undefined },
+  { model: null, selectedUnit: null, locale: undefined, renderer: 'lattice' },
 );
 
 const emit = defineEmits<{
@@ -750,6 +752,7 @@ function flushLegendBrushFromClientX(clientX: number) {
 }
 
 function onLegendPointerMove(e: PointerEvent) {
+  if (props.renderer === 'columns') return;
   pendingLegendClientX = e.clientX;
   // Enter synchronously so veil/occ fades start on the same event.
   if (legendBrush.value == null) {
@@ -764,6 +767,7 @@ function onLegendPointerMove(e: PointerEvent) {
 }
 
 function clearLegendBrush() {
+  if (props.renderer === 'columns') return;
   // Keep track width so occupancy bands stay mounted while opacity fades out.
   pendingLegendClientX = null;
   if (legendBrushMoveRaf) {
@@ -797,7 +801,7 @@ watch(gridEl, (el) => {
 
 /** Occupancy bands stay mounted after leave so opacity can fade out. */
 const legendOccupancyBands = computed(() => {
-  if (legendTrackWidthPx.value <= 0) return [];
+  if (props.renderer === 'columns' || legendTrackWidthPx.value <= 0) return [];
   const blocks = activeView.value?.blocks ?? [];
   return mergeOccupancyBands(
     blocks.map((b) => b.intensity),
@@ -896,7 +900,10 @@ watch(
       />
     </div>
 
-    <div class="pr-heat__legend" data-testid="heat-legend">
+    <div
+      class="pr-heat__legend"
+      data-testid="heat-legend"
+    >
       <!--
         Centred 180px strip: Access Count above; 0 / max at the bar’s left/right
         borders (same Y as the gradient). Hit band = 22px + ±5% side pads.
@@ -993,6 +1000,17 @@ watch(
     >
       <template v-if="activeView">
         <div
+          v-if="renderer === 'columns'"
+          class="pr-heat__scene"
+          data-testid="heat-scene"
+        >
+          <ScultaHeatmapScene
+            :view="activeView"
+            :locale="locale"
+          />
+        </div>
+        <div
+          v-else
           class="pr-heat__lattice"
           data-testid="heat-lattice"
         >
@@ -1039,9 +1057,10 @@ watch(
             <!-- Zoomed filled overlay — cells keep fixed size (no layout grow). -->
             <div
               v-if="
-                hoveredBlockIndex != null &&
-                activeView.blocks[hoveredBlockIndex] &&
-                !isBrushMutedIndex(hoveredBlockIndex)
+                activeView &&
+                  hoveredBlockIndex != null &&
+                  activeView.blocks[hoveredBlockIndex] &&
+                  !isBrushMutedIndex(hoveredBlockIndex)
               "
               class="pr-heat__hover"
               data-testid="heat-cell-hover"
@@ -1385,6 +1404,13 @@ watch(
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
+  min-height: 0;
+}
+
+.pr-heat__scene {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
 }
 
