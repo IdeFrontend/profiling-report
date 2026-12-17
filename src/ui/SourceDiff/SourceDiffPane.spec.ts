@@ -3151,6 +3151,170 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: navigation scrolls only off-screen rows and reveals one neighbor row on each side', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = await mountPane(rows, 'left');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 10 rows of 18 CSS px each.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+
+    // Row 4 is fully visible: no scroll.
+    expect(scrollToRow(4)).toBe(0);
+    expect(table.scrollTop).toBe(0);
+
+    // Row 15 is below the viewport: reveal rows 14, 15 and 16.
+    expect(scrollToRow(15)).toBe(126);
+    expect(table.scrollTop).toBe(126);
+    expect(table.scrollTop).toBeLessThanOrEqual(14 * 18);
+    expect(table.scrollTop + 180).toBeGreaterThanOrEqual(17 * 18);
+
+    // Row 2 is above the viewport: reveal rows 1, 2 and 3.
+    table.scrollTop = 180;
+    expect(scrollToRow(2)).toBe(18);
+    expect(table.scrollTop).toBe(18);
+
+    // A partially clipped row scrolls to show it with its neighbors.
+    table.scrollTop = 75;
+    expect(scrollToRow(4)).toBe(54);
+    expect(table.scrollTop).toBe(54);
+
+    // File bounds clamp the reveal.
+    table.scrollTop = 0;
+    expect(scrollToRow(29)).toBe(30 * 18 - 180);
+    expect(table.scrollTop).toBe(30 * 18 - 180);
+    table.scrollTop = 30 * 18 - 180;
+    expect(scrollToRow(0)).toBe(0);
+    expect(table.scrollTop).toBe(0);
+
+    // Rapid jumps settle on the last target without a stale offset.
+    table.scrollTop = 0;
+    scrollToRow(15);
+    scrollToRow(2);
+    scrollToRow(20);
+    scrollToRow(4);
+    expect(table.scrollTop).toBe(54);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a pre-boot jump to a visible row does not scroll at boot', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    // Row 4 is fully visible at offset 0; the jump must not seed a raw 72px scroll.
+    expect(scrollToRow(4)).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    expect(table.scrollTop).toBe(0);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(0);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a pre-boot jump to an off-screen row reveals it after boot', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    expect(scrollToRow(15)).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    expect(table.scrollTop).toBe(126);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a pre-boot reveal waits for the measured row height to commit', async () => {
+    sudu.dpr = 2;
+    sudu.lineHeight = () => 40;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    let stored = 0;
+    // Model the browser clamping against the row height currently in the DOM.
+    Object.defineProperty(table, 'scrollTop', {
+      configurable: true,
+      get: () => stored,
+      set: (value: number) => {
+        const rowEl = wrapper.get('tr[data-line="1"]').element as HTMLElement;
+        const rowHeight = parseFloat(rowEl.style.height);
+        const max = Math.max(0, rows.length * rowHeight - 180);
+        stored = Math.min(Math.max(0, value), max);
+      },
+    });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    expect(scrollToRow(29)).toBeNull();
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextTick();
+    expect((wrapper.get('tr[data-line="1"]').element as HTMLElement).style.height).toBe('20px');
+    expect(table.scrollTop).toBe(30 * 20 - 180);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith((30 * 20 - 180) * 2);
+    wrapper.unmount();
+    sudu.dpr = 1;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+  });
+
   it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
     sudu.dpr = 2;
     Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
