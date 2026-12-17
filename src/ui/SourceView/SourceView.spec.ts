@@ -2345,9 +2345,21 @@ describe('SourceView', () => {
     expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*justify-content:\s*flex-end/);
     expect(viewSrc).toMatch(/\.pr-source-view__icon-btn\s*\{[^}]*flex:\s*0 0 auto/);
-    expect(pillSrc).toMatch(/\.pr-source-view__field\s*\{[^}]*min-width:\s*44px[^}]*overflow:\s*hidden/);
-    expect(pillSrc).toMatch(/\.pr-source-view__field > label\s*\{[^}]*min-width:\s*0[^}]*text-overflow:\s*ellipsis/);
-    expect(pillSrc).toMatch(/\.pr-source-view__select\s*\{[^}]*min-width:\s*38px[^}]*overflow:\s*hidden/);
+    const declarations = (css: string, selector: string) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const body = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+      return new Map(body.split(';').map((line) => line.split(':')).filter(([k, v]) => k && v != null)
+        .map(([k, v]) => [k!.trim(), v!.trim()]));
+    };
+    const fieldDecls = declarations(pillSrc, '.pr-source-view__field');
+    expect(fieldDecls.get('min-width')).toBe('44px');
+    expect(fieldDecls.get('overflow')).toBe('hidden');
+    const labelDecls = declarations(pillSrc, '.pr-source-view__field > label');
+    expect(labelDecls.get('min-width')).toBe('0');
+    expect(labelDecls.get('text-overflow')).toBe('ellipsis');
+    const selectDecls = declarations(pillSrc, '.pr-source-view__select');
+    expect(selectDecls.get('min-width')).toBe('38px');
+    expect(selectDecls.get('overflow')).toBe('hidden');
   });
 
   it('PR-SOURCE-022b: a mounting pick re-measures the pane bars without a resize', async () => {
