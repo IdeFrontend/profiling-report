@@ -2423,6 +2423,25 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
   expect(Math.abs(enWrappedBox.width - enNatural)).toBeLessThanOrEqual(1.5);
   expect(enWrappedBarBox.width - enWrappedBox.width).toBeGreaterThan(100);
 
+  await page.setViewportSize({ width: 240, height: 900 });
+  const enPickLabel = enPick.locator('.pr-source-view__workspace-pick-label');
+  const enNarrowLabelState = await enPickLabel.evaluate((el) => {
+    const node = el as HTMLElement;
+    const cs = getComputedStyle(node);
+    return {
+      overflow: cs.overflow,
+      textOverflow: cs.textOverflow,
+      whiteSpace: cs.whiteSpace,
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth,
+    };
+  });
+  expect(enNarrowLabelState.overflow).toBe('hidden');
+  expect(enNarrowLabelState.textOverflow).toBe('ellipsis');
+  expect(enNarrowLabelState.whiteSpace).toBe('nowrap');
+  expect(enNarrowLabelState.scrollWidth).toBeGreaterThan(enNarrowLabelState.clientWidth);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('tab-source').click();
@@ -2458,6 +2477,21 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
     expect(pickBox.x + pickBox.width).toBeLessThanOrEqual(inner.right + 1);
     expectLayoutInside(pickBox, barBox, `pick at ${width}`);
     await expect(pick).toBeVisible();
+    const label = pick.locator('.pr-source-view__workspace-pick-label');
+    const labelState = await label.evaluate((el) => {
+      const node = el as HTMLElement;
+      const cs = getComputedStyle(node);
+      return {
+        overflow: cs.overflow,
+        textOverflow: cs.textOverflow,
+        whiteSpace: cs.whiteSpace,
+        clientWidth: node.clientWidth,
+        scrollWidth: node.scrollWidth,
+      };
+    });
+    expect(labelState.overflow).toBe('hidden');
+    expect(labelState.textOverflow).toBe('ellipsis');
+    expect(labelState.whiteSpace).toBe('nowrap');
   }
 });
 
@@ -2587,4 +2621,31 @@ test('PR-TOOLBAR-041/042: compare controls stay disjoint inside chrome host at 6
   expect(exitBox.height).toBeLessThanOrEqual(29);
   const hostOverflow = await host.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
   expect(hostOverflow.scrollWidth).toBeLessThanOrEqual(hostOverflow.clientWidth + 1);
+
+  for (const width of [400, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await host.boundingBox())?.width ?? 0).toBeLessThan(width);
+    const narrowHostBox = (await host.boundingBox())!;
+    const groups = host.locator('.pr-compare__left, .pr-compare__right');
+    await expect(groups).toHaveCount(2);
+    for (let i = 0; i < 2; i += 1) {
+      const group = groups.nth(i);
+      const rows = await group.locator(':scope > *').evaluateAll((children) =>
+        Array.from(new Set(children.map((child) => Math.round(child.getBoundingClientRect().top)))),
+      );
+      expect(rows.length, `group ${i} rows at ${width}`).toBeGreaterThan(1);
+    }
+    const narrowItems: { name: string; box: LayoutBox }[] = [];
+    for (const { name, locator } of controls) {
+      const box = (await locator.boundingBox())!;
+      expectLayoutInside(box, narrowHostBox, `${name} at ${width}`);
+      narrowItems.push({ name, box });
+    }
+    expectLayoutDisjoint(narrowItems.map(({ name, box }) => ({ name: `${name} at ${width}`, box })));
+    const narrowExitBox = (await exit.boundingBox())!;
+    const narrowExitNatural = await contentBoxWidth(exit);
+    expect(Math.abs(narrowExitBox.width - narrowExitNatural), `exit width at ${width}`).toBeLessThanOrEqual(1.5);
+    const narrowHostOverflow = await host.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(narrowHostOverflow.scrollWidth).toBeLessThanOrEqual(narrowHostOverflow.clientWidth + 1);
+  }
 });

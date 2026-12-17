@@ -1407,6 +1407,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
         :model-value="activeFileId"
         :options="fileOptions"
         :test-id="`source-diff-file-${side}`"
+        :locale="locale"
         @update:model-value="emit('select-file', $event)"
       />
       <SourcePillSelect
@@ -1415,6 +1416,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
         :model-value="navigateValue"
         :options="navigateOptions"
         :test-id="`source-diff-navigate-${side}`"
+        :locale="locale"
         @update:model-value="emit('update:navigateBy', $event)"
       />
       <button
@@ -1432,7 +1434,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
           alt=""
           aria-hidden="true"
         >
-        {{ t('sourceImport', locale) }}
+        <span class="pr-src-diff-pane__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
       </button>
     </div>
     <div
@@ -1892,6 +1894,13 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   flex: 0 0 13px;
   width: 13px;
   height: 13px;
+}
+
+.pr-src-diff-pane__workspace-pick-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pr-src-diff-pane__workspace-pick:hover {
