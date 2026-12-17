@@ -37,7 +37,7 @@ Hardware limits force multiple passes (replays) to collect every requested Secti
 |-------|---------|--------|-------|
 | [`app_communication_summary.jsonl`](app_communication_summary.jsonl.md) | Communication | application | Per-device compute / communication / overlap times ([DATA-67](../../context/decisions/DATA.md)). |
 | [`CommunicationTrace.json`](CommunicationTrace.json.md) | Communication | application | Chrome Trace (µs) communication + compute timeline. Preferred §11.14 **communication** catalog name; legacy [`Communication.json`](Communication.json.md). |
-| [`Occupancy.json`](Occupancy.json.md) | Any **kernel** Section | kernel | Task / block occupancy Chrome Trace (µs). Catalog kind **`occupancy`** — not the Occupancy Section’s warp file. |
+| [`AicoreOccupancy.json`](AicoreOccupancy.json.md) | Any **kernel** Section | kernel | AICore / task / block occupancy Chrome Trace (µs). Preferred **occupancy** catalog name; legacy [`Occupancy.json`](Occupancy.json.md). Not the Occupancy Section’s warp file. |
 | [`SimtWarpOccupancy.json`](SimtWarpOccupancy.json.md) | Occupancy | kernel | SIMT Warp activity Chrome Trace (µs). Preferred **warp occupy** catalog name; legacy [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md). |
 | [`summary.db`](summary.db.md) | CSV-producing Sections, **PmSampling**, and/or **SourceCounter** | kernel | Tables for mirrored CSV metrics, PC sampling, SourceCounter ([DATA-68](../../context/decisions/DATA.md)), and unit mapping ([DATA-66](../../context/decisions/DATA.md)). |
 | [`PipeTrace.json`](PipeTrace.json.md) | Pipeline | kernel | Pipeline Chrome Trace (µs). |
@@ -49,7 +49,7 @@ Hardware limits force multiple passes (replays) to collect every requested Secti
 ## Naming collisions (do not collapse)
 
 1. **Communication** Section (application analytics + `CommunicationTrace.json`) ≠ legacy §11.14 basename `Communication.json` (kept as alias).
-2. **Occupancy** Section → `SimtWarpOccupancy.json` ≠ **`Occupancy.json`** (task/block CTEF from any kernel Section) ≠ PIPE **占用率** ([`PipeUtilization.csv`](PipeUtilization.csv.md)) ≠ emulate `AiCoreOccupancy.csv`.
+2. **Occupancy** Section → `SimtWarpOccupancy.json` ≠ **`AicoreOccupancy.json`** (legacy `Occupancy.json`; AICore / task / block CTEF from any kernel Section) ≠ PIPE **占用率** ([`PipeUtilization.csv`](PipeUtilization.csv.md)) ≠ emulate `AiCoreOccupancy.csv`.
 3. **SourceCounter** tables in `summary.db` ≠ `pc_sampling` / `PcSampling` (both may share the same embed).
 
 ## Related
