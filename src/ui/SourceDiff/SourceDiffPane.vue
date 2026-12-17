@@ -1609,11 +1609,11 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
 .pr-src-diff-pane__bar {
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;
   padding: 5px 10px;
-  overflow-x: clip;
 }
 
 .pr-src-diff-pane__bar :deep(.pr-source-view__field) {

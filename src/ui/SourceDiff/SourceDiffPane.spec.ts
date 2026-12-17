@@ -2671,7 +2671,7 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toMatch(
       /\.pr-src-diff-pane__bar\s*\{[^}]*--pr-src-pill-bg:\s*var\(--pr-src-bg-control/,
     );
-    expect(paneSrc).toMatch(/\.pr-src-diff-pane__bar\s*\{[^}]*overflow-x:\s*clip/);
+    expect(paneSrc).toMatch(/\.pr-src-diff-pane__bar\s*\{[^}]*flex-wrap:\s*wrap/);
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__bar :deep\(\.pr-source-view__field\)\s*\{[^}]*min-width:\s*44px/);
     expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__workspace\s*\{/);
   });
