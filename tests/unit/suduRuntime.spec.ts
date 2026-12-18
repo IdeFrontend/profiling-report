@@ -3,6 +3,7 @@ import {
   getSuduWorkerPool,
   loadSuduApi,
   resetSuduRuntimeForTests,
+  resolveSuduApiBaseUrl,
 } from '../../src/ui/SourceView/suduRuntime';
 
 vi.mock('@sudu-ide/code-review', () => {
@@ -35,6 +36,20 @@ describe('suduRuntime cache', () => {
     await getSuduWorkerPool('/a.js', 3);
     await getSuduWorkerPool('/b.js', 3);
     expect(api.newWorkerPool).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves blob and invalid module URLs against document.baseURI', () => {
+    const expected = 'http://localhost/node_modules/@sudu-ide/code-review/src/codereview.js';
+    expect(resolveSuduApiBaseUrl('blob:http://localhost/uuid', 'http://localhost/app/')).toBe(
+      expected,
+    );
+    expect(resolveSuduApiBaseUrl('not a url', 'http://localhost/app/')).toBe(expected);
+  });
+
+  it('preserves valid module URL resolution', () => {
+    expect(
+      resolveSuduApiBaseUrl('https://example.test/src/ui/SourceView/suduRuntime.ts'),
+    ).toBe('https://example.test/node_modules/@sudu-ide/code-review/src/codereview.js');
   });
 
 });
