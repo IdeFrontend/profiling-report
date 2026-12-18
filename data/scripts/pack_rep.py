@@ -28,7 +28,9 @@ NPU .npu-rep 二进制打包脚本(支持递归层级)
   NpuRepFileInfo (160 字节):
     magic[8]          = "npu-rep\\0"
     fileName[128]     = 文件名(仅 basename, 不足补\\0)
-    type              = uint16, npu-rep=1 json=2 jsonl=3 csv=4 sqlite3=5 protobuf=6
+    type              = uint16, npu-rep=1 json=2 jsonl=3 csv=4
+                        sqlite3=5 (.sqlite3/.db) protobuf=6 (.pb/.protobuf)
+                        txt=7 (.asc/.txt/.cpp/.h)
     reserved          = uint16, 保留 (0)
     reserved1         = uint32, 保留 (0)
     fileLength        = uint64, 该项数据字节数

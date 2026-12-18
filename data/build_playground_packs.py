@@ -3,6 +3,7 @@
 
 import csv
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -40,9 +41,8 @@ def unpack(rep_path, destination):
     write_tree(entries, destination)
 
 
-def pack(directory, output):
-    encoded = encode_rep(collect_entries(directory))
-    output.write_bytes(encoded)
+def pack(directory):
+    return encode_rep(collect_entries(directory))
 
 
 def csv_row_count(path):
@@ -148,7 +148,7 @@ def build_emulate(work):
         shutil.copyfile(roofline_dir / name, emulate_dir / name)
     merge_manifest(emulate_dir, roofline_dir)
     inject_trace(emulate_dir, bank_dir)
-    pack(emulate_dir, DATA / "emulate.npu-rep")
+    return emulate_dir
 
 
 def build_compute(work):
@@ -159,14 +159,37 @@ def build_compute(work):
     for op_dir in sorted(path for path in sample_dir.iterdir() if path.is_dir()):
         for name in COMPUTE_ADDED:
             shutil.copyfile(source_dir / name, op_dir / name)
-    pack(sample_dir, DATA / "compute.npu-rep")
+    return sample_dir
+
+
+def write_packs(outputs):
+    staged = []
+    try:
+        for target, payload in outputs:
+            fd, temp_name = tempfile.mkstemp(
+                dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
+            )
+            with os.fdopen(fd, "wb") as output:
+                output.write(payload)
+            staged.append((Path(temp_name), target))
+        for temp_path, target in staged:
+            os.replace(temp_path, target)
+    finally:
+        for temp_path, _ in staged:
+            if temp_path.exists():
+                temp_path.unlink()
 
 
 def main():
     with tempfile.TemporaryDirectory(prefix="playground-packs-") as temp:
         work = Path(temp)
-        build_emulate(work)
-        build_compute(work)
+        emulate_dir = build_emulate(work)
+        compute_dir = build_compute(work)
+        outputs = [
+            (DATA / "emulate.npu-rep", pack(emulate_dir)),
+            (DATA / "compute.npu-rep", pack(compute_dir)),
+        ]
+    write_packs(outputs)
     print(f"[OK] wrote {DATA / 'emulate.npu-rep'}")
     print(f"[OK] wrote {DATA / 'compute.npu-rep'}")
 
