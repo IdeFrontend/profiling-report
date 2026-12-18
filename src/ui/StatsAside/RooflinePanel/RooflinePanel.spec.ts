@@ -470,10 +470,20 @@ describe('RooflinePanel', () => {
     const ticksBefore = wrapper.findAll('.pr-roofline__tick').map((n) => n.text());
 
     // Hide one AIV series — sibling stays; head stays on (any child on).
+    // Off swatch uses disabled gray (#666666), not the series color (1230 frame).
+    expect(aivFp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toContain(
+      'background: #8C78F0',
+    );
     await aivFp16.trigger('click');
     expect(aivFp16.attributes('aria-pressed')).toBe('false');
     expect(aivFp16.classes()).toContain('pr-roofline__leg-item--off');
+    expect(aivFp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toMatch(
+      /background:\s*#666666/i,
+    );
     expect(aivBp16.attributes('aria-pressed')).toBe('true');
+    expect(aivBp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toContain(
+      'background: #6C9EF8',
+    );
     expect(aivHead.attributes('aria-pressed')).toBe('true');
     expect(aivHead.classes()).not.toContain('pr-roofline__leg-head--off');
     expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(2);

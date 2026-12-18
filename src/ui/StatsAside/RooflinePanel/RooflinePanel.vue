@@ -1111,7 +1111,7 @@ onBeforeUnmount(() => {
               >
                 <span
                   class="pr-roofline__leg-swatch"
-                  :style="{ background: s.color }"
+                  :style="{ background: isSeriesVisible(s.id) ? s.color : '#666666' }"
                 />
                 {{ s.label }}
               </button>
@@ -1152,7 +1152,7 @@ onBeforeUnmount(() => {
               >
                 <span
                   class="pr-roofline__leg-swatch"
-                  :style="{ background: s.color }"
+                  :style="{ background: isSeriesVisible(s.id) ? s.color : '#666666' }"
                 />
                 {{ s.label }}
               </button>
