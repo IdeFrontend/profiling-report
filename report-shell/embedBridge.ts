@@ -28,7 +28,8 @@ export type EmbedOutType =
   | 'cannbot-request'
   | 'open-cannbot-stop'
   | 'perform-optimization'
-  | 'open-cannwork';
+  | 'open-cannwork'
+  | 'open-user-guide';
 
 export type EmbedInType = 'cannbot-sessions' | 'set-report-meta';
 
@@ -139,4 +140,8 @@ export function postPerformOptimization(
 
 export function postOpenCannwork(win?: Window): boolean {
   return postToParent('open-cannwork', undefined, win);
+}
+
+export function postOpenUserGuide(url: string, win?: Window): boolean {
+  return postToParent('open-user-guide', url, win);
 }

@@ -8,6 +8,7 @@ import {
   embedToken,
   isEmbedded,
   parseInboundMessage,
+  postOpenUserGuide,
   postToParent,
 } from '../../report-shell/embedBridge';
 
@@ -64,6 +65,25 @@ describe('report-shell embedBridge', () => {
         v: 1,
         type: 'open-cannbot-stop',
         payload: 'compute',
+      },
+      '*',
+    );
+  });
+
+  it('posts open-user-guide with the guide URL only when embedded', () => {
+    const parent = { postMessage: vi.fn() };
+    const top = { parent } as unknown as Window;
+    const lone = {} as Window;
+    Object.defineProperty(lone, 'parent', { value: lone });
+
+    expect(postOpenUserGuide('https://example.test/guide', lone)).toBe(false);
+    expect(postOpenUserGuide('https://example.test/guide', top)).toBe(true);
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      {
+        source: EMBED_OUT_SOURCE,
+        v: 1,
+        type: 'open-user-guide',
+        payload: 'https://example.test/guide',
       },
       '*',
     );

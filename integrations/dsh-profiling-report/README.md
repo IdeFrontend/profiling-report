@@ -141,6 +141,7 @@ Iframe fallback still uses `postMessage` (`source: npu-rep-html` ↔ `dsh-profil
 | `open-cannbot-stop` | Local status `stopped` + sessions update |
 | `perform-optimization` | Confirm → optimize lead-in + `{ report_path, op_name }` |
 | `open-cannwork` | Confirm → short “continue analysis” text |
+| `open-user-guide` | Validate http(s) URL → open in new tab |
 
 ## Coexistence with ops-tune-workbench
 
