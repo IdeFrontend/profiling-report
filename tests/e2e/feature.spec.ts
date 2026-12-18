@@ -928,13 +928,13 @@ test.describe('PR-E2E feature paths', () => {
     box = (await wrap.boundingBox())!;
     await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 4 });
     await page.mouse.move(box.x + 140, box.y + box.height - 80, { steps: 4 });
-    const selectedBeforeScroll = await readMultiSelectCount(page);
     // Enter the bottom edge band, then sample before/after while the pointer stays
     // below the anchor so the rect top is always the content-anchored edge.
     await page.mouse.move(box.x + 140, box.y + box.height - 8, { steps: 4 });
     const before = await snapshotAutoscroll(page, null);
     expect(before.cardId, 'visible card strip before autoscroll').not.toBeNull();
     expect(before.rectVisible, 'marquee rect visible before autoscroll').toBe(true);
+    const selectedBeforeScroll = await readMultiSelectCount(page);
     await page.waitForFunction(
       (top) =>
         (document.querySelector<HTMLElement>('[data-testid="lane-gutter"]')?.scrollTop ?? 0) > top,
