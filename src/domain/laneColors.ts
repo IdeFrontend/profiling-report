@@ -243,20 +243,34 @@ export const OVERVIEW_CUBE_STROKE = '#3078F0';
 
 const MOV_HEX = '#B868F8';
 
-/** Bright overview stroke from a pipe/base hex. */
+/**
+ * Bright overview stroke from a pipe/base hex.
+ * Dark: lift dim fills for sparkline contrast. Light: deepen pastel fills so
+ * strokes stay visible on the white `--pr-axis-track` (#395).
+ */
 export function overviewStrokeHex(baseHex: string): string {
-  const key = `${baseHex}|overview`;
+  const key = `${activeLaneTheme}|${baseHex}|overview`;
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
 
   const base = hexToOklch(baseHex);
   let out = baseHex;
-  if (base && base.L < 0.62) {
-    out = oklchToHex({
-      L: Math.min(1, base.L + OVERVIEW_STROKE_LIFT_L),
-      C: base.C,
-      h: base.h,
-    });
+  if (base) {
+    if (activeLaneTheme === 'light') {
+      if (base.L > 0.55) {
+        out = oklchToHex({
+          L: Math.max(0.38, base.L - 0.32),
+          C: Math.min(0.18, base.C * 1.15),
+          h: base.h,
+        });
+      }
+    } else if (base.L < 0.62) {
+      out = oklchToHex({
+        L: Math.min(1, base.L + OVERVIEW_STROKE_LIFT_L),
+        C: base.C,
+        h: base.h,
+      });
+    }
   }
   memo.set(key, out);
   return out;
@@ -292,8 +306,9 @@ export function counterSeriesColor(baseHex: string, seriesIndex: number): string
 export function overviewSeriesStroke(name: string): string {
   const key = name.toLowerCase();
   if (key === 'cube') return OVERVIEW_CUBE_STROKE;
+  // Dedicated accent — keep as-is in both themes (do not deepen under light).
   if (key.includes('通信') || key === 'comm' || key === 'communication') {
-    return overviewStrokeHex(MOV_HEX);
+    return MOV_HEX;
   }
   return overviewStrokeHex(laneHex(laneColorKey(name)));
 }

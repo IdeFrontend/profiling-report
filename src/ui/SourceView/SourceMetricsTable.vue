@@ -1451,10 +1451,10 @@ tr:hover td {
 
 .pr-src-metrics__tip-table thead th {
   padding: 6px 12px;
-  /* Sketch header strip is raised vs the card (dark #363636; light F3 on white). */
+  /* Raised strip vs tip card (`--pr-surface-raised`); not `--pr-src-bg-header` (darker than card). */
   color: var(--pr-src-label, #b3b3b3);
   font-weight: 400;
-  background: var(--pr-src-bg-header, #363636);
+  background: var(--pr-surface-hover, #424242);
   border: none;
 }
 

@@ -1849,7 +1849,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
 }
 
 .pr-src-diff__empty-btn:hover:not(:disabled) {
-  color: var(--pr-topo-accent-hover, #5291ff);
+  color: var(--pr-src-accent-hover, #5291ff);
 }
 
 .pr-src-diff__empty-btn:focus-visible {

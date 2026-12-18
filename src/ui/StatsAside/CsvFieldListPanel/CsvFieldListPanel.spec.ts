@@ -76,6 +76,8 @@ describe('CsvFieldListPanel', () => {
     // not anywhere in the file.
     const root = src.match(/:root,\s*\.pr-root\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(root).toMatch(/--pr-field-match-ink:\s*#688aec;/);
+    const light = src.match(/\.pr-root\[data-theme=['"]light['"]\]\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(light).toMatch(/--pr-field-match-ink:\s*#005fdb;/);
     expect(rule).toMatch(/font-weight:\s*600/);
     expect(rule).toMatch(/padding:\s*0;/);
     expect(rule).not.toMatch(/display:\s*inline-block/);

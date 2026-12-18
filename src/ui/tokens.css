@@ -32,6 +32,8 @@
   /* Raised chrome floating above a panel: tooltip, OP menu, display popover. */
   --pr-surface-raised: #363636;
   --pr-surface-hover: #424242;
+  /* Subtle list-row hover on dark `--pr-bg-deep` (hints dock, etc.). */
+  --pr-row-hover: rgba(255, 255, 255, 0.02);
   --pr-divider: #3a3a3a;
   /* Border roles: raised card, row separator, gutter divider. */
   --pr-border-card: #353535;
@@ -119,6 +121,7 @@
   --pr-src-text: #c8c8c8;
   --pr-src-text-strong: #c8c8c8;
   --pr-src-accent: #3078f0;
+  --pr-src-accent-hover: #5291ff;
   --pr-src-line-num: #858585;
   --pr-src-row-hover: #242424;
   --pr-src-row-current: #2a2a2a;
@@ -347,6 +350,7 @@
   --pr-src-text: #191919;
   --pr-src-text-strong: #191919;
   --pr-src-accent: #317af7;
+  --pr-src-accent-hover: #2b6ae0;
   --pr-src-line-num: #999999;
   --pr-src-row-hover: #f3f3f3;
   --pr-src-row-current: #e8f0fe;
@@ -412,7 +416,11 @@
   --pr-field-search-icon: #999999;
   /* Soft blue wash — same family as light `--pr-src-row-current` / toolbar hover. */
   --pr-field-match-fill: #e8f0fe;
+  /* Deepen ink for ≥4.5:1 on `#e8f0fe` (dark `#688aec` was for `#1d283c`). */
+  --pr-field-match-ink: #005fdb;
   --pr-sol-grid: rgba(0, 0, 0, 0.12);
+  /* Subtle row hover on `--pr-bg-deep` (not `--pr-surface-hover`, which matches F3). */
+  --pr-row-hover: #e8e8e8;
 }
 
 /**

@@ -1801,7 +1801,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: var(--pr-text-muted, #e8e8e8);
+  color: var(--pr-text, #e8e8e8);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -1845,7 +1845,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--pr-text-muted, #e8e8e8);
+  color: var(--pr-text, #e8e8e8);
   cursor: pointer;
 }
 

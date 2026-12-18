@@ -261,7 +261,8 @@ describe('colorForCounterProcess', () => {
 });
 
 describe('overviewStrokeHex', () => {
-  it('lifts pipe bases by OVERVIEW_STROKE_LIFT_L in OKLCH', () => {
+  it('lifts dark pipe bases by OVERVIEW_STROKE_LIFT_L in OKLCH', () => {
+    setLaneColorTheme('dark');
     for (const [key, base] of Object.entries(LANE_COLOR_HEX)) {
       if (key === 'cube') continue; // series path uses dedicated accent
       const lifted = overviewStrokeHex(base);
@@ -269,11 +270,24 @@ describe('overviewStrokeHex', () => {
     }
   });
 
-  it('leaves already-bright accents alone', () => {
+  it('deepens light pastel bases so strokes stay visible on white track', () => {
+    setLaneColorTheme('light');
+    for (const [key, base] of Object.entries(LANE_COLOR_HEX_LIGHT)) {
+      if (key === 'cube' || key === 'default') continue;
+      if (L(base) <= 0.55) continue;
+      const stroked = overviewStrokeHex(base);
+      expect(L(stroked), key).toBeLessThan(L(base) - 0.2);
+      expect(L(stroked), key).toBeGreaterThanOrEqual(0.38);
+    }
+  });
+
+  it('leaves already-bright accents alone (dark)', () => {
+    setLaneColorTheme('dark');
     expect(overviewStrokeHex('#B868F8')).toBe('#B868F8');
   });
 
   it('overviewSeriesStroke: Cube accent; Vector via laneColorKey lift; 通信 mov', () => {
+    setLaneColorTheme('dark');
     expect(overviewSeriesStroke('CUBE')).toBe(OVERVIEW_CUBE_STROKE);
     expect(overviewSeriesStroke('VECTOR').toLowerCase()).toBe('#56b19f');
     expect(overviewSeriesStroke('VECTOR')).not.toBe(LANE_COLOR_HEX.vector);
@@ -284,5 +298,13 @@ describe('overviewStrokeHex', () => {
     // Expected product stroke ~#53B3A3 sits within a few RGB of L+0.2 lift.
     const [r, g, b] = [0x56, 0xb1, 0x9f];
     expect(Math.hypot(r - 0x53, g - 0xb3, b - 0xa3)).toBeLessThan(8);
+  });
+
+  it('overviewSeriesStroke light: Cube accent; Vector deepens pastel; 通信 mov', () => {
+    setLaneColorTheme('light');
+    expect(overviewSeriesStroke('CUBE')).toBe(OVERVIEW_CUBE_STROKE);
+    expect(overviewSeriesStroke('VECTOR')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(L(overviewSeriesStroke('VECTOR'))).toBeLessThan(L(LANE_COLOR_HEX_LIGHT.vector));
+    expect(overviewSeriesStroke('通信')).toBe('#B868F8');
   });
 });

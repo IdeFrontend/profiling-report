@@ -283,7 +283,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
 }
 
 .pr-hints-table__row:hover {
-  background: var(--pr-surface-hover, rgba(255, 255, 255, 0.02));
+  background: var(--pr-row-hover, rgba(255, 255, 255, 0.02));
 }
 
 /* Column flex bases — identical on header and body so columns align.

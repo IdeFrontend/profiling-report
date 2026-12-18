@@ -126,6 +126,8 @@ const props = withDefaults(
      * `scrollY - contentTopPad` so they sit below the overview until scrolled away.
      */
     contentTopPad?: number;
+    /** Host theme — watched so idle swimlanes repaint when light/dark flips (#395). */
+    theme?: 'light' | 'dark';
   }>(),
   {
     dependencyMode: 'all',
@@ -143,6 +145,7 @@ const props = withDefaults(
     measureRange: undefined,
     preferRenderer: undefined,
     resolveMagnetize: undefined,
+    theme: undefined,
   },
 );
 
@@ -1055,7 +1058,12 @@ let appliedLaneTheme: ReportTheme | null = null;
 function syncChrome(): void {
   const root = wrapRef.value?.closest?.('.pr-root') ?? wrapRef.value;
   const theme: ReportTheme =
-    root?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark';
+    props.theme === 'light' ||
+    props.theme === 'dark'
+      ? props.theme
+      : root?.getAttribute?.('data-theme') === 'light'
+        ? 'light'
+        : 'dark';
   setLaneColorTheme(theme);
   if (appliedLaneTheme !== theme) {
     appliedLaneTheme = theme;
@@ -1066,6 +1074,15 @@ function syncChrome(): void {
   backend.setChrome(chrome);
   overlay.setChrome(chrome);
 }
+
+/** Theme flips without resize/hover — schedule a paint so syncChrome rebuilds lane hexes. */
+watch(
+  () => props.theme,
+  () => {
+    if (!attached) return;
+    flushPaint();
+  },
+);
 
 function paintFrame(): void {
   if (lastDeviceW < 1 || lastDeviceH < 1) return;

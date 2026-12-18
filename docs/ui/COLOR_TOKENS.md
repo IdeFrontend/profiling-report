@@ -35,6 +35,9 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-overview-handle` / `--pr-overview-span` / `--pr-overview-track-border` | `#FFFFFF` / white 6% / `#4A4A4A` | `#191919` / transparent / `#E0E0E0` | TimeOverviewBar brush handles + window + track seam (light span stays clear so the white `--pr-axis-track` is not washed grey) |
 | `--pr-compare-field-fill` | `rgba(42,42,42,0.41)` | `#FFFFFF` | Compare-mode Report\|Operator field strip |
 | `--pr-field-search-fill` / `--pr-field-search-ink` / `--pr-field-match-fill` | `#262626` / `#E0E0E0` / `#1D283C` | `#FFFFFF` / `#191919` / `#E8F0FE` | Aside field-search input + UI-43 match chip fill |
+| `--pr-field-match-ink` | `#688AEC` | `#005FDB` | UI-43 match chip text (≥4.5:1 on each theme's match fill) |
+| `--pr-row-hover` | white 2% | `#E8E8E8` | Subtle list-row hover on `--pr-bg-deep` (hints dock; not `--pr-surface-hover`) |
+| `--pr-src-accent-hover` | `#5291FF` | `#2B6AE0` | SourceDiff empty-state / link hover (tracks `--pr-src-accent`) |
 | `--pr-sol-grid` | white 12% | black 12% | SOL / Roofline dashed bar-track grid |
 | `--pr-surface-hover` | `#424242` | `#F3F3F3` | Hover / active-item fill on raised chrome (e.g. `ContextMenu`) |
 | `--pr-lane-fill` | `#1F1F1F` | `#F3F3F3` | Swimlane / gutter row fill (canvas + DOM) — same grey as shell |
@@ -100,7 +103,7 @@ The sketches have no disassembly palette, so these are the dark editor inks used
 | `--pr-asm-operand` | `#D4D4D4` / light `#191919` | Any other operand — symbol, label, memory base |
 | `--pr-asm-punct` | `#A0A0A0` / light `#666666` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
 
-The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` (`#688AEC`; 5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill). It is declared once in `tokens.css` and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
+The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` — dark `#688AEC` (5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill); light `#005FDB` (≥4.5:1 on `#E8F0FE`). It is declared once in `tokens.css` (overridden under `[data-theme='light']`) and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
 
 Source editor canvas uses Sudu `baseTheme: 'light' | 'dark'` with pinned EditorBackground (`#FFFFFF` / `#1E1F22`). Source chrome (`--pr-src-*`) is on `.pr-root` from 1230 `LightTheme_SourceCode` (F3 headers / chrome, white editor + metrics).
 
@@ -111,7 +114,7 @@ Dark sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/Comp
 | `colorKey` | Dark | Light (1230) | Role |
 |------------|------|--------------|------|
 | `cube` | `#007084` | `#BBD6FF` | PIPE Cube (overview stroke is the separate blue accent below) |
-| `vector` | `#007464` | `#00F0D5` | PIPE Vector (dark overview stroke OKLCH `L+0.2` → `#56B19F`; light base already bright) |
+| `vector` | `#007464` | `#00F0D5` | PIPE Vector (dark overview stroke OKLCH `L+0.2` → `#56B19F`; light deepens pastel for white track) |
 | `mte2` | `#985000` | `#FFC995` | PIPE MTE2 |
 | `mte1` | `#885C00` | `#FFC9A7` | PIPE MTE1; yellow/gold (dark) / peach (light) event blocks |
 | `fixp` | `#586C0C` | `#B9CF86` | PIPE FixP (olive) |
@@ -120,7 +123,7 @@ Dark sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/Comp
 
 Card bars (aside progress): dark `#5EC8D8` / `#5ED8A8`; light `#80D2E9` / `#83D998` (`--pr-color-card-bar-*`).
 
-**Overview chart strokes (bright sparkline):** fill uses the same colour at `fill-opacity ≈ 0.45`. Non-Cube strokes are **not** CSS tokens — `overviewSeriesStroke` / `overviewStrokeHex` in `laneColors.ts` compute OKLCH `L+0.2` from the pipe base at runtime (same perceptual recipe as `eventFill`, smaller step) and bind inline on the SVG paths. **Cube exception:** dedicated blue `#3078F0` (`--pr-color-overview-cube` / `OVERVIEW_CUBE_STROKE`) — lifting pipe `cube` stays cyan, not the sketch blue. **通信** uses `mov` purple as-is (already L ≥ 0.62).
+**Overview chart strokes (bright sparkline):** fill uses the same colour at `fill-opacity ≈ 0.45`. Non-Cube strokes are **not** CSS tokens — `overviewSeriesStroke` / `overviewStrokeHex` in `laneColors.ts` follow `setLaneColorTheme`: dark lifts dim fills by OKLCH `L+0.2`; light deepens pastel fills (≈`L−0.32` when L > 0.55) so strokes stay visible on white `--pr-axis-track`. **Cube exception:** dedicated blue `#3078F0` (`--pr-color-overview-cube` / `OVERVIEW_CUBE_STROKE`) — lifting pipe `cube` stays cyan, not the sketch blue. **通信** uses `mov` purple as-is (already L ≥ 0.62).
 
 ## Speed Of Light bars (standalone SOL section, DATA-65)
 
