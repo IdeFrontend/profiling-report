@@ -82,7 +82,7 @@ type AutoscrollSnapshot = {
   cardTop: number | null;
 };
 
-/** Resolve after scrollTop stays unchanged for two frames above a minimum. */
+/** Resolve after scrollTop stays unchanged for 8 quiet frames above a minimum. */
 async function waitForSettledScroll(
   locator: Locator,
   minTop: number,
@@ -92,18 +92,24 @@ async function waitForSettledScroll(
     (el, { min, timeout }) =>
       new Promise<number>((resolve, reject) => {
         const started = performance.now();
+        const requiredStableFrames = 8;
         let last = (el as HTMLElement).scrollTop;
         let stable = 0;
         const tick = () => {
           const top = (el as HTMLElement).scrollTop;
-          stable = top > min && top === last ? stable + 1 : 0;
+          const scrolling = el.closest('.pr-swim-stack--lane-scrolling') !== null;
+          stable = top > min && top === last && !scrolling ? stable + 1 : 0;
           last = top;
-          if (stable >= 2) {
+          if (stable >= requiredStableFrames) {
             resolve(top);
             return;
           }
           if (performance.now() - started > timeout) {
-            reject(new Error(`lane-gutter scrollTop ${top} did not settle above ${min}`));
+            reject(
+              new Error(
+                `lane-gutter scrollTop ${top} did not settle above ${min} (stable=${stable}, scrolling=${scrolling})`,
+              ),
+            );
             return;
           }
           requestAnimationFrame(tick);
