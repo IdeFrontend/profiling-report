@@ -3332,6 +3332,45 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: a no-change scroll event before boot keeps pending state and emits nothing', async () => {
+    const listener = vi.fn();
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const exposed = wrapper.vm as unknown as {
+      setScrollDevice: (devicePos: number, dpr?: number) => void;
+      scrollToRow: (index: number) => number | null;
+    };
+    exposed.setScrollDevice(72, 1);
+    // Row 5 (index 4) is fully visible at the pending 72px mirror.
+    expect(exposed.scrollToRow(4)).toBeNull();
+    table.dispatchEvent(new Event('scroll'));
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(72);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(72);
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-244: a pre-boot horizontal table scroll keeps a pending jump', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),

@@ -979,23 +979,32 @@ describe('SourceDiffView', () => {
       wrapper.unmount();
     }
 
-    const noData = file('cur', text, columns);
     const empty = mount(SourceDiffView, {
-      props: { current: correlation([noData]), locale: 'en-US' },
+      props: {
+        current: correlation([file('cur', text, columns)]),
+        baseline: correlation([file('cur', text, columns)]),
+        locale: 'en-US',
+      },
       attachTo: document.body,
     });
-    await flushPromises();
-    await nextTick();
+    await settleGeometry();
     try {
-      const table = empty
+      const leftTable = empty
         .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
         .element as HTMLElement;
-      Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
-      table.scrollTop = 54;
+      const rightTable = empty
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      for (const table of [leftTable, rightTable]) {
+        Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+      }
+      leftTable.scrollTop = 54;
+      rightTable.scrollTop = 72;
       const vm = empty.vm as unknown as { findNext: () => void; findPrev: () => void };
       vm.findNext();
       vm.findPrev();
-      expect(table.scrollTop).toBe(54);
+      expect(leftTable.scrollTop).toBe(54);
+      expect(rightTable.scrollTop).toBe(72);
     } finally {
       empty.unmount();
     }
