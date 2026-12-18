@@ -425,7 +425,7 @@ export function adaptEmulate(
     },
   );
 
-  // Trace optional: §11.14 catalog (PipeTrace / Communication / Occupancy / SimtWarp) when
+  // Trace optional: §11.14 catalog (PipeTrace / Communication / AicoreOccupancy / SimtWarp) when
   // present; else PipeTrace.json or native core_*_tracing_report_*.json merge.
   // Absent → null swimlane; corrupt → throw. Values are µs (DATA-46); override
   // misleading displayTimeUnit:"ns" on native emulate traces.

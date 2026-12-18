@@ -13,7 +13,7 @@ Discover and adapt §11.14 catalog CTEF embeds so the toolbar can switch among p
 | Kind | Aliases (preferred first) |
 |------|---------|
 | `communication` | `CommunicationTrace.json`, `Communication.json`, `communication.json` |
-| `occupancy` | `Occupancy.json`, `occupancy.json` |
+| `occupancy` | `AicoreOccupancy.json`, `Occupancy.json`, `occupancy.json` |
 | `warpOccupy` | `SimtWarpOccupancy.json`, `SimtWarpOccpy.json`, `SimtWarpOccupy.json`, `simt_warp_occupancy.json` |
 | `pipeTrace` | `PipeTrace.json`, `pipetrace.json` |
 
@@ -32,7 +32,7 @@ Unmatched kinds (including design **stat**) are omitted until a matched embed ex
 3. **PR-TLTRACE-003** — Default prefers pipeTrace.
 4. **PR-TLTRACE-004** — Builds one swimlane per file.
 5. **PR-TLTRACE-005** — adaptPayloads exposes multi-trace fields.
-6. **PR-TLTRACE-006** — Prefers new Communication / SimtWarp / Occupancy basenames.
+6. **PR-TLTRACE-006** — Prefers new Communication / SimtWarp / AicoreOccupancy basenames.
 
 ## Related
 

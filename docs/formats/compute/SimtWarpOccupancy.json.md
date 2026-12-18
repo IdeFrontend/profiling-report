@@ -14,6 +14,6 @@ Preferred §11.14 CTEF basename for 流水视图显示 option **warp occupy**. S
 
 Legacy aliases (still discovered): [`SimtWarpOccpy.json`](SimtWarpOccpy.json.md), `SimtWarpOccupy.json`, `simt_warp_occupancy.json`.
 
-Do not confuse with [`Occupancy.json`](Occupancy.json.md) (task / block occupancy, catalog kind `occupancy`).
+Do not confuse with [`AicoreOccupancy.json`](AicoreOccupancy.json.md) (AICore / task / block occupancy, catalog kind `occupancy`).
 
 The 流水视图显示 control stays visible even when only this catalog file is present.
