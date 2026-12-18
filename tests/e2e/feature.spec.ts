@@ -10,18 +10,30 @@ const EVENT_X_FRACTIONS = [0.02, 0.05, 0.1, 0.15, 0.2, 0.35, 0.5, 0.65, 0.8];
 
 type CanvasBox = { x: number; y: number; width: number; height: number };
 
+type ScrollAlignmentFrame = {
+  scrollTop: number;
+  pairs: { id: string; delta: number | null }[];
+};
+type ScrollAlignmentProbe = { frames: ScrollAlignmentFrame[]; raf: number };
+
 function xOffsets(box: CanvasBox, fractions: number[]): number[] {
   return fractions.map((f) => Math.min(Math.round(f * box.width), box.width - 4));
 }
 
 /** Resolve after two animation frames report the same non-zero height and no dock tween is active. */
-async function waitForStableHeight(locator: Locator): Promise<number> {
+async function waitForStableHeight(locator: Locator, timeoutMs = 10_000): Promise<number> {
   return locator.evaluate(
-    (el) =>
-      new Promise<number>((resolve) => {
+    (el, timeout) =>
+      new Promise<number>((resolve, reject) => {
         let last = -1;
         let stable = 0;
+        let finished = false;
+        const timer = setTimeout(() => {
+          finished = true;
+          reject(new Error(`Height did not stabilize within ${timeout}ms (last=${last})`));
+        }, timeout);
         const tick = () => {
+          if (finished) return;
           const h = (el as HTMLElement).getBoundingClientRect().height;
           if (h > 0 && Math.abs(h - last) < 0.5) stable += 1;
           else stable = 0;
@@ -31,11 +43,15 @@ async function waitForStableHeight(locator: Locator): Promise<number> {
             dock?.classList.contains('pr-dock-enter-active') ||
             dock?.classList.contains('pr-dock-enter-from') ||
             dock?.classList.contains('pr-dock-leave-active');
-          if (stable >= 2 && !settling) resolve(h);
-          else requestAnimationFrame(tick);
+          if (stable >= 2 && !settling) {
+            finished = true;
+            clearTimeout(timer);
+            resolve(h);
+          } else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       }),
+    timeoutMs,
   );
 }
 
@@ -102,11 +118,11 @@ async function snapshotAutoscroll(page: Page, cardId: string | null): Promise<Au
     const gutter = document.querySelector<HTMLElement>('[data-testid="lane-gutter"]');
     const rect = document.querySelector<HTMLElement>('[data-testid="marquee-rect"]');
     const wrap = document.querySelector<HTMLElement>('[data-testid="swimlane"]');
+    const wrapRect = wrap?.getBoundingClientRect() ?? null;
     let card: HTMLElement | null = null;
     if (wantedCardId) {
       card = document.querySelector<HTMLElement>(`[data-testid="${wantedCardId}"]`);
-    } else if (wrap) {
-      const wrapRect = wrap.getBoundingClientRect();
+    } else if (wrap && wrapRect) {
       const strips = [...document.querySelectorAll<HTMLElement>('[data-testid^="card-strip-"]')];
       const mid = wrapRect.top + wrapRect.height / 2;
       card =
@@ -123,10 +139,18 @@ async function snapshotAutoscroll(page: Page, cardId: string | null): Promise<Au
     }
     const rectBox = rect?.getBoundingClientRect() ?? null;
     const cardBox = card?.getBoundingClientRect() ?? null;
+    const visibleWidth =
+      rectBox && wrapRect
+        ? Math.min(rectBox.right, wrapRect.right) - Math.max(rectBox.left, wrapRect.left)
+        : 0;
+    const visibleHeight =
+      rectBox && wrapRect
+        ? Math.min(rectBox.bottom, wrapRect.bottom) - Math.max(rectBox.top, wrapRect.top)
+        : 0;
     return {
       scrollTop: gutter?.scrollTop ?? -1,
       rectTop: rectBox?.top ?? NaN,
-      rectVisible: rect != null && rectBox != null && rectBox.width > 0 && rectBox.height > 0,
+      rectVisible: visibleWidth > 0 && visibleHeight > 0,
       cardId: card?.getAttribute('data-testid') ?? null,
       cardTop: cardBox?.top ?? null,
     };
@@ -894,36 +918,56 @@ test.describe('PR-E2E feature paths', () => {
 
     const box = (await overlay.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 200);
+    await page.evaluate(() => {
+      const gutter = document.querySelector<HTMLElement>('[data-testid="lane-gutter"]');
+      if (!gutter) throw new Error('lane-gutter missing');
+      const probe: ScrollAlignmentProbe = { frames: [], raf: 0 };
+      const target = window as Window & { __prScrollAlignmentProbe?: ScrollAlignmentProbe };
+      target.__prScrollAlignmentProbe = probe;
+      let lastTop = gutter.scrollTop;
+      const tick = () => {
+        const top = gutter.scrollTop;
+        if (top !== lastTop) {
+          lastTop = top;
+          // Card strips bake the scroll offset into `top` (no container transform).
+          const pairs: ScrollAlignmentFrame['pairs'] = [
+            ...document.querySelectorAll<HTMLElement>('[data-testid^="card-strip-"]'),
+          ].map((strip) => {
+            const id = strip.getAttribute('data-testid')!.replace('card-strip-', '');
+            const group = document.querySelector<HTMLElement>(`[data-testid="gutter-group-${id}"]`);
+            return {
+              id,
+              delta: group
+                ? Math.round(strip.getBoundingClientRect().top - group.getBoundingClientRect().top)
+                : null,
+            };
+          });
+          probe.frames.push({ scrollTop: top, pairs });
+        }
+        probe.raf = requestAnimationFrame(tick);
+      };
+      probe.raf = requestAnimationFrame(tick);
+    });
     // Stay within the card strip overscan so every mounted strip has a gutter pair.
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 80);
     const settledTop = await waitForSettledScroll(gutter, 100);
     expect(settledTop).toBeGreaterThan(100);
-
-    const sample = await page.evaluate(() => {
-      const g = document.querySelector('[data-testid="lane-gutter"]') as HTMLElement | null;
-      // Card strips bake the scroll offset into `top` (no container transform).
-      const pairs = [...document.querySelectorAll<HTMLElement>('[data-testid^="card-strip-"]')].map(
-        (strip) => {
-          const id = strip.getAttribute('data-testid')!.replace('card-strip-', '');
-          const group = document.querySelector<HTMLElement>(
-            `[data-testid="gutter-group-${id}"]`,
-          );
-          return {
-            id,
-            cardVsGutter:
-              group != null
-                ? Math.round(strip.getBoundingClientRect().top - group.getBoundingClientRect().top)
-                : null,
-          };
-        },
-      );
-      return { gutterTop: g?.scrollTop ?? -1, pairs };
+    const frames = await page.evaluate(() => {
+      const target = window as Window & { __prScrollAlignmentProbe?: ScrollAlignmentProbe };
+      const probe = target.__prScrollAlignmentProbe;
+      if (!probe) return [];
+      cancelAnimationFrame(probe.raf);
+      delete target.__prScrollAlignmentProbe;
+      return probe.frames;
     });
-    expect(sample.gutterTop).toBeGreaterThan(100);
-    expect(sample.pairs.length).toBeGreaterThan(0);
-    for (const pair of sample.pairs) {
-      expect(pair.cardVsGutter, pair.id).not.toBeNull();
-      expect(Math.abs(pair.cardVsGutter!), pair.id).toBeLessThanOrEqual(1);
+    expect(frames.length, 'wheel scroll moved at least one frame').toBeGreaterThan(0);
+    expect(frames[frames.length - 1]!.scrollTop).toBe(settledTop);
+    for (const frame of frames) {
+      expect(frame.pairs.length, `frame at ${frame.scrollTop}`).toBeGreaterThan(0);
+      for (const pair of frame.pairs) {
+        expect(pair.delta, `${pair.id} at ${frame.scrollTop}`).not.toBeNull();
+        expect(Math.abs(pair.delta!), `${pair.id} at ${frame.scrollTop}`).toBeLessThanOrEqual(1);
+      }
     }
   });
 
@@ -973,13 +1017,21 @@ test.describe('PR-E2E feature paths', () => {
     // Cross the 4px gate in the interior (outside the 40px edge bands).
     await page.mouse.move(box.x + 120, startY + 20, { steps: 6 });
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
+    // Extend into the bottom band first so the preview dock mounts.
+    await page.mouse.move(box.x + 120, box.y + box.height - 8, { steps: 4 });
+    await expect(page.getByTestId('dock')).toBeVisible({ timeout: 15_000 });
     // Dock preview can shrink the wrap and suspend edge autoscroll until the
-    // pointer leaves the band (PR-CANVAS-109). Wait for the dock resize to
-    // settle, leave the band once, then re-enter to arm autoscroll.
-    await waitForStableHeight(wrap);
+    // pointer leaves the band (PR-CANVAS-109). Wait for the resize to settle,
+    // move to the interior once to clear suspension, then re-enter the band.
+    await waitForStableHeight(wrap, 15_000);
     box = (await wrap.boundingBox())!;
     await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 4 });
-    await page.mouse.move(box.x + 140, box.y + box.height - 80, { steps: 4 });
+    // The first band entry autoscrolls past the few card headers in this fixture.
+    // Return to the top while interior so the before-sample has a card strip to pair.
+    await page.mouse.wheel(0, -1000);
+    await expect
+      .poll(async () => gutter.evaluate((el) => el.scrollTop), { timeout: 5000 })
+      .toBe(0);
     // Enter the bottom edge band, then sample before/after while the pointer stays
     // below the anchor so the rect top is always the content-anchored edge.
     await page.mouse.move(box.x + 140, box.y + box.height - 8, { steps: 4 });

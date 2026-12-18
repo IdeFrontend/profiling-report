@@ -5,7 +5,10 @@ import {
   hasDrawableTopology,
   TOPOLOGY_SLOT_EDGE_IDS,
 } from '../../src/adapters/memoryTopology';
-import { generateStressSwimlane } from '../../src/domain/generateStressSwimlane';
+import {
+  generateStressSwimlane,
+  stressSwimlaneStats,
+} from '../../src/domain/generateStressSwimlane';
 import { buildStressReportFixture } from '../../playground/stressReportFixture';
 
 describe('synthetic stress report fixture', () => {
@@ -262,6 +265,8 @@ describe('synthetic stress report fixture', () => {
       new Set(values.map((value) => JSON.stringify(value))).size;
 
     expect(uniqueCount(reports.map((r) => r.summary))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.pipeOccupancy))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.overviewSeries))).toBe(4);
     expect(uniqueCount(reports.map((r) => r.roofline))).toBe(4);
     expect(uniqueCount(reports.map((r) => r.memoryTopology))).toBe(4);
     expect(uniqueCount(reports.map((r) => r.memoryHeatmap))).toBe(4);
@@ -339,6 +344,14 @@ describe('synthetic stress report fixture', () => {
           expect(point.v).toBeLessThan(0.99);
         }
       }
+      for (const pipe of report.pipeOccupancy) {
+        expect(Number.isFinite(pipe.ratio)).toBe(true);
+        expect(pipe.ratio).toBeGreaterThan(0.01);
+        expect(pipe.ratio).toBeLessThan(0.99);
+        expect(Number.isFinite(pipe.absoluteValue)).toBe(true);
+        expect(pipe.absoluteValue!).toBeGreaterThan(0);
+        expect(pipe.absoluteValue!).toBeLessThan(summary.taskDurationUs!);
+      }
       for (const point of report.roofline?.points ?? []) {
         const series = report.roofline!.series.find((s) => s.id === point.seriesId)!;
         const roof = Math.min(
@@ -353,11 +366,26 @@ describe('synthetic stress report fixture', () => {
   });
 
   it('covers presets with cube-only lanes', () => {
-    const { report, capabilities } = buildStressReportFixture(
-      generateStressSwimlane({}, 'lanes'),
-    );
+    const model = generateStressSwimlane({}, 'lanes');
+    const { report, capabilities } = buildStressReportFixture(model);
+    expect(stressSwimlaneStats(model).eventCount).toBe(450);
     expect(capabilities).not.toContain('dependencies');
+    expect(report.operatorRows?.length).toBe(50);
     expect(report.pipeOccupancy.some((p) => p.side === 'vector')).toBe(true);
-    expect(report.operatorRows?.length).toBeGreaterThan(0);
+    const vectorRatios = Object.fromEntries(
+      report.pipeOccupancy.filter((p) => p.side === 'vector').map((p) => [p.id, p.ratio]),
+    );
+    expect(vectorRatios).toEqual({
+      'vector:vector': 0.6093,
+      'vector:mte2': 0.4894,
+      'vector:mte3': 0.4395,
+      'vector:scalar': 0.3296,
+      'vector:icache': 0.1,
+    });
+    for (const ratio of Object.values(vectorRatios)) {
+      expect(Number.isFinite(ratio)).toBe(true);
+      expect(ratio).toBeGreaterThan(0.01);
+      expect(ratio).toBeLessThan(0.99);
+    }
   });
 });
