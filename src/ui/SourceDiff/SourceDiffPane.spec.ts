@@ -3650,6 +3650,9 @@ describe('SourceDiffPane', () => {
     const exposed = wrapper.vm as unknown as {
       setScrollDevice: (devicePos: number, dpr?: number) => void;
     };
+    // Establish a non-zero user offset, then seed a mirror and clear both by scrolling to zero.
+    table.scrollTop = 40;
+    table.dispatchEvent(new Event('scroll'));
     exposed.setScrollDevice(80, 1);
     table.scrollTop = 0;
     table.dispatchEvent(new Event('scroll'));

@@ -700,8 +700,9 @@ function onTableScroll(): void {
   const left = scroll.scrollLeft;
   const verticalChanged = top !== lastTableScrollTop;
   const horizontalChanged = left !== lastTableScrollLeft;
-  // Horizontal scroll shares the same event; it must not clear vertical state.
-  if (!verticalChanged && horizontalChanged) {
+  // A no-change event carries no user scroll; horizontal-only must not clear vertical state.
+  if (!verticalChanged && !horizontalChanged) return;
+  if (!verticalChanged) {
     lastTableScrollLeft = left;
     return;
   }
