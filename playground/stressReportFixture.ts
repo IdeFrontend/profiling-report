@@ -4,6 +4,7 @@ import type {
   CsvTableModel,
   MemoryHeatmapBlock,
   MemoryHeatmapUnit,
+  MemoryHeatmapView,
   PerformanceHintItem,
   PipeOccupancyItem,
   ReportCapability,
@@ -474,12 +475,27 @@ function buildRoofline(scale: number): RooflineViewModel {
 }
 
 function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
-  const defs: { id: MemoryHeatmapUnit['id']; memoryName: string; aic: boolean }[] = [
-    { id: 'l1', memoryName: 'L1', aic: false },
-    { id: 'ub', memoryName: 'UB', aic: false },
-    { id: 'l0a', memoryName: 'L0A', aic: true },
-    { id: 'l0b', memoryName: 'L0B', aic: true },
-    { id: 'l0c', memoryName: 'L0C', aic: true },
+  const aicViews: Pick<MemoryHeatmapView, 'coreId' | 'coreTypeId' | 'ownerName'>[] = [
+    { coreId: 0, coreTypeId: 1, ownerName: 'AIC0' },
+    { coreId: 1, coreTypeId: 1, ownerName: 'AIC1' },
+  ];
+  const defs: {
+    id: MemoryHeatmapUnit['id'];
+    memoryName: string;
+    views: Pick<MemoryHeatmapView, 'coreId' | 'coreTypeId' | 'ownerName'>[];
+  }[] = [
+    { id: 'l1', memoryName: 'L1', views: aicViews },
+    {
+      id: 'ub',
+      memoryName: 'UB',
+      views: [
+        { coreId: 0, coreTypeId: 2, ownerName: 'AIV0' },
+        { coreId: 0, coreTypeId: 3, ownerName: 'AIV1' },
+      ],
+    },
+    { id: 'l0a', memoryName: 'L0A', views: aicViews },
+    { id: 'l0b', memoryName: 'L0B', views: aicViews },
+    { id: 'l0c', memoryName: 'L0C', views: aicViews },
   ];
   const columns = 8;
   const rows = 4;
@@ -488,7 +504,7 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
   const totalBytes = columns * rows * cellSize;
   return defs.map((def, unitIdx) => ({
     id: def.id,
-    views: [0, 1].map((viewIdx) => {
+    views: def.views.map((view, viewIdx) => {
       const blocks: MemoryHeatmapBlock[] = Array.from({ length: columns * rows }, (_, index) => {
         const accessCount =
           (index * 7 + viewIdx * 11 + unitIdx * 5) % 9 === 0
@@ -512,9 +528,7 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
       const usedBlocks = blocks.filter((b) => b.state === 'withData').length;
       const usedBytes = usedBlocks * cellSize;
       return {
-        coreId: viewIdx,
-        coreTypeId: def.aic ? 1 : 2,
-        ownerName: `${def.aic ? 'AIC' : 'AIV'}${viewIdx}`,
+        ...view,
         memoryName: def.memoryName,
         columns,
         rows,

@@ -102,6 +102,32 @@ describe('synthetic stress report fixture', () => {
       'l0b',
       'l0c',
     ]);
+    const aicViews = [
+      { coreId: 0, coreTypeId: 1, ownerName: 'AIC0' },
+      { coreId: 1, coreTypeId: 1, ownerName: 'AIC1' },
+    ];
+    expect(
+      report.memoryHeatmap?.units.map((unit) => ({
+        id: unit.id,
+        views: unit.views.map(({ coreId, coreTypeId, ownerName }) => ({
+          coreId,
+          coreTypeId,
+          ownerName,
+        })),
+      })),
+    ).toEqual([
+      { id: 'l1', views: aicViews },
+      {
+        id: 'ub',
+        views: [
+          { coreId: 0, coreTypeId: 2, ownerName: 'AIV0' },
+          { coreId: 0, coreTypeId: 3, ownerName: 'AIV1' },
+        ],
+      },
+      { id: 'l0a', views: aicViews },
+      { id: 'l0b', views: aicViews },
+      { id: 'l0c', views: aicViews },
+    ]);
     for (const unit of report.memoryHeatmap!.units) {
       expect(unit.views.length).toBe(2);
       for (const view of unit.views) {
