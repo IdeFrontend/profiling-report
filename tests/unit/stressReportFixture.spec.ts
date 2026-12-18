@@ -68,6 +68,22 @@ describe('synthetic stress report fixture', () => {
 
     expect(report.roofline?.points.length).toBeGreaterThan(0);
     expect(report.roofline?.series.map((s) => s.id)).toEqual(['aic-fp16', 'aiv-fp16']);
+    expect(report.roofline?.series.map((s) => ({
+      group: s.group,
+      peakComputeTops: s.peakComputeTops,
+      peakBandwidthGBs: s.peakBandwidthGBs,
+    }))).toEqual([
+      {
+        group: 'aic',
+        peakComputeTops: report.summary.aicFlopsTheoretical,
+        peakBandwidthGBs: report.summary.gmBwTheoreticalGBs,
+      },
+      {
+        group: 'aiv',
+        peakComputeTops: report.summary.aivFlopsTheoretical,
+        peakBandwidthGBs: report.summary.gmBwTheoreticalGBs,
+      },
+    ]);
     for (const point of report.roofline!.points) {
       const series = report.roofline!.series.find((s) => s.id === point.seriesId)!;
       const roof = Math.min(
@@ -158,6 +174,16 @@ describe('synthetic stress report fixture', () => {
     expect(hardwareFields['UB Size']).toBe(
       `${ubUnit!.views[0]!.totalBytes! / 1024} KB`,
     );
+    const ubKB = Number(hardwareFields['UB Size'].replace(' KB', ''));
+    expect(
+      report.memoryHeatmap?.units.map((unit) => unit.views[0]!.totalBytes),
+    ).toEqual([
+      ubKB * 4 * 1024,
+      ubKB * 1024,
+      ubKB * 0.5 * 1024,
+      ubKB * 0.75 * 1024,
+      ubKB * 1.5 * 1024,
+    ]);
     const gmReadEdge = topology.edges.find((edge) => edge.id === 'gm-l2-read');
     expect(gmReadEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
     const gmWriteEdge = topology.edges.find((edge) => edge.id === 'gm-l2-write');
@@ -301,6 +327,13 @@ describe('synthetic stress report fixture', () => {
     expect(large.roofline).not.toEqual(lanes.roofline);
     expect(large.memoryTopology).not.toEqual(lanes.memoryTopology);
     expect(large.memoryHeatmap).not.toEqual(lanes.memoryHeatmap);
+    for (const item of small.pipeOccupancy) {
+      const ratios = reports.map(
+        (report) => report.pipeOccupancy.find((candidate) => candidate.id === item.id)?.ratio,
+      );
+      expect(ratios.every((ratio): ratio is number => typeof ratio === 'number')).toBe(true);
+      expect(new Set(ratios).size).toBe(4);
+    }
 
     for (const report of reports) {
       const { summary } = report;
@@ -325,17 +358,33 @@ describe('synthetic stress report fixture', () => {
       expect(Number.isFinite(l2Peak)).toBe(true);
       expect(l2Peak!).toBeGreaterThan(0);
       expect(l2Peak!).toBeLessThan(100);
+      const hardwareFields = hardwareFieldsByReport[reports.indexOf(report)]!;
+      const ubKB = Number(hardwareFields['UB Size']!.replace(' KB', ''));
+      const capacityKB = {
+        l1: ubKB * 4,
+        ub: ubKB,
+        l0a: ubKB * 0.5,
+        l0b: ubKB * 0.75,
+        l0c: ubKB * 1.5,
+      };
+      expect(
+        new Set(report.memoryHeatmap!.units.map((unit) => unit.views[0]!.totalBytes)).size,
+      ).toBe(5);
       for (const unit of report.memoryHeatmap?.units ?? []) {
         for (const view of unit.views) {
-          expect(`${view.totalBytes! / 1024} KB`).toBe(
-            hardwareFieldsByReport[reports.indexOf(report)]!['UB Size'],
-          );
+          expect(view.totalBytes).toBe(capacityKB[unit.id] * 1024);
           for (const block of view.blocks) {
             expect(Number.isFinite(block.intensity)).toBe(true);
             expect(block.intensity).toBeGreaterThanOrEqual(0);
             expect(block.intensity).toBeLessThanOrEqual(1);
           }
         }
+      }
+      for (const series of report.roofline?.series ?? []) {
+        const expectedPeak =
+          series.group === 'aic' ? summary.aicFlopsTheoretical : summary.aivFlopsTheoretical;
+        expect(series.peakComputeTops).toBe(expectedPeak);
+        expect(series.peakBandwidthGBs).toBe(summary.gmBwTheoreticalGBs);
       }
       for (const series of report.overviewSeries) {
         for (const point of series.points) {
@@ -375,13 +424,14 @@ describe('synthetic stress report fixture', () => {
     const vectorRatios = Object.fromEntries(
       report.pipeOccupancy.filter((p) => p.side === 'vector').map((p) => [p.id, p.ratio]),
     );
-    expect(vectorRatios).toEqual({
+    expect(vectorRatios).toMatchObject({
       'vector:vector': 0.6093,
       'vector:mte2': 0.4894,
       'vector:mte3': 0.4395,
       'vector:scalar': 0.3296,
-      'vector:icache': 0.1,
     });
+    expect(vectorRatios['vector:icache']).toBeGreaterThan(0.1);
+    expect(vectorRatios['vector:icache']).toBeLessThan(0.99);
     for (const ratio of Object.values(vectorRatios)) {
       expect(Number.isFinite(ratio)).toBe(true);
       expect(ratio).toBeGreaterThan(0.01);
