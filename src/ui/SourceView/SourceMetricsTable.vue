@@ -1237,6 +1237,12 @@ const styleVars = computed(() => {
   flex: 0 0 auto;
 }
 
+/* Same cell hover as the VFCALL stack: the blue metric bars lift to the sketch's light blue.
+   Tip % bars reuse this fill but sit outside a bar cell, so they stay #3f64ae. */
+.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-fill {
+  background: #93ccff;
+}
+
 .pr-src-metrics__bar-seg {
   display: block;
   height: 100%;
