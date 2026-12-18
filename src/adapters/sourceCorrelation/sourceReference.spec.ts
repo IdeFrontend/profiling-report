@@ -103,6 +103,17 @@ describe('detectSourceMismatch', () => {
     expect(detectSourceMismatch(placeholderFile(), text)).toBeNull();
   });
 
+  it('PR-SRC-024: lone-CR line endings do not shift recorded lines', () => {
+    const text = [
+      '// 1',
+      '{',
+      '// 3',
+      '    int32_t out_row = blockIdx.x * blockDim.x + threadIdx.x;',
+      '// 5',
+    ].join('\r');
+    expect(detectSourceMismatch(placeholderFile(), text)).toBeNull();
+  });
+
   it('PR-SRC-024: records differing and missing lines', () => {
     const mismatch = detectSourceMismatch(
       placeholderFile(),

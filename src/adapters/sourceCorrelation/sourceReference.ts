@@ -20,7 +20,7 @@ export function detectSourceMismatch(
 ): SourceFileMismatch | null {
   const reference = file.referenceLines;
   if (!reference || reference.size === 0) return null;
-  const localLines = text.split(/\r?\n/);
+  const localLines = text.split(/\r\n|\r|\n/);
   let comparedLines = 0;
   let mismatchedLines = 0;
   const samples: SourceFileMismatch['samples'] = [];

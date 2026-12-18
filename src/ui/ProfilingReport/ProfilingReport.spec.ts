@@ -3653,6 +3653,35 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-074: locales resolving to zh-CN use the full-width separator', async () => {
+    const mismatch = {
+      fileId: 'gather_2d.asc',
+      path: '/a/gather_2d.asc',
+      comparedLines: 2,
+      mismatchedLines: 1,
+      samples: [{ line: 1, expected: 'a', actual: 'b' }],
+      signature: 'sig-zh',
+    };
+    const current = {
+      ...correlationWith('/a/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch],
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-zh',
+        locale: 'zh',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+      },
+    });
+    await flushPromises();
+    const text = wrapper.get('[data-testid="source-mismatch-dialog"]').text();
+    expect(text).toContain('当前报告：');
+    expect(text).not.toContain('当前报告:');
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-074: compare mismatches label rows by pane and keep distinct rows', async () => {
     const mismatch = (path: string, signature: string) => ({
       fileId: 'gather_2d.asc',

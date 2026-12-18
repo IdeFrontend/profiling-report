@@ -87,7 +87,7 @@ import {
   findThreadById,
   isFolderNode,
 } from '../../domain/swimTree';
-import { t, archMetricModeLabel } from '../../i18n';
+import { t, archMetricModeLabel, resolveLocale } from '../../i18n';
 import { shortOperatorName } from '../../domain/operatorName';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
@@ -3299,7 +3299,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
                   row.scope === 'baseline' ? 'sourceMismatchBaseline' : 'sourceMismatchCurrent',
                   locale,
                 )
-              }}{{ locale === 'zh-CN' ? '：' : ':' }}
+              }}{{ resolveLocale(locale) === 'zh-CN' ? '：' : ':' }}
             </span>
             <span
               class="pr-source-mismatch__path"
