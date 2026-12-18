@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { loadReportSource, type SourceCorrelationModel } from '../../src/index';
+import { loadReportSource, ProfilingReport, type SourceCorrelationModel } from '../../src/index';
 import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import App from '../../playground/App.vue';
@@ -151,6 +151,8 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
         { timeout: 30_000 },
       );
       expect(fetchMock).toHaveBeenCalledWith('/data/compute.npu-rep', { cache: 'no-store' });
+      const reportSource = wrapper.findComponent(ProfilingReport).props('source') as ArrayBuffer;
+      expect(new Uint8Array(reportSource)).toEqual(source);
 
       const compute = wrapper.get('[data-testid="switcher-compute"]');
       expect(compute.findAll('a')).toHaveLength(1);

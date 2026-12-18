@@ -279,7 +279,7 @@ async function loadFixture(kind: FixtureKind): Promise<void> {
     return;
   }
   await loadUrl(FILE_FIXTURES[kind].url, {
-    hydrateSample: kind === 'sample' || kind === 'compute',
+    hydrateSample: kind === 'sample',
   });
 }
 
