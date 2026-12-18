@@ -266,6 +266,29 @@ describe('synthetic stress report fixture', () => {
     }
   });
 
+  it('derives CSV times and FOPs from a non-default timeSpanNs', () => {
+    const timeSpanNs = 2_500_000_000;
+    const model = generateStressSwimlane({ timeSpanNs }, 'small');
+    const { report } = buildStressReportFixture(model);
+    const durationUs = timeSpanNs / 1000;
+    expect(durationUs).not.toBe(1_000_000);
+    expect(report.summary.taskDurationUs).toBe(durationUs);
+    const arithmetic = report.computeTables.find(
+      (table) => table.fileName === 'ArithmeticUtilization.csv',
+    )!;
+    expect(arithmetic.rows.length).toBeGreaterThan(0);
+    for (const row of arithmetic.rows) {
+      expect(row['aic_time(us)']).toBe(String(durationUs));
+      expect(row['aiv_time(us)']).toBe(String(durationUs));
+      expect(Number(row['aic_cube_fops'])).toBe(
+        Math.round(report.summary.aicFlops! * durationUs * 1e6),
+      );
+      expect(Number(row['aiv_vec_fops'])).toBe(
+        Math.round(report.summary.aivFlops! * durationUs * 1e6),
+      );
+    }
+  });
+
   it('builds block-scoped memory topology from canonical CSV headers', () => {
     for (const preset of ['small', 'medium', 'large', 'lanes'] as const) {
       const { report } = buildStressReportFixture(generateStressSwimlane({}, preset));
