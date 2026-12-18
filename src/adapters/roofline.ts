@@ -49,26 +49,27 @@ export const ROOFLINE_SERIES_META: Record<
   RooflineSeriesId,
   { group: 'aiv' | 'aic'; label: string; color: string; slopeStyle: 'solid' | 'dashed' }
 > = {
-  'aiv-fp16': { group: 'aiv', label: 'AIV fp16', color: '#8C78F0', slopeStyle: 'dashed' },
-  'aiv-bp16': { group: 'aiv', label: 'AIV bf16', color: '#E63C82', slopeStyle: 'dashed' },
-  'aiv-fp32': { group: 'aiv', label: 'AIV fp32', color: '#32BE8C', slopeStyle: 'dashed' },
+  // Colors from 1230/RooflineDisplayOptimization on-state swatches.
+  'aiv-fp16': { group: 'aiv', label: 'AIV fp16', color: '#8E81F4', slopeStyle: 'dashed' },
+  'aiv-bp16': { group: 'aiv', label: 'AIV bf16', color: '#ED448A', slopeStyle: 'dashed' },
+  'aiv-fp32': { group: 'aiv', label: 'AIV fp32', color: '#36C18D', slopeStyle: 'dashed' },
   'aic-int16-fp16': {
     group: 'aic',
     label: 'AIC int16 fp16',
-    color: '#E53935',
+    color: '#E7434A',
     slopeStyle: 'solid',
   },
   'aic-int32-fp32': {
     group: 'aic',
     label: 'AIC int32 fp32',
-    color: '#4C8DFF',
+    color: '#3979F9',
     slopeStyle: 'solid',
   },
-  'aic-fp32': { group: 'aic', label: 'AIC fp32', color: '#B4E04A', slopeStyle: 'solid' },
+  'aic-fp32': { group: 'aic', label: 'AIC fp32', color: '#87C859', slopeStyle: 'solid' },
   'aic-int8-fp8': {
     group: 'aic',
     label: 'AIC int8 fp8',
-    color: '#F0A020',
+    color: '#F69E39',
     slopeStyle: 'solid',
   },
   'aic-tf32-hf32': {
