@@ -199,6 +199,7 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 - Cleanup: standalone `design:diff` leaves `_rebuilt.html` per screen; failed sanitize leaves `docs/ui/source/_ingest-*`. Remove them and verify before commit.
 - Screenshot vs DSL check: after revision import, compare changed screenshots against `arkUIDSL.json` text, bboxes and asset refs. v200 screenshots showed `Memory_Utilization` while DSL still had `memory...` nodes and old chevron bboxes, producing follow-up issues.
 - Design-change issues use one old-left/new-right comparison image per changed screen: left labelled `v<old> (old)`, right `v<new> (new)`, red `#ff0000` boxes on changed regions. Do not use only changed-pixels masks.
+- When generating annotated old-left/new-right comparison images, never composite an opaque full-canvas rectangle over the screenshots; verify the output contains varied UI pixels and not a uniform `#202020` background.
 - Git LFS images: `raw.githubusercontent.com/.../screenshot.png` returns an LFS pointer text. Use `media.githubusercontent.com` URLs or upload local files with `gh --attach`.
 - `gh` project scope: check `gh auth status` for `project` / `read:project`; if missing, post one handoff comment with the exact item-add/item-edit commands and ask for `gh auth refresh -s project`. `--parent` needs `gh >= 2.94.0`; name-based item-edit needs `gh >= 2.97.0`.
 - `gh issue create --attach` can append duplicate images from Markdown local refs. Finalize the body with the returned attachment URLs.
