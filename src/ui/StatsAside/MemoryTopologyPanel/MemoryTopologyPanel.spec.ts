@@ -140,9 +140,9 @@ describe('MemoryTopologyPanel', () => {
     expect(src).toContain('remapTopologyChromeForLight');
     expect(src).toContain('topoChromeTheme');
     // VS Code webview CSP allows `img-src … data:` but not `blob:` — light chrome must not
-    // use createObjectURL for the SVG `<image href>`.
-    expect(src).toContain('data:image/svg+xml');
-    expect(src).not.toContain('createObjectURL');
+    // mint a blob href for the SVG `<image>`.
+    expect(src).toContain('data:image/svg+xml;charset=utf-8');
+    expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
   });
 
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {

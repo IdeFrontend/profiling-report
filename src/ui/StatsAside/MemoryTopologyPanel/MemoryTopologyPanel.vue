@@ -377,8 +377,8 @@ function onChromeError() {
 const rootEl = ref<HTMLElement | null>(null);
 /**
  * Served dark SVG, or a `data:` URL of the light-remapped chrome.
- * Hosts (VS Code webview) often allow `img-src … data:` but not `blob:` — do not use
- * `createObjectURL` for this `<image href>` (CSP would blank the diagram).
+ * Hosts (VS Code webview) often allow `img-src … data:` but not `blob:` — a blob
+ * href for this `<image>` would be blocked and blank the diagram.
  */
 const chromeHref = ref(chromeUrl);
 /** Overlay erase patch under moved edge heads — matches chrome row-panel fill. */
