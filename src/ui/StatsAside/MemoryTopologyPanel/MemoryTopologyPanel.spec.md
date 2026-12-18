@@ -99,8 +99,8 @@ The export's slots were sized for its own 27.6-unit placeholders. Real values ar
 |------|-------------------------------|-------|
 | `gm-l2-read` / `gm-l2-write` | x≈55.75 … x≈94 | 35.4 |
 | `l2-l1-read` / `l2-ub` / `ub-l2` | x≈133.75 … x≈188 (L2↔row corridor) | 49.0 |
-| `ub-vec` | x≈315 … x≈356 | 37.9 |
-| `vec-ub` | x≈315 … x≈356 | 37.7 |
+| `ub-vec` | x≈315 … x≈356 | 37.1 |
+| `vec-ub` | x≈315 … x≈356 | 37.3 |
 | `l1-l0a` / `l1-l0b` | x≈217 … x≈262 | 41.1 / 40.3 |
 | `l0a-cube` / `l0b-cube` | x≈282 … x≈322 | 36.7 / 34.7 |
 | `cube-l0c` | x≈353 … x≈394 | 37.5 |
@@ -213,7 +213,7 @@ DATA-20 (L2 Peak, resolved), DATA-21, DATA-22, DATA-23, DATA-24, DATA-25, DATA-2
 ## Changelog
 - **2026-12-18** — The redrawn vector-link shapes sit in the pointer-transparent unit-control group, so they do not cover the UB heat-unit hit target (PR-MEMTOP-030).
 - **2026-12-18** — The UB inner SIMT box paints `Data Cache` between the SIMT word and the percent and grows to 52×37 so the three lines and a comparison badge stay inside it, above the UB word (PR-MEMTOP-031).
-- **2026-12-18** — The vector block is one green VEC frame: equal SIMT and SIMD boxes inside it (fill `rgba(255, 255, 255, 0.2)`), VEC word centered underneath. Utilization percents stay under the SIMT and SIMD words. Corridor arrowheads meet those inner boxes; the UB↔SIMD links are redrawn onto the SIMD box and their GB/s labels ride them. The top SIMT↔SIMT link is the same blue as those SIMD links. The overlay frame covers that cluster in the chrome asset (PR-MEMTOP-030). Value fit records the nested boxes as 51 wide (bound 47, a `100.00%` badge keeps the base size) and the UB↔SIMD corridor's right wall as x≈356.
+- **2026-12-18** — The vector block is one green VEC frame: equal SIMT and SIMD boxes inside it (fill `rgba(255, 255, 255, 0.2)`), VEC word centered underneath. Utilization percents stay under the SIMT and SIMD words. Corridor arrowheads meet those inner boxes; the UB↔SIMD links are redrawn onto the SIMD box and their GB/s labels ride them. The top SIMT↔SIMT link is the same blue as those SIMD links. The overlay frame covers that cluster in the chrome asset (PR-MEMTOP-030). Value fit records the nested boxes as 51 wide (bound 47, a `100.00%` badge keeps the base size) and the UB↔SIMD corridor's right wall as x≈356, which is now the nearer wall (bounds 37.1 and 37.3).
 - **2026-11-25** — Review fix: the hover column exists even when row 0's delta is zero (the inline badge is absent but row 1 must stay reachable), the CURRENT row is styled by index so a zero-delta baseline row keeps the shared value column, and the fixed popup closes on the user's wheel gesture (capture) or resize — never on a programmatic scroll-into-view (PR-MEMTOP-029 restated).
 - **2026-11-25** — Product request: a compared block carries ONE transparent hover column over its painted rows — title word, percentage value, arrow badge and the gaps between them — so the popup opens on hovering the block and does not flicker when the pointer moves between its parts (PR-MEMTOP-029); the column is the ONLY live part, so the control's cover and the rest of the box stay click-through and the heat unit underneath keeps its hover/click (PR-MEMTOP-021).
 - **2026-11-25** — Review fixes: the unit-control covers stay **click-through** for the heat hit boxes (a nested unit such as the AIV Scalar box no longer punches a hole in the UB target), the comparison badge carries **no native `<title>`** (the custom popup is the only tooltip), and the popup's tone badge uses the shared `diff-up` / `diff-down` mask icons instead of a font arrow.
