@@ -194,7 +194,9 @@
    * Memory topology chrome (MemoryTopologyPanel + fullscreen overlay).
    * Panel surface uses `--pr-bg-panel`. SVG artboard remaps at runtime for light (#395).
    */
-  --pr-topo-bar: rgba(255, 255, 255, 0.05);
+  /* Zoom strip / fullscreen chip: 930 screenshot pixels (#0DFFFFFF over panel → #313131). */
+  --pr-topo-bar: #313131;
+  --pr-topo-bar-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
   --pr-topo-bar-ink: #b3b3b3;
   --pr-topo-bar-ink-hover: #ffffff;
   --pr-topo-zoom-ink: #ffffff;
@@ -391,8 +393,9 @@
   --pr-ovw-banner-ink: #666666;
   --pr-ovw-banner-stroke: #e0e0e0;
   --pr-ovw-action-border: #e0e0e0;
-  /* Topology — 1230 LightTheme_Baseline 内存负载分析图: white card, F3 bar, dark ink. */
-  --pr-topo-bar: #f3f3f3;
+  /* Topology — 1230 LightTheme_Baseline: white card; 缩放控件 samples #fff (arkUIDSL #0DFFFFFF). */
+  --pr-topo-bar: #ffffff;
+  --pr-topo-bar-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   --pr-topo-bar-ink: #777777;
   --pr-topo-bar-ink-hover: #191919;
   --pr-topo-zoom-ink: #191919;

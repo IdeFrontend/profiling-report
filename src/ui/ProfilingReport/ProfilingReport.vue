@@ -3436,9 +3436,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
  * old `width/height: 100%` — fills the stage's *used* box rather than the chrome ratio, and only
  * agreed with it while the stage happened to be that ratio. */
 
-/* Fullscreen: same frosted controls as the aside (930 缩放控件). Keep them in the diagram
- * column (`align-self: flex-end`) — left of heat, bottoms flush (1030). Soften the glass
- * shadow on the darker overlay ground so the chip does not float as a hard drop. */
+/* Fullscreen: same 缩放控件 / 放大全屏 fills as the aside. Soften shadow on the darker
+ * overlay ground so the chip does not float as a hard drop. */
 .pr-topo-fs__body :deep(.pr-topo__bar),
 .pr-topo-fs__body :deep(.pr-topo__ctrl--tile) {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);

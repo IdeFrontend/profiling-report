@@ -1801,19 +1801,18 @@ onBeforeUnmount(stopZoomAnim);
   gap: 8px;
 }
 
-/* Frosted strip — arkUIDSL: bg `#0DFFFFFF`, radius 6, height 28, blur 12, shadow.
- * Light theme swaps `--pr-topo-bar` to solid F3 (1230). */
+/* 缩放控件 — arkUIDSL `#0DFFFFFF` / blur composites to screenshot `#313131` (dark) /
+ * `#FFFFFF` (light on white card). Paint the composited solids so host webviews match
+ * the design raster pixel-for-pixel (no backdrop-filter drift). */
 .pr-topo__bar {
   display: flex;
   align-items: center;
   gap: 10px;
   height: 28px;
   padding: 0 10px;
-  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
+  background: var(--pr-topo-bar, #313131);
   border-radius: 6px;
-  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
 }
 
 .pr-topo__bar-sep {
@@ -1859,15 +1858,13 @@ onBeforeUnmount(stopZoomAnim);
   background: rgba(49, 122, 247, 0.12);
 }
 
-/* Sibling 28×28 chip for 全屏 — same frosted recipe as the strip. */
+/* Sibling 28×28 放大全屏 chip — same fill/shadow as the strip (design asset bakes glass). */
 .pr-topo__ctrl--tile {
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
-  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--pr-topo-bar, #313131);
+  box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
 }
 
 .pr-topo__ctrl--tile:hover:not(:disabled) {

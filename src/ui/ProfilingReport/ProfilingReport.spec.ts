@@ -2396,7 +2396,7 @@ describe('ProfilingReport scaffold', () => {
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*background:\s*transparent/s,
     );
-    // Fullscreen keeps frosted 缩放控件 / 放大全屏 glass; softens shadow on overlay ground.
+    // Fullscreen keeps 缩放控件 / 放大全屏 fills; softens shadow on overlay ground.
     expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)/);
     expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)/);
     expect(src).toMatch(

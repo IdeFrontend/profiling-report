@@ -706,17 +706,16 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
   });
 
-  it('PR-MEMTOP-014: frosted 缩放控件 strip + sibling 放大全屏 chip match the export', async () => {
+  it('PR-MEMTOP-014: 缩放控件 strip + sibling 放大全屏 chip match screenshot fills', async () => {
     const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
     const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
-    expect(src).toMatch(
-      /\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*rgba\(255,\s*255,\s*255,\s*0\.05\)\)/s,
-    );
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*#313131\)/s);
     expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*border-radius:\s*6px/s);
-    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter:\s*blur\(12px\)/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*box-shadow:\s*var\(--pr-topo-bar-shadow/s);
+    expect(src).not.toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter/s);
     expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
     expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*var\(--pr-playhead,\s*#317af7\)/s);
-    // 全屏 is outside the frosted strip (sibling under .pr-topo__controls).
+    // 全屏 is outside the strip (sibling under .pr-topo__controls).
     expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
       'pr-topo__ctrl--tile',
     );
