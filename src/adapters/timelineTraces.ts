@@ -1,7 +1,7 @@
 /**
- * Multi-timeline catalog (§11.14 多流水显示): discover Communication / Occupancy /
- * PipeTrace / SimtWarp CTEF embeds and build one SwimlaneModel per present file
- * (preferred basenames + legacy aliases per TIMELINE_TRACE_CATALOG).
+ * Multi-timeline catalog (§11.14 多流水显示): discover Communication /
+ * AicoreOccupancy / PipeTrace / SimtWarp CTEF embeds and build one SwimlaneModel
+ * per present file (preferred basenames + legacy aliases per TIMELINE_TRACE_CATALOG).
  */
 
 import type {
@@ -23,7 +23,10 @@ export const TIMELINE_TRACE_CATALOG: ReadonlyArray<{
     id: 'communication',
     names: ['CommunicationTrace.json', 'Communication.json', 'communication.json'],
   },
-  { id: 'occupancy', names: ['Occupancy.json', 'occupancy.json'] },
+  {
+    id: 'occupancy',
+    names: ['AicoreOccupancy.json', 'Occupancy.json', 'occupancy.json'],
+  },
   {
     id: 'warpOccupy',
     names: [

@@ -46,10 +46,10 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(warpAlias.map((t) => t.embedName)).toEqual(['simt_warp_occupancy.json']);
   });
 
-  it('PR-TLTRACE-006: prefers CommunicationTrace / SimtWarpOccupancy / Occupancy basenames', () => {
+  it('PR-TLTRACE-006: prefers CommunicationTrace / SimtWarpOccupancy / AicoreOccupancy basenames', () => {
     const preferred = discoverTimelineTraces({
       'CommunicationTrace.json': enc.encode(minimalCtefUs('comm')),
-      'Occupancy.json': enc.encode(minimalCtefUs('occ')),
+      'AicoreOccupancy.json': enc.encode(minimalCtefUs('occ')),
       'SimtWarpOccupancy.json': enc.encode(minimalCtefUs('warp')),
       'PipeTrace.json': enc.encode(minimalCtefUs('pipe')),
     });
@@ -61,7 +61,7 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     ]);
     expect(preferred.map((t) => t.embedName)).toEqual([
       'CommunicationTrace.json',
-      'Occupancy.json',
+      'AicoreOccupancy.json',
       'SimtWarpOccupancy.json',
       'PipeTrace.json',
     ]);
@@ -97,6 +97,25 @@ describe('timelineTraces (§11.14 / DATA-56)', () => {
     expect(mixedWarp).toEqual([
       { id: 'warpOccupy', embedName: 'simtwarpoccupancy.json' },
     ]);
+
+    const bothOcc = discoverTimelineTraces({
+      'AicoreOccupancy.json': enc.encode(minimalCtefUs('new')),
+      'Occupancy.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(bothOcc).toEqual([
+      { id: 'occupancy', embedName: 'AicoreOccupancy.json' },
+    ]);
+    const mixedOcc = discoverTimelineTraces({
+      'aicoreoccupancy.json': enc.encode(minimalCtefUs('new')),
+      'Occupancy.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(mixedOcc).toEqual([
+      { id: 'occupancy', embedName: 'aicoreoccupancy.json' },
+    ]);
+    const legacyOcc = discoverTimelineTraces({
+      'Occupancy.json': enc.encode(minimalCtefUs('legacy')),
+    });
+    expect(legacyOcc).toEqual([{ id: 'occupancy', embedName: 'Occupancy.json' }]);
   });
 
   it('PR-TLTRACE-002: omits unmatched kinds (no stat)', () => {
