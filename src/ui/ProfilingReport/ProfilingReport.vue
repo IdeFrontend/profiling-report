@@ -3891,21 +3891,12 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   text-overflow: clip;
   white-space: nowrap;
   user-select: text;
-  scrollbar-width: thin;
-  scrollbar-color: #6e6e6e transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .pr-source-mismatch__path::-webkit-scrollbar {
-  height: 4px;
-}
-
-.pr-source-mismatch__path::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.pr-source-mismatch__path::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: #6e6e6e;
+  display: none;
 }
 
 .pr-source-mismatch__count {

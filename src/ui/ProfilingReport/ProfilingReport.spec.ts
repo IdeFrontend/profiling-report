@@ -3446,6 +3446,7 @@ describe('ProfilingReport scaffold', () => {
     const src = (await import('./ProfilingReport.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*overflow-x:\s*auto/);
     expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*user-select:\s*text/);
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*scrollbar-width:\s*none/);
     expect(src).not.toMatch(/\.pr-source-mismatch__path\s*\{[^}]*text-overflow:\s*ellipsis/);
 
     // Modal guard: WASD must not zoom / pan the timeline behind the dialog.
