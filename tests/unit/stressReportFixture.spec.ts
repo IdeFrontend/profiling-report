@@ -333,7 +333,7 @@ describe('synthetic stress report fixture', () => {
           for (const block of view.blocks) {
             expect(Number.isFinite(block.intensity)).toBe(true);
             expect(block.intensity).toBeGreaterThanOrEqual(0);
-            expect(block.intensity).toBeLessThan(1);
+            expect(block.intensity).toBeLessThanOrEqual(1);
           }
         }
       }

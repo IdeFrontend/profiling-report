@@ -17,16 +17,56 @@ from pack_rep import collect_entries, encode_rep  # noqa: E402
 from unpack_rep import decode_rep, validate_tree, write_tree  # noqa: E402
 
 EMULATE_SOURCE = DATA / "gelu.npu-rep"
-ROOFLINE_SOURCE = DATA / "simt_gather_1d_roofline.npu-rep"
-BANK_SOURCE = DATA / "simd_bank_conflicts.npu-rep"
 COMPUTE_SOURCE = DATA / "sample.lite.rep"
 
-ROOFLINE_TABLES = (
-    "RooflinePoints.csv",
-    "RooflineComputePeaks.csv",
-    "RooflineBandwidthPeaks.csv",
-    "RooflineMetadata.csv",
+# Full-chip v100 reference ceilings; KernelInfo supplies the measured kernel metadata.
+V100_COMPUTE_PEAKS = (
+    ("AIV", "fp16", 54000.0),
+    ("AIV", "bf16", 27000.0),
+    ("AIV", "fp32", 13500.0),
+    ("AIC", "fp16_bf16", 432000.0),
+    ("AIC", "tf32_hf32", 216000.0),
+    ("AIC", "fp32", 26000.0),
+    ("AIC", "int8_fp8", 864000.0),
 )
+V100_BANDWIDTH_PEAKS = (
+    ("AIV", "SIMD-UB", 50353.92),
+    ("AIV", "SIMT-UB", 12588.8),
+    ("AIV", "SIMT-OUT", 1638.4),
+    ("AIC", "CUBE-L0", 50353.92),
+    ("AIC", "CUBE-OUT", 1638.4),
+)
+ROOFLINE_COLUMNS = {
+    "RooflineBandwidthPeaks": [("Unit", "TEXT"), ("MemoryLevel", "TEXT"), ("PeakGBs", "REAL")],
+    "RooflineComputePeaks": [("Unit", "TEXT"), ("DataType", "TEXT"), ("PeakGFlops", "REAL")],
+    "RooflineMetadata": [
+        ("AnalysisId", "INTEGER"),
+        ("Architecture", "TEXT"),
+        ("FrequencyGHz", "REAL"),
+        ("ReferenceFrequencyGHz", "REAL"),
+        ("ActiveCoreCount", "INTEGER"),
+        ("MaxCoreCount", "INTEGER"),
+        ("ActiveAicCount", "INTEGER"),
+        ("ActiveAivCount", "INTEGER"),
+    ],
+    "RooflinePoints": [
+        ("FunctionPC", "INTEGER"),
+        ("FunctionSize", "INTEGER"),
+        ("FunctionName", "TEXT"),
+        ("ExecutionMode", "TEXT"),
+        ("Unit", "TEXT"),
+        ("MemoryLevel", "TEXT"),
+        ("ExecutionCount", "INTEGER"),
+        ("DurationTicks", "INTEGER"),
+        ("FpOperations", "INTEGER"),
+        ("IntegerOperations", "INTEGER"),
+        ("TotalOperations", "INTEGER"),
+        ("ProcessedBytes", "INTEGER"),
+        ("ArithmeticIntensity", "REAL"),
+        ("ThroughputGBs", "REAL"),
+        ("PerformanceGFlops", "REAL"),
+    ],
+}
 COMPUTE_COPIED = (
     "MemoryHeatmapLayout.csv",
     "MemoryHeatmapCells.csv",
@@ -84,19 +124,134 @@ def ensure_analysis_state(path):
         writer.writerows(kept)
 
 
-def merge_manifest(emulate_dir, roofline_dir):
+def read_csv_file(path):
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def read_kernel_info(path):
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        return {row["KernelInfoAttr"]: row["KernelInfoVal"] for row in csv.DictReader(handle)}
+
+
+def write_roofline(emulate_dir):
+    kernel = read_kernel_info(emulate_dir / "KernelInfo.csv")
+    asm = read_csv_file(emulate_dir / "AsmMetrics.csv")
+    accesses = read_csv_file(emulate_dir / "MemoryRWAccesses.csv")
+    occupancy = read_csv_file(emulate_dir / "AiCoreOccupancy.csv")
+
+    exec_time_ns = float(kernel["exec_time_ns"])
+    seconds = exec_time_ns * 1e-9
+    total_operations = sum(int(float(row["ExecutionCount"] or 0)) for row in asm)
+    fp_operations = sum(
+        int(float(row["ExecutionCount"] or 0))
+        for row in asm
+        if row["Pipe"] == "SIMD"
+        and row["InstrName"]
+        in {"RV_VMUL", "RV_VMULS", "RV_VADDS", "RV_VSUB", "RV_VEXP", "RV_VDIV"}
+    )
+    integer_operations = total_operations - fp_operations
+    processed_bytes = len(accesses) * 4
+    # MemoryRWAccesses stores 4-byte words; AsmMetrics reports executed instructions per PC.
+    arithmetic_intensity = total_operations / processed_bytes
+    throughput_gbs = processed_bytes / (1024**3) / seconds
+    performance_gflops = total_operations / seconds / 1e9
+    pcs = [int(row["PC"]) for row in asm]
+    function_pc = min(pcs)
+    function_size = max(pcs) + 4 - function_pc
+    duration_ticks = int(float(kernel.get("exec_time_ticks") or 0))
+    frequency_ghz = float(kernel["frequency_ghz"])
+    active_cores = len({row["CoreId"] for row in occupancy})
+    active_aic = len({row["CoreId"] for row in occupancy if row["CoreTypeId"] == "1"})
+    active_aiv = len(
+        {(row["CoreId"], row["CoreTypeId"]) for row in occupancy if row["CoreTypeId"] in {"2", "3"}}
+    )
+
+    tables = {
+        "RooflineBandwidthPeaks.csv": [
+            ["Unit", "MemoryLevel", "PeakGBs"],
+            *[list(row) for row in V100_BANDWIDTH_PEAKS],
+        ],
+        "RooflineComputePeaks.csv": [
+            ["Unit", "DataType", "PeakGFlops"],
+            *[list(row) for row in V100_COMPUTE_PEAKS],
+        ],
+        "RooflineMetadata.csv": [
+            [
+                "AnalysisId",
+                "Architecture",
+                "FrequencyGHz",
+                "ReferenceFrequencyGHz",
+                "ActiveCoreCount",
+                "MaxCoreCount",
+                "ActiveAicCount",
+                "ActiveAivCount",
+            ],
+            [
+                1,
+                kernel["arch"],
+                frequency_ghz,
+                1.65,
+                active_cores,
+                32,
+                active_aic,
+                active_aiv,
+            ],
+        ],
+        "RooflinePoints.csv": [
+            [
+                "FunctionPC",
+                "FunctionSize",
+                "FunctionName",
+                "ExecutionMode",
+                "Unit",
+                "MemoryLevel",
+                "ExecutionCount",
+                "DurationTicks",
+                "FpOperations",
+                "IntegerOperations",
+                "TotalOperations",
+                "ProcessedBytes",
+                "ArithmeticIntensity",
+                "ThroughputGBs",
+                "PerformanceGFlops",
+            ],
+            [
+                function_pc,
+                function_size,
+                kernel["name"],
+                "SIMD",
+                "AIV",
+                "SIMD-UB",
+                1,
+                duration_ticks,
+                fp_operations,
+                integer_operations,
+                total_operations,
+                processed_bytes,
+                arithmetic_intensity,
+                throughput_gbs,
+                performance_gflops,
+            ],
+        ],
+    }
+    for name, rows in tables.items():
+        with (emulate_dir / name).open("w", encoding="utf-8", newline="") as handle:
+            csv.writer(handle, lineterminator="\n").writerows(rows)
+
     manifest_path = emulate_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    source_manifest = json.loads(
-        (roofline_dir / "manifest.json").read_text(encoding="utf-8")
-    )
     objects = {obj["name"]: obj for obj in manifest["objects"]}
-    objects["AnalysisState"]["row_count"] = csv_row_count(
-        emulate_dir / "AnalysisState.csv"
-    )
-    for obj in source_manifest["objects"]:
-        if obj["name"].startswith("Roofline"):
-            objects[obj["name"]] = obj
+    objects["AnalysisState"]["row_count"] = csv_row_count(emulate_dir / "AnalysisState.csv")
+    for name, rows in tables.items():
+        table_name = name.removesuffix(".csv")
+        objects[table_name] = {
+            "name": table_name,
+            "type": "table",
+            "row_count": len(rows) - 1,
+            "columns": [{"name": col, "type": kind} for col, kind in ROOFLINE_COLUMNS[table_name]],
+            "file": name,
+        }
     merged = sorted(objects.values(), key=lambda obj: obj["name"])
     manifest["objects"] = merged
     manifest["total_objects"] = len(merged)
@@ -108,61 +263,11 @@ def merge_manifest(emulate_dir, roofline_dir):
     )
 
 
-def inject_trace(emulate_dir, bank_dir):
-    trace_path = emulate_dir / "core_0_tracing_report_0.json"
-    trace = json.loads(trace_path.read_text(encoding="utf-8"))
-    bank_trace = json.loads(
-        (bank_dir / "core_0_tracing_report_0.json").read_text(encoding="utf-8")
-    )
-    bank_args = {}
-    for event in bank_trace["traceEvents"]:
-        args = event.get("args")
-        if event.get("ph") != "X" or not isinstance(args, dict):
-            continue
-        if "instr_id" in args and "conflict_count" in args:
-            bank_args[args["instr_id"]] = {
-                "conflict_count": args["conflict_count"],
-                "conflict_instructions": args["conflict_instructions"],
-            }
-
-    matched = []
-    for event in trace["traceEvents"]:
-        args = event.get("args")
-        if event.get("ph") != "X" or not isinstance(args, dict):
-            continue
-        payload = bank_args.get(args.get("instr_id"))
-        if payload is None:
-            continue
-        args["conflict_count"] = payload["conflict_count"]
-        args["conflict_instructions"] = list(payload["conflict_instructions"])
-        args["event_id"] = f"simd-bank-conflict-{args['instr_id']}"
-        matched.append((event["ts"], args["instr_id"], args))
-    matched.sort(key=lambda item: (item[0], item[1]))
-    if len(matched) != len(bank_args):
-        raise RuntimeError(
-            f"matched {len(matched)} bank-conflict events, expected {len(bank_args)}"
-        )
-    for index in range(len(matched) - 1):
-        matched[index][2]["dependencies"] = [matched[index + 1][2]["event_id"]]
-    trace_path.write_text(
-        json.dumps(trace, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-
-
 def build_emulate(work):
     emulate_dir = work / "emulate"
-    roofline_dir = work / "roofline"
-    bank_dir = work / "bank"
     unpack(EMULATE_SOURCE, emulate_dir)
-    unpack(ROOFLINE_SOURCE, roofline_dir)
-    unpack(BANK_SOURCE, bank_dir)
-
     ensure_analysis_state(emulate_dir / "AnalysisState.csv")
-    for name in ROOFLINE_TABLES:
-        shutil.copyfile(roofline_dir / name, emulate_dir / name)
-    merge_manifest(emulate_dir, roofline_dir)
-    inject_trace(emulate_dir, bank_dir)
+    write_roofline(emulate_dir)
     return emulate_dir
 
 
