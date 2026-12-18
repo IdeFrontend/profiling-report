@@ -122,6 +122,54 @@ async function readMultiSelectCount(page: Page): Promise<number> {
   return match ? Number(match[0]) : 0;
 }
 
+/** Wait until gutter scrollTop and selected count stay unchanged for several frames. */
+async function waitForStableCommit(
+  page: Page,
+  stableFrames = 8,
+  timeoutMs = 5000,
+): Promise<{ scrollTop: number; count: number }> {
+  return page.evaluate(
+    ({ stableFrames: requiredFrames, timeoutMs: timeout }) =>
+      new Promise<{ scrollTop: number; count: number }>((resolve, reject) => {
+        const started = performance.now();
+        const read = () => {
+          const gutter = document.querySelector<HTMLElement>('[data-testid="lane-gutter"]');
+          const count = document.querySelector<HTMLElement>('[data-testid="multi-select-count"]');
+          const match = /\d+/.exec(count?.textContent ?? '');
+          return {
+            scrollTop: gutter?.scrollTop ?? -1,
+            count: match ? Number(match[0]) : 0,
+          };
+        };
+        let previous = read();
+        let unchanged = 0;
+        const tick = () => {
+          const current = read();
+          unchanged =
+            current.scrollTop === previous.scrollTop && current.count === previous.count
+              ? unchanged + 1
+              : 0;
+          previous = current;
+          if (unchanged >= requiredFrames) {
+            resolve(current);
+            return;
+          }
+          if (performance.now() - started > timeout) {
+            reject(
+              new Error(
+                `Commit did not settle within ${timeout}ms (scrollTop=${current.scrollTop}, count=${current.count})`,
+              ),
+            );
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { stableFrames, timeoutMs },
+  );
+}
+
 /** Sample gutter scroll, marquee anchor rect and a matched card strip from one frame. */
 async function snapshotAutoscroll(page: Page, cardId: string | null): Promise<AutoscrollSnapshot> {
   return page.evaluate((wantedCardId) => {
@@ -1074,21 +1122,18 @@ test.describe('PR-E2E feature paths', () => {
     expect(cardDelta).toBeGreaterThan(0);
     expect(Math.abs(cardDelta - scrollDelta)).toBeLessThanOrEqual(1);
     await page.mouse.up();
+    await expect(page.getByTestId('marquee-rect')).toHaveCount(0);
+    const committed = await waitForStableCommit(page);
+    expect(committed.count).toBeGreaterThanOrEqual(selectedDuringAutoscroll);
+    expect(committed.scrollTop).toBeGreaterThan(before.scrollTop);
     await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
-    await expect
-      .poll(() => readMultiSelectCount(page), { timeout: 15_000 })
-      .toBeGreaterThanOrEqual(selectedDuringAutoscroll);
-    const selectedAfterMouseUp = await readMultiSelectCount(page);
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        }),
+    await expect(page.locator('.pr-multi-select__table')).not.toHaveClass(
+      /pr-multi-select__table--inert/,
     );
-    expect(await readMultiSelectCount(page)).toBe(selectedAfterMouseUp);
     const rows = page.locator('[data-testid^="multi-select-row-"]');
     await expect(rows.first()).toBeVisible();
     expect(await rows.count()).toBeGreaterThan(1);
+    expect(await readMultiSelectCount(page)).toBe(committed.count);
   });
 });
 
