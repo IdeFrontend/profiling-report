@@ -786,7 +786,7 @@ describe('adaptEmulateSourceCorrelation', () => {
     expect(line3.vfCallBreakdown?.map((r) => r.metric)).toEqual(['retired', 'frontend_bound']);
   });
 
-  it('PR-SRC-023: a level-2 child is not a VFCALL segment when its parent is dangling or cyclic', () => {
+  it('PR-SRC-023: a level-2 child is not a VFCALL segment', () => {
     const payloads = fullElfPayloads();
     payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
       [

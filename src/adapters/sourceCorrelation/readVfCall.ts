@@ -38,7 +38,6 @@ type SynthRow = {
   coreTypeId: number;
   synthId: string;
   name: string;
-  parentId: string | null;
   level: number;
   value: number;
 };
@@ -92,13 +91,13 @@ function rowsFromView(payloads: Record<string, Uint8Array>): SynthRow[] {
     const parentRaw = cell(row, 'SynthParentId');
     const parentId = parentRaw === '' ? null : parentRaw;
     const level = parseIntId(cell(row, 'SynthLevel')) ?? (parentId == null ? 1 : 2);
-    out.push({ coreTypeId, synthId, name, parentId, level, value });
+    out.push({ coreTypeId, synthId, name, level, value });
   }
   return out;
 }
 
 function rowsFromJoin(payloads: Record<string, Uint8Array>): SynthRow[] {
-  const typeById = new Map<string, { name: string; parentId: string | null; level: number }>();
+  const typeById = new Map<string, { name: string; level: number }>();
   for (const row of csvRows(payloads, EMBED.types)) {
     const id = cell(row, 'SynthId');
     const name = cell(row, 'SynthName');
@@ -107,7 +106,6 @@ function rowsFromJoin(payloads: Record<string, Uint8Array>): SynthRow[] {
     const parentId = parentRaw === '' ? null : parentRaw;
     typeById.set(id, {
       name,
-      parentId,
       level: parseIntId(cell(row, 'SynthLevel')) ?? (parentId == null ? 1 : 2),
     });
   }
@@ -122,7 +120,6 @@ function rowsFromJoin(payloads: Record<string, Uint8Array>): SynthRow[] {
       coreTypeId,
       synthId,
       name: t.name,
-      parentId: t.parentId,
       level: t.level,
       value,
     });
@@ -143,38 +140,6 @@ function aggregateBySynthId(rows: SynthRow[]): SynthRow[] {
     }
   }
   return [...acc.values()].map(({ row, sum, n }) => ({ ...row, value: sum / n }));
-}
-
-function clearDanglingParents(rows: SynthRow[]): void {
-  const ids = new Set(rows.map((r) => r.synthId));
-  for (const r of rows) {
-    if (r.parentId != null && (r.parentId === r.synthId || !ids.has(r.parentId))) {
-      r.parentId = null;
-    }
-  }
-}
-
-/** Null the back-edge into a parent cycle so it is not voted as a new root. */
-function breakParentCycles(rows: SynthRow[]): void {
-  const byId = new Map(rows.map((r) => [r.synthId, r]));
-  for (const start of rows) {
-    if (start.parentId == null) continue;
-    const seen = new Set<string>();
-    let prev: string | null = null;
-    let cur: string | null = start.synthId;
-    while (cur != null) {
-      if (seen.has(cur)) {
-        if (prev != null) {
-          const edge = byId.get(prev);
-          if (edge) edge.parentId = null;
-        }
-        break;
-      }
-      seen.add(cur);
-      prev = cur;
-      cur = byId.get(cur)?.parentId ?? null;
-    }
-  }
 }
 
 function vectorRows(rows: SynthRow[], names: Map<number, string>): SynthRow[] {
@@ -217,8 +182,6 @@ export function readVfCallComposition(
   if (rows.length === 0) return null;
 
   const aggregated = aggregateBySynthId(rows);
-  clearDanglingParents(aggregated);
-  breakParentCycles(aggregated);
 
   const l1ByLabel = new Map<string, SynthRow>();
   for (const r of aggregated) {

@@ -567,8 +567,8 @@ export interface SourceLineMetrics {
   values: Record<string, number | string | null>;
   stallBreakdown?: SourceStallBreakdown[];
   /**
-   * VF Top-down L1 mix for the source `vfCall` column. Not stall reasons;
-   * the same composition is shared by every VF-class line in the file.
+   * VF Top-down L1 mix for the source `vfCall` column. Not stall reasons.
+   * Fallback composition when the line has no positive `VfCall*` override.
    */
   vfCallBreakdown?: SourceStallBreakdown[];
 }

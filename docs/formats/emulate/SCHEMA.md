@@ -2215,6 +2215,10 @@ Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simu
 | `InstrFetchStall` | `(unspecified)` | Stall cycles or stall-related counter. *inferred* |
 | `PipeActive` | `(unspecified)` | Queue or pipe related field. *inferred* |
 | `SIMDStallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `VfCallRetired` | `REAL` | Optional per-line Vector L1 count for the source VFCALL `retired` segment. Any positive value replaces the shared `VfPMUSynthViewPerSubcore` mix on that line ([UI-72](../../context/decisions/UI.md)). |
+| `VfCallFrontendBound` | `REAL` | Optional per-line Vector L1 count for `frontend_bound`. Same override rule as `VfCallRetired`. |
+| `VfCallBackendVecBound` | `REAL` | Optional per-line Vector L1 count for `backend_vec_bound`. Same override rule as `VfCallRetired`. |
+| `VfCallBackendAsuBound` | `REAL` | Optional per-line Vector L1 count for `backend_asu_bound`. Same override rule as `VfCallRetired`. |
 
 ### `VfIPCDynamicView` {#vfipcdynamicview}
 

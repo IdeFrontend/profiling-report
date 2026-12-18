@@ -88,7 +88,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 21. **PR-SRC-021** — SIMD Stall Sampling stackBar when present (DATA-64).
 22. **PR-SRC-022** — SourceCounter named columns (DATA-68) attach as own Source | SASS metrics (cache-line count / utilization, UB bank conflict, active threads) and roll up to mapped source lines (mean for counts-per-PC and utilization; sum for UB bank conflict). Leftover unknown numerics do not enter Sampling Stall. Merge onto `PcSampling` by PC when both tables have rows.
-23. **PR-SRC-023** — Source VFCALL column on VF-class lines (UI-72). Segments are `SynthLevel` 1 only; a level-2 child stays out when its parent is dangling or cyclic. Positive per-line `VfCall*` counts replace the shared mix; a VF line that omits them keeps it.
+23. **PR-SRC-023** — Source VFCALL column on VF-class lines (UI-72). Segments are `SynthLevel` 1 only; a level-2 child stays out. Positive per-line `VfCall*` counts replace the shared mix; a VF line that omits them keeps it.
 
 ## Dependencies
 
@@ -96,7 +96,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Changelog
 
-- **2026-12-16** — Source VFCALL stack column on VF-class lines only (PR-SRC-023 / UI-72). Per-line `SourceLineMetrics` counts replace the shared mix. No aside. Level-2 children are not segments after dangling or cyclic parents are cleared.
+- **2026-12-16** — Source VFCALL stack column on VF-class lines only (PR-SRC-023 / UI-72). Per-line `SourceLineMetrics` counts replace the shared mix. No aside. Level-2 children are not segments.
 - **2026-12-16** — SourceCounter named columns ship as own Source | SASS metrics (PR-SRC-022 / DATA-68); leftover numerics no longer dump into Sampling Stall. Schema lock from the same day: producer `CREATE TABLE`; registry id is not DATA-65 (Speed Of Light).
 - **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.
 - **2026-12-08** — Optional SIMD Stall Sampling stackBar (DATA-64 / UI-69 / #183): PR-SRC-021.
