@@ -600,7 +600,12 @@ interface UnitControlConfig {
   center: boolean;
   /** Export word centre for a non-centred control. */
   wordCenterY: number;
+  /** Static line between the word and the percent. */
+  subtitle?: string;
 }
+
+/** "Data Cache" stays 2 units inside each side of the 52-wide UB SIMT box. */
+const SUBTITLE_MAX_W = 48;
 
 /** Outer VEC frame: the old SIMT column, the gap, and the green bar, as one box. */
 const VEC_FRAME = { x: 356, y: 293, w: 59, h: 83, rx: 2, fill: 'rgb(54,193,141)' } as const;
@@ -614,7 +619,10 @@ const INNER_FILL = 'rgba(255, 255, 255, 0.2)';
 const UNIT_CONTROLS: UnitControlConfig[] = [
   { id: 'simt', node: 'simt', box: { x: 360, y: 297, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 316.57 },
   { id: 'vec', node: 'vec', box: { x: 360, y: 330, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 359.07 },
-  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 28, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07 },
+  // One extra pitch (8.73) taller than the export's 28, so SIMT / Data Cache / percent
+  // keep the same padding, and a comparison badge still clears the bottom. The UB
+  // word ink starts at y≈348, so the box stops at 338.
+  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 37, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07, subtitle: 'Data Cache' },
   { id: 'cube', node: 'cube', box: { x: 322, y: 54, w: 32, h: 69, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 84.57 },
   { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 164, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 174.99 },
   { id: 'aiv_scalar_unit', node: 'aiv_scalar_unit', box: { x: 294, y: 233, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 246.0 },
@@ -640,10 +648,16 @@ const unitControls = computed(() =>
     const hasBadge = hasValue && !!diff;
     const word = UNIT_WORD_GLYPHS[cfg.id];
     const titleH = word.abs.h;
-    const valueGap = CONTROL_ROWS.titleToValue - titleH / 2 - CONTROL_ROWS.valueH / 2;
+    const hasSubtitle = !!cfg.subtitle;
+    const midH = CONTROL_ROWS.valueH;
+    const midGap = CONTROL_ROWS.titleToValue - titleH / 2 - midH / 2;
+    const valueGap = hasSubtitle
+      ? CONTROL_ROWS.titleToValue - midH / 2 - CONTROL_ROWS.valueH / 2
+      : CONTROL_ROWS.titleToValue - titleH / 2 - CONTROL_ROWS.valueH / 2;
     const badgeGap = CONTROL_ROWS.valueToBadge - CONTROL_ROWS.valueH / 2 - CONTROL_BADGE_D / 2;
     const blockH =
       titleH +
+      (hasSubtitle ? midGap + midH : 0) +
       (hasValue ? valueGap + CONTROL_ROWS.valueH : 0) +
       (hasBadge ? badgeGap + CONTROL_BADGE_D : 0);
     const top = cfg.center
@@ -651,7 +665,17 @@ const unitControls = computed(() =>
       : cfg.wordCenterY - titleH / 2;
     const cx = cfg.box.x + cfg.box.w / 2;
     const titleY = top + titleH / 2;
-    const valueY = top + titleH + valueGap + CONTROL_ROWS.valueH / 2;
+    const subtitleY = titleY + CONTROL_ROWS.titleToValue;
+    const valueY = hasSubtitle
+      ? subtitleY + (hasValue ? CONTROL_ROWS.titleToValue : 0)
+      : top + titleH + valueGap + CONTROL_ROWS.valueH / 2;
+    const subtitleNatural = hasSubtitle ? subtitleWidth.value : 0;
+    const subtitlePx = subtitleNatural > SUBTITLE_MAX_W
+      ? (SUBTITLE_MAX_W / subtitleNatural) * BASE_FONT_PX
+      : BASE_FONT_PX;
+    const subtitleW = hasSubtitle
+      ? (subtitleNatural > 0 ? subtitleNatural * (subtitlePx / BASE_FONT_PX) : 40)
+      : 0;
     const badgeY = valueY + CONTROL_ROWS.valueToBadge;
     const valueTestid = cfg.node === 'peak'
       ? (l2PeakPct.value != null ? 'node-l2-peak' : 'edge-l2-hit')
@@ -672,7 +696,7 @@ const unitControls = computed(() =>
     const paintedPx = fitted.value[valueKey] ?? BASE_FONT_PX;
     const naturalW = measuredValueWidths.value[valueKey] ?? 0;
     const valueW = naturalW > 0 ? naturalW * (paintedPx / BASE_FONT_PX) : FALLBACK_VALUE_W;
-    const blockW = Math.max(word.abs.w, valueW, CONTROL_BADGE_D) + 4;
+    const blockW = Math.max(word.abs.w, valueW, subtitleW, CONTROL_BADGE_D) + 4;
     const blockTop = Math.min(
       titleY - word.abs.h / 2,
       valueY - CONTROL_ROWS.valueH / 2,
@@ -691,6 +715,9 @@ const unitControls = computed(() =>
       /** Move the export glyph so its ink centre lands on the control's title centre. */
       wordTransform: `translate(${cx - (word.abs.x + word.abs.w / 2)} ${titleY - (word.abs.y + word.abs.h / 2)})`,
       word,
+      subtitle: cfg.subtitle ?? null,
+      subtitleY,
+      subtitleFontPx: hasSubtitle && subtitlePx < BASE_FONT_PX ? subtitlePx : null,
       value: hasValue
         ? { x: cx, y: valueY, text: text ?? '', key: valueKey, testid: valueTestid }
         : null,
@@ -904,6 +931,8 @@ const fitted = ref<Record<string, number>>({});
  *  block's hover column (PR-MEMTOP-029) spans the widest of its rows. Empty in
  *  jsdom (no SVG text metrics), where the column falls back to a nominal width. */
 const measuredValueWidths = ref<Record<string, number>>({});
+/** Natural width of the UB SIMT subtitle at the base type size. 0 until measured. */
+const subtitleWidth = ref(0);
 
 /** jsdom / first paint have no text metrics yet: keep the hover column wide
  *  enough for a typical `000.00%` readout. */
@@ -934,6 +963,8 @@ watchEffect(() => {
     widths.peak = peak;
     const peakPx = fitFontSize(peak, 'l2-peak');
     if (peakPx < BASE_FONT_PX) next.peak = peakPx;
+    const subtitle = UNIT_CONTROLS.find((c) => c.subtitle)?.subtitle ?? '';
+    subtitleWidth.value = measure(subtitle);
   }
   fitted.value = next;
   measuredValueWidths.value = widths;
@@ -1447,6 +1478,16 @@ onBeforeUnmount(stopZoomAnim);
                     :fill="c.word.fill"
                   />
                 </g>
+                <text
+                  v-if="c.subtitle"
+                  :x="c.cx"
+                  :y="c.subtitleY"
+                  text-anchor="middle"
+                  dominant-baseline="middle"
+                  class="pr-topo__pct"
+                  :style="c.subtitleFontPx != null ? { fontSize: `${c.subtitleFontPx}px` } : undefined"
+                  :data-testid="`unit-subtitle-${c.id}`"
+                >{{ c.subtitle }}</text>
                 <text
                   v-if="c.value"
                   :x="c.value.x"
