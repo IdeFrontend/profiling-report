@@ -953,6 +953,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
+          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1089,6 +1090,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
+          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1278,11 +1280,17 @@ onBeforeUnmount(() => {
 }
 
 /* One 8px row gap. A zero-height flex break would add row-gap on both sides.
-   Cap nav so the 10px gap and the 96px pick floor still fit the wrapped row. */
+   Nav keeps a 44px usable floor. Only a rendered pick reserves its 10px gap
+   and 96px floor; without one nav can use the whole wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
-  max-width: max(0px, calc(100% - 106px));
+  min-width: 44px;
+  max-width: 100%;
   overflow: hidden;
+}
+
+.pr-source-view--pane-bars-two .pr-source-view__pane-bar--has-pick .pr-source-view__pane-bar-nav {
+  max-width: max(44px, calc(100% - 106px));
 }
 
 /* The wrapped row must fit: grow only to the natural width, then shrink to an
@@ -1292,7 +1300,7 @@ onBeforeUnmount(() => {
   flex: 1 1 0;
   width: auto;
   max-width: max-content;
-  min-width: min(96px, max(0px, calc(100% - 10px)));
+  min-width: min(96px, max(0px, calc(100% - 54px)));
   margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
