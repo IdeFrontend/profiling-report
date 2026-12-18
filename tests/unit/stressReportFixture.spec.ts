@@ -94,6 +94,28 @@ describe('synthetic stress report fixture', () => {
     expect(hardwareFields['AIV Cores']).toBe(String(report.summary.mixBlockDim));
     expect(hardwareFields['Current Freq']).toBe(`${report.summary.currentFreq} MHz`);
     expect(hardwareFields['Rated Freq']).toBe(`${report.summary.ratedFreq} MHz`);
+    expect(hardwareFields['GM Peak BW']).toBe(
+      `${report.summary.gmBwTheoreticalGBs} GB/s`,
+    );
+    const gmEdge = report.memoryTopology!.edges.find((edge) => edge.id === 'gm-l2');
+    expect(gmEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
+    const ratioById = new Map(report.pipeOccupancy.map((item) => [item.id, item.ratio]));
+    const platesByNode = new Map(
+      report.memoryTopology!.plates!.map((plate) => [plate.node, plate]),
+    );
+    for (const [node, occupancyId] of [
+      ['cube', 'cube:cube'],
+      ['vec', 'vector:vector'],
+      ['aic_scalar', 'cube:scalar'],
+      ['aiv_scalar', 'vector:scalar'],
+    ] as const) {
+      const value = Number((ratioById.get(occupancyId)! * 100).toFixed(2));
+      expect(platesByNode.get(node)).toEqual({
+        node,
+        label: `${value.toFixed(2)}%`,
+        value,
+      });
+    }
     expect(report.performanceHints?.length).toBeGreaterThan(0);
     for (const hint of report.performanceHints!) {
       expect(hint.origin).toBe('kernel');
@@ -108,10 +130,17 @@ describe('synthetic stress report fixture', () => {
   });
 
   it('changes every metric across all presets and stays deterministic', () => {
-    const small = buildStressReportFixture(generateStressSwimlane({}, 'small')).report;
-    const medium = buildStressReportFixture(generateStressSwimlane({}, 'medium')).report;
-    const large = buildStressReportFixture(generateStressSwimlane({}, 'large')).report;
-    const lanes = buildStressReportFixture(generateStressSwimlane({}, 'lanes')).report;
+    const buildTwice = (preset: 'small' | 'medium' | 'large' | 'lanes') => {
+      const first = buildStressReportFixture(generateStressSwimlane({}, preset));
+      const second = buildStressReportFixture(generateStressSwimlane({}, preset));
+      expect(second.capabilities).toEqual(first.capabilities);
+      expect(second.report).toEqual(first.report);
+      return first.report;
+    };
+    const small = buildTwice('small');
+    const medium = buildTwice('medium');
+    const large = buildTwice('large');
+    const lanes = buildTwice('lanes');
     const reports = [small, medium, large, lanes];
     const uniqueCount = (values: unknown[]) =>
       new Set(values.map((value) => JSON.stringify(value))).size;
@@ -140,18 +169,58 @@ describe('synthetic stress report fixture', () => {
     expect(large.roofline).not.toEqual(lanes.roofline);
     expect(large.memoryTopology).not.toEqual(lanes.memoryTopology);
     expect(large.memoryHeatmap).not.toEqual(lanes.memoryHeatmap);
+
+    for (const report of reports) {
+      const { summary } = report;
+      for (const key of [
+        'aicFlops',
+        'aivFlops',
+        'gmReadBw',
+        'gmWriteBw',
+        'parallelUtilization',
+        'parallelBalance',
+      ] as const) {
+        expect(Number.isFinite(summary[key])).toBe(true);
+        expect(summary[key]!).toBeGreaterThan(0);
+      }
+      expect(summary.aicFlops!).toBeLessThanOrEqual(summary.aicFlopsTheoretical!);
+      expect(summary.aivFlops!).toBeLessThanOrEqual(summary.aivFlopsTheoretical!);
+      expect(summary.gmReadBw!).toBeLessThanOrEqual(summary.gmBwTheoreticalGBs!);
+      expect(summary.gmWriteBw!).toBeLessThanOrEqual(summary.gmBwTheoreticalGBs!);
+      expect(summary.parallelUtilization!).toBeLessThanOrEqual(1);
+      expect(summary.parallelBalance!).toBeLessThanOrEqual(1);
+      const l2Peak = report.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct;
+      expect(Number.isFinite(l2Peak)).toBe(true);
+      expect(l2Peak!).toBeGreaterThan(0);
+      expect(l2Peak!).toBeLessThanOrEqual(100);
+      for (const unit of report.memoryHeatmap?.units ?? []) {
+        for (const view of unit.views) {
+          for (const block of view.blocks) {
+            expect(Number.isFinite(block.intensity)).toBe(true);
+            expect(block.intensity).toBeGreaterThanOrEqual(0);
+            expect(block.intensity).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+      for (const point of report.roofline?.points ?? []) {
+        const series = report.roofline!.series.find((s) => s.id === point.seriesId)!;
+        const roof = Math.min(
+          series.peakComputeTops,
+          (point.intensity * series.peakBandwidthGBs) / 1000,
+        );
+        expect(Number.isFinite(point.performance)).toBe(true);
+        expect(point.performance).toBeGreaterThan(0);
+        expect(point.performance).toBeLessThanOrEqual(roof);
+      }
+    }
   });
 
   it('covers presets with cube-only lanes', () => {
-    const model = generateStressSwimlane({}, 'lanes');
-    const first = buildStressReportFixture(model);
-    const second = buildStressReportFixture(model);
-    expect(first.report.csvTexts).toEqual(second.report.csvTexts);
-    expect(first.report.pipeOccupancy).toEqual(second.report.pipeOccupancy);
-    expect(first.report.memoryHeatmap).toEqual(second.report.memoryHeatmap);
-    expect(first.report.roofline).toEqual(second.report.roofline);
-    expect(first.capabilities).not.toContain('dependencies');
-    expect(first.report.pipeOccupancy.some((p) => p.side === 'vector')).toBe(true);
-    expect(first.report.operatorRows?.length).toBeGreaterThan(0);
+    const { report, capabilities } = buildStressReportFixture(
+      generateStressSwimlane({}, 'lanes'),
+    );
+    expect(capabilities).not.toContain('dependencies');
+    expect(report.pipeOccupancy.some((p) => p.side === 'vector')).toBe(true);
+    expect(report.operatorRows?.length).toBeGreaterThan(0);
   });
 });
