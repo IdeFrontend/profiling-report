@@ -58,8 +58,13 @@ FILE_TYPES = {
     ".jsonl": 3,
     ".csv": 4,
     ".sqlite3": 5,
+    ".db": 5,
     ".pb": 6,
     ".protobuf": 6,
+    ".asc": 7,
+    ".txt": 7,
+    ".cpp": 7,
+    ".h": 7,
 }
 
 
