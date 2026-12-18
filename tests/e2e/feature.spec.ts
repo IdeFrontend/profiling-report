@@ -1287,7 +1287,8 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
   // rules that control rendering, not pixels.
   const state = await list.evaluate((el) => {
     const style = getComputedStyle(el);
-    let thumb = '';
+    let thumbCss = '';
+    let thumbBg = '';
     let button = '';
     for (const sheet of Array.from(document.styleSheets)) {
       let rules: CSSRuleList;
@@ -1300,17 +1301,30 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
         if (!(rule instanceof CSSStyleRule) || !rule.selectorText.includes('pr-baseline__list')) {
           continue;
         }
-        if (rule.selectorText.includes('::-webkit-scrollbar-thumb')) thumb += rule.cssText;
+        if (
+          rule.selectorText.includes('::-webkit-scrollbar-thumb')
+          && !rule.selectorText.includes(':hover')
+        ) {
+          thumbCss += rule.cssText;
+          // cssText may empty `background-*` longhands for `var(...)`; read the property.
+          thumbBg += rule.style.getPropertyValue('background');
+        }
         if (rule.selectorText.includes('::-webkit-scrollbar-button')) button += rule.cssText;
       }
     }
-    return { width: style.scrollbarWidth, color: style.scrollbarColor, thumb, button };
+    return {
+      width: style.scrollbarWidth,
+      color: style.scrollbarColor,
+      thumbCss,
+      thumbBg,
+      button,
+    };
   });
   expect(state.width).toBe('auto');
   expect(state.color).toBe('auto');
   // Thumb uses `--pr-scrollbar-thumb` + content-box clip (dark resolves `#5a5a5a`).
-  expect(state.thumb).toMatch(/var\(--pr-scrollbar-thumb(?:,\s*#5a5a5a)?\)|rgb\(90,\s*90,\s*90\)/);
-  expect(state.thumb).toMatch(/content-box/);
+  expect(state.thumbBg).toMatch(/var\(--pr-scrollbar-thumb(?:,\s*#5a5a5a)?\)/);
+  expect(state.thumbCss).toMatch(/content-box/);
   expect(state.button).toMatch(/display:\s*none/);
 });
 
