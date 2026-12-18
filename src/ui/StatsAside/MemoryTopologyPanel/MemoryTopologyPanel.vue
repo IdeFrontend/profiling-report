@@ -375,13 +375,16 @@ function onChromeError() {
 
 /** Panel root — theme is read from the nearest `.pr-root[data-theme]`. */
 const rootEl = ref<HTMLElement | null>(null);
-/** Served dark SVG, or a blob URL of the light-remapped chrome. */
+/**
+ * Served dark SVG, or a `data:` URL of the light-remapped chrome.
+ * Hosts (VS Code webview) often allow `img-src … data:` but not `blob:` — do not use
+ * `createObjectURL` for this `<image href>` (CSP would blank the diagram).
+ */
 const chromeHref = ref(chromeUrl);
 /** Overlay erase patch under moved edge heads — matches chrome row-panel fill. */
 const eraseFill = ref('rgb(45,45,45)');
 /** Mirrored onto the body-teleported tip so it can flip without `.pr-root` ancestry. */
 const isLight = ref(false);
-let lightBlobUrl: string | null = null;
 let chromeLoadGen = 0;
 let themeAttrObserver: MutationObserver | null = null;
 
@@ -389,10 +392,8 @@ function reportIsLight(): boolean {
   return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light';
 }
 
-function revokeLightBlob() {
-  if (!lightBlobUrl) return;
-  URL.revokeObjectURL(lightBlobUrl);
-  lightBlobUrl = null;
+function lightChromeDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 async function syncChromeTheme() {
@@ -401,7 +402,6 @@ async function syncChromeTheme() {
   eraseFill.value = light ? 'rgb(243,243,243)' : 'rgb(45,45,45)';
   const gen = ++chromeLoadGen;
   if (!light) {
-    revokeLightBlob();
     chromeHref.value = chromeUrl;
     return;
   }
@@ -410,15 +410,11 @@ async function syncChromeTheme() {
     if (!res.ok) throw new Error(`chrome fetch ${res.status}`);
     const darkSvg = await res.text();
     if (gen !== chromeLoadGen) return;
-    const lightSvg = remapTopologyChromeForLight(darkSvg);
-    revokeLightBlob();
-    lightBlobUrl = URL.createObjectURL(new Blob([lightSvg], { type: 'image/svg+xml' }));
-    chromeHref.value = lightBlobUrl;
+    chromeHref.value = lightChromeDataUrl(remapTopologyChromeForLight(darkSvg));
     chromeFailed.value = false;
   } catch (err) {
     if (gen !== chromeLoadGen) return;
     console.warn('[MemoryTopologyPanel] light chrome remap failed — keeping dark asset', err);
-    revokeLightBlob();
     chromeHref.value = chromeUrl;
   }
 }
@@ -818,7 +814,6 @@ watch(
     themeAttrObserver = null;
     if (!el) {
       chromeLoadGen += 1;
-      revokeLightBlob();
       chromeHref.value = chromeUrl;
       isLight.value = false;
       eraseFill.value = 'rgb(45,45,45)';
@@ -839,7 +834,6 @@ onBeforeUnmount(() => {
   themeAttrObserver?.disconnect();
   themeAttrObserver = null;
   chromeLoadGen += 1;
-  revokeLightBlob();
 });
 
 /** Unique per instance: the panel renders twice at once (stacked + fullscreen overlay). */

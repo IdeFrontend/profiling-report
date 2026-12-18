@@ -133,12 +133,16 @@ describe('MemoryTopologyPanel', () => {
     );
   });
 
-  it('light theme (#395): panel / bar use theme tokens; chrome remaps via topoChromeTheme', async () => {
+  it('light theme (#395): panel / bar use theme tokens; chrome remaps via data: URL', async () => {
     const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-topo\s*\{[^}]*background:\s*var\(--pr-bg-panel/s);
     expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar/s);
     expect(src).toContain('remapTopologyChromeForLight');
     expect(src).toContain('topoChromeTheme');
+    // VS Code webview CSP allows `img-src … data:` but not `blob:` — light chrome must not
+    // use createObjectURL for the SVG `<image href>`.
+    expect(src).toContain('data:image/svg+xml');
+    expect(src).not.toContain('createObjectURL');
   });
 
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {
