@@ -334,6 +334,29 @@ describe('synthetic stress report fixture', () => {
       expect(ratios.every((ratio): ratio is number => typeof ratio === 'number')).toBe(true);
       expect(new Set(ratios).size).toBe(4);
     }
+    // Wall-clock columns stay equal because every preset spans the same duration.
+    const fixedHeaders = new Set(['block_id', 'aic_time(us)', 'aiv_time(us)']);
+    const tables = new Map(
+      reports[0]!.computeTables.concat(reports[0]!.memoryTables).map((table) => [
+        table.fileName,
+        table.headers.filter((header) => !fixedHeaders.has(header)),
+      ]),
+    );
+    for (const [fileName, headers] of tables) {
+      for (const header of headers) {
+        const means = reports.map((report) => {
+          const table = report.computeTables
+            .concat(report.memoryTables)
+            .find((candidate) => candidate.fileName === fileName)!;
+          const values = table.rows.map((row) => Number(row[header]));
+          return values.reduce((sum, value) => sum + value, 0) / values.length;
+        });
+        expect(
+          new Set(means.map((mean) => mean.toFixed(4))).size,
+          `${fileName} ${header}`,
+        ).toBe(4);
+      }
+    }
 
     for (const report of reports) {
       const { summary } = report;
