@@ -47,10 +47,23 @@ def build():
                 ]
             if actual != expected:
                 mismatches.append(op_dir.name)
+        with (emulate_dir / "RooflinePoints.csv").open(newline="", encoding="utf-8") as handle:
+            point = next(csv.DictReader(handle))
+        with (emulate_dir / "RooflineMetadata.csv").open(newline="", encoding="utf-8") as handle:
+            metadata = next(csv.DictReader(handle))
         return {
             "emulate": hashlib.sha256(module.pack(emulate_dir)).hexdigest(),
             "compute": hashlib.sha256(module.pack(compute_dir)).hexdigest(),
             "histogramMismatches": mismatches,
+            "roofline": {
+                "name": point["FunctionName"],
+                "pc": int(point["FunctionPC"]),
+                "mode": point["ExecutionMode"],
+                "unit": point["Unit"],
+                "activeCore": int(metadata["ActiveCoreCount"]),
+                "activeAic": int(metadata["ActiveAicCount"]),
+                "activeAiv": int(metadata["ActiveAivCount"]),
+            },
         }
 
 first = build()
@@ -84,8 +97,18 @@ describe('playground pack builders', () => {
       encoding: 'utf8',
     });
     const result = JSON.parse(output) as {
-      first: { emulate: string; compute: string; histogramMismatches: string[] };
-      second: { emulate: string; compute: string; histogramMismatches: string[] };
+      first: {
+        emulate: string;
+        compute: string;
+        histogramMismatches: string[];
+        roofline: Record<string, string | number>;
+      };
+      second: {
+        emulate: string;
+        compute: string;
+        histogramMismatches: string[];
+        roofline: Record<string, string | number>;
+      };
       committed: { emulate: string; compute: string };
     };
     expect(result.first).toEqual(result.second);
@@ -94,6 +117,15 @@ describe('playground pack builders', () => {
       emulate: result.committed.emulate,
       compute: result.committed.compute,
       histogramMismatches: [],
+      roofline: {
+        name: 'gelu_kernel',
+        pc: 0,
+        mode: 'SIMD',
+        unit: 'AIV',
+        activeCore: 1,
+        activeAic: 1,
+        activeAiv: 2,
+      },
     });
   }, 60_000);
 });
