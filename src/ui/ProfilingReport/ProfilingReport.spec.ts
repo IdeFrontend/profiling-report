@@ -3393,6 +3393,349 @@ describe('ProfilingReport scaffold', () => {
     deferred.unmount();
   });
 
+  it('PR-ROOT-074: an out-of-sync fill opens the source-mismatch dialog', async () => {
+    const base = mockSourceCorrelation();
+    const missingPath = '/home/build/gather_2d.asc';
+    const withMissing = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          id: 'gather_2d.asc',
+          path: missingPath,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${missingPath}\n`,
+          referenceLines: new Map([
+            [1, '// expected first line'],
+            [2, '{'],
+          ]),
+        },
+      ],
+    };
+    const otherPath = '/run-b/gather_2d.asc';
+    const withOtherPath = {
+      ...withMissing,
+      files: [
+        {
+          ...withMissing.files[0]!,
+          path: otherPath,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${otherPath}\n`,
+        },
+      ],
+    };
+    const resolveSourceFile = vi.fn(async () => '// local first line\n{\n');
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        title: 'source-mismatch',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        resolveSourceFile,
+      },
+    });
+    await flushPromises();
+    const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(dialog.exists()).toBe(true);
+    expect(dialog.text()).toContain('Source file mismatch');
+    expect(dialog.text()).toContain('disassembly report (objdump)');
+    expect(dialog.text()).toContain('Current report');
+    expect(dialog.text()).toContain(missingPath);
+    expect(dialog.text()).toContain('1 of 2 lines differ');
+    const src = (await import('./ProfilingReport.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*overflow-x:\s*auto/);
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*user-select:\s*text/);
+    expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*scrollbar-width:\s*none/);
+    expect(src).not.toMatch(/\.pr-source-mismatch__path\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(src).toMatch(/\.pr-source-mismatch\s*\{[^}]*max-height:\s*calc\(100% - 32px\)/);
+    expect(src).toMatch(/\.pr-source-mismatch\s*\{[^}]*overflow-y:\s*auto/);
+
+    // Modal guard: WASD must not zoom / pan the timeline behind the dialog.
+    const span = () => wrapper.vm.viewState.endTime - wrapper.vm.viewState.startTime;
+    const start = () => wrapper.vm.viewState.startTime;
+    const initialSpan = span();
+    const initialStart = start();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+    await nextTick();
+    expect(span()).toBe(initialSpan);
+    expect(start()).toBe(initialStart);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+
+    // A new report session reopens the dialog even for the same path / counts.
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="source-mismatch-close"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+
+    // Another report with the same file id / counts but a different path opens again.
+    await wrapper.setProps({
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: withOtherPath },
+    });
+    await flushPromises();
+    const nextDialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(nextDialog.exists()).toBe(true);
+    expect(nextDialog.text()).toContain(otherPath);
+    expect(nextDialog.text()).not.toContain(missingPath);
+    await wrapper.get('[data-testid="source-mismatch-cancel"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+
+    // Escaped the modal: timeline shortcuts work again.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+    await nextTick();
+    expect(span()).toBeLessThan(initialSpan);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: Re-import picks source again and closes when the mismatch clears', async () => {
+    const base = mockSourceCorrelation();
+    const path = '/home/build/gather_2d.asc';
+    const withMissing = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          id: 'gather_2d.asc',
+          path,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`,
+          referenceLines: new Map([
+            [1, '// expected first line'],
+            [2, '{'],
+          ]),
+        },
+      ],
+    };
+    const pickSourceWorkspace = vi.fn(async () => ({
+      files: [{ path: 'gather_2d.asc', text: '// expected first line\n{\n' }],
+    }));
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-reimport',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        resolveSourceFile: vi.fn(async () => '// local first line\n{\n'),
+        pickSourceWorkspace,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="source-mismatch-reimport"]').text()).toBe('Re-import');
+    expect(wrapper.get('[data-testid="source-mismatch-cancel"]').text()).toBe('Ignore');
+
+    await wrapper.get('[data-testid="source-mismatch-reimport"]').trigger('click');
+    await flushPromises();
+    expect(pickSourceWorkspace).toHaveBeenCalledWith([
+      { fileName: path, basename: 'gather_2d.asc' },
+    ]);
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    expect(wrapper.findComponent(SourceView).props('model').files[0].text).toBe(
+      '// expected first line\n{\n',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: re-import replaces old workspace paths', async () => {
+    const base = mockSourceCorrelation();
+    const path = '/home/build/gather_2d.asc';
+    const withMissing = {
+      ...base,
+      mock: false as const,
+      files: [
+        {
+          ...base.files[0]!,
+          id: 'gather_2d.asc',
+          path,
+          text: `${MISSING_SOURCE_EMBED_PREFIX}${path}\n`,
+          referenceLines: new Map([
+            [1, '// expected first line'],
+            [2, '{'],
+          ]),
+        },
+      ],
+    };
+    const pickSourceWorkspace = vi
+      .fn()
+      .mockResolvedValueOnce({
+        files: [{ path: 'old/gather_2d.asc', text: '// local first line\n{\n' }],
+      })
+      .mockResolvedValueOnce({
+        files: [{ path: 'gather_2d.asc', text: '// expected first line\n{\n' }],
+      });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-reimport-paths',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: withMissing },
+        capabilities: ['sourceTab'],
+        pickSourceWorkspace,
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await flushPromises();
+    await wrapper.get('[data-testid="source-workspace-hint"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+    expect(wrapper.findComponent(SourceView).props('model').files[0].text).toContain(
+      'local first line',
+    );
+
+    await wrapper.get('[data-testid="source-mismatch-reimport"]').trigger('click');
+    await flushPromises();
+    expect(pickSourceWorkspace).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+    expect(wrapper.findComponent(SourceView).props('model').files[0].text).toBe(
+      '// expected first line\n{\n',
+    );
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: dismissed key tracks content signature changes', async () => {
+    const mismatch = (signature: string) => ({
+      fileId: 'gather_2d.asc',
+      path: '/b/gather_2d.asc',
+      comparedLines: 2,
+      mismatchedLines: 1,
+      samples: [{ line: 1, expected: 'a', actual: 'b' }],
+      signature,
+    });
+    const current = correlationWith('/a/gather_2d.asc', 'x\n');
+    const packFor = (signature: string): AdaptedReport => ({
+      swimlaneModel: null,
+      reportModel: {
+        ...emptyReportViewModel(),
+        sourceCorrelation: {
+          ...correlationWith('/b/gather_2d.asc', 'x\n'),
+          sourceMismatches: [mismatch(signature)],
+        },
+      },
+    });
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-signature',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/b.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: packFor('sig-1') } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="source-mismatch-cancel"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(false);
+
+    await wrapper.setProps({
+      baselineReports: { 'b-1': { baselineId: 'b-1', report: packFor('sig-2') } },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: locales resolving to zh-CN use the full-width separator', async () => {
+    const mismatch = {
+      fileId: 'gather_2d.asc',
+      path: '/a/gather_2d.asc',
+      comparedLines: 2,
+      mismatchedLines: 1,
+      samples: [{ line: 1, expected: 'a', actual: 'b' }],
+      signature: 'sig-zh',
+    };
+    const current = {
+      ...correlationWith('/a/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch],
+    };
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-zh',
+        locale: 'zh',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+      },
+    });
+    await flushPromises();
+    const text = wrapper.get('[data-testid="source-mismatch-dialog"]').text();
+    expect(text).toContain('当前报告：');
+    expect(text).not.toContain('当前报告:');
+    wrapper.unmount();
+  });
+
+  it('PR-ROOT-074: compare mismatches label rows by pane and keep distinct rows', async () => {
+    const mismatch = (path: string, signature: string) => ({
+      fileId: 'gather_2d.asc',
+      path,
+      comparedLines: 2,
+      mismatchedLines: 1,
+      samples: [{ line: 1, expected: 'a', actual: 'b' }],
+      signature,
+    });
+    const current = {
+      ...correlationWith('/a/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch('/a/gather_2d.asc', 'sig-a')],
+    };
+    const baseline = {
+      ...correlationWith('/b/gather_2d.asc', 'x\n'),
+      sourceMismatches: [mismatch('/b/gather_2d.asc', 'sig-b')],
+    };
+    const pack: AdaptedReport = {
+      swimlaneModel: null,
+      reportModel: { ...emptyReportViewModel(), sourceCorrelation: baseline },
+    };
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'source-mismatch-compare',
+        locale: 'en',
+        swimlaneModel: depsModel(),
+        reportModel: { ...emptyReportViewModel(), sourceCorrelation: current },
+        capabilities: ['sourceTab'],
+        baselines: [{ id: 'b-1', name: '', path: '/data/b.rep' }],
+        baselineRows: [{ id: 'brow-1', baselineId: 'b-1', operatorId: '' }],
+        baselineReports: { 'b-1': { baselineId: 'b-1', report: pack } },
+      },
+    });
+    await nextTick();
+    await wrapper.find('[data-testid="tab-source"]').trigger('click');
+    await nextTick();
+    await wrapper.find('[data-testid="compare-enter"]').trigger('click');
+    await nextTick();
+    await flushPromises();
+    const dialog = wrapper.find('[data-testid="source-mismatch-dialog"]');
+    expect(dialog.exists()).toBe(true);
+    const rows = dialog.findAll('.pr-source-mismatch__file');
+    expect(rows).toHaveLength(2);
+    const texts = rows.map((row) => row.text());
+    expect(texts.some((text) => text.includes('Current report') && text.includes('/a/gather_2d.asc'))).toBe(true);
+    expect(texts.some((text) => text.includes('Baseline') && text.includes('/b/gather_2d.asc'))).toBe(true);
+    expect(warning.mock.calls.flat().join(' ')).not.toMatch(/Duplicate keys/);
+    warning.mockRestore();
+    wrapper.unmount();
+  });
+
   it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {
     const wrapper = mount(ProfilingReport, {
       props: {

@@ -5,7 +5,12 @@ import type {
   SourceMetricsColumn,
   SourceStallBreakdown,
 } from '../../domain/types';
-import { parseObjdump, normalizePc, type ObjdumpInsn } from './parseObjdump';
+import {
+  parseObjdump,
+  parseObjdumpSourceLines,
+  normalizePc,
+  type ObjdumpInsn,
+} from './parseObjdump';
 import { parseSymbolizer, type SymbolizerSite } from './parseSymbolizer';
 import {
   isPcSamplingSqlReady,
@@ -173,6 +178,8 @@ interface BuiltSourceFile {
   occCountByLine: Map<number, number>;
   /** SourceCounter rollups: counts mean, utilization mean, bank conflicts sum. */
   scByLine: Map<number, SourceCounterRollup>;
+  /** Pack snippets from `objdump.txt` annotations, keyed by source line. */
+  referenceLines?: Map<number, string>;
 }
 
 interface SourceCounterRollup {
@@ -233,9 +240,17 @@ function addSourceCounter(file: BuiltSourceFile, line: number, stall: PcSampling
 function sourceFilesFromSites(
   payloads: Record<string, Uint8Array>,
   sites: { fileName: string; line?: number | null }[],
+  referenceByFile: Map<string, Map<number, string>> = new Map(),
 ): { order: BuiltSourceFile[]; byPath: Map<string, BuiltSourceFile> } {
   const byPath = new Map<string, BuiltSourceFile>();
   const order: BuiltSourceFile[] = [];
+  // Fallback for symbolizer paths that spell the directory differently from the
+  // objdump annotation: use a basename only when both sides are unambiguous.
+  const refsByBase = new Map<string, Map<number, string> | null>();
+  for (const [refPath, refs] of referenceByFile) {
+    const refBase = basename(refPath);
+    refsByBase.set(refBase, refsByBase.has(refBase) ? null : refs);
+  }
 
   const paths: string[] = [];
   for (const site of sites) {
@@ -270,6 +285,9 @@ function sourceFilesFromSites(
       occSumByLine: new Map(),
       occCountByLine: new Map(),
       scByLine: new Map(),
+      referenceLines:
+        referenceByFile.get(fileName) ??
+        (!colliding ? refsByBase.get(base) ?? undefined : undefined),
     };
     byPath.set(fileName, built);
     order.push(built);
@@ -310,7 +328,8 @@ export function adaptComputeSourceCorrelation(
 
   const objdumpBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.objdump);
   if (!objdumpBytes) return null;
-  const insns = parseObjdump(decodeText(objdumpBytes));
+  const objdumpText = decodeText(objdumpBytes);
+  const insns = parseObjdump(objdumpText);
   if (!insns.length) return null;
 
   const symbolizerBytes = payloadByName(payloads, COMPUTE_SOURCE_EMBED_NAMES.symbolizer);
@@ -342,7 +361,11 @@ export function adaptComputeSourceCorrelation(
     }
   }
 
-  const sourceFiles = sourceFilesFromSites(payloads, sites);
+  const sourceFiles = sourceFilesFromSites(
+    payloads,
+    sites,
+    parseObjdumpSourceLines(objdumpText),
+  );
 
   const asmLines: SourceLineMetrics[] = insns.map((insn, i) => {
     const stall = stallByPc.get(insn.pc);
@@ -481,6 +504,7 @@ export function adaptComputeSourceCorrelation(
       // can fill the editor without dropping stall / instr / occupancy.
       lines: file.metrics,
       sourceToAsm: sourceToAsmByFile.get(file.id) ?? new Map(),
+      ...(file.referenceLines?.size ? { referenceLines: file.referenceLines } : {}),
     })),
     assembly,
     asmToSource,

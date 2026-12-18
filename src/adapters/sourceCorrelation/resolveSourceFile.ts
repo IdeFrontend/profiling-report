@@ -1,8 +1,10 @@
 import type {
   SourceCorrelationModel,
+  SourceFileMismatch,
   SourceFileModel,
   SourceLineMetrics,
 } from '../../domain/types';
+import { detectSourceMismatch } from './sourceReference';
 
 /** Prefix used when compute adapt has correlation embeds but no source text in the pack. */
 export const MISSING_SOURCE_EMBED_PREFIX = '// missing source embed:';
@@ -202,7 +204,7 @@ export function applyResolvedSourceText(
   file: SourceFileModel,
   text: string,
 ): SourceFileModel {
-  const lineCount = Math.max(1, text.split(/\r?\n/).length);
+  const lineCount = Math.max(1, text.split(/\r\n|\r|\n/).length);
   const prevByLine = new Map(file.lines.map((row) => [row.line, row]));
   const zeroValues = (): Record<string, number | string | null> => {
     const values: Record<string, number | string | null> = {};
@@ -241,6 +243,9 @@ export async function resolveMissingSourceFiles(
   if (model.mock) return model;
   let changed = false;
   const files: SourceFileModel[] = [];
+  const mismatches = new Map<string, SourceFileMismatch>(
+    (model.sourceMismatches ?? []).map((mismatch) => [mismatch.fileId, mismatch]),
+  );
   for (const file of model.files) {
     if (!fileNeedsSourceResolve(file)) {
       files.push(file);
@@ -260,7 +265,16 @@ export async function resolveMissingSourceFiles(
       continue;
     }
     changed = true;
+    const mismatch = detectSourceMismatch(file, text);
+    if (mismatch) mismatches.set(mismatch.fileId, mismatch);
+    else mismatches.delete(file.id);
     files.push(applyResolvedSourceText(file, text));
   }
-  return changed ? { ...model, files } : model;
+  if (!changed) return model;
+  const { sourceMismatches: _previous, ...rest } = model;
+  return {
+    ...rest,
+    files,
+    ...(mismatches.size > 0 ? { sourceMismatches: [...mismatches.values()] } : {}),
+  };
 }
