@@ -224,8 +224,11 @@ describe('RooflinePanel', () => {
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*display:\s*grid/s);
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*padding-bottom:\s*8px/s);
     expect(src).not.toMatch(/\.pr-roofline__legend\s*\{[^}]*overflow-x:/s);
-    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*#c4c4c4/s);
-    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*#8a8a8a/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*#b3b3b3/s);
+    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*#999999/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head--off\s*\{[^}]*color:\s*#666666/s);
+    expect(src).toMatch(/\.pr-roofline__leg-item--off\s*\{[^}]*color:\s*#666666/s);
+    expect(src).not.toMatch(/\.pr-roofline__leg-head--off\s*\{[^}]*text-decoration:\s*line-through/s);
     // max(2 AIV, 1 AIC) → two shared item columns (nth swatches align).
     const grid = legend.get('.pr-roofline__legend');
     expect(grid.attributes('style') ?? '').toMatch(/repeat\(2,\s*max-content\)/);
