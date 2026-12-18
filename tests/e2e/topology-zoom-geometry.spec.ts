@@ -634,7 +634,8 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
     const after = getComputedStyle(el, '::after');
     return { bg: after.backgroundColor, h: after.height, w: after.width };
   });
-  expect(indicator.bg).toBe('rgb(255, 255, 255)');
+  // Active tab indicator uses `--pr-text` (dark `#e6e6e6`).
+  expect(indicator.bg).toBe('rgb(230, 230, 230)');
   expect(parseFloat(indicator.h)).toBe(2);
   expect(parseFloat(indicator.w)).toBeLessThan(tabBox.width);
   await expect(heat.locator('.pr-heat__legend')).toHaveCSS('justify-content', 'center');
