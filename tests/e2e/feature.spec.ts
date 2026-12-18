@@ -2314,9 +2314,9 @@ async function contentBoxWidth(locator: Locator): Promise<number> {
   });
 }
 
-async function openSourceDiffCompare(page: Page): Promise<void> {
+async function openSourceDiffCompare(page: Page, path = '/?fixture=source-diff'): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/?fixture=source-diff');
+  await page.goto(path);
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   await page.locator('.pr-baseline__item', { hasText: 'source-diff mid' }).first().click();
@@ -2468,7 +2468,20 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
         width: rect.width - paddingLeft - paddingRight,
       };
     });
-    const expectedWidth = Math.min(96, Math.max(0, inner.width - 10));
+    const nav = bar.locator('.pr-source-view__pane-bar-nav');
+    const navBox = (await nav.boundingBox())!;
+    const navTrigger = bar.getByTestId('source-navigate-by');
+    await expect(navTrigger).toBeVisible();
+    const expectedNavWidth = Math.min(44, inner.width);
+    expect(Math.abs(navBox.width - expectedNavWidth), `nav width at ${width}`).toBeLessThanOrEqual(1.5);
+    expect(navBox.width).toBeGreaterThanOrEqual(43.5);
+    expect(navBox.x).toBeGreaterThanOrEqual(inner.left - 1);
+    expect(navBox.x + navBox.width).toBeLessThanOrEqual(inner.right + 1);
+    expectLayoutDisjoint([
+      { name: 'navigate field', box: navBox },
+      { name: 'workspace pick', box: pickBox },
+    ]);
+    const expectedWidth = Math.min(96, Math.max(0, inner.width - 54));
     expect(expectedWidth, `width ${width} shrinks below floor`).toBeLessThan(96);
     expect(Math.abs(pickBox.width - expectedWidth), `width ${width}`).toBeLessThanOrEqual(1.5);
     expect(pickBox.width).toBeLessThan(96);
@@ -2492,6 +2505,42 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
     expect(labelState.overflow).toBe('hidden');
     expect(labelState.textOverflow).toBe('ellipsis');
     expect(labelState.whiteSpace).toBe('nowrap');
+  }
+});
+
+test('PR-SOURCE-031: wrapped pane bar without workspace pick lets Navigate By use the row', async ({ page }) => {
+  await page.route('**/sudu/worker.js', (route) => route.abort());
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('tab-source').click();
+  const sourceView = page.getByTestId('source-view');
+  await expect(sourceView).toBeVisible({ timeout: 15_000 });
+  const bar = page.getByTestId('source-pane-bar').first();
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('.pr-source-view__workspace-pick')).toHaveCount(0);
+  await expect(bar).not.toHaveClass(/pr-source-view__pane-bar--has-pick/);
+  for (const width of [400, 260]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(sourceView).toHaveAttribute('data-pane-bars', 'two');
+    const nav = bar.locator('.pr-source-view__pane-bar-nav');
+    const inner = await bar.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const paddingLeft = parseFloat(cs.paddingLeft);
+      const paddingRight = parseFloat(cs.paddingRight);
+      return {
+        left: rect.left + paddingLeft,
+        right: rect.right - paddingRight,
+        width: rect.width - paddingLeft - paddingRight,
+      };
+    });
+    await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeGreaterThan(width < 300 ? 90 : 150);
+    const navBox = (await nav.boundingBox())!;
+    expect(Math.abs(navBox.width - inner.width), `nav width at ${width}`).toBeLessThanOrEqual(1.5);
+    expect(navBox.x).toBeGreaterThanOrEqual(inner.left - 1);
+    expect(navBox.x + navBox.width).toBeLessThanOrEqual(inner.right + 1);
+    await expect(bar.getByTestId('source-navigate-by')).toBeVisible();
   }
 });
 
@@ -2551,6 +2600,50 @@ test('PR-DIFF-112: narrow compare diff pane bar wraps controls, ellipsizes capti
   }
   await expect(pick).toBeEnabled();
   await pick.click({ trial: true });
+
+  await openSourceDiffCompare(page, '/?fixture=source-diff&locale=en');
+  await page.setViewportSize({ width: 400, height: 900 });
+  await expect(pane).toBeVisible();
+  await expect.poll(async () => (await pane.boundingBox())?.width ?? 0).toBeLessThan(190);
+  const enPick = pane.getByTestId('source-diff-workspace-pick-right');
+  await expect(enPick).toBeVisible();
+  await expect(enPick).toHaveText('Import source');
+  await expect(enPick).toHaveAttribute('title', 'Import source');
+  await expect(enPick).toHaveAttribute('aria-label', 'Import source');
+  await expect(fileField.locator('label')).toHaveText('Source:');
+  await expect(navField.locator('label')).toHaveText('Navigate By:');
+  const enPickLabel = enPick.locator('.pr-src-diff-pane__workspace-pick-label');
+  await expect(enPickLabel).toHaveText('Import source');
+  const enLabelState = await enPickLabel.evaluate((el) => {
+    const node = el as HTMLElement;
+    const cs = getComputedStyle(node);
+    return {
+      overflow: cs.overflow,
+      textOverflow: cs.textOverflow,
+      whiteSpace: cs.whiteSpace,
+    };
+  });
+  expect(enLabelState.overflow).toBe('hidden');
+  expect(enLabelState.textOverflow).toBe('ellipsis');
+  expect(enLabelState.whiteSpace).toBe('nowrap');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(pane).toBeVisible();
+  await expect.poll(async () => {
+    const state = await enPickLabel.evaluate((el) => {
+      const node = el as HTMLElement;
+      return {
+        overflow: node.scrollWidth > node.clientWidth,
+        clientWidth: node.clientWidth,
+        scrollWidth: node.scrollWidth,
+      };
+    });
+    return state.overflow;
+  }).toBe(true);
+  const enNarrowLabel = await enPickLabel.evaluate((el) => {
+    const node = el as HTMLElement;
+    return { clientWidth: node.clientWidth, scrollWidth: node.scrollWidth };
+  });
+  expect(enNarrowLabel.scrollWidth).toBeGreaterThan(enNarrowLabel.clientWidth);
 });
 
 test('PR-TOOLBAR-041/042: compare controls stay disjoint inside chrome host at 640px and exit keeps natural width', async ({ page }) => {
