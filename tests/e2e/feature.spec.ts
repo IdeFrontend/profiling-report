@@ -741,6 +741,11 @@ test.describe('PR-E2E feature paths', () => {
     await page.goto('/?fixture=stress&scale=large');
     await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible({ timeout: 30_000 });
+    // The full fixture auto-opens the 480px aside, shrinking the canvas. Close it
+    // and zoom in so the marquee covers few events and does not stall the main thread.
+    await page.getByTestId('stats-aside-close').click();
+    await expect(page.getByTestId('stats-aside')).toHaveCount(0);
+    await page.getByTestId('zoom-slider').fill('40');
     for (const name of ['Core0.Vec0', 'Core1.Cube', 'Core1.Vec0', 'Core2.Cube']) {
       const btn = page.getByRole('button', { name: new RegExp(`^${name}`) }).first();
       if ((await btn.count()) === 0) continue;
