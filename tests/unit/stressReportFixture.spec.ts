@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TOPOLOGY_SLOT_EDGE_IDS } from '../../src/adapters/memoryTopology';
 import { generateStressSwimlane } from '../../src/domain/generateStressSwimlane';
 import { buildStressReportFixture } from '../../playground/stressReportFixture';
 
@@ -68,8 +69,21 @@ describe('synthetic stress report fixture', () => {
       expect(point.performance).toBeLessThanOrEqual(roof);
     }
 
-    expect(report.memoryTopology?.edges.some((e) => e.label)).toBe(true);
-    expect(report.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct).toBeGreaterThan(0);
+    const topology = report.memoryTopology!;
+    const renderableIds = new Set<string>(TOPOLOGY_SLOT_EDGE_IDS);
+    expect(topology.edges.length).toBeGreaterThan(0);
+    expect(new Set(topology.edges.map((edge) => edge.id)).size).toBe(topology.edges.length);
+    for (const edge of topology.edges) {
+      expect(renderableIds.has(edge.id)).toBe(true);
+      expect(edge.label).toBeTruthy();
+    }
+    const l2Table = report.memoryTables.find((t) => t.fileName === 'L2Cache.csv')!;
+    const l2Mean =
+      l2Table.rows.reduce((sum, row) => sum + Number(row.l2_hit_rate), 0) /
+      l2Table.rows.length;
+    expect(topology.nodes.find((n) => n.id === 'l2')?.peakPct).toBe(
+      Number((l2Mean * 100).toFixed(4)),
+    );
     expect(report.memoryHeatmap?.units.map((u) => u.id)).toEqual([
       'l1',
       'ub',
@@ -97,8 +111,10 @@ describe('synthetic stress report fixture', () => {
     expect(hardwareFields['GM Peak BW']).toBe(
       `${report.summary.gmBwTheoreticalGBs} GB/s`,
     );
-    const gmEdge = report.memoryTopology!.edges.find((edge) => edge.id === 'gm-l2');
-    expect(gmEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
+    const gmReadEdge = topology.edges.find((edge) => edge.id === 'gm-l2-read');
+    expect(gmReadEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
+    const gmWriteEdge = topology.edges.find((edge) => edge.id === 'gm-l2-write');
+    expect(gmWriteEdge?.label).toBe(`${report.summary.gmWriteBw!.toFixed(2)} GB/s`);
     const ratioById = new Map(report.pipeOccupancy.map((item) => [item.id, item.ratio]));
     const platesByNode = new Map(
       report.memoryTopology!.plates!.map((plate) => [plate.node, plate]),
@@ -108,6 +124,7 @@ describe('synthetic stress report fixture', () => {
       ['vec', 'vector:vector'],
       ['aic_scalar', 'cube:scalar'],
       ['aiv_scalar', 'vector:scalar'],
+      ['aiv_scalar_unit', 'vector:scalar'],
     ] as const) {
       const value = Number((ratioById.get(occupancyId)! * 100).toFixed(2));
       expect(platesByNode.get(node)).toEqual({
@@ -116,6 +133,17 @@ describe('synthetic stress report fixture', () => {
         value,
       });
     }
+    const pipeTable = report.computeTables.find((t) => t.fileName === 'PipeUtilization.csv')!;
+    const simtMean =
+      pipeTable.rows.reduce((sum, row) => sum + Number(row.aiv_simt_ratio), 0) /
+      pipeTable.rows.length;
+    const simtValue = Number((simtMean * 100).toFixed(2));
+    expect(platesByNode.get('simt')).toEqual({
+      node: 'simt',
+      label: `${simtValue.toFixed(2)}%`,
+      value: simtValue,
+    });
+    expect(platesByNode.size).toBe(6);
     expect(report.performanceHints?.length).toBeGreaterThan(0);
     for (const hint of report.performanceHints!) {
       expect(hint.origin).toBe('kernel');
@@ -126,6 +154,12 @@ describe('synthetic stress report fixture', () => {
     for (const row of arithmetic.rows) {
       expect(row['aic_time(us)']).toBe(String(report.summary.taskDurationUs));
       expect(row['aiv_time(us)']).toBe(String(report.summary.taskDurationUs));
+      expect(Number(row['aic_cube_fops'])).toBe(
+        Math.round(report.summary.aicFlops! * report.summary.taskDurationUs! * 1e6),
+      );
+      expect(Number(row['aiv_vec_fops'])).toBe(
+        Math.round(report.summary.aivFlops! * report.summary.taskDurationUs! * 1e6),
+      );
     }
   });
 

@@ -193,7 +193,7 @@ function buildCsvTables(
   csvTexts: Record<string, string>;
 } {
   const blockIds = Array.from({ length: blocks }, (_, i) => String(i));
-  const formatFops = (tflops: number) => String(Math.round(tflops * 1200 * 1e6));
+  const formatFops = (tflops: number) => String(Math.round(tflops * durationUs * 1e6));
   const headersByTable: Record<string, string[]> = {
     'PipeUtilization.csv': [
       'block_id',
@@ -242,6 +242,9 @@ function buildCsvTables(
       'l0c_hit_rate',
       'l0a_read_bw(GB/s)',
       'l0b_read_bw(GB/s)',
+      'aic_l0a_write_bw(GB/s)',
+      'aic_l0b_write_bw(GB/s)',
+      'aic_l0c_write_bw_cube(GB/s)',
     ],
     'MemoryUB.csv': [
       'block_id',
@@ -306,7 +309,7 @@ function buildCsvTables(
       block_id: blockId,
       l2_read_hit_rate: round4(0.82 + (i % 3) * 0.02).toFixed(4),
       l2_write_hit_rate: round4(0.78 + (i % 4) * 0.015).toFixed(4),
-      l2_hit_rate: round4(0.86 - (i % 3) * 0.01).toFixed(4),
+      l2_hit_rate: round4(0.84 + (blocks % 7) * 0.01 - (i % 3) * 0.01).toFixed(4),
     });
     rowsByTable['MemoryL0.csv']!.push({
       block_id: blockId,
@@ -315,6 +318,9 @@ function buildCsvTables(
       l0c_hit_rate: round4(0.91 - (i % 3) * 0.01).toFixed(4),
       'l0a_read_bw(GB/s)': round4(360 * factor).toFixed(2),
       'l0b_read_bw(GB/s)': round4(320 * factor).toFixed(2),
+      'aic_l0a_write_bw(GB/s)': round4(340 * factor).toFixed(2),
+      'aic_l0b_write_bw(GB/s)': round4(300 * factor).toFixed(2),
+      'aic_l0c_write_bw_cube(GB/s)': round4(450 * factor).toFixed(2),
     });
     rowsByTable['MemoryUB.csv']!.push({
       block_id: blockId,
@@ -476,23 +482,27 @@ function formatPlate(node: MemoryTopologyPlate['node'], pct: number): MemoryTopo
 }
 
 function buildMemoryTopology(
-  scale: number,
   summary: SummaryMetrics,
   computeTables: CsvTableModel[],
   memoryTables: CsvTableModel[],
   pipeOccupancy: PipeOccupancyItem[],
 ): MemoryTopologyModel {
-  const l2PeakPct = 72 + scale * 0.35;
+  const l2PeakPct = round4(
+    (tableMean(memoryTables, 'L2Cache.csv', 'l2_hit_rate') ?? 0) * 100,
+  );
   const gmReadBw = summary.gmReadBw ?? 0;
   const aicReadBw =
     tableMean(memoryTables, 'Memory.csv', 'aic_main_mem_read_bw(GB/s)') ?? gmReadBw;
   const aivReadBw =
     tableMean(memoryTables, 'Memory.csv', 'aiv_main_mem_read_bw(GB/s)') ?? gmReadBw;
-  const aivWriteBw =
-    tableMean(memoryTables, 'Memory.csv', 'aiv_main_mem_write_bw(GB/s)') ??
-    (summary.gmWriteBw ?? 0);
   const l0aReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0a_read_bw(GB/s)') ?? 0;
   const l0bReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0b_read_bw(GB/s)') ?? 0;
+  const l0aWriteBw =
+    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0a_write_bw(GB/s)') ?? 0;
+  const l0bWriteBw =
+    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0b_write_bw(GB/s)') ?? 0;
+  const cubeL0cBw =
+    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0c_write_bw_cube(GB/s)') ?? 0;
   const ubReadBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_read_bw(GB/s)') ?? 0;
   const ubWriteBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_write_bw(GB/s)') ?? 0;
   const simtRatio =
@@ -525,26 +535,24 @@ function buildMemoryTopology(
       { id: 'simt', label: 'SIMT' },
     ],
     edges: [
-      { id: 'gm-l2', from: 'gm', to: 'l2', label: formatGbs(gmReadBw) },
-      { id: 'l2-mte2', from: 'l2', to: 'mte2', label: formatGbs(aicReadBw) },
-      { id: 'l2-mte3', from: 'l2', to: 'mte3', label: formatGbs(aivWriteBw) },
-      { id: 'mte2-l1', from: 'mte2', to: 'l1', label: formatGbs(aivReadBw) },
-      { id: 'mte1-l0a', from: 'mte1', to: 'l0a', label: formatGbs(l0aReadBw) },
-      { id: 'mte1-l0b', from: 'mte1', to: 'l0b', label: formatGbs(l0bReadBw) },
-      {
-        id: 'cube-fixp',
-        from: 'cube',
-        to: 'fixp',
-        label: `${(summary.aicFlops ?? 0).toFixed(2)} TOps/s`,
-      },
-      { id: 'l2-ub', from: 'l2', to: 'ub', label: formatGbs(ubReadBw) },
-      { id: 'ub-vec', from: 'ub', to: 'vec', label: formatGbs(ubWriteBw) },
+      { id: 'gm-l2-read', from: 'gm', to: 'l2', label: formatGbs(gmReadBw) },
+      { id: 'gm-l2-write', from: 'l2', to: 'gm', label: formatGbs(summary.gmWriteBw ?? 0) },
+      { id: 'l2-l1-read', from: 'l2', to: 'l1', label: formatGbs(aicReadBw) },
+      { id: 'l1-l0a', from: 'l1', to: 'l0a', label: formatGbs(l0aReadBw) },
+      { id: 'l1-l0b', from: 'l1', to: 'l0b', label: formatGbs(l0bReadBw) },
+      { id: 'l0a-cube', from: 'l0a', to: 'cube', label: formatGbs(l0aWriteBw) },
+      { id: 'l0b-cube', from: 'l0b', to: 'cube', label: formatGbs(l0bWriteBw) },
+      { id: 'cube-l0c', from: 'cube', to: 'l0c', label: formatGbs(cubeL0cBw) },
+      { id: 'l2-ub', from: 'l2', to: 'ub', label: formatGbs(aivReadBw) },
+      { id: 'ub-vec', from: 'ub', to: 'vec', label: formatGbs(ubReadBw) },
+      { id: 'vec-ub', from: 'vec', to: 'ub', label: formatGbs(ubWriteBw) },
     ],
     plates: [
       formatPlate('cube', cubePct),
       formatPlate('vec', vecPct),
       formatPlate('aic_scalar', aicScalarPct),
       formatPlate('aiv_scalar', aivScalarPct),
+      formatPlate('aiv_scalar_unit', aivScalarPct),
       formatPlate('simt', simtPct),
     ],
   };
@@ -785,7 +793,6 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     roofline: buildRoofline(scale),
     hardwareDetails: buildHardwareDetails(summary),
     memoryTopology: buildMemoryTopology(
-      scale,
       summary,
       computeTables,
       memoryTables,
