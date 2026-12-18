@@ -193,6 +193,22 @@ describe('resolveMissingSourceFiles mismatch collection', () => {
     ]);
   });
 
+  it('PR-SRC-025: a CR-only fill keeps every line row', async () => {
+    const resolved = await resolveMissingSourceFiles(
+      modelWith([
+        placeholderFile({
+          referenceLines: new Map([
+            [2, 'line2'],
+            [4, 'line4'],
+          ]),
+        }),
+      ]),
+      async () => ['line1', 'line2', 'line3', 'line4'].join('\r'),
+    );
+    expect(resolved.files[0]!.lines.map((row) => row.line)).toEqual([1, 2, 3, 4]);
+    expect(resolved.sourceMismatches).toBeUndefined();
+  });
+
   it('PR-SRC-025: a matching fill keeps sourceMismatches absent', async () => {
     const resolved = await resolveMissingSourceFiles(
       modelWith([placeholderFile()]),

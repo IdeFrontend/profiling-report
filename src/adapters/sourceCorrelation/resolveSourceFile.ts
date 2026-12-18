@@ -204,7 +204,7 @@ export function applyResolvedSourceText(
   file: SourceFileModel,
   text: string,
 ): SourceFileModel {
-  const lineCount = Math.max(1, text.split(/\r?\n/).length);
+  const lineCount = Math.max(1, text.split(/\r\n|\r|\n/).length);
   const prevByLine = new Map(file.lines.map((row) => [row.line, row]));
   const zeroValues = (): Record<string, number | string | null> => {
     const values: Record<string, number | string | null> = {};
