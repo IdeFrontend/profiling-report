@@ -23,7 +23,7 @@ export const BASE_FONT_PX = 6.3;
  *  (L1↔L0A/B, L0A/B↔Cube, Cube↔L0C, UB↔SIMD) are far tighter than the pillars' and have no
  *  common bound. Measured walls at the value's own height band:
  *  `gm-l2-*` x≈55.75/x≈94; `l2-l1-read` / `l2-ub` / `ub-l2` x≈133.75/x≈188 (L2↔row corridor);
- *  `ub-vec`/`vec-ub` x≈315/x≈361; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
+ *  `ub-vec`/`vec-ub` x≈315/x≈356; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
  *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; the L2 in-box plate spans the 40-unit pillar. */
 export const SLOT_MAX_W: Record<string, number> = {
   'gm-l2-read': 35.4,
@@ -69,9 +69,9 @@ export const PLATE_SLOTS: Record<TopologyPlateNodeId, readonly (readonly [number
  */
 const DIFF_BADGE_FRAME_BOTTOM: Record<TopologyPlateNodeId | 'peak', number> = {
   aiv_scalar: 336,
-  vec: 376,
+  vec: 360,
   cube: 123,
-  simt: 333.5,
+  simt: 327,
   aic_scalar: 197,
   aiv_scalar_unit: 268,
   peak: 238.9,
@@ -102,16 +102,16 @@ export function diffBadgeGeometry(
 /**
  * Room an in-box badge has inside its own unit box before it touches a wall, in chrome units,
  * measured off the export at the badge's height band. Unlike the corridors these are box
- * interiors: Scalar and Cube are ~30 units wide, Vec only ~22 — the sketch's own `2.18%` badge
- * fills 17 of them — so a value is scaled down per box (`fitFontSize`) instead of spilling over
+ * interiors: Scalar and Cube are ~30 units wide, the nested SIMT and SIMD boxes are 51 —
+ * a value is scaled down per box (`fitFontSize`) instead of spilling over
  * the box outline. Keyed by the same `TopologyPlateNodeId` as `PLATE_SLOTS`, so plating a new
  * unit fails typecheck until it has a bound here as well as coordinates there.
  */
 export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
   aiv_scalar: 26.5,
-  vec: 18.5,
+  vec: 47,
   cube: 28.5,
-  simt: 28.5,
+  simt: 47,
   aic_scalar: 28.5,
   aiv_scalar_unit: 28.5,
 };
@@ -600,9 +600,18 @@ interface UnitControlConfig {
   wordCenterY: number;
 }
 
+/** Outer VEC frame: the old SIMT column, the gap, and the green bar, as one box. */
+const VEC_FRAME = { x: 356, y: 293, w: 59, h: 83, rx: 2, fill: 'rgb(54,193,141)' } as const;
+/** VEC word centre, in the band under the equal SIMT / SIMD boxes. */
+const VEC_LABEL = { x: 385.5, y: 368 } as const;
+const VEC_FRAME_WORD = UNIT_WORD_GLYPHS.vec_frame;
+const vecFrameWordTransform = `translate(${VEC_LABEL.x - (VEC_FRAME_WORD.abs.x + VEC_FRAME_WORD.abs.w / 2)} ${VEC_LABEL.y - (VEC_FRAME_WORD.abs.y + VEC_FRAME_WORD.abs.h / 2)})`;
+
+const INNER_FILL = 'rgba(255, 255, 255, 0.2)';
+
 const UNIT_CONTROLS: UnitControlConfig[] = [
-  { id: 'simt', node: 'simt', box: { x: 356, y: 293, w: 27, h: 53, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 316.57 },
-  { id: 'vec', node: 'vec', box: { x: 356, y: 348, w: 27, h: 28, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 359.07 },
+  { id: 'simt', node: 'simt', box: { x: 360, y: 297, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 316.57 },
+  { id: 'vec', node: 'vec', box: { x: 360, y: 330, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 359.07 },
   { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 28, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07 },
   { id: 'cube', node: 'cube', box: { x: 322, y: 54, w: 32, h: 69, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 84.57 },
   { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 164, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 174.99 },
@@ -1364,6 +1373,33 @@ onBeforeUnmount(stopZoomAnim);
                 height="391"
               />
 
+              <!-- VEC frame covers the export's SIMT column, the gap, and the green bar.
+                 SIMT and SIMD are equal boxes inside it; the VEC word sits under them. -->
+              <g
+                class="pr-topo__unit-control"
+                data-testid="vec-frame"
+              >
+                <rect
+                  :x="VEC_FRAME.x"
+                  :y="VEC_FRAME.y"
+                  :width="VEC_FRAME.w"
+                  :height="VEC_FRAME.h"
+                  :rx="VEC_FRAME.rx"
+                  :fill="VEC_FRAME.fill"
+                />
+                <rect
+                  :x="VEC_FRAME.x + 0.5"
+                  :y="VEC_FRAME.y + 0.5"
+                  :width="VEC_FRAME.w - 1"
+                  :height="VEC_FRAME.h - 1"
+                  :rx="Math.max(0, VEC_FRAME.rx - 0.5)"
+                  fill="none"
+                  stroke="rgb(255, 255, 255)"
+                  stroke-opacity="0.2"
+                  stroke-width="1"
+                />
+              </g>
+
               <!-- ONE unit control, reused for every plated box (UI-49 + 对比基线): the export
                  word is covered and redrawn, then the value (when the model carries one) and the
                  comparison badge (when a diff exists) stack under it with fixed gaps. Three rows
@@ -1457,6 +1493,17 @@ onBeforeUnmount(stopZoomAnim);
                   @pointerenter="c.hit && openPlateTip($event, c.hit.sourceKey)"
                   @pointermove="movePlateTip"
                   @pointerleave="closePlateTip"
+                />
+              </g>
+
+              <g
+                class="pr-topo__unit-control"
+                :transform="vecFrameWordTransform"
+                data-testid="unit-title-vec-frame"
+              >
+                <path
+                  :d="VEC_FRAME_WORD.d"
+                  :fill="VEC_FRAME_WORD.fill"
                 />
               </g>
 

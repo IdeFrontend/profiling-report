@@ -433,7 +433,10 @@ describe('MemoryTopologyPanel', () => {
       },
     });
     expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(319.75425, 5);
-    expect(Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'))).toBeCloseTo(366.75425, 5);
+    // SIMD (`vec`) is centred in its nested box (360, 330, 51×30), not on the old export slot.
+    const vecPlate = wrapper.get('[data-testid="plate-vec-0"]');
+    expect(Number(vecPlate.attributes('x'))).toBeCloseTo(385.5, 5);
+    expect(Number(vecPlate.attributes('y'))).toBeCloseTo(349.75425, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('y'))).toBeCloseTo(216.286, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('x'))).toBeCloseTo(114, 5);
     // L2 peak vs L2 word (114.2, 204.5) — must clear half-cap (~3.15); sample band is ~13.8u under.
@@ -1464,8 +1467,8 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l2-ub': [133.75, 159.7, 188],
       'ub-l2': [133.75, 159.6, 188],
       'l2-l1-read': [133.75, 160.1, 188],
-      'ub-vec': [315, 335.7, 361],
-      'vec-ub': [315, 335.6, 361],
+      'ub-vec': [315, 335.7, 356],
+      'vec-ub': [315, 335.6, 356],
       'l1-l0a': [217, 239.1, 262],
       'l1-l0b': [217, 239.1, 262],
       'l0a-cube': [282, 300.9, 322],
@@ -1481,16 +1484,57 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     }
   });
 
+  it('PR-MEMTOP-030: nests equal SIMT and SIMD boxes inside the VEC frame', () => {
+    const wrapper = mount(MemoryTopologyPanel, { props: { model } });
+    const frame = wrapper.get('[data-testid="vec-frame"] rect');
+    expect(frame.attributes()).toMatchObject({
+      x: '356',
+      y: '293',
+      width: '59',
+      height: '83',
+      fill: 'rgb(54,193,141)',
+    });
+    const fillOf = (id: string) => wrapper.get(`[data-testid="unit-control-${id}"] rect`);
+    const simt = fillOf('simt');
+    const simd = fillOf('vec');
+    expect(simt.attributes('width')).toBe(simd.attributes('width'));
+    expect(simt.attributes('height')).toBe(simd.attributes('height'));
+    expect(simt.attributes('x')).toBe('360');
+    expect(simd.attributes('x')).toBe('360');
+    expect(simt.attributes('y')).toBe('297');
+    expect(simd.attributes('y')).toBe('330');
+    expect(simt.attributes('fill')).toBe('rgba(255, 255, 255, 0.2)');
+    expect(simd.attributes('fill')).toBe('rgba(255, 255, 255, 0.2)');
+    const frameRight = 356 + 59;
+    const frameBottom = 293 + 83;
+    for (const inner of [simt, simd]) {
+      const x = Number(inner.attributes('x'));
+      const y = Number(inner.attributes('y'));
+      expect(x).toBeGreaterThan(356);
+      expect(y).toBeGreaterThan(293);
+      expect(x + Number(inner.attributes('width'))).toBeLessThan(frameRight);
+      expect(y + Number(inner.attributes('height'))).toBeLessThan(frameBottom);
+    }
+    const innerCx = Number(simt.attributes('x')) + Number(simt.attributes('width')) / 2;
+    expect(innerCx).toBeCloseTo(356 + 59 / 2, 5);
+    const title = wrapper.get('[data-testid="unit-title-vec-frame"]');
+    const match = (title.attributes('transform') ?? '').match(/translate\(([^ ]+) ([^)]+)\)/);
+    expect(match).not.toBeNull();
+    expect(Number(match![1]) + (396.065 + 15.784 / 2)).toBeCloseTo(385.5, 5);
+    expect(Number(match![2]) + (331.539 + 6.057 / 2)).toBeCloseTo(368, 5);
+    wrapper.unmount();
+  });
+
   it('keeps every in-box badge bound inside its own unit box', () => {
     // The sketch's nine in-box badges; only the plated three get a slot (UI-49), and each has to
     // stay inside its own box wall — these are box interiors, not the corridors between pillars.
-    // Walls measured off the export at each badge's height band: AIV × 2 `Scalar` x256–308,
-    // AIV × 2 `Vec`/SIMD x361.5–382.5 (the narrow one), AIC `Cube` x322–354.
+    // Walls are the painted box at each badge's height band: AIV × 2 `Scalar` x256–308,
+    // nested SIMT and SIMD x360–411 (centre 385.5), AIC `Cube` x322–354.
     const BOXES: Record<TopologyPlateNodeId, [number, number, number]> = {
       aiv_scalar: [256, 282.2, 308],
-      vec: [361.5, 372.1, 382.5],
+      vec: [360, 385.5, 411],
       cube: [322, 338.1, 354],
-      simt: [351, 367, 382],
+      simt: [360, 385.5, 411],
       aic_scalar: [294, 310.05, 326],
       aiv_scalar_unit: [294, 310.05, 326],
     };
@@ -1504,14 +1548,12 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     }
   });
 
-  it('shrinks an in-box badge that outgrows the narrow Vec box', () => {
-    // `100.00%` measures 31.11 units — wider than any unit box at its badge band — so each box
-    // scales it by its own wall, the 22-unit Vec box the most. Badges are not corridor values:
-    // they never consult `SLOT_MAX_W`.
-    expect(fitFontSize(31.11, 'vec', 6.3, PLATE_MAX_W)).toBeCloseTo(
-      (PLATE_MAX_W['vec']! / 31.11) * 6.3,
-      6,
-    );
+  it('shrinks an in-box badge that outgrows its unit box', () => {
+    // `100.00%` measures 31.11 units. The nested SIMT and SIMD boxes are 51 wide
+    // (bound 47), so they keep the base size. Cube and Scalar are still narrower.
+    // Badges are not corridor values: they never consult `SLOT_MAX_W`.
+    expect(fitFontSize(31.11, 'vec', 6.3, PLATE_MAX_W)).toBe(6.3);
+    expect(fitFontSize(31.11, 'simt', 6.3, PLATE_MAX_W)).toBe(6.3);
     for (const node of ['cube', 'aiv_scalar'] as const) {
       expect(fitFontSize(31.11, node, 6.3, PLATE_MAX_W), node).toBeLessThan(6.3);
       expect(fitFontSize(31.11, node, 6.3, PLATE_MAX_W), node).toBeCloseTo(
@@ -1581,14 +1623,23 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     try {
       const wrapper = mount(MemoryTopologyPanel, {
         props: {
-          model: { ...model, plates: [{ node: 'vec', label: '100.00%' }] },
+          model: {
+            ...model,
+            plates: [
+              { node: 'vec', label: '100.00%' },
+              { node: 'cube', label: '100.00%' },
+            ],
+          },
         },
       });
       await nextTick();
-      const plate = wrapper.get('[data-testid="plate-vec-0"]');
-      expect(plate.text()).toBe('100.00%');
-      const px = /font-size:\s*([\d.]+)px/.exec(plate.attributes('style') ?? '')?.[1];
-      expect(Number(px)).toBeCloseTo((PLATE_MAX_W['vec']! / 31.11) * 6.3, 4);
+      const vec = wrapper.get('[data-testid="plate-vec-0"]');
+      expect(vec.text()).toBe('100.00%');
+      // The nested SIMD box holds `100.00%` at the base size.
+      expect(vec.attributes('style') ?? '').not.toContain('font-size');
+      const cube = wrapper.get('[data-testid="plate-cube-0"]');
+      const px = /font-size:\s*([\d.]+)px/.exec(cube.attributes('style') ?? '')?.[1];
+      expect(Number(px)).toBeCloseTo((PLATE_MAX_W['cube']! / 31.11) * 6.3, 4);
     } finally {
       restore();
     }
@@ -1714,7 +1765,7 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const vecTitleY = vecTitleTy + (356.039 + 6.057 / 2);
     expect(
       (vecTitleY - 6.057 / 2 + (vecBadgeCy + (4.7 * 4) / 3 / 2)) / 2,
-    ).toBeCloseTo(362, 5);
+    ).toBeCloseTo(345, 5);
     // The peak badge anchors on the control's own centre.
     const peakRect = wrapper.get('[data-testid="topo-diff-l2-peak"] rect');
     expect(Number(peakRect.attributes('x')) + Number(peakRect.attributes('width')) / 2).toBeCloseTo(
