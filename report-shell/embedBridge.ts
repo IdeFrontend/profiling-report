@@ -10,6 +10,7 @@
  * artifact has neither global and keeps the legacy `'*'` behavior.
  */
 import type { CannbotPayload, CannbotSessions } from '../src/domain/cannbot';
+import { safeExternalHttpUrl } from '../src/ui/userGuide';
 
 export const EMBED_OUT_SOURCE = 'npu-rep-html' as const;
 export const EMBED_IN_SOURCE = 'dsh-profiling-report' as const;
@@ -143,5 +144,7 @@ export function postOpenCannwork(win?: Window): boolean {
 }
 
 export function postOpenUserGuide(url: string, win?: Window): boolean {
-  return postToParent('open-user-guide', url, win);
+  const safe = safeExternalHttpUrl(url);
+  if (!safe) return false;
+  return postToParent('open-user-guide', safe, win);
 }

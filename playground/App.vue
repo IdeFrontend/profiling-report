@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { emptyReportViewModel, loadReportSource, ProfilingReport } from '../src/index';
+import { safeExternalHttpUrl } from '../src/ui/userGuide';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
@@ -380,6 +381,11 @@ onMounted(async () => {
     status.value = 'error';
   }
 });
+
+function onOpenUserGuide(url: string) {
+  const safe = safeExternalHttpUrl(url);
+  if (safe) window.open(safe, '_blank', 'noopener,noreferrer');
+}
 </script>
 
 <template>
@@ -561,6 +567,7 @@ onMounted(async () => {
         :baseline-reports="baselineReports"
         :pick-source-workspace="pickSourceWorkspace"
         @view-full-csv="onViewFullCsv"
+        @open-user-guide="onOpenUserGuide"
         @update:baselines="onBaselinesUpdate"
         @update:baseline-rows="onBaselineRows"
       />
@@ -583,6 +590,7 @@ onMounted(async () => {
         :baseline-reports="baselineReports"
         :pick-source-workspace="pickSourceWorkspace"
         @view-full-csv="onViewFullCsv"
+        @open-user-guide="onOpenUserGuide"
         @update:baselines="onBaselinesUpdate"
         @update:baseline-rows="onBaselineRows"
       />

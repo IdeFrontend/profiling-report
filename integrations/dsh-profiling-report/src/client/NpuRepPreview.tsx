@@ -21,6 +21,7 @@ import {
   buildOpenCannworkText,
   buildOptimizeInjectText,
   flattenSessions,
+  openUserGuideUrl,
   parseOutboundMessage,
   recordSessionStatus,
   safeExternalHttpUrl,
@@ -241,8 +242,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       return
     }
     if (msg.type === 'open-user-guide') {
-      const url = safeExternalHttpUrl(msg.payload)
-      if (url) openInNewTab(url)
+      openUserGuideUrl(msg.payload, openInNewTab)
       return
     }
     if (msg.type === 'perform-optimization') {
@@ -492,7 +492,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
         className: 'dpr-frame',
         title: t('previewTitle'),
         src: phase.url,
-        sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox',
+        sandbox: 'allow-scripts',
         onLoad: onIframeLoad,
       }),
       chrome,
