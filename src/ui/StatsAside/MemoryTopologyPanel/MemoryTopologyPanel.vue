@@ -431,7 +431,7 @@ function onContextMenu(e: MouseEvent) {
   // UI-35's gesture is the diagram's. The bar sits inside this panel too, so a right-click on a
   // control — or on the strip between them — would otherwise open the memory CSV overlay on top
   // of the chrome that was clicked. (`?.closest` also covers a non-Element target.)
-  if ((e.target as Element | null)?.closest?.('.pr-topo__bar')) return;
+  if ((e.target as Element | null)?.closest?.('.pr-topo__controls')) return;
   if (props.openDetailsOnContextmenu) emit('open-details');
 }
 
@@ -1529,110 +1529,119 @@ onBeforeUnmount(stopZoomAnim);
       </div>
     </div>
 
-    <!-- Zoom / fullscreen bar (design: `v930-sim/memory-topology-zoom` 内存负载分析 controls). The whole bar hides with
-         the chrome it scales — a zoom control over a failed asset is dead chrome. -->
+    <!-- Zoom / fullscreen (design: MemoryLoadAnalysisZoomFullscreen `缩放控件` + `放大全屏`).
+         Frosted strip holds − / % / + / 定位; 全屏 is a sibling 28×28 chip. Hides with failed chrome. -->
     <div
       v-if="!chromeFailed"
-      class="pr-topo__bar"
+      class="pr-topo__controls"
       data-testid="topology-controls"
     >
-      <button
-        type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-out"
-        :aria-label="t('zoomOut', locale)"
-        :title="t('zoomOut', locale)"
-        :disabled="zoom <= zoomMin"
-        @click="stepZoom(-1)"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          aria-hidden="true"
+      <div class="pr-topo__bar">
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-out"
+          :aria-label="t('zoomOut', locale)"
+          :title="t('zoomOut', locale)"
+          :disabled="zoom <= zoomMin"
+          @click="stepZoom(-1)"
         >
-          <path
-            d="M3 8h10"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
+          <!-- Design asset 496_52984 — filled rounded minus bar. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <rect
+              x="0.25"
+              y="6.25"
+              width="13.5"
+              height="1.5"
+              rx="0.75"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
 
-      <span
-        class="pr-topo__zoom"
-        data-testid="topology-zoom-percent"
-        aria-live="polite"
-      >{{ zoomPct }}</span>
+        <span
+          class="pr-topo__zoom"
+          data-testid="topology-zoom-percent"
+          aria-live="polite"
+        >{{ zoomPct }}</span>
 
-      <button
-        type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-in"
-        :aria-label="t('zoomIn', locale)"
-        :title="t('zoomIn', locale)"
-        :disabled="zoom >= zoomMax"
-        @click="stepZoom(1)"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          aria-hidden="true"
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-in"
+          :aria-label="t('zoomIn', locale)"
+          :title="t('zoomIn', locale)"
+          :disabled="zoom >= zoomMax"
+          @click="stepZoom(1)"
         >
-          <path
-            d="M8 3v10M3 8h10"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
+          <!-- Design asset 496_52982 — filled rounded plus. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
 
-      <button
-        type="button"
-        class="pr-topo__ctrl pr-topo__ctrl--accent"
-        data-testid="topology-zoom-fit"
-        :aria-label="t('zoomFit', locale)"
-        :title="t('zoomFit', locale)"
-        @click="fitZoom"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
+        <span
+          class="pr-topo__bar-sep"
           aria-hidden="true"
+        />
+
+        <button
+          type="button"
+          class="pr-topo__ctrl pr-topo__ctrl--accent"
+          data-testid="topology-zoom-fit"
+          :aria-label="t('zoomFit', locale)"
+          :title="t('zoomFit', locale)"
+          @click="fitZoom"
         >
-          <path
-            d="M8 1.4 14.6 8 8 14.6 1.4 8Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linejoin="round"
-          />
-          <circle
-            cx="8"
-            cy="8"
-            r="2.6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.3"
-          />
-        </svg>
-      </button>
+          <!-- Design `定位` pin (496_52985), accent stroke. -->
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.07 6.5C2.07 10.8 8 15.33 8 15.33s5.93-4.53 5.93-8.83C13.93 3.22 11.27.67 8 .67S2.07 3.22 2.07 6.5Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+            <circle
+              cx="8"
+              cy="6.6"
+              r="1.87"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+          </svg>
+        </button>
+      </div>
 
       <button
         v-if="showFullscreen"
         type="button"
-        class="pr-topo__ctrl"
+        class="pr-topo__ctrl pr-topo__ctrl--tile"
         data-testid="topology-fullscreen"
         :aria-label="t('fullscreen', locale)"
         :title="t('fullscreen', locale)"
         @click="emit('open-fullscreen')"
       >
+        <!-- Design `放大全屏` / ic_public_expand (496_52989) — four corner expand arrows. -->
         <svg
           viewBox="0 0 16 16"
           width="16"
@@ -1640,21 +1649,8 @@ onBeforeUnmount(stopZoomAnim);
           aria-hidden="true"
         >
           <path
-            d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <rect
-            x="5"
-            y="5"
-            width="6"
-            height="6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
+            d="M.42 1.17V5.6c0 .42.33.75.75.75s.75-.33.75-.75V2.98L7.3 8.03a.75.75 0 0 0 1.06-1.06L2.98 1.92h2.62c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H1.17c-.1 0-.2.02-.29.05a.75.75 0 0 0-.46.46c-.03.09-.05.19-.05.29Zm9.98 0h4.43c.21 0 .38.07.53.22.07.07.13.16.17.24.03.09.05.19.05.29v4.43c0 .42-.33.75-.75.75s-.75-.33-.75-.75V2.98L9.03 7.03A.75.75 0 1 1 7.97 5.97l4.05-4.05h-2.62c-.42 0-.75-.33-.75-.75s.33-.75.75-.75ZM7.03 8.97a.75.75 0 0 1 0 1.06L2.98 14.08h2.62c.42 0 .75.33.75.75s-.33.75-.75.75H1.17c-.1 0-.2-.02-.29-.05a.75.75 0 0 1-.46-.46.75.75 0 0 1-.05-.29v-4.43c0-.42.33-.75.75-.75s.75.33.75.75v2.62l4.05-4.05a.75.75 0 0 1 1.06 0Zm1.94 0 4.05 4.05h-2.62c-.42 0-.75.33-.75.75s.33.75.75.75h4.43c.21 0 .38-.07.53-.22.15-.15.22-.32.22-.53v-4.43c0-.42-.33-.75-.75-.75s-.75.33-.75.75v2.62L9.03 8.97a.75.75 0 0 0-1.06 0Z"
+            fill="currentColor"
           />
         </svg>
       </button>
@@ -1797,15 +1793,34 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
-/* Zoom / fullscreen bar. Dark `#313131` lift / light F3 on white (1230 缩放控件). */
-.pr-topo__bar {
+/* Zoom + fullscreen row (930 `缩放控件` + `放大全屏`). Sits at the panel's end. */
+.pr-topo__controls {
   align-self: flex-end;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 3px 8px;
-  background: var(--pr-topo-bar, #313131);
-  border-radius: 4px;
+  gap: 8px;
+}
+
+/* Frosted strip — arkUIDSL: bg `#0DFFFFFF`, radius 6, height 28, blur 12, shadow.
+ * Light theme swaps `--pr-topo-bar` to solid F3 (1230). */
+.pr-topo__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
+  border-radius: 6px;
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.pr-topo__bar-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  flex: 0 0 auto;
 }
 
 .pr-topo__ctrl {
@@ -1813,8 +1828,8 @@ onBeforeUnmount(stopZoomAnim);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -1826,7 +1841,7 @@ onBeforeUnmount(stopZoomAnim);
 
 .pr-topo__ctrl:hover:not(:disabled) {
   color: var(--pr-topo-bar-ink-hover, #ffffff);
-  background: var(--pr-surface-hover);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .pr-topo__ctrl:disabled {
@@ -1834,13 +1849,30 @@ onBeforeUnmount(stopZoomAnim);
   cursor: default;
 }
 
-/* The design marks the fit control with the accent, the way the mockup's strip does. */
+/* Design marks 适应窗口 (`定位`) with accent blue `#317AF7`. */
 .pr-topo__ctrl--accent {
-  color: var(--pr-playhead, #3078f0);
+  color: var(--pr-playhead, #317af7);
 }
 
 .pr-topo__ctrl--accent:hover:not(:disabled) {
   color: var(--pr-topo-accent-hover, #5a9bff);
+  background: rgba(49, 122, 247, 0.12);
+}
+
+/* Sibling 28×28 chip for 全屏 — same frosted recipe as the strip. */
+.pr-topo__ctrl--tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.pr-topo__ctrl--tile:hover:not(:disabled) {
+  color: var(--pr-topo-bar-ink-hover, #ffffff);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .pr-topo__zoom {
