@@ -1750,7 +1750,13 @@ async function reimportBaselineSourceWorkspace() {
   }
   if (!picked || disposed) return;
   const currentRow = compareRow.value;
-  if (!currentRow || currentRow.baselineId !== row.baselineId) return;
+  if (
+    !currentRow ||
+    currentRow.baselineId !== row.baselineId ||
+    props.baselineReports?.[row.baselineId]?.report !== pack
+  ) {
+    return;
+  }
   baselineWorkspaceFiles = mergeWorkspaceFiles([], picked);
   baselineWorkspaceResolve = workspaceSourceResolver({ files: baselineWorkspaceFiles });
   baselineWorkspacePackId = row.baselineId;
@@ -3779,6 +3785,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   gap: 20px;
   width: 488px;
   max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
   padding: 16px 20px 20px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 16px;
@@ -3862,8 +3870,10 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 .pr-source-mismatch__files {
   display: flex;
   flex-direction: column;
+  max-height: 220px;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 

@@ -3448,6 +3448,8 @@ describe('ProfilingReport scaffold', () => {
     expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*user-select:\s*text/);
     expect(src).toMatch(/\.pr-source-mismatch__path\s*\{[^}]*scrollbar-width:\s*none/);
     expect(src).not.toMatch(/\.pr-source-mismatch__path\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(src).toMatch(/\.pr-source-mismatch\s*\{[^}]*max-height:\s*calc\(100% - 32px\)/);
+    expect(src).toMatch(/\.pr-source-mismatch\s*\{[^}]*overflow-y:\s*auto/);
 
     // Modal guard: WASD must not zoom / pan the timeline behind the dialog.
     const span = () => wrapper.vm.viewState.endTime - wrapper.vm.viewState.startTime;
