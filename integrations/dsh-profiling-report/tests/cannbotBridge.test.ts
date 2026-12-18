@@ -10,6 +10,7 @@ import {
   IFRAME_SOURCE,
   parseOutboundMessage,
   recordSessionStatus,
+  safeExternalHttpUrl,
   sessionKey,
 } from '../src/client/cannbotBridge.ts'
 
@@ -38,6 +39,27 @@ test('parseOutboundMessage accepts npu-rep-html envelopes only', () => {
   })
   assert.equal(msg?.type, 'cannbot-request')
   assert.deepEqual(msg?.payload, { scope: 'compute' })
+  const guide = parseOutboundMessage({
+    source: IFRAME_SOURCE,
+    v: 1,
+    type: 'open-user-guide',
+    payload: 'https://example.test/guide',
+  })
+  assert.equal(guide?.type, 'open-user-guide')
+  assert.equal(guide?.payload, 'https://example.test/guide')
+})
+
+test('safeExternalHttpUrl accepts only non-empty http(s) URLs', () => {
+  assert.equal(safeExternalHttpUrl('https://example.test/guide'), 'https://example.test/guide')
+  assert.equal(safeExternalHttpUrl(' http://example.test/guide '), 'http://example.test/guide')
+  assert.equal(safeExternalHttpUrl(''), null)
+  assert.equal(safeExternalHttpUrl('   '), null)
+  assert.equal(safeExternalHttpUrl(null), null)
+  assert.equal(safeExternalHttpUrl(42), null)
+  assert.equal(safeExternalHttpUrl('javascript:alert(1)'), null)
+  assert.equal(safeExternalHttpUrl('file:///etc/passwd'), null)
+  assert.equal(safeExternalHttpUrl('data:text/html,hi'), null)
+  assert.equal(safeExternalHttpUrl('/relative/path'), null)
 })
 
 test('inbound helpers use dsh-profiling-report source', () => {

@@ -23,6 +23,7 @@ import {
   flattenSessions,
   parseOutboundMessage,
   recordSessionStatus,
+  safeExternalHttpUrl,
   sessionKey,
   utf8Bytes,
   type CannbotSessionStatus,
@@ -134,6 +135,10 @@ function localeToFlag(locale?: string): string {
   return 'en'
 }
 
+function openInNewTab(url: string): void {
+  try { window.open(url, '_blank', 'noopener,noreferrer') } catch { /* ignore */ }
+}
+
 export function NpuRepPreview(props: PreviewProps): ReactNode {
   const {
     filePath,
@@ -235,6 +240,11 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       setPending({ kind: 'open', text: buildOpenCannworkText() })
       return
     }
+    if (msg.type === 'open-user-guide') {
+      const url = safeExternalHttpUrl(msg.payload)
+      if (url) openInNewTab(url)
+      return
+    }
     if (msg.type === 'perform-optimization') {
       const payload = (msg.payload && typeof msg.payload === 'object'
         ? msg.payload
@@ -303,7 +313,8 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
         handleOutbound({ source: 'npu-rep-html', v: 1, type: 'open-cannwork' })
       },
       onOpenUserGuide: (url) => {
-        try { window.open(url, '_blank', 'noopener,noreferrer') } catch { /* ignore */ }
+        const safe = safeExternalHttpUrl(url)
+        if (safe) openInNewTab(safe)
       },
       onViewFullCsv: (payload) => {
         try {
@@ -481,7 +492,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
         className: 'dpr-frame',
         title: t('previewTitle'),
         src: phase.url,
-        sandbox: 'allow-scripts',
+        sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox',
         onLoad: onIframeLoad,
       }),
       chrome,

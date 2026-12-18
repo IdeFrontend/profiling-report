@@ -14,6 +14,7 @@ export type OutboundType =
   | 'open-cannbot-stop'
   | 'perform-optimization'
   | 'open-cannwork'
+  | 'open-user-guide'
 
 export interface OutboundMessage {
   source: typeof IFRAME_SOURCE
@@ -32,10 +33,24 @@ export function parseOutboundMessage(data: unknown): OutboundMessage | null {
     && type !== 'open-cannbot-stop'
     && type !== 'perform-optimization'
     && type !== 'open-cannwork'
+    && type !== 'open-user-guide'
   ) {
     return null
   }
   return msg as unknown as OutboundMessage
+}
+
+/** Accept only non-empty http(s) URLs for host-opened links. */
+export function safeExternalHttpUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (raw === '') return null
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? raw : null
+  } catch {
+    return null
+  }
 }
 
 export function buildInboundSessions(sessions: CannbotSessions, token?: string): unknown {
