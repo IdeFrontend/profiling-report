@@ -56,6 +56,46 @@ type AutoscrollSnapshot = {
   cardTop: number | null;
 };
 
+/** Resolve after scrollTop stays unchanged for two frames above a minimum. */
+async function waitForSettledScroll(
+  locator: Locator,
+  minTop: number,
+  timeoutMs = 8000,
+): Promise<number> {
+  return locator.evaluate(
+    (el, { min, timeout }) =>
+      new Promise<number>((resolve, reject) => {
+        const started = performance.now();
+        let last = (el as HTMLElement).scrollTop;
+        let stable = 0;
+        const tick = () => {
+          const top = (el as HTMLElement).scrollTop;
+          stable = top > min && top === last ? stable + 1 : 0;
+          last = top;
+          if (stable >= 2) {
+            resolve(top);
+            return;
+          }
+          if (performance.now() - started > timeout) {
+            reject(new Error(`lane-gutter scrollTop ${top} did not settle above ${min}`));
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { min: minTop, timeout: timeoutMs },
+  );
+}
+
+async function readMultiSelectCount(page: Page): Promise<number> {
+  const count = page.getByTestId('multi-select-count');
+  if ((await count.count()) === 0) return 0;
+  const text = await count.first().textContent();
+  const match = /\d+/.exec(text ?? '');
+  return match ? Number(match[0]) : 0;
+}
+
 /** Sample gutter scroll, marquee anchor rect and a matched card strip from one frame. */
 async function snapshotAutoscroll(page: Page, cardId: string | null): Promise<AutoscrollSnapshot> {
   return page.evaluate((wantedCardId) => {
@@ -804,6 +844,8 @@ test.describe('PR-E2E feature paths', () => {
     await page.mouse.move(box.x + box.width / 2, box.y + 200);
     // Stay within the card strip overscan so every mounted strip has a gutter pair.
     for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 80);
+    const settledTop = await waitForSettledScroll(gutter, 100);
+    expect(settledTop).toBeGreaterThan(100);
 
     const sample = await page.evaluate(() => {
       const g = document.querySelector('[data-testid="lane-gutter"]') as HTMLElement | null;
@@ -885,6 +927,8 @@ test.describe('PR-E2E feature paths', () => {
     await waitForStableHeight(wrap);
     box = (await wrap.boundingBox())!;
     await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.move(box.x + 140, box.y + box.height - 80, { steps: 4 });
+    const selectedBeforeScroll = await readMultiSelectCount(page);
     // Enter the bottom edge band, then sample before/after while the pointer stays
     // below the anchor so the rect top is always the content-anchored edge.
     await page.mouse.move(box.x + 140, box.y + box.height - 8, { steps: 4 });
@@ -897,6 +941,9 @@ test.describe('PR-E2E feature paths', () => {
       before.scrollTop,
       { timeout: 8000 },
     );
+    await expect
+      .poll(() => readMultiSelectCount(page), { timeout: 8000 })
+      .toBeGreaterThan(selectedBeforeScroll);
     const after = await snapshotAutoscroll(page, before.cardId);
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
     expect(after.rectVisible).toBe(true);
@@ -912,7 +959,12 @@ test.describe('PR-E2E feature paths', () => {
     expect(Math.abs(cardDelta - scrollDelta)).toBeLessThanOrEqual(1);
     await page.mouse.up();
     await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('[data-testid^="multi-select-row-"]').first()).toBeVisible();
+    await expect
+      .poll(() => readMultiSelectCount(page), { timeout: 15_000 })
+      .toBeGreaterThan(selectedBeforeScroll);
+    const rows = page.locator('[data-testid^="multi-select-row-"]');
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeGreaterThan(1);
   });
 });
 

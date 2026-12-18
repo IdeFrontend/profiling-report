@@ -16,7 +16,7 @@ The playground gelu fixture loads the real embedded Source/SASS in `data/gelu.np
 
 **Playground wiring.** [`playground/App.vue`](../../playground/App.vue) maps `?fixture=gelu` to `/data/gelu.npu-rep` in its file fixture table. On mount the app fetches `/data/gelu.npu-rep` and passes the raw bytes to `ProfilingReport` as **source** with **allowHtmlExport** (`allow-html-export`) enabled, so `export-html` stays available.
 
-**Embedded source.** The committed gelu pack embeds `/demo/gelu_custom.cpp` in `SourceFiles.csv` with instruction metrics for Cross-Instruction Bank Conflicts and SIMD stall sampling. Assembly text comes from `AsmMetrics.csv` (`Assembly[abi:emulate]`). The Source tab shows that real packed text instead of placeholder paths such as `data/scripts/unpack_rep.py` or `gelu.README.md`.
+**Embedded source.** The committed gelu pack embeds `/demo/gelu_custom.cpp` in `SourceFiles.csv` with instruction metrics for Cross-Instruction Bank Conflicts and SIMD stall sampling. `AsmMetrics.csv` carries no Assembly column; the adapter maps its `InstrName` rows to `Assembly[abi:emulate]`. The Source tab shows that real packed text instead of placeholder paths such as `data/scripts/unpack_rep.py` or `gelu.README.md`.
 
 **Workspace pick.** The playground keeps the generic `pickSourceWorkspace` host hook; it fills only missing-embed placeholders and never replaces packed source text.
 

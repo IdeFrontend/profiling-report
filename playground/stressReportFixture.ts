@@ -5,6 +5,7 @@ import type {
   MemoryHeatmapBlock,
   MemoryHeatmapUnit,
   MemoryTopologyModel,
+  MemoryTopologyPlate,
   PerformanceHintItem,
   PipeOccupancyItem,
   ReportCapability,
@@ -31,19 +32,19 @@ interface UnitInfo {
 
 const PIPE_SIDE_DEFS = {
   cube: [
-    { id: 'cube', label: 'Cube', pipe: 'CUBE', colorKey: 'cube', fallback: 0.68 },
-    { id: 'mte2', label: 'MTE2', pipe: 'MTE2', colorKey: 'mte2', fallback: 0.57 },
-    { id: 'mte1', label: 'MTE1', pipe: 'MTE1', colorKey: 'mte1', fallback: 0.52 },
-    { id: 'fixp', label: 'FixP', pipe: 'FIXP', colorKey: 'fixp', fallback: 0.41 },
-    { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', colorKey: 'scalar', fallback: 0.36 },
-    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', colorKey: 'default', fallback: 0.12 },
+    { id: 'cube', label: 'Cube', pipe: 'CUBE', column: 'aic_cube_ratio', colorKey: 'cube', fallback: 0.68 },
+    { id: 'mte2', label: 'MTE2', pipe: 'MTE2', column: 'aic_mte2_ratio', colorKey: 'mte2', fallback: 0.57 },
+    { id: 'mte1', label: 'MTE1', pipe: 'MTE1', column: 'aic_mte1_ratio', colorKey: 'mte1', fallback: 0.52 },
+    { id: 'fixp', label: 'FixP', pipe: 'FIXP', column: 'aic_fixpipe_ratio', colorKey: 'fixp', fallback: 0.41 },
+    { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', column: 'aic_scalar_ratio', colorKey: 'scalar', fallback: 0.36 },
+    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', column: '', colorKey: 'default', fallback: 0.12 },
   ],
   vector: [
-    { id: 'vector', label: 'Vector', pipe: 'ALL', colorKey: 'vector', fallback: 0.61 },
-    { id: 'mte2', label: 'MTE2', pipe: 'MTE2', colorKey: 'mte2', fallback: 0.49 },
-    { id: 'mte3', label: 'MTE3', pipe: 'MTE3', colorKey: 'mte3', fallback: 0.44 },
-    { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', colorKey: 'scalar', fallback: 0.33 },
-    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', colorKey: 'default', fallback: 0.1 },
+    { id: 'vector', label: 'Vector', pipe: 'ALL', column: 'aiv_vec_ratio', colorKey: 'vector', fallback: 0.61 },
+    { id: 'mte2', label: 'MTE2', pipe: 'MTE2', column: 'aiv_mte2_ratio', colorKey: 'mte2', fallback: 0.49 },
+    { id: 'mte3', label: 'MTE3', pipe: 'MTE3', column: 'aiv_mte3_ratio', colorKey: 'mte3', fallback: 0.44 },
+    { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', column: 'aiv_scalar_ratio', colorKey: 'scalar', fallback: 0.33 },
+    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', column: '', colorKey: 'default', fallback: 0.1 },
   ],
 } as const;
 
@@ -92,13 +93,31 @@ function pipeRatio(
   return clampUtil(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
-function buildPipeOccupancy(units: UnitInfo[], durationUs: number): PipeOccupancyItem[] {
+function meanColumn(
+  table: CsvTableModel | undefined,
+  column: string,
+): number | undefined {
+  if (!table || !column) return undefined;
+  const values = table.rows
+    .map((row) => Number(row[column]))
+    .filter((value) => Number.isFinite(value));
+  if (values.length === 0) return undefined;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function buildPipeOccupancy(
+  units: UnitInfo[],
+  durationUs: number,
+  pipeTable?: CsvTableModel,
+): PipeOccupancyItem[] {
   const items: PipeOccupancyItem[] = [];
   for (const side of ['cube', 'vector'] as const) {
     const unitMatch = (name: string) =>
       side === 'cube' ? /^cube/i.test(name) : /^vec/i.test(name);
     for (const def of PIPE_SIDE_DEFS[side]) {
-      const ratio = round4(pipeRatio(units, unitMatch, def.pipe, def.fallback));
+      const ratio = round4(
+        clampUtil(meanColumn(pipeTable, def.column) ?? pipeRatio(units, unitMatch, def.pipe, def.fallback)),
+      );
       items.push({
         id: `${side}:${def.id}`,
         label: def.label,
@@ -166,6 +185,8 @@ function buildCsvTables(
     gmReadBw: number;
     gmWriteBw: number;
   },
+  pipeRatios: Record<string, number>,
+  simtRatio: number,
 ): {
   computeTables: CsvTableModel[];
   memoryTables: CsvTableModel[];
@@ -185,6 +206,7 @@ function buildCsvTables(
       'aiv_mte2_ratio',
       'aiv_mte3_ratio',
       'aiv_scalar_ratio',
+      'aiv_simt_ratio',
     ],
     'ArithmeticUtilization.csv': [
       'block_id',
@@ -237,17 +259,20 @@ function buildCsvTables(
     const blockId = blockIds[i]!;
     const factor = round4((0.9 + (blocks % 7) * 0.015 + (i % 7) * 0.02) * unitFactor);
     const f = (v: number) => round4(clampUtil(v * factor)).toFixed(4);
+    const pipeFactor = round4(0.94 + (i % 7) * 0.02);
+    const pf = (v: number) => round4(clampUtil(v * pipeFactor)).toFixed(4);
     rowsByTable['PipeUtilization.csv']!.push({
       block_id: blockId,
-      aic_cube_ratio: f(0.68),
-      aic_mte1_ratio: f(0.52),
-      aic_mte2_ratio: f(0.57),
-      aic_fixpipe_ratio: f(0.41),
-      aic_scalar_ratio: f(0.36),
-      aiv_vec_ratio: f(0.61),
-      aiv_mte2_ratio: f(0.49),
-      aiv_mte3_ratio: f(0.44),
-      aiv_scalar_ratio: f(0.33),
+      aic_cube_ratio: pf(pipeRatios['cube:cube'] ?? 0.68),
+      aic_mte1_ratio: pf(pipeRatios['cube:mte1'] ?? 0.52),
+      aic_mte2_ratio: pf(pipeRatios['cube:mte2'] ?? 0.57),
+      aic_fixpipe_ratio: pf(pipeRatios['cube:fixp'] ?? 0.41),
+      aic_scalar_ratio: pf(pipeRatios['cube:scalar'] ?? 0.36),
+      aiv_vec_ratio: pf(pipeRatios['vector:vector'] ?? 0.61),
+      aiv_mte2_ratio: pf(pipeRatios['vector:mte2'] ?? 0.49),
+      aiv_mte3_ratio: pf(pipeRatios['vector:mte3'] ?? 0.44),
+      aiv_scalar_ratio: pf(pipeRatios['vector:scalar'] ?? 0.33),
+      aiv_simt_ratio: pf(simtRatio),
     });
     rowsByTable['ArithmeticUtilization.csv']!.push({
       block_id: blockId,
@@ -430,10 +455,56 @@ function buildRoofline(scale: number): RooflineViewModel {
   };
 }
 
-function buildMemoryTopology(scale: number): MemoryTopologyModel {
+function tableMean(
+  tables: CsvTableModel[],
+  fileName: string,
+  column: string,
+): number | undefined {
+  return meanColumn(
+    tables.find((table) => table.fileName === fileName),
+    column,
+  );
+}
+
+function formatGbs(value: number): string {
+  return `${value.toFixed(2)} GB/s`;
+}
+
+function formatPlate(node: MemoryTopologyPlate['node'], pct: number): MemoryTopologyPlate {
+  const value = Number(pct.toFixed(2));
+  return { node, label: `${value.toFixed(2)}%`, value };
+}
+
+function buildMemoryTopology(
+  scale: number,
+  summary: SummaryMetrics,
+  computeTables: CsvTableModel[],
+  memoryTables: CsvTableModel[],
+  pipeOccupancy: PipeOccupancyItem[],
+): MemoryTopologyModel {
   const l2PeakPct = 72 + scale * 0.35;
-  const cubePct = 60 + scale * 0.3;
-  const vecPct = 52 + scale * 0.3;
+  const gmReadBw = summary.gmReadBw ?? 0;
+  const aicReadBw =
+    tableMean(memoryTables, 'Memory.csv', 'aic_main_mem_read_bw(GB/s)') ?? gmReadBw;
+  const aivReadBw =
+    tableMean(memoryTables, 'Memory.csv', 'aiv_main_mem_read_bw(GB/s)') ?? gmReadBw;
+  const aivWriteBw =
+    tableMean(memoryTables, 'Memory.csv', 'aiv_main_mem_write_bw(GB/s)') ??
+    (summary.gmWriteBw ?? 0);
+  const l0aReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0a_read_bw(GB/s)') ?? 0;
+  const l0bReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0b_read_bw(GB/s)') ?? 0;
+  const ubReadBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_read_bw(GB/s)') ?? 0;
+  const ubWriteBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_write_bw(GB/s)') ?? 0;
+  const simtRatio =
+    tableMean(computeTables, 'PipeUtilization.csv', 'aiv_simt_ratio') ?? 0;
+  const ratioById = (id: string) =>
+    pipeOccupancy.find((item) => item.id === id)?.ratio ?? 0;
+  const pipePct = (id: string) => ratioById(id) * 100;
+  const cubePct = pipePct('cube:cube');
+  const vecPct = pipePct('vector:vector');
+  const aicScalarPct = pipePct('cube:scalar');
+  const aivScalarPct = pipePct('vector:scalar');
+  const simtPct = simtRatio * 100;
   return {
     nodes: [
       { id: 'gm', label: 'GM' },
@@ -454,22 +525,27 @@ function buildMemoryTopology(scale: number): MemoryTopologyModel {
       { id: 'simt', label: 'SIMT' },
     ],
     edges: [
-      { id: 'gm-l2', from: 'gm', to: 'l2', label: '900 GB/s' },
-      { id: 'l2-mte2', from: 'l2', to: 'mte2', label: '480 GB/s' },
-      { id: 'l2-mte3', from: 'l2', to: 'mte3', label: '420 GB/s' },
-      { id: 'mte2-l1', from: 'mte2', to: 'l1', label: '480 GB/s' },
-      { id: 'mte1-l0a', from: 'mte1', to: 'l0a', label: '360 GB/s' },
-      { id: 'mte1-l0b', from: 'mte1', to: 'l0b', label: '320 GB/s' },
-      { id: 'cube-fixp', from: 'cube', to: 'fixp', label: '512 GOps/s' },
-      { id: 'l2-ub', from: 'l2', to: 'ub', label: '420 GB/s' },
-      { id: 'ub-vec', from: 'ub', to: 'vec', label: '380 GB/s' },
+      { id: 'gm-l2', from: 'gm', to: 'l2', label: formatGbs(gmReadBw) },
+      { id: 'l2-mte2', from: 'l2', to: 'mte2', label: formatGbs(aicReadBw) },
+      { id: 'l2-mte3', from: 'l2', to: 'mte3', label: formatGbs(aivWriteBw) },
+      { id: 'mte2-l1', from: 'mte2', to: 'l1', label: formatGbs(aivReadBw) },
+      { id: 'mte1-l0a', from: 'mte1', to: 'l0a', label: formatGbs(l0aReadBw) },
+      { id: 'mte1-l0b', from: 'mte1', to: 'l0b', label: formatGbs(l0bReadBw) },
+      {
+        id: 'cube-fixp',
+        from: 'cube',
+        to: 'fixp',
+        label: `${(summary.aicFlops ?? 0).toFixed(2)} TOps/s`,
+      },
+      { id: 'l2-ub', from: 'l2', to: 'ub', label: formatGbs(ubReadBw) },
+      { id: 'ub-vec', from: 'ub', to: 'vec', label: formatGbs(ubWriteBw) },
     ],
     plates: [
-      { node: 'cube', label: `${cubePct.toFixed(2)}%`, value: cubePct },
-      { node: 'vec', label: `${vecPct.toFixed(2)}%`, value: vecPct },
-      { node: 'aic_scalar', label: '36.00%', value: 36 },
-      { node: 'aiv_scalar', label: '33.00%', value: 33 },
-      { node: 'simt', label: '24.00%', value: 24 },
+      formatPlate('cube', cubePct),
+      formatPlate('vec', vecPct),
+      formatPlate('aic_scalar', aicScalarPct),
+      formatPlate('aiv_scalar', aivScalarPct),
+      formatPlate('simt', simtPct),
     ],
   };
 }
@@ -548,7 +624,7 @@ function buildHardwareDetails(summary: SummaryMetrics): ReportViewModel['hardwar
         title: 'Memory',
         fields: [
           { key: 'GM Capacity', value: '64 GB' },
-          { key: 'GM Peak BW', value: '1600 GB/s' },
+          { key: 'GM Peak BW', value: `${summary.gmBwTheoreticalGBs ?? 1600} GB/s` },
           { key: 'L2 Cache', value: '192 MB' },
           { key: 'UB Size', value: '192 KB' },
         ],
@@ -657,12 +733,24 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     parallelBalance: round4(0.54 + scale * 0.005),
   };
 
-  const { computeTables, memoryTables, csvTexts } = buildCsvTables(blockCount, unitFactor, durationUs, {
-    aicFlops,
-    aivFlops,
-    gmReadBw,
-    gmWriteBw,
-  });
+  const initialPipeOccupancy = buildPipeOccupancy(units, durationUs);
+  const pipeRatios = Object.fromEntries(
+    initialPipeOccupancy.map((item) => [item.id, item.ratio]),
+  );
+  const simtRatio = clampUtil(0.18 + scale * 0.002);
+  const { computeTables, memoryTables, csvTexts } = buildCsvTables(
+    blockCount,
+    unitFactor,
+    durationUs,
+    { aicFlops, aivFlops, gmReadBw, gmWriteBw },
+    pipeRatios,
+    simtRatio,
+  );
+  const pipeOccupancy = buildPipeOccupancy(
+    units,
+    durationUs,
+    computeTables.find((table) => table.fileName === 'PipeUtilization.csv'),
+  );
   const operatorRows: ReportOperatorRow[] = units.length > 0
     ? units.map(({ card, core, unit, pipes }) => ({
         opName: `${card.name}/${core.name}/${unit.name}`,
@@ -686,7 +774,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
   const report: ReportViewModel = {
     profile: 'compute',
     summary,
-    pipeOccupancy: buildPipeOccupancy(units, durationUs),
+    pipeOccupancy,
     overviewSeries: buildOverviewSeries(model, scale),
     operatorRows,
     computeTables,
@@ -696,7 +784,13 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     computeCard: buildComputeCard(summary),
     roofline: buildRoofline(scale),
     hardwareDetails: buildHardwareDetails(summary),
-    memoryTopology: buildMemoryTopology(scale),
+    memoryTopology: buildMemoryTopology(
+      scale,
+      summary,
+      computeTables,
+      memoryTables,
+      pipeOccupancy,
+    ),
     memoryHeatmap: { units: buildMemoryHeatmap(scale) },
     performanceHints: buildPerformanceHints(),
     summaryCategories: buildSummaryCategories(computeTables, memoryTables),
