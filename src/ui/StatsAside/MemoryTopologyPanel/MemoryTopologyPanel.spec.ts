@@ -1480,6 +1480,10 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l2-peak': [94, 114.1, 133.75],
     };
     expect(Object.keys(SLOT_MAX_W).sort()).toEqual(Object.keys(CORRIDORS).sort());
+    // The VEC frame's right wall (x356) is nearer than the UB wall for these two
+    // slots: 2 × (356 − centre) − 2 air − 1.5 AA.
+    expect(SLOT_MAX_W['ub-vec']).toBe(37.1);
+    expect(SLOT_MAX_W['vec-ub']).toBe(37.3);
     for (const [slot, [left, centre, right]] of Object.entries(CORRIDORS)) {
       const half = SLOT_MAX_W[slot]! / 2;
       expect(centre - half, `${slot} left`).toBeGreaterThanOrEqual(left);
