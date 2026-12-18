@@ -27,10 +27,25 @@ ROOFLINE_TABLES = (
     "RooflineBandwidthPeaks.csv",
     "RooflineMetadata.csv",
 )
-COMPUTE_ADDED = (
-    "PipeUtilizationHist.csv",
+COMPUTE_COPIED = (
     "MemoryHeatmapLayout.csv",
     "MemoryHeatmapCells.csv",
+)
+PIPE_HIST_COLUMNS = (
+    ("CUBE", "AIC", "aic_cube_ratio"),
+    ("FIXP", "AIC", "aic_fixpipe_ratio"),
+    ("MTE1", "AIC", "aic_mte1_ratio"),
+    ("MTE2", "AIC", "aic_mte2_ratio"),
+    ("MTE3", "AIC", "aic_mte3_ratio"),
+    ("SCALAR", "AIC", "aic_scalar_ratio"),
+    ("SIMD", "AIV0", "aiv_vec_ratio"),
+    ("SIMD", "AIV1", "aiv_vec_ratio"),
+    ("MTE2", "AIV0", "aiv_mte2_ratio"),
+    ("MTE2", "AIV1", "aiv_mte2_ratio"),
+    ("MTE3", "AIV0", "aiv_mte3_ratio"),
+    ("MTE3", "AIV1", "aiv_mte3_ratio"),
+    ("SCALAR", "AIV0", "aiv_scalar_ratio"),
+    ("SCALAR", "AIV1", "aiv_scalar_ratio"),
 )
 
 
@@ -151,14 +166,32 @@ def build_emulate(work):
     return emulate_dir
 
 
+def write_pipe_histogram(op_dir):
+    source_path = op_dir / "PipeUtilization.csv"
+    with source_path.open("r", encoding="utf-8", newline="") as handle:
+        rows = [row for row in csv.DictReader(handle) if any(row.values())]
+    means = {}
+    for _, _, column in PIPE_HIST_COLUMNS:
+        if column not in means:
+            means[column] = sum(float(row[column]) for row in rows) / len(rows)
+    with (op_dir / "PipeUtilizationHist.csv").open(
+        "w", encoding="utf-8", newline=""
+    ) as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["PipeName", "CoreName", "Utilization"])
+        for pipe, core, column in PIPE_HIST_COLUMNS:
+            writer.writerow([pipe, core, f"{means[column]:.6f}"])
+
+
 def build_compute(work):
     sample_dir = work / "sample"
     source_dir = work / "compute-donor"
     unpack(COMPUTE_SOURCE, sample_dir)
     unpack(EMULATE_SOURCE, source_dir)
     for op_dir in sorted(path for path in sample_dir.iterdir() if path.is_dir()):
-        for name in COMPUTE_ADDED:
+        for name in COMPUTE_COPIED:
             shutil.copyfile(source_dir / name, op_dir / name)
+        write_pipe_histogram(op_dir)
     return sample_dir
 
 

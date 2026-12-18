@@ -3,8 +3,8 @@
 This document defines the two target playground samples for issue #412.
 The target samples are `compute` and `emulate`.
 Each target sample must carry all data needed to demo every supported feature of its profile.
-The playground serves `compute` and `emulate` through its grouped switcher ([`playground/App.vue:20-56`](../playground/App.vue#L20-L56), [`playground/App.vue:372-420`](../playground/App.vue#L372-L420)).
-Legacy fixture query names remain selectable while the switcher leads with `compute` and `emulate` ([`playground/App.vue:150-155`](../playground/App.vue#L150-L155)).
+The playground serves `compute` and `emulate` through its grouped switcher ([`playground/App.vue:21-57`](../playground/App.vue#L21-L57), [`playground/App.vue:366-414`](../playground/App.vue#L366-L414)).
+Legacy fixture query names remain selectable while the switcher leads with `compute` and `emulate` ([`playground/App.vue:144-149`](../playground/App.vue#L144-L149)).
 
 ## Target Samples
 
@@ -37,8 +37,8 @@ Roofline exists for both profiles ([`docs/ui/FEATURE_MATRIX.md:88`](ui/FEATURE_M
 | Adjacent-event gap measure and Alt event measure | Both | [`docs/ui/FEATURE_MATRIX.md:55-56`](ui/FEATURE_MATRIX.md#L55-L56) |
 | Baselines picker and comparison rows | Both | [`docs/ui/FEATURE_MATRIX.md:36`](ui/FEATURE_MATRIX.md#L36), [`src/ui/StatsAside/StatsAside.vue:1137-1146`](../src/ui/StatsAside/StatsAside.vue#L1137-L1146) |
 | `流水视图显示` timeline trace selector | Both | [`docs/ui/FEATURE_MATRIX.md:38`](ui/FEATURE_MATRIX.md#L38), [`src/ui/ReportToolbar/ReportToolbar.vue:1063-1113`](../src/ui/ReportToolbar/ReportToolbar.vue#L1063-L1113), [`src/domain/types.ts:695-704`](../src/domain/types.ts#L695-L704) |
-| Download HTML report | Both | [`src/ui/ReportToolbar/ReportToolbar.vue:1275-1285`](../src/ui/ReportToolbar/ReportToolbar.vue#L1275-L1285), [`playground/App.vue:518`](../playground/App.vue#L518) |
-| Locale toggle (ZH/EN) | Both | [`playground/App.vue:448-471`](../playground/App.vue#L448-L471) |
+| Download HTML report | Both | [`src/ui/ReportToolbar/ReportToolbar.vue:1275-1285`](../src/ui/ReportToolbar/ReportToolbar.vue#L1275-L1285), [`playground/App.vue:512`](../playground/App.vue#L512), [`playground/App.vue:531`](../playground/App.vue#L531) |
+| Locale toggle (ZH/EN) | Both | [`playground/App.vue:442-465`](../playground/App.vue#L442-L465) |
 | Report summary cards: duration, AICore util/load, compute, bandwidth | Compute only | [`docs/ui/FEATURE_MATRIX.md:81`](ui/FEATURE_MATRIX.md#L81), [`src/ui/StatsAside/StatsAside.vue:149-151`](../src/ui/StatsAside/StatsAside.vue#L149-L151), [`src/ui/StatsAside/StatsAside.vue:608-612`](../src/ui/StatsAside/StatsAside.vue#L608-L612) |
 | Aside meta line and `更多` hardware details | Compute only | [`docs/ui/FEATURE_MATRIX.md:90`](ui/FEATURE_MATRIX.md#L90), [`src/ui/StatsAside/StatsAside.vue:1441-1448`](../src/ui/StatsAside/StatsAside.vue#L1441-L1448) |
 | PIPE occupancy bars and Cube/Vector and emulate AIC/AIV0/AIV1 side controls | Both | [`docs/ui/FEATURE_MATRIX.md:83-85`](ui/FEATURE_MATRIX.md#L83-L85), [`src/ui/StatsAside/StatsAside.vue:1464-1512`](../src/ui/StatsAside/StatsAside.vue#L1464-L1512) |
@@ -65,14 +65,14 @@ Compute `SourceCounter.ub_bank_conflict` waiver: no bundled source pack carries 
 
 ## Current Fixture Coverage
 
-The playground defines file fixtures at [`playground/App.vue:20-56`](../playground/App.vue#L20-L56) and links the two target samples plus secondary smoke fixtures at [`playground/App.vue:372-420`](../playground/App.vue#L372-L420).
+The playground defines file fixtures at [`playground/App.vue:21-57`](../playground/App.vue#L21-L57) and links the two target samples plus secondary smoke fixtures at [`playground/App.vue:366-414`](../playground/App.vue#L366-L414).
 The coverage table below also lists legacy query-selectable fixtures without links and synthetic `?fixture=deps` / `stress` cases.
 `scripts/sync-demo-fixtures.mjs:40-78` copies the canonical files under `data/` into `playground/public/data/`.
 The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../scripts/sync-demo-fixtures.mjs#L8-L23)).
 
 | Current fixture | Profile | Covered today | Gap against target |
 |-----------------|---------|---------------|--------------------|
-| `compute.npu-rep` (`?fixture=compute`) | Compute | Target #412 sample built from `sample.lite.rep`, adding `PipeUtilizationHist.csv`, `MemoryHeatmapLayout.csv`, and `MemoryHeatmapCells.csv` to every operator. Covers multi-operator rows, timeline lanes and call-stack nests, Cube/Vector overview charts, dependencies, performance hints, HardwareInfo Roofline, compute/memory detail CSVs, hardware details, and real embedded Source/SASS; no SOL. | Compute `UB Bank Conflict` SourceCounter column stays hidden by the waiver above; no real producer fixture carries those rows. |
+| `compute.npu-rep` (`?fixture=compute`) | Compute | Target #412 sample built from `sample.lite.rep`, adding a per-operator `PipeUtilizationHist.csv` derived from each operator's own `PipeUtilization.csv`, plus `MemoryHeatmapLayout.csv` and `MemoryHeatmapCells.csv` to every operator. Covers multi-operator rows, timeline lanes and call-stack nests, Cube/Vector overview charts, dependencies, performance hints, HardwareInfo Roofline, compute/memory detail CSVs, hardware details, and real embedded Source/SASS; no SOL. | Compute `UB Bank Conflict` SourceCounter column stays hidden by the waiver above; no real producer fixture carries those rows. |
 | `emulate.npu-rep` (`?fixture=emulate`) | Emulate | Target #412 sample built from `gelu.npu-rep`, adding `Roofline*.csv`, passing `AnalysisState.csv` `roofline` and `speed_of_light` rows, trace dependencies, and SIMD bank-conflict args. Covers Speed Of Light, Roofline, Architecture Diagram, memory heatmap, performance hints, AICore and Sub-Core utilization, and real embedded Source/SASS with SIMD stalls and Cross-Instruction Bank Conflicts. | None against target. |
 | `sample.lite.rep` (`?fixture=sample`, default) | Compute | Multi-operator product pack, intentional call-stack nests, four embedded source files, `summary.db` sampling, `Summary.jsonl` `PerformanceHints`, HardwareInfo Roofline category, `UbRwAccesses.csv`; no SOL. | Legacy query-selectable fixture; `compute` is the complete target sample. |
 | `vector_muladd_plain.npu-rep` (`?fixture=vector_muladd`) | Compute | Product `.npu-rep` with `PipeTrace.json`, `Summary.jsonl`, `Sampling.json`, `HardwareInfo.jsonl`, and compute/memory CSVs; synced and selectable without a switcher link ([`tests/helpers/fixtures.ts:57`](../tests/helpers/fixtures.ts#L57)). | Legacy query-selectable fixture; not linked in the switcher. |
@@ -82,7 +82,7 @@ The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../
 | `exp-optimized.rep` (`?fixture=exp`) | Compute | Metrics-only `msprof op` pack with PMU CSVs and `OpBasicInfo`; no trace embed. | Legacy metrics-only coverage. |
 | `gather_2d.npu-rep` (`?fixture=gather_2d`) | Compute | SIMT Source tab with `gather_2d.asc`, `objdump.txt`, `symbolizer.json`, and `summary.db`. | Legacy Source/SIMT coverage. |
 | `roofline_multi.npu-rep` (`?fixture=roofline_multi`) | Compute | HardwareInfo Roofline category with several w/t/q circles. | Roofline-only smoke. |
-| `gelu.npu-rep` (`?fixture=gelu`) | Emulate | Timeline with Memory utilization tracks, AICore utilization card, Sub-Core utilization CounterTrack card, PIPE, Architecture Diagram, Memory Utilization Heatmap, performance hints, and Speed Of Light. | Pack embeds actual Source/SASS with `AsmMetrics.csv` Cross-Instruction Bank Conflicts and `SIMDStallsByAddr.csv` SIMD stall bars (`data/gelu.README.md:50,54`), and `?fixture=gelu` loads that real packed source ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)). Also lacks `Roofline*.csv` (`docs/formats/emulate/TABLES.md:153`), trace `dependencies` args, and event-detail SIMD bank-conflict args; `emulate` covers them. |
+| `gelu.npu-rep` (`?fixture=gelu`) | Emulate | Timeline with Memory utilization tracks, AICore utilization card, Sub-Core utilization CounterTrack card, PIPE, Architecture Diagram, Memory Utilization Heatmap, performance hints, and Speed Of Light. | Pack embeds actual Source/SASS with `AsmMetrics.csv` Cross-Instruction Bank Conflicts and `SIMDStallsByAddr.csv` SIMD stall bars (`data/gelu.README.md:50,54`), and `?fixture=gelu` loads that real packed source ([`playground/App.vue:271-284`](../playground/App.vue#L271-L284), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)). Also lacks `Roofline*.csv` (`docs/formats/emulate/TABLES.md:153`), trace `dependencies` args, and event-detail SIMD bank-conflict args; `emulate` covers them. |
 | `gelu_workspace.npu-rep` (`?fixture=gelu_workspace`) | Emulate | Same leaf with `SourceLines` omitted for the Pick source workspace path. | Separate workspace-pick smoke. |
 | `aicore_util.npu-rep` (`?fixture=aicore_util`) | Emulate | Gelu timeline, Memory utilization tracks, AICore coverage card, PIPE aside. | Thin issue #180 smoke; not a full sample. |
 | `simd_bank_conflicts.npu-rep` (`?fixture=simd_bank_conflicts`) | Emulate | Five events with `conflict_count` and `conflict_instructions` args. | Thin issue #182 smoke; not a full sample. |
@@ -90,17 +90,17 @@ The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../
 | `source-diff demo` (`?fixture=source-diff`) | Compute | Served outer pack with three leaves (`left`, `mid`, `right`) whose metrics differ; the nested operators omit source embeds and show missing-embed placeholders. | Source-compare-only fixture; `mid.npu-rep` and `right.npu-rep` embed their pairwise-different `.asc` source and are selectable recent baselines, while `left` is omitted from recent baselines and the open outer demo relies on a workspace pick ([`data/build_source_diff_rep.py:6-13,15-24`](../data/build_source_diff_rep.py#L6-L24), [`src/host/baselinesHost.ts:695-720`](../src/host/baselinesHost.ts#L695-L720), [`src/host/baselinesHost.spec.ts:916-939`](../src/host/baselinesHost.spec.ts#L916-L939)). |
 | `ffn_dense.trace.json` (`?fixture=ffn_dense`) | Chrome Trace | Dense CTEF JSON with async `s`/`f` pairs; no CSVs and no aside. | Trace-only fixture; handled by the trace adapter, not a profile sample. |
 | `deps` (`?fixture=deps`) | Synthetic CTEF | Synthetic trace with known dependency edges. | Dependency-only smoke. |
-| `stress` (`?fixture=stress&scale=small\|medium\|large\|lanes`) | Synthetic | Generated swimlane for scale and renderer checks. | Scale/renderer-only harness. |
+| `stress` (`?fixture=stress&scale=small\|medium\|large\|lanes`) | Synthetic | Generated swimlane for scale and renderer checks, plus a full synthetic compute report covering summary, roofline, memory topology, memory heatmap, hardware details, and performance hints; `capabilities` covers the available synthetic surfaces and dependencies only when trace edges exist; `sourceCorrelation` is absent, performance hints carry no source line or PC, and compute SOL is omitted. | Scale/renderer harness; no real source correlation ([`playground/App.vue:65-71`](../playground/App.vue#L65-L71), [`playground/App.vue:241-254`](../playground/App.vue#L241-L254)). |
 
-`vector_muladd_plain.npu-rep` is synced and selectable by `?fixture=vector_muladd`, but the switcher has no link to it ([`playground/App.vue:29`](../playground/App.vue#L29), [`scripts/sync-demo-fixtures.mjs:47`](../scripts/sync-demo-fixtures.mjs#L47), [`playground/App.vue:372-420`](../playground/App.vue#L372-L420)).
+`vector_muladd_plain.npu-rep` is synced and selectable by `?fixture=vector_muladd`, but the switcher has no link to it ([`playground/App.vue:30`](../playground/App.vue#L30), [`scripts/sync-demo-fixtures.mjs:47`](../scripts/sync-demo-fixtures.mjs#L47), [`playground/App.vue:366-414`](../playground/App.vue#L366-L414)).
 `exp-baseline.rep` is synced for baseline comparison but is not in the switcher ([`scripts/sync-demo-fixtures.mjs:50`](../scripts/sync-demo-fixtures.mjs#L50)).
 
 ### Coverage Gap Status
 
 1. **Complete compute sample — resolved.** `compute.npu-rep` combines the compute surfaces in one multi-operator leaf; the only waiver is the compute `SourceCounter.ub_bank_conflict` column above.
 2. **Complete emulate sample with Speed Of Light and Roofline — resolved.** `emulate.npu-rep` packs Roofline CSVs, passing `AnalysisState.csv` rows, trace dependencies, SIMD bank-conflict args, and real embedded Source/SASS in one leaf.
-3. **Switcher grouping — resolved.** The chrome renders grouped `compute` and `emulate` links plus a secondary smoke group and controls ([`playground/App.vue:372-476`](../playground/App.vue#L372-L476)).
-4. **Gelu Source masking — resolved.** `?fixture=gelu` now loads the real packed Source/SASS ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)).
+3. **Switcher grouping — resolved.** The chrome renders grouped `compute` and `emulate` links plus a secondary smoke group and controls ([`playground/App.vue:366-414`](../playground/App.vue#L366-L414)).
+4. **Gelu Source masking — resolved.** `?fixture=gelu` now loads the real packed Source/SASS ([`playground/App.vue:271-284`](../playground/App.vue#L271-L284), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)).
 5. **Legacy fixtures remain query-selectable.** Smoke fixtures such as `gelu_workspace`, `aicore_util`, `simd_bank_conflicts`, and `simt_roofline` stay reachable by query name without switcher links.
 
 ## Switcher Grouping
@@ -121,7 +121,7 @@ The target samples must satisfy these gates in one leaf:
 - Memory heatmap requires `MemoryHeatmapLayout.csv` and `MemoryHeatmapCells.csv` for either profile ([`data/gelu.README.md:32`](../data/gelu.README.md#L32), [`docs/views/memory-topology.md:231-232`](views/memory-topology.md#L231-L232), [`src/adapters/adaptRep.ts:1244-1258`](../src/adapters/adaptRep.ts#L1244-L1258)).
 - Performance hints require non-empty rows and the `performanceHints` capability: compute reads `Summary.jsonl` `PerformanceHints` ([`src/adapters/adaptRep.ts:990`](../src/adapters/adaptRep.ts#L990), [`src/adapters/adaptRep.ts:1273`](../src/adapters/adaptRep.ts#L1273), [`docs/views/performance-hints.md:41`](views/performance-hints.md#L41)); emulate joins the hint CSVs ([`data/gelu.README.md:34`](../data/gelu.README.md#L34), [`docs/views/performance-hints.md:112`](views/performance-hints.md#L112)). Both mount through [`src/ui/StatsAside/StatsAside.vue:956-961`](../src/ui/StatsAside/StatsAside.vue#L956-L961).
 
-Existing fixture query names stay valid during migration because `queryFixture` reads `?fixture=` and falls back to `sample` ([`playground/App.vue:150-155`](../playground/App.vue#L150-L155)).
+Existing fixture query names stay valid during migration because `queryFixture` reads `?fixture=` and falls back to `sample` ([`playground/App.vue:144-149`](../playground/App.vue#L144-L149)).
 The target sample fixtures must be synced by `scripts/sync-demo-fixtures.mjs` before `dev` or `build:demo` ([`Readme.md:101-109`](../Readme.md#L101-L109)).
 
 ## Migration Checklist
