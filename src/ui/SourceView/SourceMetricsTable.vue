@@ -1268,6 +1268,8 @@ const styleVars = computed(() => {
 /* Lifted fills (#93CCFF and the VFCALL hover hues) sit under this label.
    A dark chip keeps #E6E6E6 readable; tip bars are not in a bar cell. */
 .pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-label {
+  /* 3px inset on each side of the resting `right: 8px` text, so the count does not shift. */
+  right: 5px;
   padding: 0 3px;
   border-radius: 2px;
   background: rgba(30, 30, 30, 0.85);
