@@ -1581,6 +1581,13 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     expect(simtLine.attributes('transform')).toBe('matrix(-1,0,0,1,360,308)');
     // The cover that hides the old gray shaft stays clear of the inner SIMT stroke (outer edge x308),
     // so that stroke stays the box's only border and keeps one color all the way around.
+    // The redrawn links overlap the UB heat-unit hit box, so they stay in the
+    // pointer-transparent control group and do not take its hover or click.
+    const overlay = wrapper.get('[data-testid="vec-link-overlay"]');
+    expect(overlay.classes()).toContain('pr-topo__unit-control');
+    for (const id of ['vec-link-simt-erase-ub', 'vec-link-simt-line', 'vec-link-simt-a-left']) {
+      expect(overlay.get(`[data-testid="${id}"]`).exists()).toBe(true);
+    }
     expect(Number(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('x'))).toBeGreaterThan(308);
     expect(wrapper.find('[data-testid="vec-link-simt-border"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="vec-link-simt-b"]').attributes('fill')).toBe('rgb(128,128,128)');
