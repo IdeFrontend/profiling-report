@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { LANE_GROUP_HEADER_HEIGHT, LANE_HEIGHT } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED, DOCK_HEIGHT_MARQUEE_PREVIEW } from '../../src/ui/panelResize';
 import { DEMO_RECENT_BASELINES } from '../../src/host/baselinesHost';
@@ -12,6 +12,85 @@ type CanvasBox = { x: number; y: number; width: number; height: number };
 
 function xOffsets(box: CanvasBox, fractions: number[]): number[] {
   return fractions.map((f) => Math.min(Math.round(f * box.width), box.width - 4));
+}
+
+/** Resolve after two animation frames report the same non-zero height and no dock tween is active. */
+async function waitForStableHeight(locator: Locator): Promise<number> {
+  return locator.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        let last = -1;
+        let stable = 0;
+        const tick = () => {
+          const h = (el as HTMLElement).getBoundingClientRect().height;
+          if (h > 0 && Math.abs(h - last) < 0.5) stable += 1;
+          else stable = 0;
+          last = h;
+          const dock = document.querySelector<HTMLElement>('[data-testid="dock"]');
+          const settling =
+            dock?.classList.contains('pr-dock-enter-active') ||
+            dock?.classList.contains('pr-dock-enter-from') ||
+            dock?.classList.contains('pr-dock-leave-active');
+          if (stable >= 2 && !settling) resolve(h);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+}
+
+async function expandGutterFolder(page: Page, id: string): Promise<void> {
+  const btn = page.getByTestId(`gutter-folder-${id}`);
+  await expect(btn).toBeVisible();
+  if ((await btn.getAttribute('aria-expanded')) === 'false') {
+    // Toggle without Playwright scrolling the gutter away from the top sample.
+    await btn.evaluate((el) => (el as HTMLElement).click());
+  }
+}
+
+type AutoscrollSnapshot = {
+  scrollTop: number;
+  rectTop: number;
+  rectVisible: boolean;
+  cardId: string | null;
+  cardTop: number | null;
+};
+
+/** Sample gutter scroll, marquee anchor rect and a matched card strip from one frame. */
+async function snapshotAutoscroll(page: Page, cardId: string | null): Promise<AutoscrollSnapshot> {
+  return page.evaluate((wantedCardId) => {
+    const gutter = document.querySelector<HTMLElement>('[data-testid="lane-gutter"]');
+    const rect = document.querySelector<HTMLElement>('[data-testid="marquee-rect"]');
+    const wrap = document.querySelector<HTMLElement>('[data-testid="swimlane"]');
+    let card: HTMLElement | null = null;
+    if (wantedCardId) {
+      card = document.querySelector<HTMLElement>(`[data-testid="${wantedCardId}"]`);
+    } else if (wrap) {
+      const wrapRect = wrap.getBoundingClientRect();
+      const strips = [...document.querySelectorAll<HTMLElement>('[data-testid^="card-strip-"]')];
+      const mid = wrapRect.top + wrapRect.height / 2;
+      card =
+        strips
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.bottom > wrapRect.top && r.top < wrapRect.bottom;
+          })
+          .sort(
+            (a, b) =>
+              Math.abs(a.getBoundingClientRect().top - mid) -
+              Math.abs(b.getBoundingClientRect().top - mid),
+          )[0] ?? null;
+    }
+    const rectBox = rect?.getBoundingClientRect() ?? null;
+    const cardBox = card?.getBoundingClientRect() ?? null;
+    return {
+      scrollTop: gutter?.scrollTop ?? -1,
+      rectTop: rectBox?.top ?? NaN,
+      rectVisible: rect != null && rectBox != null && rectBox.width > 0 && rectBox.height > 0,
+      cardId: card?.getAttribute('data-testid') ?? null,
+      cardTop: cardBox?.top ?? null,
+    };
+  }, cardId);
 }
 
 /** Scrollable 统计分析 block overlays the canvas top (contentTopPad). */
@@ -692,11 +771,26 @@ test.describe('PR-E2E feature paths', () => {
     await page.goto('/?fixture=stress&scale=large');
     await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible({ timeout: 30_000 });
-    // Expand enough lanes for vertical scroll room (skip missing names).
-    for (const name of ['Core0.Vec0', 'Core1.Cube', 'Core1.Vec0', 'Core2.Cube', 'Core2.Vec0']) {
-      const btn = page.getByRole('button', { name: new RegExp(`^${name}`) }).first();
-      if ((await btn.count()) === 0) continue;
-      if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+    // Expand enough sampled lanes for vertical scroll room.
+    for (const id of [
+      'card0/Core0/Vec0',
+      'card0/Core1',
+      'card0/Core1/Cube',
+      'card0/Core1/Vec0',
+      'card0/Core2',
+      'card0/Core2/Cube',
+      'card0/Core2/Vec0',
+    ]) {
+      await expandGutterFolder(page, id);
+    }
+    for (const id of [
+      'card0/Core0/Vec0/ALL',
+      'card0/Core1/Cube/ALL',
+      'card0/Core1/Vec0/ALL',
+      'card0/Core2/Cube/ALL',
+      'card0/Core2/Vec0/ALL',
+    ]) {
+      await expect(page.getByTestId(`gutter-lane-${id}`)).toBeVisible();
     }
     const overlay = page.getByTestId('swimlane-canvas');
     const gutter = page.getByTestId('lane-gutter');
@@ -708,29 +802,35 @@ test.describe('PR-E2E feature paths', () => {
 
     const box = (await overlay.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 200);
-    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 80);
+    // Stay within the card strip overscan so every mounted strip has a gutter pair.
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 80);
 
     const sample = await page.evaluate(() => {
       const g = document.querySelector('[data-testid="lane-gutter"]') as HTMLElement | null;
       // Card strips bake the scroll offset into `top` (no container transform).
-      const strip = document.querySelector(
-        '[data-testid^="card-strip-"]',
-      ) as HTMLElement | null;
-      const group = strip
-        ? (document.querySelector(
-            `[data-testid="gutter-group-${strip.getAttribute('data-testid')?.replace('card-strip-', '')}"]`,
-          ) as HTMLElement | null)
-        : null;
-      return {
-        gutterTop: g?.scrollTop ?? -1,
-        cardVsGutter:
-          strip && group
-            ? Math.round(strip.getBoundingClientRect().top - group.getBoundingClientRect().top)
-            : null,
-      };
+      const pairs = [...document.querySelectorAll<HTMLElement>('[data-testid^="card-strip-"]')].map(
+        (strip) => {
+          const id = strip.getAttribute('data-testid')!.replace('card-strip-', '');
+          const group = document.querySelector<HTMLElement>(
+            `[data-testid="gutter-group-${id}"]`,
+          );
+          return {
+            id,
+            cardVsGutter:
+              group != null
+                ? Math.round(strip.getBoundingClientRect().top - group.getBoundingClientRect().top)
+                : null,
+          };
+        },
+      );
+      return { gutterTop: g?.scrollTop ?? -1, pairs };
     });
     expect(sample.gutterTop).toBeGreaterThan(100);
-    if (sample.cardVsGutter != null) expect(Math.abs(sample.cardVsGutter)).toBeLessThanOrEqual(1);
+    expect(sample.pairs.length).toBeGreaterThan(0);
+    for (const pair of sample.pairs) {
+      expect(pair.cardVsGutter, pair.id).not.toBeNull();
+      expect(Math.abs(pair.cardVsGutter!), pair.id).toBeLessThanOrEqual(1);
+    }
   });
 
   test('PR-E2E-016: marquee edge autoscroll moves the timeline while the rect stays live', async ({
@@ -746,10 +846,23 @@ test.describe('PR-E2E feature paths', () => {
     await page.getByTestId('stats-aside-close').click();
     await expect(page.getByTestId('stats-aside')).toHaveCount(0);
     await page.getByTestId('zoom-slider').fill('40');
-    for (const name of ['Core0.Vec0', 'Core1.Cube', 'Core1.Vec0', 'Core2.Cube']) {
-      const btn = page.getByRole('button', { name: new RegExp(`^${name}`) }).first();
-      if ((await btn.count()) === 0) continue;
-      if ((await btn.getAttribute('aria-expanded')) === 'false') await btn.click();
+    for (const id of [
+      'card0/Core0/Vec0',
+      'card0/Core1',
+      'card0/Core1/Cube',
+      'card0/Core1/Vec0',
+      'card0/Core2',
+      'card0/Core2/Cube',
+    ]) {
+      await expandGutterFolder(page, id);
+    }
+    for (const id of [
+      'card0/Core0/Vec0/ALL',
+      'card0/Core1/Cube/ALL',
+      'card0/Core1/Vec0/ALL',
+      'card0/Core2/Cube/ALL',
+    ]) {
+      await expect(page.getByTestId(`gutter-lane-${id}`)).toBeVisible();
     }
     const gutter = page.getByTestId('lane-gutter');
     await expect
@@ -767,38 +880,39 @@ test.describe('PR-E2E feature paths', () => {
     await page.mouse.move(box.x + 120, startY + 20, { steps: 6 });
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
     // Dock preview can shrink the wrap and suspend edge autoscroll until the
-    // pointer leaves the band (PR-CANVAS-109). Wait for wrap height to settle,
-    // leave the band, then re-enter to arm autoscroll.
-    await expect
-      .poll(
-        async () => {
-          const h1 = (await wrap.boundingBox())?.height ?? 0;
-          await page.waitForTimeout(40);
-          const h2 = (await wrap.boundingBox())?.height ?? 0;
-          return Math.abs(h1 - h2) < 1 ? h2 : 0;
-        },
-        { timeout: 3000 },
-      )
-      .toBeGreaterThan(0);
+    // pointer leaves the band (PR-CANVAS-109). Wait for the dock resize to
+    // settle, leave the band once, then re-enter to arm autoscroll.
+    await waitForStableHeight(wrap);
     box = (await wrap.boundingBox())!;
     await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 4 });
-    const before = await gutter.evaluate((el) => el.scrollTop);
+    // Enter the bottom edge band, then sample before/after while the pointer stays
+    // below the anchor so the rect top is always the content-anchored edge.
     await page.mouse.move(box.x + 140, box.y + box.height - 8, { steps: 4 });
-    await expect
-      .poll(
-        async () => {
-          const top = await gutter.evaluate((el) => el.scrollTop);
-          if (top > before) return top;
-          const b = (await wrap.boundingBox())!;
-          await page.mouse.move(b.x + 140, b.y + b.height / 2, { steps: 2 });
-          await page.mouse.move(b.x + 140, b.y + b.height - 8, { steps: 2 });
-          return gutter.evaluate((el) => el.scrollTop);
-        },
-        { timeout: 8000 },
-      )
-      .toBeGreaterThan(before);
+    const before = await snapshotAutoscroll(page, null);
+    expect(before.cardId, 'visible card strip before autoscroll').not.toBeNull();
+    expect(before.rectVisible, 'marquee rect visible before autoscroll').toBe(true);
+    await page.waitForFunction(
+      (top) =>
+        (document.querySelector<HTMLElement>('[data-testid="lane-gutter"]')?.scrollTop ?? 0) > top,
+      before.scrollTop,
+      { timeout: 8000 },
+    );
+    const after = await snapshotAutoscroll(page, before.cardId);
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
+    expect(after.rectVisible).toBe(true);
+    expect(after.cardId).toBe(before.cardId);
+    const scrollDelta = after.scrollTop - before.scrollTop;
+    expect(after.scrollTop).toBeGreaterThan(before.scrollTop);
+    expect(scrollDelta).toBeGreaterThan(0);
+    const rectDelta = before.rectTop - after.rectTop;
+    const cardDelta = before.cardTop! - after.cardTop!;
+    expect(rectDelta).toBeGreaterThan(0);
+    expect(Math.abs(rectDelta - scrollDelta)).toBeLessThanOrEqual(1);
+    expect(cardDelta).toBeGreaterThan(0);
+    expect(Math.abs(cardDelta - scrollDelta)).toBeLessThanOrEqual(1);
     await page.mouse.up();
+    await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-testid^="multi-select-row-"]').first()).toBeVisible();
   });
 });
 
