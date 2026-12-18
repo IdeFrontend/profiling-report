@@ -385,7 +385,7 @@ const stallReasonPalette = computed(() => {
   return [...set].sort((a, b) => a.localeCompare(b));
 });
 
-/** Sorted VFCALL segment names, used only past the three sketch hues. */
+/** Sorted VFCALL segment names, used only past the four sketch hues. */
 const vfReasonPalette = computed(() => {
   const set = new Set<string>();
   for (const row of props.file.lines) {
