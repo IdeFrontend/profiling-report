@@ -742,6 +742,32 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     expect(model!.edges.find((e) => e.id === 'l0c-cube')?.label).toBeUndefined();
   });
 
+  it('PR-ASIM-008d (#391): L0C→UB and UB→L1 dual-target params are plated', async () => {
+    const { topologyFromArchDiagramMetrics } = await import(
+      '../../src/adapters/emulateMemoryTopology'
+    );
+    const model = topologyFromArchDiagramMetrics(
+      [
+        'ArchDiagramId,ArchDiagramParameterName,ArchDiagramParameterValue',
+        '1,aic_l0c_to_ub0_gbs,1.5',
+        '2,aic_l0c_to_ub1_gbs,2.5',
+        '3,aiv0_ub_to_l1_gbs,3',
+        '4,aiv1_ub_to_l1_gbs,4',
+      ].join('\n'),
+    );
+    expect(model).toBeDefined();
+    expect(model!.edges.find((e) => e.id === 'l0c-ub')).toMatchObject({
+      from: 'l0c',
+      to: 'ub',
+      label: '4.00 GB/s',
+    });
+    expect(model!.edges.find((e) => e.id === 'ub-l1')).toMatchObject({
+      from: 'ub',
+      to: 'l1',
+      label: '7.00 GB/s',
+    });
+  });
+
   it('PR-ASIM-010: no hint embeds → performanceHints omitted and no capability (DATA-30)', () => {
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
