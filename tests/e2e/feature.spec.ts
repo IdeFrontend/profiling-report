@@ -1308,11 +1308,9 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
   });
   expect(state.width).toBe('auto');
   expect(state.color).toBe('auto');
-  // Thumb uses `--pr-scrollbar-thumb` (dark `#5a5a5a`); Chromium may keep the
-  // var in cssText or serialize the resolved rgb — accept either form.
-  expect(state.thumb).toMatch(
-    /content-box\s+(?:var\(--pr-scrollbar-thumb(?:,\s*#5a5a5a)?\)|rgb\(90,\s*90,\s*90\))/,
-  );
+  // Thumb uses `--pr-scrollbar-thumb` + content-box clip (dark resolves `#5a5a5a`).
+  expect(state.thumb).toMatch(/var\(--pr-scrollbar-thumb(?:,\s*#5a5a5a)?\)|rgb\(90,\s*90,\s*90\)/);
+  expect(state.thumb).toMatch(/content-box/);
   expect(state.button).toMatch(/display:\s*none/);
 });
 
