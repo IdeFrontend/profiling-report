@@ -59,7 +59,7 @@ One command does the whole flow and verifies itself:
      `_shared/fonts/HMSymbolVF.ttf` and its `@font-face` blocks are removed (~4 MB).
    - `arkUIDSL.json` is minified at the end (whitespace is ~80% of the file: 24.9 MB saved
      across the batch) — parse it with a tool, not by eye.
-   Whole-batch result: 226 MB of raw export → **42 MB** on disk (6129 files).
+   Whole-batch result: 226 MB of raw export → **43 MB** on disk (6562 files).
 5. **Dedupe assets**: identical files across screens (same name + size + md5) move to
    `_shared/assets/` and every reference in `arkUIDSL.json` + `index.html` is rewritten to
    `../_shared/assets/<name>` (exact-pattern replaces, idempotent). Same-name-different-
@@ -84,7 +84,7 @@ One command does the whole flow and verifies itself:
    25-screen revision that first shipped the matcher: zero screens regressed, +16 correct
    picks vs an exact-position matcher. `--self-check CannWorkButtonIdle` prints the current
    numbers (assets 255, structurally covered 254, truth among candidates 248 — the ceiling,
-   since some assets changed between revisions, picked correctly 219 = 86.2%). Whatever
+   since some assets changed between revisions, picked correctly 218 = 85.8%). Whatever
    still cannot be matched stays in the export-gaps table.
    Worked example (the earlier revision, where five screens arrived without assets):
    CannWorkInvokedLoggedIn 173→10 missing,
@@ -114,7 +114,7 @@ temporarily remove it from the donor pool):
 
 ```sh
 npm run design:sanitize -- --self-check CannWorkButtonIdle
-# self-check CannWorkButtonIdle: assets 255 | structurally covered 254 | truth among candidates 248 | picked correctly 219
+# self-check CannWorkButtonIdle: assets 255 | structurally covered 254 | truth among candidates 248 | picked correctly 218
 ```
 
 Re-runs: `npm run design:sanitize -- docs/ui/source/1130` (check-only report) or `--fix`
@@ -132,7 +132,7 @@ npm run design:find -- "UB" --word docs/ui/source/930   # 930 batch (default roo
 
 Output: per screen, matched nodes with type, name, bbox, text/src, and the **ancestor chain**
 (e.g. `基线对比数据 > … > 内存负载分析 > 组合 91334743 > AIV1 > …`). Then map to code with the
-table below, render the screen (`design:render <Screen>`, opens `_rebuilt.html`), and if
+table below, render the screen (`design:render <Screen>`, writes `_rebuilt.html`; the script does not open it), and if
 needed `design:diff <Screen>` to see how far the current render is from the design.
 
 | Design name (octoName) | Code |
@@ -188,6 +188,61 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 - The export writes `"src": "assets/…"` with a space after the colon; the sanitizer minifies `arkUIDSL.json` at the end, producing `"src":"assets/…"` — rewrite patterns must match both formattings.
 - The screenshot's text raster is ~2–3% narrower than the provided `HarmonyOS_Sans_SC_Medium.woff2` (the design tool used a different font) — a known residual, not a layout bug.
 
+### Recent lessons / pitfalls
+
+- Node and npm may not be on PATH. Preflight every design command with `PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$HOME/.local/bin:$PATH"`.
+- Linux has no `unzip`. `design:sanitize` calls `unzip`; provide an `UNZIP` shim supporting `-Z1` and `-q <zip> -d <dir>`, or install `unzip`.
+- Archive preflight: count top-level screen folders (1230 has 22) and check each screen has `arkUIDSL.json`, `index.html`, `screenshot.png`. Reject stale full archives (one old full zip had 16 screens and lacked `PipelineHierarchy_OnBoard_MultiCard`).
+- Windows backslash entry paths: normalize names to forward slashes in a temp zip with Python `zipfile`, and verify zero backslash entries before `design:sanitize`.
+- Partial patch zips: never run `design:sanitize` directly on a patch zip when existing screens lack `arkUIDSL.json` / `index.html`. `mergeUpdate` does `rmSync` then `renameSync` at `scripts/design-sanitize.mjs:179-180` and deletes those files. Ingest complete new screens from a normalized temp zip, copy changed screenshots and shared SVGs manually, then run `design:sanitize -- docs/ui/source/1230 --fix`.
+- Fonts are blocking: require local `_shared/fonts/` (batches ship only `HarmonyOS_Sans_SC_Medium.woff2`; no `HMSymbolVF.ttf` exists). `hoistFonts` keeps a remote URL when the file is missing. Do not commit or open a PR while font problems exist; sanitize must show `problems: 0`.
+- Cleanup: standalone `design:diff` leaves `_rebuilt.html` per screen; failed sanitize leaves `docs/ui/source/_ingest-*`. Remove them and verify before commit.
+- Screenshot vs DSL check: after revision import, compare changed screenshots against `arkUIDSL.json` text, bboxes and asset refs. v200 screenshots showed `Memory_Utilization` while DSL still had `memory...` nodes and old chevron bboxes, producing follow-up issues.
+- Design-change issues use one old-left/new-right comparison image per changed screen: left labelled `v<old> (old)`, right `v<new> (new)`, red `#ff0000` boxes on changed regions. Do not use only changed-pixels masks.
+- Git LFS images: `raw.githubusercontent.com/.../screenshot.png` returns an LFS pointer text. Use `media.githubusercontent.com` URLs or upload local files with `gh --attach`.
+- `gh` project scope: check `gh auth status` for `project` / `read:project`; if missing, post one handoff comment with the exact item-add/item-edit commands and ask for `gh auth refresh -s project`. `--parent` needs `gh >= 2.94.0`; name-based item-edit needs `gh >= 2.97.0`.
+- `gh issue create --attach` can append duplicate images from Markdown local refs. Finalize the body with the returned attachment URLs.
+
 ## 5. After success
 
 Report: the element's chain + mapped component, the render path, and the diff % if asked.
+
+## 6. Design issues and PRs
+
+Board: IdeFrontend project #1. Status flow: Backlog → Ready → In progress → In review → Done. Add the issue and PR to project #1, keep Status in sync, and link the PR with `Fixes #N`.
+
+### Tracking issue
+
+Title: `Update 1230 design sources to v200`.
+
+Body sections:
+
+- `## Summary`: batch from vX to vY, target zip, export time.
+- Source archive name.
+- `## Screens`: table `| Change | Screen | pageId |` with Added/Updated rows.
+- `## Partial patch handling`.
+- `## Verification`: checklist with `design:diff --all docs/ui/source/1230` and `git diff`.
+
+No labels or assignees by default.
+
+### PR
+
+Title: `chore(design): update 1230 design sources to v200`.
+
+Body: Summary, Screens table, Verification quoting command output (sanitize line `screens: 22 | fixes applied: 0 | problems: 0 | warnings: 0 | verify: OK` and per-screen diff percentages), and `Fixes #418`.
+
+### Review issue
+
+Title: `Design changes review: 1230 v196-v200`.
+
+Sections: `## Summary`, `## Screen changes`, one `## New screen: <Screen>` per new screen with screenshot, `## PipelineHierarchy updates`, `## Shared SVGs`, `## Design consistency notes / follow-ups`. No `Fixes`, and do not link it to the PR. Images via `gh issue create --attach`; add to project #1 with Status Backlog.
+
+### Sub-issue
+
+`gh issue create --parent <parent>` with sections Context (parent issue, branch, commit, PR, archive, export time), Affected screens, What changed, Current mismatch, Task steps, Acceptance checklist, Screenshot reference. Add to project #1 with Status Backlog; assign owner via `gh issue edit N --add-assignee <user>` when needed.
+
+### Handoff comment when token lacks project scope
+
+Name the issue URL, error text, token scopes, the exact `gh project item-add 1 --owner IdeFrontend --url ...` and `gh project item-edit ... --field Status --value ...` commands, and verify with `gh project item-list 1 --owner IdeFrontend --format json --limit 200 --jq ...`.
+
+Do not create board issues for every chat.
