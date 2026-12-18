@@ -1265,6 +1265,14 @@ const styleVars = computed(() => {
   pointer-events: none;
 }
 
+/* Lifted fills (#93CCFF and the VFCALL hover hues) sit under this label.
+   A dark chip keeps #E6E6E6 readable; tip bars are not in a bar cell. */
+.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-label {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(30, 30, 30, 0.85);
+}
+
 .pr-src-metrics__row--current td {
   background: #2a2a2a;
   color: #ffffff;

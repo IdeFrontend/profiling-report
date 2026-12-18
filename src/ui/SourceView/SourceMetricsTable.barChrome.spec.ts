@@ -44,6 +44,9 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(ruleBody('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-fill')).toContain(
       'background: #93ccff',
     );
+    const hoverLabel = ruleBody('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-label');
+    expect(hoverLabel).toContain('background: rgba(30, 30, 30, 0.85)');
+    expect(hoverLabel).toContain('padding: 0 3px');
 
     const bar = ruleBody('.pr-src-metrics__bar');
     expect(bar).not.toContain('gap:');
