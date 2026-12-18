@@ -279,6 +279,7 @@ import { metricDiff, type DiffTone, type MetricDiff } from '../../../domain/metr
 import { asideRoundsToZero, formatAsidePct } from '../asideValueFormat';
 import type { BaselineTipRow } from '../baselineTip';
 import { animateProgress } from '../../TimelineView/animateViewWindow';
+import { remapTopologyChromeForLight } from './topoChromeTheme';
 /** Official product chrome: Figma export of `v930/report-stats-scrolled` 内存负载分析图 (simplified,
  *  448×423). Static labels stay outlined paths (including white `MTE_*` / `FixPipe` ink on
  *  orange chips). Sample corridor GB/s (`rgb(249,183,102)`) and under-word util `%` glyphs
@@ -288,7 +289,9 @@ import { animateProgress } from '../../TimelineView/animateViewWindow';
  *  `assetsInlineLimit` says, and only this suffix is checked first — so it ships as
  *  `dist/memory-topology.svg`. The built reference is the web-root path `/memory-topology.svg`
  *  (hosts must serve that file at the site root, or copy it from the package export
- *  `@huawei/profiling-report/memory-topology.svg`). */
+ *  `@huawei/profiling-report/memory-topology.svg`).
+ *  Light theme (#395): neutrals remapped at runtime from this single dark asset
+ *  (`topoChromeTheme.ts`) — no second package export. */
 import chromeUrl from './memory-topology.svg?url&no-inline';
 
 const props = withDefaults(
@@ -370,6 +373,52 @@ function onChromeError() {
   );
 }
 
+/** Panel root — theme is read from the nearest `.pr-root[data-theme]`. */
+const rootEl = ref<HTMLElement | null>(null);
+/**
+ * Served dark SVG, or a `data:` URL of the light-remapped chrome.
+ * Hosts (VS Code webview) often allow `img-src … data:` but not `blob:` — a blob
+ * href for this `<image>` would be blocked and blank the diagram.
+ */
+const chromeHref = ref(chromeUrl);
+/** Overlay erase patch under moved edge heads — matches chrome row-panel fill. */
+const eraseFill = ref('rgb(45,45,45)');
+/** Mirrored onto the body-teleported tip so it can flip without `.pr-root` ancestry. */
+const isLight = ref(false);
+let chromeLoadGen = 0;
+let themeAttrObserver: MutationObserver | null = null;
+
+function reportIsLight(): boolean {
+  return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light';
+}
+
+function lightChromeDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+async function syncChromeTheme() {
+  const light = reportIsLight();
+  isLight.value = light;
+  eraseFill.value = light ? 'rgb(243,243,243)' : 'rgb(45,45,45)';
+  const gen = ++chromeLoadGen;
+  if (!light) {
+    chromeHref.value = chromeUrl;
+    return;
+  }
+  try {
+    const res = await fetch(chromeUrl);
+    if (!res.ok) throw new Error(`chrome fetch ${res.status}`);
+    const darkSvg = await res.text();
+    if (gen !== chromeLoadGen) return;
+    chromeHref.value = lightChromeDataUrl(remapTopologyChromeForLight(darkSvg));
+    chromeFailed.value = false;
+  } catch (err) {
+    if (gen !== chromeLoadGen) return;
+    console.warn('[MemoryTopologyPanel] light chrome remap failed — keeping dark asset', err);
+    chromeHref.value = chromeUrl;
+  }
+}
+
 function label(id: string): string | undefined {
   return props.model?.edges.find((e) => e.id === id)?.label;
 }
@@ -382,7 +431,7 @@ function onContextMenu(e: MouseEvent) {
   // UI-35's gesture is the diagram's. The bar sits inside this panel too, so a right-click on a
   // control — or on the strip between them — would otherwise open the memory CSV overlay on top
   // of the chrome that was clicked. (`?.closest` also covers a non-Element target.)
-  if ((e.target as Element | null)?.closest?.('.pr-topo__bar')) return;
+  if ((e.target as Element | null)?.closest?.('.pr-topo__controls')) return;
   if (props.openDetailsOnContextmenu) emit('open-details');
 }
 
@@ -755,6 +804,36 @@ watch(compareTip, (tip) => {
 onBeforeUnmount(() => {
   window.removeEventListener('wheel', closePlateTip, true);
   window.removeEventListener('resize', closePlateTip);
+});
+
+/** `v-if="show"` mounts the root after setup — bind theme when the panel appears. */
+watch(
+  rootEl,
+  (el) => {
+    themeAttrObserver?.disconnect();
+    themeAttrObserver = null;
+    if (!el) {
+      chromeLoadGen += 1;
+      chromeHref.value = chromeUrl;
+      isLight.value = false;
+      eraseFill.value = 'rgb(45,45,45)';
+      return;
+    }
+    void syncChromeTheme();
+    const root = el.closest('.pr-root');
+    if (!root) return;
+    themeAttrObserver = new MutationObserver(() => {
+      void syncChromeTheme();
+    });
+    themeAttrObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  },
+  { flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
+  chromeLoadGen += 1;
 });
 
 /** Unique per instance: the panel renders twice at once (stacked + fullscreen overlay). */
@@ -1211,6 +1290,7 @@ onBeforeUnmount(stopZoomAnim);
 <template>
   <div
     v-if="show"
+    ref="rootEl"
     class="pr-topo"
     :style="{ '--pr-topo-zoom': paintedZoom / 100 }"
     data-testid="memory-topology-panel"
@@ -1242,7 +1322,7 @@ onBeforeUnmount(stopZoomAnim);
             :aria-describedby="chromeFailed ? undefined : summaryId"
           >
             <image
-              :href="chromeUrl"
+              :href="chromeHref"
               x="0"
               y="0"
               width="448"
@@ -1406,7 +1486,7 @@ onBeforeUnmount(stopZoomAnim);
                 y="191"
                 width="7.2"
                 height="2.4"
-                fill="rgb(45,45,45)"
+                :fill="eraseFill"
               />
               <path
                 class="pr-topo__edge-head"
@@ -1449,110 +1529,119 @@ onBeforeUnmount(stopZoomAnim);
       </div>
     </div>
 
-    <!-- Zoom / fullscreen bar (design: `v930-sim/memory-topology-zoom` 内存负载分析 controls). The whole bar hides with
-         the chrome it scales — a zoom control over a failed asset is dead chrome. -->
+    <!-- Zoom / fullscreen (design: MemoryLoadAnalysisZoomFullscreen `缩放控件` + `放大全屏`).
+         Frosted strip holds − / % / + / 定位; 全屏 is a sibling 28×28 chip. Hides with failed chrome. -->
     <div
       v-if="!chromeFailed"
-      class="pr-topo__bar"
+      class="pr-topo__controls"
       data-testid="topology-controls"
     >
-      <button
-        type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-out"
-        :aria-label="t('zoomOut', locale)"
-        :title="t('zoomOut', locale)"
-        :disabled="zoom <= zoomMin"
-        @click="stepZoom(-1)"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          aria-hidden="true"
+      <div class="pr-topo__bar">
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-out"
+          :aria-label="t('zoomOut', locale)"
+          :title="t('zoomOut', locale)"
+          :disabled="zoom <= zoomMin"
+          @click="stepZoom(-1)"
         >
-          <path
-            d="M3 8h10"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
+          <!-- Design asset 496_52984 — filled rounded minus bar. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <rect
+              x="0.25"
+              y="6.25"
+              width="13.5"
+              height="1.5"
+              rx="0.75"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
 
-      <span
-        class="pr-topo__zoom"
-        data-testid="topology-zoom-percent"
-        aria-live="polite"
-      >{{ zoomPct }}</span>
+        <span
+          class="pr-topo__zoom"
+          data-testid="topology-zoom-percent"
+          aria-live="polite"
+        >{{ zoomPct }}</span>
 
-      <button
-        type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-in"
-        :aria-label="t('zoomIn', locale)"
-        :title="t('zoomIn', locale)"
-        :disabled="zoom >= zoomMax"
-        @click="stepZoom(1)"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          aria-hidden="true"
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-in"
+          :aria-label="t('zoomIn', locale)"
+          :title="t('zoomIn', locale)"
+          :disabled="zoom >= zoomMax"
+          @click="stepZoom(1)"
         >
-          <path
-            d="M8 3v10M3 8h10"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
+          <!-- Design asset 496_52982 — filled rounded plus. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
 
-      <button
-        type="button"
-        class="pr-topo__ctrl pr-topo__ctrl--accent"
-        data-testid="topology-zoom-fit"
-        :aria-label="t('zoomFit', locale)"
-        :title="t('zoomFit', locale)"
-        @click="fitZoom"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
+        <span
+          class="pr-topo__bar-sep"
           aria-hidden="true"
+        />
+
+        <button
+          type="button"
+          class="pr-topo__ctrl pr-topo__ctrl--accent"
+          data-testid="topology-zoom-fit"
+          :aria-label="t('zoomFit', locale)"
+          :title="t('zoomFit', locale)"
+          @click="fitZoom"
         >
-          <path
-            d="M8 1.4 14.6 8 8 14.6 1.4 8Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linejoin="round"
-          />
-          <circle
-            cx="8"
-            cy="8"
-            r="2.6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.3"
-          />
-        </svg>
-      </button>
+          <!-- Design `定位` pin (496_52985), accent stroke. -->
+          <svg
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.07 6.5C2.07 10.8 8 15.33 8 15.33s5.93-4.53 5.93-8.83C13.93 3.22 11.27.67 8 .67S2.07 3.22 2.07 6.5Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+            />
+            <circle
+              cx="8"
+              cy="6.6"
+              r="1.87"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+          </svg>
+        </button>
+      </div>
 
       <button
         v-if="showFullscreen"
         type="button"
-        class="pr-topo__ctrl"
+        class="pr-topo__ctrl pr-topo__ctrl--tile"
         data-testid="topology-fullscreen"
         :aria-label="t('fullscreen', locale)"
         :title="t('fullscreen', locale)"
         @click="emit('open-fullscreen')"
       >
+        <!-- Design `放大全屏` / ic_public_expand (496_52989) — four corner expand arrows. -->
         <svg
           viewBox="0 0 16 16"
           width="16"
@@ -1560,21 +1649,8 @@ onBeforeUnmount(stopZoomAnim);
           aria-hidden="true"
         >
           <path
-            d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <rect
-            x="5"
-            y="5"
-            width="6"
-            height="6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
+            d="M.42 1.17V5.6c0 .42.33.75.75.75s.75-.33.75-.75V2.98L7.3 8.03a.75.75 0 0 0 1.06-1.06L2.98 1.92h2.62c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H1.17c-.1 0-.2.02-.29.05a.75.75 0 0 0-.46.46c-.03.09-.05.19-.05.29Zm9.98 0h4.43c.21 0 .38.07.53.22.07.07.13.16.17.24.03.09.05.19.05.29v4.43c0 .42-.33.75-.75.75s-.75-.33-.75-.75V2.98L9.03 7.03A.75.75 0 1 1 7.97 5.97l4.05-4.05h-2.62c-.42 0-.75-.33-.75-.75s.33-.75.75-.75ZM7.03 8.97a.75.75 0 0 1 0 1.06L2.98 14.08h2.62c.42 0 .75.33.75.75s-.33.75-.75.75H1.17c-.1 0-.2-.02-.29-.05a.75.75 0 0 1-.46-.46.75.75 0 0 1-.05-.29v-4.43c0-.42.33-.75.75-.75s.75.33.75.75v2.62l4.05-4.05a.75.75 0 0 1 1.06 0Zm1.94 0 4.05 4.05h-2.62c-.42 0-.75.33-.75.75s.33.75.75.75h4.43c.21 0 .38-.07.53-.22.15-.15.22-.32.22-.53v-4.43c0-.42-.33-.75-.75-.75s-.75.33-.75.75v2.62L9.03 8.97a.75.75 0 0 0-1.06 0Z"
+            fill="currentColor"
           />
         </svg>
       </button>
@@ -1595,6 +1671,7 @@ onBeforeUnmount(stopZoomAnim);
         class="pr-topo-compare-tip"
         role="tooltip"
         data-testid="topology-compare-tip"
+        :data-theme="isLight ? 'light' : 'dark'"
         :style="compareTipStyle"
       >
         <div
@@ -1626,15 +1703,14 @@ onBeforeUnmount(stopZoomAnim);
 </template>
 
 <style scoped>
-/* Dark-only diagram surface. The chrome is baked for dark fills and cannot adapt, so this stays
- * the literal dark panel colour rather than `--pr-bg-panel`. Sibling dark-art panels
- * (CsvFieldListPanel, RooflinePanel) do the same. */
+/* Panel surface follows `--pr-bg-panel` (#395). Diagram artboard remaps for light via
+ * `topoChromeTheme.ts` (single dark SVG asset). */
 .pr-topo {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  background: #262626;
+  background: var(--pr-bg-panel, #262626);
   border-radius: 4px;
   padding: 6px;
 }
@@ -1717,16 +1793,33 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
-/* Zoom / fullscreen bar. `#313131` is the export's 5% white lift over the `#262626` panel (the
- * design's own strip colour); the bar shrinks to its controls and sits at the panel's right edge. */
-.pr-topo__bar {
+/* Zoom + fullscreen row (930 `缩放控件` + `放大全屏`). Sits at the panel's end. */
+.pr-topo__controls {
   align-self: flex-end;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 3px 8px;
-  background: #313131;
-  border-radius: 4px;
+  gap: 8px;
+}
+
+/* 缩放控件 — arkUIDSL `#0DFFFFFF` / blur composites to screenshot `#313131` (dark) /
+ * `#FFFFFF` (light on white card). Paint the composited solids so host webviews match
+ * the design raster pixel-for-pixel (no backdrop-filter drift). */
+.pr-topo__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--pr-topo-bar, #313131);
+  border-radius: 6px;
+  box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
+}
+
+.pr-topo__bar-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  flex: 0 0 auto;
 }
 
 .pr-topo__ctrl {
@@ -1734,20 +1827,20 @@ onBeforeUnmount(stopZoomAnim);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-topo-bar-ink, #b3b3b3);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-topo__ctrl:hover:not(:disabled) {
-  color: #ffffff;
-  background: var(--pr-surface-hover);
+  color: var(--pr-topo-bar-ink-hover, #ffffff);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .pr-topo__ctrl:disabled {
@@ -1755,13 +1848,28 @@ onBeforeUnmount(stopZoomAnim);
   cursor: default;
 }
 
-/* The design marks the fit control with the accent, the way the mockup's strip does. */
+/* Design marks 适应窗口 (`定位`) with accent blue `#317AF7`. */
 .pr-topo__ctrl--accent {
-  color: #3078f0;
+  color: var(--pr-playhead, #317af7);
 }
 
 .pr-topo__ctrl--accent:hover:not(:disabled) {
-  color: #5a9bff;
+  color: var(--pr-topo-accent-hover, #5a9bff);
+  background: rgba(49, 122, 247, 0.12);
+}
+
+/* Sibling 28×28 放大全屏 chip — same fill/shadow as the strip (design asset bakes glass). */
+.pr-topo__ctrl--tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--pr-topo-bar, #313131);
+  box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
+}
+
+.pr-topo__ctrl--tile:hover:not(:disabled) {
+  color: var(--pr-topo-bar-ink-hover, #ffffff);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .pr-topo__zoom {
@@ -1769,7 +1877,7 @@ onBeforeUnmount(stopZoomAnim);
   text-align: center;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
+  color: var(--pr-topo-zoom-ink, #ffffff);
 }
 
 /* Transparent anchor — the chrome supplies the pillar's fill. */
@@ -1884,12 +1992,25 @@ onBeforeUnmount(stopZoomAnim);
   column-gap: 8px;
   row-gap: 8px;
   padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-topo-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
-  background: #262626;
+  background: var(--pr-bg-panel, #262626);
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 16px;
+  /* Teleported to `body` — inherit light tokens via data-theme (not under `.pr-root`). */
+  --pr-bg-panel: #262626;
+  --pr-topo-tip-border: rgba(255, 255, 255, 0.05);
+  --pr-text: #e6e6e6;
+  --pr-tab-inactive: #b3b3b3;
+}
+
+.pr-topo-compare-tip[data-theme='light'] {
+  --pr-bg-panel: #ffffff;
+  --pr-topo-tip-border: rgba(0, 0, 0, 0.08);
+  --pr-text: #191919;
+  --pr-tab-inactive: #666666;
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.12);
 }
 
 .pr-topo-compare-tip__row {
@@ -1905,13 +2026,13 @@ onBeforeUnmount(stopZoomAnim);
 }
 
 .pr-topo-compare-tip__label {
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pr-topo-compare-tip__value {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1921,7 +2042,7 @@ onBeforeUnmount(stopZoomAnim);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-variant-numeric: tabular-nums;
 }
 

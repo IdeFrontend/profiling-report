@@ -13,9 +13,10 @@ source/
                     Source/SASS view, official chrome SVG, roofline review card); everything else
                     from the old dumps is superseded by 930/ and removed
   1130/             1130 Octo/HDesign export — same per-screen layout, indexed in ../DESIGN_INDEX.md
+  1230/             1230 Octo/HDesign export — same per-screen layout, indexed in ../DESIGN_INDEX.md
 ```
 
-The 930 and 1130 batches are **not** the append-only jpeg convention: each screen is a folder
+The 930, 1130, and 1230 batches are **not** the append-only jpeg convention: each screen is a folder
 with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`, sanitized
 `index.html`, `assets/`). Work with it via the design-tools skill
 (`.agents/skills/design-tools/SKILL.md`): `npm run design:sanitize|render|diff|find`.

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch, type CSSProperties } from 'vue';
 import { t } from '../../../i18n';
 import type { SpeedOfLightBarId, SpeedOfLightModel } from '../../../domain/types';
 import { formatAsidePct } from '../asideValueFormat';
 import { FIXED_TIP_OFFSET_PX, placeFixedTip } from '../../placeFixedTip';
+import { resolvePrRootPortal } from '../../chromeTheme';
 
 /**
  * DATA-65 Speed Of Light card. Bars come straight from the producer's
@@ -113,6 +114,8 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const rootEl = ref<HTMLElement | null>(null);
+/** Land tip inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
 let asideScrollEl: Element | null = null;
 function bindAsideScroll() {
   const parent = rootEl.value?.closest('.pr-aside__body') ?? null;
@@ -122,6 +125,9 @@ function bindAsideScroll() {
   asideScrollEl?.addEventListener('scroll', hideTip, { passive: true });
 }
 
+watch(rootEl, (el) => {
+  portalTarget.value = resolvePrRootPortal(el);
+}, { flush: 'post' });
 onMounted(() => {
   bindAsideScroll();
   window.addEventListener('resize', hideTip);
@@ -210,7 +216,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Teleported so the aside cannot crop the pointer-following box. -->
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tip && tipRow"
         :id="tipId"
@@ -265,7 +271,7 @@ onBeforeUnmount(() => {
   height: 16px;
   font-size: 12px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
 }
 
 .pr-sol__axis span {
@@ -308,7 +314,7 @@ onBeforeUnmount(() => {
   width: 64px;
   font-size: 13px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   white-space: nowrap;
 }
 
@@ -389,7 +395,7 @@ onBeforeUnmount(() => {
   top: 0;
   bottom: 0;
   width: 0;
-  border-left: 1px dashed rgba(255, 255, 255, 0.122);
+  border-left: 1px dashed var(--pr-sol-grid, rgba(255, 255, 255, 0.122));
 }
 </style>
 
@@ -406,10 +412,10 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 1.45;
   min-width: 140px;
@@ -419,7 +425,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-sol-tip__name {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   font-weight: 600;
 }
 </style>

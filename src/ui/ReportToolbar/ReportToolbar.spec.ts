@@ -233,6 +233,9 @@ describe('ReportToolbar', () => {
     const tipCss = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
     expect(tipCss).toMatch(/\.pr-icon-tip::after\s*\{[^}]*content:\s*attr\(aria-label\)/);
     expect(tipCss).toMatch(
+      /\.pr-icon-tip::after\s*\{[^}]*color:\s*var\(--pr-axis-label/,
+    );
+    expect(tipCss).toMatch(
       /\.pr-icon-tip:hover:not\(:disabled\):not\(\[aria-expanded='true'\]\)::after/,
     );
     expect(tipCss).toMatch(/\.pr-icon-tip\[data-toolbar-clip\]::after/);
@@ -276,27 +279,38 @@ describe('ReportToolbar', () => {
     expect(src).toMatch(/\.pr-toolbar\s*\{[^}]*overflow-x:\s*clip/);
     expect(src).toMatch(/\.pr-toolbar\s*\{[^}]*max-width:\s*100%/);
     const searchSrc = (await import('./ToolbarSearch.vue?raw')).default as string;
-    expect(searchSrc).toMatch(/\.pr-toolbar__search input[\s\S]*?background:\s*#2a2a2a/);
-    expect(src).toMatch(/\.pr-toolbar__zoom-pill[\s\S]*?background:\s*#363636/);
-    expect(src).toMatch(/#ffffff\s+0%/); // filled track
-    expect(src).toMatch(/#1a1a1a\s+var\(--pr-zoom-fill/); // unfilled webkit
-    expect(src).toMatch(/::-moz-range-track[\s\S]*?background:\s*#1a1a1a/);
-    expect(src).toMatch(/::-moz-range-progress[\s\S]*?background:\s*#ffffff/);
+    expect(searchSrc).toMatch(
+      /\.pr-toolbar__search input[\s\S]*?background:\s*var\(--pr-toolbar-search-fill/,
+    );
+    expect(src).toMatch(/\.pr-toolbar__zoom-pill[\s\S]*?background:\s*var\(--pr-toolbar-pill-fill/);
+    expect(src).toMatch(/var\(--pr-toolbar-zoom-fill/); // filled track
+    expect(src).toMatch(/var\(--pr-zoom-track\)\s+var\(--pr-zoom-fill/); // unfilled webkit
+    expect(src).toMatch(/::-moz-range-track[\s\S]*?background:\s*var\(--pr-zoom-track\)/);
+    expect(src).toMatch(/::-moz-range-progress[\s\S]*?background:\s*var\(--pr-toolbar-zoom-fill/);
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-toolbar-search-fill:\s*#ffffff/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-toolbar-icon-fill:\s*#ffffff/);
   });
 
   it('PR-TOOLBAR-009b: display-control popover uses sketch surface tokens', async () => {
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-toolbar__display-control[\s\S]*?background:\s*#363636/);
-    expect(src).toMatch(/\.pr-toolbar__display-control[\s\S]*?border-radius:\s*12px/);
-    expect(src).toMatch(/\.pr-toolbar__display-control[\s\S]*?border:\s*1px solid #5e5e5e/);
     expect(src).toMatch(
-      /\.pr-toolbar__display-field input\[type='number'\][\s\S]*?background-color:\s*#404040/,
+      /\.pr-toolbar__display-control[\s\S]*?background:\s*var\(--pr-surface-raised/,
+    );
+    expect(src).toMatch(/\.pr-toolbar__display-control[\s\S]*?border-radius:\s*12px/);
+    expect(src).toMatch(
+      /\.pr-toolbar__display-control[\s\S]*?border:\s*1px solid var\(--pr-toolbar-menu-border/,
+    );
+    expect(src).toMatch(
+      /\.pr-toolbar__display-field input\[type='number'\][\s\S]*?background-color:\s*var\(--pr-toolbar-field-fill/,
     );
     expect(src).toMatch(
       /\.pr-toolbar__display-field input\[type='number'\][\s\S]*?border-radius:\s*6px/,
     );
-    // Time display unit <select> shares the field family: #404040 bg, 6px radius.
-    expect(src).toMatch(/\.pr-toolbar__display-field select[\s\S]*?background-color:\s*#404040/);
+    // Time display unit <select> shares the field family.
+    expect(src).toMatch(
+      /\.pr-toolbar__display-field select[\s\S]*?background-color:\s*var\(--pr-toolbar-field-fill/,
+    );
     expect(src).toMatch(/\.pr-toolbar__display-field select[\s\S]*?border-radius:\s*6px/);
     // And carries a design chevron (native select chrome is removed).
     expect(src).toMatch(/\.pr-toolbar__display-field select[\s\S]*?appearance:\s*none/);
@@ -309,16 +323,22 @@ describe('ReportToolbar', () => {
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
     // The action-icon block is shared chrome — tokens.css (the BaselinePicker
     // trigger in a child component needs it too).
-    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*background:\s*#363636/);
-    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*color:\s*#b3b3b3/);
+    expect(tokens).toMatch(
+      /\.pr-toolbar__icon-btn\s*\{[^}]*background:\s*var\(--pr-toolbar-icon-fill/,
+    );
+    expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*color:\s*var\(--pr-toolbar-icon-ink/);
     expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
     expect(tokens).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*outline:\s*none/);
     expect(tokens).toMatch(/\.pr-toolbar__icon-btn:focus\s*\{[^}]*outline:\s*none/);
     expect(tokens).toMatch(
       /\.pr-toolbar__icon-btn:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--pr-playhead/,
     );
-    expect(tokens).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?background:\s*#1e2a3e/);
-    expect(tokens).toMatch(/\.pr-toolbar__icon-btn:hover[\s\S]*?color:\s*#2d70e3/);
+    expect(tokens).toMatch(
+      /\.pr-toolbar__icon-btn:hover[\s\S]*?background:\s*var\(--pr-toolbar-icon-hover-fill/,
+    );
+    expect(tokens).toMatch(
+      /\.pr-toolbar__icon-btn:hover[\s\S]*?color:\s*var\(--pr-toolbar-icon-hover-ink/,
+    );
     expect(src).toMatch(/\.pr-toolbar__zoom-btn\s*\{[^}]*outline:\s*none/);
     expect(src).toMatch(/\.pr-toolbar__zoom-btn:focus\s*\{[^}]*outline:\s*none/);
     expect(src).toMatch(
@@ -549,6 +569,8 @@ describe('ReportToolbar', () => {
 
   it('PR-TOOLBAR-015: OP selector is text+chevron (no pill fill or divider)', async () => {
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
+    // Single-op brand + multi-op trigger share `--pr-text` (light #191919 on F3).
+    expect(src).toMatch(/\.pr-tabs__brand\s*\{[^}]*color:\s*var\(--pr-text/);
     expect(src).toMatch(/\.pr-op-select__trigger[\s\S]*?background:\s*transparent/);
     expect(src).toMatch(/\.pr-op-select__trigger[\s\S]*?font-size:\s*18px/);
     expect(src).toMatch(/\.pr-op-select__trigger[\s\S]*?font-weight:\s*700/);
@@ -892,27 +914,31 @@ describe('ReportToolbar', () => {
   it('PR-TOOLBAR-041: compare chrome matches the Timeline band', async () => {
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
     const searchSrc = (await import('./ToolbarSearch.vue?raw')).default as string;
-    // Same band as Timeline: 60px tall, 8px padding, #3a3a3a edge, accent wash shown.
+    // Same band as Timeline: 60px tall, 8px padding, chrome-edge, accent wash shown.
     expect(src).not.toMatch(/\.pr-chrome--compare \.pr-chrome__wash/);
     expect(src).not.toMatch(/\.pr-chrome--compare\s*\{[^}]*box-shadow/);
-    expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*border-bottom-color:\s*#3a3a3a/);
+    expect(src).toMatch(
+      /\.pr-chrome--compare\s*\{[^}]*border-bottom-color:\s*var\(--pr-chrome-edge/,
+    );
     expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*min-height:\s*60px/);
     expect(src).toMatch(/\.pr-chrome--compare\s*\{[^}]*padding:\s*8px/);
     expect(src).toMatch(/\.pr-toolbar--compare\s*\{[^}]*gap:\s*8px/);
     // Left group uses the shared 8px rhythm; selects share one aside-style field.
     expect(src).toMatch(/\.pr-compare__left\s*\{[^}]*gap:\s*8px/);
     expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*font-weight:\s*400/);
-    expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*color:\s*#ffffff/);
-    expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*background:\s*rgba\(42,\s*42,\s*42,\s*0\.41\)/);
+    expect(src).toMatch(/\.pr-compare__title\s*\{[^}]*color:\s*var\(--pr-text/);
+    expect(src).toMatch(
+      /\.pr-compare__field\s*\{[^}]*background:\s*var\(--pr-compare-field-fill/,
+    );
     expect(src).toMatch(/\.pr-compare__field\s*\{[^}]*height:\s*28px/);
-    expect(src).toMatch(/\.pr-compare__k\s*\{[^}]*color:\s*#999999/);
+    expect(src).toMatch(/\.pr-compare__k\s*\{[^}]*color:\s*var\(--pr-text-muted/);
     // Aside chevron: masked glyph, CSS triangle hidden (bare 20px box looked broken).
     expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev\)\s*\{[^}]*mask:\s*url\('\.\.\/icons\/chevron-down\.png'\)/);
     expect(src).toMatch(/\.pr-compare__field :deep\(\.pr-metric-select__chev::before\)\s*\{[^}]*display:\s*none/);
-    expect(src).toMatch(/\.pr-compare__baseline\s*\{[^}]*color:\s*#b3b3b3/);
+    expect(src).toMatch(/\.pr-compare__baseline\s*\{[^}]*color:\s*var\(--pr-tab-inactive/);
     expect(src).not.toMatch(/\.pr-compare__select/);
-    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*#b4b4b4/);
-    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*background:\s*#343434/);
+    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*color:\s*var\(--pr-tab-inactive/);
+    expect(src).toMatch(/\.pr-compare__exit\s*\{[^}]*background:\s*var\(--pr-pipe-toggle-active/);
     // Compare action icons inherit the 6px base radius; the right group gaps 8px.
     expect(src).not.toMatch(/\.pr-compare__right \.pr-toolbar__icon-btn/);
     expect(src).toMatch(/\.pr-toolbar__icon-btn\s*\{[^}]*border-radius:\s*6px/);
@@ -922,7 +948,9 @@ describe('ReportToolbar', () => {
     expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*width:\s*190px/);
     expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*padding-left:\s*32px/);
     expect(searchSrc).toMatch(/\.pr-compare-search input\s*\{[^}]*border-radius:\s*4px/);
-    expect(searchSrc).toMatch(/\.pr-compare-search input::placeholder\s*\{[^}]*color:\s*#999999/);
+    expect(searchSrc).toMatch(
+      /\.pr-compare-search input::placeholder\s*\{[^}]*color:\s*var\(--pr-toolbar-placeholder/,
+    );
     // Shared pill keeps its documented 190px / 4px for timeline and source.
     expect(searchSrc).toMatch(/flex:\s*0 0 190px/);
     expect(searchSrc).toMatch(/\.pr-toolbar__search input\s*\{[^}]*border-radius:\s*4px/);
@@ -994,7 +1022,9 @@ describe('ReportToolbar', () => {
     expect(src).not.toMatch(/\.pr-compare__btn--text\s*\{[^}]*order:\s*1/);
     expect(src).toMatch(/\.pr-compare__btn--text:disabled\s*\{[^}]*opacity:\s*0\.45/);
     expect(src).toMatch(/\.pr-compare__btn--text:disabled\s*\{[^}]*cursor:\s*default/);
-    expect(src).toMatch(/\.pr-compare__btn--text:disabled:hover\s*\{[^}]*background:\s*#343434/);
+    expect(src).toMatch(
+      /\.pr-compare__btn--text:disabled:hover\s*\{[^}]*background:\s*var\(--pr-pipe-toggle-active/,
+    );
   });
 
   it('PR-TOOLBAR-029: timeline-trace radios emit on select; shown whenever a catalog trace exists', async () => {

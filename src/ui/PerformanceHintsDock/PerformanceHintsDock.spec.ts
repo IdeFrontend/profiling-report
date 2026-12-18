@@ -138,7 +138,7 @@ describe('PerformanceHintsDock', () => {
     expect(rule).not.toBeNull();
     const body = rule![1]!;
     expect(body).toMatch(/height:\s*min\(var\(--pr-dock-h\),\s*60vh\)/);
-    expect(body).toMatch(/background:\s*var\(--pr-bg-panel,\s*#262626\)/);
+    expect(body).toMatch(/background:\s*var\(--pr-bg-dock,\s*var\(--pr-bg-panel,\s*#262626\)\)/);
     expect(body).toMatch(/border-radius:\s*16px 16px 0 0/);
   });
 

@@ -74,7 +74,7 @@ DATA-33a duration + DATA-8 bandwidth + DATA-33h compute. Card group renders when
 
 - **Both** `aiv0` and `aiv1` → segmented **Cube | Vector 0 | Vector 1** (omit a missing AIC button); filter by the active core.
 - **AIC + exactly one AIV** (no second vector) → compute-style **Cube | Vector** labels on the same chrome; the Vector button keeps the real `aiv0`/`aiv1` side id for filtering.
-- **Single** emulate core → **no** chooser; show a **plain text label** (**Cube** / **Vector 0** / **Vector 1**) — not toggle/chip chrome (no border or filled background), but solid title weight/color (`font-weight: 600`, `#ffffff`) so it reads as a section title rather than muted meta — so the source core is visible without implying a control. Bars still show that core and must **not** fall through to compute `knownSide` (`aic`→cube / `aiv*`→vector), which would blank the list.
+- **Single** emulate core → **no** chooser; show a **plain text label** (**Cube** / **Vector 0** / **Vector 1**) — not toggle/chip chrome (no border or filled background), but solid title weight/color (`font-weight: 600`, `--pr-text`) so it reads as a section title rather than muted meta — so the source core is visible without implying a control. Bars still show that core and must **not** fall through to compute `knownSide` (`aic`→cube / `aiv*`→vector), which would blank the list.
 
 Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX Cube|Vector is unchanged and mutually exclusive with this emulate path in practice (sides do not mix).
 
@@ -268,7 +268,7 @@ Sampled from `v930/report-stats-open` / `v930/report-stats-scrolled` (aside colu
 | Meta | `12px` / line-height `16px`; label `#8a8a8a`, value `#d0d0d0`; item gap `12px`; title→meta `12px` |
 | 更多 | `12px` / `#8a8a8a` (not playhead blue) |
 | PIPE / topology 详情 | `12px` / `#e6e6e6` |
-| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `#313131` strip, `#b3b3b3` controls, accent **适应窗口** |
+| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `缩放控件` strip + optional `放大全屏` chip (`#313131` / `#FFFFFF`), accent **适应窗口** pin |
 | Header | pinned (`flex-shrink: 0`); body / overlay `flex: 1; min-height: 0`; body `overflow-x: hidden; overflow-y: auto` (no horizontal scrollbar) |
 | Top wash | Absolute `96px` band at the top of `.pr-aside`: `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)`; `pointer-events: none`; paints under title/meta (`PR-STATS-028`) |
 
@@ -335,18 +335,18 @@ Sampled from [`v930/compute-load`](../../../docs/ui/source/930/ComputeLoadAnalys
 |-------|--------|
 | Section head | Title + **详情** on `--pr-bg-aside` (outside island); `gap` `8px` to the island below |
 | Panel | `#262626` (`--pr-bg-panel`), radius `4px`, padding `12px 10px 10px` |
-| Title | `14px` / `600` / `#ffffff` — **计算负载分析** (on aside shell, not inside panel) |
+| Title | `14px` / `700` / `--pr-text` — **计算负载分析** (on aside shell, not inside panel; 1230 light `#191919`) |
 | 详情 | `12px` / `#e6e6e6` |
 | Block select | Rendered when `PipeUtilization.csv` holds >1 `block_id` (PR-STATS-014b). Localized caption via `t('block')` — **分块** (zh-CN) / **Block** (en); `#b8b8b8`, gap `6px` — + `CardMetricSelect` (same chrome as swimlane card-header / ArchDiagram Metric dropdowns, `variant="inline"`). Open menu width is at least the trigger and grows to the longest option (`width: max-content`) so labels are not clipped to a short selection. Memory overlay CSV block switcher still uses `.pr-block-pill` ([`CsvFieldListPanel`](./CsvFieldListPanel/CsvFieldListPanel.spec.md)). |
-| Cube\|Vector | pill `#111111`; active `#343434` / `#ffffff`; inactive `#b3b3b3`; radius `4px`; label `12px` |
-| Chart well | `#202020`, radius `4px`, padding `10px 8px 12px` |
-| Scale | `12px` / `#999999` |
-| Label | `12px` / `#999999`; column `72px` (ellipsis; fits `ICache Miss`) |
+| Cube\|Vector | track `--pr-pipe-toggle-*`; active `--pr-text`; inactive `--pr-pipe-label` (`#999` / `#777`); radius `4px`; label `13px` |
+| Chart well | `--pr-pipe-well`, radius `4px`, padding `10px 8px 12px` |
+| Scale | `12px` / `--pr-pipe-label` |
+| Label | `13px` / `--pr-pipe-label`; column `72px` (ellipsis; fits `ICache Miss`) |
 | Bar height | `16px`; radius `4px`; row gap `16px` |
-| Grid | `rgba(255,255,255,0.15)` 1px overlay at 20/40/60/80% (reads dotted on hatch) |
-| Hatch | `color-mix(8%, #202020 / #303030)` of `colorKey`; diagonal 2px/2px. Baseline 2023 (`color-mix`); older engines drop the hatch. Duration/bandwidth cards keep the untinted `#2a2a2a` / `#1f1f1f` pair from `summary-cards.png`. |
-| In-bar abs | `12px` / `#ffffff`; left of track (sibling of fill, so short fills are not padded wider than the ratio) |
-| Percent | `12px` / `#ffffff` inside track, right-aligned |
+| Grid | `--pr-pipe-grid-ink` 1px overlay at 20/40/60/80% (reads dotted on hatch) |
+| Hatch | `color-mix(8%, well / hatch-a)` of `colorKey`; diagonal 2px/2px. Baseline 2023 (`color-mix`); older engines drop the hatch. Duration/bandwidth cards keep the untinted `#2a2a2a` / `#1f1f1f` pair from `summary-cards.png`. |
+| In-bar abs | `12px` / `--pr-pipe-value-ink` (`#fff` dark / `#191919` light on pastel bars); left of track |
+| Percent | `12px` / `--pr-pipe-value-ink` inside track, right-aligned |
 | Fills | COLOR_TOKENS `colorKey`; width = ratio%; `min-width: 0` |
 | Short-bar abs | overflow onto hatch; do not clip |
 
@@ -366,6 +366,7 @@ Sampled from [`v930/compute-load`](../../../docs/ui/source/930/ComputeLoadAnalys
 [COLOR_TOKENS.md](../../../docs/ui/COLOR_TOKENS.md), [view-models](../../../specs/core/view-models.spec.md), [INTERACTIONS.md](../../../docs/ui/INTERACTIONS.md), DATA-8, DATA-19, DATA-28, DATA-29, DATA-33a, DATA-33d, DATA-33e, DATA-33f, DATA-33h, DATA-34a, DATA-37a–f.
 
 ## Changelog
+- **2026-12-17** — Light theme (#395): PIPE typography from 1230 `LightTheme_Pipeline` — section title `700`; row/toggle labels `13px` / `--pr-pipe-label` (`#777`); in-bar % / abs use `--pr-pipe-value-ink` (`#191919` on pastel bars).
 - **2026-12-16** — Issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292): the Roofline section-head `h4` is **Roofline 性能模型** / **Roofline performance model** (`t('roofline')`).
 - **2026-12-11** — DATA-65 re-resolved for issue #384: the SOL card moved out of `RooflinePanel` into its own stacked section directly after Roofline, fed by the producer's `SpeedOfLightData.csv`. The Roofline tab strip, the block-scoped SOL rebuild, and `rooflineViewEpoch` are gone (PR-STATS-071; PR-STATS-014b / 014e no longer mention SOL).
 - **2026-12-03** — The new SOL labels are localized for both product locales (zh-CN **吞吐量** tab and **光速（SOL）[%]** title, **Cube / Vector / 内存** rows); en keeps the mock wording.

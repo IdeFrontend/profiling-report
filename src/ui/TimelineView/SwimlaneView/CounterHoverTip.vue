@@ -77,10 +77,10 @@ const keyed = computed(() => props.rows.some((r) => !!r.color));
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 1.45;
   min-width: 140px;
@@ -126,12 +126,12 @@ const keyed = computed(() => props.rows.some((r) => !!r.color));
 
 .pr-counter-hover-tip__value {
   font-variant-numeric: tabular-nums;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   white-space: nowrap;
 }
 
 .pr-counter-hover-tip__row.is-active {
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   font-weight: 700;
 }
 

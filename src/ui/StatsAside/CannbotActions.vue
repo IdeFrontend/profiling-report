@@ -107,7 +107,7 @@ const isAnalyzing = computed(() => session.value?.status === 'running' || sessio
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   opacity: 0.85;
   border-radius: 4px;
 }
@@ -123,7 +123,7 @@ const isAnalyzing = computed(() => session.value?.status === 'running' || sessio
 
 /* Join adjacent buttons when the reference and view actions are enabled. */
 .pr-cannbot-actions__btn + .pr-cannbot-actions__btn {
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.14));
   border-radius: 0 0 0 0;
 }
 

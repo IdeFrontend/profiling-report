@@ -360,7 +360,8 @@ describe('BaselinePicker', () => {
     wrapper.unmount();
 
     const src = (await import('./BaselinePicker.vue?raw')).default as string;
-    expect(src).toMatch(/<Teleport to="body">/);
+    expect(src).toMatch(/<Teleport :to="portalTarget">/);
+    expect(src).toContain('resolvePrRootPortal');
     expect(src).toMatch(/\.pr-baseline\s*\{[^}]*width:\s*max-content/s);
     expect(src).toMatch(/\.pr-baseline\s*\{[^}]*min-width:\s*240px/s);
     expect(src).toMatch(/\.pr-baseline\s*\{[^}]*max-width:\s*480px/s);

@@ -395,6 +395,7 @@ describe('PR-UI: ProfilingReport feature contract', () => {
   it('PR-UI-008: Card metric selector swaps gutter bar labels', async () => {
     const adapted = adaptRep(parseRep(loadOutRepBytes()));
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: adapted.swimlaneModel!,
         reportModel: adapted.reportModel,

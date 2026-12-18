@@ -6,9 +6,34 @@
   --pr-bg-deep: #1f1f1f;
   --pr-bg-aside: #1a1a1a;
   --pr-bg-panel: #262626;
+  /* Summary tiles (StatsAside `.pr-card`) — dark keeps the inset gradient. */
+  --pr-card-fill: linear-gradient(225deg, #272f31 0%, #262b2c 35%, #252525 72%);
+  --pr-card-stroke: transparent;
+  --pr-card-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.04);
+  --pr-card-hatch-a: #2a2a2a;
+  --pr-card-hatch-b: #1f1f1f;
+  --pr-pipe-well: #202020;
+  --pr-pipe-toggle-track: #111111;
+  --pr-pipe-toggle-active: #343434;
+  --pr-pipe-grid-ink: rgba(255, 255, 255, 0.15);
+  /* PIPE row/scale/toggle mute + in-bar value (930 compute-load). */
+  --pr-pipe-label: #999999;
+  --pr-pipe-value-ink: #ffffff;
+  /* Bottom 详情 dock shell (DetailPanel / MultiSelect / hints). */
+  --pr-bg-dock: #262626;
+  --pr-detail-card-fill: rgba(255, 255, 255, 0.05);
+  --pr-detail-card-inset: rgba(255, 255, 255, 0.05);
+  --pr-detail-chip-fill: #3c3c3c;
+  --pr-detail-mode-track: #313131;
+  --pr-detail-mode-active: #464646;
+  /* MultiSelectSummary metric bars. */
+  --pr-msel-bar-track: #2b2b2b;
+  --pr-msel-bar-fill: #565656;
   /* Raised chrome floating above a panel: tooltip, OP menu, display popover. */
   --pr-surface-raised: #363636;
   --pr-surface-hover: #424242;
+  /* Subtle list-row hover on dark `--pr-bg-deep` (hints dock, etc.). */
+  --pr-row-hover: rgba(255, 255, 255, 0.02);
   --pr-divider: #3a3a3a;
   /* Border roles: raised card, row separator, gutter divider. */
   --pr-border-card: #353535;
@@ -24,6 +49,29 @@
      so muted ticks keep the normal color. */
   --pr-axis-tick-muted: #313131;
   --pr-axis-band-muted: #1b1b1b;
+  /* Time-axis label ink (AxisRuler) — distinct from hairline ticks. */
+  --pr-axis-label: #c8c8c8;
+  --pr-axis-label-muted: #666666;
+  --pr-axis-base-label: #e0e0e0;
+  --pr-axis-base-sep: #666666;
+  /* ReportToolbar strip controls (search / zoom / icon actions). */
+  --pr-chrome-edge: #3a3a3a;
+  --pr-toolbar-search-fill: #2a2a2a;
+  --pr-toolbar-pill-fill: #363636;
+  --pr-toolbar-icon-fill: #363636;
+  --pr-toolbar-icon-ink: #b3b3b3;
+  --pr-toolbar-icon-hover-fill: #1e2a3e;
+  --pr-toolbar-icon-hover-ink: #2d70e3;
+  --pr-toolbar-input-ink: #e0e0e0;
+  --pr-toolbar-placeholder: #808080;
+  --pr-toolbar-search-icon: #9a9a9a;
+  --pr-toolbar-zoom-ink: #c8c8c8;
+  --pr-toolbar-zoom-thumb: #c8c8c8;
+  --pr-toolbar-zoom-fill: #ffffff;
+  --pr-toolbar-menu-border: #5e5e5e;
+  --pr-toolbar-field-fill: #404040;
+  --pr-toolbar-menu-hover: rgba(255, 255, 255, 0.1);
+  --pr-toolbar-menu-item: #d0d0d0;
   --pr-playhead: #3078f7;
   --pr-color-cube: #007084;
   --pr-color-vector: #007464;
@@ -56,10 +104,326 @@
   --pr-asm-operand: #d4d4d4;
   --pr-asm-punct: #a0a0a0;
   /*
+   * Source tab chrome (SourceView / SuduCodePane / SourceMetricsTable).
+   * Light flips under [data-theme='light'] from 1230 LightTheme_SourceCode.
+   * Declared on `.pr-root` so Teleport hosts inherit (Vue scoped `:global` cannot
+   * override local `--pr-src-*` on `.pr-source-view` — see #395).
+   */
+  --pr-src-bg-deep: #1f1f1f;
+  --pr-src-bg-body: #1a1a1a;
+  --pr-src-bg-metrics: #1e1e1e;
+  --pr-src-bg-control: #363636;
+  --pr-src-bg-header: #2a2a2a;
+  --pr-src-border: #333333;
+  --pr-src-border-soft: #2e2e2e;
+  --pr-src-divider: #3a3a3a;
+  --pr-src-label: #b3b3b3;
+  --pr-src-text: #c8c8c8;
+  --pr-src-text-strong: #c8c8c8;
+  --pr-src-accent: #3078f0;
+  --pr-src-accent-hover: #5291ff;
+  --pr-src-line-num: #858585;
+  --pr-src-row-hover: #242424;
+  --pr-src-row-current: #2a2a2a;
+  --pr-src-row-current-hover: #323232;
+  --pr-src-row-correlated: #252830;
+  --pr-src-row-correlated-current: #2e323a;
+  --pr-src-row-removed: #472628;
+  --pr-src-row-added: #284728;
+  --pr-src-row-modified: #4a3924;
+  /* Diff metrics: current over a band (SourceDiff toned plane). */
+  --pr-src-row-current-toned: #3a3a3a;
+  --pr-src-row-removed-current: #794144;
+  --pr-src-row-added-current: #406c40;
+  --pr-src-row-modified-current: #705a3b;
+  --pr-src-bar-track-border: rgba(255, 255, 255, 0.1);
+  --pr-src-bar-fill: #3f64ae;
+  --pr-src-bar-label: #e6e6e6;
+  --pr-src-resize-rail: #555555;
+  --pr-src-editor-bg: #1e1f22;
+  /*
    * UI-43 search-chip ink, shared by the Source Assembly chips and the Compute
    * Load field list (docs/ui/COLOR_TOKENS.md § Assembly syntax).
    */
   --pr-field-match-ink: #688aec;
+  /*
+   * Lane / card chrome — mirrored by src/ui/chromeTheme.ts for canvas/WebGL.
+   * DOM strips read these directly; do not re-bind from JS hex constants.
+   */
+  --pr-lane-fill: #1f1f1f;
+  --pr-lane-hover: #363636;
+  --pr-card-header-fill: #2a2a2a;
+  --pr-card-header-hover: #323232;
+  --pr-card-header-text: #e6e6e6;
+  --pr-chevron: #a8a8a8;
+  /* Toolbar zoom track (unfilled side) — ReportToolbar hardcodes used to be #1a1a1a. */
+  --pr-zoom-track: #1a1a1a;
+  /* Scrollbar thumb (webkit custom paint). */
+  --pr-scrollbar-thumb: #5a5a5a;
+  --pr-scrollbar-thumb-hover: #6e6e6e;
+  /*
+   * Gutter lane labels + utilization bars (COLOR_TOKENS § Rules / LaneGutter).
+   * Light flips these under [data-theme='light'] from 1230 LightTheme_Pipeline.
+   */
+  --pr-gutter-name: #b0b0b0;
+  --pr-gutter-name-hover: #ffffff;
+  --pr-gutter-util-pct: #b0b0b0;
+  --pr-util-track: #2a2a2a;
+  --pr-util-hatch: #3a3a3a;
+  --pr-util-fill-high: rgba(255, 255, 255, 0.08);
+  --pr-util-fill-low: rgba(231, 67, 74, 0.4);
+  --pr-util-midline: rgba(255, 255, 255, 0.1);
+  /*
+   * 概览 / OperatorOverview table (1130 dark; light from 1230 LightTheme_Overview).
+   */
+  --pr-ovw-table-border: #2a2a2a;
+  --pr-ovw-table-fill: transparent;
+  --pr-ovw-th-fill: #2a2a2a;
+  --pr-ovw-th-ink: #b4b4b4;
+  --pr-ovw-th-border: #4a4a4a;
+  --pr-ovw-row-ink: #e7e7e7;
+  --pr-ovw-row-rule: #2a2a2a;
+  --pr-ovw-row-hover: #262626;
+  --pr-ovw-row-selected: #404040;
+  --pr-ovw-selected-ink: #ffffff;
+  --pr-ovw-banner-fill: #2a2a2a;
+  --pr-ovw-banner-ink: #b4b4b4;
+  --pr-ovw-banner-stroke: transparent;
+  --pr-ovw-action-border: #3a3a3a;
+  /*
+   * Memory topology chrome (MemoryTopologyPanel + fullscreen overlay).
+   * Panel surface uses `--pr-bg-panel`. SVG artboard remaps at runtime for light (#395).
+   */
+  /* Zoom strip / fullscreen chip: 930 screenshot pixels (#0DFFFFFF over panel → #313131). */
+  --pr-topo-bar: #313131;
+  --pr-topo-bar-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  --pr-topo-bar-ink: #b3b3b3;
+  --pr-topo-bar-ink-hover: #ffffff;
+  --pr-topo-zoom-ink: #ffffff;
+  --pr-topo-accent-hover: #5a9bff;
+  --pr-topo-fs-bg: #1a1a1a;
+  --pr-topo-fs-bar: #262626;
+  --pr-topo-tip-border: rgba(255, 255, 255, 0.05);
+  --pr-topo-erase: #2d2d2d;
+  /* Both timestamp rows: overview brush + viewport AxisRuler host. */
+  --pr-axis-track: #1f1f1f;
+  /* TimeOverviewBar brush window + handles. */
+  --pr-overview-track-border: #4a4a4a;
+  --pr-overview-span: rgba(255, 255, 255, 0.06);
+  --pr-overview-handle: #ffffff;
+  /* Compare-mode Report|Operator field strip. */
+  --pr-compare-field-fill: rgba(42, 42, 42, 0.41);
+  /* Floating tip / menu hairline (EventTooltip, SOL tip, …). */
+  --pr-tip-border: rgba(255, 255, 255, 0.05);
+  /* UI-43 field-search chip + match pill fill. */
+  --pr-field-search-fill: #262626;
+  --pr-field-search-ink: #e0e0e0;
+  --pr-field-search-icon: #9a9a9a;
+  --pr-field-match-fill: #1d283c;
+  /* SOL / Roofline dashed grid on bar tracks. */
+  --pr-sol-grid: rgba(255, 255, 255, 0.122);
+}
+
+/**
+ * Light theme — 1230 LightTheme_* (浅色典型页). Host:
+ * `<ProfilingReport theme="light" />` → `.pr-root[data-theme='light']` (#395).
+ * Chrome + category / PIPE hues from LightTheme_Pipeline 时钟周期 bars + 泳道 fills.
+ */
+.pr-root[data-theme='light'] {
+  /* Shell grey from 1230 OP算子 / 报告统计 / page root — not white. */
+  --pr-bg-deep: #f3f3f3;
+  --pr-bg-aside: #f3f3f3;
+  --pr-bg-panel: #ffffff;
+  /* 1230 报告统计 cards — white tiles, #E0E0E0 stroke, soft lift on F3 shell. */
+  --pr-card-fill: #ffffff;
+  --pr-card-stroke: #e0e0e0;
+  --pr-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --pr-card-hatch-a: #f0f0f0;
+  --pr-card-hatch-b: #e8e8e8;
+  /* Aside title-row chips (执行优化) — white pill on F3. */
+  --pr-aside-chip-stroke: #e0e0e0;
+  --pr-aside-chip-fill: #ffffff;
+  --pr-aside-chip-hover: #f3f3f3;
+  /* PIPE well / Cube|Vector track. */
+  --pr-pipe-well: #f8f8f8;
+  --pr-pipe-toggle-track: rgba(0, 0, 0, 0.06);
+  --pr-pipe-toggle-active: #ffffff;
+  --pr-pipe-grid-ink: rgba(0, 0, 0, 0.1);
+  /* 1230 LightTheme_Pipeline 计算负载分析 — mid-grey labels; dark ink on pastel bars. */
+  --pr-pipe-label: #777777;
+  --pr-pipe-value-ink: #191919;
+  /* 1230 LightTheme_FloatingBottomBar — F3 dock, white identity card, 10% black chips. */
+  --pr-bg-dock: #f3f3f3;
+  --pr-detail-card-fill: #ffffff;
+  --pr-detail-card-inset: rgba(0, 0, 0, 0.04);
+  --pr-detail-chip-fill: rgba(0, 0, 0, 0.1);
+  --pr-detail-mode-track: rgba(0, 0, 0, 0.06);
+  --pr-detail-mode-active: #ffffff;
+  --pr-msel-bar-track: #e8e8e8;
+  --pr-msel-bar-fill: #bdbdbd;
+  --pr-surface-raised: #ffffff;
+  --pr-surface-hover: #f3f3f3;
+  --pr-divider: #eeeeee;
+  --pr-border-card: #e0e0e0;
+  --pr-border-separator: #eeeeee;
+  --pr-border-gutter: #eeeeee;
+  --pr-text: #191919;
+  --pr-text-muted: #999999;
+  --pr-accent: #317af7;
+  --pr-text-accent: #005fdb;
+  --pr-tab-inactive: #666666;
+  --pr-axis-tick: #dfdfdf;
+  --pr-axis-tick-muted: #dfdfdf;
+  /* Slightly darker than shell so the brush window still reads. */
+  --pr-axis-band-muted: #e8e8e8;
+  /* 1230 LightTheme_* time labels — mid grey (~#707070–#989898 samples). */
+  --pr-axis-label: #777777;
+  --pr-axis-label-muted: #b0b0b0;
+  --pr-axis-base-label: #191919;
+  --pr-axis-base-sep: #999999;
+  /* White control chips on the F3 chrome strip (1230 筛选搜索). */
+  --pr-chrome-edge: #eeeeee;
+  --pr-toolbar-search-fill: #ffffff;
+  --pr-toolbar-pill-fill: #ffffff;
+  --pr-toolbar-icon-fill: #ffffff;
+  --pr-toolbar-icon-ink: #777777;
+  --pr-toolbar-icon-hover-fill: #e8f0fe;
+  --pr-toolbar-icon-hover-ink: #2d70e3;
+  --pr-toolbar-input-ink: #191919;
+  --pr-toolbar-placeholder: #999999;
+  --pr-toolbar-search-icon: #999999;
+  --pr-toolbar-zoom-ink: #777777;
+  --pr-toolbar-zoom-thumb: #777777;
+  --pr-toolbar-zoom-fill: #317af7;
+  --pr-toolbar-menu-border: #e0e0e0;
+  --pr-toolbar-field-fill: #f3f3f3;
+  --pr-toolbar-menu-hover: rgba(0, 0, 0, 0.06);
+  --pr-toolbar-menu-item: #191919;
+  --pr-playhead: #317af7;
+  /* Lane rows match OP shell grey; hover lifts to white (dark: fill→lighter). */
+  --pr-lane-fill: #f3f3f3;
+  --pr-lane-hover: #ffffff;
+  /* Card / PipeTrace strip — 1230 顶部 is white; hover uses F3. */
+  --pr-card-header-fill: #ffffff;
+  --pr-card-header-hover: #f3f3f3;
+  --pr-card-header-text: #191919;
+  --pr-chevron: #777777;
+  --pr-zoom-track: #e8e8e8;
+  --pr-scrollbar-thumb: #c0c0c0;
+  --pr-scrollbar-thumb-hover: #a8a8a8;
+  /* PIPE / swimlane category pastels (1230 LightTheme_Pipeline). */
+  --pr-color-cube: #bbd6ff;
+  --pr-color-vector: #00f0d5;
+  --pr-color-mte1: #ffc9a7;
+  --pr-color-mte2: #ffc995;
+  --pr-color-mte3: #ffc9b6;
+  --pr-color-fixp: #b9cf86;
+  --pr-color-scalar: #5bef8f;
+  --pr-color-icache-read: #a4c5ff;
+  --pr-color-icache-slot: #c7baf6;
+  --pr-color-mov: #b868f8;
+  --pr-color-overview-cube: #3078f0;
+  --pr-color-card-bar-primary: #80d2e9;
+  --pr-color-card-bar-secondary: #83d998;
+  --pr-color-default: #c4c4c4;
+  /* Gutter: #191919 names, #777777 util %, light track + black high-fill (1230). */
+  --pr-gutter-name: #191919;
+  --pr-gutter-name-hover: #191919;
+  --pr-gutter-util-pct: #777777;
+  --pr-util-track: #f2f2f2;
+  --pr-util-hatch: #e8e8e8;
+  --pr-util-fill-high: rgba(0, 0, 0, 0.08);
+  --pr-util-fill-low: rgba(231, 67, 74, 0.4);
+  --pr-util-midline: rgba(0, 0, 0, 0.1);
+  /*
+   * Source tab — 1230 LightTheme_SourceCode: F3 chrome / headers, white editor
+   * + metrics plane, primary ink. Asm roles darkened for white rows (operand /
+   * punct); teal mnemonic kept (design samples ~#4EC8B0 on white).
+   */
+  --pr-src-bg-deep: #f3f3f3;
+  --pr-src-bg-body: #ffffff;
+  --pr-src-bg-metrics: #ffffff;
+  --pr-src-bg-control: #ffffff;
+  --pr-src-bg-header: #f3f3f3;
+  --pr-src-border: #e0e0e0;
+  --pr-src-border-soft: #eeeeee;
+  --pr-src-divider: #eeeeee;
+  --pr-src-label: #666666;
+  --pr-src-text: #191919;
+  --pr-src-text-strong: #191919;
+  --pr-src-accent: #317af7;
+  --pr-src-accent-hover: #2b6ae0;
+  --pr-src-line-num: #999999;
+  --pr-src-row-hover: #f3f3f3;
+  --pr-src-row-current: #e8f0fe;
+  --pr-src-row-current-hover: #dce8fc;
+  --pr-src-row-correlated: #eef2f8;
+  --pr-src-row-correlated-current: #e0eaf8;
+  --pr-src-row-removed: #fce8e8;
+  --pr-src-row-added: #e8f5e8;
+  --pr-src-row-modified: #f5eedc;
+  --pr-src-row-current-toned: #e8f0fe;
+  --pr-src-row-removed-current: #f5d0d0;
+  --pr-src-row-added-current: #d4ecd4;
+  --pr-src-row-modified-current: #ebe0c0;
+  --pr-src-bar-track-border: rgba(0, 0, 0, 0.08);
+  /* 1230 LightTheme_SourceCode metric bars (`矩形 7131`). */
+  --pr-src-bar-fill: #bbd6ff;
+  --pr-src-bar-label: #191919;
+  --pr-src-resize-rail: #c0c0c0;
+  --pr-src-editor-bg: #ffffff;
+  --pr-asm-mnemonic: #4ec9b0;
+  --pr-asm-type: #9b4d96;
+  --pr-asm-register: #0070c1;
+  --pr-asm-number: #548a3a;
+  --pr-asm-operand: #191919;
+  --pr-asm-punct: #666666;
+  /* 概览 — 1230 LightTheme_Overview: F3 shell, #E7E7E7 header, white rows. */
+  --pr-ovw-table-border: #e0e0e0;
+  --pr-ovw-table-fill: #ffffff;
+  --pr-ovw-th-fill: #e7e7e7;
+  --pr-ovw-th-ink: #666666;
+  --pr-ovw-th-border: #dadada;
+  --pr-ovw-row-ink: #191919;
+  --pr-ovw-row-rule: #eeeeee;
+  --pr-ovw-row-hover: #f3f3f3;
+  --pr-ovw-row-selected: #e8f0fe;
+  --pr-ovw-selected-ink: #191919;
+  --pr-ovw-banner-fill: #ffffff;
+  --pr-ovw-banner-ink: #666666;
+  --pr-ovw-banner-stroke: #e0e0e0;
+  --pr-ovw-action-border: #e0e0e0;
+  /* Topology — 1230 LightTheme_Baseline: white card; 缩放控件 samples #fff (arkUIDSL #0DFFFFFF). */
+  --pr-topo-bar: #ffffff;
+  --pr-topo-bar-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  --pr-topo-bar-ink: #777777;
+  --pr-topo-bar-ink-hover: #191919;
+  --pr-topo-zoom-ink: #191919;
+  --pr-topo-accent-hover: #5a9bff;
+  --pr-topo-fs-bg: #f3f3f3;
+  --pr-topo-fs-bar: #ffffff;
+  --pr-topo-tip-border: rgba(0, 0, 0, 0.08);
+  --pr-topo-erase: #f3f3f3;
+  /* Both timestamp rows white; gutter/shell stay F3 (#395). */
+  --pr-axis-track: #ffffff;
+  --pr-overview-track-border: #e0e0e0;
+  /* No black wash on the white track — a 6% fill greys the whole strip when the
+     brush is full-range (1230 Pipeline overview is pure #fff). Selection reads
+     from handles + the muted outside band. */
+  --pr-overview-span: transparent;
+  --pr-overview-handle: #191919;
+  --pr-compare-field-fill: #ffffff;
+  --pr-tip-border: rgba(0, 0, 0, 0.08);
+  --pr-field-search-fill: #ffffff;
+  --pr-field-search-ink: #191919;
+  --pr-field-search-icon: #999999;
+  /* Soft blue wash — same family as light `--pr-src-row-current` / toolbar hover. */
+  --pr-field-match-fill: #e8f0fe;
+  /* Deepen ink for ≥4.5:1 on `#e8f0fe` (dark `#688aec` was for `#1d283c`). */
+  --pr-field-match-ink: #005fdb;
+  --pr-sol-grid: rgba(0, 0, 0, 0.12);
+  /* Subtle row hover on `--pr-bg-deep` (not `--pr-surface-hover`, which matches F3). */
+  --pr-row-hover: #e8e8e8;
 }
 
 /**
@@ -69,10 +433,15 @@
  *
  * `color-scheme` is here for the same reason: without it the UA paints light-mode
  * form chrome (focus rings, range track, spinners) on our dark panels. Scoped, not
- * on :root, so embedding the report cannot flip a host page to dark.
+ * on :root, so embedding the report cannot flip a host page to dark. Light theme
+ * flips it below so native controls match 1230.
  */
 .pr-root {
   color-scheme: dark;
+}
+
+.pr-root[data-theme='light'] {
+  color-scheme: light;
 }
 
 /*
@@ -114,12 +483,12 @@
   border: 2px solid transparent;
   border-radius: 4px;
   /* Painted inside the padding box so the border above reads as a gap, not a frame. */
-  background: #5a5a5a;
+  background: var(--pr-scrollbar-thumb);
   background-clip: content-box;
 }
 
 .pr-root ::-webkit-scrollbar-thumb:hover {
-  background: #6e6e6e;
+  background: var(--pr-scrollbar-thumb-hover);
   background-clip: content-box;
 }
 
@@ -159,6 +528,11 @@
   cursor: pointer;
 }
 
+.pr-root[data-theme='light'] .pr-block-pill {
+  background: #ffffff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='%23777777' d='M0 0l5 6 5-6z'/></svg>") no-repeat right 8px center;
+  color: #191919;
+}
+
 /**
  * Field-list search toolbar + UI-43 match chip — one definition for
  * `CsvFieldListPanel` and `SummaryCategoryList` so filter + highlight cannot
@@ -186,7 +560,7 @@
   left: 8px;
   top: 50%;
   transform: translateY(-50%);
-  color: #9a9a9a;
+  color: var(--pr-field-search-icon, #9a9a9a);
   font-size: 12px;
   pointer-events: none;
 }
@@ -194,9 +568,9 @@
 .pr-field-search input {
   width: 100%;
   box-sizing: border-box;
-  background: #262626;
+  background: var(--pr-field-search-fill, #262626);
   border: 1px solid var(--pr-divider, #3a3a3a);
-  color: #e0e0e0;
+  color: var(--pr-field-search-ink, #e0e0e0);
   font-size: 11px;
   padding: 5px 24px 5px 26px;
   border-radius: 4px;
@@ -204,7 +578,7 @@
 
 .pr-field-search input:focus {
   outline: none;
-  border-color: #3078f0;
+  border-color: var(--pr-accent, #3078f0);
 }
 
 .pr-field-search input::-webkit-search-cancel-button {
@@ -219,7 +593,7 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: #9a9a9a;
+  color: var(--pr-field-search-icon, #9a9a9a);
   font-size: 14px;
   line-height: 1;
   padding: 2px 4px;
@@ -227,12 +601,12 @@
 }
 
 .pr-field-search-clear:hover {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-field-match {
   color: var(--pr-field-match-ink);
-  background: #1d283c;
+  background: var(--pr-field-match-fill, #1d283c);
   border-radius: 3px;
   padding: 0;
   font-weight: 600;
@@ -265,8 +639,8 @@
   border: 0;
   border-radius: 6px;
   outline: none;
-  background: #363636;
-  color: #b3b3b3;
+  background: var(--pr-toolbar-icon-fill, #363636);
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -288,8 +662,8 @@
 .pr-toolbar__icon-btn--on,
 .pr-toolbar__icon-btn[aria-pressed='true'],
 .pr-toolbar__icon-btn[aria-expanded='true'] {
-  background: #1e2a3e;
-  color: #2d70e3;
+  background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
+  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
 }
 
 /*
@@ -314,10 +688,11 @@
   max-width: 220px;
   padding: 4px 8px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 6px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e6e6e6;
+  /* Same ink as AxisRuler major labels (`--pr-axis-label`). */
+  color: var(--pr-axis-label, #c8c8c8);
   font-size: 11px;
   line-height: 1.35;
   white-space: nowrap;

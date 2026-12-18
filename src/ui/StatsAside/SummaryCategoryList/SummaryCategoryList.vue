@@ -232,7 +232,7 @@ const fields = computed(() => {
   display: flex;
   flex-wrap: nowrap;
   gap: 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
   overflow-x: auto;
   scrollbar-width: none;
   flex-shrink: 0;
@@ -247,7 +247,7 @@ const fields = computed(() => {
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #9a9a9a;
+  color: var(--pr-tab-inactive, #9a9a9a);
   font-size: 11px;
   padding: 6px 10px;
   margin-bottom: -1px;
@@ -256,12 +256,13 @@ const fields = computed(() => {
 }
 
 .pr-summ__tab:hover {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-summ__tab--active {
-  color: #ffffff;
-  border-bottom-color: #ffffff;
+  color: var(--pr-text, #ffffff);
+  /* Ink underline (dark ≈ white; light primary) — not playhead blue (PR-CSV / summ tabs). */
+  border-bottom-color: var(--pr-text, #ffffff);
 }
 
 .pr-summ__fields {
@@ -275,7 +276,7 @@ const fields = computed(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  border-top: 1px solid #333;
+  border-top: 1px solid var(--pr-divider, #333);
 }
 
 .pr-summ__field {
@@ -284,19 +285,19 @@ const fields = computed(() => {
   gap: 10px;
   font-size: 11px;
   padding: 5px 2px;
-  border-bottom: 1px solid #2e2e2e;
+  border-bottom: 1px solid var(--pr-divider, #2e2e2e);
   line-height: 1.35;
 }
 
 .pr-summ__field-name {
-  color: #8e8e8e;
+  color: var(--pr-text-muted, #8e8e8e);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .pr-summ__field-value {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-variant-numeric: tabular-nums;
   /* Details pages read value-first from the left edge (1130 diff-detail mockup). */
   text-align: left;

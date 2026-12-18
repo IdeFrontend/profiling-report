@@ -461,6 +461,37 @@ describe('SourceDiffPane', () => {
     left.unmount();
   });
 
+  it('PR-DIFF-111: light theme uses pastel SideDiff bands and baseTheme light', async () => {
+    const host = document.createElement('div');
+    host.className = 'pr-root';
+    host.setAttribute('data-theme', 'light');
+    document.body.appendChild(host);
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows: [row({ kind: 'changed', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'b' })],
+        side: 'right',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: sudu.pool,
+      },
+      attachTo: host,
+    });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    await flushPromises();
+    const theme = (sudu.args.at(-1) as { theme: Record<number | string, string> }).theme;
+    expect(theme.baseTheme).toBe('light');
+    expect(theme[11]).toBe('#ffffff');
+    expect(theme[15]).toBe('#e8f5e8');
+    expect(theme[17]).toBe('#fce8e8');
+    expect(theme[23]).toBe('#f5eedc');
+    expect(theme[13]).toBe('#ffffff');
+    wrapper.unmount();
+    host.remove();
+  });
+
   it('PR-DIFF-111: the caret-line theme keys are lighter than their row bands', async () => {
     const wrapper = await mountPane(
       [row({ kind: 'changed', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'b' })],
@@ -520,17 +551,19 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-111: plane divider and inset row separators match the design CSS', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--removed td,\s*\.pr-src-metrics__row--removed:hover td \{\s*background: #472628;/,
+      /\.pr-src-metrics__row--removed td,\s*\.pr-src-metrics__row--removed:hover td \{\s*background: var\(--pr-src-row-removed/,
     );
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--added td,\s*\.pr-src-metrics__row--added:hover td \{\s*background: #284728;/,
+      /\.pr-src-metrics__row--added td,\s*\.pr-src-metrics__row--added:hover td \{\s*background: var\(--pr-src-row-added/,
     );
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: #4a3924;/,
+      /\.pr-src-metrics__row--modified td,\s*\.pr-src-metrics__row--modified:hover td \{\s*background: var\(--pr-src-row-modified/,
     );
     // Inset line on bar cells only. Tinted/blank rows are excluded on the setter
     // (a later box-shadow: none is less specific and does not clear them).
-    expect(tableSrc).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    expect(tableSrc).toContain(
+      'box-shadow: inset 0 -1px 0 var(--pr-src-bar-track-border, rgba(255, 255, 255, 0.05))',
+    );
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--removed)');
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--added)');
     expect(tableSrc).toContain(':not(.pr-src-metrics__row--modified)');
@@ -538,22 +571,22 @@ describe('SourceDiffPane', () => {
     expect(tableSrc).not.toContain('box-shadow: none;');
     // Inset line does not add a pixel to the measured row height, draws on tinted rows only, and skips blank/current rows.
     expect(tableSrc).toMatch(
-      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)[\s\S]*?box-shadow: inset 0 -1px 0 rgba\(255, 255, 255, 0\.08\);/,
+      /tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)[\s\S]*?box-shadow: inset 0 -1px 0 var\(--pr-src-bar-track-border/,
     );
     // Hover clear is more specific than the band rules, so added rows must be excluded or they lose the green.
     expect(tableSrc).toMatch(
       /tr:not\(\.pr-src-metrics__row--removed\):not\(\.pr-src-metrics__row--added\):not\(\s*\.pr-src-metrics__row--modified\s*\):not\(\.pr-src-metrics__row--current\):hover[\s\S]*?background: transparent;/,
     );
     // 1px divider on the metrics side of the boundary, both panes share this rule.
-    expect(paneSrc).toContain('border-left: 1px solid #2a2a2a;');
+    expect(paneSrc).toContain('border-left: 1px solid var(--pr-src-border-soft, #2a2a2a);');
     // The head wrapper reserves the body scrollbar width, so the static head and
     // the scrolling body keep the same columns. The measured gutter wins when a
     // browser hides the native scrollbar.
     expect(paneSrc).toContain(
       'padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));',
     );
-    // Metrics/header plane bottom edge is lighter than the #2a2a2a head.
-    expect(paneSrc).toContain('border-bottom: 1px solid #353535;');
+    // Metrics/header plane bottom edge uses the soft source border token.
+    expect(paneSrc).toContain('border-bottom: 1px solid var(--pr-src-border, #353535);');
     // Value-metric headers match SourceMetricsTable 16/6/16 (not uniform 0 8px).
     expect(paneSrc).toContain('pr-src-diff-pane__metric-th--pad');
     expect(paneSrc).toContain('pr-src-diff-pane__metric-th--first');
@@ -1858,33 +1891,33 @@ describe('SourceDiffPane', () => {
 
   it('PR-DIFF-223: toned current lightens band tints and drops the select ring', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td,[\s\S]*?background:\s*#3a3a3a/,
+      /\.pr-src-metrics--toned tbody tr\.pr-src-metrics__row--current td,[\s\S]*?background:\s*var\(--pr-src-row-current-toned/,
     );
     expect(tableSrc).toMatch(
-      /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*#794144/,
+      /tr\.pr-src-metrics__row--removed\.pr-src-metrics__row--current[\s\S]*?background:\s*var\(--pr-src-row-removed-current/,
     );
     expect(tableSrc).toMatch(
-      /tr\.pr-src-metrics__row--added\.pr-src-metrics__row--current[\s\S]*?background:\s*#406c40/,
+      /tr\.pr-src-metrics__row--added\.pr-src-metrics__row--current[\s\S]*?background:\s*var\(--pr-src-row-added-current/,
     );
     expect(tableSrc).toMatch(
-      /tr\.pr-src-metrics__row--modified\.pr-src-metrics__row--current[\s\S]*?background:\s*#705a3b/,
+      /tr\.pr-src-metrics__row--modified\.pr-src-metrics__row--current[\s\S]*?background:\s*var\(--pr-src-row-modified-current/,
     );
     expect(tableSrc).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
   });
 
   it('PR-SOURCE-039: tinted metrics rows draw the 0.08 line, untinted text cells stay clear', () => {
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 rgba\(255,\s*255,\s*255,\s*0\.08\)/,
+      /\.pr-src-metrics\s+tbody\s+tr\[data-line\]:not\(\.pr-src-metrics__row--blank\):not\(\.pr-src-metrics__row--current\):is\(\s*\.pr-src-metrics__row--removed,\s*\.pr-src-metrics__row--added,\s*\.pr-src-metrics__row--modified\s*\)\s*td\s*\{\s*box-shadow:\s*inset 0 -1px 0 var\(--pr-src-bar-track-border/,
     );
     // The current row keeps its line on both planes; the bar paint excludes it.
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 #353535/,
+      /\.pr-src-metrics__row--current td \{[^}]*box-shadow:\s*inset 0 -1px 0 var\(--pr-src-border/,
     );
     expect(tableSrc).toMatch(
       /\.pr-src-metrics__row--current\)\s*td\.pr-src-metrics__bar-cell/,
     );
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:\s*inset 2px 0 0 #c8c8c8/,
+      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:[\s\S]*inset 2px 0 0 var\(--pr-src-text/,
     );
     expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
   });
@@ -2631,9 +2664,13 @@ describe('SourceDiffPane', () => {
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*height:\s*28px/);
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*display:\s*inline-flex/);
-    expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-pick\s*\{[^}]*background:\s*#363636/);
+    expect(paneSrc).toMatch(
+      /\.pr-src-diff-pane__workspace-pick\s*\{[^}]*background:\s*var\(--pr-src-bg-control/,
+    );
     expect(paneSrc).toMatch(/\.pr-src-diff-pane__workspace-icon\s*\{[^}]*width:\s*13px[^}]*height:\s*13px/);
-    expect(paneSrc).toMatch(/\.pr-src-diff-pane__bar\s*\{[^}]*--pr-src-pill-bg:\s*#ffffff0d/);
+    expect(paneSrc).toMatch(
+      /\.pr-src-diff-pane__bar\s*\{[^}]*--pr-src-pill-bg:\s*var\(--pr-src-bg-control/,
+    );
     expect(paneSrc).not.toMatch(/\.pr-src-diff-pane__workspace\s*\{/);
   });
 

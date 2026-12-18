@@ -87,11 +87,11 @@ Source: [`v930/entry`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (c
 | Height | `28px` |
 | Width | `190px` |
 | Shape | Rounded rect: `border-radius: 4px` (not capsule) |
-| Background | `#2a2a2a` |
-| Border | none (or `1px solid #3a3a3a` if needed) |
-| Icon | `search` design icon `16×16`, color `#9a9a9a`, left inset |
+| Background | `--pr-toolbar-search-fill` (dark `#2a2a2a` / light `#ffffff` on F3 strip) |
+| Border | none (or `1px solid` chrome-edge if needed) |
+| Icon | `search` design icon `16×16`, `--pr-toolbar-search-icon`, left inset |
 | Input padding | `0 12px 0 32px` (right `28px` when clear × is shown) |
-| Placeholder | `#808080`; text `#e0e0e0`; font `12px` |
+| Placeholder | `--pr-toolbar-placeholder`; text `--pr-toolbar-input-ink`; font `12px` |
 | Clear | × button (`data-testid="search-clear"`) **sibling** of the search `<label>` (not nested) when `searchQuery` is non-empty; `@mousedown.prevent` keeps focus on mouse clear; `@click` / Enter / Space clear and refocus the input |
 | Focus | `:focus` has no ring (mouse click); `:focus-visible` uses an **inset** playhead `box-shadow` so the ring is not clipped by toolbar `overflow-x: clip`; clear × has its own `:focus-visible` outline |
 

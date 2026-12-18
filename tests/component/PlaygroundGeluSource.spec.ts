@@ -64,6 +64,7 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
       })),
     }));
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: { processes: [], minTime: 0, maxTime: 1 },
         reportModel: {
@@ -159,7 +160,7 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
       );
       window.history.replaceState({}, '', '/?fixture=gelu');
 
-      const wrapper = mount(App);
+      const wrapper = mount(App, { attachTo: document.body });
       await flushPromises();
       await vi.waitFor(
         () => {

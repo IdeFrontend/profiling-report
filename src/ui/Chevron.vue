@@ -26,7 +26,7 @@ withDefaults(
   height: 10px;
   display: inline-block;
   position: relative;
-  color: #a8a8a8;
+  color: var(--pr-chevron, #a8a8a8);
 }
 
 .pr-chevron::before {

@@ -90,7 +90,7 @@ defineProps<{
   min-width: 0;
   height: 18px;
   /* Cover remainder labels under the base; tick bars still paint in the track below. */
-  background: var(--pr-bg-deep, #1f1f1f);
+  background: var(--pr-axis-track, #1f1f1f);
 }
 
 .pr-axis-ruler__base {
@@ -102,7 +102,7 @@ defineProps<{
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
-  color: #e0e0e0;
+  color: var(--pr-axis-base-label, #e0e0e0);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -118,7 +118,7 @@ defineProps<{
   font-size: 12px;
   font-weight: 400;
   line-height: 1;
-  color: #666;
+  color: var(--pr-axis-base-sep, #666);
 }
 
 .pr-axis-ruler__minor {
@@ -169,12 +169,12 @@ defineProps<{
   font-size: 12px;
   font-weight: 400;
   line-height: 1;
-  color: #c8c8c8;
+  color: var(--pr-axis-label, #c8c8c8);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .pr-axis-ruler__major--muted .pr-axis-ruler__label {
-  color: #666;
+  color: var(--pr-axis-label-muted, #666);
 }
 </style>

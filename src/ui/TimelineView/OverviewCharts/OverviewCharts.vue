@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { overviewSeriesStroke } from '../../../domain/laneColors';
+import { computed, onMounted, ref, watch } from 'vue';
+import { overviewSeriesStroke, setLaneColorTheme } from '../../../domain/laneColors';
 import type { OverviewSeries } from '../../../domain/types';
 import { formatDisplayTimeAuto, nsPerPxForTrack } from '../../../domain/formatTime';
 import { t } from '../../../i18n';
 import Chevron from '../../Chevron.vue';
 import PinIcon from '../../PinIcon.vue';
-import {
-  LANE_GROUP_HEADER_FILL,
-  LANE_GROUP_HEADER_HOVER,
-  LANE_HOVER_FILL,
-} from '../../../swimlane/layout';
+import { resolvePrRootPortal } from '../../chromeTheme';
 import {
   areaPathFromVertices,
   stepAfterVertices,
@@ -43,6 +39,8 @@ const props = withDefaults(
     /** Match TimelineView / Swimlane gutter column width. */
     gutterWidth?: number;
     locale?: string;
+    /** Report colour scheme — recomputes series strokes with light pastels (#395). */
+    theme?: 'light' | 'dark';
     /** Series ids currently pinned (filled pushpin + sticky strip). */
     pinnedOverviewIds?: string[];
     /**
@@ -66,6 +64,7 @@ const props = withDefaults(
     timeOrigin: 0,
     gutterWidth: 280,
     locale: 'zh-CN',
+    theme: 'dark',
     pinnedOverviewIds: () => [],
     variant: 'section',
     measureMode: false,
@@ -93,6 +92,12 @@ const sectionTitle = computed(() => t('overviewStats', props.locale));
 const pinLabel = computed(() => t('pin', props.locale));
 const pinned = computed(() => new Set(props.pinnedOverviewIds ?? []));
 const isStrip = computed(() => props.variant === 'strip');
+const rootRef = ref<HTMLElement | null>(null);
+/** Land value tip / markers inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(rootRef.value);
+});
 const pinHoverId = ref<string | null>(null);
 const hoverSeriesId = ref<string | null>(null);
 /** Local x ratio for the value dot (full 24px lane hit target, not parent echo). */
@@ -216,6 +221,7 @@ const hoverTimeNs = computed((): number | null => {
 });
 
 const tracks = computed(() => {
+  setLaneColorTheme(props.theme);
   const xSpan = x1.value - x0.value;
   const toX = (t: number) => ((t - x0.value) / xSpan) * VIEW_W;
   const toY = (v: number) => TRACK_H * (1 - Math.min(OVERVIEW_Y_MAX, Math.max(0, v)) / OVERVIEW_Y_MAX);
@@ -486,6 +492,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 
 <template>
   <div
+    ref="rootRef"
     :data-testid="isStrip ? 'pinned-overview-charts' : 'overview-charts'"
     class="pr-overview-charts"
     :class="{
@@ -496,9 +503,6 @@ const markerSets = computed((): OverviewMarkerSet[] => {
     :aria-label="isStrip ? undefined : sectionTitle"
     :style="{
       '--pr-overview-gutter': `${gutterWidth}px`,
-      '--pr-overview-header-fill': LANE_GROUP_HEADER_FILL,
-      '--pr-overview-header-hover': LANE_GROUP_HEADER_HOVER,
-      '--pr-overview-lane-hover': LANE_HOVER_FILL,
       '--pr-overview-header-h': `${OVERVIEW_HEADER_H}px`,
       '--pr-overview-lane-h': `${OVERVIEW_LANE_H}px`,
       '--pr-overview-track-h': `${OVERVIEW_TRACK_H}px`,
@@ -605,7 +609,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
       </div>
     </div>
 
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="showTip"
         class="pr-tooltip pr-overview-value-tip"
@@ -742,15 +746,15 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 .pr-overview-header {
   height: var(--pr-overview-header-h, 40px);
   min-height: var(--pr-overview-header-h, 40px);
-  background: var(--pr-overview-header-fill, #2a2a2a);
-  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
-  color: #e6e6e6;
+  background: var(--pr-card-header-fill);
+  border-bottom: 1px solid var(--pr-divider);
+  color: var(--pr-text);
   cursor: pointer;
   user-select: none;
 }
 
 .pr-overview-header:hover {
-  background: var(--pr-overview-header-hover, #323232);
+  background: var(--pr-card-header-hover);
 }
 
 .pr-overview-track {
@@ -761,13 +765,13 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   box-shadow: inset 0 -1px 0 var(--pr-divider, #3a3a3a);
 }
 
-/* Same whole-lane chrome as swim rows (LANE_HOVER_FILL / --pr-surface-raised). */
+/* Same whole-lane chrome as swim rows (`--pr-lane-hover`). */
 .pr-overview-track:hover {
-  background: var(--pr-overview-lane-hover, var(--pr-surface-raised, #363636));
+  background: var(--pr-lane-hover);
 }
 
 .pr-overview-track:hover .pr-overview-label {
-  color: #fff;
+  color: var(--pr-text);
 }
 
 .pr-overview-gutter-cell {
@@ -826,12 +830,12 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   z-index: 2;
   padding: 4px 8px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 8px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 1.2;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -844,7 +848,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   font-size: 14px;
   font-weight: 700;
   line-height: 22px;
-  color: #e6e6e6;
+  color: var(--pr-card-header-text, #e6e6e6);
   white-space: nowrap;
 }
 
@@ -914,13 +918,13 @@ const markerSets = computed((): OverviewMarkerSet[] => {
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 1.45;
   min-width: 140px;
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -961,7 +965,7 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 }
 
 .pr-overview-value-tip__row.is-active {
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   font-weight: 700;
 }
 

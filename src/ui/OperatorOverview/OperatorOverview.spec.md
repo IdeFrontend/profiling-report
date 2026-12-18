@@ -76,3 +76,4 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 - **2026-11-23** — A filtered-out `selectedOperatorId` clears the highlight; a rows swap keeps that pack when it is still present; Enter/Space on the OpName button are not cancelled (PR-OVW-021/030/031).
 - **2026-11-23** — Writing `selectedOperatorId` back after a row click keeps that row when it belongs to the pack; a host change still highlights the first visible row of the pack (PR-OVW-031).
 - **2026-11-23** — Switching filter columns keeps one set of document listeners (PR-OVW-024).
+- **2026-12-16** — Light theme: `--pr-ovw-*` tokens from 1230 LightTheme_Overview (F3 shell, `#E7E7E7` header, white rows, blue-tint selection with primary ink).

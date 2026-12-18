@@ -15,9 +15,6 @@ import {
   EMPTY_LAYOUT,
   IDLE_COLLAPSE,
   sameCollapseAnim,
-  LANE_FILL,
-  LANE_GROUP_HEADER_FILL,
-  LANE_HOVER_FILL,
   LANE_GROUP_HEADER_HEIGHT,
   LANE_HEIGHT,
   laneChromeHeight,
@@ -41,9 +38,9 @@ import {
   hexToRgb,
   hitTestLayout,
   rebuildLayout,
-  SELECTION_MUTED_FILL,
-  SELECTION_MUTED_LABEL,
-  SUMMARY_EVENT_FILL,
+  selectionMutedFill,
+  selectionMutedLabel,
+  summaryEventFill,
   buildTickDensityCap,
   sampleTickDensityCap,
   snapEventRect,
@@ -58,6 +55,7 @@ import { eventFill, labelColorOn } from '../domain/laneColors';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint, glLinkTime, type DependencyLink } from './dependencyLinks';
 import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx } from './shaders';
 import { TextAtlas, EVENT_LABEL_FONT_CSS_PX } from './textAtlas';
+import { CHROME_DARK, type ChromeTheme } from '../ui/chromeTheme';
 
 interface GlProgram {
   program: WebGLProgram;
@@ -102,6 +100,15 @@ export function compositeLabelBackdrop(
     Math.min(1, background[1] + fill[1] * dim),
     Math.min(1, background[2] + fill[2] * dim),
   ];
+}
+
+/**
+ * True when the lane plane is bright enough that additive event RGB (`bg + rgb`) saturates
+ * to white — leaf series vanish until the overlay hover lift paints source-over (#395 light).
+ */
+export function lanePlaneWantsSrcOver(laneFillHex: string): boolean {
+  const [r, g, b] = hexToRgb(laneFillHex);
+  return (r + g + b) / 3 > 0.85;
 }
 
 interface CurveProgram {
@@ -595,6 +602,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   private width = 0;
   private height = 0;
   private dpr = 1;
+  /** Lane/card chrome — host theme via `setChrome` (#395); defaults match dark tokens. */
+  private chrome: ChromeTheme = CHROME_DARK;
 
   static isSupported(canvas: HTMLCanvasElement = document.createElement('canvas')): boolean {
     try {
@@ -718,6 +727,11 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     this.hoveredLaneId = laneId;
   }
 
+  /** Optional: light/dark lane chrome from `.pr-root` CSS vars (#395). */
+  setChrome(chrome: ChromeTheme): void {
+    this.chrome = chrome;
+  }
+
   setSearchQuery(query: string): void {
     const q = query.trim().toLowerCase();
     if (q === this.searchQuery) return;
@@ -817,7 +831,10 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
     gl.viewport(0, 0, devW, devH);
     gl.disable(gl.DEPTH_TEST);
-    gl.clearColor(0x25 / 255, 0x25 / 255, 0x25 / 255, 1);
+    {
+      const [cr, cg, cb] = hexToRgb(this.chrome.laneFill);
+      gl.clearColor(cr, cg, cb, 1);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     // Uniform lane chrome + 1px dividers aligned with LaneGutter borders.
@@ -825,10 +842,10 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(solid.program);
-    const laneBg = hexToRgb(LANE_FILL);
-    const laneHoverBg = hexToRgb(LANE_HOVER_FILL);
-    const headerBg = hexToRgb(LANE_GROUP_HEADER_FILL);
-    const divider = 0x3a / 255;
+    const laneBg = hexToRgb(this.chrome.laneFill);
+    const laneHoverBg = hexToRgb(this.chrome.laneHover);
+    const headerBg = hexToRgb(this.chrome.cardHeaderFill);
+    const [dr, dg, db] = hexToRgb(this.chrome.divider);
     const viewHCss = devH / Math.max(dpr, Number.EPSILON);
     const scrollY = this.view.scrollY;
     const headers = this.layout.headers;
@@ -856,11 +873,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       const headerH = LANE_GROUP_HEADER_HEIGHT * dpr;
       if (headerTop + headerH > 0 && headerTop < devH) {
         this.drawSolidRect(solid, unit, 0, headerTop, devW, headerH, headerBg);
-        this.drawSolidRect(solid, unit, 0, headerTop + headerH - 1, devW, 1, [
-          divider,
-          divider,
-          divider,
-        ]);
+        this.drawSolidRect(solid, unit, 0, headerTop + headerH - 1, devW, 1, [dr, dg, db]);
       }
     }
 
@@ -873,7 +886,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       if (y + laneH < 0 || y > devH) continue;
       const bg = lane.thread.id === this.hoveredLaneId ? laneHoverBg : laneBg;
       this.drawSolidRect(solid, unit, 0, y, devW, laneH, bg, alpha);
-      this.drawSolidRect(solid, unit, 0, y + laneH - 1, devW, 1, [divider, divider, divider], alpha);
+      this.drawSolidRect(solid, unit, 0, y + laneH - 1, devW, 1, [dr, dg, db], alpha);
     }
 
     // Coverage-AA intervals (analytical X) — additive (ONE, ONE, ONE, ONE): the FS emits straight
@@ -914,7 +927,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
     const muteRest =
       this.searchQuery.length === 0 && (this.selectedId != null || this.multiIds.size > 0);
-    const mutedRgb = hexToRgb(SELECTION_MUTED_FILL);
+    const mutedRgb = hexToRgb(selectionMutedFill());
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);
     // Column dt for density cap: device columns (matches WebGL paint).
@@ -961,8 +974,15 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
         // Summary always source-over. Count-metric resting: additive so N hits ≈ N/cap.
         // Selection mute for count-metric: source-over muted gray (no additive-white mute).
+        // Light lane plane (#395): source-over for all leaf intervals — additive on white
+        // washes every pastel to white, so series only appear under the hover overlay.
         const mute = muteRest && !meshes.summary;
-        const srcOverBase = !!(meshes.summary || (meshes.useCountMetric && mute));
+        const lightPlane = lanePlaneWantsSrcOver(this.chrome.laneFill);
+        const srcOverBase = !!(
+          meshes.summary ||
+          (meshes.useCountMetric && mute) ||
+          lightPlane
+        );
         if (srcOverBase) {
           gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 1);
@@ -1103,9 +1123,9 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     const hasMulti = this.multiIds.size > 0;
     const bright = this.neighborIds;
     // Lane backgrounds — the event fill composites over these, not the clear color. The
-    // hovered row's chrome is `LANE_HOVER_FILL`, so its label backdrop must match that too.
-    const laneBg = hexToRgb(LANE_FILL);
-    const laneHoverBg = hexToRgb(LANE_HOVER_FILL);
+    // hovered row's chrome is `chrome.laneHover`, so its label backdrop must match that too.
+    const laneBg = hexToRgb(this.chrome.laneFill);
+    const laneHoverBg = hexToRgb(this.chrome.laneHover);
     const fontPx = Math.max(8, Math.round(EVENT_LABEL_FONT_CSS_PX * dpr));
 
     gl.disable(gl.BLEND);
@@ -1129,7 +1149,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       for (let j = lo; j < hi; j++) {
         const item = laneEvts[j]!;
         // Collapsed-folder summary bars carry their own dimmed "N tasks" label via the overlay
-        // (`taskCountLabel` in `SUMMARY_LABEL_COLOR`); the ClearType pass must not rasterize `ev.name`
+        // (`taskCountLabel` in `summaryLabelColor()`); the ClearType pass must not rasterize `ev.name`
         // (empty for multi-task unions, the leaf title for a single-event union) over it with a
         // colored additive backdrop.
         if (item.summary) continue;
@@ -1167,24 +1187,27 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         if (!lane) continue;
         // ClearType is opaque (alpha = 1), so bake the composited backdrop into uBgColor.
         // Additive fills (no selection) are `bg + rgb`; muted bars are the same. Src-over
-        // keep-bright overlays replace the muted bar, so the backdrop is the fill itself.
-        // `bg` is the hovered row's chrome when this event's lane is the hovered row.
+        // keep-bright overlays / light-plane leaf fills replace the bar, so the backdrop is
+        // the fill itself. `bg` is the hovered row's chrome when this event's lane is hovered.
         const lifted = !muted && (item.id === this.selectedId || this.multiIds.has(item.id));
         const fillHex = muted
-          ? SELECTION_MUTED_FILL
+          ? selectionMutedFill()
           : lifted
             ? eventFill(item.color, 'selected')
             : lane.color;
         const fill = hexToRgb(fillHex);
         const bg = lane.thread.id === this.hoveredLaneId ? laneHoverBg : laneBg;
         const srcOverBright = !hasSearch && (hasSelection || hasMulti);
-        const [fr, fg, fb] = srcOverBright && !muted ? fill : compositeLabelBackdrop(bg, fill, 1);
+        const srcOverFill =
+          lanePlaneWantsSrcOver(this.chrome.laneFill) || (srcOverBright && !muted);
+        const [fr, fg, fb] = srcOverFill ? fill : compositeLabelBackdrop(bg, fill, 1);
         gl.uniform4f(prog.uBgColor, fr, fg, fb, 1);
         if (muted) {
-          const [mr, mg, mb] = hexToRgb(SELECTION_MUTED_LABEL);
+          const [mr, mg, mb] = hexToRgb(selectionMutedLabel());
           gl.uniform4f(prog.uColor, mr, mg, mb, labelAlpha);
         } else {
-          const [lr, lg, lb] = hexToRgb(lifted ? labelColorOn(fillHex) : '#ffffff');
+          // Light pastels need dark ink at rest; dark lanes keep white (labelColorOn).
+          const [lr, lg, lb] = hexToRgb(labelColorOn(fillHex));
           gl.uniform4f(prog.uColor, lr, lg, lb, labelAlpha);
         }
 
@@ -1313,7 +1336,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         }
       }
       return {
-        color: hexToRgb(summary ? SUMMARY_EVENT_FILL : lane.color),
+        color: hexToRgb(summary ? summaryEventFill() : lane.color),
         rows,
         summary,
         useCountMetric,
@@ -1379,7 +1402,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           );
           const lifted = !muted && (item.id === sel || multi.has(item.id));
           const fill = muted
-            ? SELECTION_MUTED_FILL
+            ? selectionMutedFill()
             : lifted
               ? eventFill(item.color, 'selected')
               : item.color;

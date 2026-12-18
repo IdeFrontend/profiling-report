@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, useId, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  toRaw,
+  useId,
+  watch,
+} from 'vue';
 import type { PipeOccupancyItem, ReportOperatorRow } from '../../domain/types';
 import { t, type MessageKey } from '../../i18n';
 import FilterIcon from '../FilterIcon.vue';
@@ -101,6 +111,13 @@ const sortKey = ref<SortableKey | null>(null);
 const sortDirection = ref<'asc' | 'desc' | null>(null);
 const popoverRef = ref<HTMLElement | null>(null);
 const tbodyRef = ref<HTMLElement | null>(null);
+const rootRef = ref<HTMLElement | null>(null);
+/** Filter popover inherits light `--pr-*` when teleported into `.pr-root`. */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  const root = rootRef.value?.closest('.pr-root');
+  if (root instanceof HTMLElement) portalTarget.value = root;
+});
 const filterTrigger = ref<HTMLElement | null>(null);
 const filterPopoverId = useId();
 
@@ -453,6 +470,7 @@ function duration(value: number | undefined): string {
 
 <template>
   <section
+    ref="rootRef"
     class="pr-operator-overview"
     data-testid="operator-overview"
   >
@@ -667,7 +685,7 @@ function duration(value: number | undefined): string {
       {{ t('overviewBanner', locale) }}
     </p>
 
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="openFilterColumn"
         :id="filterPopoverId"
@@ -712,7 +730,7 @@ function duration(value: number | undefined): string {
   min-height: 0;
   padding: 12px 16px 16px;
   background: var(--pr-bg-deep);
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-operator-overview__table-wrap {
@@ -720,9 +738,9 @@ function duration(value: number | undefined): string {
   max-height: 100%;
   min-height: 0;
   overflow: auto;
-  border: 1px solid #2a2a2a;
+  border: 1px solid var(--pr-ovw-table-border, #2a2a2a);
   border-radius: 6px;
-  background: transparent;
+  background: var(--pr-ovw-table-fill, transparent);
 }
 
 .pr-operator-overview__table {
@@ -740,9 +758,9 @@ function duration(value: number | undefined): string {
   height: 30px;
   padding: 0 12px;
   overflow: hidden;
-  border-bottom: 1px solid #4a4a4a;
-  background: #2a2a2a;
-  color: #b4b4b4;
+  border-bottom: 1px solid var(--pr-ovw-th-border, #4a4a4a);
+  background: var(--pr-ovw-th-fill, #2a2a2a);
+  color: var(--pr-ovw-th-ink, #b4b4b4);
   font-weight: 400;
   text-align: left;
   white-space: nowrap;
@@ -803,11 +821,12 @@ function duration(value: number | undefined): string {
   max-height: 240px;
   padding: 6px 0;
   overflow: auto;
-  border: 1px solid var(--pr-divider);
+  border: 1px solid var(--pr-toolbar-menu-border, var(--pr-divider));
   border-radius: 4px;
   background: var(--pr-surface-raised);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   text-align: left;
+  color: var(--pr-toolbar-menu-item, var(--pr-text));
 }
 
 .pr-operator-overview__filter-options {
@@ -819,7 +838,7 @@ function duration(value: number | undefined): string {
   gap: 8px;
   align-items: center;
   padding: 4px 12px;
-  color: #e6e6e6;
+  color: var(--pr-toolbar-menu-item, #e6e6e6);
   font-size: 12px;
   cursor: pointer;
 }
@@ -850,10 +869,10 @@ function duration(value: number | undefined): string {
 .pr-operator-overview__row td {
   padding: 0 12px;
   overflow: hidden;
-  color: #e7e7e7;
+  color: var(--pr-ovw-row-ink, #e7e7e7);
   white-space: nowrap;
   text-overflow: ellipsis;
-  box-shadow: inset 0 -1px 0 0 #2a2a2a;
+  box-shadow: inset 0 -1px 0 0 var(--pr-ovw-row-rule, #2a2a2a);
 }
 
 .pr-operator-overview__cell--numeric {
@@ -861,7 +880,7 @@ function duration(value: number | undefined): string {
 }
 
 .pr-operator-overview__row:hover {
-  background: #262626;
+  background: var(--pr-ovw-row-hover, #262626);
 }
 
 .pr-operator-overview__row:focus-visible {
@@ -871,12 +890,12 @@ function duration(value: number | undefined): string {
 
 .pr-operator-overview__row--selected,
 .pr-operator-overview__row--selected:hover {
-  background: #404040;
+  background: var(--pr-ovw-row-selected, #404040);
 }
 
 /* Cell-level color wins over `.row td`; a `<tr>` declaration would lose. */
 .pr-operator-overview__row--selected td {
-  color: #ffffff;
+  color: var(--pr-ovw-selected-ink, #ffffff);
 }
 
 /* Name cell button: the row click selects, this opens the timeline. */
@@ -930,7 +949,7 @@ function duration(value: number | undefined): string {
 
 .pr-operator-overview__badge {
   margin: 0;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   font-size: 13px;
   font-weight: 600;
 }
@@ -963,10 +982,10 @@ function duration(value: number | undefined): string {
   gap: 6px;
   margin-left: auto;
   padding: 0 12px;
-  border: 1px solid #3a3a3a;
+  border: 1px solid var(--pr-ovw-action-border, #3a3a3a);
   border-radius: 4px;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -988,10 +1007,10 @@ function duration(value: number | undefined): string {
 .pr-operator-overview__banner {
   margin: 0;
   padding: 12px 16px;
-  border: 0;
+  border: 1px solid var(--pr-ovw-banner-stroke, transparent);
   border-radius: 6px;
-  background: #2a2a2a;
-  color: #b4b4b4;
+  background: var(--pr-ovw-banner-fill, #2a2a2a);
+  color: var(--pr-ovw-banner-ink, #b4b4b4);
   font-size: 12px;
   line-height: 1.5;
 }

@@ -52,6 +52,7 @@ import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint } from
 import {
   collapseSameXTicks,
   compositeLabelBackdrop,
+  lanePlaneWantsSrcOver,
   laneUsesCountMetric,
   WebGlSwimlaneRenderer,
 } from '../../src/swimlane/WebGlSwimlaneRenderer';
@@ -214,6 +215,14 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
     expect(backdrop[0]).toBeCloseTo(0.2941176471, 8);
     expect(backdrop[1]).toBeCloseTo(0.2941176471, 8);
     expect(backdrop[2]).toBeCloseTo(0.2941176471, 8);
+  });
+
+  it('PR-RENDER-064b: light lane plane forces source-over (additive would wash pastels)', () => {
+    expect(lanePlaneWantsSrcOver('#ffffff')).toBe(true);
+    expect(lanePlaneWantsSrcOver('#FFFFFF')).toBe(true);
+    expect(lanePlaneWantsSrcOver('#f3f3f3')).toBe(true);
+    expect(lanePlaneWantsSrcOver('#1f1f1f')).toBe(false);
+    expect(lanePlaneWantsSrcOver('#363636')).toBe(false);
   });
   it('PR-RENDER-001: hitTest returns event under point', () => {
     const canvas = document.createElement('canvas');
@@ -1043,29 +1052,33 @@ describe('PR-RENDER: WebGlSwimlaneRenderer', () => {
 });
 
 describe('PR-RENDER: lane chrome color', () => {
-  it('PR-RENDER-011: Canvas + WebGL lane fills use #1f1f1f', async () => {
+  it('PR-RENDER-011: Canvas + WebGL lane fills use chrome.laneFill (#395)', async () => {
     const { LANE_FILL } = await import('../../src/swimlane/layout');
+    const { CHROME_DARK } = await import('../../src/ui/chromeTheme');
     expect(LANE_FILL).toBe('#1f1f1f');
+    expect(CHROME_DARK.laneFill).toBe(LANE_FILL);
     const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
       .default as string;
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    expect(canvasSrc).toMatch(/fillStyle\s*=\s*LANE_FILL/);
-    expect(webglSrc).toMatch(/laneBg\s*=\s*hexToRgb\(LANE_FILL\)/);
+    expect(canvasSrc).toMatch(/this\.chrome\.laneFill/);
+    expect(webglSrc).toMatch(/hexToRgb\(this\.chrome\.laneFill\)/);
   });
 
-  it('PR-RENDER-012: Canvas + WebGL Card header bands use LANE_GROUP_HEADER_FILL', async () => {
+  it('PR-RENDER-012: Canvas + WebGL Card header bands use chrome.cardHeaderFill (#395)', async () => {
     const { LANE_GROUP_HEADER_FILL, LANE_GROUP_HEADER_HOVER } = await import(
       '../../src/swimlane/layout'
     );
+    const { CHROME_DARK } = await import('../../src/ui/chromeTheme');
     expect(LANE_GROUP_HEADER_FILL).toBe('#2a2a2a');
     expect(LANE_GROUP_HEADER_HOVER).toBe('#323232');
+    expect(CHROME_DARK.cardHeaderFill).toBe(LANE_GROUP_HEADER_FILL);
     const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
       .default as string;
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    expect(canvasSrc).toMatch(/fillStyle\s*=\s*LANE_GROUP_HEADER_FILL/);
-    expect(webglSrc).toMatch(/hexToRgb\(LANE_GROUP_HEADER_FILL\)/);
+    expect(canvasSrc).toMatch(/this\.chrome\.cardHeaderFill/);
+    expect(webglSrc).toMatch(/hexToRgb\(this\.chrome\.cardHeaderFill\)/);
   });
 
   it('PR-RENDER-020b: overlay underpaint uses LANE_HOVER_FILL when the row is hovered', async () => {
@@ -1395,7 +1408,7 @@ describe('PR-RENDER: lane chrome color', () => {
     const renderBody = classMethodBody(webglSrc, 'render');
     expect(renderBody).toMatch(/brightChunks/);
     expect(renderBody).toMatch(/liftChunks/);
-    expect(renderBody).toMatch(/SELECTION_MUTED_FILL/);
+    expect(renderBody).toMatch(/selectionMutedFill\(\)/);
   });
 
   it('PR-RENDER-063: keep-bright overlay chunks read gaps from the full sub-row pairs', async () => {
@@ -1420,9 +1433,10 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(webglSrc).toMatch(/chunks: createChunksFromPairs\(gl, pairs, collapsed\?\.hits\)/);
     expect(webglSrc).toMatch(/uUseCountMetric/);
     expect(webglSrc).toMatch(/laneUsesCountMetric/);
-    // Summary + muted count-metric: source-over. Resting count-metric: additive /cap.
+    // Summary + muted count-metric + light lane plane: source-over. Resting dark count: additive /cap.
+    expect(webglSrc).toMatch(/lanePlaneWantsSrcOver\(this\.chrome\.laneFill\)/);
     expect(webglSrc).toMatch(
-      /srcOverBase = !!\(meshes\.summary \|\| \(meshes\.useCountMetric && mute\)\)/,
+      /srcOverBase = !!\(\s*meshes\.summary \|\|\s*\(meshes\.useCountMetric && mute\) \|\|\s*lightPlane\s*\)/,
     );
     expect(webglSrc).toMatch(/sampleTickDensityCap/);
     expect(webglSrc).toMatch(/buildTickDensityCap/);
@@ -1711,9 +1725,9 @@ describe('PR-RENDER: lane chrome color', () => {
     // The label pass carries its own hovered-row chrome (#363636) and bakes it into the opaque
     // backdrop with the same solid fill as the event pass, so a muted label rect does not brighten
     // the surrounding gray node. A muted event still uses the gray fill/label colors.
-    expect(webglSrc).toMatch(/laneHoverBg = hexToRgb\(LANE_HOVER_FILL\)/);
+    expect(webglSrc).toMatch(/laneHoverBg = hexToRgb\(this\.chrome\.laneHover\)/);
     expect(webglSrc).toMatch(/compositeLabelBackdrop\(bg, fill, 1\)/);
-    expect(webglSrc).toMatch(/hexToRgb\(SELECTION_MUTED_LABEL\)/);
+    expect(webglSrc).toMatch(/hexToRgb\(selectionMutedLabel\(\)\)/);
     // keep-bright via shared helper (not an inline disjunct regex — reorder-safe).
     expect(webglSrc).toMatch(/\bisKeepBright\(/);
   });
@@ -2056,6 +2070,28 @@ describe('PR-RENDER: collapsed-group summary events', () => {
     hovered.setSelection(null, 'folder/summary/0');
     hovered.render();
     expect(hoverCanvas.fills).toContain(eventFill(SUMMARY_EVENT_FILL, 'hover'));
+  });
+
+  it('PR-RENDER-026b: light theme summary bars use 1230 gray + muted label', async () => {
+    const { setLaneColorTheme } = await import('../../src/domain/laneColors');
+    const {
+      SUMMARY_EVENT_FILL_LIGHT,
+      SUMMARY_LABEL_COLOR_LIGHT,
+    } = await import('../../src/swimlane/layout');
+    setLaneColorTheme('light');
+    try {
+      const { canvas, fills, texts } = recordingCanvas();
+      const renderer = new CanvasSwimlaneRenderer();
+      renderer.attach(canvas);
+      renderer.resize(400, 120, 1);
+      renderer.setModel(summaryModel(4));
+      renderer.setView({ startTime: 0, endTime: 100, scrollY: 0 });
+      renderer.render();
+      expect(fills).toContain(SUMMARY_EVENT_FILL_LIGHT);
+      expect(texts.get('4 tasks')).toBe(SUMMARY_LABEL_COLOR_LIGHT);
+    } finally {
+      setLaneColorTheme('dark');
+    }
   });
 
   it('PR-CANVAS-104: live-scroll overlay still paints collapsed-folder summary bars and labels', () => {

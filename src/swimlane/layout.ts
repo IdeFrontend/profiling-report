@@ -1,5 +1,5 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
-import { colorForThread } from '../domain/laneColors';
+import { colorForThread, laneColorTheme } from '../domain/laneColors';
 import {
   buildFolderSummaryEvents,
   findThreadById,
@@ -20,6 +20,10 @@ export const COUNTER_LANE_HEIGHT = 26;
 export const LANE_PAD_Y = 3;
 /** Matches `.pr-gutter__group` height so canvas lanes align with gutter labels. */
 export const LANE_GROUP_HEADER_HEIGHT = 40;
+/**
+ * Dark lane / card chrome fallbacks (jsdom / tests without CSS). Live paint reads
+ * `ChromeTheme` from `src/ui/chromeTheme.ts` / CSS `--pr-lane-*` (#395).
+ */
 /** Card / root group-header strip across gutter + swimlane (`rgb(42, 42, 42)`). */
 export const LANE_GROUP_HEADER_FILL = '#2a2a2a';
 /** Card strip hover fill (`rgb(50, 50, 50)`); DOM only — canvas headers stay static. */
@@ -86,10 +90,24 @@ export function eventPaintRect(
 /** @deprecated Use EVENT_MARGIN_DEVICE — kept as alias for older call sites during migration. */
 export const EVENT_MARGIN = EVENT_MARGIN_DEVICE;
 
-/** Fill for collapsed-folder summary bars (gray). */
+/** Dark fill for collapsed-folder summary bars (gray). */
 export const SUMMARY_EVENT_FILL = '#2c2c2c';
+/** Light (1230) summary fill — sampled from `LightTheme_Pipeline` swimlane greys. */
+export const SUMMARY_EVENT_FILL_LIGHT = '#d0d0d0';
 /** Dimmed foreground for summary bar task-count labels (matches old ProfilerStep labels). */
 export const SUMMARY_LABEL_COLOR = '#555555';
+/** Light summary label — muted ink on `#d0d0d0` (matches `--pr-gutter-util-pct` light). */
+export const SUMMARY_LABEL_COLOR_LIGHT = '#777777';
+
+/** Theme-aware summary bar fill — follows `setLaneColorTheme` (#395). */
+export function summaryEventFill(): string {
+  return laneColorTheme() === 'light' ? SUMMARY_EVENT_FILL_LIGHT : SUMMARY_EVENT_FILL;
+}
+
+/** Theme-aware summary "N tasks" label colour. */
+export function summaryLabelColor(): string {
+  return laneColorTheme() === 'light' ? SUMMARY_LABEL_COLOR_LIGHT : SUMMARY_LABEL_COLOR;
+}
 
 /** Max quads per mesh (ushort indices: 65536 / 4 vertices). */
 export const MAX_QUADS_PER_MESH = 0x1_00_00 / 4;
@@ -619,7 +637,7 @@ export function collapseGhostSummaries(
       laneIndex,
       y: lane.y,
       rowIndex: 0,
-      color: SUMMARY_EVENT_FILL,
+      color: summaryEventFill(),
       summary: true as const,
       alpha,
     }));
@@ -682,7 +700,7 @@ export function restFolderSummaries(
         laneIndex,
         y: lane.y,
         rowIndex: 0,
-        color: SUMMARY_EVENT_FILL,
+        color: summaryEventFill(),
         summary: true,
         alpha: 1,
       });
@@ -1143,7 +1161,7 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
             laneIndex: lanes.length - 1,
             y,
             rowIndex: 0,
-            color: SUMMARY_EVENT_FILL,
+            color: summaryEventFill(),
             summary: true,
           };
           events.push(item);
@@ -2265,8 +2283,22 @@ export function encodeIntervalPair(
 
 /** Solid dark-gray fill for events muted by an active selection (non-selected, non-neighbor). */
 export const SELECTION_MUTED_FILL = '#2C2C2C';
-/** Label text color on muted gray blocks. */
+/** Light selection-muted fill — same grey family as light summary bars. */
+export const SELECTION_MUTED_FILL_LIGHT = '#D0D0D0';
+/** Label text color on muted gray blocks (dark theme). */
 export const SELECTION_MUTED_LABEL = '#969696';
+/** Label on light muted blocks — darker than dark-theme muted for contrast on `#D0D0D0`. */
+export const SELECTION_MUTED_LABEL_LIGHT = '#777777';
+
+/** Theme-aware selection-muted event fill (#395). */
+export function selectionMutedFill(): string {
+  return laneColorTheme() === 'light' ? SELECTION_MUTED_FILL_LIGHT : SELECTION_MUTED_FILL;
+}
+
+/** Theme-aware label on selection-muted blocks. */
+export function selectionMutedLabel(): string {
+  return laneColorTheme() === 'light' ? SELECTION_MUTED_LABEL_LIGHT : SELECTION_MUTED_LABEL;
+}
 
 export interface EventEmphasis {
   /** Opacity under search: 0.25 when the name misses the query, else 1. */
@@ -2289,7 +2321,7 @@ export function isKeepBright(
 }
 
 /** Canvas/WebGL fill+label emphasis. Search miss → alpha 0.25; an active selection mutes
- * non-selected, non-neighbor events to solid gray (`SELECTION_MUTED_FILL`). Callers pass
+ * non-selected, non-neighbor events to solid gray (`selectionMutedFill()`). Callers pass
  * `keepBright=true` for the selection, its laid-out dep neighbors, and the hovered block —
  * a light hover fill with a dark label washed by a dim is what made hovered-but-not-selected
  * blocks unreadable, so hover must keep its color. */

@@ -133,6 +133,18 @@ describe('MemoryTopologyPanel', () => {
     );
   });
 
+  it('light theme (#395): panel / bar use theme tokens; chrome remaps via data: URL', async () => {
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo\s*\{[^}]*background:\s*var\(--pr-bg-panel/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar/s);
+    expect(src).toContain('remapTopologyChromeForLight');
+    expect(src).toContain('topoChromeTheme');
+    // VS Code webview CSP allows `img-src … data:` but not `blob:` — light chrome must not
+    // mint a blob href for the SVG `<image>`.
+    expect(src).toContain('data:image/svg+xml;charset=utf-8');
+    expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
+  });
+
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {
     const wrapper = mount(MemoryTopologyPanel, {
       props: { model, selectableUnits: true, selectedUnit: 'ub' },
@@ -692,6 +704,24 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     );
     // No host asked for fullscreen here (the overlay is already full).
     expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
+  });
+
+  it('PR-MEMTOP-014: 缩放控件 strip + sibling 放大全屏 chip match screenshot fills', async () => {
+    const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*#313131\)/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*border-radius:\s*6px/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*box-shadow:\s*var\(--pr-topo-bar-shadow/s);
+    expect(src).not.toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*var\(--pr-playhead,\s*#317af7\)/s);
+    // 全屏 is outside the strip (sibling under .pr-topo__controls).
+    expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
+      'pr-topo__ctrl--tile',
+    );
+    expect(wrapper.get('.pr-topo__bar').find('[data-testid="topology-fullscreen"]').exists()).toBe(
+      false,
+    );
   });
 
   it('PR-MEMTOP-014: renders 全屏 last only when the host asks for it', async () => {

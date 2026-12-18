@@ -2205,6 +2205,7 @@ describe('ProfilingReport scaffold', () => {
       b3: { baselineId: 'b3', report: pack('ThirdAdd') },
     };
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: { ...emptyReportViewModel(), summary: { opName: 'Add', taskDurationUs: 1000 } },
@@ -2388,20 +2389,18 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-027: the heat column leaves the overlay’s diagram geometry alone', async () => {
     const src = (await import('./ProfilingReport.vue?raw')).default as string;
-    // Overlay ground is literal `#1a1a1a` (dark-only chrome, not `--pr-bg-aside`).
-    expect(src).toMatch(/\.pr-topo-fs\s*\{[^}]*background:\s*#1a1a1a/s);
-    expect(src).not.toMatch(/\.pr-topo-fs\s*\{[^}]*background:\s*var\(--pr-bg-aside/s);
+    // Overlay ground / zoom pill use `--pr-topo-fs-*` (#395 light flips via tokens.css).
+    expect(src).toMatch(/\.pr-topo-fs\s*\{[^}]*background:\s*var\(--pr-topo-fs-bg/s);
     expect(src).toMatch(/\.pr-topo-fs__heat\s*\{[^}]*flex:\s*0\s+0\s+400px/s);
     expect(src).toMatch(/\.pr-topo-fs__body--split\s*\{[^}]*gap:\s*16px/s);
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*background:\s*transparent/s,
     );
-    // Zoom pill is `#262626` / `8px` on the overlay ground (1030 sketch), not transparent.
+    // Fullscreen keeps 缩放控件 / 放大全屏 fills; softens shadow on overlay ground.
+    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)/);
+    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)/);
     expect(src).toMatch(
-      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)\s*\{[^}]*background:\s*#262626/s,
-    );
-    expect(src).toMatch(
-      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)\s*\{[^}]*border-radius:\s*8px/s,
+      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)\s*\{[^}]*box-shadow:\s*0\s+2px\s+4px/s,
     );
     expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*padding:\s*0/s);
 
@@ -2429,6 +2428,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-019: archDiagram Metric select appears in topology 全屏 and rebuilds labels', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'topo-fs-metric',
         swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
@@ -2463,6 +2463,7 @@ describe('ProfilingReport scaffold', () => {
     ].join('\n');
     const topo = topologyFromArchDiagramMetrics(archCsv)!;
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'topo-fs-empty-mode',
         swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
@@ -3395,6 +3396,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3407,8 +3409,8 @@ describe('ProfilingReport scaffold', () => {
       },
     });
     await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
-    // The picker panel teleports to body (PR-BASELINE-027), so its content is
-    // read from the document, not the wrapper.
+    // The picker panel teleports into `.pr-root` (else body); attachTo body so
+    // document.querySelector sees it (PR-BASELINE-027).
     const check = () =>
       document.querySelector<HTMLInputElement>('[data-testid="baseline-check"]')!;
     check().checked = true;
@@ -3434,6 +3436,7 @@ describe('ProfilingReport scaffold', () => {
   it('PR-ROOT-046: 添加报告文件 appends the picked report as a checked baseline immediately', async () => {
     const pick = vi.fn().mockResolvedValue({ path: '/data/new.npu-rep', name: 'new-baseline' });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3455,6 +3458,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-047: removing a baseline drops its comparison rows (host-owned invariant)', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3508,6 +3512,7 @@ describe('ProfilingReport scaffold', () => {
     // A checked set with no rows (selected without comparing, or host-restored)
     // mounts in the plain state — no row is created behind the picker's back.
     const plain = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3522,6 +3527,7 @@ describe('ProfilingReport scaffold', () => {
 
     // 基线对比 starts the comparison: the first checked baseline gets 基线1.
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3550,6 +3556,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-054: 取消对比 clears the comparison rows and keeps the baseline list', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3569,6 +3576,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-053: a pointerdown on the aside comparison bar closes the baselines popover', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
@@ -3840,6 +3848,7 @@ describe('ProfilingReport scaffold', () => {
       },
     };
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: markRaw(archModel(90, 9, 900)),
@@ -4005,9 +4014,71 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('tokens.css has no partial light-theme override block (#267)', async () => {
-    const css = (await import('../tokens.css?raw')).default as string;
-    expect(css).not.toMatch(/\.pr-root\[data-theme=['"]light['"]\]/);
+  it('tokens.css keeps dark :root category hues; light only overrides under data-theme (#395)', async () => {
+    // `?raw` is empty under this vitest config; read from the repo path.
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(process.cwd(), 'src/ui/tokens.css'), 'utf8');
+    const darkBlock = css.slice(0, css.indexOf(".pr-root[data-theme='light']"));
+    const lightBlock = css.slice(css.indexOf(".pr-root[data-theme='light']"));
+
+    // Dark defaults (930 / historical #267) stay on :root / .pr-root.
+    expect(darkBlock).toMatch(/--pr-bg-deep:\s*#1f1f1f/i);
+    expect(darkBlock).toMatch(/--pr-color-cube:\s*#007084/i);
+    expect(darkBlock).toMatch(/--pr-color-vector:\s*#007464/i);
+    expect(darkBlock).toMatch(/--pr-color-mte1:\s*#885c00/i);
+    expect(darkBlock).toMatch(/--pr-color-mte2:\s*#985000/i);
+    expect(darkBlock).toMatch(/--pr-color-mte3:\s*#a44830/i);
+    expect(darkBlock).toMatch(/--pr-color-fixp:\s*#586c0c/i);
+    expect(darkBlock).toMatch(/--pr-color-scalar:\s*#1a743e/i);
+    expect(darkBlock).toMatch(/--pr-lane-fill:\s*#1f1f1f/i);
+    expect(darkBlock).not.toMatch(/--pr-color-vector:\s*#00f0d5/i);
+
+    // Light pastels only under [data-theme='light'].
+    expect(lightBlock).toMatch(/--pr-bg-deep:\s*#f3f3f3/i);
+    expect(lightBlock).toMatch(/--pr-bg-aside:\s*#f3f3f3/i);
+    expect(lightBlock).toMatch(/--pr-bg-dock:\s*#f3f3f3/i);
+    expect(lightBlock).toMatch(/--pr-detail-card-fill:\s*#ffffff/i);
+    expect(lightBlock).toMatch(/--pr-card-fill:\s*#ffffff/i);
+    expect(lightBlock).toMatch(/--pr-card-stroke:\s*#e0e0e0/i);
+    expect(lightBlock).toMatch(/--pr-text:\s*#191919/i);
+    expect(lightBlock).toMatch(/--pr-lane-fill:\s*#f3f3f3/i);
+    expect(lightBlock).toMatch(/--pr-color-vector:\s*#00f0d5/i);
+    expect(lightBlock).toMatch(/--pr-color-mte2:\s*#ffc995/i);
+    expect(lightBlock).toMatch(/--pr-color-scalar:\s*#5bef8f/i);
+    expect(lightBlock).toMatch(/--pr-color-cube:\s*#bbd6ff/i);
+    expect(lightBlock).toMatch(/--pr-card-header-fill:\s*#ffffff/i);
+    expect(lightBlock).toMatch(/--pr-card-header-text:\s*#191919/i);
+    expect(darkBlock).toMatch(/--pr-card-header-fill:\s*#2a2a2a/i);
+    expect(lightBlock).toMatch(/--pr-gutter-name:\s*#191919/i);
+    expect(lightBlock).toMatch(/--pr-gutter-util-pct:\s*#777777/i);
+    expect(lightBlock).toMatch(/--pr-util-track:\s*#f2f2f2/i);
+    expect(lightBlock).toMatch(/--pr-util-fill-high:\s*rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\.08\s*\)/i);
+    expect(darkBlock).toMatch(/--pr-util-fill-high:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0\.08\s*\)/i);
+    expect(css).toMatch(/color-scheme:\s*light/);
+  });
+
+  it('PR-ROOT theme=light sets data-theme and keeps dark default', async () => {
+    const light = mount(ProfilingReport, {
+      props: {
+        title: 'light',
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+        theme: 'light',
+      },
+    });
+    expect(light.get('[data-testid="profiling-report"]').attributes('data-theme')).toBe('light');
+    light.unmount();
+
+    const dark = mount(ProfilingReport, {
+      props: {
+        title: 'dark-default',
+        swimlaneModel: depsModel(),
+        reportModel: emptyReportViewModel(),
+      },
+    });
+    expect(dark.get('[data-testid="profiling-report"]').attributes('data-theme')).toBe('dark');
+    dark.unmount();
   });
 
   it('PR-DIFF-230: compare-nav-highest reaches SourceDiffView.navHighest', async () => {
@@ -4411,6 +4482,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-report-select',
         swimlaneModel: depsModel(),
@@ -4510,6 +4582,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-late-packs',
         swimlaneModel: depsModel(),
@@ -4560,6 +4633,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-late-operators',
         swimlaneModel: depsModel(),
@@ -4622,6 +4696,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-reopen',
         swimlaneModel: depsModel(),
@@ -4662,6 +4737,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-operator-select',
         swimlaneModel: depsModel(),
@@ -5029,6 +5105,7 @@ describe('ProfilingReport scaffold', () => {
       files: [{ path: 'kernel.asc', text: 'int first() { return 1; }' }],
     }));
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'workspace-baseline-switch',
         swimlaneModel: depsModel(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -29,6 +29,12 @@ const menuRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const menuStyle = ref<Record<string, string>>({});
 const activeIndex = ref(0);
+/** Land inside `.pr-root` so light theme CSS vars resolve (body only has dark `:root`). */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  const root = rootRef.value?.closest('.pr-root');
+  if (root instanceof HTMLElement) portalTarget.value = root;
+});
 
 /* Hover tip with the FULL selected text — the trigger ellipsizes long report /
  * operator names. Same chrome as the app's other tips (`.pr-icon-tip`): raised
@@ -267,7 +273,7 @@ watch(
         aria-hidden="true"
       />
     </button>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tipVisible && !open"
         ref="tipRef"
@@ -278,7 +284,7 @@ watch(
         {{ label }}
       </div>
     </Teleport>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <ul
         v-if="open"
         :id="listboxId"
@@ -342,7 +348,7 @@ watch(
   border: 1px solid transparent;
   border-radius: 2px;
   background: transparent;
-  color: #e8e8e8;
+  color: var(--pr-card-header-text, #e6e6e6);
   font: inherit;
   font-size: 12px;
   font-weight: 400;
@@ -388,7 +394,7 @@ watch(
   width: 5px;
   height: 5px;
   border-style: solid;
-  border-color: #a8a8a8;
+  border-color: var(--pr-chevron, #a8a8a8);
   border-width: 0 1.2px 1.2px 0;
   transform: rotate(45deg);
 }
@@ -405,14 +411,15 @@ watch(
   padding: 4px;
   list-style: none;
   background: var(--pr-surface-raised, #363636);
+  border: 1px solid var(--pr-toolbar-menu-border, transparent);
   border-radius: 8px;
-  color: #d0d0d0;
+  color: var(--pr-toolbar-menu-item, #d0d0d0);
   font-size: 12px;
   font-weight: 400;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   max-height: min(240px, calc(100vh - 16px));
   overflow-y: auto;
-  /* Outside `.pr-root`: mirror its dark scrollbars, no white track/arrows. */
+  /* Portal prefers `.pr-root`; thumb follows `--pr-scrollbar-*` (light grey). */
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
@@ -429,12 +436,12 @@ watch(
 .pr-metric-select__menu::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 4px;
-  background: #5a5a5a;
+  background: var(--pr-scrollbar-thumb, #5a5a5a);
   background-clip: content-box;
 }
 
 .pr-metric-select__menu::-webkit-scrollbar-thumb:hover {
-  background: #6e6e6e;
+  background: var(--pr-scrollbar-thumb-hover, #6e6e6e);
   background-clip: content-box;
 }
 
@@ -453,7 +460,7 @@ watch(
   display: block;
   padding: 6px 10px;
   border-radius: 4px;
-  color: #d0d0d0;
+  color: var(--pr-toolbar-menu-item, #d0d0d0);
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -461,13 +468,13 @@ watch(
 
 .pr-metric-select__option:hover,
 .pr-metric-select__option--active {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--pr-toolbar-menu-hover, rgba(255, 255, 255, 0.1));
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-metric-select__option--selected {
   background: rgba(49, 122, 247, 0.2);
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-metric-select__option--selected:hover,
@@ -483,10 +490,10 @@ watch(
   max-width: min(360px, calc(100vw - 16px));
   padding: 4px 8px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-toolbar-menu-border, rgba(255, 255, 255, 0.05));
   border-radius: 6px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e6e6e6;
+  color: var(--pr-axis-label, #e6e6e6);
   font-size: 11px;
   line-height: 1.35;
   white-space: normal;
