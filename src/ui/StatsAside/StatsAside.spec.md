@@ -268,7 +268,7 @@ Sampled from `v930/report-stats-open` / `v930/report-stats-scrolled` (aside colu
 | Meta | `12px` / line-height `16px`; label `#8a8a8a`, value `#d0d0d0`; item gap `12px`; title→meta `12px` |
 | 更多 | `12px` / `#8a8a8a` (not playhead blue) |
 | PIPE / topology 详情 | `12px` / `#e6e6e6` |
-| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `#313131` strip, `#b3b3b3` controls, accent **适应窗口** |
+| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): frosted `缩放控件` strip + optional `放大全屏` chip, accent **适应窗口** pin |
 | Header | pinned (`flex-shrink: 0`); body / overlay `flex: 1; min-height: 0`; body `overflow-x: hidden; overflow-y: auto` (no horizontal scrollbar) |
 | Top wash | Absolute `96px` band at the top of `.pr-aside`: `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)`; `pointer-events: none`; paints under title/meta (`PR-STATS-028`) |
 

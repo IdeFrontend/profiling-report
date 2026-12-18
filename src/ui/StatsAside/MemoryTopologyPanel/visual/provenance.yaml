@@ -10,7 +10,7 @@ crops:
     box: { x: 3376, y: 3188, w: 1044, h: 1095 }
   zoom-bar.png:
     source: v930-sim/memory-topology-zoom
-    region: "Panel bar in the stacked aside — 缩小 / 100% / 放大 / 适应窗口 / 全屏 on the #313131 strip"
+    region: "Panel controls in the stacked aside — frosted 缩放控件 (− / 100% / + / 定位) + sibling 放大全屏 chip"
     box: { x: 6640, y: 3920, w: 900, h: 170 }
   fullscreen-bar.png:
     source: v930-sim/memory-topology-fullscreen

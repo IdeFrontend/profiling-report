@@ -2396,12 +2396,11 @@ describe('ProfilingReport scaffold', () => {
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*background:\s*transparent/s,
     );
-    // Zoom pill is `#262626` / `8px` on the overlay ground (1030 sketch), not transparent.
+    // Fullscreen keeps frosted 缩放控件 / 放大全屏 glass; softens shadow on overlay ground.
+    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)/);
+    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)/);
     expect(src).toMatch(
-      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)\s*\{[^}]*background:\s*#262626/s,
-    );
-    expect(src).toMatch(
-      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)\s*\{[^}]*border-radius:\s*8px/s,
+      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)\s*\{[^}]*box-shadow:\s*0\s+2px\s+4px/s,
     );
     expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*padding:\s*0/s);
 

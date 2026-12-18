@@ -694,6 +694,23 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
   });
 
+  it('PR-MEMTOP-014: frosted 缩放控件 strip + sibling 放大全屏 chip match the export', async () => {
+    const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.05\)/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*border-radius:\s*6px/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter:\s*blur\(12px\)/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*#317af7/s);
+    // 全屏 is outside the frosted strip (sibling under .pr-topo__controls).
+    expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
+      'pr-topo__ctrl--tile',
+    );
+    expect(wrapper.get('.pr-topo__bar').find('[data-testid="topology-fullscreen"]').exists()).toBe(
+      false,
+    );
+  });
+
   it('PR-MEMTOP-014: renders 全屏 last only when the host asks for it', async () => {
     const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
     const bar = wrapper.get('[data-testid="topology-controls"]');

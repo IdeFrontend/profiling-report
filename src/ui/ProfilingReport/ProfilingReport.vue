@@ -3420,12 +3420,12 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
  * old `width/height: 100%` — fills the stage's *used* box rather than the chrome ratio, and only
  * agreed with it while the stage happened to be that ratio. */
 
-/* Fullscreen drops the aside's `#313131` strip (PR-MEMTOP-014) but keeps a grey pill — sketch
- * `#262626` on the darker overlay ground, same `8px` corner as the heat card. Bar stays in the
- * diagram column (`align-self: flex-end`) — left of the heat panel, bottoms flush (1030). */
-.pr-topo-fs__body :deep(.pr-topo__bar) {
-  background: #262626;
-  border-radius: 8px;
+/* Fullscreen: same frosted controls as the aside (930 缩放控件). Keep them in the diagram
+ * column (`align-self: flex-end`) — left of heat, bottoms flush (1030). Soften the glass
+ * shadow on the darker overlay ground so the chip does not float as a hard drop. */
+.pr-topo-fs__body :deep(.pr-topo__bar),
+.pr-topo-fs__body :deep(.pr-topo__ctrl--tile) {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .pr-export-modal {
