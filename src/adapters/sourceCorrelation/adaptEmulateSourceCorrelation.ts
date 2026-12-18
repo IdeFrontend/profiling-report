@@ -13,6 +13,7 @@ import type {
 } from '../../domain/types';
 import { cell, csvRows } from './emulateCsvHelpers';
 import { readSimdStallsByPc, readSimdStallsBySourceLine } from './readSimdStallSampling';
+import { readVfCallBySourceLine, readVfCallComposition, readVfClassPcs } from './readVfCall';
 import { missingSourceEmbedText } from './resolveSourceFile';
 
 export const EMULATE_SOURCE_EMBED_NAMES = {
@@ -43,6 +44,13 @@ const CROSS_BANK_COLUMN: SourceMetricsColumn = {
 const SIMD_STALL_COLUMN: SourceMetricsColumn = {
   id: 'simdStallSampling',
   label: 'SIMD Stall Sampling',
+  kind: 'stackBar',
+};
+
+/** Source-pane only. One Vector L1 mix on VF-class lines (UI-72). */
+const VF_CALL_COLUMN: SourceMetricsColumn = {
+  id: 'vfCall',
+  label: 'VFCALL',
   kind: 'stackBar',
 };
 
@@ -230,6 +238,9 @@ export function adaptEmulateSourceCorrelation(
   const sourceMetricRows = csvRows(payloads, EMULATE_SOURCE_EMBED_NAMES.sourceLineMetrics);
   const simdStallsByPc = readSimdStallsByPc(payloads, asmMetricRows);
   const simdStallsBySourceLine = readSimdStallsBySourceLine(payloads, sourceMetricRows);
+  const vfCall = readVfCallComposition(payloads);
+  const vfPcs = vfCall ? readVfClassPcs(payloads) : new Set<number>();
+  const vfCallByLine = vfCall ? readVfCallBySourceLine(sourceMetricRows) : new Map();
 
   const insns =
     instrRows.length > 0
@@ -331,6 +342,8 @@ export function adaptEmulateSourceCorrelation(
 
   const sourceToAsmByFile = new Map<string, Map<number, number[]>>();
   const asmToSource = new Map<number, { fileId: string; line: number }>();
+  /** Source lines that own at least one VF-class execution. `${fileId}:${line}`. */
+  const vfLines = new Set<string>();
 
   const asmLines: SourceLineMetrics[] = insns.map((insn, i) => {
     const asmLine = i + 1;
@@ -375,6 +388,7 @@ export function adaptEmulateSourceCorrelation(
       if (!asmToSource.has(asmLine)) {
         asmToSource.set(asmLine, { fileId: mapped.fileId, line: mapped.lineNum });
       }
+      if (vfPcs.has(insn.pc)) vfLines.add(`${mapped.fileId}:${mapped.lineNum}`);
     }
 
     const stall = simdStallsByPc.get(insn.pc);
@@ -389,6 +403,15 @@ export function adaptEmulateSourceCorrelation(
       ...(stall ? { stallBreakdown: stall.breakdown } : {}),
     };
   });
+
+  if (vfCall) {
+    const listed = new Set(insns.map((insn) => insn.pc));
+    for (const pc of vfPcs) {
+      if (listed.has(pc)) continue;
+      const fromAsm = fileLineByPc.get(pc);
+      if (fromAsm) vfLines.add(`${fromAsm.fileId}:${fromAsm.lineNum}`);
+    }
+  }
 
   // Source text. Current packs already carry (file, line) per row. Legacy
   // packs only have line ids, so place their text through DebugInfo.
@@ -459,6 +482,12 @@ export function adaptEmulateSourceCorrelation(
       const line = Number(key.slice(sep + 1));
       if (Number.isFinite(line) && line > 0) maxLine = Math.max(maxLine, line);
     }
+    for (const key of vfLines) {
+      const sep = key.indexOf(':');
+      if (sep < 0 || key.slice(0, sep) !== fileId) continue;
+      const line = Number(key.slice(sep + 1));
+      if (Number.isFinite(line) && line > 0) maxLine = Math.max(maxLine, line);
+    }
     if (maxLine < 1) maxLine = 1;
 
     // Complete text = every physical line 1..maxLine is present.
@@ -479,6 +508,12 @@ export function adaptEmulateSourceCorrelation(
       const line = Number(key.slice(sep + 1));
       if (Number.isFinite(line) && line > 0) interesting.add(line);
     }
+    for (const key of vfLines) {
+      const sep = key.indexOf(':');
+      if (sep < 0 || key.slice(0, sep) !== fileId) continue;
+      const line = Number(key.slice(sep + 1));
+      if (Number.isFinite(line) && line > 0) interesting.add(line);
+    }
 
     const lineArr: string[] = Array.from({ length: maxLine }, () => '');
     for (const [line, text] of texts) {
@@ -495,14 +530,18 @@ export function adaptEmulateSourceCorrelation(
       .sort((a, b) => a - b)
       .map((line) => {
         const m = fileMetrics.get(line) ?? emptyMetrics();
-        const stall = simdStallsBySourceLine.get(`${fileId}:${line}`);
+        const lineKey = `${fileId}:${line}`;
+        const stall = simdStallsBySourceLine.get(lineKey);
+        const mix = vfLines.has(lineKey) ? (vfCallByLine.get(lineKey) ?? vfCall) : null;
         return {
           line,
           values: {
             ...metricValues(m),
             simdStallSampling: stall ? stall.total : null,
+            ...(mix ? { vfCall: mix.total } : {}),
           },
           ...(stall ? { stallBreakdown: stall.breakdown } : {}),
+          ...(mix ? { vfCallBreakdown: mix.breakdown } : {}),
         };
       });
 
@@ -541,7 +580,14 @@ export function adaptEmulateSourceCorrelation(
     hasPositiveSimdStall(asmLines) || files.some((f) => hasPositiveSimdStall(f.lines));
   const paneColumns = sourceColumns(includeCrossBank, includeSimdStall);
   const assemblyColumns = asmColumns(includeCrossBank, includeSimdStall);
-  for (const f of files) f.metricsColumns = paneColumns;
+  const includeVfCall = files.some((f) =>
+    f.lines.some((l) => {
+      const v = l.values.vfCall;
+      return typeof v === 'number' && v > 0;
+    }),
+  );
+  const sourcePaneColumns = includeVfCall ? [...paneColumns, VF_CALL_COLUMN] : paneColumns;
+  for (const f of files) f.metricsColumns = sourcePaneColumns;
 
   const assembly: SourceFileModel = {
     id: 'asm',
@@ -556,7 +602,7 @@ export function adaptEmulateSourceCorrelation(
     files,
     assembly,
     asmToSource,
-    navigateBy: paneColumns.map((c) => c.id),
+    navigateBy: sourcePaneColumns.map((c) => c.id),
     mock: false,
   };
 }

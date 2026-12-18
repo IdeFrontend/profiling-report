@@ -41,6 +41,13 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(fill).toContain('background: #3f64ae');
     expect(fill).not.toContain('gradient');
     expect(fill).toContain('border-radius: 4px 0 0 4px');
+    expect(ruleBody('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-fill')).toContain(
+      'background: #93ccff',
+    );
+    const hoverLabel = ruleBody('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-label');
+    expect(hoverLabel).toContain('background: rgba(30, 30, 30, 0.85)');
+    expect(hoverLabel).toContain('padding: 0 3px');
+    expect(hoverLabel).toContain('right: 5px');
 
     const bar = ruleBody('.pr-src-metrics__bar');
     expect(bar).not.toContain('gap:');

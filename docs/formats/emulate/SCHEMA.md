@@ -5,7 +5,7 @@
 
 **Profile:** `emulate` (npu_emulate contract SQLite / CSV export).
 
-Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=125`, tables=102, views=23, rows=162379 after the Speed Of Light demo inject).
+Normative **object names**, **column names**, and **SQL types** come from `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep) (exported `2026-09-21T12:05:51.821657+00:00`, `total_objects=125`, tables=102, views=23, rows=162390 after the Speed Of Light and VF Top-down demo injects).
 
 Descriptions marked *inferred* are guesses from column names and known product surfaces (MHTML §11.2.3 / Phase 1), **not** producer documentation. Empty export types are shown as `(unspecified)`.
 
@@ -2215,6 +2215,10 @@ Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simu
 | `InstrFetchStall` | `(unspecified)` | Stall cycles or stall-related counter. *inferred* |
 | `PipeActive` | `(unspecified)` | Queue or pipe related field. *inferred* |
 | `SIMDStallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `VfCallRetired` | `REAL` | Optional per-line Vector L1 count for the source VFCALL `retired` segment. Any positive value replaces the shared `VfPMUSynthViewPerSubcore` mix on that line ([UI-72](../../context/decisions/UI.md)). |
+| `VfCallFrontendBound` | `REAL` | Optional per-line Vector L1 count for `frontend_bound`. Same override rule as `VfCallRetired`. |
+| `VfCallBackendVecBound` | `REAL` | Optional per-line Vector L1 count for `backend_vec_bound`. Same override rule as `VfCallRetired`. |
+| `VfCallBackendAsuBound` | `REAL` | Optional per-line Vector L1 count for `backend_asu_bound`. Same override rule as `VfCallRetired`. |
 
 ### `VfIPCDynamicView` {#vfipcdynamicview}
 
@@ -2257,7 +2261,7 @@ Contract: npu-simulator [`sol_data_format.md`](https://gitcode.com/cann/npu-simu
 | | |
 |--|--|
 | Kind | view |
-| Gelu rows | 0 |
+| Gelu rows | 11 (demo inject) |
 | CSV file | `VfPMUSynthViewPerSubcore.csv` |
 | Role | Vector-function (VF) metrics or metadata. *inferred* |
 

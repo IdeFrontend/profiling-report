@@ -2,7 +2,7 @@
 
 **Profile:** `emulate` (npu_emulate contract SQLite / CSV export).
 
-Scoped catalog for profiling-report consumers. Committed gelu catalog is **102 tables + 23 views** (`total_objects=125`) after the Speed Of Light demo inject. This doc lists **pack status** and Phase 1 / product surfaces.
+Scoped catalog for profiling-report consumers. Committed gelu catalog is **102 tables + 23 views** (`total_objects=125`) after the Speed Of Light and VF Top-down demo injects. This doc lists **pack status** and Phase 1 / product surfaces.
 
 **Column names, SQL types, and field descriptions:** see **[SCHEMA.md](SCHEMA.md)** (SSOT = `manifest.json` inside [`data/gelu.npu-rep`](../../../data/gelu.npu-rep)).
 
@@ -15,15 +15,15 @@ Contract + leaf pack: [FORMAT.md](FORMAT.md). Sample: [`data/gelu.npu-rep`](../.
 | Source DB | `0000_gelu_npu_emulated.db` |
 | Exported | `2026-09-21T12:05:51.821657+00:00` |
 | `total_objects` / tables / views | 125 / 102 / 23 |
-| `total_rows` (all objects) | 162379 |
-| Leaf embeds | `manifest.json` + **62** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
+| `total_rows` (all objects) | 162390 |
+| Leaf embeds | `manifest.json` + **63** CSVs + `core_0_tracing_report_0.json` (+ `aicore_utilization.json`) |
 | Export catalog | `manifest.json` — `{ database, exported_at, total_*, objects[] }` with per-object `name`, `type`, `row_count`, `columns`, `file` |
 
 **Export catalog marker.** `manifest.json` **is** the emulate detection signal ([PROC-8](../../context/decisions/PROC.md)): export-catalog shape or thin `{ profile: "emulate", schemaVersion }`. Timeline accepts producer `core_*_tracing_report_*.json` or normative **`PipeTrace.json`**.
 
 ---
 
-## 1. Packed embeds in `gelu.npu-rep` (62 CSVs)
+## 1. Packed embeds in `gelu.npu-rep` (63 CSVs)
 
 Row counts are data rows (header excluded). Object names match the manifest; link → SCHEMA for full columns.
 
@@ -87,6 +87,7 @@ Row counts are data rows (header excluded). Object names match the manifest; lin
 | [`AiCoreOccupancy`](AiCoreOccupancy.csv.md) | view | 3 | AICore occupancy intervals |
 | [`CoreTypes`](CoreTypes.csv.md) | table | 3 | Core type names |
 | [`SpeedOfLightData`](SpeedOfLightData.csv.md) | table | 3 | Demo inject (DATA-65 / #384); Cube / Vector / Memory SOL bars |
+| [`VfPMUSynthViewPerSubcore`](VfPMUSynthViewPerSubcore.csv.md) | view | 11 | Demo inject (UI-72 / #343); source VFCALL. AIV0/AIV1 L1 average to 128, overridden per source line. Level-2 child and AIC row are not segments |
 | [`ICacheStartingPCs`](ICacheStartingPCs.csv.md) | table | 3 | |
 
 Plus leaf JSON (not contract tables): `core_0_tracing_report_0.json`, `aicore_utilization.json`, `manifest.json`.

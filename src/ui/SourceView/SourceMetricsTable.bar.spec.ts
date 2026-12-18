@@ -218,6 +218,70 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-048: VFCALL stack uses sketch hues and an instructions-count tip', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+          lines: [
+            {
+              line: 1,
+              values: { vfCall: 100 },
+              vfCallBreakdown: [
+                { metric: 'retired', value: 40, percent: 40 },
+                { metric: 'frontend_bound', value: 30, percent: 30 },
+                { metric: 'backend_vec_bound', value: 20, percent: 20 },
+                { metric: 'backend_asu_bound', value: 10, percent: 10 },
+              ],
+            },
+            { line: 2, values: { vfCall: 0 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    expect(wrapper.text()).toContain('VFCALL');
+    const cell = wrapper.find('tr[data-line="1"] td[data-col="vfCall"]');
+    expect(cell.find('.pr-src-metrics__bar-label').text()).toBe('100');
+    const segs = cell.findAll('.pr-src-metrics__bar-seg');
+    expect(segs).toHaveLength(4);
+    expect(segs[0]!.attributes('style')).toContain('--seg-color: #7D6300');
+    expect(segs[0]!.attributes('style')).toContain('--seg-hover: #EEC060');
+    expect(segs[1]!.attributes('style')).toContain('--seg-color: #A44B32');
+    expect(segs[1]!.attributes('style')).toContain('--seg-hover: #FFB5A0');
+    expect(segs[2]!.attributes('style')).toContain('--seg-color: #6D58AB');
+    expect(segs[2]!.attributes('style')).toContain('--seg-hover: #CEBDFF');
+    expect(segs[3]!.attributes('style')).toContain('--seg-color: #006CA4');
+    expect(segs[3]!.attributes('style')).toContain('--seg-hover: #93CCFF');
+    expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-stack-bar"]').exists()).toBe(
+      false,
+    );
+
+    await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+    const tip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(tip?.getAttribute('data-tip-variant')).toBe('vf');
+    expect(tip?.textContent).toContain('Total Instructions Count:');
+    expect(tip?.textContent).toContain('100');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('Category');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    const swatches = tip?.querySelectorAll('.pr-src-metrics__tip-swatch') ?? [];
+    expect(swatches).toHaveLength(4);
+    expect((swatches[0] as HTMLElement).getAttribute('style') ?? '').toMatch(/#7D6300/i);
+    expect((swatches[3] as HTMLElement).getAttribute('style') ?? '').toMatch(/#006CA4/i);
+    const tipFills = tip?.querySelectorAll('.pr-src-metrics__bar-fill') ?? [];
+    expect(tipFills).toHaveLength(4);
+    expect(tipFills[0]!.getAttribute('style') ?? '').not.toMatch(/background:/);
+    await cell.trigger('mouseleave');
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
+
+    wrapper.unmount();
+  });
+
   it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {
