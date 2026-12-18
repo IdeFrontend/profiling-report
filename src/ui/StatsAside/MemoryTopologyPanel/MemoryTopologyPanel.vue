@@ -23,7 +23,7 @@ export const BASE_FONT_PX = 6.3;
  *  (L1↔L0A/B, L0A/B↔Cube, Cube↔L0C, UB↔SIMD) are far tighter than the pillars' and have no
  *  common bound. Measured walls at the value's own height band:
  *  `gm-l2-*` x≈55.75/x≈94; `l2-l1-read` / `l2-ub` / `ub-l2` x≈133.75/x≈188 (L2↔row corridor);
- *  `ub-vec`/`vec-ub` x≈315/x≈361; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
+ *  `ub-vec`/`vec-ub` x≈315/x≈356; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
  *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; the L2 in-box plate spans the 40-unit pillar. */
 export const SLOT_MAX_W: Record<string, number> = {
   'gm-l2-read': 35.4,
@@ -31,8 +31,8 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l2-ub': 49.0,
   'ub-l2': 49.0,
   'l2-l1-read': 49.0,
-  'ub-vec': 37.9,
-  'vec-ub': 37.7,
+  'ub-vec': 37.1,
+  'vec-ub': 37.3,
   'l1-l0a': 41.1,
   'l1-l0b': 40.3,
   'l0a-cube': 36.7,
@@ -69,9 +69,9 @@ export const PLATE_SLOTS: Record<TopologyPlateNodeId, readonly (readonly [number
  */
 const DIFF_BADGE_FRAME_BOTTOM: Record<TopologyPlateNodeId | 'peak', number> = {
   aiv_scalar: 336,
-  vec: 376,
+  vec: 360,
   cube: 123,
-  simt: 333.5,
+  simt: 327,
   aic_scalar: 197,
   aiv_scalar_unit: 268,
   peak: 238.9,
@@ -102,16 +102,16 @@ export function diffBadgeGeometry(
 /**
  * Room an in-box badge has inside its own unit box before it touches a wall, in chrome units,
  * measured off the export at the badge's height band. Unlike the corridors these are box
- * interiors: Scalar and Cube are ~30 units wide, Vec only ~22 — the sketch's own `2.18%` badge
- * fills 17 of them — so a value is scaled down per box (`fitFontSize`) instead of spilling over
+ * interiors: Scalar and Cube are ~30 units wide, the nested SIMT and SIMD boxes are 51 —
+ * a value is scaled down per box (`fitFontSize`) instead of spilling over
  * the box outline. Keyed by the same `TopologyPlateNodeId` as `PLATE_SLOTS`, so plating a new
  * unit fails typecheck until it has a bound here as well as coordinates there.
  */
 export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
   aiv_scalar: 26.5,
-  vec: 18.5,
+  vec: 47,
   cube: 28.5,
-  simt: 28.5,
+  simt: 47,
   aic_scalar: 28.5,
   aiv_scalar_unit: 28.5,
 };
@@ -151,8 +151,10 @@ export const SLOTS: Record<TopologySlotEdgeId, readonly (readonly [number, numbe
   'l2-ub': [[159.7, 315.2]],
   'ub-l2': [[159.6, 331.2]],
   'l2-l1-read': [[160.1, 87.9]],
-  'ub-vec': [[335.7, 351.8]],
-  'vec-ub': [[335.6, 363.8]],
+  // Lifted off the export amber glyphs onto the nested SIMD box (y330–360).
+  // Each label stays 4.2 above its link: UB→SIMD at y342, SIMD→UB at y354.
+  'ub-vec': [[335.7, 337.8]],
+  'vec-ub': [[335.6, 349.8]],
   'l1-l0a': [[239.1, 49.8]],
   'l1-l0b': [[239.1, 74.8]],
   'l0a-cube': [[300.9, 54.8]],
@@ -545,12 +547,29 @@ interface UnitControlConfig {
   center: boolean;
   /** Export word centre for a non-centred control. */
   wordCenterY: number;
+  /** Static line between the word and the percent. */
+  subtitle?: string;
 }
 
+/** "Data Cache" stays 2 units inside each side of the 52-wide UB SIMT box. */
+const SUBTITLE_MAX_W = 48;
+
+/** Outer VEC frame: the old SIMT column, the gap, and the green bar, as one box. */
+const VEC_FRAME = { x: 356, y: 293, w: 59, h: 83, rx: 2, fill: 'rgb(54,193,141)' } as const;
+/** VEC word centre, in the band under the equal SIMT / SIMD boxes. */
+const VEC_LABEL = { x: 385.5, y: 368 } as const;
+const VEC_FRAME_WORD = UNIT_WORD_GLYPHS.vec_frame;
+const vecFrameWordTransform = `translate(${VEC_LABEL.x - (VEC_FRAME_WORD.abs.x + VEC_FRAME_WORD.abs.w / 2)} ${VEC_LABEL.y - (VEC_FRAME_WORD.abs.y + VEC_FRAME_WORD.abs.h / 2)})`;
+
+const INNER_FILL = 'rgba(255, 255, 255, 0.2)';
+
 const UNIT_CONTROLS: UnitControlConfig[] = [
-  { id: 'simt', node: 'simt', box: { x: 356, y: 293, w: 27, h: 53, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 316.57 },
-  { id: 'vec', node: 'vec', box: { x: 356, y: 348, w: 27, h: 28, rx: 2, fill: 'rgb(102,140,247)' }, center: true, wordCenterY: 359.07 },
-  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 28, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07 },
+  { id: 'simt', node: 'simt', box: { x: 360, y: 297, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 316.57 },
+  { id: 'vec', node: 'vec', box: { x: 360, y: 330, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 359.07 },
+  // One extra pitch (8.73) taller than the export's 28, so SIMT / Data Cache / percent
+  // keep the same padding, and a comparison badge still clears the bottom. The UB
+  // word ink starts at y≈348, so the box stops at 338.
+  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 37, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07, subtitle: 'Data Cache' },
   { id: 'cube', node: 'cube', box: { x: 322, y: 54, w: 32, h: 69, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 84.57 },
   { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 164, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 174.99 },
   { id: 'aiv_scalar_unit', node: 'aiv_scalar_unit', box: { x: 294, y: 233, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 246.0 },
@@ -576,10 +595,16 @@ const unitControls = computed(() =>
     const hasBadge = hasValue && !!diff;
     const word = UNIT_WORD_GLYPHS[cfg.id];
     const titleH = word.abs.h;
-    const valueGap = CONTROL_ROWS.titleToValue - titleH / 2 - CONTROL_ROWS.valueH / 2;
+    const hasSubtitle = !!cfg.subtitle;
+    const midH = CONTROL_ROWS.valueH;
+    const midGap = CONTROL_ROWS.titleToValue - titleH / 2 - midH / 2;
+    const valueGap = hasSubtitle
+      ? CONTROL_ROWS.titleToValue - midH / 2 - CONTROL_ROWS.valueH / 2
+      : CONTROL_ROWS.titleToValue - titleH / 2 - CONTROL_ROWS.valueH / 2;
     const badgeGap = CONTROL_ROWS.valueToBadge - CONTROL_ROWS.valueH / 2 - CONTROL_BADGE_D / 2;
     const blockH =
       titleH +
+      (hasSubtitle ? midGap + midH : 0) +
       (hasValue ? valueGap + CONTROL_ROWS.valueH : 0) +
       (hasBadge ? badgeGap + CONTROL_BADGE_D : 0);
     const top = cfg.center
@@ -587,7 +612,17 @@ const unitControls = computed(() =>
       : cfg.wordCenterY - titleH / 2;
     const cx = cfg.box.x + cfg.box.w / 2;
     const titleY = top + titleH / 2;
-    const valueY = top + titleH + valueGap + CONTROL_ROWS.valueH / 2;
+    const subtitleY = titleY + CONTROL_ROWS.titleToValue;
+    const valueY = hasSubtitle
+      ? subtitleY + (hasValue ? CONTROL_ROWS.titleToValue : 0)
+      : top + titleH + valueGap + CONTROL_ROWS.valueH / 2;
+    const subtitleNatural = hasSubtitle ? subtitleWidth.value : 0;
+    const subtitlePx = subtitleNatural > SUBTITLE_MAX_W
+      ? (SUBTITLE_MAX_W / subtitleNatural) * BASE_FONT_PX
+      : BASE_FONT_PX;
+    const subtitleW = hasSubtitle
+      ? (subtitleNatural > 0 ? subtitleNatural * (subtitlePx / BASE_FONT_PX) : 40)
+      : 0;
     const badgeY = valueY + CONTROL_ROWS.valueToBadge;
     const valueTestid = cfg.node === 'peak'
       ? (l2PeakPct.value != null ? 'node-l2-peak' : 'edge-l2-hit')
@@ -608,7 +643,7 @@ const unitControls = computed(() =>
     const paintedPx = fitted.value[valueKey] ?? BASE_FONT_PX;
     const naturalW = measuredValueWidths.value[valueKey] ?? 0;
     const valueW = naturalW > 0 ? naturalW * (paintedPx / BASE_FONT_PX) : FALLBACK_VALUE_W;
-    const blockW = Math.max(word.abs.w, valueW, CONTROL_BADGE_D) + 4;
+    const blockW = Math.max(word.abs.w, valueW, subtitleW, CONTROL_BADGE_D) + 4;
     const blockTop = Math.min(
       titleY - word.abs.h / 2,
       valueY - CONTROL_ROWS.valueH / 2,
@@ -627,6 +662,9 @@ const unitControls = computed(() =>
       /** Move the export glyph so its ink centre lands on the control's title centre. */
       wordTransform: `translate(${cx - (word.abs.x + word.abs.w / 2)} ${titleY - (word.abs.y + word.abs.h / 2)})`,
       word,
+      subtitle: cfg.subtitle ?? null,
+      subtitleY,
+      subtitleFontPx: hasSubtitle && subtitlePx < BASE_FONT_PX ? subtitlePx : null,
       value: hasValue
         ? { x: cx, y: valueY, text: text ?? '', key: valueKey, testid: valueTestid }
         : null,
@@ -810,6 +848,8 @@ const fitted = ref<Record<string, number>>({});
  *  block's hover column (PR-MEMTOP-029) spans the widest of its rows. Empty in
  *  jsdom (no SVG text metrics), where the column falls back to a nominal width. */
 const measuredValueWidths = ref<Record<string, number>>({});
+/** Natural width of the UB SIMT subtitle at the base type size. 0 until measured. */
+const subtitleWidth = ref(0);
 
 /** jsdom / first paint have no text metrics yet: keep the hover column wide
  *  enough for a typical `000.00%` readout. */
@@ -840,6 +880,8 @@ watchEffect(() => {
     widths.peak = peak;
     const peakPx = fitFontSize(peak, 'l2-peak');
     if (peakPx < BASE_FONT_PX) next.peak = peakPx;
+    const subtitle = UNIT_CONTROLS.find((c) => c.subtitle)?.subtitle ?? '';
+    subtitleWidth.value = measure(subtitle);
   }
   fitted.value = next;
   measuredValueWidths.value = widths;
@@ -1280,6 +1322,33 @@ onBeforeUnmount(stopZoomAnim);
                 height="391"
               />
 
+              <!-- VEC frame covers the export's SIMT column, the gap, and the green bar.
+                 SIMT and SIMD are equal boxes inside it; the VEC word sits under them. -->
+              <g
+                class="pr-topo__unit-control"
+                data-testid="vec-frame"
+              >
+                <rect
+                  :x="VEC_FRAME.x"
+                  :y="VEC_FRAME.y"
+                  :width="VEC_FRAME.w"
+                  :height="VEC_FRAME.h"
+                  :rx="VEC_FRAME.rx"
+                  :fill="VEC_FRAME.fill"
+                />
+                <rect
+                  :x="VEC_FRAME.x + 0.5"
+                  :y="VEC_FRAME.y + 0.5"
+                  :width="VEC_FRAME.w - 1"
+                  :height="VEC_FRAME.h - 1"
+                  :rx="Math.max(0, VEC_FRAME.rx - 0.5)"
+                  fill="none"
+                  stroke="rgb(255, 255, 255)"
+                  stroke-opacity="0.2"
+                  stroke-width="1"
+                />
+              </g>
+
               <!-- ONE unit control, reused for every plated box (UI-49 + 对比基线): the export
                  word is covered and redrawn, then the value (when the model carries one) and the
                  comparison badge (when a diff exists) stack under it with fixed gaps. Three rows
@@ -1325,6 +1394,16 @@ onBeforeUnmount(stopZoomAnim);
                     :fill="c.word.fill"
                   />
                 </g>
+                <text
+                  v-if="c.subtitle"
+                  :x="c.cx"
+                  :y="c.subtitleY"
+                  text-anchor="middle"
+                  dominant-baseline="middle"
+                  class="pr-topo__pct"
+                  :style="c.subtitleFontPx != null ? { fontSize: `${c.subtitleFontPx}px` } : undefined"
+                  :data-testid="`unit-subtitle-${c.id}`"
+                >{{ c.subtitle }}</text>
                 <text
                   v-if="c.value"
                   :x="c.value.x"
@@ -1376,28 +1455,114 @@ onBeforeUnmount(stopZoomAnim);
                 />
               </g>
 
-              <!-- The SIMT and SIMD boxes grew 5 units to the LEFT over the export arrowheads
-                 that pointed at their old edge; redraw the SAME export head glyphs, shifted 5
-                 units so their tips land on the new left border. -->
               <g
-                class="pr-topo__edge-head"
-                transform="translate(-5 0)"
+                class="pr-topo__unit-control"
+                :transform="vecFrameWordTransform"
+                data-testid="unit-title-vec-frame"
               >
                 <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,305)"
-                  fill="rgb(128,128,128)"
+                  :d="VEC_FRAME_WORD.d"
+                  :fill="VEC_FRAME_WORD.fill"
                 />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,318)"
-                  fill="rgb(128,128,128)"
-                />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,353)"
-                  fill="rgb(57,121,249)"
-                />
+              </g>
+
+              <!-- Corridor arrows meet the inner SIMT / SIMD boxes (left edge x=360), not the
+                 VEC frame. The export head's tip is local x=0.142, so tx=360.142 lands it on
+                 that edge. The two blue UB↔SIMD links are redrawn inside the SIMD box
+                 (y330–360); the chrome strokes they leave in the corridor are covered.
+                 The group is pointer-transparent: these shapes overlap the UB heat-unit
+                 hit box, which is painted underneath (PR-MEMTOP-021). -->
+              <g
+                class="pr-topo__unit-control"
+                data-testid="vec-link-overlay"
+              >
+              <rect
+                data-testid="vec-link-erase-in"
+                x="316"
+                y="355.2"
+                width="40"
+                height="1.6"
+                fill="rgb(45,45,45)"
+              />
+              <rect
+                data-testid="vec-link-erase-out"
+                x="316"
+                y="364.7"
+                width="40"
+                height="6.8"
+                fill="rgb(45,45,45)"
+              />
+              <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
+                 and both heads in the SIMD link blue. The cover starts at x309.2 so it
+                 stays clear of the inner SIMT stroke (the stroke's outer edge is x308). -->
+              <rect
+                data-testid="vec-link-simt-erase-ub"
+                x="309.2"
+                y="307.4"
+                width="6.8"
+                height="1.2"
+                fill="rgb(102,140,247)"
+              />
+              <rect
+                data-testid="vec-link-simt-erase-corridor"
+                x="316"
+                y="307.4"
+                width="40"
+                height="1.2"
+                fill="rgb(45,45,45)"
+              />
+              <path
+                data-testid="vec-link-simt-line"
+                d="M50 0L0 0"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+                transform="matrix(-1,0,0,1,360,308)"
+              />
+              <path
+                data-testid="vec-link-simt-a-left"
+                d="M311.57 310.963L308.142 308.239C307.953 308.133 307.953 307.867 308.142 307.761L311.57 305.038C311.76 304.931 312 305.064 312 305.276L312 310.724C312 310.936 311.76 311.069 311.57 310.963Z"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simt-a"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,305)"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simt-b"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,318)"
+                fill="rgb(128,128,128)"
+              />
+              <path
+                data-testid="vec-link-simd-in"
+                d="M44 0L0 0"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+                transform="matrix(-1,0,0,1,360,342)"
+              />
+              <path
+                data-testid="vec-link-simd-in-head"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,339)"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simd-out"
+                d="M360 354L320 354"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+              />
+              <path
+                data-testid="vec-link-simd-out-head"
+                d="M319.57 370.963L316.142 368.239C315.953 368.133 315.953 367.867 316.142 367.761L319.57 365.038C319.76 364.931 320 365.064 320 365.276L320 370.724C320 370.936 319.76 371.069 319.57 370.963Z"
+                transform="translate(0 -14)"
+                fill="rgb(57,121,249)"
+              />
               </g>
               <!-- AIC Scalar moved 2 down: erase the old export head under the new bottom border,
                  then redraw the SAME glyph with its tip on the new bottom border. -->
