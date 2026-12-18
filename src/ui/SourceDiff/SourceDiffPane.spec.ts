@@ -3332,6 +3332,71 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: a pre-boot horizontal table scroll keeps a pending jump', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    expect(scrollToRow(29)).toBeNull();
+    table.scrollLeft = 48;
+    table.dispatchEvent(new Event('scroll'));
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(360);
+    expect(sudu.views.at(-1)!.setVScrollPos).toHaveBeenLastCalledWith(360);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a horizontal-only table scroll after boot emits nothing', async () => {
+    const listener = vi.fn();
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    const view = sudu.views.at(-1)!;
+    listener.mockClear();
+    view.setVScrollPos.mockClear();
+    table.scrollLeft = 48;
+    table.dispatchEvent(new Event('scroll'));
+    expect(listener).not.toHaveBeenCalled();
+    expect(view.setVScrollPos).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-244: a pre-boot reveal waits for the measured row height to commit', async () => {
     sudu.dpr = 2;
     sudu.lineHeight = () => 40;
