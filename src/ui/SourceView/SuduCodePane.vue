@@ -1046,8 +1046,9 @@ onMounted(() => {
 });
 
 function disposeEditor() {
-  themeAttrObserver?.disconnect();
-  themeAttrObserver = null;
+  // Keep `themeAttrObserver` across dispose→boot retries (failure / placeholder /
+  // file swap). The callback already no-ops when `editor` is null; disconnect only
+  // on unmount so later `.pr-root[data-theme]` flips still call `setTheme`.
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
   if (geomWaitFrame) cancelAnimationFrame(geomWaitFrame);
@@ -1072,6 +1073,8 @@ function disposeEditor() {
 onBeforeUnmount(() => {
   disposed = true;
   window.removeEventListener('resize', scheduleGeomRefresh);
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
   disposeEditor();
 });
 
