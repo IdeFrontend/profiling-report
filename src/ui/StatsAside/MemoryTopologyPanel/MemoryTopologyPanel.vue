@@ -1469,7 +1469,13 @@ onBeforeUnmount(stopZoomAnim);
               <!-- Corridor arrows meet the inner SIMT / SIMD boxes (left edge x=360), not the
                  VEC frame. The export head's tip is local x=0.142, so tx=360.142 lands it on
                  that edge. The two blue UB↔SIMD links are redrawn inside the SIMD box
-                 (y330–360); the chrome strokes they leave in the corridor are covered. -->
+                 (y330–360); the chrome strokes they leave in the corridor are covered.
+                 The group is pointer-transparent: these shapes overlap the UB heat-unit
+                 hit box, which is painted underneath (PR-MEMTOP-021). -->
+              <g
+                class="pr-topo__unit-control"
+                data-testid="vec-link-overlay"
+              >
               <rect
                 data-testid="vec-link-erase-in"
                 x="316"
@@ -1557,6 +1563,7 @@ onBeforeUnmount(stopZoomAnim);
                 transform="translate(0 -14)"
                 fill="rgb(57,121,249)"
               />
+              </g>
               <!-- AIC Scalar moved 2 down: erase the old export head under the new bottom border,
                  then redraw the SAME glyph with its tip on the new bottom border. -->
               <rect
