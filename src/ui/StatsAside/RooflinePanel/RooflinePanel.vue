@@ -192,7 +192,8 @@ const legendColCount = computed(() =>
   Math.max(aivSeries.value.length, aicSeries.value.length, 1),
 );
 const legendGridStyle = computed(() => ({
-  gridTemplateColumns: `28px repeat(${legendColCount.value}, max-content)`,
+  // Head column sizes to AIV：/AIC： (fullwidth colon) so swatches stay aligned.
+  gridTemplateColumns: `max-content repeat(${legendColCount.value}, max-content)`,
 }));
 
 function isSeriesVisible(id: string): boolean {
@@ -1091,7 +1092,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="isGroupVisible('aiv')"
                 @click="toggleGroup('aiv')"
               >
-                AIV:
+                AIV：
               </button>
               <button
                 v-for="s in aivSeries"
@@ -1132,7 +1133,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="isGroupVisible('aic')"
                 @click="toggleGroup('aic')"
               >
-                AIC:
+                AIC：
               </button>
               <button
                 v-for="s in aicSeries"
