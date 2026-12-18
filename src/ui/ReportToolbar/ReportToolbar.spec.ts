@@ -734,7 +734,7 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
-  it('PR-TOOLBAR-024: user-guide is last clip action and opens userGuideUrl', async () => {
+  it('PR-TOOLBAR-024: user-guide is last clip action and emits userGuideUrl once', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const wrapper = mount(ReportToolbar, { props: defaultProps });
     const actions = wrapper.findAll('[data-toolbar-clip]');
@@ -743,13 +743,12 @@ describe('ReportToolbar', () => {
 
     await wrapper.find('[data-testid="open-user-guide"]').trigger('click');
     expect(wrapper.emitted('open-user-guide')).toEqual([[DEFAULT_USER_GUIDE_URL]]);
-    expect(openSpy).toHaveBeenCalledWith(DEFAULT_USER_GUIDE_URL, '_blank', 'noopener,noreferrer');
-    openSpy.mockClear();
+    expect(openSpy).not.toHaveBeenCalled();
 
     await wrapper.setProps({ userGuideUrl: 'https://example.test/guide/' });
     await wrapper.find('[data-testid="open-user-guide"]').trigger('click');
     expect(wrapper.emitted('open-user-guide')?.at(-1)).toEqual(['https://example.test/guide/']);
-    expect(openSpy).toHaveBeenCalledWith('https://example.test/guide/', '_blank', 'noopener,noreferrer');
+    expect(openSpy).not.toHaveBeenCalled();
     openSpy.mockRestore();
   });
 

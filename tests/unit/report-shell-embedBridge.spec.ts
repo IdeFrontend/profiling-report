@@ -87,6 +87,11 @@ describe('report-shell embedBridge', () => {
       },
       '*',
     );
+    parent.postMessage.mockClear();
+    for (const unsafe of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi', '']) {
+      expect(postOpenUserGuide(unsafe, top)).toBe(false);
+    }
+    expect(parent.postMessage).not.toHaveBeenCalled();
   });
 
   it('rejects inbound envelopes that are not from the host source', () => {

@@ -53,6 +53,14 @@ export function safeExternalHttpUrl(value: unknown): string | null {
   }
 }
 
+/** Open a validated http(s) guide URL through the host; returns whether a URL opened. */
+export function openUserGuideUrl(value: unknown, open: (url: string) => void): boolean {
+  const url = safeExternalHttpUrl(value)
+  if (!url) return false
+  open(url)
+  return true
+}
+
 export function buildInboundSessions(sessions: CannbotSessions, token?: string): unknown {
   return { source: HOST_SOURCE, v: PROTOCOL_V, type: 'cannbot-sessions', sessions, ...(token ? { token } : {}) }
 }

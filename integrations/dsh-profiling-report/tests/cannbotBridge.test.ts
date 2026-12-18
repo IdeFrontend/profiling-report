@@ -8,6 +8,7 @@ import {
   flattenSessions,
   HOST_SOURCE,
   IFRAME_SOURCE,
+  openUserGuideUrl,
   parseOutboundMessage,
   recordSessionStatus,
   safeExternalHttpUrl,
@@ -60,6 +61,25 @@ test('safeExternalHttpUrl accepts only non-empty http(s) URLs', () => {
   assert.equal(safeExternalHttpUrl('file:///etc/passwd'), null)
   assert.equal(safeExternalHttpUrl('data:text/html,hi'), null)
   assert.equal(safeExternalHttpUrl('/relative/path'), null)
+})
+
+test('openUserGuideUrl opens one http(s) guide tab and rejects unsafe URLs', () => {
+  const opened: string[] = []
+  const open = (url: string): void => { opened.push(url) }
+
+  assert.equal(openUserGuideUrl('https://example.test/guide', open), true)
+  assert.deepEqual(opened, ['https://example.test/guide'])
+  for (const unsafe of [
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,hi',
+    '',
+    'relative/path',
+    null,
+  ]) {
+    assert.equal(openUserGuideUrl(unsafe, open), false)
+  }
+  assert.deepEqual(opened, ['https://example.test/guide'])
 })
 
 test('inbound helpers use dsh-profiling-report source', () => {
