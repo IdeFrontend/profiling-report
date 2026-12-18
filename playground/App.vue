@@ -19,6 +19,10 @@ import { geluSourceCorrelation } from './geluSourceManifest';
 import { hydrateSampleRep } from './hydrateSampleRep';
 
 const FILE_FIXTURES = {
+  /** Complete compute sample for the grouped switcher (#412). */
+  compute: { name: 'compute.npu-rep', url: '/data/compute.npu-rep' },
+  /** Complete emulate sample with real embedded source/SASS (#412). */
+  emulate: { name: 'emulate.npu-rep', url: '/data/emulate.npu-rep' },
   sample: { name: 'sample.lite.rep', url: '/data/sample.lite.rep' },
   rep: { name: 'out.rep', url: '/data/out.rep' },
   example: { name: 'example.rep', url: '/data/example.rep' },
@@ -301,7 +305,7 @@ async function loadFixture(kind: FixtureKind): Promise<void> {
     return;
   }
   await loadUrl(FILE_FIXTURES[kind].url, {
-    hydrateSample: kind === 'sample',
+    hydrateSample: kind === 'sample' || kind === 'compute',
     demoSources: kind === 'gelu',
   });
 }
@@ -387,75 +391,55 @@ onMounted(async () => {
     <header class="playground__chrome">
       <div class="playground__left">
         <strong>playground</strong>
-        <a
-          :href="fixtureHref('sample')"
-          data-testid="fixture-sample"
-        >sample.lite.rep</a>
-        <a
-          :href="fixtureHref('rep')"
-          data-testid="fixture-rep"
-        >out.rep</a>
-        <a
-          :href="fixtureHref('example')"
-          data-testid="fixture-example"
-        >example.rep</a>
-        <a
-          :href="fixtureHref('npu160')"
-          data-testid="fixture-npu160"
-        >example160.rep</a>
-        <a
-          :href="fixtureHref('gelu')"
-          data-testid="fixture-gelu"
-        >gelu.npu-rep</a>
-        <a
-          :href="fixtureHref('gelu_workspace')"
-          data-testid="fixture-gelu-workspace"
-        >gelu_workspace.npu-rep</a>
-        <a
-          :href="fixtureHref('aicore_util')"
-          data-testid="fixture-aicore-util"
-        >aicore_util.npu-rep</a>
-        <a
-          :href="fixtureHref('simd_bank_conflicts')"
-          data-testid="fixture-simd-bank-conflicts"
-        >simd_bank_conflicts.npu-rep</a>
-        <a
-          :href="fixtureHref('gather_2d')"
-          data-testid="fixture-gather-2d"
-        >gather_2d.npu-rep</a>
-        <a
-          :href="fixtureHref('roofline_multi')"
-          data-testid="fixture-roofline-multi"
-        >roofline_multi.npu-rep</a>
-        <a
-          :href="fixtureHref('simt_roofline')"
-          data-testid="fixture-simt-roofline"
-        >simt_gather_1d_roofline.npu-rep</a>
-        <a
-          :href="fixtureHref('source-diff')"
-          data-testid="fixture-source-diff"
-        >source-diff demo</a>
-        <a
-          :href="fixtureHref('deps')"
-          data-testid="fixture-deps"
-        >deps</a>
-        <a
-          :href="fixtureHref('ffn_dense')"
-          data-testid="fixture-ffn-dense"
-        >ffn_dense.trace.json</a>
-        <a
-          :href="fixtureHref('exp')"
-          data-testid="fixture-exp"
-        >exp-optimized.rep (metrics-only)</a>
-        <a
-          href="#"
-          data-testid="baselines-link"
-          @click.prevent="openBaselinesPicker"
-        >baselines</a>
-        <a
-          :href="stressHref('medium')"
-          data-testid="fixture-stress"
-        >stress</a>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="compute"
+          data-testid="switcher-compute"
+        >
+          <span class="playground__group-label">compute</span>
+          <a
+            :href="fixtureHref('compute')"
+            data-testid="fixture-compute"
+          >compute.npu-rep</a>
+        </div>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="emulate"
+          data-testid="switcher-emulate"
+        >
+          <span class="playground__group-label">emulate</span>
+          <a
+            :href="fixtureHref('emulate')"
+            data-testid="fixture-emulate"
+          >emulate.npu-rep</a>
+        </div>
+        <span class="playground__sep">·</span>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="secondary"
+          data-testid="switcher-secondary"
+        >
+          <a
+            :href="fixtureHref('ffn_dense')"
+            data-testid="fixture-ffn-dense"
+          >ffn_dense.trace.json</a>
+          <a
+            :href="fixtureHref('deps')"
+            data-testid="fixture-deps"
+          >deps</a>
+          <a
+            :href="stressHref('medium')"
+            data-testid="fixture-stress"
+          >stress</a>
+          <a
+            href="#"
+            data-testid="baselines-link"
+            @click.prevent="openBaselinesPicker"
+          >baselines</a>
+        </div>
         <span class="playground__sep">·</span>
         <a
           :href="stressHref('small')"
@@ -648,6 +632,16 @@ body,
 
 .playground__sep {
   opacity: 0.4;
+}
+
+.playground__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.playground__group-label {
+  opacity: 0.65;
 }
 
 .playground__locale {
