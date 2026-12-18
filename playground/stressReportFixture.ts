@@ -108,6 +108,7 @@ function meanColumn(
 function buildPipeOccupancy(
   units: UnitInfo[],
   durationUs: number,
+  scale: number,
   pipeTable?: CsvTableModel,
 ): PipeOccupancyItem[] {
   const items: PipeOccupancyItem[] = [];
@@ -115,8 +116,9 @@ function buildPipeOccupancy(
     const unitMatch = (name: string) =>
       side === 'cube' ? /^cube/i.test(name) : /^vec/i.test(name);
     for (const def of PIPE_SIDE_DEFS[side]) {
+      const fallback = def.column ? def.fallback : clampUtil(def.fallback + scale * 0.002);
       const ratio = round4(
-        clampUtil(meanColumn(pipeTable, def.column) ?? pipeRatio(units, unitMatch, def.pipe, def.fallback)),
+        clampUtil(meanColumn(pipeTable, def.column) ?? pipeRatio(units, unitMatch, def.pipe, fallback)),
       );
       items.push({
         id: `${side}:${def.id}`,
@@ -419,15 +421,16 @@ function buildComputeCard(summary: SummaryMetrics): ComputeCardModel {
   };
 }
 
-function buildRoofline(scale: number): RooflineViewModel {
+function buildRoofline(scale: number, summary: SummaryMetrics): RooflineViewModel {
+  const peakBandwidthGBs = summary.gmBwTheoreticalGBs ?? 1600;
   const series: RooflineViewModel['series'] = [
     {
       id: 'aic-fp16',
       group: 'aic',
       label: 'AIC FP16',
       color: '#B4E04A',
-      peakComputeTops: 512,
-      peakBandwidthGBs: 1600,
+      peakComputeTops: summary.aicFlopsTheoretical ?? 512,
+      peakBandwidthGBs,
       slopeStyle: 'solid',
     },
     {
@@ -435,8 +438,8 @@ function buildRoofline(scale: number): RooflineViewModel {
       group: 'aiv',
       label: 'AIV FP16',
       color: '#8C78F0',
-      peakComputeTops: 384,
-      peakBandwidthGBs: 1600,
+      peakComputeTops: summary.aivFlopsTheoretical ?? 384,
+      peakBandwidthGBs,
       slopeStyle: 'dashed',
     },
   ];
@@ -479,6 +482,10 @@ interface MemoryCapacity {
   l2MB: number;
   ubKB: number;
   ubBytes: number;
+  l1KB: number;
+  l0aKB: number;
+  l0bKB: number;
+  l0cKB: number;
 }
 
 function buildMemoryCapacity(scale: number): MemoryCapacity {
@@ -488,6 +495,10 @@ function buildMemoryCapacity(scale: number): MemoryCapacity {
     l2MB: 96 + scale * 4,
     ubKB,
     ubBytes: ubKB * 1024,
+    l1KB: ubKB * 4,
+    l0aKB: ubKB * 0.5,
+    l0bKB: ubKB * 0.75,
+    l0cKB: ubKB * 1.5,
   };
 }
 
@@ -516,42 +527,53 @@ function buildMemoryHeatmap(scale: number, capacity: MemoryCapacity): MemoryHeat
   ];
   const columns = 8;
   const rows = 4;
-  const totalBytes = capacity.ubBytes;
-  const cellSize = totalBytes / (columns * rows);
-  const baseAddress = 4096;
-  return defs.map((def, unitIdx) => ({
-    id: def.id,
-    views: def.views.map((view, viewIdx) => {
-      const counts = Array.from({ length: columns * rows }, (_, index) => {
-        const accessCount =
-          (index * 7 + viewIdx * 11 + unitIdx * 5) % 9 === 0
-            ? 0
-            : 1 + ((index * 13 + viewIdx * 7 + unitIdx * 3) % 24) + scale;
-        return accessCount;
-      });
-      const viewMax = Math.max(...counts);
-      const blocks: MemoryHeatmapBlock[] = counts.map((accessCount, index) => ({
-        index,
-        state: accessCount > 0 ? 'withData' : 'withoutData',
-        intensity: viewMax > 0 ? accessCount / viewMax : 0,
-        accessCount,
-      }));
-      const usedBlocks = blocks.filter((b) => b.state === 'withData').length;
-      const usedBytes = usedBlocks * cellSize;
-      return {
-        ...view,
-        memoryName: def.memoryName,
-        columns,
-        rows,
-        cellSize,
-        baseAddress: baseAddress + unitIdx * totalBytes,
-        blocks,
-        totalBytes,
-        usedBytes,
-        freeBytes: totalBytes - usedBytes,
-      };
-    }),
-  }));
+  const bytesByUnit: Record<MemoryHeatmapUnit['id'], number> = {
+    l1: capacity.l1KB * 1024,
+    ub: capacity.ubBytes,
+    l0a: capacity.l0aKB * 1024,
+    l0b: capacity.l0bKB * 1024,
+    l0c: capacity.l0cKB * 1024,
+  };
+  let baseAddress = 4096;
+  return defs.map((def, unitIdx) => {
+    const totalBytes = bytesByUnit[def.id];
+    const cellSize = totalBytes / (columns * rows);
+    const unitBaseAddress = baseAddress;
+    baseAddress += totalBytes;
+    return {
+      id: def.id,
+      views: def.views.map((view, viewIdx) => {
+        const counts = Array.from({ length: columns * rows }, (_, index) => {
+          const accessCount =
+            (index * 7 + viewIdx * 11 + unitIdx * 5) % 9 === 0
+              ? 0
+              : 1 + ((index * 13 + viewIdx * 7 + unitIdx * 3) % 24) + scale;
+          return accessCount;
+        });
+        const viewMax = Math.max(...counts);
+        const blocks: MemoryHeatmapBlock[] = counts.map((accessCount, index) => ({
+          index,
+          state: accessCount > 0 ? 'withData' : 'withoutData',
+          intensity: viewMax > 0 ? accessCount / viewMax : 0,
+          accessCount,
+        }));
+        const usedBlocks = blocks.filter((b) => b.state === 'withData').length;
+        const usedBytes = usedBlocks * cellSize;
+        return {
+          ...view,
+          memoryName: def.memoryName,
+          columns,
+          rows,
+          cellSize,
+          baseAddress: unitBaseAddress,
+          blocks,
+          totalBytes,
+          usedBytes,
+          freeBytes: totalBytes - usedBytes,
+        };
+      }),
+    };
+  });
 }
 
 function buildHardwareDetails(
@@ -685,7 +707,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
   };
 
   const memoryCapacity = buildMemoryCapacity(scale);
-  const initialPipeOccupancy = buildPipeOccupancy(units, durationUs);
+  const initialPipeOccupancy = buildPipeOccupancy(units, durationUs, scale);
   const pipeRatios = Object.fromEntries(
     initialPipeOccupancy.map((item) => [item.id, item.ratio]),
   );
@@ -701,6 +723,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
   const pipeOccupancy = buildPipeOccupancy(
     units,
     durationUs,
+    scale,
     computeTables.find((table) => table.fileName === 'PipeUtilization.csv'),
   );
   const operatorRows: ReportOperatorRow[] = units.length > 0
@@ -735,7 +758,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     csvTexts,
     bandwidthCards: buildBandwidthCards(summary),
     computeCard: buildComputeCard(summary),
-    roofline: buildRoofline(scale),
+    roofline: buildRoofline(scale, summary),
     hardwareDetails: buildHardwareDetails(summary, memoryCapacity),
     memoryTopology: buildMemoryTopologyFromCategories(summaryCategories),
     memoryHeatmap: { units: buildMemoryHeatmap(scale, memoryCapacity) },

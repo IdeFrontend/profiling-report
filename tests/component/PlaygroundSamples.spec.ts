@@ -46,6 +46,16 @@ const emulateBytes = readSource(EMULATE_REP);
 const geluBytes = readSource(GELU_REP);
 
 describe('PR-PLAYGROUND #412 complete samples', () => {
+  it('has checkout LFS payloads for all sample packs in CI', () => {
+    if (!process.env.CI) return;
+    const missing = [
+      ...[computeBytes ? [] : [`compute: ${COMPUTE_REP}`]],
+      ...[emulateBytes ? [] : [`emulate: ${EMULATE_REP}`]],
+      ...[geluBytes ? [] : [`gelu: ${GELU_REP}`]],
+    ];
+    expect(missing, 'Run scripts/checkout-lfs.sh before tests in CI').toEqual([]);
+  });
+
   beforeEach(() => {
     vi.spyOn(adapters, 'ensurePcSamplingSql').mockResolvedValue(undefined);
   });
