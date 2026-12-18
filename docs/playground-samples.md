@@ -60,6 +60,8 @@ Speed Of Light must not rely on a Roofline dependency.
 The section has no capability flag and is gated only by `reportModel.speedOfLight` bars ([`docs/views/speed-of-light.md:31-33`](views/speed-of-light.md#L31-L33), [`src/ui/StatsAside/StatsAside.vue:944-952`](../src/ui/StatsAside/StatsAside.vue#L944-L952)).
 The emulate adapter builds Roofline and Speed Of Light independently from separate CSV groups ([`src/adapters/adaptEmulate.ts:568-582`](../src/adapters/adaptEmulate.ts#L568-L582)).
 
+Compute `SourceCounter.ub_bank_conflict` waiver: no bundled source pack carries these rows, so the compute UB Bank Conflict source column stays hidden until a real producer fixture exists. Do not synthesize these metrics.
+
 ## Current Fixture Coverage
 
 The playground defines file fixtures at [`playground/App.vue:21-53`](../playground/App.vue#L21-L53) and links a subset of them at [`playground/App.vue:390-449`](../playground/App.vue#L390-L449).

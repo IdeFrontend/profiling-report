@@ -16,6 +16,7 @@ vi.mock('@sudu-ide/code-review', () => ({
 
 const COMPUTE_REP = resolve(__dirname, '../../data/compute.npu-rep');
 const EMULATE_REP = resolve(__dirname, '../../data/emulate.npu-rep');
+const GELU_REP = resolve(__dirname, '../../data/gelu.npu-rep');
 
 function readSource(path: string): Uint8Array {
   return new Uint8Array(readFileSync(path));
@@ -200,6 +201,35 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       expect(model.assembly.text.length).toBeGreaterThan(100);
       expect(wrapper.text()).not.toContain('data/scripts/unpack_rep.py');
       expect(wrapper.text()).not.toContain('gelu.README.md');
+      wrapper.unmount();
+    },
+  );
+
+  it(
+    'loads gelu through its query route with real packed source and SASS',
+    { timeout: 60_000 },
+    async () => {
+      const source = readSource(GELU_REP);
+      const fetchMock = stubFetch(source);
+      window.history.replaceState({}, '', '/?fixture=gelu');
+      const wrapper = mount(App);
+      await flushPromises();
+      await vi.waitFor(
+        () => {
+          expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(true);
+        },
+        { timeout: 30_000 },
+      );
+      expect(fetchMock).toHaveBeenCalledWith('/data/gelu.npu-rep', { cache: 'no-store' });
+      await wrapper.get('[data-testid="tab-source"]').trigger('click');
+      await flushPromises();
+      const model = wrapper.findComponent(SourceView).props('model') as SourceCorrelationModel;
+      expect(model.mock).toBe(false);
+      const file = model.files.find((f) => f.path === '/demo/gelu_custom.cpp');
+      expect(file).toBeDefined();
+      expect(file!.text.length).toBeGreaterThan(100);
+      expect(model.assembly.text.length).toBeGreaterThan(100);
+      expect(model.files.some((f) => f.path.startsWith('data/scripts/'))).toBe(false);
       wrapper.unmount();
     },
   );
