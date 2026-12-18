@@ -595,9 +595,7 @@ function goToExtreme(desc: boolean) {
 }
 
 function openUserGuide() {
-  const url = props.userGuideUrl;
-  emit('open-user-guide', url);
-  window.open(url, '_blank', 'noopener,noreferrer');
+  emit('open-user-guide', props.userGuideUrl);
 }
 
 const sourceViewOptions: { id: SourceViewMode; label: string }[] = [
