@@ -733,8 +733,6 @@ const compareSourceKey = computed(() => {
   const pack = row ? props.baselineReports?.[row.baselineId]?.report : null;
   return row && pack ? compareSourceKeyOf(row, pack) : '';
 });
-/** Both workspace chips require the host hook and a requestable path on that side:
- * the picker receives every file with a path, packed text included. */
 /** Filled source files whose text disagrees with the pack's recorded lines. */
 interface SourceMismatchRow {
   key: string;
@@ -768,9 +766,7 @@ const sourceMismatchKey = computed(() =>
   sourceMismatchRows.value
     .map(
       ({ key, mismatch }) =>
-        `${key}:${mismatch.mismatchedLines}/${mismatch.comparedLines}:${mismatch.samples
-          .map((sample) => sample.line)
-          .join(',')}`,
+        `${key}:${mismatch.mismatchedLines}/${mismatch.comparedLines}:${mismatch.signature}`,
     )
     .sort()
     .join('|'),
@@ -820,6 +816,8 @@ async function reimportSourceMismatch() {
   }
   await reimportBaselineSourceWorkspace();
 }
+/** Both workspace chips require the host hook and a requestable path on that side:
+ * the picker receives every file with a path, packed text included. */
 const baselineWorkspaceAvailable = computed(
   () =>
     props.pickSourceWorkspace != null &&
@@ -1723,7 +1721,9 @@ async function reimportReportSourceWorkspace() {
     ? props.reportModel !== propModelAtOpen
     : sourceLoadGen !== sourceGenAtOpen;
   if (disposed || swapped) return;
-  reportWorkspaceFiles = mergeWorkspaceFiles(reportWorkspaceFiles, picked);
+  // Replace the previous workspace pick so old conflicting paths cannot keep
+  // the resolver ambiguous and preserve the mismatch.
+  reportWorkspaceFiles = mergeWorkspaceFiles([], picked);
   reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
   const base = props.reportModel ?? internalReport.value;
   await fillReportSourceFiles(
@@ -1751,9 +1751,12 @@ async function reimportBaselineSourceWorkspace() {
   if (!picked || disposed) return;
   const currentRow = compareRow.value;
   if (!currentRow || currentRow.baselineId !== row.baselineId) return;
-  baselineWorkspaceFiles = mergeWorkspaceFiles(baselineWorkspaceFiles, picked);
+  baselineWorkspaceFiles = mergeWorkspaceFiles([], picked);
   baselineWorkspaceResolve = workspaceSourceResolver({ files: baselineWorkspaceFiles });
   baselineWorkspacePackId = row.baselineId;
+  // Invalidate any in-flight baseline fill before dropping the old overlay so it
+  // cannot write the stale source back and seed the replay.
+  baselineResolveGen += 1;
   const key = compareSourceKey.value;
   const kept = { ...baselineSourceCorrelation.value };
   delete kept[key];

@@ -103,12 +103,12 @@ describe('detectSourceMismatch', () => {
     expect(detectSourceMismatch(placeholderFile(), text)).toBeNull();
   });
 
-  it('PR-SRC-025: records differing and missing lines', () => {
+  it('PR-SRC-024: records differing and missing lines', () => {
     const mismatch = detectSourceMismatch(
       placeholderFile(),
       ['// 1', '{', '// 3', '    int32_t other = 0;', '// 5'].join('\n'),
     );
-    expect(mismatch).toEqual({
+    expect(mismatch).toMatchObject({
       fileId: 'gather_2d.asc',
       path: '/home/build/gather_2d.asc',
       comparedLines: 2,
@@ -121,9 +121,35 @@ describe('detectSourceMismatch', () => {
         },
       ],
     });
+    expect(mismatch!.signature).toMatch(/^[0-9a-f]{16}$/);
     const short = detectSourceMismatch(placeholderFile(), '{');
     expect(short?.mismatchedLines).toBe(2);
     expect(short?.samples[1]!.actual).toBeNull();
+  });
+
+  it('PR-SRC-024: signature covers content changes and lines past the sample cap', () => {
+    const a = detectSourceMismatch(
+      placeholderFile(),
+      ['// 1', '{', '// 3', '    int32_t other = 0;', '// 5'].join('\n'),
+    );
+    const b = detectSourceMismatch(
+      placeholderFile(),
+      ['// 1', '{', '// 3', '    int32_t another = 0;', '// 5'].join('\n'),
+    );
+    expect(a!.signature).not.toBe(b!.signature);
+
+    const referenceLines = new Map(
+      Array.from({ length: 7 }, (_, i) => [i + 1, `expected ${i + 1}`]),
+    );
+    const file = placeholderFile({ referenceLines });
+    const local = Array.from({ length: 7 }, (_, i) => `actual ${i + 1}`);
+    const changedBeyondCap = [...local];
+    changedBeyondCap[6] = 'changed past the sample cap';
+    const c = detectSourceMismatch(file, local.join('\n'))!;
+    const d = detectSourceMismatch(file, changedBeyondCap.join('\n'))!;
+    expect(c.samples).toHaveLength(5);
+    expect(c.mismatchedLines).toBe(7);
+    expect(c.signature).not.toBe(d.signature);
   });
 
   it('ignores files without pack references', () => {
@@ -132,14 +158,14 @@ describe('detectSourceMismatch', () => {
 });
 
 describe('resolveMissingSourceFiles mismatch collection', () => {
-  it('PR-SRC-026: a diverging fill attaches sourceMismatches to the model', async () => {
+  it('PR-SRC-025: a diverging fill attaches sourceMismatches to the model', async () => {
     const resolved = await resolveMissingSourceFiles(
       modelWith([placeholderFile()]),
       async () => ['// 1', '{', '// 3', '    int32_t changed = 0;', '// 5'].join('\n'),
     );
     expect(resolved.files[0]!.text).toContain('changed');
     expect(resolved.sourceMismatches).toEqual([
-      {
+      expect.objectContaining({
         fileId: 'gather_2d.asc',
         path: '/home/build/gather_2d.asc',
         comparedLines: 2,
@@ -151,11 +177,12 @@ describe('resolveMissingSourceFiles mismatch collection', () => {
             actual: '    int32_t changed = 0;',
           },
         ],
-      },
+        signature: expect.stringMatching(/^[0-9a-f]{16}$/),
+      }),
     ]);
   });
 
-  it('PR-SRC-026: a matching fill keeps sourceMismatches absent', async () => {
+  it('PR-SRC-025: a matching fill keeps sourceMismatches absent', async () => {
     const resolved = await resolveMissingSourceFiles(
       modelWith([placeholderFile()]),
       async () =>

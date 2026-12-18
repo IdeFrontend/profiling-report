@@ -580,12 +580,14 @@ export interface SourceMismatchSample {
 export interface SourceFileMismatch {
   fileId: string;
   path: string;
-  /** Number of pack-recorded lines the local text covers. */
+  /** Number of pack-recorded lines checked (including lines past the local file end). */
   comparedLines: number;
-  /** Number of those lines whose text differs (or that the local file lacks). */
+  /** Number of checked lines whose text differs (or that the local file lacks). */
   mismatchedLines: number;
   /** First few differences, capped for the notification. */
   samples: SourceMismatchSample[];
+  /** Digest over every mismatched line's number, expected and actual text. */
+  signature: string;
 }
 
 /** One editable buffer (high-level source file or the SASS listing). */
