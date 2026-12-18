@@ -138,7 +138,7 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
   });
 
   it(
-    'PR-PLAYGROUND-002: App mounts the gelu fixture and wires its demo source manifest',
+    'PR-PLAYGROUND-002: App mounts the gelu fixture with its real packed source and SASS',
     { timeout: 30_000 },
     async () => {
       const bytes = geluRepBytes();
@@ -168,29 +168,19 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
         { timeout: 10_000 },
       );
 
-      // 1. App's gelu branch attaches the capability + the manifest correlation.
       expect(wrapper.find('[data-testid="export-html"]').exists()).toBe(true);
       await wrapper.get('[data-testid="tab-source"]').trigger('click');
       await flushPromises();
       expect(wrapper.find('[data-testid="source-view"]').exists()).toBe(true);
 
-      // 2. The file select lists the manifest paths, in order.
-      await wrapper.get('[data-testid="source-file-select"]').trigger('click');
-      await nextTick();
-      const optionEls = [
-        ...document.querySelectorAll<HTMLElement>('[data-testid="source-file-select-option"]'),
-      ];
-      expect(optionEls.map((option) => option.textContent?.trim())).toEqual([...GELU_SOURCE_PATHS]);
-
-      // 3. The no-content card still exposes the workspace pick.
-      const pick = wrapper.find('[data-testid="source-view-workspace-pick"]');
-      if (!pick.exists()) {
-        console.info(
-          '[playground] PR-PLAYGROUND-002 skipped: source-view-workspace-pick is absent',
-        );
-      } else {
-        expect(pick.exists()).toBe(true);
-      }
+      const model = wrapper.findComponent(SourceView).props('model') as SourceCorrelationModel;
+      expect(model.mock).toBe(false);
+      const file = model.files.find((f) => f.path === '/demo/gelu_custom.cpp');
+      expect(file).toBeDefined();
+      expect(file!.text.length).toBeGreaterThan(100);
+      expect(model.assembly.text.length).toBeGreaterThan(100);
+      expect(model.files.some((f) => f.path.startsWith('data/scripts/'))).toBe(false);
+      expect(wrapper.text()).not.toContain('data/scripts/unpack_rep.py');
       wrapper.unmount();
     },
   );

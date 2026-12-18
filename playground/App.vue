@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { emptyReportViewModel, loadReportSource, ProfilingReport } from '../src/index';
+import { emptyReportViewModel, ProfilingReport } from '../src/index';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
@@ -15,7 +15,6 @@ import {
 } from '../src/host/baselinesHost';
 import { pickSourceWorkspace } from '../src/host/sourceWorkspaceHost';
 import { depsTraceFixture } from './depsFixture';
-import { geluSourceCorrelation } from './geluSourceManifest';
 import { hydrateSampleRep } from './hydrateSampleRep';
 
 const FILE_FIXTURES = {
@@ -78,14 +77,13 @@ const stressReport = computed<ReportViewModel | null>(() => {
   return { ...emptyReportViewModel(), operatorRows };
 });
 
-/** Host-managed pack for fixtures whose Source model the playground fakes. */
+/** Host-managed pack for the synthetic stress swimlane. */
 type HostReportPack = {
   swimlaneModel: SwimlaneModel | null;
   reportModel?: ReportViewModel;
   capabilities?: ReportCapability[];
   source?: ArrayBuffer;
 };
-const geluPack = shallowRef<HostReportPack | null>(null);
 const hostPack = computed<HostReportPack | null>(() => {
   if (stressModel.value) {
     return {
@@ -93,7 +91,7 @@ const hostPack = computed<HostReportPack | null>(() => {
       reportModel: stressReport.value ?? undefined,
     };
   }
-  return geluPack.value;
+  return null;
 });
 const error = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -227,13 +225,12 @@ async function hydrateRepBytes(bytes: Uint8Array): Promise<Uint8Array> {
 
 async function loadUrl(
   url: string,
-  opts?: { hydrateSample?: boolean; demoSources?: boolean },
+  opts?: { hydrateSample?: boolean },
 ): Promise<void> {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
-  geluPack.value = null;
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) {
     throw new Error(`Failed to fetch ${url}: ${res.status}`);
@@ -242,22 +239,7 @@ async function loadUrl(
   if (opts?.hydrateSample) {
     bytes = await hydrateRepBytes(bytes);
   }
-  if (opts?.demoSources) {
-    // Demo-only: gelu carries no SourceFiles, so attach path-only placeholders.
-    const adapted = loadReportSource(bytes);
-    const caps = adapted.capabilities ?? [];
-    geluPack.value = {
-      swimlaneModel: adapted.swimlaneModel,
-      reportModel: {
-        ...adapted.reportModel,
-        sourceCorrelation: geluSourceCorrelation(),
-      },
-      capabilities: caps.includes('sourceTab') ? caps : [...caps, 'sourceTab'],
-      source: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
-    };
-  } else {
-    source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  }
+  source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   loadToken.value += 1;
   status.value = 'ready';
 }
@@ -266,7 +248,6 @@ function loadStress(preset: StressSwimlanePreset): void {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
-  geluPack.value = null;
   openedName.value = null;
   // Defer so the loading chrome can paint before a large sync generate.
   requestAnimationFrame(() => {
@@ -287,7 +268,6 @@ function loadDeps(): void {
   status.value = 'loading';
   error.value = null;
   stressModel.value = null;
-  geluPack.value = null;
   const bytes = new TextEncoder().encode(JSON.stringify(depsTraceFixture()));
   source.value = bytes.buffer.slice(0) as ArrayBuffer;
   loadToken.value += 1;
@@ -306,7 +286,6 @@ async function loadFixture(kind: FixtureKind): Promise<void> {
   }
   await loadUrl(FILE_FIXTURES[kind].url, {
     hydrateSample: kind === 'sample' || kind === 'compute',
-    demoSources: kind === 'gelu',
   });
 }
 
@@ -325,7 +304,6 @@ async function onFileChosen(e: Event): Promise<void> {
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
-  geluPack.value = null;
   try {
     let bytes = new Uint8Array(await file.arrayBuffer());
     if (/\.(rep|npu-rep|ncrep)$/i.test(file.name)) {
