@@ -148,3 +148,20 @@ export function postOpenUserGuide(url: string, win?: Window): boolean {
   if (!safe) return false;
   return postToParent('open-user-guide', safe, win);
 }
+
+/**
+ * Open the guide once: post to the host when embedded, otherwise open the
+ * validated URL locally. Returns whether a valid http(s) URL was handled.
+ */
+export function openUserGuide(
+  url: string,
+  win: Window = window,
+  open: (url: string) => void = (safe) => {
+    try { win.open(safe, '_blank', 'noopener,noreferrer'); } catch { /* ignore */ }
+  },
+): boolean {
+  const safe = safeExternalHttpUrl(url);
+  if (!safe) return false;
+  if (!postOpenUserGuide(safe, win)) open(safe);
+  return true;
+}

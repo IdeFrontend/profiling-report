@@ -21,7 +21,7 @@ import {
   buildOpenCannworkText,
   buildOptimizeInjectText,
   flattenSessions,
-  openUserGuideUrl,
+  handleOpenUserGuideMessage,
   parseOutboundMessage,
   recordSessionStatus,
   safeExternalHttpUrl,
@@ -241,10 +241,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
       setPending({ kind: 'open', text: buildOpenCannworkText() })
       return
     }
-    if (msg.type === 'open-user-guide') {
-      openUserGuideUrl(msg.payload, openInNewTab)
-      return
-    }
+    if (handleOpenUserGuideMessage(msg, openInNewTab)) return
     if (msg.type === 'perform-optimization') {
       const payload = (msg.payload && typeof msg.payload === 'object'
         ? msg.payload

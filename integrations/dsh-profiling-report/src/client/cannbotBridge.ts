@@ -61,6 +61,16 @@ export function openUserGuideUrl(value: unknown, open: (url: string) => void): b
   return true
 }
 
+/** Handle an outbound open-user-guide message; returns true for that message type. */
+export function handleOpenUserGuideMessage(
+  msg: OutboundMessage,
+  open: (url: string) => void,
+): boolean {
+  if (msg.type !== 'open-user-guide') return false
+  openUserGuideUrl(msg.payload, open)
+  return true
+}
+
 export function buildInboundSessions(sessions: CannbotSessions, token?: string): unknown {
   return { source: HOST_SOURCE, v: PROTOCOL_V, type: 'cannbot-sessions', sessions, ...(token ? { token } : {}) }
 }
