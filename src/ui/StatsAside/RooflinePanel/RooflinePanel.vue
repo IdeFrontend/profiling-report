@@ -1091,7 +1091,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="isGroupVisible('aiv')"
                 @click="toggleGroup('aiv')"
               >
-                AIV:
+                AIV：
               </button>
               <button
                 v-for="s in aivSeries"
@@ -1132,7 +1132,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="isGroupVisible('aic')"
                 @click="toggleGroup('aic')"
               >
-                AIC:
+                AIC：
               </button>
               <button
                 v-for="s in aicSeries"

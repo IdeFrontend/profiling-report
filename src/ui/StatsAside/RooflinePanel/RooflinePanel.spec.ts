@@ -232,9 +232,9 @@ describe('RooflinePanel', () => {
     // max(2 AIV, 1 AIC) → two shared item columns (nth swatches align).
     const grid = legend.get('.pr-roofline__legend');
     expect(grid.attributes('style') ?? '').toMatch(/repeat\(2,\s*max-content\)/);
-    expect(legend.text()).toContain('AIV:');
+    expect(legend.text()).toContain('AIV：');
     expect(legend.text()).toContain('AIV fp16');
-    expect(legend.text()).toContain('AIC:');
+    expect(legend.text()).toContain('AIC：');
     expect(legend.text()).toContain('AIC fp32');
     expect(wrapper.findAll('.pr-roofline__leg-item')).toHaveLength(3);
     expect(wrapper.findAll('.pr-roofline__leg-pad')).toHaveLength(1);
