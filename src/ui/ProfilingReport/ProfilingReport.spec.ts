@@ -3409,8 +3409,8 @@ describe('ProfilingReport scaffold', () => {
       },
     });
     await wrapper.get('[data-testid="toggle-baselines"]').trigger('click');
-    // The picker panel teleports to body (PR-BASELINE-027), so its content is
-    // read from the document, not the wrapper.
+    // The picker panel teleports into `.pr-root` (else body); attachTo body so
+    // document.querySelector sees it (PR-BASELINE-027).
     const check = () =>
       document.querySelector<HTMLInputElement>('[data-testid="baseline-check"]')!;
     check().checked = true;
