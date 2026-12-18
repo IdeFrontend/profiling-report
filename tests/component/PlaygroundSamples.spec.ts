@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { isNpuRep, loadReportSource, type SourceCorrelationModel } from '../../src/index';
+import { loadReportSource, type SourceCorrelationModel } from '../../src/index';
 import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import App from '../../playground/App.vue';
@@ -18,17 +18,17 @@ const COMPUTE_REP = resolve(__dirname, '../../data/compute.npu-rep');
 const EMULATE_REP = resolve(__dirname, '../../data/emulate.npu-rep');
 const GELU_REP = resolve(__dirname, '../../data/gelu.npu-rep');
 
+const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
+
 /**
  * Packs are Git LFS-backed: a checkout without payloads keeps a small text
- * pointer, so tests skip instead of failing on a bad parse.
+ * pointer, so tests skip only that exact pointer. Every other file returns
+ * raw bytes so corrupt fixtures fail parsing instead of being skipped.
  */
 function readSource(path: string): Uint8Array | null {
-  try {
-    const bytes = new Uint8Array(readFileSync(path));
-    return isNpuRep(bytes) ? bytes : null;
-  } catch {
-    return null;
-  }
+  const bytes = new Uint8Array(readFileSync(path));
+  const header = Buffer.from(bytes.subarray(0, LFS_POINTER_PREFIX.length)).toString('utf8');
+  return header.startsWith(LFS_POINTER_PREFIX) ? null : bytes;
 }
 
 function stubFetch(source: Uint8Array) {

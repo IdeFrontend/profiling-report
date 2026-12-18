@@ -164,17 +164,53 @@ def build_compute(work):
 
 def write_packs(outputs):
     staged = []
+    backups = []
+    replaced = []
+    committed = False
     try:
         for target, payload in outputs:
             fd, temp_name = tempfile.mkstemp(
                 dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
             )
-            with os.fdopen(fd, "wb") as output:
-                output.write(payload)
-            staged.append((Path(temp_name), target))
+            temp_path = Path(temp_name)
+            staged.append((temp_path, target))
+            try:
+                with os.fdopen(fd, "wb") as output:
+                    output.write(payload)
+            except BaseException:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise
+            os.chmod(temp_path, 0o644)
         for temp_path, target in staged:
+            backup = None
+            if target.exists() or target.is_symlink():
+                fd, backup_name = tempfile.mkstemp(
+                    dir=target.parent, prefix=f".{target.name}.", suffix=".bak"
+                )
+                os.close(fd)
+                backup = Path(backup_name)
+                try:
+                    os.replace(target, backup)
+                except BaseException:
+                    backup.unlink(missing_ok=True)
+                    raise
+            backups.append((backup, target))
             os.replace(temp_path, target)
+            replaced.append(target)
+        committed = True
     finally:
+        if not committed:
+            for backup, target in reversed(backups):
+                if backup is not None and backup.exists():
+                    os.replace(backup, target)
+                elif target in replaced and target.exists():
+                    target.unlink()
+        for backup, _ in backups:
+            if backup is not None and backup.exists():
+                backup.unlink()
         for temp_path, _ in staged:
             if temp_path.exists():
                 temp_path.unlink()

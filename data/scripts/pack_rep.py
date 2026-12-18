@@ -42,6 +42,7 @@ import os
 import stat
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -264,11 +265,31 @@ def main():
         fail(f"output REP parent is not a directory: {destination.parent}")
 
     encoded = encode_rep(collect_entries(source))
+    temp_path = None
     try:
-        with destination.open("xb") as output:
-            output.write(encoded)
+        fd, temp_name = tempfile.mkstemp(
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "wb") as output:
+                output.write(encoded)
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+        os.chmod(temp_path, 0o644)
+        os.replace(temp_path, destination)
+        temp_path = None
     except OSError as error:
         fail(f"write output REP failed: {destination}: {error.strerror}")
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
     print(f"[OK] packed {source} -> {destination}")
     print(f"     total size: {len(encoded)} bytes")
     print(f"     origin: {ORIGIN_NAME}")
