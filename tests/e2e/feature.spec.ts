@@ -1144,18 +1144,38 @@ test.describe('PR-E2E feature paths', () => {
     expect(Math.abs(rectDelta - scrollDelta)).toBeLessThanOrEqual(1);
     expect(cardDelta).toBeGreaterThan(0);
     expect(Math.abs(cardDelta - scrollDelta)).toBeLessThanOrEqual(1);
+    // Leave the edge band inside the canvas, widen the settled preview, and read its
+    // real row ids before release. Pointerup then commits exactly that preview.
+    await page.mouse.move(box.x + 200, box.y + box.height - 42, { steps: 4 });
+    const summaryTable = page.locator('.pr-multi-select__table');
+    await expect(summaryTable).not.toHaveClass(/pr-multi-select__table--dimmed/, {
+      timeout: 5000,
+    });
+    await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
+    const previewCount = await readMultiSelectCount(page);
+    expect(previewCount).toBeGreaterThan(1);
+    const rowPrefix = 'multi-select-row-';
+    const readRowIds = () =>
+      page
+        .locator(`[data-testid^="${rowPrefix}"]`)
+        .evaluateAll(
+          (els, prefix) =>
+            els.map((el) => el.getAttribute('data-testid')!.slice(prefix.length)).sort(),
+          rowPrefix,
+        );
+    const previewRowIds = await readRowIds();
+    expect(previewRowIds).toHaveLength(previewCount);
     await page.mouse.up();
     await expect(page.getByTestId('marquee-rect')).toHaveCount(0);
     const committed = await waitForStableCommit(page);
-    expect(committed.count).toBeGreaterThanOrEqual(selectedDuringAutoscroll);
+    expect(committed.count).toBe(previewCount);
     expect(committed.scrollTop).toBeGreaterThan(before.scrollTop);
     await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.pr-multi-select__table')).not.toHaveClass(
-      /pr-multi-select__table--inert/,
-    );
-    const rows = page.locator('[data-testid^="multi-select-row-"]');
+    await expect(summaryTable).not.toHaveClass(/pr-multi-select__table--inert/);
+    const rows = page.locator(`[data-testid^="${rowPrefix}"]`);
     await expect(rows.first()).toBeVisible();
-    expect(await rows.count()).toBeGreaterThan(1);
+    expect(await rows.count()).toBe(committed.count);
+    expect(await readRowIds()).toEqual(previewRowIds);
     expect(await readMultiSelectCount(page)).toBe(committed.count);
   });
 });
