@@ -254,6 +254,8 @@ Two loading paths produce different results: `.rep` enables full UI (swimlane + 
 71. **PR-ROOT-070** — A report workspace pick fills the overlay-aware model the renderer shows: a file a host resolve already filled keeps its text, and only placeholders change; with no overlay it fills the shown model as before.
 72. **PR-ROOT-072** — The inline union result is preserved: one picker request per slash-normalized file path, the same key `sourceResolveRequests` uses inside one model, so a baseline pack and its other operator model that name one file `/build/kernel.asc` and `\build\kernel.asc` request it once. This row documents preserved behaviour, not a new fix.
 73. **PR-ROOT-073** — Leaving the Source tab clears the pending source focus, so a later remount starts with no current row instead of re-applying the caret the user left.
+72. **PR-ROOT-072** — The toolbar action `open-heatmap` renders only when the report carries the `memoryHeatmap` capability with a drawable unit; it opens `heatmap-3d-modal` even without a topology model, mounting [MemoryHeatmapPanel](../StatsAside/MemoryHeatmapPanel/MemoryHeatmapPanel.spec.md) with `renderer="columns"` (Sculta scene, no `heat-grid`). Escape closes the modal.
+73. **PR-ROOT-073** — Opening the 3D heatmap while `html-export-dialog` is open is rejected. Both toolbar render paths are `inert` while either `heatmap3dOpen` or `htmlExportOpen` is true, so focus cannot reach toolbar controls behind the modal or export dialog.
 
 ## Edge Cases
 
