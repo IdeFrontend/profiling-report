@@ -3531,7 +3531,7 @@ describe('ProfilingReport scaffold', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="source-mismatch-dialog"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="source-mismatch-reimport"]').text()).toBe('Re-import');
-    expect(wrapper.get('[data-testid="source-mismatch-cancel"]').text()).toBe('Cancel');
+    expect(wrapper.get('[data-testid="source-mismatch-cancel"]').text()).toBe('Ignore');
 
     await wrapper.get('[data-testid="source-mismatch-reimport"]').trigger('click');
     await flushPromises();

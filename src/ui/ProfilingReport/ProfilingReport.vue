@@ -2981,6 +2981,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :workspace-available="reportWorkspaceAvailable"
           @open-user-guide="emit('open-user-guide', $event)"
           @pick-workspace="onPickReportSourceWorkspace"
+          @reimport-mismatch="reimportSourceMismatch"
         />
         <TimelineView
           v-if="showTimelineSurface"
@@ -3327,7 +3328,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
             data-testid="source-mismatch-cancel"
             @click="closeSourceMismatch"
           >
-            {{ t('sourceMismatchCancel', locale) }}
+            {{ t('sourceMismatchIgnore', locale) }}
           </button>
           <button
             type="button"
@@ -3862,8 +3863,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 .pr-source-mismatch__body {
   margin: 0;
   color: #b3b3b3;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 20px;
   user-select: text;
 }
 
@@ -3882,8 +3883,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   flex-wrap: wrap;
   align-items: center;
   column-gap: 4px;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 20px;
   color: #b3b3b3;
 }
 
