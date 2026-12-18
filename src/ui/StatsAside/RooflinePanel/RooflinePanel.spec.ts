@@ -224,8 +224,11 @@ describe('RooflinePanel', () => {
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*display:\s*grid/s);
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*padding-bottom:\s*8px/s);
     expect(src).not.toMatch(/\.pr-roofline__legend\s*\{[^}]*overflow-x:/s);
-    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*var\(--pr-axis-label, #c4c4c4\)/s);
-    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*var\(--pr-text-muted, #8a8a8a\)/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*#b3b3b3/s);
+    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*#999999/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head--off\s*\{[^}]*color:\s*#666666/s);
+    expect(src).toMatch(/\.pr-roofline__leg-item--off\s*\{[^}]*color:\s*#666666/s);
+    expect(src).not.toMatch(/\.pr-roofline__leg-head--off\s*\{[^}]*text-decoration:\s*line-through/s);
     // max(2 AIV, 1 AIC) → two shared item columns (nth swatches align).
     const grid = legend.get('.pr-roofline__legend');
     expect(grid.attributes('style') ?? '').toMatch(/repeat\(2,\s*max-content\)/);
@@ -380,7 +383,7 @@ describe('RooflinePanel', () => {
     expect(tip!.textContent).toContain('1600.000 GB/s');
   });
 
-  it('PR-ROOF-010: AIV/AIC heads independently toggle group roofs and points', async () => {
+  it('PR-ROOF-010: per-series titles + group heads toggle roofs and points', async () => {
     const multi: RooflineViewModel = {
       ...sample,
       points: [
@@ -392,6 +395,15 @@ describe('RooflinePanel', () => {
           style: 'solid',
           color: '#8C78F0',
           seriesId: 'aiv-fp16',
+        },
+        {
+          id: 'aiv-pt-bp16',
+          label: 'AIV bp16 fn',
+          intensity: 0.11,
+          performance: 0.003,
+          style: 'solid',
+          color: '#6C9EF8',
+          seriesId: 'aiv-bp16',
         },
         {
           id: 'aic-pt',
@@ -423,6 +435,15 @@ describe('RooflinePanel', () => {
           slopeStyle: 'dashed',
         },
         {
+          id: 'aiv-bp16',
+          group: 'aiv',
+          label: 'AIV bp16',
+          color: '#6C9EF8',
+          peakComputeTops: 12,
+          peakBandwidthGBs: 1600,
+          slopeStyle: 'dashed',
+        },
+        {
           id: 'aic-fp32',
           group: 'aic',
           label: 'AIC fp32',
@@ -436,38 +457,66 @@ describe('RooflinePanel', () => {
     const wrapper = mount(RooflinePanel, { props: { model: multi }, attachTo: document.body });
     const aivHead = wrapper.get('[data-testid="roofline-leg-head"][data-group="aiv"]');
     const aicHead = wrapper.get('[data-testid="roofline-leg-head"][data-group="aic"]');
+    const aivFp16 = wrapper.get('[data-testid="roofline-leg-item"][data-series-id="aiv-fp16"]');
+    const aivBp16 = wrapper.get('[data-testid="roofline-leg-item"][data-series-id="aiv-bp16"]');
     expect(aivHead.element.tagName.toLowerCase()).toBe('button');
+    expect(aivFp16.element.tagName.toLowerCase()).toBe('button');
     expect(aivHead.attributes('aria-pressed')).toBe('true');
     expect(aicHead.attributes('aria-pressed')).toBe('true');
-    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(2);
-    expect(wrapper.findAll('[data-testid="roofline-knee"]')).toHaveLength(2);
-    expect(wrapper.findAll('[data-testid="roofline-point"]')).toHaveLength(3);
+    expect(aivFp16.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-testid="roofline-knee"]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-testid="roofline-point"]')).toHaveLength(4);
     const ticksBefore = wrapper.findAll('.pr-roofline__tick').map((n) => n.text());
 
+    // Hide one AIV series — sibling stays; head stays on (any child on).
+    // Off swatch uses disabled gray (#666666), not the series color (1230 frame).
+    expect(aivFp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toContain(
+      'background: #8C78F0',
+    );
+    await aivFp16.trigger('click');
+    expect(aivFp16.attributes('aria-pressed')).toBe('false');
+    expect(aivFp16.classes()).toContain('pr-roofline__leg-item--off');
+    expect(aivFp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toMatch(
+      /background:\s*#666666/i,
+    );
+    expect(aivBp16.attributes('aria-pressed')).toBe('true');
+    expect(aivBp16.get('.pr-roofline__leg-swatch').attributes('style') ?? '').toContain(
+      'background: #6C9EF8',
+    );
+    expect(aivHead.attributes('aria-pressed')).toBe('true');
+    expect(aivHead.classes()).not.toContain('pr-roofline__leg-head--off');
+    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(2);
+    expect(
+      wrapper.find('[data-testid="roofline-roof"][data-series-id="aiv-fp16"]').exists(),
+    ).toBe(false);
+    expect(wrapper.find('[data-testid="roofline-point"][data-point-id="aiv-pt"]').exists()).toBe(
+      false,
+    );
+    expect(
+      wrapper.find('[data-testid="roofline-point"][data-point-id="aiv-pt-bp16"]').exists(),
+    ).toBe(true);
+    expect(wrapper.findAll('.pr-roofline__tick').map((n) => n.text())).toEqual(ticksBefore);
+
+    // Hover on a hidden series does not light roofs.
+    await aivFp16.trigger('mouseenter');
+    expect(wrapper.find('.pr-roofline__roof-g--lit').exists()).toBe(false);
+
+    // Head with a mixed/partial group turns every child off.
     await aivHead.trigger('click');
     expect(aivHead.attributes('aria-pressed')).toBe('false');
     expect(aivHead.classes()).toContain('pr-roofline__leg-head--off');
-    expect(
-      wrapper.get('[data-testid="roofline-leg-item"][data-series-id="aiv-fp16"]').classes(),
-    ).toContain('pr-roofline__leg-item--off');
+    expect(aivFp16.attributes('aria-pressed')).toBe('false');
+    expect(aivBp16.attributes('aria-pressed')).toBe('false');
     expect(aicHead.attributes('aria-pressed')).toBe('true');
     expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(1);
     expect(wrapper.get('[data-testid="roofline-roof"]').attributes('data-series-id')).toBe(
       'aic-fp32',
     );
     expect(wrapper.findAll('[data-testid="roofline-knee"]')).toHaveLength(1);
-    // AIV point hides; AIC + unmatched seriesId stay; axes do not rescale.
+    // Both AIV points hide; AIC + unmatched seriesId stay; axes do not rescale.
     expect(wrapper.findAll('[data-testid="roofline-point"]')).toHaveLength(2);
-    expect(wrapper.find('[data-testid="roofline-point"][data-point-id="aiv-pt"]').exists()).toBe(
-      false,
-    );
     expect(wrapper.findAll('.pr-roofline__tick').map((n) => n.text())).toEqual(ticksBefore);
-
-    // Hover on a hidden group does not light roofs.
-    await wrapper
-      .get('[data-testid="roofline-leg-item"][data-series-id="aiv-fp16"]')
-      .trigger('mouseenter');
-    expect(wrapper.find('.pr-roofline__roof-g--lit').exists()).toBe(false);
 
     // Open AIC knee tip, then hide AIC → tip dismisses with the roofs/points.
     await wrapper
@@ -494,14 +543,14 @@ describe('RooflinePanel', () => {
     expect(pointTip).toBeTruthy();
     expect(pointTip!.getAttribute('data-tip-kind')).toBe('point');
 
+    // Head with all children off turns every child on.
     await aivHead.trigger('click');
     expect(aivHead.attributes('aria-pressed')).toBe('true');
     expect(aivHead.classes()).not.toContain('pr-roofline__leg-head--off');
-    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(1);
-    expect(wrapper.get('[data-testid="roofline-roof"]').attributes('data-series-id')).toBe(
-      'aiv-fp16',
-    );
-    expect(wrapper.findAll('[data-testid="roofline-point"]')).toHaveLength(2);
+    expect(aivFp16.attributes('aria-pressed')).toBe('true');
+    expect(aivBp16.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(2);
+    expect(wrapper.findAll('[data-testid="roofline-point"]')).toHaveLength(3);
     wrapper.unmount();
   });
 
