@@ -275,8 +275,6 @@ describe('MemoryTopologyPanel', () => {
       ['l2-ub', 159.7, 315.2],
       ['ub-l2', 159.6, 331.2],
       ['l2-l1-read', 160.1, 87.9],
-      ['ub-vec', 335.7, 351.8],
-      ['vec-ub', 335.6, 363.8],
       ['l1-l0a', 239.1, 49.8],
       ['l1-l0b', 239.1, 74.8],
       ['l0a-cube', 300.9, 54.8],
@@ -289,6 +287,9 @@ describe('MemoryTopologyPanel', () => {
       const [[sx, sy]] = slots;
       expect(Math.hypot(sx - ax, sy - ay), `${edge} vs amber`).toBeLessThan(2.5);
     }
+    // ub-vec / vec-ub left the amber glyphs when both links moved onto the nested SIMD box.
+    expect(SLOTS['ub-vec']).toEqual([[335.7, 337.8]]);
+    expect(SLOTS['vec-ub']).toEqual([[335.6, 349.8]]);
 
     for (const [edge, slots] of Object.entries(SLOTS)) {
       for (const [sx, sy] of slots) {
@@ -1420,7 +1421,17 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
   });
 
   it('PR-MEMTOP-030: nests equal SIMT and SIMD boxes inside the VEC frame', () => {
-    const wrapper = mount(MemoryTopologyPanel, { props: { model } });
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: {
+        model: {
+          ...model,
+          plates: [
+            { node: 'simt', label: '21.50%' },
+            { node: 'vec', label: '6.72%' },
+          ],
+        },
+      },
+    });
     const frame = wrapper.get('[data-testid="vec-frame"] rect');
     expect(frame.attributes()).toMatchObject({
       x: '356',
@@ -1457,6 +1468,63 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     expect(match).not.toBeNull();
     expect(Number(match![1]) + (396.065 + 15.784 / 2)).toBeCloseTo(385.5, 5);
     expect(Number(match![2]) + (331.539 + 6.057 / 2)).toBeCloseTo(368, 5);
+
+    // Utilization percent sits under its word, inside that inner box.
+    const titleY = (id: string, absY: number, absH: number) => {
+      const ty = Number(
+        (wrapper.get(`[data-testid="unit-title-${id}"]`).attributes('transform') ?? '')
+          .match(/translate\([^ ]+ ([^)]+)\)/)?.[1],
+      );
+      return ty + absY + absH / 2;
+    };
+    const simtTitleY = titleY('simt', 313.539, 6.057);
+    const simdTitleY = titleY('vec', 356.039, 6.057);
+    const simtPctY = Number(wrapper.get('[data-testid="plate-simt-0"]').attributes('y'));
+    const simdPctY = Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'));
+    expect(simtPctY).toBeGreaterThan(simtTitleY);
+    expect(simdPctY).toBeGreaterThan(simdTitleY);
+    expect(simtPctY).toBeGreaterThan(297);
+    expect(simtPctY).toBeLessThan(327);
+    expect(simdPctY).toBeGreaterThan(330);
+    expect(simdPctY).toBeLessThan(360);
+
+    // Right-pointing heads: local tip x=0.142, so tx − 0.142 is the tip. Each tip is on
+    // the inner left edge, and its line centre falls inside the box it points at.
+    const tipX = (id: string) => {
+      const t = wrapper.get(`[data-testid="${id}"]`).attributes('transform') ?? '';
+      const tx = Number(/matrix\(-1,0,0,1,([^,]+),/.exec(t)?.[1]);
+      return tx - 0.142423;
+    };
+    const lineY = (id: string) => {
+      const t = wrapper.get(`[data-testid="${id}"]`).attributes('transform') ?? '';
+      return Number(/matrix\(-1,0,0,1,[^,]+,([^)]+)\)/.exec(t)?.[1]) + 3;
+    };
+    for (const id of ['vec-link-simt-a', 'vec-link-simt-b']) {
+      expect(tipX(id), id).toBeCloseTo(360, 2);
+      const y = lineY(id);
+      expect(y, id).toBeGreaterThan(297);
+      expect(y, id).toBeLessThan(327);
+    }
+    // The top SIMT↔SIMT link matches the SIMD link blue, shaft and both heads.
+    const simdBlue = 'rgb(57,121,249)';
+    expect(wrapper.get('[data-testid="vec-link-simt-a"]').attributes('fill')).toBe(simdBlue);
+    expect(wrapper.get('[data-testid="vec-link-simt-a-left"]').attributes('fill')).toBe(simdBlue);
+    const simtLine = wrapper.get('[data-testid="vec-link-simt-line"]');
+    expect(simtLine.attributes('stroke')).toBe(simdBlue);
+    expect(simtLine.attributes('transform')).toBe('matrix(-1,0,0,1,360,308)');
+    // The cover that hides the old gray shaft stays clear of the inner SIMT stroke (outer edge x308),
+    // so that stroke stays the box's only border and keeps one color all the way around.
+    expect(Number(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('x'))).toBeGreaterThan(308);
+    expect(wrapper.find('[data-testid="vec-link-simt-border"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="vec-link-simt-b"]').attributes('fill')).toBe('rgb(128,128,128)');
+    expect(tipX('vec-link-simd-in-head')).toBeCloseTo(360, 2);
+    expect(lineY('vec-link-simd-in-head')).toBeCloseTo(342, 2);
+    const simdIn = wrapper.get('[data-testid="vec-link-simd-in"]');
+    expect(simdIn.attributes('transform')).toBe('matrix(-1,0,0,1,360,342)');
+    const simdOut = wrapper.get('[data-testid="vec-link-simd-out"]');
+    expect(simdOut.attributes('d')).toBe('M360 354L320 354');
+    expect(Number(wrapper.get('[data-testid="edge-ub-vec-0"]').attributes('y'))).toBeCloseTo(337.8, 5);
+    expect(Number(wrapper.get('[data-testid="edge-vec-ub-0"]').attributes('y'))).toBeCloseTo(349.8, 5);
     wrapper.unmount();
   });
 

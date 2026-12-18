@@ -151,8 +151,10 @@ export const SLOTS: Record<TopologySlotEdgeId, readonly (readonly [number, numbe
   'l2-ub': [[159.7, 315.2]],
   'ub-l2': [[159.6, 331.2]],
   'l2-l1-read': [[160.1, 87.9]],
-  'ub-vec': [[335.7, 351.8]],
-  'vec-ub': [[335.6, 363.8]],
+  // Lifted off the export amber glyphs onto the nested SIMD box (y330–360).
+  // Each label stays 4.2 above its link: UB→SIMD at y342, SIMD→UB at y354.
+  'ub-vec': [[335.7, 337.8]],
+  'vec-ub': [[335.6, 349.8]],
   'l1-l0a': [[239.1, 49.8]],
   'l1-l0b': [[239.1, 74.8]],
   'l0a-cube': [[300.9, 54.8]],
@@ -1423,29 +1425,97 @@ onBeforeUnmount(stopZoomAnim);
                 />
               </g>
 
-              <!-- The SIMT and SIMD boxes grew 5 units to the LEFT over the export arrowheads
-                 that pointed at their old edge; redraw the SAME export head glyphs, shifted 5
-                 units so their tips land on the new left border. -->
-              <g
-                class="pr-topo__edge-head"
-                transform="translate(-5 0)"
-              >
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,305)"
-                  fill="rgb(128,128,128)"
-                />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,318)"
-                  fill="rgb(128,128,128)"
-                />
-                <path
-                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                  transform="matrix(-1,0,0,1,361,353)"
-                  fill="rgb(57,121,249)"
-                />
-              </g>
+              <!-- Corridor arrows meet the inner SIMT / SIMD boxes (left edge x=360), not the
+                 VEC frame. The export head's tip is local x=0.142, so tx=360.142 lands it on
+                 that edge. The two blue UB↔SIMD links are redrawn inside the SIMD box
+                 (y330–360); the chrome strokes they leave in the corridor are covered. -->
+              <rect
+                data-testid="vec-link-erase-in"
+                x="316"
+                y="355.2"
+                width="40"
+                height="1.6"
+                fill="rgb(45,45,45)"
+              />
+              <rect
+                data-testid="vec-link-erase-out"
+                x="316"
+                y="364.7"
+                width="40"
+                height="6.8"
+                fill="rgb(45,45,45)"
+              />
+              <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
+                 and both heads in the SIMD link blue. The cover starts at x309.2 so it
+                 stays clear of the inner SIMT stroke (the stroke's outer edge is x308). -->
+              <rect
+                data-testid="vec-link-simt-erase-ub"
+                x="309.2"
+                y="307.4"
+                width="6.8"
+                height="1.2"
+                fill="rgb(102,140,247)"
+              />
+              <rect
+                data-testid="vec-link-simt-erase-corridor"
+                x="316"
+                y="307.4"
+                width="40"
+                height="1.2"
+                fill="rgb(45,45,45)"
+              />
+              <path
+                data-testid="vec-link-simt-line"
+                d="M50 0L0 0"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+                transform="matrix(-1,0,0,1,360,308)"
+              />
+              <path
+                data-testid="vec-link-simt-a-left"
+                d="M311.57 310.963L308.142 308.239C307.953 308.133 307.953 307.867 308.142 307.761L311.57 305.038C311.76 304.931 312 305.064 312 305.276L312 310.724C312 310.936 311.76 311.069 311.57 310.963Z"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simt-a"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,305)"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simt-b"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,318)"
+                fill="rgb(128,128,128)"
+              />
+              <path
+                data-testid="vec-link-simd-in"
+                d="M44 0L0 0"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+                transform="matrix(-1,0,0,1,360,342)"
+              />
+              <path
+                data-testid="vec-link-simd-in-head"
+                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                transform="matrix(-1,0,0,1,360.142,339)"
+                fill="rgb(57,121,249)"
+              />
+              <path
+                data-testid="vec-link-simd-out"
+                d="M360 354L320 354"
+                stroke="rgb(57,121,249)"
+                stroke-linejoin="round"
+                stroke-width="1"
+              />
+              <path
+                data-testid="vec-link-simd-out-head"
+                d="M319.57 370.963L316.142 368.239C315.953 368.133 315.953 367.867 316.142 367.761L319.57 365.038C319.76 364.931 320 365.064 320 365.276L320 370.724C320 370.936 319.76 371.069 319.57 370.963Z"
+                transform="translate(0 -14)"
+                fill="rgb(57,121,249)"
+              />
               <!-- AIC Scalar moved 2 down: erase the old export head under the new bottom border,
                  then redraw the SAME glyph with its tip on the new bottom border. -->
               <rect
