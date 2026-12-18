@@ -221,6 +221,8 @@ export const TOPOLOGY_SLOT_EDGE_IDS = [
   'l0b-cube',
   'cube-l0c',
   'l0c-cube',
+  'l0c-ub',
+  'ub-l1',
 ] as const;
 
 export type TopologySlotEdgeId = (typeof TOPOLOGY_SLOT_EDGE_IDS)[number];

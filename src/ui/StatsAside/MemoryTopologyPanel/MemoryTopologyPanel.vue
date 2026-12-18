@@ -40,6 +40,8 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l0a-cube': 36.7,
   'l0b-cube': 34.7,
   'cube-l0c': 37.5,
+  'l0c-ub': 50.5,
+  'ub-l1': 37.5,
   'l2-peak': 36,
 };
 
@@ -164,6 +166,10 @@ export const SLOTS: Record<TopologySlotEdgeId, readonly (readonly [number, numbe
   'cube-l0c': [[373.6, 83.8]],
   /** Shared plate with `cube-l0c` — no second overlay (PR-MEMTOP-002c). */
   'l0c-cube': [],
+  /** Emulate-only #391: L0C → FixPipe → UB, below the FixPipe chip on the vertical run. */
+  'l0c-ub': [[405, 155]],
+  /** Emulate-only #391: UB → MTE3 → L1, the design's amber plate right of MTE_3. */
+  'ub-l1': [[373.6, 267.7]],
 };
 
 /**
