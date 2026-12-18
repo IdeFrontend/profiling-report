@@ -128,42 +128,59 @@ async function readMultiSelectCount(page: Page): Promise<number> {
   return match ? Number(match[0]) : 0;
 }
 
-/** Wait until gutter scrollTop and selected count stay unchanged for several frames. */
+/**
+ * Wait for post-commit dock growth and ensure-scroll to finish, then require gutter
+ * scrollTop and selected count to stay quiet for several frames.
+ */
 async function waitForStableCommit(
   page: Page,
   stableFrames = 8,
-  timeoutMs = 5000,
+  timeoutMs = 8000,
 ): Promise<{ scrollTop: number; count: number }> {
   return page.evaluate(
     ({ stableFrames: requiredFrames, timeoutMs: timeout }) =>
       new Promise<{ scrollTop: number; count: number }>((resolve, reject) => {
         const started = performance.now();
+        // Dock grow wait (280ms) plus ensure-scroll tween (200ms).
+        const postCommitWindowMs = 520;
         const read = () => {
           const gutter = document.querySelector<HTMLElement>('[data-testid="lane-gutter"]');
           const count = document.querySelector<HTMLElement>('[data-testid="multi-select-count"]');
+          const dock = document.querySelector<HTMLElement>('[data-testid="dock"]');
           const match = /\d+/.exec(count?.textContent ?? '');
           return {
             scrollTop: gutter?.scrollTop ?? -1,
             count: match ? Number(match[0]) : 0,
+            dockHeight: dock?.getBoundingClientRect().height ?? 0,
+            liveDock: dock?.classList.contains('pr-dock--live') ?? false,
+            laneScrolling: gutter?.closest('.pr-swim-stack--lane-scrolling') !== null,
           };
         };
         let previous = read();
         let unchanged = 0;
         const tick = () => {
           const current = read();
-          unchanged =
-            current.scrollTop === previous.scrollTop && current.count === previous.count
-              ? unchanged + 1
-              : 0;
+          const elapsed = performance.now() - started;
+          const dockStable =
+            current.dockHeight > 0 &&
+            Math.abs(current.dockHeight - previous.dockHeight) < 0.5;
+          const settled =
+            elapsed >= postCommitWindowMs &&
+            !current.liveDock &&
+            !current.laneScrolling &&
+            dockStable &&
+            current.scrollTop === previous.scrollTop &&
+            current.count === previous.count;
+          unchanged = settled ? unchanged + 1 : 0;
           previous = current;
           if (unchanged >= requiredFrames) {
-            resolve(current);
+            resolve({ scrollTop: current.scrollTop, count: current.count });
             return;
           }
-          if (performance.now() - started > timeout) {
+          if (elapsed > timeout) {
             reject(
               new Error(
-                `Commit did not settle within ${timeout}ms (scrollTop=${current.scrollTop}, count=${current.count})`,
+                `Commit did not settle within ${timeout}ms (scrollTop=${current.scrollTop}, count=${current.count}, dockHeight=${current.dockHeight}, liveDock=${current.liveDock}, laneScrolling=${current.laneScrolling})`,
               ),
             );
             return;
