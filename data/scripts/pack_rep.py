@@ -283,7 +283,11 @@ def main():
                 pass
             raise
         os.chmod(temp_path, 0o644)
-        os.replace(temp_path, destination)
+        try:
+            os.link(temp_path, destination)
+        except FileExistsError:
+            fail(f"output REP already exists: {destination}")
+        os.unlink(temp_path)
         temp_path = None
     except OSError as error:
         fail(f"write output REP failed: {destination}: {error.strerror}")

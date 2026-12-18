@@ -8,8 +8,7 @@ describe('synthetic stress report fixture', () => {
     const { report, capabilities } = buildStressReportFixture(model);
 
     expect(report.profile).toBe('compute');
-    expect(report.speedOfLight?.bars.map((b) => b.id)).toEqual(['cube', 'vector', 'memory']);
-    expect(report.speedOfLight?.bars.every((b) => Number.isFinite(b.ratio) && b.ratio > 0)).toBe(true);
+    expect(report.speedOfLight).toBeUndefined();
     expect(report.sourceCorrelation).toBeUndefined();
     expect(capabilities).toEqual([
       'roofline',
@@ -86,23 +85,61 @@ describe('synthetic stress report fixture', () => {
       }
     }
 
-    expect(report.hardwareDetails?.sections.length).toBeGreaterThan(0);
+    const hardwareFields = Object.fromEntries(
+      report.hardwareDetails!.sections.flatMap((section) =>
+        section.fields.map((field) => [field.key, field.value]),
+      ),
+    );
+    expect(hardwareFields['AIC Cores']).toBe(String(report.summary.coreCount));
+    expect(hardwareFields['AIV Cores']).toBe(String(report.summary.mixBlockDim));
+    expect(hardwareFields['Current Freq']).toBe(`${report.summary.currentFreq} MHz`);
+    expect(hardwareFields['Rated Freq']).toBe(`${report.summary.ratedFreq} MHz`);
     expect(report.performanceHints?.length).toBeGreaterThan(0);
+    for (const hint of report.performanceHints!) {
+      expect(hint.origin).toBe('kernel');
+      expect(hint).not.toHaveProperty('sourceLineId');
+      expect(hint).not.toHaveProperty('pc');
+    }
+    const arithmetic = report.computeTables.find((t) => t.fileName === 'ArithmeticUtilization.csv')!;
+    for (const row of arithmetic.rows) {
+      expect(row['aic_time(us)']).toBe(String(report.summary.taskDurationUs));
+      expect(row['aiv_time(us)']).toBe(String(report.summary.taskDurationUs));
+    }
   });
 
-  it('changes numeric values with scale and stays deterministic', () => {
+  it('changes every metric across all presets and stays deterministic', () => {
     const small = buildStressReportFixture(generateStressSwimlane({}, 'small')).report;
     const medium = buildStressReportFixture(generateStressSwimlane({}, 'medium')).report;
-    expect(medium.summary.aicFlops).not.toBe(small.summary.aicFlops);
-    expect(medium.summary.gmReadBw).not.toBe(small.summary.gmReadBw);
-    expect(medium.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct).not.toBe(
-      small.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct,
+    const large = buildStressReportFixture(generateStressSwimlane({}, 'large')).report;
+    const lanes = buildStressReportFixture(generateStressSwimlane({}, 'lanes')).report;
+    const reports = [small, medium, large, lanes];
+    const uniqueCount = (values: unknown[]) =>
+      new Set(values.map((value) => JSON.stringify(value))).size;
+
+    expect(uniqueCount(reports.map((r) => r.summary))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.roofline))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.memoryTopology))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.memoryHeatmap))).toBe(4);
+    for (const key of [
+      'aicFlops',
+      'aivFlops',
+      'gmReadBw',
+      'gmWriteBw',
+      'parallelUtilization',
+      'parallelBalance',
+    ] as const) {
+      expect(new Set(reports.map((r) => r.summary[key])).size).toBe(4);
+    }
+    const l2Peaks = reports.map((r) =>
+      r.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct,
     );
-    expect(medium.speedOfLight).not.toEqual(small.speedOfLight);
-    expect(medium.roofline).not.toEqual(small.roofline);
-    expect(medium.memoryHeatmap).not.toEqual(small.memoryHeatmap);
-    expect(medium.operatorRows?.length).toBeGreaterThan(small.operatorRows?.length ?? 0);
+    expect(new Set(l2Peaks).size).toBe(4);
     expect(Number.isFinite(medium.summary.aicFlops)).toBe(true);
+    expect(medium.operatorRows?.length).toBeGreaterThan(small.operatorRows?.length ?? 0);
+    expect(large.summary).not.toEqual(lanes.summary);
+    expect(large.roofline).not.toEqual(lanes.roofline);
+    expect(large.memoryTopology).not.toEqual(lanes.memoryTopology);
+    expect(large.memoryHeatmap).not.toEqual(lanes.memoryHeatmap);
   });
 
   it('covers presets with cube-only lanes', () => {

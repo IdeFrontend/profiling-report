@@ -11,7 +11,6 @@ import type {
   ReportOperatorRow,
   ReportViewModel,
   RooflineViewModel,
-  SpeedOfLightModel,
   SummaryCategory,
   SummaryMetrics,
   SwimThread,
@@ -160,6 +159,7 @@ function makeTable(
 function buildCsvTables(
   blocks: number,
   unitFactor: number,
+  durationUs: number,
   metrics: {
     aicFlops: number;
     aivFlops: number;
@@ -252,9 +252,9 @@ function buildCsvTables(
     rowsByTable['ArithmeticUtilization.csv']!.push({
       block_id: blockId,
       aic_cube_fops: formatFops(metrics.aicFlops),
-      'aic_time(us)': '1200',
+      'aic_time(us)': String(durationUs),
       aiv_vec_fops: formatFops(metrics.aivFlops),
-      'aiv_time(us)': '1200',
+      'aiv_time(us)': String(durationUs),
       aic_mac_ratio: f(0.64),
       aic_mac_fp16_ratio: f(0.58),
       aiv_vec_fp16_ratio: f(0.51),
@@ -400,13 +400,10 @@ function buildRoofline(scale: number): RooflineViewModel {
   const fractionsAic = [0.62, 0.71, 0.78, 0.83, 0.79, 0.68];
   const fractionsAiv = [0.56, 0.64, 0.7, 0.76, 0.74, 0.66];
   const points: RooflineViewModel['points'] = [];
-  const scaleBias = Math.min(0.92, 0.78 + scale * 0.01);
+  const scaleBias = 0.7 + scale * 0.003;
   series.forEach((s, sIdx) => {
     intensities.forEach((intensity, i) => {
-      const fraction = Math.min(
-        0.92,
-        (sIdx === 0 ? fractionsAic[i]! : fractionsAiv[i]!) * scaleBias,
-      );
+      const fraction = (sIdx === 0 ? fractionsAic[i]! : fractionsAiv[i]!) * scaleBias;
       const roof = Math.min(
         s.peakComputeTops,
         (intensity * s.peakBandwidthGBs) / 1000,
@@ -434,9 +431,9 @@ function buildRoofline(scale: number): RooflineViewModel {
 }
 
 function buildMemoryTopology(scale: number): MemoryTopologyModel {
-  const l2PeakPct = Math.min(98, 72 + scale * 2);
-  const cubePct = Math.min(98, 60 + scale * 2);
-  const vecPct = Math.min(98, 52 + scale * 2);
+  const l2PeakPct = 72 + scale * 0.35;
+  const cubePct = 60 + scale * 0.3;
+  const vecPct = 52 + scale * 0.3;
   return {
     nodes: [
       { id: 'gm', label: 'GM' },
@@ -495,17 +492,21 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
     views: [0, 1].map((viewIdx) => {
       const blocks: MemoryHeatmapBlock[] = Array.from({ length: columns * rows }, (_, index) => {
         const accessCount =
-          (index * 7 + viewIdx * 11 + unitIdx * 5 + scale * 3) % 9 === 0
+          (index * 7 + viewIdx * 11 + unitIdx * 5) % 9 === 0
             ? 0
-            : 1 + ((index * 13 + viewIdx * 7 + unitIdx * 3 + scale) % 24);
+            : 1 + ((index * 13 + viewIdx * 7 + unitIdx * 3) % 24) + scale;
         const intensity =
           accessCount === 0
             ? 0
-            : round4((((accessCount * 5 + scale) % 17) + 4) / 20);
+            : round4(
+                0.2 +
+                  ((index * 13 + viewIdx * 7 + unitIdx * 3) % 17) / 40 +
+                  scale / 200,
+              );
         return {
           index,
           state: accessCount > 0 ? 'withData' : 'withoutData',
-          intensity: Math.min(1, intensity),
+          intensity,
           accessCount,
         };
       });
@@ -529,18 +530,7 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
   }));
 }
 
-function buildSpeedOfLight(scale: number, unitFactor: number): SpeedOfLightModel {
-  const base = Math.min(0.95, 0.42 + scale * 0.025) * clampUtil(unitFactor + 0.3);
-  return {
-    bars: [
-      { id: 'cube', ratio: round4(clampUtil(base + 0.08)) },
-      { id: 'vector', ratio: round4(clampUtil(base - 0.04)) },
-      { id: 'memory', ratio: round4(clampUtil(base + 0.02)) },
-    ],
-  };
-}
-
-function buildHardwareDetails(): ReportViewModel['hardwareDetails'] {
+function buildHardwareDetails(summary: SummaryMetrics): ReportViewModel['hardwareDetails'] {
   return {
     sections: [
       {
@@ -549,8 +539,8 @@ function buildHardwareDetails(): ReportViewModel['hardwareDetails'] {
         fields: [
           { key: 'Chip', value: 'Synthetic Stress NPU' },
           { key: 'Product', value: 'stress-simulator' },
-          { key: 'AIC Cores', value: '4' },
-          { key: 'AIV Cores', value: '8' },
+          { key: 'AIC Cores', value: String(summary.coreCount) },
+          { key: 'AIV Cores', value: String(summary.mixBlockDim) },
         ],
       },
       {
@@ -567,8 +557,8 @@ function buildHardwareDetails(): ReportViewModel['hardwareDetails'] {
         id: 'clock',
         title: 'Clock',
         fields: [
-          { key: 'Current Freq', value: '1800 MHz' },
-          { key: 'Rated Freq', value: '1900 MHz' },
+          { key: 'Current Freq', value: `${summary.currentFreq} MHz` },
+          { key: 'Rated Freq', value: `${summary.ratedFreq} MHz` },
         ],
       },
     ],
@@ -580,14 +570,12 @@ function buildPerformanceHints(): PerformanceHintItem[] {
     {
       message: 'Consider increasing L0A reuse to reduce MTE1 traffic.',
       typeName: 'Memory',
-      sourceLineId: '18',
-      origin: 'sourceLine',
+      origin: 'kernel',
     },
     {
       message: 'SIMD vector dependency stalls appear in the inner loop.',
       typeName: 'Vector',
-      pc: '0x0000000000001204',
-      origin: 'instruction',
+      origin: 'kernel',
     },
     {
       message: 'Kernel launch overhead is lower than the configured threshold.',
@@ -597,8 +585,7 @@ function buildPerformanceHints(): PerformanceHintItem[] {
     {
       message: 'Tile K size should stay aligned with the L1 bank layout.',
       typeName: 'Layout',
-      sourceLineId: '24',
-      origin: 'sourceLine',
+      origin: 'kernel',
     },
   ];
 }
@@ -637,9 +624,9 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     ? units.reduce((sum, u) => sum + clampUtil(u.unit.utilization ?? 0.66), 0) / units.length
     : clampUtil(0.5 + scale * 0.02);
 
-  const aicFlops = round4(Math.min(512 * 0.92, 220 * scaleFactor + 90));
-  const aivFlops = round4(Math.min(384 * 0.92, 150 * scaleFactor + 70));
-  const gmReadBw = round4(Math.min(1600 * 0.92, 620 * scaleFactor + 150));
+  const aicFlops = round4(220 * scaleFactor + 90);
+  const aivFlops = round4(150 * scaleFactor + 70);
+  const gmReadBw = round4(620 * scaleFactor + 150);
   const gmWriteBw = round4(gmReadBw * 0.8);
 
   const summary: SummaryMetrics = {
@@ -666,11 +653,11 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     gmReadBw,
     gmWriteBw,
     gmBwUsageRate: round4((gmReadBw / 1600) * 100),
-    parallelUtilization: round4(clampUtil(0.58 + scale * 0.02)),
-    parallelBalance: round4(clampUtil(0.54 + scale * 0.018)),
+    parallelUtilization: round4(0.58 + scale * 0.006),
+    parallelBalance: round4(0.54 + scale * 0.005),
   };
 
-  const { computeTables, memoryTables, csvTexts } = buildCsvTables(blockCount, unitFactor, {
+  const { computeTables, memoryTables, csvTexts } = buildCsvTables(blockCount, unitFactor, durationUs, {
     aicFlops,
     aivFlops,
     gmReadBw,
@@ -708,8 +695,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     bandwidthCards: buildBandwidthCards(summary),
     computeCard: buildComputeCard(summary),
     roofline: buildRoofline(scale),
-    speedOfLight: buildSpeedOfLight(scale, unitFactor),
-    hardwareDetails: buildHardwareDetails(),
+    hardwareDetails: buildHardwareDetails(summary),
     memoryTopology: buildMemoryTopology(scale),
     memoryHeatmap: { units: buildMemoryHeatmap(scale) },
     performanceHints: buildPerformanceHints(),
