@@ -400,7 +400,9 @@ describe('MemoryTopologyPanel', () => {
         },
       },
     });
-    expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(319.75425, 5);
+    // Data Cache sits on the pitch between the word and the percent, so the percent
+    // is one extra 8.73 below the old under-word centre.
+    expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(328.61925, 5);
     // SIMD (`vec`) is centred in its nested box (360, 330, 51×30), not on the old export slot.
     const vecPlate = wrapper.get('[data-testid="plate-vec-0"]');
     expect(Number(vecPlate.attributes('x'))).toBeCloseTo(385.5, 5);
@@ -1675,6 +1677,42 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
       { node: 'cube' as const, label: '51.40%', value: 51.4 },
     ],
   };
+
+  it('PR-MEMTOP-031: Data Cache sits between the UB SIMT word and its percent', () => {
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: { model: currentModel, baseline: baselineModel },
+    });
+    const sub = wrapper.get('[data-testid="unit-subtitle-aiv_scalar"]');
+    expect(sub.text()).toBe('Data Cache');
+    expect(wrapper.find('[data-testid="unit-subtitle-vec"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="unit-subtitle-simt"]').exists()).toBe(false);
+
+    const box = wrapper.get('[data-testid="unit-control-aiv_scalar"]').find('rect');
+    const boxY = Number(box.attributes('y'));
+    const boxBottom = boxY + Number(box.attributes('height'));
+    expect(Number(box.attributes('height'))).toBe(37);
+    expect(Number(box.attributes('width'))).toBe(52);
+    // The UB word's ink starts at y≈348.
+    expect(boxBottom).toBeLessThan(348);
+
+    const titleTy = Number(
+      (wrapper.get('[data-testid="unit-title-aiv_scalar"]').attributes('transform') ?? '')
+        .match(/translate\([^ ]+ ([^)]+)\)/)?.[1],
+    );
+    const titleY = titleTy + (306.039 + 6.057 / 2);
+    const subY = Number(sub.attributes('y'));
+    const pctY = Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'));
+    expect(subY).toBeCloseTo(titleY + 8.73, 5);
+    expect(pctY).toBeCloseTo(subY + 8.73, 5);
+    expect(subY).toBeGreaterThan(boxY);
+    expect(pctY).toBeLessThan(boxBottom);
+
+    const badge = wrapper.get('[data-testid="topo-diff-aiv_scalar-0"] rect');
+    const badgeBottom = Number(badge.attributes('y')) + Number(badge.attributes('height'));
+    expect(Number(badge.attributes('y'))).toBeGreaterThan(pctY);
+    expect(badgeBottom).toBeLessThanOrEqual(boxBottom);
+    wrapper.unmount();
+  });
 
   it('PR-MEMTOP-024: no baseline paints zero badge nodes; edges are never badged', () => {
     const wrapper = mount(MemoryTopologyPanel, { props: { model: currentModel } });
