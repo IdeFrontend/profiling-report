@@ -3901,6 +3901,44 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: an unchanged editor scroll during geometry wait keeps pending state and emits nothing', async () => {
+    const listener = vi.fn();
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+        scrollListener: listener,
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    expect(scrollToRow(29)).toBeNull();
+    const view = sudu.views.at(-1)!;
+    // The editor reports its current position 0 again; no scroll happened.
+    (view.setVScrollListener.mock.calls.at(-1)![0] as (pos: number) => void)(0);
+    await nextFrames(2);
+    await nextTick();
+    expect(table.scrollTop).toBe(360);
+    expect(view.setVScrollPos).toHaveBeenLastCalledWith(360);
+    expect(listener).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-244: an editor scroll during geometry wait wins over a pending jump', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),

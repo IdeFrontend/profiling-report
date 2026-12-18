@@ -431,6 +431,8 @@ let preBootUserScroll = false;
 /** Last scroll offsets observed from the metrics table; filters horizontal-only events. */
 let lastTableScrollTop = 0;
 let lastTableScrollLeft = 0;
+/** Last device-px editor position observed or written; filters unchanged callbacks. */
+let lastEditorScrollPos = 0;
 /** Pointer gesture window: a moved press is a drag and must keep its selection. */
 let pointerDown = false;
 let pointerMoved = false;
@@ -652,12 +654,15 @@ function onEditorScroll(vScrollPos: number): void {
   // SideDiff reveals the caret before its own layout, so its internal height is still 0.
   // A caret write can reveal itself before the pane restored its own offset.
   if (applyingCaret) return;
+  // An unchanged position is an echo or duplicate report, not an accepted scroll.
+  if (vScrollPos === lastEditorScrollPos) return;
   // The guard holds while the editor has no height, so the boot offset cannot bounce.
   if (view && view.getEditorHeight() === 0) {
     // Drop the notification without clearing a held pre-boot jump or mirror seed.
     const applied = getScrollCss();
     const devicePos = deviceScrollFromCss(applied, window.devicePixelRatio || 1);
     pendingEcho = devicePos;
+    lastEditorScrollPos = devicePos;
     view.setVScrollPos(devicePos);
     pendingEcho = -1;
     scrollCss.value = applied;
@@ -672,10 +677,9 @@ function onEditorScroll(vScrollPos: number): void {
   }
   // The table clamps at its own scroll range; push the clamped offset back to the canvas.
   const applied = scroll ? scroll.scrollTop : css;
-  if (applied !== css) {
-    const devicePos = deviceScrollFromCss(applied, dpr);
-    if (devicePos !== vScrollPos) view?.setVScrollPos(devicePos);
-  }
+  const appliedDevice = deviceScrollFromCss(applied, dpr);
+  if (applied !== css && appliedDevice !== vScrollPos) view?.setVScrollPos(appliedDevice);
+  lastEditorScrollPos = appliedDevice;
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
   // An accepted editor scroll wins over a pre-boot jump or mirror seed.
@@ -733,6 +737,7 @@ function onTableScroll(): void {
   pendingScrollCss = null;
   pendingScroll = null;
   pendingEcho = devicePos;
+  lastEditorScrollPos = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = scroll.scrollTop;
@@ -1373,6 +1378,7 @@ function setScrollCss(css: number): number | null {
   const applied = scroll ? scroll.scrollTop : css;
   const devicePos = deviceScrollFromCss(applied, dpr);
   pendingEcho = devicePos;
+  lastEditorScrollPos = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = applied;
