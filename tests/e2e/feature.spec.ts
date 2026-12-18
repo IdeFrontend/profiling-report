@@ -21,16 +21,25 @@ function xOffsets(box: CanvasBox, fractions: number[]): number[] {
 }
 
 /** Resolve after two animation frames report the same non-zero height and no dock tween is active. */
-async function waitForStableHeight(locator: Locator, timeoutMs = 10_000): Promise<number> {
+async function waitForStableHeight(
+  locator: Locator,
+  timeoutMs = 10_000,
+  requiredDockClass = 'pr-dock',
+): Promise<number> {
   return locator.evaluate(
-    (el, timeout) =>
+    (el, { timeoutMs: timeout, requiredDockClass: dockClass }) =>
       new Promise<number>((resolve, reject) => {
         let last = -1;
         let stable = 0;
         let finished = false;
         const timer = setTimeout(() => {
           finished = true;
-          reject(new Error(`Height did not stabilize within ${timeout}ms (last=${last})`));
+          const dock = document.querySelector<HTMLElement>('[data-testid="dock"]');
+          reject(
+            new Error(
+              `Height did not stabilize within ${timeout}ms (last=${last}, dockClass=${dock?.className || 'none'})`,
+            ),
+          );
         }, timeout);
         const tick = () => {
           if (finished) return;
@@ -39,11 +48,12 @@ async function waitForStableHeight(locator: Locator, timeoutMs = 10_000): Promis
           else stable = 0;
           last = h;
           const dock = document.querySelector<HTMLElement>('[data-testid="dock"]');
+          const hasRequiredDockClass = dock?.classList.contains(dockClass) ?? false;
           const settling =
             dock?.classList.contains('pr-dock-enter-active') ||
             dock?.classList.contains('pr-dock-enter-from') ||
             dock?.classList.contains('pr-dock-leave-active');
-          if (stable >= 2 && !settling) {
+          if (stable >= 2 && hasRequiredDockClass && !settling) {
             finished = true;
             clearTimeout(timer);
             resolve(h);
@@ -51,7 +61,7 @@ async function waitForStableHeight(locator: Locator, timeoutMs = 10_000): Promis
         };
         requestAnimationFrame(tick);
       }),
-    timeoutMs,
+    { timeoutMs, requiredDockClass },
   );
 }
 
@@ -1023,7 +1033,7 @@ test.describe('PR-E2E feature paths', () => {
     // Dock preview can shrink the wrap and suspend edge autoscroll until the
     // pointer leaves the band (PR-CANVAS-109). Wait for the resize to settle,
     // move to the interior once to clear suspension, then re-enter the band.
-    await waitForStableHeight(wrap, 15_000);
+    await waitForStableHeight(wrap, 15_000, 'pr-dock--live');
     box = (await wrap.boundingBox())!;
     await page.mouse.move(box.x + 140, box.y + box.height / 2, { steps: 4 });
     // The first band entry autoscrolls past the few card headers in this fixture.
@@ -1048,6 +1058,8 @@ test.describe('PR-E2E feature paths', () => {
     await expect
       .poll(() => readMultiSelectCount(page), { timeout: 8000 })
       .toBeGreaterThan(selectedBeforeScroll);
+    const selectedDuringAutoscroll = await readMultiSelectCount(page);
+    expect(selectedDuringAutoscroll).toBeGreaterThan(selectedBeforeScroll);
     const after = await snapshotAutoscroll(page, before.cardId);
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
     expect(after.rectVisible).toBe(true);
@@ -1065,7 +1077,15 @@ test.describe('PR-E2E feature paths', () => {
     await expect(page.getByTestId('multi-select-summary')).toBeVisible({ timeout: 15_000 });
     await expect
       .poll(() => readMultiSelectCount(page), { timeout: 15_000 })
-      .toBeGreaterThan(selectedBeforeScroll);
+      .toBeGreaterThanOrEqual(selectedDuringAutoscroll);
+    const selectedAfterMouseUp = await readMultiSelectCount(page);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+    expect(await readMultiSelectCount(page)).toBe(selectedAfterMouseUp);
     const rows = page.locator('[data-testid^="multi-select-row-"]');
     await expect(rows.first()).toBeVisible();
     expect(await rows.count()).toBeGreaterThan(1);

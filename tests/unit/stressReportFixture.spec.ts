@@ -3,6 +3,7 @@ import {
   buildMemoryTopology,
   buildMemoryTopologyFromCategories,
   hasDrawableTopology,
+  MEMORY_TOPOLOGY_NODE_DEFS,
   TOPOLOGY_SLOT_EDGE_IDS,
 } from '../../src/adapters/memoryTopology';
 import {
@@ -65,6 +66,16 @@ describe('synthetic stress report fixture', () => {
       'MemoryL0',
       'MemoryUB',
     ]);
+    const allTables = [...report.computeTables, ...report.memoryTables];
+    for (const category of report.summaryCategories ?? []) {
+      const table = allTables.find((candidate) => candidate.fileName === `${category.id}.csv`)!;
+      expect(category.fields.length).toBeGreaterThan(0);
+      for (const field of category.fields) {
+        const values = table.rows.map((row) => Number(row[field.key]));
+        const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+        expect(field.value).toBe(mean.toFixed(4));
+      }
+    }
 
     expect(report.roofline?.points.length).toBeGreaterThan(0);
     expect(report.roofline?.series.map((s) => s.id)).toEqual(['aic-fp16', 'aiv-fp16']);
@@ -95,6 +106,9 @@ describe('synthetic stress report fixture', () => {
 
     const topology = report.memoryTopology!;
     expect(topology).toEqual(buildMemoryTopologyFromCategories(report.summaryCategories!));
+    expect(topology.nodes.map((node) => node.id)).toEqual(
+      MEMORY_TOPOLOGY_NODE_DEFS.map((node) => node.id),
+    );
     expect(hasDrawableTopology(topology)).toBe(true);
     expect(topology.edges.length).toBeGreaterThan(0);
     expect(new Set(topology.edges.map((edge) => edge.id)).size).toBe(topology.edges.length);
@@ -106,6 +120,22 @@ describe('synthetic stress report fixture', () => {
         expect(edge?.label).toBeTruthy();
       }
     }
+    for (const edge of topology.edges) {
+      if (edge.label != null) {
+        expect(edge.label).toMatch(/^-?\d+\.\d{2}(?: (?:GB\/s|KB)|%)$/);
+      }
+    }
+    const memoryFields = new Map(
+      report.summaryCategories!
+        .find((category) => category.id === 'Memory')!
+        .fields.map((field) => [field.key, Number(field.value)]),
+    );
+    expect(topology.edges.find((edge) => edge.id === 'gm-l2-read')?.label).toBe(
+      `${(memoryFields.get('aic_main_mem_read_bw(GB/s)')! + memoryFields.get('aiv_main_mem_read_bw(GB/s)')!).toFixed(2)} GB/s`,
+    );
+    expect(topology.edges.find((edge) => edge.id === 'gm-l2-write')?.label).toBe(
+      `${(memoryFields.get('aic_main_mem_write_bw(GB/s)')! + memoryFields.get('aiv_main_mem_write_bw(GB/s)')!).toFixed(2)} GB/s`,
+    );
     expect(topology.edges.find((edge) => edge.id === 'l2-hit')?.label).toBeTruthy();
     const l2Table = report.memoryTables.find((t) => t.fileName === 'L2Cache.csv')!;
     const l2Mean =

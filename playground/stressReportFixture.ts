@@ -422,14 +422,14 @@ function buildComputeCard(summary: SummaryMetrics): ComputeCardModel {
 }
 
 function buildRoofline(scale: number, summary: SummaryMetrics): RooflineViewModel {
-  const peakBandwidthGBs = summary.gmBwTheoreticalGBs ?? 1600;
+  const peakBandwidthGBs = summary.gmBwTheoreticalGBs!;
   const series: RooflineViewModel['series'] = [
     {
       id: 'aic-fp16',
       group: 'aic',
       label: 'AIC FP16',
       color: '#B4E04A',
-      peakComputeTops: summary.aicFlopsTheoretical ?? 512,
+      peakComputeTops: summary.aicFlopsTheoretical!,
       peakBandwidthGBs,
       slopeStyle: 'solid',
     },
@@ -438,7 +438,7 @@ function buildRoofline(scale: number, summary: SummaryMetrics): RooflineViewMode
       group: 'aiv',
       label: 'AIV FP16',
       color: '#8C78F0',
-      peakComputeTops: summary.aivFlopsTheoretical ?? 384,
+      peakComputeTops: summary.aivFlopsTheoretical!,
       peakBandwidthGBs,
       slopeStyle: 'dashed',
     },
@@ -597,7 +597,7 @@ function buildHardwareDetails(
         title: 'Memory',
         fields: [
           { key: 'GM Capacity', value: `${capacity.gmGB} GB` },
-          { key: 'GM Peak BW', value: `${summary.gmBwTheoreticalGBs ?? 1600} GB/s` },
+          { key: 'GM Peak BW', value: `${summary.gmBwTheoreticalGBs!} GB/s` },
           { key: 'L2 Cache', value: `${capacity.l2MB} MB` },
           { key: 'UB Size', value: `${capacity.ubKB} KB` },
         ],
