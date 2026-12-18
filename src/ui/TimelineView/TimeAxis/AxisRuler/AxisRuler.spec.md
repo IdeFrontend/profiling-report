@@ -22,7 +22,7 @@ Normative tokens for total + viewport axes (also used by `TimeOverviewBar`). Cro
 |-------|--------|
 | Track height | **20px** |
 | Label box | **18px** tall, aligned to the **top** of the 20px track |
-| Label font | **12px** / weight **400**, `#c8c8c8`, tabular-nums |
+| Label font | **12px** / weight **400**, `--pr-axis-label` (dark `#c8c8c8` / light `#777777`), tabular-nums |
 | Origin | Labels are **relative to `minTime`** (trace start = **0**). Absolute CTEF `ts` must not appear on the axis. |
 | Leftmost total-scale label | `0ms` / `0µs` / `0ns` (compact zero — not `0.00xxx…`) |
 | Major bar | **1px** full track height (20px), `--pr-axis-tick` / fallback `rgb(52, 52, 52)` (muted: `--pr-axis-tick-muted` / `rgb(39, 39, 39)`; v930 samples — see `COLOR_TOKENS.md`) |
@@ -30,20 +30,22 @@ Normative tokens for total + viewport axes (also used by `TimeOverviewBar`). Cro
 | Minor ticks | **9** between each adjacent major pair (10 subdivisions); **5px** tall from bottom; same tick tokens as majors |
 | Major placement | **Nice ns steps** (`1\|2\|5×10ⁿ`) targeting ~**100px** spacing; majors at `origin + k·interval` (positions move with zoom/pan — not fixed percentages) |
 | Containment | Tick text must stay inside the timeline column — **never** paint over the right aside. Track/axis `overflow: hidden` |
-| Viewport base | Optional **baseLabel** absolute overlay at left + muted `+`; **4px** gap on each side of `+` (base↔`+`↔tick label); **600** weight / `#e0e0e0` (tick labels stay **400** / `#c8c8c8`); top-aligned **18px** label box; remainder tick labels hide via `hideLabel` under the base chrome; ticks stay on the full-width track (aligned with events); overview has no base |
+| Viewport base | Optional **baseLabel** absolute overlay at left + muted `+`; **4px** gap on each side of `+` (base↔`+`↔tick label); **600** weight / `--pr-axis-base-label` (tick labels stay **400** / `--pr-axis-label`); top-aligned **18px** label box; remainder tick labels hide via `hideLabel` under the base chrome; ticks stay on the full-width track (aligned with events); overview has no base |
 
 ## Acceptance Criteria
 
 1. **PR-AXIS-001** — Renders majors and minors with testids.
 2. **PR-AXIS-002** — `buildAxisRulerTicks` yields 9 minors per gap and relative-zero first label.
 3. **PR-AXIS-003** — Major bars and minor ticks use `--pr-axis-tick` (fallback `rgb(52, 52, 52)`); muted use `--pr-axis-tick-muted` (fallback `rgb(39, 39, 39)`).
-4. **PR-AXIS-004** — Optional `baseLabel` renders `axis-ruler-base` as a left overlay with `+` separator (weight **600**, `#e0e0e0`; tick labels stay **400**); symmetric **4px** gaps around `+`; tick labels hide via `hideLabel` under base chrome; ticks in full-width `axis-ruler-track` (same x as swimlane); absent when null.
+4. **PR-AXIS-004** — Optional `baseLabel` renders `axis-ruler-base` as a left overlay with `+` separator (weight **600**, `--pr-axis-base-label`; tick labels stay **400** / `--pr-axis-label`); symmetric **4px** gaps around `+`; tick labels hide via `hideLabel` under base chrome; ticks in full-width `axis-ruler-track` (same x as swimlane); absent when null.
+5. **PR-AXIS-005** — Label / base / sep colours use `--pr-axis-label`, `--pr-axis-label-muted`, `--pr-axis-base-label`, `--pr-axis-base-sep` (light flips via `.pr-root[data-theme='light']`).
 
 ## Design sketches
 
 - [viewport-ticks](./visual/viewport-ticks.png) — from `v930/entry`
 
 ## Changelog
+- **2026-12-16** — Axis label / base / sep colours use `--pr-axis-*` tokens; light `#777777` / `#191919` from 1230 (#395).
 - **2026-08-29** — Overlay base on full-width track so tick `%` matches swimlane/playhead (undo flex inset).
 - **2026-08-28** — Track `align-self: stretch` so tick labels are not clipped when ruler uses `align-items: flex-start`.
 - **2026-08-27** — Symmetric **4px** gaps around `+`; defer tick-label hide until **4px** from `+`.

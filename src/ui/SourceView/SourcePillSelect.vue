@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { resolveLocale, t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 
@@ -25,6 +25,12 @@ const labelRef = ref<HTMLElement | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
 const menuStyle = ref<Record<string, string>>({});
 const activeIndex = ref(0);
+/** Land inside `.pr-root` so light `--pr-src-*` / toolbar menu tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  const root = triggerRef.value?.closest('.pr-root');
+  if (root instanceof HTMLElement) portalTarget.value = root;
+});
 const buttonId = useId().replace(/:/g, '');
 const listboxId = computed(() => `${buttonId}-list`);
 
@@ -221,7 +227,7 @@ onBeforeUnmount(() => {
         <PrIcon name="chevron-down" />
       </button>
     </span>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <ul
         v-if="open"
         :id="listboxId"
@@ -289,7 +295,7 @@ onBeforeUnmount(() => {
 
 .source-pill--empty,
 .source-pill--empty .source-pill__label {
-  color: #666666;
+  color: var(--pr-text-muted, #666666);
 }
 
 .source-pill__label {
@@ -331,20 +337,16 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 4px;
   list-style: none;
-  border: 1px solid #3a3a3a;
+  border: 1px solid var(--pr-toolbar-menu-border, #3a3a3a);
   border-radius: 4px;
-  background: #2a2a2a;
-  color: #e8e8e8;
+  background: var(--pr-surface-raised, #2a2a2a);
+  color: var(--pr-toolbar-menu-item, #e8e8e8);
   font-size: 12px;
   font-weight: 400;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   /* ~8–9 options; heat multicore / Source file lists can be long. */
   max-height: min(240px, calc(100vh - 16px));
   overflow-y: auto;
-  /*
-   * Teleported to `body` — outside `.pr-root` — so tokens.css scrollbar rules
-   * do not apply. Mirror `.pr-root` bars (dark thumb, no white track/arrows).
-   */
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
@@ -361,12 +363,12 @@ onBeforeUnmount(() => {
 .pr-source-select__menu::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 4px;
-  background: #5a5a5a;
+  background: var(--pr-scrollbar-thumb, #5a5a5a);
   background-clip: content-box;
 }
 
 .pr-source-select__menu::-webkit-scrollbar-thumb:hover {
-  background: #6e6e6e;
+  background: var(--pr-scrollbar-thumb-hover, #6e6e6e);
   background-clip: content-box;
 }
 
@@ -385,7 +387,7 @@ onBeforeUnmount(() => {
   display: block;
   padding: 4px 8px;
   border-radius: 2px;
-  color: #e8e8e8;
+  color: var(--pr-toolbar-menu-item, #e8e8e8);
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
@@ -393,16 +395,17 @@ onBeforeUnmount(() => {
 
 .pr-source-select__option:hover,
 .pr-source-select__option--active {
-  background: #323232;
+  background: var(--pr-toolbar-menu-hover, #323232);
+  color: var(--pr-text, #e8e8e8);
 }
 
 .pr-source-select__option--selected {
-  background: #3078f0;
+  background: var(--pr-src-accent, #3078f0);
   color: #fff;
 }
 
 .pr-source-select__option--selected:hover,
 .pr-source-select__option--selected.pr-source-select__option--active {
-  background: #3078f0;
+  background: var(--pr-src-accent, #3078f0);
 }
 </style>

@@ -512,7 +512,11 @@ describe('SourceView', () => {
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*height:\s*var\(--pr-src-control-h, 28px\)/);
     expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
-    expect(viewSrc).toMatch(/--pr-src-bg-control:\s*#ffffff0d/);
+    // Pane bar must not clobber root `--pr-src-*` (light inherits from `.pr-root`).
+    expect(viewSrc).not.toMatch(/\.pr-source-view__pane-bar\s*\{[^}]*--pr-src-bg-control:\s*#ffffff0d/s);
+    expect(viewSrc).toMatch(
+      /\.pr-source-view__workspace-pick\s*\{[^}]*background:\s*var\(--pr-src-bg-control/s,
+    );
 
     // A boot error hides the picker and keeps the fallback document.
     const { newEditor } = await import('@sudu-ide/code-review');
@@ -660,7 +664,7 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="source-view-source-workspace-pick"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="source-view-asm-workspace-pick"]').exists()).toBe(false);
     const pickSrc = (await import('./SourcePillSelect.vue?raw')).default as string;
-    expect(pickSrc).toMatch(/\.source-pill--empty[\s\S]*?color:\s*#666666/);
+    expect(pickSrc).toMatch(/\.source-pill--empty[\s\S]*?color:\s*var\(--pr-text-muted/);
     expect(pickSrc).toMatch(
       /background-color:\s*var\(--pr-src-pill-bg, var\(--pr-src-bg-control, #ffffff0d\)\)/,
     );
@@ -1123,7 +1127,9 @@ describe('SourceView', () => {
     expect(asmPane.classes()).toContain('pr-source-view__pane--selected');
 
     const src = (await import('./SourceView.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-source-view__pane-body\s*\{[^}]*border:\s*2px solid transparent/);
+    expect(src).toMatch(
+      /\.pr-source-view__pane-body\s*\{[^}]*border:\s*2px solid var\(--pr-divider,\s*#3a3a3a\)/,
+    );
     expect(src).toMatch(/pane--selected \.pr-source-view__pane-body\s*\{[^}]*border-color:\s*var\(--pr-src-accent/);
     expect(src).not.toMatch(/#2e4a7a/);
   });
@@ -1747,20 +1753,24 @@ describe('SourceView', () => {
     );
 
     const popup = (await import('./SourcePillSelect.vue?raw')).default as string;
-    expect(popup).toMatch(/\.pr-source-select__menu\s*\{[^}]*background:\s*#2a2a2a/);
-    expect(popup).toMatch(/\.pr-source-select__option--selected\s*\{[^}]*background:\s*#3078f0/);
+    expect(popup).toMatch(
+      /\.pr-source-select__menu\s*\{[^}]*background:\s*var\(--pr-surface-raised/,
+    );
+    expect(popup).toMatch(
+      /\.pr-source-select__option--selected\s*\{[^}]*background:\s*var\(--pr-src-accent/,
+    );
     expect(popup).toMatch(/border-radius:\s*4px/);
     expect(popup).toMatch(
       /\.pr-source-select__menu\s*\{[^}]*max-height:\s*min\(240px,\s*calc\(100vh - 16px\)\)/,
     );
     expect(popup).toMatch(/\.pr-source-select__menu\s*\{[^}]*overflow-y:\s*auto/);
-    // Teleported outside `.pr-root` — own dark scrollbar (no white track/arrows).
+    // Own scrollbar chrome (teleport prefers `.pr-root` for light tokens).
     expect(popup).toMatch(/\.pr-source-select__menu::-webkit-scrollbar\s*\{[^}]*width:\s*8px/);
     expect(popup).toMatch(
       /\.pr-source-select__menu::-webkit-scrollbar-track\s*\{[^}]*background:\s*transparent/,
     );
     expect(popup).toMatch(
-      /\.pr-source-select__menu::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*#5a5a5a/,
+      /\.pr-source-select__menu::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*var\(--pr-scrollbar-thumb/,
     );
     expect(popup).toMatch(/\.pr-source-select__menu::-webkit-scrollbar-button\s*\{[^}]*display:\s*none/);
     wrapper.unmount();
@@ -3258,13 +3268,19 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*40px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*height:\s*26px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*padding:\s*3px 4px/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#1f1f1f/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*#e6e6e6/);
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*var\(--pr-src-bg-deep,\s*#1f1f1f\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*var\(--pr-src-text,\s*#e6e6e6\)/,
+    );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*border-radius:\s*4px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*font-size:\s*13px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*height:\s*16px/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#317af7/);
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*var\(--pr-src-accent,\s*#317af7\)/,
+    );
   });
 
   it('PR-SOURCE-047: no banner for complete files, placeholders, empty models, or SASS-only views', async () => {

@@ -12,9 +12,7 @@ import {
 import {
   collapseShiftY,
   collapseTransformFromModel,
-  LANE_GROUP_HEADER_FILL,
   LANE_GROUP_HEADER_HEIGHT,
-  LANE_GROUP_HEADER_HOVER,
   flatLaneHeight,
   layoutHeaders,
   visualContentHeight,
@@ -62,6 +60,7 @@ import type { CounterHoverPayload } from './SwimlaneCanvas/SwimlaneCanvas.vue';
 import CounterHoverTip from './CounterHoverTip.vue';
 import { animateProgress, prefersReducedMotion } from '../animateViewWindow';
 import { gutterMetricLabel, t } from '../../../i18n';
+import { resolvePrRootPortal } from '../../chromeTheme';
 
 const props = withDefaults(
   defineProps<{
@@ -102,6 +101,8 @@ const props = withDefaults(
     /** True when the cursor is magnetized to an event edge (gray the swim vertical bar). */
     cursorSnapped?: boolean;
     locale?: string;
+    /** Report colour scheme — overview series strokes (#395). */
+    theme?: 'light' | 'dark';
     /** In-flight lane collapse/expand tween (see layout.CollapseAnimState). */
     collapseAnim?: CollapseAnimState | null;
   }>(),
@@ -119,6 +120,7 @@ const props = withDefaults(
     pinSourceModel: undefined,
     measureRange: undefined,
     preferRenderer: undefined,
+    theme: 'dark',
     gutterWidth: undefined,
     gutterMetricByCard: undefined,
     gutterMetricOptionsByCard: undefined,
@@ -178,6 +180,8 @@ const canvasRef = ref<CanvasExpose | null>(null);
 const pinnedCanvasRef = ref<CanvasExpose | null>(null);
 const pinnedStripRef = ref<HTMLElement | null>(null);
 const stackRef = ref<HTMLElement | null>(null);
+/** Land counter hover chrome inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
 const bodyRef = ref<HTMLElement | null>(null);
 const bodyViewportH = ref(0);
 /** Imperative lane scroll during wheel ease — avoids cloning parent viewState every frame. */
@@ -645,6 +649,7 @@ function onGlobalPointerMove(e: PointerEvent): void {
 }
 
 onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(stackRef.value);
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: true });
   const el = bodyRef.value;
   if (!el) return;
@@ -1171,6 +1176,7 @@ defineExpose({
           :time-origin="model?.minTime ?? 0"
           :gutter-width="localGutterWidth"
           :locale="locale"
+          :theme="theme"
           :measure-mode="measureMode"
           @pin-overview="emit('pin-overview', $event)"
           @unpin-overview="emit('unpin-overview', $event)"
@@ -1265,6 +1271,7 @@ defineExpose({
         :time-origin="model?.minTime ?? 0"
         :gutter-width="localGutterWidth"
         :locale="locale"
+        :theme="theme"
         :measure-mode="measureMode"
         :collapsed="overviewCollapsed"
         :collapse-visible="overviewAnimVisible"
@@ -1352,10 +1359,6 @@ defineExpose({
       <div
         class="pr-card-strips"
         data-testid="card-strips"
-        :style="{
-          '--pr-card-header-fill': LANE_GROUP_HEADER_FILL,
-          '--pr-card-header-hover': LANE_GROUP_HEADER_HOVER,
-        }"
         @focusin="onCardStripsFocusIn"
         @focusout="onCardStripsFocusOut"
       >
@@ -1437,7 +1440,7 @@ defineExpose({
         :style="{ left: `${cursorXRatio * 100}%` }"
       />
     </div>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <CounterHoverTip
         v-if="counterHover"
         :rows="counterHover.rows"
@@ -1528,8 +1531,8 @@ defineExpose({
   transition: height 200ms ease;
   overflow: hidden;
   z-index: 6;
-  border-bottom: 1px solid #555;
-  background: #1f1f1f;
+  border-bottom: 1px solid var(--pr-divider);
+  background: var(--pr-bg-deep);
 }
 
 .pr-pinned-strip.pr-pinned-enter-from,
@@ -1551,9 +1554,9 @@ defineExpose({
   transition: height 200ms ease;
   overflow: hidden;
   z-index: 6;
-  /* No wrapper border — last overview track inset uses --pr-divider (#3a3a3a),
-     matching swimlane / gutter lane seams (not the brighter #555 pin-strip chrome). */
-  background: #1f1f1f;
+  /* No wrapper border — last overview track inset uses --pr-divider,
+     matching swimlane / gutter lane seams. */
+  background: var(--pr-bg-deep);
 }
 
 .pr-pinned-overview.pr-pinned-overview-enter-from,
@@ -1583,10 +1586,10 @@ defineExpose({
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  background: #1f1f1f;
-  border-right: 1px solid #3a3a3a;
+  background: var(--pr-bg-deep);
+  border-right: 1px solid var(--pr-divider);
   font-size: 11px;
-  color: #b0b0b0;
+  color: var(--pr-text-muted);
 }
 
 .pr-pinned-strip__canvas {
@@ -1720,9 +1723,9 @@ defineExpose({
   margin: 0;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider);
   background: var(--pr-card-header-fill);
-  color: #e6e6e6;
+  color: var(--pr-card-header-text);
   font: inherit;
   cursor: pointer;
   pointer-events: auto;

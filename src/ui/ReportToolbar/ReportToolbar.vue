@@ -23,6 +23,7 @@ import {
 import { t, type MessageKey } from '../../i18n';
 import { baselineDisplayTitle } from '../../domain/baselineTitle';
 import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import { resolvePrRootPortal } from '../chromeTheme';
 /* PyPTO multi-color glyphs — img, not PrIcon masks (masks kill #5291FF accents). */
 import shortcutMouseWheel from '../icons/shortcuts/mouse-scrollwheel-dark.svg';
 import shortcutMouseClick from '../icons/shortcuts/mouse-leftclick-dark.svg';
@@ -460,6 +461,8 @@ watch(shortcutHelpOpen, async (open) => {
 });
 
 const toolbarRef = ref<HTMLElement | null>(null);
+/** Land shortcut help inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
 let toolbarClipRo: ResizeObserver | null = null;
 
 /**
@@ -479,6 +482,7 @@ function syncToolbarClipInert() {
 }
 
 onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(toolbarRef.value);
   const bar = toolbarRef.value;
   if (!bar || typeof ResizeObserver === 'undefined') return;
   toolbarClipRo = new ResizeObserver(() => syncToolbarClipInert());
@@ -795,7 +799,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
           <PrIcon name="keyboard" />
         </button>
 
-        <Teleport to="body">
+        <Teleport :to="portalTarget">
           <div
             v-if="shortcutHelpOpen"
             ref="shortcutHelpRef"
@@ -1459,7 +1463,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   overflow-x: clip;
   overflow-y: visible;
   background: var(--pr-bg-deep, #1f1f1f);
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-chrome-edge, #3a3a3a);
   flex: 0 0 auto;
 }
 
@@ -1503,7 +1507,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   font-size: 18px;
   font-weight: 700;
   line-height: 26px;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   white-space: nowrap;
   text-overflow: ellipsis;
   opacity: 0.95;
@@ -1523,7 +1527,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   border: none;
   border-radius: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   font-size: 18px;
   font-weight: 700;
   line-height: 26px;
@@ -1532,7 +1536,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-op-select__trigger:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   background: transparent;
 }
 
@@ -1541,7 +1545,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-op-select__chevron {
-  color: #c8c8c8;
+  color: var(--pr-chevron, #c8c8c8);
   flex: 0 0 auto;
   transition: transform 0.12s ease;
 }
@@ -1573,7 +1577,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-op-select__item {
   padding: 6px 10px;
   border-radius: 4px;
-  color: #d0d0d0;
+  color: var(--pr-toolbar-menu-item, #d0d0d0);
   font-size: 12px;
   cursor: pointer;
 }
@@ -1581,13 +1585,13 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 /* Lightens against the raised menu surface; the previous #2a2a2a was darker than
    the menu, so hovering made the row recede. */
 .pr-op-select__item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--pr-toolbar-menu-hover, rgba(255, 255, 255, 0.1));
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-op-select__item--active {
   background: rgba(49, 122, 247, 0.2);
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-tabs__tab {
@@ -1610,8 +1614,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-tabs__tab--active {
-  /* v930-source: active tab stays grey (not white); underline carries the accent. */
-  color: #c8c8c8;
+  /* Dark: mid grey (not white); light: primary ink. Underline carries the accent. */
+  color: var(--pr-axis-label, #c8c8c8);
 }
 
 .pr-tabs__tab--active::after {
@@ -1621,7 +1625,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   right: 12px;
   bottom: -2px;
   height: 2px;
-  background: #3078f0;
+  background: var(--pr-playhead, #3078f0);
 }
 
 .pr-toolbar {
@@ -1642,9 +1646,9 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 /* Compare chrome reuses the Timeline band: same 60px height, 8px padding and
-   #3a3a3a bottom edge, so the two toolbars line up (PR-TOOLBAR-041). */
+   chrome-edge bottom, so the two toolbars line up (PR-TOOLBAR-041). */
 .pr-chrome--compare {
-  border-bottom-color: #3a3a3a;
+  border-bottom-color: var(--pr-chrome-edge, #3a3a3a);
   min-height: 60px;
   padding: 8px;
 }
@@ -1690,7 +1694,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   height: var(--pr-toolbar-h);
   padding: 0 4px;
   border-radius: 4px;
-  background: #363636;
+  background: var(--pr-toolbar-pill-fill, #363636);
 }
 
 /* 打开CANNWork entry left of the search box — same icon-button pattern as zoom. */
@@ -1718,7 +1722,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-toolbar__cannwork:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--pr-toolbar-icon-hover-fill, rgba(255, 255, 255, 0.08));
 }
 
 .pr-toolbar__zoom-btn {
@@ -1728,7 +1732,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   border-radius: 0;
   outline: none;
   background: transparent;
-  color: #c8c8c8;
+  color: var(--pr-toolbar-zoom-ink, #c8c8c8);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1746,7 +1750,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-toolbar__zoom-btn:hover {
-  color: #fff;
+  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
 }
 
 .pr-toolbar__slider {
@@ -1764,10 +1768,10 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   border-radius: 1px;
   background: linear-gradient(
     to right,
-    #ffffff 0%,
-    #ffffff var(--pr-zoom-fill, 50%),
-    #1a1a1a var(--pr-zoom-fill, 50%),
-    #1a1a1a 100%
+    var(--pr-toolbar-zoom-fill, #ffffff) 0%,
+    var(--pr-toolbar-zoom-fill, #ffffff) var(--pr-zoom-fill, 50%),
+    var(--pr-zoom-track) var(--pr-zoom-fill, 50%),
+    var(--pr-zoom-track) 100%
   );
 }
 
@@ -1778,7 +1782,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   height: 10px;
   margin-top: -4px;
   border-radius: 50%;
-  background: #c8c8c8;
+  background: var(--pr-toolbar-zoom-thumb, #c8c8c8);
   border: 0;
   box-shadow: none;
 }
@@ -1786,20 +1790,20 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-toolbar__slider::-moz-range-track {
   height: 2px;
   border-radius: 1px;
-  background: #1a1a1a;
+  background: var(--pr-zoom-track);
 }
 
 .pr-toolbar__slider::-moz-range-progress {
   height: 2px;
   border-radius: 1px;
-  background: #ffffff;
+  background: var(--pr-toolbar-zoom-fill, #ffffff);
 }
 
 .pr-toolbar__slider::-moz-range-thumb {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #c8c8c8;
+  background: var(--pr-toolbar-zoom-thumb, #c8c8c8);
   border: 0;
 }
 
@@ -1815,8 +1819,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   border: 0;
   border-radius: 6px;
   outline: none;
-  background: #363636;
-  color: #b3b3b3;
+  background: var(--pr-toolbar-icon-fill, #363636);
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1838,8 +1842,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-toolbar__icon-btn--on,
 .pr-toolbar__icon-btn[aria-pressed='true'],
 .pr-toolbar__icon-btn[aria-expanded='true'] {
-  background: #1e2a3e;
-  color: #2d70e3;
+  background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
+  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
 }
 
 .pr-toolbar__display-wrap,
@@ -1857,8 +1861,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 6px 0;
   min-width: 180px;
   list-style: none;
-  background: #363636;
-  border: 1px solid #5e5e5e;
+  background: var(--pr-surface-raised, #363636);
+  border: 1px solid var(--pr-toolbar-menu-border, #5e5e5e);
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
@@ -1869,7 +1873,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   gap: 10px;
   margin: 0;
   padding: 8px 14px;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-size: 13px;
   line-height: 1.3;
   cursor: pointer;
@@ -1877,7 +1881,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 
 .pr-toolbar__trace-item:hover,
 .pr-toolbar__trace-item:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--pr-toolbar-menu-hover, rgba(255, 255, 255, 0.08));
   outline: none;
 }
 
@@ -1886,15 +1890,19 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
-  border: 1.5px solid #b3b3b3;
+  border: 1.5px solid var(--pr-toolbar-icon-ink, #b3b3b3);
   border-radius: 50%;
   background: transparent;
 }
 
 .pr-toolbar__trace-item--active .pr-toolbar__trace-radio {
-  border-color: #2d70e3;
+  border-color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
   background:
-    radial-gradient(circle at center, #2d70e3 0 4px, transparent 5px),
+    radial-gradient(
+      circle at center,
+      var(--pr-toolbar-icon-hover-ink, #2d70e3) 0 4px,
+      transparent 5px
+    ),
     transparent;
 }
 
@@ -1910,8 +1918,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   box-sizing: border-box;
   min-width: 240px;
   padding: 20px 22px 22px;
-  background: #363636;
-  border: 1px solid #5e5e5e;
+  background: var(--pr-surface-raised, #363636);
+  border: 1px solid var(--pr-toolbar-menu-border, #5e5e5e);
   border-radius: 12px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
@@ -1927,7 +1935,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-toolbar__display-title {
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   line-height: 1.2;
 }
 
@@ -1939,13 +1947,13 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 2px;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-toolbar__display-close:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-toolbar__display-field {
@@ -1960,7 +1968,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 
 .pr-toolbar__display-label {
   font-size: 12px;
-  color: #b2b2b2;
+  color: var(--pr-text-muted, #b2b2b2);
   line-height: 1.2;
 }
 
@@ -1973,14 +1981,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #a0a0a0;
+  color: var(--pr-toolbar-icon-ink, #a0a0a0);
   cursor: help;
   vertical-align: -3px;
 }
 
 .pr-toolbar__display-help:hover,
 .pr-toolbar__display-help:focus-visible {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-toolbar__display-help:focus-visible {
@@ -2002,10 +2010,10 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   max-width: 220px;
   padding: 6px 8px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 6px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e6e6e6;
+  color: var(--pr-text-muted, #c8c8c8);
   font-size: 11px;
   line-height: 1.35;
   text-align: left;
@@ -2037,8 +2045,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 32px 0 12px;
   border: 0;
   border-radius: 6px;
-  background-color: #404040;
-  color: #ffffff;
+  background-color: var(--pr-toolbar-field-fill, #404040);
+  color: var(--pr-toolbar-input-ink, #ffffff);
   font-size: 12px;
   cursor: pointer;
   appearance: none;
@@ -2055,7 +2063,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   box-sizing: border-box;
   width: 10px;
   height: 10px;
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
 }
 
 /* Same border-triangle glyph as Chevron.vue, drawn down. */
@@ -2089,8 +2097,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 40px 0 12px;
   border: 0;
   border-radius: 6px;
-  background-color: #404040;
-  color: #ffffff;
+  background-color: var(--pr-toolbar-field-fill, #404040);
+  color: var(--pr-toolbar-input-ink, #ffffff);
   font-size: 12px;
   cursor: text;
   appearance: none;
@@ -2119,7 +2127,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   display: flex;
   flex-direction: column;
   width: 28px;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid var(--pr-toolbar-menu-border, rgba(255, 255, 255, 0.08));
 }
 
 .pr-toolbar__display-step {
@@ -2132,12 +2140,12 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   cursor: pointer;
 }
 
 .pr-toolbar__display-step + .pr-toolbar__display-step {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--pr-toolbar-menu-border, rgba(255, 255, 255, 0.08));
 }
 
 /* Follow the field's own corners; square inner edges keep the pair reading as one. */
@@ -2152,8 +2160,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 /* Same two tints as the operator menu's rows (AC-21.3), so every hit target on the
    toolbar's popovers answers the pointer the same way. */
 .pr-toolbar__display-step:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--pr-toolbar-menu-hover, rgba(255, 255, 255, 0.1));
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-toolbar__display-step:active:not(:disabled) {
@@ -2164,7 +2172,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 /* Held at a clamp: dimmed and inert rather than hidden, so the control keeps its shape
    and the bound is legible instead of the button seeming to have stopped working. */
 .pr-toolbar__display-step:disabled {
-  color: #5e5e5e;
+  color: var(--pr-toolbar-menu-border, #5e5e5e);
   cursor: default;
 }
 
@@ -2193,11 +2201,11 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   box-sizing: border-box;
   width: 450px;
   padding: 16px 20px 20px;
-  background: #363636;
-  border: 1px solid #5e5e5e;
+  background: var(--pr-surface-raised, #363636);
+  border: 1px solid var(--pr-toolbar-menu-border, #5e5e5e);
   border-radius: 16px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 
 .pr-toolbar__shortcut-head {
@@ -2211,7 +2219,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-toolbar__shortcut-title {
   font-size: 16px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   line-height: 1;
 }
 
@@ -2223,13 +2231,13 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 2px;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-toolbar__shortcut-close:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-toolbar__shortcut-information {
@@ -2260,7 +2268,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-toolbar__shortcut-section-title {
   font-size: 13px;
   font-weight: 700;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   line-height: 1.2;
 }
 
@@ -2271,7 +2279,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   gap: 12px;
   font-size: 13px;
   font-weight: 400;
-  color: #b2b2b2;
+  color: var(--pr-text-muted, #b2b2b2);
 }
 
 .pr-toolbar__shortcut-pair-row {
@@ -2287,7 +2295,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   gap: 8px;
   font-size: 13px;
   font-weight: 400;
-  color: #b2b2b2;
+  color: var(--pr-text-muted, #b2b2b2);
 }
 
 .pr-toolbar__shortcut-glyphs {
@@ -2297,7 +2305,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-toolbar__shortcut-sep {
-  color: #b2b2b2;
+  color: var(--pr-text-muted, #b2b2b2);
   font-size: 13px;
   line-height: 1;
   user-select: none;
@@ -2331,14 +2339,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-compare__title {
   font-size: 12px;
   font-weight: 400;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   white-space: nowrap;
 }
 
 .pr-compare__baseline {
   font-size: 13px;
   line-height: 20px;
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   white-space: nowrap;
 }
 
@@ -2353,7 +2361,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 12px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: rgba(42, 42, 42, 0.41);
+  background: var(--pr-compare-field-fill, rgba(42, 42, 42, 0.41));
   overflow: hidden;
 }
 
@@ -2385,7 +2393,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 .pr-compare__k {
   font-size: 12px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   white-space: nowrap;
 }
 
@@ -2406,14 +2414,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-compare__field :deep(.pr-metric-select__label) {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-compare__field :deep(.pr-metric-select__chev) {
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  background-color: #b3b3b3;
+  background-color: var(--pr-toolbar-icon-ink, #b3b3b3);
   -webkit-mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
   mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
 }
@@ -2427,8 +2435,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 12px;
   border: 0;
   border-radius: 4px;
-  background: #343434;
-  color: #b4b4b4;
+  background: var(--pr-pipe-toggle-active, #343434);
+  color: var(--pr-tab-inactive, #b4b4b4);
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
@@ -2436,7 +2444,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-compare__exit:hover {
-  background: #3d3d3d;
+  background: var(--pr-surface-hover, #3d3d3d);
 }
 
 .pr-compare__btn:focus-visible,
@@ -2455,7 +2463,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: #b2b2b2;
+  color: var(--pr-tab-inactive, #b2b2b2);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -2463,7 +2471,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 
 .pr-compare__btn:hover {
   color: var(--pr-text, #e6e6e6);
-  border-color: #3a3a3a;
+  border-color: var(--pr-divider, #3a3a3a);
 }
 
 .pr-compare__btn--text {
@@ -2474,14 +2482,14 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   padding: 0 12px;
   border: 0;
   border-radius: 4px;
-  background: #343434;
-  color: #b4b4b4;
+  background: var(--pr-pipe-toggle-active, #343434);
+  color: var(--pr-tab-inactive, #b4b4b4);
   font-size: 12px;
 }
 
 .pr-compare__btn--text:hover {
-  background: #3d3d3d;
-  color: #b4b4b4;
+  background: var(--pr-surface-hover, #3d3d3d);
+  color: var(--pr-tab-inactive, #b4b4b4);
 }
 
 /* No baseline picked: the entry stays visible but greyed, as the 1130 mockup asks. */
@@ -2491,7 +2499,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-compare__btn--text:disabled:hover {
-  background: #343434;
-  color: #b4b4b4;
+  background: var(--pr-pipe-toggle-active, #343434);
+  color: var(--pr-tab-inactive, #b4b4b4);
 }
 </style>

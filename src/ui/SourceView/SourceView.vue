@@ -1171,23 +1171,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /*
-  Source chrome colors sampled from v930-source/source-correlation:
-  deep #1F1F1F · control #2A2A2A · body #1A1A1A / metrics #1E1E1E ·
-  muted label #B3B3B3 · text #CCCCCC · accent #3078F0 (playhead token).
+  Source chrome colours live on `.pr-root` (`tokens.css` --pr-src-*).
+  Dark from v930-source; light from 1230 LightTheme_SourceCode (#395).
 */
 .pr-source-view {
-  --pr-src-bg-deep: #1f1f1f;
-  --pr-src-bg-body: #1a1a1a;
-  --pr-src-bg-metrics: #1e1e1e;
-  --pr-src-bg-control: #363636;
-  --pr-src-bg-header: #2a2a2a;
-  --pr-src-border: #333333;
-  --pr-src-border-soft: #2e2e2e;
-  --pr-src-divider: #3a3a3a;
-  --pr-src-label: #b3b3b3;
-  --pr-src-text: #c8c8c8;
-  --pr-src-text-strong: #c8c8c8;
-  --pr-src-accent: #3078f0;
   --pr-src-control-h: 28px;
   --pr-src-control-radius: 6px;
   --pr-src-ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -1197,8 +1184,8 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
-  background: var(--pr-src-bg-deep);
-  color: var(--pr-src-text);
+  background: var(--pr-src-bg-deep, #1f1f1f);
+  color: var(--pr-src-text, #c8c8c8);
   font-family: var(--pr-src-ui-font);
   font-size: 12px;
   font-weight: 400;
@@ -1206,15 +1193,8 @@ onBeforeUnmount(() => {
 }
 
 /* Tab-row chrome: no padding/margin — ReportToolbar already insets the strip.
-   Tokens redeclared here because Teleport mounts outside `.pr-source-view`. */
+   Inherits --pr-src-* from `.pr-root` (Teleport can land outside `.pr-source-view`). */
 .pr-source-view__views-row {
-  /* v930-source: chrome text is muted grey; controls share one control height. */
-  --pr-src-bg-control: #363636;
-  --pr-src-divider: #3a3a3a;
-  --pr-src-label: #b3b3b3;
-  --pr-src-text: #c8c8c8;
-  --pr-src-text-strong: #c8c8c8;
-  --pr-src-accent: #3078f0;
   --pr-src-control-h: 28px;
   --pr-src-control-radius: 6px;
   --pr-src-ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -1230,16 +1210,14 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   min-width: 0;
   justify-content: flex-end;
-  color: var(--pr-src-label);
+  color: var(--pr-src-label, #b3b3b3);
   font-family: var(--pr-src-ui-font);
   font-size: 12px;
   font-weight: 400;
 }
 
 .pr-source-view__pane-bar {
-  --pr-src-label: #b3b3b3;
-  --pr-src-text: #999999;
-  --pr-src-bg-control: #ffffff0d;
+  /* Size/radius only — ink/fill inherit `--pr-src-*` from `.pr-root` (#395 light). */
   --pr-src-control-h: 28px;
   --pr-src-control-radius: 4px;
   --pr-src-pill-border: transparent;
@@ -1311,8 +1289,8 @@ onBeforeUnmount(() => {
   padding: 0 6px;
   border: 0;
   border-radius: 4px;
-  background: #363636;
-  color: #b3b3b3;
+  background: var(--pr-src-bg-control, #363636);
+  color: var(--pr-src-label, #b3b3b3);
   font-family: var(--pr-src-ui-font);
   font-size: 13px;
   line-height: 20px;
@@ -1321,7 +1299,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__workspace-pick:hover {
-  background: #404040;
+  background: var(--pr-surface-hover, #404040);
 }
 
 .pr-source-view__workspace-icon {
@@ -1354,8 +1332,8 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__icon-btn:hover:not(:disabled) {
-  color: #2d70e3;
-  background: #1e2a3e;
+  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
+  background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
 }
 
 .pr-source-view__icon-btn:disabled {
@@ -1364,8 +1342,8 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__icon-btn--on {
-  color: #2d70e3;
-  background: #1e2a3e;
+  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
+  background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
 }
 
 .pr-source-view__mock {
@@ -1408,8 +1386,8 @@ onBeforeUnmount(() => {
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: #1f1f1f;
-  color: #e6e6e6;
+  background: var(--pr-src-bg-deep, #1f1f1f);
+  color: var(--pr-src-text, #e6e6e6);
   font-size: 13px;
   line-height: 20px;
   transform: translateX(-50%);
@@ -1442,7 +1420,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__incomplete-action {
-  color: #317af7;
+  color: var(--pr-src-accent, #317af7);
   white-space: nowrap;
 }
 
@@ -1455,8 +1433,8 @@ onBeforeUnmount(() => {
 .pr-source-view__pane-body {
   flex: 1 1 auto;
   min-height: 0;
-  /* Blue frame only on the selected pane; keep the 2px box so content does not shift. */
-  border: 2px solid transparent;
+  /* Divider frame; selected pane swaps to accent. 2px box keeps geometry stable. */
+  border: 2px solid var(--pr-divider, #3a3a3a);
   border-radius: 6px;
   overflow: hidden;
   background: var(--pr-src-bg-body);
@@ -1471,7 +1449,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 12px;
   line-height: 16px;
 }
@@ -1484,7 +1462,7 @@ onBeforeUnmount(() => {
 
 .pr-source-view__empty-title {
   margin-top: 8px;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 13px;
   font-weight: 700;
   line-height: 20px;
@@ -1499,7 +1477,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   background: none;
-  color: #317af7;
+  color: var(--pr-src-accent, #317af7);
   font: inherit;
   line-height: inherit;
   cursor: pointer;

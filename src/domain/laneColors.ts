@@ -2,6 +2,8 @@
 
 import { hexToOklch, oklchToHex } from './oklch';
 
+type LaneColorTheme = 'light' | 'dark';
+
 export const LANE_COLOR_HEX = {
   cube: '#007084',
   vector: '#007464',
@@ -18,6 +20,40 @@ export const LANE_COLOR_HEX = {
 } as const;
 
 export type LaneColorKey = keyof typeof LANE_COLOR_HEX;
+
+/**
+ * Light category pastels — 1230 `LightTheme_Pipeline` PIPE 时钟周期 bars + 泳道 fills
+ * (`docs/ui/COLOR_TOKENS.md`). Mirrors `--pr-color-*` under `[data-theme='light']`.
+ * `fixp` / icache keys are OKLCH L≈0.82 lifts of the dark hues (no light PIPE sample).
+ */
+export const LANE_COLOR_HEX_LIGHT: { readonly [K in LaneColorKey]: string } = {
+  cube: '#BBD6FF',
+  vector: '#00F0D5',
+  mte1: '#FFC9A7',
+  mte2: '#FFC995',
+  mte3: '#FFC9B6',
+  fixp: '#B9CF86',
+  scalar: '#5BEF8F',
+  'icache-read': '#A4C5FF',
+  'icache-slot': '#C7BAF6',
+  default: '#C4C4C4',
+};
+
+/** Active palette for canvas / layout; CSS vars cover DOM. Default dark. */
+let activeLaneTheme: LaneColorTheme = 'dark';
+
+/** Flip canvas/layout lane hexes with host `theme` (#395). Call before `rebuildLayout`. */
+export function setLaneColorTheme(theme: LaneColorTheme | null | undefined): void {
+  activeLaneTheme = theme === 'light' ? 'light' : 'dark';
+}
+
+export function laneColorTheme(): LaneColorTheme {
+  return activeLaneTheme;
+}
+
+function laneHex(key: LaneColorKey): string {
+  return activeLaneTheme === 'light' ? LANE_COLOR_HEX_LIGHT[key] : LANE_COLOR_HEX[key];
+}
 
 /**
  * Flat machine-view name `Core0.Vec0/MTE3` → match on pipe suffix only.
@@ -43,9 +79,9 @@ export function laneColorKey(name: string): LaneColorKey {
   return 'default';
 }
 
-/** Hex fill for canvas rendering — single source of truth for all lane colors. */
+/** Hex fill for canvas rendering — follows `setLaneColorTheme` / CSS `--pr-color-*`. */
 export function colorForThread(name: string): string {
-  return LANE_COLOR_HEX[laneColorKey(name)];
+  return laneHex(laneColorKey(name));
 }
 
 /**
@@ -76,8 +112,8 @@ export function isMemoryUtilProcess(processName: string): boolean {
  */
 export function colorForCounterProcess(processName: string): string {
   if (isMemoryUtilProcess(processName)) return MEMORY_UTIL_COUNTER_COLOR;
-  if (PUSHQ_PROCESS_RE.test(processName)) return LANE_COLOR_HEX.vector;
-  if (UNIT_UTIL_PROCESS_RE.test(processName)) return LANE_COLOR_HEX.scalar;
+  if (PUSHQ_PROCESS_RE.test(processName)) return laneHex('vector');
+  if (UNIT_UTIL_PROCESS_RE.test(processName)) return laneHex('scalar');
   return colorForThread(processName);
 }
 
@@ -107,8 +143,8 @@ const STATE: Record<EventState, { dL: number; kC: number }> = {
 /**
  * Lightness above which a fill needs dark text rather than light.
  *
- * The whole palette rests at L ≈ 0.50, so labels are light until the pointer or a click
- * lifts a block past this — hover/selected to ≈ 0.83 — and then dark.
+ * Dark pipe bases rest near L ≈ 0.50 (white labels until hover/selected lift past this).
+ * 1230 light pastels already sit above the flip, so labels start dark.
  */
 const TEXT_FLIP_L = 0.6;
 
@@ -137,6 +173,15 @@ export function eventStateOf(
 const memo = new Map<string, string>();
 
 /**
+ * Lightness at/above which hover/selected **darken** instead of lifting.
+ *
+ * Dark pipe bases sit near L ≈ 0.5 so `+0.33` reads clearly. 1230 light pastels
+ * already sit at L ≈ 0.85 — lifting them washes to white — so the same step moves
+ * toward the page instead.
+ */
+const PASTEL_DARKEN_L = 0.7;
+
+/**
  * Fill for an event block in a given interaction state.
  *
  * Passes non-hex input (a `var(--pr-color-*)` reference) through untouched, since the
@@ -152,7 +197,8 @@ export function eventFill(hex: string, state: EventState): string {
   let out = hex;
   if (base) {
     const { dL, kC } = STATE[state];
-    out = oklchToHex({ L: base.L + dL, C: base.C * kC, h: base.h });
+    const nextL = base.L >= PASTEL_DARKEN_L ? base.L - dL * 0.45 : base.L + dL;
+    out = oklchToHex({ L: Math.max(0, Math.min(1, nextL)), C: base.C * kC, h: base.h });
   }
   memo.set(key, out);
   return out;
@@ -249,5 +295,5 @@ export function overviewSeriesStroke(name: string): string {
   if (key.includes('通信') || key === 'comm' || key === 'communication') {
     return overviewStrokeHex(MOV_HEX);
   }
-  return overviewStrokeHex(LANE_COLOR_HEX[laneColorKey(name)]);
+  return overviewStrokeHex(laneHex(laneColorKey(name)));
 }

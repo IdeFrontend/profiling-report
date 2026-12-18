@@ -21,6 +21,7 @@ import type {
   RooflineViewModel,
 } from '../../../domain/types';
 import { formatAsidePct } from '../asideValueFormat';
+import { resolvePrRootPortal } from '../../chromeTheme';
 
 const props = defineProps<{
   model: RooflineViewModel;
@@ -53,6 +54,8 @@ const opsY = plotBottomY;
  * leave and pointercancel keep it, and scroll/resize re-place it on the circle.
  */
 const rootEl = ref<HTMLElement | null>(null);
+/** Land tip inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
 const legendScrollEl = ref<HTMLElement | null>(null);
 const tipEl = ref<HTMLElement | null>(null);
 const pinEl = ref<HTMLElement | null>(null);
@@ -960,7 +963,10 @@ function bindAsideScroll(el: HTMLElement | null) {
   asideScrollEl.addEventListener('scroll', onViewportChange, { passive: true });
 }
 
-watch(rootEl, (el) => bindAsideScroll(el), { flush: 'post' });
+watch(rootEl, (el) => {
+  bindAsideScroll(el);
+  portalTarget.value = resolvePrRootPortal(el);
+}, { flush: 'post' });
 watch(chartCardEl, (card) => bindChartCardResize(card), { flush: 'post' });
 /** Target id gone (block switch / empty model) — do not resurrect the tip later. */
 watch(tipBody, (body) => {
@@ -1333,8 +1339,8 @@ onBeforeUnmount(() => {
             :cx="xToPx(p.intensity)"
             :cy="yToPx(p.performance)"
             :r="pointRadius(p.id)"
-            :fill="p.style === 'hollow' ? '#262626' : p.color"
-            :stroke="isSelected('point', p.id) ? '#ffffff' : p.color"
+            :fill="p.style === 'hollow' ? 'var(--pr-bg-panel, #262626)' : p.color"
+            :stroke="isSelected('point', p.id) ? 'var(--pr-text, #ffffff)' : p.color"
             :aria-describedby="
               isSelected('point', p.id) ? pinId : tipBody?.pointId === p.id ? tipId : undefined
             "
@@ -1405,7 +1411,7 @@ onBeforeUnmount(() => {
       Teleported like EventTooltip / StatsAside card tips — aside overflow and the
       timeline stacking context must not crop a pointer-following box.
     -->
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="pinnedBody && pinnedPos"
         ref="pinEl"
@@ -1497,7 +1503,8 @@ onBeforeUnmount(() => {
 }
 
 /* Whole card (header + plot + tick gutters) — sketch uniform #262626.
-   Title / legend / SVG share the same horizontal inset (card pad only). */
+   Title / legend / SVG share the same horizontal inset (card pad only).
+   Dark #262626; light white + stroke via tokens. */
 .pr-roofline__card {
   display: flex;
   flex-direction: column;
@@ -1505,8 +1512,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 8px 8px 6px;
   border-radius: 8px;
-  background: #262626;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  background: var(--pr-bg-panel, #262626);
+  border: 1px solid var(--pr-card-stroke, transparent);
+  box-shadow: var(--pr-card-shadow, inset 0 1px 0 rgba(255, 255, 255, 0.1));
 }
 
 .pr-roofline__card:focus-visible {
@@ -1583,7 +1591,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #c4c4c4;
+  color: var(--pr-axis-label, #c4c4c4);
   font: inherit;
   font-weight: 400;
   text-align: left;
@@ -1591,7 +1599,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__leg-head--off {
-  color: #6a6a6a;
+  color: var(--pr-text-muted, #6a6a6a);
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
@@ -1606,14 +1614,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   white-space: nowrap;
   cursor: pointer;
   max-width: 100%;
 }
 
 .pr-roofline__leg-item--lit {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-roofline__leg-item--off {
@@ -1644,7 +1652,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__frame {
-  fill: #262626;
+  fill: var(--pr-bg-panel, #262626);
   stroke: none;
 }
 
@@ -1750,17 +1758,17 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__point--hollow {
-  fill: #262626;
+  fill: var(--pr-bg-panel, #262626);
   stroke-width: 1.75;
 }
 
 .pr-roofline__tick {
-  fill: #999999;
+  fill: var(--pr-text-muted, #999999);
   font-size: 12px;
 }
 
 .pr-roofline__axis {
-  fill: #999999;
+  fill: var(--pr-text-muted, #999999);
   font-size: 12px;
 }
 
@@ -1768,13 +1776,13 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-/* Sketch mix is two-tone: names #999, percents #fff. */
+/* Sketch mix is two-tone: muted names, primary percents. */
 .pr-roofline__mix-name {
-  fill: #999999;
+  fill: var(--pr-text-muted, #999999);
 }
 
 .pr-roofline__mix-pct {
-  fill: #ffffff;
+  fill: var(--pr-text, #ffffff);
 }
 </style>
 
@@ -1790,10 +1798,10 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e8e8e8;
+  color: var(--pr-text-muted, #e8e8e8);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -1854,7 +1862,7 @@ onBeforeUnmount(() => {
 .pr-roofline-tip__name {
   font-weight: 600;
   margin-bottom: 4px;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   white-space: normal;
   overflow-wrap: anywhere;
 }

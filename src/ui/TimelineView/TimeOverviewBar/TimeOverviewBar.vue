@@ -250,8 +250,9 @@ function onTrackPointerDown(e: PointerEvent) {
 .pr-overview__track {
   position: relative;
   height: 20px;
-  background: var(--pr-bg-panel, #262626);
-  border-bottom: 1px solid #4a4a4a;
+  /* Same white tick plane as `.pr-time-axis` (1230 / #395 — both timestamp rows). */
+  background: var(--pr-axis-track, #1f1f1f);
+  border-bottom: 1px solid var(--pr-overview-track-border, #4a4a4a);
   /* Clicking the track re-centers the window (onTrackPointerDown). */
   cursor: pointer;
   /* Visible so edge handles are not cropped L/R (also unclips Y; tabs stay in-track). AxisRuler clips tick text vs aside. */
@@ -277,7 +278,7 @@ function onTrackPointerDown(e: PointerEvent) {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--pr-overview-span, rgba(255, 255, 255, 0.06));
   cursor: grab;
   z-index: 2;
 }
@@ -311,7 +312,7 @@ function onTrackPointerDown(e: PointerEvent) {
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: #ffffff;
+  background: var(--pr-overview-handle, #ffffff);
   pointer-events: none;
 }
 
@@ -322,7 +323,7 @@ function onTrackPointerDown(e: PointerEvent) {
   width: 4px;
   height: 10px;
   transform: translateX(-50%);
-  background: #ffffff;
+  background: var(--pr-overview-handle, #ffffff);
   border-radius: 2px;
   pointer-events: none;
 }

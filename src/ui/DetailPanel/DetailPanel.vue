@@ -153,7 +153,7 @@ function toggleExpanded(): void {
   padding: 4px 16px 10px;
   border: 0;
   background: transparent;
-  color: #6c6c6c;
+  color: var(--pr-axis-label, #6c6c6c);
   cursor: pointer;
 }
 
@@ -162,7 +162,7 @@ function toggleExpanded(): void {
 }
 
 .pr-detail-panel__expander:hover {
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
 }
 
 .pr-detail-panel__expander-bar {
@@ -193,18 +193,19 @@ function toggleExpanded(): void {
   height: 52px;
   flex: 0 0 auto;
   padding: 8px 12px 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-detail-panel__tab {
   display: flex;
   align-items: center;
-  /* Sketch marks the active tab with a white rule, not the playhead blue, and sits it
-     directly on the header rule: underline at +49..+51 from the dock top, rule +51..+52.
-     Centring the tab instead left the underline floating mid-header. */
-  border-bottom: 2px solid #fff;
+  /* Active tab underline sits on the header rule (not mid-header). Dark: near-white;
+     light (1230): primary ink. */
+  border-bottom: 2px solid var(--pr-text, #fff);
   font-size: 13px;
   font-weight: 600;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-detail-panel__close {
@@ -215,12 +216,12 @@ function toggleExpanded(): void {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   cursor: pointer;
 }
 
 .pr-detail-panel__close:hover {
-  color: #f0f0f0;
+  color: var(--pr-text, #f0f0f0);
 }
 
 .pr-detail-panel__body {

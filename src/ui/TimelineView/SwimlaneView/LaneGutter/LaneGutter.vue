@@ -157,7 +157,7 @@ defineExpose({ root });
   display: flex;
   flex-direction: column;
   font-size: 11px;
-  color: #b0b0b0;
+  color: var(--pr-gutter-name);
   /* Wheel is forwarded to the canvas; hide native overflow so labels stay row-aligned. */
   overflow: hidden;
   /* Dock mount shrinks this viewport; without this the browser scroll-anchors
@@ -166,8 +166,8 @@ defineExpose({ root });
   scrollbar-width: none;
   -ms-overflow-style: none;
   min-height: 0;
-  background: #1f1f1f;
-  border-right: 1px solid #3a3a3a;
+  background: var(--pr-bg-deep);
+  border-right: 1px solid var(--pr-border-gutter);
   padding: 0;
 }
 
@@ -184,7 +184,7 @@ defineExpose({ root });
   margin: 0;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider);
   background: transparent;
   pointer-events: none;
 }

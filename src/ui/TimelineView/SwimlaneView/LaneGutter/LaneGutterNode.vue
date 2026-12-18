@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { laneCategoryLabel, t } from '../../../../i18n';
 import {
   COUNTER_LANE_HEIGHT,
@@ -9,6 +9,7 @@ import {
 } from '../../../../swimlane/layout';
 import Chevron from '../../../Chevron.vue';
 import PinIcon from '../../../PinIcon.vue';
+import { resolvePrRootPortal } from '../../../chromeTheme';
 import type { GutterBarDisplay, GutterLane } from './gutterTypes';
 import { asIdSet } from './gutterWindow';
 
@@ -53,6 +54,12 @@ const pinTipStyle = ref<Record<string, string>>({ position: 'fixed', left: '0px'
 const utilTipVisible = ref(false);
 const utilTipPos = ref({ left: '0px', top: '0px' });
 let utilTipTimer: ReturnType<typeof setTimeout> | null = null;
+const laneRowRef = ref<HTMLElement | null>(null);
+/** Land tips inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(laneRowRef.value);
+});
 
 const laneExternallyHovered = computed(
   () => props.hoveredLaneId != null && props.hoveredLaneId === props.lane.id,
@@ -82,10 +89,9 @@ const utilSizeClass = computed(() =>
   isThinUtil.value ? 'pr-gutter__util--thin' : 'pr-gutter__util--thick',
 );
 
-/** AC-11's tints. The bar composites them over an opaque base rather than over the
- *  track, so the hatch marks what is left to fill and stops at the filled edge. */
-const UTIL_RED = 'rgba(231, 67, 74, 0.4)';
-const UTIL_GRAY = 'rgba(255, 255, 255, 0.08)';
+/** AC-11 threshold tints — CSS vars so light theme can flip (1230 / #395). */
+const UTIL_LOW = 'var(--pr-util-fill-low)';
+const UTIL_HIGH = 'var(--pr-util-fill-high)';
 
 const displayBar = computed((): GutterBarDisplay | null => {
   if (props.lane.bar) return props.lane.bar;
@@ -189,9 +195,9 @@ function onLanePointerLeave() {
 
 function fillColor(bar: GutterBarDisplay): string {
   if (bar.thresholdColor) {
-    return bar.barWidth < 50 ? UTIL_RED : UTIL_GRAY;
+    return bar.barWidth < 50 ? UTIL_LOW : UTIL_HIGH;
   }
-  return bar.relativeMax ? UTIL_RED : UTIL_GRAY;
+  return bar.relativeMax ? UTIL_LOW : UTIL_HIGH;
 }
 
 function onContextMenu(e: MouseEvent): void { e.preventDefault(); emit('context-menu', { x: e.clientX, y: e.clientY, laneId: props.lane.id }); }
@@ -316,6 +322,7 @@ onBeforeUnmount(() => {
   </div>
   <div
     v-else
+    ref="laneRowRef"
     class="pr-gutter__lane"
     :class="{
       'pr-gutter__lane--lane-hover': laneExternallyHovered,
@@ -342,7 +349,7 @@ onBeforeUnmount(() => {
     >
       <PinIcon :filled="isPinned || pinPointerHover" />
     </button>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <span
         v-if="pinPointerHover"
         class="pr-gutter__tip pr-gutter__pin-tip"
@@ -395,7 +402,7 @@ onBeforeUnmount(() => {
       :class="utilSizeClass"
       aria-hidden="true"
     />
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <span
         v-if="showUtilTip && displayBar"
         class="pr-gutter__tip pr-gutter__util-tip"
@@ -425,13 +432,13 @@ onBeforeUnmount(() => {
   height: 22px;
   min-height: 22px;
   padding: 0 8px 0 24px;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider);
   width: 100%;
   margin: 0;
   border-left: 0;
   border-right: 0;
   border-top: 0;
-  background: #1f1f1f;
+  background: var(--pr-bg-deep);
   font: inherit;
   color: inherit;
   text-align: left;
@@ -450,10 +457,10 @@ onBeforeUnmount(() => {
   background: var(--pr-surface-raised, #363636);
 }
 
-/* AC-19: hover lifts the label off its resting grey as well as revealing the pin. */
+/* AC-19: hover lifts the label (dark → white; light stays #191919). */
 .pr-gutter__lane:hover .pr-gutter__name,
 .pr-gutter__lane--lane-hover .pr-gutter__name {
-  color: #fff;
+  color: var(--pr-gutter-name-hover);
 }
 
 .pr-gutter__lane-main {
@@ -499,12 +506,12 @@ onBeforeUnmount(() => {
   padding: 4px 8px;
   /* Follows EventTooltip's chrome; raised-surface token under AC-09. */
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 8px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 1.2;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -521,13 +528,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   font-size: 11px;
   font-weight: 400;
-  color: #b0b0b0;
+  color: var(--pr-gutter-name);
 }
 
 .pr-gutter__util {
-  /* Shared with the fill's opaque base, so the two can never drift apart. */
-  --pr-util-track: #2a2a2a;
-
+  /* Shared with the fill's opaque base, so the two can never drift apart.
+   * Track / hatch / fills come from tokens.css (light flips under data-theme). */
   position: relative;
   display: block;
   box-sizing: border-box;
@@ -542,8 +548,8 @@ onBeforeUnmount(() => {
   border-radius: inherit;
   background: repeating-linear-gradient(
     -45deg,
-    #3a3a3a 0,
-    #3a3a3a 1px,
+    var(--pr-util-hatch) 0,
+    var(--pr-util-hatch) 1px,
     var(--pr-util-track) 1px,
     var(--pr-util-track) 4px
   );
@@ -553,7 +559,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed rgba(255, 255, 255, 0.1);
+  border-left: 1px dashed var(--pr-util-midline);
   pointer-events: none;
   z-index: 1;
 }
@@ -621,7 +627,7 @@ onBeforeUnmount(() => {
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #b0b0b0;
+  color: var(--pr-gutter-util-pct);
   line-height: 1;
   pointer-events: none;
   z-index: 2;

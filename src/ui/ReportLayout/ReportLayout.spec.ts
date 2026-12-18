@@ -62,6 +62,10 @@ describe('ReportLayout', () => {
     expect(src).toMatch(/\.pr-main\s*\{[^}]*z-index:\s*1/s);
     expect(src).toMatch(/\.pr-layout__aside\s*\{[^}]*z-index:\s*0/s);
     expect(src).toMatch(/\.pr-layout__aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
+    // Main↔aside seam follows `--pr-divider` (light #EEEEEE, not hardcoded dark).
+    expect(src).toMatch(
+      /\.pr-main\s*\{[^}]*border-right:\s*1px solid var\(--pr-divider/,
+    );
   });
 
   it('PR-LAYOUT-006: keeps two-column grid when aside is visible (no viewport stack)', async () => {

@@ -48,8 +48,8 @@ Crops: [`visual/tabs-search.png`](./visual/tabs-search.png), [`visual/field-rows
 
 | Token | Value |
 |-------|--------|
-| Active tab underline | `2px solid #ffffff` (label width; not playhead blue) |
-| Inactive tab | `#9a9a9a` |
+| Active tab underline | `2px solid var(--pr-text)` (dark ≈ white; light primary ink — not playhead blue) |
+| Inactive tab | `var(--pr-tab-inactive)` (dark `#b3b3b3` / fallback `#9a9a9a`; light `#666666`) |
 | Search | radius `4px`; fill `#262626`; stroke magnifying-glass SVG `12×12` `#9a9a9a`; focus border `#3078f0` |
 | Search match | substring chip: fill `#1d283c`, text `#688aec` weight `600`, radius `3px`, pad `0` (flush; no gap); rest of label `#8e8e8e`; non-matching rows hidden |
 | Block pill | `.pr-block-pill` (`tokens.css`): bg `#2a2a2a`; radius `4px`; custom chevron; no native arrow. Caption via `t('block')` — **分块** / **Block**. PIPE summary block select uses `CardMetricSelect` instead ([StatsAside](../StatsAside.spec.md)). |

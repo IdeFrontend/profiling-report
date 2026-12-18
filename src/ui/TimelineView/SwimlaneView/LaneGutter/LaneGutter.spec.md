@@ -38,10 +38,10 @@ Crops: [`visual/expanders.png`](./visual/expanders.png), [`visual/expander-detai
 
 | Element | Visual (normative) |
 |---------|-------------------|
-| Card chrome | Owned by `SwimlaneView` full-width strips: open-angle caret (`#a8a8a8`, 10×10), label `14px` / `700` / `22px` line-height / `#e6e6e6`, fill `rgb(42, 42, 42)`, row `40px`. Gutter contributes only a transparent **40px spacer**. |
+| Card chrome | Owned by `SwimlaneView` full-width strips: caret `--pr-chevron`, label `14px` / `700` / `22px` / `--pr-card-header-text`, fill `--pr-card-header-fill` (dark `#2a2a2a`, light `#ffffff`), row `40px`. Gutter contributes only a transparent **40px spacer**. |
 | Nested folder chevron | Open-angle stroke caret on lane-style rows that have `children`. Expanded = **down**; collapsed = **right**. Color `#a8a8a8`. Layout box `10×10`, stroke ~1.2px. |
 | Leaf chevron | **Omitted**. |
-| Lane / folder label | `11px` / weight `400` / `#b0b0b0`; row height `22px` (`LANE_HEIGHT`); truncated with ellipsis. |
+| Lane / folder label | `11px` / weight `400` / `--pr-gutter-name` (`#b0b0b0` dark, `#191919` light); row height `22px` (`LANE_HEIGHT`); truncated with ellipsis. |
 | Indent | Depth 0 under Card: pad-left `24px` (= group pad `8` + chev `10` + gap `6`). Each nested level adds `14px`. |
 | Separators | `1px` rule under Card spacer and under each lane/folder (`#3a3a3a` / `#333`). |
 | Gutter surface | Lane rows `#1f1f1f` (`--pr-bg-deep`). Lane rows keep the gutter `1px solid #3a3a3a` right border. |
@@ -90,11 +90,11 @@ Pushpin control on **leaf** rows only — not on nested folders or Card spacers.
 | Thick height | `16px` — folders and depth-0 leaves (`通信`, `储存HBM`, `计算`, `CoreN.*`) |
 | Thin height | `8px` — pipe leaves under Core (`ALL`, `SCALAR`, `MTE*`, …) |
 | Shape | Rounded rect, radius by bar height: **4px** on the 16px thick bar, **2px** on the 8px thin one. Never a full capsule / `height/2` — 4px on an 8px bar rounds the ends into a stadium |
-| Track / unfilled | Gray **diagonal hatch** — repeating `-45deg` stripes `#3a3a3a` on `--pr-util-track` (`#2a2a2a`) |
-| Value fill | **Both metrics:** util &lt; 0.5 → `rgba(231,67,74,0.4)` (red); util ≥ 0.5 → `rgba(255,255,255,0.08)` (gray) — gray at exactly 50% (`thresholdColor`). Never pipe/category `lane.color`. Composited over an opaque `--pr-util-track` base so the filled portion is **solid** and the hatch stops at the filled edge |
-| Midline | `1px dashed rgba(255,255,255,0.1)` at `left: 50%` for **both** metrics (shared event-coverage bars); above fill, under text; omit on empty slots |
+| Track / unfilled | Gray **diagonal hatch** — repeating `-45deg` stripes `--pr-util-hatch` on `--pr-util-track` (dark `#3a3a3a`/`#2a2a2a`; light `#e8e8e8`/`#f2f2f2`) |
+| Value fill | **Both metrics:** util &lt; 0.5 → `--pr-util-fill-low`; util ≥ 0.5 → `--pr-util-fill-high` — high at exactly 50% (`thresholdColor`). Never pipe/category `lane.color`. Dark: red `0.4` / white `0.08`; light: red `0.4` / black `0.08` (1230). Composited over opaque `--pr-util-track` so the hatch stops at the filled edge |
+| Midline | `1px dashed var(--pr-util-midline)` at `left: 50%` for **both** metrics; above fill, under text; omit on empty slots |
 | Bar text | **Thick bars only**, inside track, right-aligned, `padding-right: 6px`. **Thin bars omit text** |
-| Text font | 10px, weight 600, tabular-nums, color **`#b0b0b0`** (same as lane title — not bright white) |
+| Text font | 10px, weight 600, tabular-nums, `--pr-gutter-util-pct` (`#b0b0b0` dark, `#777777` light) |
 | Layout | `grid-template-columns: minmax(0,1fr) 110px` (name + util) |
 
 **Do not** place `%` to the left of the bar. Flat CTEF (all depth-0 leaves) uses thick bars only.
@@ -132,8 +132,8 @@ Source: `v930/hardware-more-detail` (Core2.Cube expanded gutter). See [`visual/p
 3. **PR-GUTTER-003** — Nested folders show open-angle carets; leaf lanes have **no** chevron; folder click emits `toggle-group` with node id. Card expand UI lives on SwimlaneView strips (gutter Card is a spacer).
 4. **PR-GUTTER-004** — When a Card id is in `collapsedIds`, child lanes are hidden. When a nested folder id is collapsed, its descendants are hidden but the folder row remains.
 5. **PR-GUTTER-005** — Nested indent increases with depth; only the root `SwimProcess` uses group-header spacer chrome.
-6. **PR-GUTTER-006** — **Both metrics** (`thresholdColor`): red (`rgba(231,67,74,0.4)`) when `barWidth` &lt; 50 and gray (`rgba(255,255,255,0.08)`) when ≥ 50; never pipe-category colors. Thick class on folders/depth-0; thin on deeper leaves. Thin bars omit the in-track label (value via hover tooltip — **PR-GUTTER-016**). The fill sits on an opaque `--pr-util-track` base (solid, unhatched); thin radius 2px / thick 4px.
-7. **PR-GUTTER-007** — Filled util tracks show a vertical `1px dashed rgba(255,255,255,0.1)` midline at **50%** for both utilization and clockCycle (shared event-coverage bars); empty util slots do not.
+6. **PR-GUTTER-006** — **Both metrics** (`thresholdColor`): `--pr-util-fill-low` when `barWidth` &lt; 50 and `--pr-util-fill-high` when ≥ 50; never pipe-category colors. Thick class on folders/depth-0; thin on deeper leaves. Thin bars omit the in-track label (value via hover tooltip — **PR-GUTTER-016**). The fill sits on an opaque `--pr-util-track` base (solid, unhatched); thin radius 2px / thick 4px.
+7. **PR-GUTTER-007** — Filled util tracks show a vertical `1px dashed var(--pr-util-midline)` midline at **50%** for both utilization and clockCycle (shared event-coverage bars); empty util slots do not.
 8. **PR-GUTTER-008** — Card row is a non-interactive 40px spacer (`data-testid` `gutter-group-*`); no Card toggle button in the gutter.
 9. **PR-GUTTER-009** — When **bar** is set, width and label follow active metric format; **utilization** alone keeps legacy `%` behavior.
 10. **PR-GUTTER-010** — Leaf rows include a pushpin control (DOM); folder/Card rows omit pin. Unpinned pin hidden until leaf gutter hover (or focus); **pinned pin always visible**. Does **not** appear from events-chart hover.

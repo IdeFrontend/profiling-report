@@ -163,6 +163,7 @@ const preferRenderer = computed((): PreferRenderer => {
 });
 
 type PlaygroundLocale = 'zh-CN' | 'en';
+type PlaygroundTheme = 'light' | 'dark';
 
 function localeFromQuery(): PlaygroundLocale {
   const loc = readQuery().get('locale')?.toLowerCase() ?? '';
@@ -170,7 +171,12 @@ function localeFromQuery(): PlaygroundLocale {
   return 'zh-CN';
 }
 
+function themeFromQuery(): PlaygroundTheme {
+  return readQuery().get('theme')?.toLowerCase() === 'light' ? 'light' : 'dark';
+}
+
 const locale = ref<PlaygroundLocale>(localeFromQuery());
+const theme = ref<PlaygroundTheme>(themeFromQuery());
 
 function setLocale(next: PlaygroundLocale) {
   locale.value = next;
@@ -178,6 +184,15 @@ function setLocale(next: PlaygroundLocale) {
   const url = new URL(window.location.href);
   if (next === 'zh-CN') url.searchParams.delete('locale');
   else url.searchParams.set('locale', next);
+  window.history.replaceState({}, '', url);
+}
+
+function setTheme(next: PlaygroundTheme) {
+  theme.value = next;
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (next === 'dark') url.searchParams.delete('theme');
+  else url.searchParams.set('theme', next);
   window.history.replaceState({}, '', url);
 }
 
@@ -355,10 +370,15 @@ function withLocaleQuery(q: URLSearchParams): void {
   if (locale.value !== 'zh-CN') q.set('locale', locale.value);
 }
 
+function withThemeQuery(q: URLSearchParams): void {
+  if (theme.value !== 'dark') q.set('theme', theme.value);
+}
+
 function fixtureHref(kind: FixtureKind): string {
   const q = new URLSearchParams();
   q.set('fixture', kind);
   withLocaleQuery(q);
+  withThemeQuery(q);
   return `/?${q.toString()}`;
 }
 
@@ -369,6 +389,7 @@ function stressHref(scale: StressSwimlanePreset, renderer?: PreferRenderer): str
   if (renderer && renderer !== 'auto') q.set('renderer', renderer);
   else if (preferRenderer.value !== 'auto') q.set('renderer', preferRenderer.value);
   withLocaleQuery(q);
+  withThemeQuery(q);
   return `/?${q.toString()}`;
 }
 
@@ -383,8 +404,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="playground">
-    <header class="playground__chrome">
+  <main
+    class="playground"
+    :data-theme="theme"
+  >
+    <header
+      class="playground__chrome"
+      :data-theme="theme"
+    >
       <div class="playground__left">
         <strong>playground</strong>
         <a
@@ -507,6 +534,30 @@ onMounted(async () => {
             en
           </button>
         </span>
+        <span
+          class="playground__locale"
+          role="group"
+          aria-label="Theme"
+        >
+          <button
+            type="button"
+            class="playground__locale-btn"
+            :class="{ 'playground__locale-btn--active': theme === 'dark' }"
+            data-testid="theme-dark"
+            @click="setTheme('dark')"
+          >
+            Dark
+          </button>
+          <button
+            type="button"
+            class="playground__locale-btn"
+            :class="{ 'playground__locale-btn--active': theme === 'light' }"
+            data-testid="theme-light"
+            @click="setTheme('light')"
+          >
+            Light
+          </button>
+        </span>
         <a
           href="#"
           data-testid="open-file"
@@ -553,6 +604,7 @@ onMounted(async () => {
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"
+        :theme="theme"
         :allow-html-export="true"
         :baselines="viewerBaselines"
         :baseline-rows="baselineRows"
@@ -576,6 +628,7 @@ onMounted(async () => {
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"
+        :theme="theme"
         :baselines="viewerBaselines"
         :baseline-rows="baselineRows"
         :pick-baseline-file="pickBaselineFile"
@@ -632,7 +685,14 @@ body,
   padding: 4px 10px;
   background: #1a1a1a;
   border-bottom: 1px solid #333;
+  color: #ddd;
   font-size: 12px;
+}
+
+.playground__chrome[data-theme='light'] {
+  background: #f3f3f3;
+  border-bottom-color: #e0e0e0;
+  color: #191919;
 }
 
 .playground__left {
@@ -646,6 +706,10 @@ body,
   color: #8ab4ff;
 }
 
+.playground__chrome[data-theme='light'] .playground__left a {
+  color: #005fdb;
+}
+
 .playground__sep {
   opacity: 0.4;
 }
@@ -655,6 +719,10 @@ body,
   border: 1px solid #444;
   border-radius: 4px;
   overflow: hidden;
+}
+
+.playground__chrome[data-theme='light'] .playground__locale {
+  border-color: #ccc;
 }
 
 .playground__locale-btn {
@@ -668,9 +736,18 @@ body,
   cursor: pointer;
 }
 
+.playground__chrome[data-theme='light'] .playground__locale-btn {
+  color: #666;
+}
+
 .playground__locale-btn--active {
   background: #333;
   color: #fff;
+}
+
+.playground__chrome[data-theme='light'] .playground__locale-btn--active {
+  background: #e0e0e0;
+  color: #191919;
 }
 
 .playground__file {

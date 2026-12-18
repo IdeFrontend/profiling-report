@@ -279,6 +279,7 @@ import { metricDiff, type DiffTone, type MetricDiff } from '../../../domain/metr
 import { asideRoundsToZero, formatAsidePct } from '../asideValueFormat';
 import type { BaselineTipRow } from '../baselineTip';
 import { animateProgress } from '../../TimelineView/animateViewWindow';
+import { remapTopologyChromeForLight } from './topoChromeTheme';
 /** Official product chrome: Figma export of `v930/report-stats-scrolled` 内存负载分析图 (simplified,
  *  448×423). Static labels stay outlined paths (including white `MTE_*` / `FixPipe` ink on
  *  orange chips). Sample corridor GB/s (`rgb(249,183,102)`) and under-word util `%` glyphs
@@ -288,7 +289,9 @@ import { animateProgress } from '../../TimelineView/animateViewWindow';
  *  `assetsInlineLimit` says, and only this suffix is checked first — so it ships as
  *  `dist/memory-topology.svg`. The built reference is the web-root path `/memory-topology.svg`
  *  (hosts must serve that file at the site root, or copy it from the package export
- *  `@huawei/profiling-report/memory-topology.svg`). */
+ *  `@huawei/profiling-report/memory-topology.svg`).
+ *  Light theme (#395): neutrals remapped at runtime from this single dark asset
+ *  (`topoChromeTheme.ts`) — no second package export. */
 import chromeUrl from './memory-topology.svg?url&no-inline';
 
 const props = withDefaults(
@@ -368,6 +371,56 @@ function onChromeError() {
   console.warn(
     '[MemoryTopologyPanel] failed to load /memory-topology.svg — serve dist/memory-topology.svg at the web root (package export: @huawei/profiling-report/memory-topology.svg)',
   );
+}
+
+/** Panel root — theme is read from the nearest `.pr-root[data-theme]`. */
+const rootEl = ref<HTMLElement | null>(null);
+/** Served dark SVG, or a blob URL of the light-remapped chrome. */
+const chromeHref = ref(chromeUrl);
+/** Overlay erase patch under moved edge heads — matches chrome row-panel fill. */
+const eraseFill = ref('rgb(45,45,45)');
+/** Mirrored onto the body-teleported tip so it can flip without `.pr-root` ancestry. */
+const isLight = ref(false);
+let lightBlobUrl: string | null = null;
+let chromeLoadGen = 0;
+let themeAttrObserver: MutationObserver | null = null;
+
+function reportIsLight(): boolean {
+  return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light';
+}
+
+function revokeLightBlob() {
+  if (!lightBlobUrl) return;
+  URL.revokeObjectURL(lightBlobUrl);
+  lightBlobUrl = null;
+}
+
+async function syncChromeTheme() {
+  const light = reportIsLight();
+  isLight.value = light;
+  eraseFill.value = light ? 'rgb(243,243,243)' : 'rgb(45,45,45)';
+  const gen = ++chromeLoadGen;
+  if (!light) {
+    revokeLightBlob();
+    chromeHref.value = chromeUrl;
+    return;
+  }
+  try {
+    const res = await fetch(chromeUrl);
+    if (!res.ok) throw new Error(`chrome fetch ${res.status}`);
+    const darkSvg = await res.text();
+    if (gen !== chromeLoadGen) return;
+    const lightSvg = remapTopologyChromeForLight(darkSvg);
+    revokeLightBlob();
+    lightBlobUrl = URL.createObjectURL(new Blob([lightSvg], { type: 'image/svg+xml' }));
+    chromeHref.value = lightBlobUrl;
+    chromeFailed.value = false;
+  } catch (err) {
+    if (gen !== chromeLoadGen) return;
+    console.warn('[MemoryTopologyPanel] light chrome remap failed — keeping dark asset', err);
+    revokeLightBlob();
+    chromeHref.value = chromeUrl;
+  }
 }
 
 function label(id: string): string | undefined {
@@ -755,6 +808,38 @@ watch(compareTip, (tip) => {
 onBeforeUnmount(() => {
   window.removeEventListener('wheel', closePlateTip, true);
   window.removeEventListener('resize', closePlateTip);
+});
+
+/** `v-if="show"` mounts the root after setup — bind theme when the panel appears. */
+watch(
+  rootEl,
+  (el) => {
+    themeAttrObserver?.disconnect();
+    themeAttrObserver = null;
+    if (!el) {
+      chromeLoadGen += 1;
+      revokeLightBlob();
+      chromeHref.value = chromeUrl;
+      isLight.value = false;
+      eraseFill.value = 'rgb(45,45,45)';
+      return;
+    }
+    void syncChromeTheme();
+    const root = el.closest('.pr-root');
+    if (!root) return;
+    themeAttrObserver = new MutationObserver(() => {
+      void syncChromeTheme();
+    });
+    themeAttrObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  },
+  { flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
+  chromeLoadGen += 1;
+  revokeLightBlob();
 });
 
 /** Unique per instance: the panel renders twice at once (stacked + fullscreen overlay). */
@@ -1211,6 +1296,7 @@ onBeforeUnmount(stopZoomAnim);
 <template>
   <div
     v-if="show"
+    ref="rootEl"
     class="pr-topo"
     :style="{ '--pr-topo-zoom': paintedZoom / 100 }"
     data-testid="memory-topology-panel"
@@ -1242,7 +1328,7 @@ onBeforeUnmount(stopZoomAnim);
             :aria-describedby="chromeFailed ? undefined : summaryId"
           >
             <image
-              :href="chromeUrl"
+              :href="chromeHref"
               x="0"
               y="0"
               width="448"
@@ -1406,7 +1492,7 @@ onBeforeUnmount(stopZoomAnim);
                 y="191"
                 width="7.2"
                 height="2.4"
-                fill="rgb(45,45,45)"
+                :fill="eraseFill"
               />
               <path
                 class="pr-topo__edge-head"
@@ -1595,6 +1681,7 @@ onBeforeUnmount(stopZoomAnim);
         class="pr-topo-compare-tip"
         role="tooltip"
         data-testid="topology-compare-tip"
+        :data-theme="isLight ? 'light' : 'dark'"
         :style="compareTipStyle"
       >
         <div
@@ -1626,15 +1713,14 @@ onBeforeUnmount(stopZoomAnim);
 </template>
 
 <style scoped>
-/* Dark-only diagram surface. The chrome is baked for dark fills and cannot adapt, so this stays
- * the literal dark panel colour rather than `--pr-bg-panel`. Sibling dark-art panels
- * (CsvFieldListPanel, RooflinePanel) do the same. */
+/* Panel surface follows `--pr-bg-panel` (#395). Diagram artboard remaps for light via
+ * `topoChromeTheme.ts` (single dark SVG asset). */
 .pr-topo {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  background: #262626;
+  background: var(--pr-bg-panel, #262626);
   border-radius: 4px;
   padding: 6px;
 }
@@ -1717,15 +1803,14 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
-/* Zoom / fullscreen bar. `#313131` is the export's 5% white lift over the `#262626` panel (the
- * design's own strip colour); the bar shrinks to its controls and sits at the panel's right edge. */
+/* Zoom / fullscreen bar. Dark `#313131` lift / light F3 on white (1230 缩放控件). */
 .pr-topo__bar {
   align-self: flex-end;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 3px 8px;
-  background: #313131;
+  background: var(--pr-topo-bar, #313131);
   border-radius: 4px;
 }
 
@@ -1740,13 +1825,13 @@ onBeforeUnmount(stopZoomAnim);
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-topo-bar-ink, #b3b3b3);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-topo__ctrl:hover:not(:disabled) {
-  color: #ffffff;
+  color: var(--pr-topo-bar-ink-hover, #ffffff);
   background: var(--pr-surface-hover);
 }
 
@@ -1757,11 +1842,11 @@ onBeforeUnmount(stopZoomAnim);
 
 /* The design marks the fit control with the accent, the way the mockup's strip does. */
 .pr-topo__ctrl--accent {
-  color: #3078f0;
+  color: var(--pr-playhead, #3078f0);
 }
 
 .pr-topo__ctrl--accent:hover:not(:disabled) {
-  color: #5a9bff;
+  color: var(--pr-topo-accent-hover, #5a9bff);
 }
 
 .pr-topo__zoom {
@@ -1769,7 +1854,7 @@ onBeforeUnmount(stopZoomAnim);
   text-align: center;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
+  color: var(--pr-topo-zoom-ink, #ffffff);
 }
 
 /* Transparent anchor — the chrome supplies the pillar's fill. */
@@ -1884,12 +1969,25 @@ onBeforeUnmount(stopZoomAnim);
   column-gap: 8px;
   row-gap: 8px;
   padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-topo-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
-  background: #262626;
+  background: var(--pr-bg-panel, #262626);
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 16px;
+  /* Teleported to `body` — inherit light tokens via data-theme (not under `.pr-root`). */
+  --pr-bg-panel: #262626;
+  --pr-topo-tip-border: rgba(255, 255, 255, 0.05);
+  --pr-text: #e6e6e6;
+  --pr-tab-inactive: #b3b3b3;
+}
+
+.pr-topo-compare-tip[data-theme='light'] {
+  --pr-bg-panel: #ffffff;
+  --pr-topo-tip-border: rgba(0, 0, 0, 0.08);
+  --pr-text: #191919;
+  --pr-tab-inactive: #666666;
+  box-shadow: 0 0 16px rgba(0, 0, 0, 0.12);
 }
 
 .pr-topo-compare-tip__row {
@@ -1905,13 +2003,13 @@ onBeforeUnmount(stopZoomAnim);
 }
 
 .pr-topo-compare-tip__label {
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pr-topo-compare-tip__value {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1921,7 +2019,7 @@ onBeforeUnmount(stopZoomAnim);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-variant-numeric: tabular-nums;
 }
 

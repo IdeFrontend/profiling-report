@@ -57,7 +57,7 @@ describe('LaneGutter', () => {
     expect(util.find('.pr-gutter__util-pct').exists()).toBe(true);
     const fill = util.find('.pr-gutter__util-fill');
     expect(fill.exists()).toBe(true);
-    expect(fill.attributes('style')).toContain('--pr-util-fill: rgba(255, 255, 255, 0.08)');
+    expect(fill.attributes('style')).toContain('--pr-util-fill: var(--pr-util-fill-high)');
   });
 
   it('PR-GUTTER-002b: util <50% fill is red', () => {
@@ -65,7 +65,7 @@ describe('LaneGutter', () => {
       props: { groups },
     });
     const fills = wrapper.findAll('.pr-gutter__util-fill');
-    expect(fills[1]!.attributes('style')).toContain('--pr-util-fill: rgba(231, 67, 74, 0.4)');
+    expect(fills[1]!.attributes('style')).toContain('--pr-util-fill: var(--pr-util-fill-low)');
   });
 
   it('PR-GUTTER-003: nested folders show chevrons; leaf lanes have no chevron; folder click toggles', async () => {
@@ -194,7 +194,7 @@ describe('LaneGutter', () => {
     expect(leafUtil.classes()).toContain('pr-gutter__util--thin');
     expect(leafUtil.find('.pr-gutter__util-pct').exists()).toBe(false);
     expect(leafUtil.find('.pr-gutter__util-fill').attributes('style')).toContain(
-      '--pr-util-fill: rgba(231, 67, 74, 0.4)',
+      '--pr-util-fill: var(--pr-util-fill-low)',
     );
 
     const src = (await import('./LaneGutterNode.vue?raw')).default as string;
@@ -275,9 +275,9 @@ describe('LaneGutter', () => {
       },
     });
     const fills = wrapper.findAll('.pr-gutter__util-fill');
-    expect(fills[0]!.attributes('style')).toContain('--pr-util-fill: rgba(231, 67, 74, 0.4)');
-    expect(fills[1]!.attributes('style')).toContain('--pr-util-fill: rgba(255, 255, 255, 0.08)');
-    expect(fills[2]!.attributes('style')).toContain('--pr-util-fill: rgba(255, 255, 255, 0.08)');
+    expect(fills[0]!.attributes('style')).toContain('--pr-util-fill: var(--pr-util-fill-low)');
+    expect(fills[1]!.attributes('style')).toContain('--pr-util-fill: var(--pr-util-fill-high)');
+    expect(fills[2]!.attributes('style')).toContain('--pr-util-fill: var(--pr-util-fill-high)');
   });
 
   it('PR-GUTTER-008: Card row is a non-interactive spacer', () => {
@@ -501,7 +501,7 @@ describe('LaneGutter', () => {
         src,
         '\\.pr-gutter__lane:hover \\.pr-gutter__name,\\s*\\.pr-gutter__lane--lane-hover \\.pr-gutter__name',
       ),
-    ).toMatch(/color:\s*#fff/);
+    ).toMatch(/color:\s*var\(--pr-gutter-name-hover\)/);
 
     // Shared tip chrome (pin + util) follows EventTooltip / raised-surface token.
     const tip = rule(src, '\\.pr-gutter__tip');

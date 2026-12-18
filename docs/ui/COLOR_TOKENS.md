@@ -1,42 +1,89 @@
 # Color Tokens (Normative from Sketches)
 
-Sketch colors are **normative** for PIPE bars, overview series, and swimlane event categories ([UI-39](../context/decisions/UI.md)). Extracted from the 930 design entry frame — current export: [`source/930/EntryPoint/screenshot.png`](./source/930/EntryPoint/screenshot.png). Roundings are ±4–8 in RGB from sampled pixels.
+Sketch colors are **normative** for PIPE bars, overview series, and swimlane event categories ([UI-39](../context/decisions/UI.md)). Dark chrome is extracted from the 930 design entry frame — current export: [`source/930/EntryPoint/screenshot.png`](./source/930/EntryPoint/screenshot.png). Light chrome is from the 1230 `LightTheme_*` screens ([`source/1230/`](./source/1230/)). Roundings are ±4–8 in RGB from sampled pixels.
 
-Implement as CSS variables (and matching `colorKey` on `PipeOccupancyItem`). MSTT theme may tint chrome; **category hues below stay fixed** unless Product revises this file.
+Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupancyItem`). Host `theme="light"` flips chrome **and** category / PIPE hues via `.pr-root[data-theme='light']` ([#395](https://github.com/IdeFrontend/profiling-report/issues/395)). Canvas/WebGL reads chrome via [`src/ui/chromeTheme.ts`](../../src/ui/chromeTheme.ts) and category hexes via [`LANE_COLOR_HEX` / `LANE_COLOR_HEX_LIGHT`](../../src/domain/laneColors.ts) (`setLaneColorTheme`).
 
 ## Surfaces / chrome
 
-| Token | Hex | Notes |
-|-------|-----|-------|
-| `--pr-bg-deep` | `#1F1F1F` | Main report / timeline / gutter lanes / toolbar strip / canvas |
-| `--pr-bg-aside` | `#1A1A1A` | Right-aside shell / gutter between islands (`v930/detail-strip-raised` sample `rgb(26,26,26)`) |
-| `--pr-bg-panel` | `#262626` | Elevated chrome: PIPE / Roofline / topology aside sections, detail dock (Card strips use `LANE_GROUP_HEADER_FILL` / `LANE_GROUP_HEADER_HOVER` → `#2a2a2a` / `#323232`) |
-| `--pr-surface-raised` | `#363636` | Raised chrome floating above a panel: tooltip, OP menu, display popover (see rule 5) |
-| `--pr-surface-hover` | `#424242` | Hover / active-item fill on `--pr-surface-raised` chrome (e.g. `ContextMenu`) — kept distinct from `--pr-divider` so a hover state is not also a separator color |
-| `--pr-axis-tick` | `#343434` | Viewport/overview axis major bars + minor ticks (v930 sample ≈ `rgb(52,52,52)`) |
-| `--pr-axis-tick-muted` | `#272727` | Axis ticks outside the selected overview window (v930 sample ≈ `rgb(39,39,39)`) |
-| `--pr-playhead` | `#3078F0` | Vertical scrubber / accent blue |
-| `--pr-color-duration-bar` | `#5EC8D8` | Legacy duration fill (unused when breakdown bar is shown) |
-| `--pr-color-duration-overhead` | `#0CB8A4` | 整体耗时 bar — 头开销 (`duration-card.png`) |
-| `--pr-color-duration-compute` | `#1476FF` | 整体耗时 bar — 计算 |
-| `--pr-color-duration-comm` | `#8E81F4` | 整体耗时 bar — 通信 |
-| `--pr-color-card-bar-primary` | `#5EC8D8` | Left dual-column bars (Cube / 读 / 并行使用率) |
-| `--pr-color-card-bar-secondary` | `#5ED8A8` | Right dual-column bars (Vector / 写 / 负载均衡度) |
-| `--pr-color-overview-cube` | `#3078F0` | Overview Cube series stroke (dedicated blue accent) |
-| `--pr-color-bandwidth-bar` | `#5EC8D8` | Alias for card primary bar (legacy name; DATA-8 读\|写 bars) |
+| Token | Dark | Light (1230) | Notes |
+|-------|------|--------------|-------|
+| `--pr-bg-deep` | `#1F1F1F` | `#F3F3F3` | Main report shell / gutter / toolbar strip / canvas (1230 OP算子) |
+| `--pr-axis-track` | `#1F1F1F` | `#FFFFFF` | Both timestamp rows: overview brush (`.pr-overview__track`) + viewport (`.pr-time-axis` / AxisRuler base); gutters stay `--pr-bg-deep` |
+| `--pr-src-bg-deep` / `--pr-src-bg-header` | `#1F1F1F` / `#2A2A2A` | `#F3F3F3` | Source tab shell + column headers (1230 LightTheme_SourceCode) |
+| `--pr-src-bg-body` / `--pr-src-bg-metrics` / `--pr-src-editor-bg` | `#1A1A1A` / `#1E1E1E` / `#1E1F22` | `#FFFFFF` | Source editor + metrics planes |
+| `--pr-src-row-removed` / `--added` / `--modified` | `#472628` / `#284728` / `#4A3924` | `#FCE8E8` / `#E8F5E8` / `#F5EEDC` | Diff metrics + SideDiff band fills |
+| `--pr-src-row-*-current` / `--pr-src-row-current-toned` | `#794144`… / `#3A3A3A` | `#F5D0D0`… / `#E8F0FE` | Diff metrics current-over-band |
+| `--pr-ovw-th-fill` / `--pr-ovw-table-fill` | `#2A2A2A` / transparent | `#E7E7E7` / `#FFFFFF` | 概览 table header + body (1230 LightTheme_Overview) |
+| `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` | `#404040` / `#FFFFFF` | `#E8F0FE` / `#191919` | 概览 selected row |
+| `--pr-bg-aside` | `#1A1A1A` | `#F3F3F3` | Right-aside shell / gutter between islands (1230 报告统计) |
+| `--pr-bg-panel` | `#262626` | `#FFFFFF` | Elevated chrome: PIPE / Roofline / topology aside sections |
+| `--pr-topo-bar` / `--pr-topo-bar-ink` / `--pr-topo-zoom-ink` | `#313131` / `#B3B3B3` / `#FFFFFF` | `#F3F3F3` / `#777777` / `#191919` | Topology zoom strip (1230 缩放控件 on white card) |
+| `--pr-topo-fs-bg` / `--pr-topo-fs-bar` | `#1A1A1A` / `#262626` | `#F3F3F3` / `#FFFFFF` | Topology fullscreen overlay ground + zoom pill |
+| `--pr-card-fill` / `--pr-card-stroke` / `--pr-card-shadow` | dark inset gradient / transparent / inset highlight | `#FFFFFF` / `#E0E0E0` / `0 1px 3px rgba(0,0,0,0.06)` | StatsAside summary tiles (1230 报告统计 cards) |
+| `--pr-card-hatch-a` / `--pr-card-hatch-b` | `#2A2A2A` / `#1F1F1F` | `#F0F0F0` / `#E8E8E8` | Summary-card util bar hatch |
+| `--pr-pipe-well` / `--pr-pipe-toggle-track` / `--pr-pipe-toggle-active` | `#202020` / `#111111` / `#343434` | `#F8F8F8` / `rgba(0,0,0,0.06)` / `#FFFFFF` | PIPE chart well + Cube\|Vector segmented control |
+| `--pr-pipe-label` / `--pr-pipe-value-ink` | `#999999` / `#FFFFFF` | `#777777` / `#191919` | PIPE row/scale/toggle mute + in-bar % / absolute (1230 pastel bars need dark ink) |
+| `--pr-bg-dock` | `#262626` | `#F3F3F3` | Bottom 详情 dock shell (1230 FloatingBottomBar) |
+| `--pr-detail-card-fill` | `rgba(255,255,255,0.05)` | `#FFFFFF` | DetailSummary identity card |
+| `--pr-detail-card-inset` | `rgba(255,255,255,0.05)` | `rgba(0,0,0,0.04)` | Nested metrics strip inside the card |
+| `--pr-detail-chip-fill` | `#3C3C3C` | `rgba(0,0,0,0.1)` | Relevent neighbour chips / count badges |
+| `--pr-detail-mode-track` / `--pr-detail-mode-active` | `#313131` / `#464646` | `rgba(0,0,0,0.06)` / `#FFFFFF` | Relevent direction mode pill |
+| `--pr-msel-bar-track` / `--pr-msel-bar-fill` | `#2B2B2B` / `#565656` | `#E8E8E8` / `#BDBDBD` | Multi-select metric bars |
+| `--pr-surface-raised` | `#363636` | `#FFFFFF` | Raised chrome floating above a panel: tooltip, OP menu, display popover (see rule 5) |
+| `--pr-tip-border` | `rgba(255,255,255,0.05)` | `rgba(0,0,0,0.08)` | Hairline on teleported tips / menus |
+| `--pr-overview-handle` / `--pr-overview-span` / `--pr-overview-track-border` | `#FFFFFF` / white 6% / `#4A4A4A` | `#191919` / transparent / `#E0E0E0` | TimeOverviewBar brush handles + window + track seam (light span stays clear so the white `--pr-axis-track` is not washed grey) |
+| `--pr-compare-field-fill` | `rgba(42,42,42,0.41)` | `#FFFFFF` | Compare-mode Report\|Operator field strip |
+| `--pr-field-search-fill` / `--pr-field-search-ink` / `--pr-field-match-fill` | `#262626` / `#E0E0E0` / `#1D283C` | `#FFFFFF` / `#191919` / `#E8F0FE` | Aside field-search input + UI-43 match chip fill |
+| `--pr-sol-grid` | white 12% | black 12% | SOL / Roofline dashed bar-track grid |
+| `--pr-surface-hover` | `#424242` | `#F3F3F3` | Hover / active-item fill on raised chrome (e.g. `ContextMenu`) |
+| `--pr-lane-fill` | `#1F1F1F` | `#F3F3F3` | Swimlane / gutter row fill (canvas + DOM) — same grey as shell |
+| `--pr-lane-hover` | `#363636` | `#FFFFFF` | Hovered lane row (AC-07); light lifts toward white |
+| `--pr-chevron` | `#A8A8A8` | `#777777` | Disclosure carets (Card / folder) |
+| `--pr-card-header-fill` | `#2A2A2A` | `#FFFFFF` | Card / PipeTrace / overview header strip (1230 顶部) |
+| `--pr-card-header-hover` | `#323232` | `#F3F3F3` | Card header hover |
+| `--pr-card-header-text` | `#E6E6E6` | `#191919` | Card strip title + metric trigger |
+| `--pr-text` | `#E6E6E6` | `#191919` | Primary UI text |
+| `--pr-text-muted` | `#9AA0A6` | `#999999` | Secondary labels |
+| `--pr-divider` | `#3A3A3A` | `#EEEEEE` | Row / panel seams |
+| `--pr-axis-tick` | `#313131` | `#DFDFDF` | Viewport/overview axis ticks |
+| `--pr-axis-tick-muted` | `#313131` | `#DFDFDF` | Same as tick by default (band carries muting) |
+| `--pr-axis-band-muted` | `#1B1B1B` | `#E8E8E8` | Region outside the overview brush window (darker than shell) |
+| `--pr-axis-label` | `#C8C8C8` | `#777777` | AxisRuler major time labels (1230 mid-grey ink) |
+| `--pr-axis-label-muted` | `#666666` | `#B0B0B0` | Major labels outside the overview brush window |
+| `--pr-axis-base-label` | `#E0E0E0` | `#191919` | Viewport absolute base overlay (weight 600) |
+| `--pr-axis-base-sep` | `#666666` | `#999999` | `+` between base and remainder tick label |
+| `--pr-playhead` | `#3078F7` | `#317AF7` | Vertical scrubber / accent blue |
+| `--pr-zoom-track` | `#1A1A1A` | `#E8E8E8` | Toolbar zoom range unfilled track |
+| `--pr-gutter-name` | `#B0B0B0` | `#191919` | Swimlane gutter lane / folder label |
+| `--pr-gutter-name-hover` | `#FFFFFF` | `#191919` | Label on hovered gutter row |
+| `--pr-gutter-util-pct` | `#B0B0B0` | `#777777` | Util / cycle % in the bar |
+| `--pr-util-track` | `#2A2A2A` | `#F2F2F2` | Util bar opaque base |
+| `--pr-util-hatch` | `#3A3A3A` | `#E8E8E8` | Unfilled diagonal hatch stripe |
+| `--pr-util-fill-high` | `rgba(255,255,255,0.08)` | `rgba(0,0,0,0.08)` | Util ≥ 50% fill |
+| `--pr-util-fill-low` | `rgba(231,67,74,0.4)` | `rgba(231,67,74,0.4)` | Util &lt; 50% fill |
+| `--pr-util-midline` | `rgba(255,255,255,0.1)` | `rgba(0,0,0,0.1)` | 50% dashed mark |
 
-### Toolbar controls (hardcoded; not CSS vars)
+Duration / overview-cube / bandwidth fills stay theme-invariant (`--pr-color-duration-*`, `--pr-color-overview-cube`, `--pr-color-bandwidth-bar`). Card-bar and pipe category tokens flip under light — see tables below.
 
-| Surface | Hex | Notes |
-|---------|-----|-------|
-| Search pill fill | `#2A2A2A` | [`ReportToolbar`](../../src/ui/ReportToolbar/ReportToolbar.spec.md) |
-| Zoom pill fill | `#363636` | Compound zoom control |
-| Zoom track filled | `#FFFFFF` | Left of thumb |
-| Zoom track unfilled | `#1A1A1A` | Right of thumb |
-| Source metrics bar fill | `#3F64AE` | [`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) countBar / bar cells ([`1130/SourceCodeCompareFromTab`](./source/1130/SourceCodeCompareFromTab/screenshot.png)) |
-| SIMD Stall Sampling segments | **Execution** `#7D6300` / **Memory** `#A44B32` / **Sync** `#6D58AB` (+ fallbacks `#C4A035` / …) | `stackBar` reason colors ([UI-69](../context/decisions/UI.md) / 1230 `VFCall_SIMDStallSampling`); triad is semantic, other reasons use sorted fallbacks. Hover lifts `#EEC060` / `#FFB5A0` / `#CEBDFF`. Tip % bars stay `#3F64AE`; reason hue is the tip swatch only. |
+### Toolbar controls (`ReportToolbar`)
 
-Lane event-sequence fill matches `--pr-bg-deep` (`#1F1F1F`).
+| Token / surface | Dark | Light (1230) | Notes |
+|-----------------|------|--------------|-------|
+| `--pr-chrome-edge` | `#3A3A3A` | `#EEEEEE` | Strip bottom border |
+| `--pr-toolbar-search-fill` | `#2A2A2A` | `#FFFFFF` | Search pill (white chip on F3 strip) |
+| `--pr-toolbar-pill-fill` | `#363636` | `#FFFFFF` | Zoom compound pill |
+| `--pr-toolbar-icon-fill` / `--pr-toolbar-icon-ink` | `#363636` / `#B3B3B3` | `#FFFFFF` / `#777777` | Icon actions (guide, measure, …) |
+| `--pr-toolbar-icon-hover-fill` / `--pr-toolbar-icon-hover-ink` | `#1E2A3E` / `#2D70E3` | `#E8F0FE` / `#2D70E3` | Hover / pressed |
+| `--pr-toolbar-input-ink` / `--pr-toolbar-placeholder` | `#E0E0E0` / `#808080` | `#191919` / `#999999` | Search text |
+| `--pr-toolbar-zoom-fill` | `#FFFFFF` | `#317AF7` | Filled zoom track (readable on light grey) |
+| `--pr-toolbar-zoom-thumb` / `--pr-toolbar-zoom-ink` | `#C8C8C8` | `#777777` | Thumb + ± icons |
+| `--pr-toolbar-field-fill` | `#404040` | `#F3F3F3` | Display-control inputs |
+| Zoom track unfilled | `--pr-zoom-track` | `--pr-zoom-track` | Right of thumb |
+| `--pr-src-bar-fill` | `#3F64AE` | `#BBD6FF` | Source metrics countBar / bar fill (1230 LightTheme_SourceCode) |
+| SIMD Stall Sampling segments | fixed hues | fixed hues | `SIMD_STALL_SEGMENT_COLORS` / [UI-69](../context/decisions/UI.md) |
+
+Lane event-sequence fill matches `--pr-bg-deep` / `--pr-lane-fill`.
 
 <a id="assembly-syntax"></a>
 
@@ -46,30 +93,32 @@ The sketches have no disassembly palette, so these are the dark editor inks used
 
 | Token | Hex | Role |
 |-------|-----|------|
-| `--pr-asm-mnemonic` | `#4EC9B0` | Instruction name (`LDG`, `ADD`, `MOV`) |
-| `--pr-asm-type` | `#C586C0` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
-| `--pr-asm-register` | `#9CDCFE` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
-| `--pr-asm-number` | `#B5CEA8` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
-| `--pr-asm-operand` | `#D4D4D4` | Any other operand — symbol, label, memory base |
-| `--pr-asm-punct` | `#A0A0A0` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
+| `--pr-asm-mnemonic` | `#4EC9B0` (light same) | Instruction name (`LDG`, `ADD`, `MOV`) |
+| `--pr-asm-type` | `#C586C0` / light `#9B4D96` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
+| `--pr-asm-register` | `#9CDCFE` / light `#0070C1` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
+| `--pr-asm-number` | `#B5CEA8` / light `#548A3A` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
+| `--pr-asm-operand` | `#D4D4D4` / light `#191919` | Any other operand — symbol, label, memory base |
+| `--pr-asm-punct` | `#A0A0A0` / light `#666666` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
 
 The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` (`#688AEC`; 5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill). It is declared once in `tokens.css` and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
 
-Source-pane text is **not** covered: it stays the Sudu editor's own rendering.
+Source editor canvas uses Sudu `baseTheme: 'light' | 'dark'` with pinned EditorBackground (`#FFFFFF` / `#1E1F22`). Source chrome (`--pr-src-*`) is on `.pr-root` from 1230 `LightTheme_SourceCode` (F3 headers / chrome, white editor + metrics).
 
 ## PIPE occupancy + category keys
 
-Sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLoadAnalysis/screenshot.png) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar.
+Dark sampled primarily from PIPE bars in [`v930/compute-load`](./source/930/ComputeLoadAnalysis/screenshot.png) (and `entry.jpeg` swimlane), ordered as in sketches: Cube → Vector → MTE2 → MTE1 → FixP → MTE3 → Scalar. Light from 1230 [`LightTheme_Pipeline`](./source/1230/LightTheme_Pipeline/) 时钟周期 bars (Vector / MTE2 / MTE3 / Scalar) plus 泳道 pastels for Cube / MTE1; FixP and icache are OKLCH L≈0.82 lifts of the dark hues (no light PIPE sample).
 
-| `colorKey` | Hex | Role |
-|------------|-----|------|
-| `cube` | `#007084` | PIPE Cube (overview stroke is the separate blue accent below) |
-| `vector` | `#007464` | PIPE Vector (overview stroke is OKLCH `L+0.2` → `#56B19F`) |
-| `mte2` | `#985000` | PIPE MTE2 |
-| `mte1` | `#885C00` | PIPE MTE1; yellow/gold event blocks (e.g. `DC_PRELOAD_*`) |
-| `fixp` | `#586C0C` | PIPE FixP (olive in sketches) |
-| `mte3` | `#A44830` | PIPE MTE3 (rust / red-brown) |
-| `scalar` | `#1A743E` | PIPE Scalar bar in `compute-load.jpeg`. Swimlane greens in `entry.jpeg` sample closer to `#38702C`; one token per rule 1. |
+| `colorKey` | Dark | Light (1230) | Role |
+|------------|------|--------------|------|
+| `cube` | `#007084` | `#BBD6FF` | PIPE Cube (overview stroke is the separate blue accent below) |
+| `vector` | `#007464` | `#00F0D5` | PIPE Vector (dark overview stroke OKLCH `L+0.2` → `#56B19F`; light base already bright) |
+| `mte2` | `#985000` | `#FFC995` | PIPE MTE2 |
+| `mte1` | `#885C00` | `#FFC9A7` | PIPE MTE1; yellow/gold (dark) / peach (light) event blocks |
+| `fixp` | `#586C0C` | `#B9CF86` | PIPE FixP (olive) |
+| `mte3` | `#A44830` | `#FFC9B6` | PIPE MTE3 (rust / peach-salmon) |
+| `scalar` | `#1A743E` | `#5BEF8F` | PIPE Scalar |
+
+Card bars (aside progress): dark `#5EC8D8` / `#5ED8A8`; light `#80D2E9` / `#83D998` (`--pr-color-card-bar-*`).
 
 **Overview chart strokes (bright sparkline):** fill uses the same colour at `fill-opacity ≈ 0.45`. Non-Cube strokes are **not** CSS tokens — `overviewSeriesStroke` / `overviewStrokeHex` in `laneColors.ts` compute OKLCH `L+0.2` from the pipe base at runtime (same perceptual recipe as `eventFill`, smaller step) and bind inline on the SVG paths. **Cube exception:** dedicated blue `#3078F0` (`--pr-color-overview-cube` / `OVERVIEW_CUBE_STROKE`) — lifting pipe `cube` stays cyan, not the sketch blue. **通信** uses `mov` purple as-is (already L ≥ 0.62).
 
@@ -84,6 +133,19 @@ Sampled from the 1130 export's Speed Of Light card ([`1130/RooflineThroughput`](
 | Memory | `#7456A7` | `#7359A614` | `#AD9CC51F` |
 
 The fill paints the achieved portion; the remainder of the 0–100% track is a `-45deg` repeating hatch — `dark 0 2px, light 2px 4px` (4px period, 2px dark / 2px light) — with a `1px` inset ring in the fill colour. Percent labels are white `12px`; axis and row labels are `#999999`.
+
+## Swimlane summary / selection-muted greys
+
+Collapsed-folder **summary** bars and selection-**muted** leaf fills are theme-aware (`summaryEventFill` / `selectionMutedFill` in [`layout.ts`](../../src/swimlane/layout.ts)), not category pastels. Sampled from 1230 `LightTheme_Pipeline` swimlane greys; dark keeps the historical charcoal.
+
+| Role | Dark | Light (1230) | Notes |
+|------|------|--------------|-------|
+| Summary bar fill | `#2C2C2C` | `#D0D0D0` | `SUMMARY_EVENT_FILL` / `_LIGHT` |
+| Summary "N tasks" label | `#555555` | `#777777` | Dimmed ink on the gray fill |
+| Selection-muted fill | `#2C2C2C` | `#D0D0D0` | Non-selected / non-neighbor under an active selection |
+| Selection-muted label | `#969696` | `#777777` | Darker muted ink on light gray for contrast |
+
+Leaf interval fills still follow `LANE_COLOR_HEX` / `LANE_COLOR_HEX_LIGHT` via `setLaneColorTheme`.
 
 ## Swimlane event accents (non-pipe)
 
@@ -105,9 +167,9 @@ AICore utilization coverage plateaus use fixed `AICORE_UTIL_COUNTER_COLOR` `#3B8
 | Source | Hex | Rule |
 |--------|-----|------|
 | Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#3D64AD` | Same as heatmap `HEAT_BLOCK_WITH_DATA` (`MEMORY_UTIL_COUNTER_COLOR`) |
-| PUSHQ queues (`*_PUSHQ_*`) | `#007464` | vector (SIMD kinship) |
-| Unit util (`*_UNIT_UTILIZATION`) | `#1A743E` | scalar |
-| Pipe-tied queues (`*_MTE1/2/3_*`, `*_CUBE_*`, `*_FIXP_*`, …) | matching `LANE_COLOR_HEX` | `colorForThread(process_name)` |
+| PUSHQ queues (`*_PUSHQ_*`) | vector (`#007464` / light `#00F0D5`) | SIMD kinship |
+| Unit util (`*_UNIT_UTILIZATION`) | scalar (`#1A743E` / light `#5BEF8F`) | |
+| Pipe-tied queues (`*_MTE1/2/3_*`, `*_CUBE_*`, `*_FIXP_*`, …) | matching active `LANE_COLOR_HEX*` | `colorForThread(process_name)` |
 | Unknown | `#606060` | default |
 
 No Trace `cname` mapping. Arg-key leaf names are not used for color.
@@ -162,6 +224,10 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-axis-tick: #313131;
   --pr-axis-tick-muted: #313131;
   --pr-axis-band-muted: #1b1b1b;
+  --pr-axis-label: #c8c8c8;
+  --pr-axis-label-muted: #666666;
+  --pr-axis-base-label: #e0e0e0;
+  --pr-axis-base-sep: #666666;
   --pr-asm-mnemonic: #4ec9b0;
   --pr-asm-type: #c586c0;
   --pr-asm-register: #9cdcfe;
@@ -175,10 +241,10 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
 ## Rules
 
 1. Same `colorKey` must match across PIPE aside bars, overview series, and swimlane **event** fills when category is known.
-2. **Gutter utilization bars** use threshold fills only: util &lt; 0.5 → `rgba(231,67,74,0.4)`, util ≥ 0.5 → `rgba(255,255,255,0.08)` — not `colorKey` / pipe category hues. Both are translucent so the track hatch reads through; over the hatch they resolve to roughly `#763437` and `#3d3d3d`. Track radius `4px`. Midline dash at 50% track width: `1px dashed rgba(255,255,255,0.1)`.
+2. **Gutter utilization bars** use threshold fills only (`--pr-util-fill-low` / `--pr-util-fill-high`) — not `colorKey` / pipe category hues. Dark: util &lt; 0.5 → `rgba(231,67,74,0.4)`, util ≥ 0.5 → `rgba(255,255,255,0.08)` on track `#2A2A2A` / hatch `#3A3A3A` (reads ~`#763437` / `#3D3D3D`). Light (1230): same red low-fill; high-fill `rgba(0,0,0,0.08)` on track `#F2F2F2` / hatch `#E8E8E8` (reads ~`#EBAAAD` / `#DADADA`). Track radius `4px`. Midline dash at 50%: `--pr-util-midline` (dark white 10%, light black 10%). Lane name / util-% inks: `--pr-gutter-name` / `--pr-gutter-util-pct` (`#B0B0B0` dark; `#191919` / `#777777` light).
 3. Unknown swimlane category → neutral gray (`#606060`), not a random hue.
 4. **Axis muting is a band, not a tick color.** Ticks are `--pr-axis-tick` everywhere; the region outside the overview brush window is painted `--pr-axis-band-muted` behind them. `--pr-axis-tick-muted` therefore resolves to the same value as `--pr-axis-tick` by default and exists only as a host override hook.
-5. **`--pr-surface-raised`** is the fill for chrome floating above a panel: event tooltip, OP selector menu, display-control popover. Use the token rather than repeating `#363636`. Hover/active-item fill on that chrome uses **`--pr-surface-hover`** (`#424242`), never `--pr-divider` (a separator token).
+5. **`--pr-surface-raised`** is the fill for chrome floating above a panel: event tooltip, OP selector menu, display-control popover. Use the token rather than repeating `#363636`. Hover/active-item fill on that chrome uses **`--pr-surface-hover`** (`#424242`), never `--pr-divider` (a separator token). Teleport floating chrome into `.pr-root` (`resolvePrRootPortal`) so light `[data-theme='light']` tokens inherit — do not leave tips on bare `body` where only `:root` dark vars apply.
 6. **Event states are derived, never palette entries.** One base colour per lane; `eventFill()` offsets it in OKLCH — `hover` and `selected` both `L+0.33`, with `selected` also `C×1.05` — and selection keeps the 2px white ring over the result. Hardcoding a second hue per lane is what produced the AC-08 defect, where hover and selection read as one state. Label colour follows from the fill (`L > 0.6` → dark), so it never needs picking either; both lifts cross that threshold, so labels invert under the pointer. A hovered block is exempt from the selection dim so that dark text on a light fill is not washed to mud.
 7. Changing tokens requires updating this file and visual fixtures in the same PR.
 

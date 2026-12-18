@@ -180,7 +180,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
   padding: 4px 16px 10px;
   border: 0;
   background: transparent;
-  color: #6c6c6c;
+  color: var(--pr-text-muted, #6c6c6c);
   cursor: pointer;
 }
 
@@ -189,7 +189,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
 }
 
 .pr-hints__expander:hover {
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
 }
 
 .pr-hints__expander-bar {
@@ -224,7 +224,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-hints__body {
@@ -251,7 +251,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
   height: 24px;
   box-sizing: border-box;
   padding: 4px 16px;
-  background: rgba(38, 38, 38, 1); /* #262626 */
+  background: var(--pr-bg-panel, #262626);
   border-radius: 8px 8px 0 0;
 }
 
@@ -259,7 +259,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
 .pr-hints-table__msg-col,
 .pr-hints-table__line-col,
 .pr-hints-table__pc-col {
-  color: rgba(153, 153, 153, 1); /* #999999 */
+  color: var(--pr-text-muted, #999999);
   font-size: 12px;
   font-weight: 400;
   line-height: 14px;
@@ -278,12 +278,12 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
   min-height: 32px;
   box-sizing: border-box;
   padding: 6px 16px;
-  background: rgba(31, 31, 31, 1); /* #1F1F1F */
-  box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  background: var(--pr-bg-deep);
+  box-shadow: 0 1px 0 0 var(--pr-tip-border, rgba(255, 255, 255, 0.05));
 }
 
 .pr-hints-table__row:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--pr-surface-hover, rgba(255, 255, 255, 0.02));
 }
 
 /* Column flex bases — identical on header and body so columns align.
@@ -311,7 +311,7 @@ function formatPc(pc: PerformanceHintItem['pc'] | null, locale?: string): string
   display: flex;
   flex-direction: row;
   align-items: center;
-  color: rgba(230, 230, 230, 1); /* #E6E6E6 */
+  color: var(--pr-text, #e6e6e6);
   font-size: 13px;
   font-weight: 400;
   line-height: 20px;

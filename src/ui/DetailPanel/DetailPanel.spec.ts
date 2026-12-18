@@ -115,7 +115,9 @@ describe('DetailPanel', () => {
     // stretching the row is what drops it onto the rule below.
     expect(src).toMatch(/\.pr-detail-panel__head\s*\{[^}]*align-items:\s*stretch/);
     expect(src).toMatch(/\.pr-detail-panel__head\s*\{[^}]*border-bottom:\s*1px solid/);
-    expect(src).toMatch(/\.pr-detail-panel__tab\s*\{[^}]*border-bottom:\s*2px solid #fff/);
+    expect(src).toMatch(
+      /\.pr-detail-panel__tab\s*\{[^}]*border-bottom:\s*2px solid var\(--pr-text/,
+    );
     expect(src).not.toMatch(/\.pr-detail-panel__tab\s*\{[^}]*padding-bottom/);
   });
 

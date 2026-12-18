@@ -65,6 +65,8 @@ const props = withDefaults(
     gutterWidth?: number;
     preferRenderer?: 'auto' | 'webgl' | 'canvas';
     locale?: string;
+    /** Report colour scheme — overview strokes follow `setLaneColorTheme` (#395). */
+    theme?: 'light' | 'dark';
     gutterMetricByCard?: Record<string, GutterMetric>;
     gutterMetricOptionsByCard?: Record<string, GutterMetric[]>;
   }>(),
@@ -80,6 +82,7 @@ const props = withDefaults(
     gutterWidth: undefined,
     preferRenderer: undefined,
     locale: undefined,
+    theme: 'dark',
     gutterMetricByCard: undefined,
     gutterMetricOptionsByCard: undefined,
   },
@@ -691,6 +694,7 @@ defineExpose({
       :cursor-x-ratio="cursor?.xRatio ?? null"
       :cursor-snapped="cursor?.snapped ?? false"
       :locale="locale"
+      :theme="theme"
       :collapse-anim="collapseAnim"
       :gutter-metric-by-card="gutterMetricByCard"
       :gutter-metric-options-by-card="gutterMetricOptionsByCard"
@@ -758,9 +762,10 @@ defineExpose({
 .pr-time-axis {
   position: relative;
   height: 20px;
-  color: #c8c8c8;
-  background: var(--pr-bg-panel, #262626);
-  border-bottom: 1px solid #3a3a3a;
+  color: var(--pr-axis-label, #c8c8c8);
+  /* Same `--pr-axis-track` as overview (both timestamp rows white in light). */
+  background: var(--pr-axis-track, #1f1f1f);
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
   flex: 0 0 auto;
   cursor: pointer;
   /* Visible so raised cursor / outside Δt pills are not clipped; AxisRuler clips itself. */
@@ -807,9 +812,9 @@ defineExpose({
 }
 
 .pr-gutter--axis-spacer {
-  border-bottom: 1px solid #3a3a3a;
-  background: #1f1f1f;
-  border-right: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
+  background: var(--pr-bg-deep);
+  border-right: 1px solid var(--pr-border-gutter, #3a3a3a);
 }
 
 .pr-swim-row.pr-swim-row--overview .pr-gutter--axis-spacer {

@@ -24,14 +24,14 @@ withDefaults(
   width: 16px;
   height: 16px;
   display: inline-block;
-  color: #a8a8a8;
+  color: var(--pr-chevron, #a8a8a8);
   background-color: currentColor;
   -webkit-mask: url('./icons/pushpin.svg') center / contain no-repeat;
   mask: url('./icons/pushpin.svg') center / contain no-repeat;
 }
 
 .pr-pin--filled {
-  color: #4a90e2;
+  color: var(--pr-playhead, #4a90e2);
   -webkit-mask-image: url('./icons/pushpin-fill.svg');
   mask-image: url('./icons/pushpin-fill.svg');
 }

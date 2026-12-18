@@ -224,8 +224,8 @@ describe('RooflinePanel', () => {
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*display:\s*grid/s);
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*padding-bottom:\s*8px/s);
     expect(src).not.toMatch(/\.pr-roofline__legend\s*\{[^}]*overflow-x:/s);
-    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*#c4c4c4/s);
-    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*#8a8a8a/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*var\(--pr-axis-label, #c4c4c4\)/s);
+    expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*var\(--pr-text-muted, #8a8a8a\)/s);
     // max(2 AIV, 1 AIC) → two shared item columns (nth swatches align).
     const grid = legend.get('.pr-roofline__legend');
     expect(grid.attributes('style') ?? '').toMatch(/repeat\(2,\s*max-content\)/);
@@ -531,7 +531,8 @@ describe('RooflinePanel', () => {
     expect(document.querySelector('[data-testid="roofline-tooltip"]')).toBeNull();
     // Tip is teleported / fixed — not an in-card reserved band under the SVG.
     const src = (await import('./RooflinePanel.vue?raw')).default as string;
-    expect(src).toContain('<Teleport to="body">');
+    expect(src).toContain('<Teleport :to="portalTarget">');
+    expect(src).toContain('resolvePrRootPortal');
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*position:\s*fixed/s);
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*max-width:\s*280px/s);
     expect(src).toMatch(

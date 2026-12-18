@@ -740,7 +740,7 @@ defineExpose({
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
-  background: var(--pr-bg-deep, #1f1f1f);
+  background: var(--pr-src-bg-deep, #1f1f1f);
 }
 
 .pr-src-diff:focus-visible {
@@ -755,7 +755,7 @@ defineExpose({
   min-height: 0;
   gap: 12px;
   padding: 0 12px;
-  background: var(--pr-bg-deep, #1f1f1f);
+  background: var(--pr-src-bg-deep, #1f1f1f);
 }
 
 .pr-src-diff__pane {
@@ -774,7 +774,7 @@ defineExpose({
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 12px;
 }
 
@@ -788,12 +788,12 @@ defineExpose({
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #317af7;
+  color: var(--pr-src-accent, #317af7);
   cursor: pointer;
 }
 
 .pr-src-diff__empty-btn:hover:not(:disabled) {
-  color: #5291ff;
+  color: var(--pr-topo-accent-hover, #5291ff);
 }
 
 .pr-src-diff__empty-btn:focus-visible {

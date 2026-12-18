@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { SwimEvent } from '../../domain/types';
 import { t } from '../../i18n';
+import { resolvePrRootPortal } from '../chromeTheme';
 
 export interface ContextMenuContext {
   x: number;
@@ -40,6 +41,12 @@ const menuRef = ref<HTMLElement | null>(null);
 const menuStyle = ref<Record<string, string>>({ position: 'fixed', visibility: 'hidden' });
 const activeIndex = ref(-1);
 let restoreFocusEl: HTMLElement | null = null;
+/** Land menu inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+function syncPortal() {
+  portalTarget.value = resolvePrRootPortal(document.querySelector('.pr-root'));
+}
+onMounted(syncPortal);
 
 const items = computed(() => {
   const result: { command: ContextMenuCommand; label: string; shortcut?: string }[] = [];
@@ -138,6 +145,7 @@ watch(
   () => props.context,
   async (ctx) => {
     if (ctx) {
+      syncPortal();
       activeIndex.value = -1;
       unbindListeners();
       restoreFocusEl = document.activeElement as HTMLElement | null;
@@ -160,7 +168,7 @@ onBeforeUnmount(unbindListeners);
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="portalTarget">
     <div
       v-if="context && items.length"
       class="pr-ctx-scrim"

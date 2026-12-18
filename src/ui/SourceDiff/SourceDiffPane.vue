@@ -2,76 +2,107 @@
 import { cssRowHeight } from '../SourceView/editorTableSync';
 import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
 
-/** Diff canvas fill; #1a1a1a is the metrics body fill (--pr-src-bg-body). */
-const SUDU_EDITOR_BG = { r: 0x1a, g: 0x1a, b: 0x1a };
-const EDITOR_BG_HEX = `#${SUDU_EDITOR_BG.r.toString(16).padStart(2, '0')}${SUDU_EDITOR_BG.g
-  .toString(16)
-  .padStart(2, '0')}${SUDU_EDITOR_BG.b.toString(16).padStart(2, '0')}`;
-
-/** Neutral band for theme 13/14 while a row is current; not a diff tone. */
-const CURRENT_LINE_HEX = '#2a2a2a';
-
-/** Band colors for the pane's own SideDiff view; 11 pins the diff canvas fill. */
-const DIFF_EDITOR_THEME_BASE = {
-  baseTheme: 'dark' as const,
-  editorFont: { ...SOURCE_TAB_EDITOR_FONT, size: 12 },
-  11: EDITOR_BG_HEX,
-  // Left = current, right = baseline: left-only is added (green), right-only removed (red).
-  // Muted greens mirror the red/#472628 lightness so bands stay in the dark palette.
-  15: '#224332',
-  17: '#432224',
-  // 23 is the edited-region band for a changed row both files have.
-  23: '#463520',
-  // 24 is the edited-token overlay; match 23 so word bands cannot keep the default blue.
-  24: '#463520',
-  // 46-49 are the current-line variants of 15/17/23/24: the library maps them to
-  // $currentLineDeletedBg/$currentLineInsertedBg/$currentLineEditedBg/$currentLineEdited2Bg
-  // and sets their ...Explicit flags. The code map reads 25/26/27 ($codeMapBg) instead.
-  // Each theme below defines them: idle repeats the band values, the caret theme lightens them.
-  // Keys 19 and 21 are the LineNumber colours; key 20 is inert in the pinned build.
-  19: '#575757',
-  21: '#575757',
-};
-
 /**
- * Boot / idle: pin current-line indices to EditorBackground so Diff does not look
- * like line 1 is selected. 46-49 repeat the band colours, so no caret band shows.
- * Do not mutate.
+ * Diff canvas themes — dark matches `--pr-src-bg-body` `#1a1a1a` + muted band
+ * hexes; light matches 1230 Source / `--pr-src-row-*` pastels (#395).
+ * Keys: 11 editor bg; 13/14 current-line; 15/17/23/24 band fills; 46–49 caret
+ * band variants; 19/21 line numbers.
  */
-const DIFF_EDITOR_THEME = {
-  ...DIFF_EDITOR_THEME_BASE,
-  13: EDITOR_BG_HEX,
-  14: EDITOR_BG_HEX,
-  46: '#224332',
-  47: '#432224',
-  48: '#463520',
-  49: '#463520',
+type DiffEditorTheme = {
+  baseTheme: 'dark' | 'light';
+  editorFont: typeof SOURCE_TAB_EDITOR_FONT & { size: number };
+  [key: number]: string | typeof SOURCE_TAB_EDITOR_FONT | 'dark' | 'light';
 };
 
-/**
- * After Navigate By / click: a neutral caret band marks the current line. 46-49
- * are the lighter current-line variants, each adding 0x14 per channel so a marked
- * diff row reads lighter than its band.
- */
-const DIFF_EDITOR_THEME_CARET = {
-  ...DIFF_EDITOR_THEME_BASE,
-  13: CURRENT_LINE_HEX,
-  14: CURRENT_LINE_HEX,
-  46: '#365746',
-  47: '#573638',
-  48: '#5a4934',
-  49: '#5a4934',
-};
-
-/**
- * Blanked placeholder side: the canvas paints no text, so its gutter numbers
- * would label rows that are not source. 19 and 21 are the LineNumber colours; key 20 is inert.
- */
-const BLANKED_GUTTER_THEME = {
-  ...DIFF_EDITOR_THEME,
-  19: EDITOR_BG_HEX,
-  21: EDITOR_BG_HEX,
-};
+function buildDiffThemes(light: boolean): {
+  idle: DiffEditorTheme;
+  caret: DiffEditorTheme;
+  blanked: DiffEditorTheme;
+} {
+  const editorFont = { ...SOURCE_TAB_EDITOR_FONT, size: 12 };
+  if (light) {
+    const bg = '#ffffff';
+    const current = '#e8f0fe';
+    const added = '#e8f5e8';
+    const removed = '#fce8e8';
+    const modified = '#f5eedc';
+    const lineNum = '#999999';
+    // Caret variants deepen the pastel so the marked row still reads on white.
+    const base = {
+      baseTheme: 'light' as const,
+      editorFont,
+      11: bg,
+      15: added,
+      17: removed,
+      23: modified,
+      24: modified,
+      19: lineNum,
+      21: lineNum,
+    };
+    const idle: DiffEditorTheme = {
+      ...base,
+      13: bg,
+      14: bg,
+      46: added,
+      47: removed,
+      48: modified,
+      49: modified,
+    };
+    return {
+      idle,
+      caret: {
+        ...base,
+        13: current,
+        14: current,
+        46: '#d4ecd4',
+        47: '#f5d0d0',
+        48: '#ebe0c0',
+        49: '#ebe0c0',
+      },
+      blanked: { ...idle, 19: bg, 21: bg },
+    };
+  }
+  const bg = '#1a1a1a';
+  const current = '#2a2a2a';
+  const added = '#224332';
+  const removed = '#432224';
+  const modified = '#463520';
+  const lineNum = '#575757';
+  // Caret variants add 0x14 per channel so a marked diff row reads lighter.
+  const base = {
+    baseTheme: 'dark' as const,
+    editorFont,
+    11: bg,
+    15: added,
+    17: removed,
+    23: modified,
+    24: modified,
+    19: lineNum,
+    21: lineNum,
+  };
+  const idle: DiffEditorTheme = {
+    ...base,
+    13: bg,
+    14: bg,
+    46: added,
+    47: removed,
+    48: modified,
+    49: modified,
+  };
+  return {
+    idle,
+    caret: {
+      ...base,
+      13: current,
+      14: current,
+      46: '#365746',
+      47: '#573638',
+      48: '#5a4934',
+      49: '#5a4934',
+    },
+    blanked: { ...idle, 19: bg, 21: bg },
+  };
+}
 
 interface DiffMeasurement {
   rowHeightCss: number;
@@ -180,6 +211,7 @@ import type { ITextDiffModel } from '@sudu-ide/code-review';
 import type { SourceFileModel, SourceLineMetrics } from '../../domain/types';
 import { isMissingSourceEmbed, withoutMissingSourceBanner } from '../../adapters/sourceCorrelation/resolveSourceFile';
 import { t } from '../../i18n';
+import { resolvePrRootPortal } from '../chromeTheme';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -255,7 +287,6 @@ const props = withDefaults(
 
 /** Blanked placeholder side: the gutter must not number rows the canvas hides. */
 const blankedGutter = computed(() => isMissingSourceEmbed(props.metrics.text));
-const idleTheme = computed(() => (blankedGutter.value ? BLANKED_GUTTER_THEME : DIFF_EDITOR_THEME));
 /** View row whose caret the canvas actually painted; null when no source line sits there. */
 const paintedViewRow = ref<number | null>(null);
 /** Last view row passed to applyCurrentViewRow, so a repeat writes nothing. */
@@ -275,6 +306,18 @@ const domId = useId().replace(/:/g, '');
 const containerId = `pr-src-diff-${domId}`;
 const noContentHintId = `${containerId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
+/** Re-apply SideDiff theme when `.pr-root[data-theme]` flips. */
+let themeAttrObserver: MutationObserver | null = null;
+const reportThemeTick = ref(0);
+function reportIsLight(): boolean {
+  void reportThemeTick.value;
+  return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light';
+}
+const diffThemes = computed(() => buildDiffThemes(reportIsLight()));
+const idleTheme = computed(() =>
+  blankedGutter.value ? diffThemes.value.blanked : diffThemes.value.idle,
+);
+const caretTheme = computed(() => diffThemes.value.caret);
 
 function focusIsLocal(): boolean {
   const viewRoot = rootEl.value?.closest('.pr-src-diff') ?? rootEl.value;
@@ -335,7 +378,7 @@ function applyTheme(sideDiff: SideDiffView, theme: Parameters<SideDiffView['setT
 
 /** Write the caret theme for a row, or the idle theme for null, and track that row. */
 function setRowTheme(sideDiff: SideDiffView, row1: number | null): void {
-  applyTheme(sideDiff, row1 != null ? DIFF_EDITOR_THEME_CARET : idleTheme.value);
+  applyTheme(sideDiff, row1 != null ? caretTheme.value : idleTheme.value);
   caretThemeRow = row1;
 }
 
@@ -1254,7 +1297,24 @@ watch(
   },
 );
 
+/** Report theme flip: rewrite the live SideDiff palette (idle or caret). */
+watch(idleTheme, () => {
+  if (!view) return;
+  setRowTheme(view, caretThemeRow);
+});
+
+/** Land copy menu inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+
 onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(rootEl.value);
+  const root = rootEl.value?.closest('.pr-root');
+  if (root) {
+    themeAttrObserver = new MutationObserver(() => {
+      reportThemeTick.value += 1;
+    });
+    themeAttrObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  }
   window.addEventListener('resize', onViewportResize);
   window.addEventListener('pointermove', onEditorPointerMove);
   window.addEventListener('pointerup', onEditorPointerUp);
@@ -1264,6 +1324,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
   closeCopyMenu();
   window.removeEventListener('resize', onViewportResize);
   window.removeEventListener('pointermove', onEditorPointerMove);
@@ -1502,7 +1564,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
         />
       </div>
     </div>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="copyMenu"
         ref="copyMenuEl"
@@ -1533,7 +1595,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   min-width: 0;
   min-height: 0;
   height: 100%;
-  background: var(--pr-bg-deep, #1f1f1f);
+  background: var(--pr-src-bg-deep, #1f1f1f);
   /* Head and body share one split; the head table must line up with the code plane. */
   --pr-src-editor-ratio: 55.5%;
 }
@@ -1551,10 +1613,10 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
 }
 
 .pr-src-diff-pane__bar {
-  /* v930 sketch pane bar: 5% white pills, no border, #999 text. */
-  --pr-src-pill-bg: #ffffff0d;
+  /* Pill chrome inherits `--pr-src-*` from `.pr-root` (#395 light). */
+  --pr-src-pill-bg: var(--pr-src-bg-control, #ffffff0d);
   --pr-src-pill-border: transparent;
-  --pr-src-pill-text: #999999;
+  --pr-src-pill-text: var(--pr-src-label, #999999);
   --pr-src-pill-radius: 4px;
 }
 
@@ -1569,8 +1631,8 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  /* Same 2px frame as SourceView so focused and unfocused panes keep one geometry. */
-  border: 2px solid transparent;
+  /* Same divider/accent 2px frame as SourceView so focused and unfocused panes keep one geometry. */
+  border: 2px solid var(--pr-divider, #3a3a3a);
   border-radius: 6px;
   overflow: hidden;
   background: var(--pr-src-bg-body, #1a1a1a);
@@ -1585,8 +1647,8 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   display: flex;
   flex: 0 0 auto;
   overflow: hidden;
-  background: #2a2a2a;
-  border-bottom: 1px solid #353535;
+  background: var(--pr-src-bg-header, #2a2a2a);
+  border-bottom: 1px solid var(--pr-src-border, #353535);
   border-radius: 6px 6px 0 0;
 }
 
@@ -1601,7 +1663,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  border-left: 1px solid #2a2a2a;
+  border-left: 1px solid var(--pr-src-border-soft, #2a2a2a);
   /* Reserve the body scrollbar width, or header and body columns drift by 12px.
      The measured gutter wins when the browser ignores `::-webkit-scrollbar`. */
   padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
@@ -1621,18 +1683,18 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   font-size: var(--pr-src-font-size, 11px);
   font-weight: 400;
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 .pr-src-diff-pane__head-table th {
   padding: 0 8px;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   text-align: left;
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 .pr-src-diff-pane__head-table th:last-child {
@@ -1692,18 +1754,18 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: #555555;
+  background: var(--pr-src-resize-rail, #555555);
   pointer-events: none;
 }
 
 .pr-src-diff-pane__col-resize:hover,
 .pr-src-diff-pane__col-resize:active {
-  background: rgba(48, 120, 240, 0.2);
+  background: color-mix(in srgb, var(--pr-src-accent, #3078f0) 20%, transparent);
 }
 
 .pr-src-diff-pane__col-resize:hover::before,
 .pr-src-diff-pane__col-resize:active::before {
-  background: #3078f0;
+  background: var(--pr-src-accent, #3078f0);
   width: 2px;
 }
 
@@ -1720,7 +1782,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   box-sizing: border-box;
   flex: 1 1 0;
   /* Divider between the code plane and the metrics plane, on the metrics side. */
-  border-left: 1px solid #2a2a2a;
+  border-left: 1px solid var(--pr-src-border-soft, #2a2a2a);
 }
 
 .pr-src-diff-pane__code {
@@ -1748,7 +1810,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 12px;
 }
 
@@ -1776,12 +1838,12 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #317af7;
+  color: var(--pr-src-accent, #317af7);
   cursor: pointer;
 }
 
 .pr-src-diff__empty-btn:hover:not(:disabled) {
-  color: #5291ff;
+  color: var(--pr-topo-accent-hover, #5291ff);
 }
 
 .pr-src-diff__empty-btn:focus-visible {
@@ -1808,8 +1870,8 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
   padding: 0 10px;
   border: 0;
   border-radius: 4px;
-  background: #363636;
-  color: #b3b3b3;
+  background: var(--pr-src-bg-control, #363636);
+  color: var(--pr-src-label, #b3b3b3);
   font-family: inherit;
   font-size: 13px;
   overflow: hidden;
@@ -1825,7 +1887,7 @@ defineExpose({ setScrollDevice, scrollToRow, focusCurrentRow, requestFocusAfterB
 }
 
 .pr-src-diff-pane__workspace-pick:hover {
-  background: #404040;
+  background: var(--pr-surface-hover, #404040);
 }
 
 .pr-src-diff-pane__error {

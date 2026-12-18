@@ -49,6 +49,8 @@ import {
 import { counterTipRows } from '../../../../adapters/counterTracksEmulate';
 import { counterMarkerLocalGeometry } from '../../../counterHoverMarkers';
 import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../../../swimlane/CanvasSwimlaneRenderer';
+import { readChromeTheme, type ReportTheme } from '../../../chromeTheme';
+import { setLaneColorTheme } from '../../../../domain/laneColors';
 import {
   bindWindowPointerDrag,
   measureResizeMinSpan,
@@ -1046,9 +1048,29 @@ function flushPaint(): void {
   paintFrame();
 }
 
+/** Last theme baked into `rebuildLayout` lane hexes (module theme may already match). */
+let appliedLaneTheme: ReportTheme | null = null;
+
+/** Push `.pr-root` chrome + category palette into canvas/WebGL (#395 light theme). */
+function syncChrome(): void {
+  const root = wrapRef.value?.closest?.('.pr-root') ?? wrapRef.value;
+  const theme: ReportTheme =
+    root?.getAttribute?.('data-theme') === 'light' ? 'light' : 'dark';
+  setLaneColorTheme(theme);
+  if (appliedLaneTheme !== theme) {
+    appliedLaneTheme = theme;
+    // Lane hexes are baked in rebuildLayout — force a model pass so pastels apply.
+    if (attached && props.model) applyViewState(true);
+  }
+  const chrome = readChromeTheme(wrapRef.value);
+  backend.setChrome(chrome);
+  overlay.setChrome(chrome);
+}
+
 function paintFrame(): void {
   if (lastDeviceW < 1 || lastDeviceH < 1) return;
   applyLiveScrollHint(laneScrollEasing);
+  syncChrome();
   backend.render();
   if (useWebGl.value) overlay.render();
 }
@@ -4108,7 +4130,7 @@ defineExpose({
   height: 100%;
   min-height: 160px;
   overflow: hidden;
-  background: #1f1f1f;
+  background: var(--pr-bg-deep);
 }
 
 .pr-swim-canvas-sizer {

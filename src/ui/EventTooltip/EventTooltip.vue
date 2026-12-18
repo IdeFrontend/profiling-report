@@ -105,10 +105,10 @@ const isInstantTick = computed(() => props.event.duration === 0);
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -136,7 +136,7 @@ const isInstantTick = computed(() => props.event.duration === 0);
 }
 
 .pr-tooltip[data-testid='event-tooltip'] .pr-tooltip__lane {
-  color: #969696;
+  color: var(--pr-text-muted, #969696);
   margin-top: -2px;
   margin-bottom: 4px;
 }

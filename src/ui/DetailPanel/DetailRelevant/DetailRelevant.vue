@@ -287,7 +287,7 @@ function sideHeight(count: number): number {
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: #e0e0e0;
+  color: var(--pr-text, #e0e0e0);
 }
 
 .pr-detail-relevant__toolbar {
@@ -304,7 +304,7 @@ function sideHeight(count: number): number {
   gap: 2px;
   padding: 2px;
   border-radius: 6px;
-  background: #313131;
+  background: var(--pr-detail-mode-track, #313131);
 }
 
 .pr-detail-relevant__mode {
@@ -315,13 +315,13 @@ function sideHeight(count: number): number {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   cursor: pointer;
 }
 
 .pr-detail-relevant__mode--active {
-  background: #464646;
-  color: #e6e6e6;
+  background: var(--pr-detail-mode-active, #464646);
+  color: var(--pr-text, #e6e6e6);
 }
 
 
@@ -329,7 +329,7 @@ function sideHeight(count: number): number {
 
 .pr-detail-relevant__empty {
   margin: 0;
-  color: #888;
+  color: var(--pr-text-muted, #888);
   font-size: 12px;
 }
 
@@ -383,7 +383,7 @@ function sideHeight(count: number): number {
   display: flex;
   flex-direction: column;
   gap: var(--pr-chip-gap);
-  color: #7a7a7a;
+  color: var(--pr-axis-label, #7a7a7a);
 }
 
 .pr-detail-relevant__links svg {
@@ -397,7 +397,7 @@ function sideHeight(count: number): number {
   align-items: center;
   gap: 6px;
   min-height: 18px;
-  color: #a0a0a0;
+  color: var(--pr-text-muted, #a0a0a0);
   font-size: 12px;
 }
 
@@ -412,8 +412,8 @@ function sideHeight(count: number): number {
   height: 18px;
   padding: 0 4px;
   border-radius: 9px;
-  background: #3c3c3c;
-  color: #cfcfcf;
+  background: var(--pr-detail-chip-fill, #3c3c3c);
+  color: var(--pr-text, #cfcfcf);
   font-size: 11px;
 }
 
@@ -429,8 +429,8 @@ function sideHeight(count: number): number {
   border-radius: 4px;
   line-height: 18px;
   text-align: center;
-  background: #3c3c3c;
-  color: #cfcfcf;
+  background: var(--pr-detail-chip-fill, #3c3c3c);
+  color: var(--pr-text, #cfcfcf);
   font-size: 12px;
   max-width: 100%;
   overflow: hidden;

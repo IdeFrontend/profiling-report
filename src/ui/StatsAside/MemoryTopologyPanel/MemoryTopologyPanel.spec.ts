@@ -133,6 +133,14 @@ describe('MemoryTopologyPanel', () => {
     );
   });
 
+  it('light theme (#395): panel / bar use theme tokens; chrome remaps via topoChromeTheme', async () => {
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo\s*\{[^}]*background:\s*var\(--pr-bg-panel/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar/s);
+    expect(src).toContain('remapTopologyChromeForLight');
+    expect(src).toContain('topoChromeTheme');
+  });
+
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {
     const wrapper = mount(MemoryTopologyPanel, {
       props: { model, selectableUnits: true, selectedUnit: 'ub' },
