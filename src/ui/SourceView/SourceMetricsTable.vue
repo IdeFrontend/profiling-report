@@ -1424,11 +1424,11 @@ tr:hover td {
 }
 
 .pr-src-metrics__tip--simd {
-  background: #262626;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--pr-surface-raised, #262626);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-title {
@@ -1440,7 +1440,7 @@ tr:hover td {
 
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-title {
   font-weight: 400;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-table {
@@ -1494,7 +1494,7 @@ tr:hover td {
 
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-metric,
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-value {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-swatch {

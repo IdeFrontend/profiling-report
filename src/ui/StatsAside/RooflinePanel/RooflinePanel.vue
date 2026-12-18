@@ -1319,7 +1319,7 @@ onBeforeUnmount(() => {
               :rx="KNEE_RX"
               :ry="KNEE_RX"
               :fill="s.color"
-              :stroke="isSelected('knee', s.id) ? '#ffffff' : s.color"
+              :stroke="isSelected('knee', s.id) ? 'var(--pr-text, #ffffff)' : s.color"
               pointer-events="none"
             />
           </g>
@@ -1561,7 +1561,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-roofline__legend-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--pr-scrollbar-thumb, #5a5a5a);
   border-radius: 3px;
 }
 
@@ -1828,7 +1828,7 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   padding-right: 34px;
   /* Chart stays visible through a pinned tip. Text stays opaque. */
-  background: rgba(54, 54, 54, 0.72);
+  background: color-mix(in srgb, var(--pr-surface-raised, #363636) 72%, transparent);
 }
 
 .pr-roofline-tip__copy {
@@ -1845,13 +1845,13 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #e8e8e8;
+  color: var(--pr-text-muted, #e8e8e8);
   cursor: pointer;
 }
 
 .pr-roofline-tip__copy:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--pr-text, #ffffff) 8%, transparent);
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-roofline-tip__copy:focus-visible {

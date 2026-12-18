@@ -8,10 +8,16 @@ import { SOURCE_TAB_EDITOR_FONT } from '../SourceView/sourceFonts';
  * Keys: 11 editor bg; 13/14 current-line; 15/17/23/24 band fills; 46–49 caret
  * band variants; 19/21 line numbers.
  */
+type DiffEditorFont = {
+  family: string;
+  size: number;
+  weight: number;
+};
+
 type DiffEditorTheme = {
   baseTheme: 'dark' | 'light';
-  editorFont: typeof SOURCE_TAB_EDITOR_FONT & { size: number };
-  [key: number]: string | typeof SOURCE_TAB_EDITOR_FONT | 'dark' | 'light';
+  editorFont: DiffEditorFont;
+  [key: number]: string | DiffEditorFont | 'dark' | 'light';
 };
 
 function buildDiffThemes(light: boolean): {
@@ -19,7 +25,7 @@ function buildDiffThemes(light: boolean): {
   caret: DiffEditorTheme;
   blanked: DiffEditorTheme;
 } {
-  const editorFont = { ...SOURCE_TAB_EDITOR_FONT, size: 12 };
+  const editorFont = { ...SOURCE_TAB_EDITOR_FONT, size: 12 as const };
   if (light) {
     const bg = '#ffffff';
     const current = '#e8f0fe';

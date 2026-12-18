@@ -38,15 +38,18 @@ const emit = defineEmits<{
 }>();
 
 const menuRef = ref<HTMLElement | null>(null);
+/** Anchor stays in the mount tree (outside Teleport) so closest `.pr-root` is this report. */
+const hostRef = ref<HTMLElement | null>(null);
 const menuStyle = ref<Record<string, string>>({ position: 'fixed', visibility: 'hidden' });
 const activeIndex = ref(-1);
 let restoreFocusEl: HTMLElement | null = null;
 /** Land menu inside `.pr-root` so light `--pr-*` tokens resolve. */
 const portalTarget = ref<string | HTMLElement>('body');
 function syncPortal() {
-  portalTarget.value = resolvePrRootPortal(document.querySelector('.pr-root'));
+  portalTarget.value = resolvePrRootPortal(hostRef.value);
 }
 onMounted(syncPortal);
+watch(hostRef, syncPortal);
 
 const items = computed(() => {
   const result: { command: ContextMenuCommand; label: string; shortcut?: string }[] = [];
@@ -168,6 +171,12 @@ onBeforeUnmount(unbindListeners);
 </script>
 
 <template>
+  <span
+    ref="hostRef"
+    class="pr-ctx-host"
+    hidden
+    aria-hidden="true"
+  />
   <Teleport :to="portalTarget">
     <div
       v-if="context && items.length"

@@ -124,7 +124,7 @@ function suduEditorTheme(opts?: { hideCurrentLine?: boolean }) {
   const light = reportIsLight();
   const bg = light ? SUDU_EDITOR_BG_LIGHT : SUDU_EDITOR_BG_DARK;
   return {
-    baseTheme: (light ? 'light' : 'dark') as const,
+    baseTheme: light ? ('light' as const) : ('dark' as const),
     editorFont: {
       family: SOURCE_TAB_EDITOR_FONT.family,
       size: SOURCE_TAB_EDITOR_FONT.size,

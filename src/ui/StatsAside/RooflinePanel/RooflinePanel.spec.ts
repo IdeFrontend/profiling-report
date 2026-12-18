@@ -536,7 +536,7 @@ describe('RooflinePanel', () => {
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*position:\s*fixed/s);
     expect(src).toMatch(/\.pr-roofline-tip\.pr-tooltip\s*\{[^}]*max-width:\s*280px/s);
     expect(src).toMatch(
-      /\.pr-roofline-tip--pinned\.pr-tooltip\s*\{[^}]*background:\s*rgba\(54,\s*54,\s*54,\s*0\.72\)/s,
+      /\.pr-roofline-tip--pinned\.pr-tooltip\s*\{[^}]*background:\s*color-mix\(in srgb,\s*var\(--pr-surface-raised/s,
     );
     expect(src).not.toMatch(/\.pr-roofline__tip\s*\{/);
 
@@ -1433,7 +1433,7 @@ describe('RooflinePanel', () => {
     await nextTick();
     expect(tip()).toBeTruthy();
     expect(gm().attributes('data-selected')).toBe('true');
-    expect(gm().attributes('stroke')).toBe('#ffffff');
+    expect(gm().attributes('stroke')).toBe('var(--pr-text, #ffffff)');
     await gm().trigger('click', { clientX: 40, clientY: 80 });
     await nextTick();
     expect(tip()).toBeNull();
@@ -1455,7 +1455,7 @@ describe('RooflinePanel', () => {
     expect(kneeMark.attributes('width')).toBe('10');
     expect(kneeG.attributes('data-selected')).toBe('true');
     expect(kneeG.attributes('aria-pressed')).toBe('true');
-    expect(kneeMark.attributes('stroke')).toBe('#ffffff');
+    expect(kneeMark.attributes('stroke')).toBe('var(--pr-text, #ffffff)');
     await l2().trigger('mouseenter', { clientX: 90, clientY: 90 });
     expect(document.querySelectorAll('[data-testid="roofline-tooltip"]')).toHaveLength(2);
     expect(tip()?.getAttribute('data-tip-kind')).toBe('knee');
