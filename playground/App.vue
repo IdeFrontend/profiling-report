@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { emptyReportViewModel, ProfilingReport } from '../src/index';
+import { ProfilingReport } from '../src/index';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
   stressSwimlaneStats,
   type StressSwimlanePreset,
 } from '../src/domain/generateStressSwimlane';
+import { buildStressReportFixture } from './stressReportFixture';
 import type { ReportCapability, ReportViewModel, SwimlaneModel } from '../src/domain/types';
 import {
   createBaselinesHost,
@@ -62,20 +63,12 @@ type PreferRenderer = 'auto' | 'webgl' | 'canvas';
 const status = ref('loading');
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
 const stressModel = shallowRef<SwimlaneModel | null>(null);
-const stressReport = computed<ReportViewModel | null>(() => {
-  const m = stressModel.value;
-  const processes = m?.processes.filter((p) => p.name) ?? [];
-  if (processes.length === 0) return null;
-  const spanUs = ((m?.maxTime ?? 0) - (m?.minTime ?? 0)) / 1000;
-  const taskDurationUs = Number.isFinite(spanUs) && spanUs > 0 ? Math.round(spanUs) : undefined;
-  const operatorRows = processes.map((p) => ({
-    opName: p.name,
-    opType: 'stress',
-    ...(taskDurationUs === undefined ? {} : { taskDurationUs }),
-    gridSize: p.threads.length,
-  }));
-  return { ...emptyReportViewModel(), operatorRows };
-});
+const stressFixture = computed(() =>
+  stressModel.value ? buildStressReportFixture(stressModel.value) : null,
+);
+const stressReport = computed<ReportViewModel | null>(
+  () => stressFixture.value?.report ?? null,
+);
 
 /** Host-managed pack for the synthetic stress swimlane. */
 type HostReportPack = {
@@ -89,6 +82,7 @@ const hostPack = computed<HostReportPack | null>(() => {
     return {
       swimlaneModel: stressModel.value,
       reportModel: stressReport.value ?? undefined,
+      capabilities: stressFixture.value?.capabilities,
     };
   }
   return null;
