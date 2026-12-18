@@ -22,8 +22,8 @@ const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
 
 /**
  * Packs are Git LFS-backed: a checkout without payloads keeps a small text
- * pointer, so tests skip only that exact pointer. Every other file returns
- * raw bytes so corrupt fixtures fail parsing instead of being skipped.
+ * pointer, so tests use `it.skipIf` only for that exact pointer. Every other
+ * file returns raw bytes so corrupt fixtures fail parsing instead of being skipped.
  */
 function readSource(path: string): Uint8Array | null {
   const bytes = new Uint8Array(readFileSync(path));
@@ -41,6 +41,10 @@ function stubFetch(source: Uint8Array) {
   return fetchMock;
 }
 
+const computeBytes = readSource(COMPUTE_REP);
+const emulateBytes = readSource(EMULATE_REP);
+const geluBytes = readSource(GELU_REP);
+
 describe('PR-PLAYGROUND #412 complete samples', () => {
   beforeEach(() => {
     vi.spyOn(adapters, 'ensurePcSamplingSql').mockResolvedValue(undefined);
@@ -51,13 +55,8 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     vi.restoreAllMocks();
   });
 
-  it('compute pack adapts with compute surfaces', () => {
-    const bytes = readSource(COMPUTE_REP);
-    if (!bytes) {
-      console.info('[playground] compute pack test skipped: data/compute.npu-rep is not the Git LFS payload');
-      return;
-    }
-    const adapted = loadReportSource(bytes);
+  it.skipIf(!computeBytes)('compute pack adapts with compute surfaces', () => {
+    const adapted = loadReportSource(computeBytes!);
     expect(adapted.reportModel.profile).not.toBe('emulate');
     expect(adapted.reportModel.speedOfLight).toBeUndefined();
     expect(adapted.capabilities).toEqual(
@@ -96,13 +95,8 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.reportModel.sourceCorrelation?.assembly.lines.length).toBeGreaterThan(0);
   });
 
-  it('emulate pack adapts with real embedded source and SASS', () => {
-    const bytes = readSource(EMULATE_REP);
-    if (!bytes) {
-      console.info('[playground] emulate pack test skipped: data/emulate.npu-rep is not the Git LFS payload');
-      return;
-    }
-    const adapted = loadReportSource(bytes);
+  it.skipIf(!emulateBytes)('emulate pack adapts with real embedded source and SASS', () => {
+    const adapted = loadReportSource(emulateBytes!);
     expect(adapted.reportModel.profile).toBe('emulate');
     expect(adapted.capabilities).toEqual(
       expect.arrayContaining([
@@ -131,15 +125,11 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     );
   });
 
-  it(
+  it.skipIf(!computeBytes)(
     'groups compute/emulate links and keeps secondary smoke controls',
     { timeout: 30_000 },
     async () => {
-      const source = readSource(COMPUTE_REP);
-      if (!source) {
-        console.info('[playground] compute route test skipped: data/compute.npu-rep is not the Git LFS payload');
-        return;
-      }
+      const source = computeBytes!;
       const fetchMock = stubFetch(source);
       window.history.replaceState({}, '', '/?fixture=compute');
       const wrapper = mount(App);
@@ -196,15 +186,11 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     },
   );
 
-  it(
+  it.skipIf(!emulateBytes)(
     'loads emulate through its query route without placeholder masking',
     { timeout: 60_000 },
     async () => {
-      const source = readSource(EMULATE_REP);
-      if (!source) {
-        console.info('[playground] emulate route test skipped: data/emulate.npu-rep is not the Git LFS payload');
-        return;
-      }
+      const source = emulateBytes!;
       const fetchMock = stubFetch(source);
       window.history.replaceState({}, '', '/?fixture=emulate');
       const wrapper = mount(App);
@@ -234,15 +220,11 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     },
   );
 
-  it(
+  it.skipIf(!geluBytes)(
     'loads gelu through its query route with real packed source and SASS',
     { timeout: 60_000 },
     async () => {
-      const source = readSource(GELU_REP);
-      if (!source) {
-        console.info('[playground] gelu route test skipped: data/gelu.npu-rep is not the Git LFS payload');
-        return;
-      }
+      const source = geluBytes!;
       const fetchMock = stubFetch(source);
       window.history.replaceState({}, '', '/?fixture=gelu');
       const wrapper = mount(App);
