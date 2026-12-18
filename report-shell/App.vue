@@ -24,10 +24,9 @@ import {
   postCannbotRequest,
   postCannbotStop,
   postOpenCannwork,
-  postOpenUserGuide,
+  openUserGuide,
   postPerformOptimization,
 } from './embedBridge';
-import { safeExternalHttpUrl } from '../src/ui/userGuide';
 
 declare global {
   interface Window {
@@ -131,9 +130,7 @@ function onOpenCannwork(): void {
 }
 
 function onOpenUserGuide(url: string): void {
-  const safe = safeExternalHttpUrl(url);
-  if (!safe) return;
-  if (!postOpenUserGuide(safe)) window.open(safe, '_blank', 'noopener,noreferrer');
+  openUserGuide(url);
 }
 
 onMounted(() => {
