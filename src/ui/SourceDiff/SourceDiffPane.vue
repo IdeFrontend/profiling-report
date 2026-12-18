@@ -424,6 +424,15 @@ let mirroredScrollTop: number | null = null;
 let pendingScrollCss: number | null = null;
 /** Device-px scroll and its producing ratio, requested before boot; boot converts once. */
 let pendingScroll: { devicePos: number; dpr: number } | null = null;
+/** Navigation row requested before boot; boot reveals it once row height is measured. */
+let pendingScrollRow: number | null = null;
+/** A pre-boot table scroll must emit at boot even when its adopted offset is zero. */
+let preBootUserScroll = false;
+/** Last scroll offsets observed from the metrics table; filters horizontal-only events. */
+let lastTableScrollTop = 0;
+let lastTableScrollLeft = 0;
+/** Last device-px editor position observed or written; filters unchanged callbacks. */
+let lastEditorScrollPos = 0;
 /** Pointer gesture window: a moved press is a drag and must keep its selection. */
 let pointerDown = false;
 let pointerMoved = false;
@@ -630,9 +639,12 @@ function emitScrollDevice(css: number): void {
 
 /** Parent-driven scroll in device px: back to CSS at the producing ratio, or seed boot. */
 function setScrollDevice(devicePos: number, dpr = window.devicePixelRatio || 1): void {
-  if (!view) {
+  // A mirror seed supersedes an earlier pre-boot table scroll.
+  preBootUserScroll = false;
+  if (!view || !measurement.value) {
     pendingScroll = { devicePos, dpr };
     pendingScrollCss = null;
+    pendingScrollRow = null;
     return;
   }
   setScrollCss(cssScrollFromDevice(devicePos, dpr));
@@ -642,9 +654,18 @@ function onEditorScroll(vScrollPos: number): void {
   // SideDiff reveals the caret before its own layout, so its internal height is still 0.
   // A caret write can reveal itself before the pane restored its own offset.
   if (applyingCaret) return;
+  // An unchanged position is an echo or duplicate report, not an accepted scroll.
+  if (vScrollPos === lastEditorScrollPos) return;
   // The guard holds while the editor has no height, so the boot offset cannot bounce.
-  if (view?.getEditorHeight() === 0) {
-    setScrollCss(getScrollCss());
+  if (view && view.getEditorHeight() === 0) {
+    // Drop the notification without clearing a held pre-boot jump or mirror seed.
+    const applied = getScrollCss();
+    const devicePos = deviceScrollFromCss(applied, window.devicePixelRatio || 1);
+    pendingEcho = devicePos;
+    lastEditorScrollPos = devicePos;
+    view.setVScrollPos(devicePos);
+    pendingEcho = -1;
+    scrollCss.value = applied;
     return;
   }
   const dpr = window.devicePixelRatio || 1;
@@ -656,12 +677,16 @@ function onEditorScroll(vScrollPos: number): void {
   }
   // The table clamps at its own scroll range; push the clamped offset back to the canvas.
   const applied = scroll ? scroll.scrollTop : css;
-  if (applied !== css) {
-    const devicePos = deviceScrollFromCss(applied, dpr);
-    if (devicePos !== vScrollPos) view?.setVScrollPos(devicePos);
-  }
+  const appliedDevice = deviceScrollFromCss(applied, dpr);
+  if (applied !== css && appliedDevice !== vScrollPos) view?.setVScrollPos(appliedDevice);
+  lastEditorScrollPos = appliedDevice;
   scrollCss.value = applied;
   if (vScrollPos === pendingEcho) return;
+  // An accepted editor scroll wins over a pre-boot jump or mirror seed.
+  preBootUserScroll = false;
+  pendingScrollRow = null;
+  pendingScrollCss = null;
+  pendingScroll = null;
   emitScrollDevice(applied);
 }
 
@@ -674,8 +699,28 @@ function onMetricsScrollLeft(left: number): void {
 
 function onTableScroll(): void {
   const scroll = tableScrollEl.value;
+  if (!scroll) return;
+  const top = scroll.scrollTop;
+  const left = scroll.scrollLeft;
+  const verticalChanged = top !== lastTableScrollTop;
+  const horizontalChanged = left !== lastTableScrollLeft;
+  // A no-change event carries no user scroll; horizontal-only must not clear vertical state.
+  if (!verticalChanged && !horizontalChanged) return;
+  if (!verticalChanged) {
+    lastTableScrollLeft = left;
+    return;
+  }
+  if (verticalChanged) lastTableScrollTop = top;
+  lastTableScrollLeft = left;
+  if (!view) {
+    // A user scroll before boot wins over a pre-boot jump or seed.
+    pendingScrollRow = null;
+    pendingScrollCss = null;
+    pendingScroll = null;
+    preBootUserScroll = true;
+    return;
+  }
   const dpr = window.devicePixelRatio || 1;
-  if (!view || !scroll) return;
   if (mirroredScrollTop != null) {
     if (Math.abs(scroll.scrollTop - mirroredScrollTop) < 1) {
       mirroredScrollTop = null;
@@ -686,7 +731,13 @@ function onTableScroll(): void {
   }
   const devicePos = deviceScrollFromCss(scroll.scrollTop, dpr);
   if (devicePos === pendingEcho) return;
+  // An accepted user scroll wins over a pre-boot jump or mirror seed.
+  preBootUserScroll = false;
+  pendingScrollRow = null;
+  pendingScrollCss = null;
+  pendingScroll = null;
   pendingEcho = devicePos;
+  lastEditorScrollPos = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = scroll.scrollTop;
@@ -700,7 +751,16 @@ function bindDiffModel(model: ITextDiffModel | null | undefined): void {
   const keep = getScrollCss();
   applyModel(view, model);
   canvasText = textForSideDiff(props.metrics.text);
-  if (keep) setScrollCss(keep);
+  if (keep) {
+    // Restoring the model offset must keep a pre-boot jump or mirror seed.
+    const pendingRow = pendingScrollRow;
+    const pendingCss = pendingScrollCss;
+    const pendingDevice = pendingScroll;
+    setScrollCss(keep);
+    pendingScrollRow = pendingRow;
+    pendingScrollCss = pendingCss;
+    pendingScroll = pendingDevice;
+  }
 }
 
 /**
@@ -1060,7 +1120,11 @@ function bindTableScroll(): void {
   if (tableScrollEl.value) return;
   tableScrollEl.value =
     rootEl.value?.querySelector<HTMLElement>('[data-testid="source-metrics-scroll"]') ?? null;
-  tableScrollEl.value?.addEventListener('scroll', onTableScroll);
+  if (tableScrollEl.value) {
+    lastTableScrollTop = tableScrollEl.value.scrollTop;
+    lastTableScrollLeft = tableScrollEl.value.scrollLeft;
+    tableScrollEl.value.addEventListener('scroll', onTableScroll);
+  }
 }
 
 /** The metrics table owns the gutter measurement; the head mirrors its value. */
@@ -1109,17 +1173,31 @@ async function boot(): Promise<void> {
     // A wheel over the metrics table before SideDiff booted is a real user scroll.
     // The seed carries its producing ratio: a zoom without a resize event must not
     // reinterpret the device offset at the live ratio.
-    const seeded = pendingScrollCss != null || pendingScroll != null;
-    const initial =
+    const pendingRow = pendingScrollRow;
+    const pendingBase =
       pendingScrollCss ??
-      (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null) ??
+      (pendingScroll ? cssScrollFromDevice(pendingScroll.devicePos, pendingScroll.dpr) : null);
+    const seeded = pendingBase != null || pendingRow != null;
+    const initial =
+      (pendingRow != null
+        ? revealTargetCss(pendingRow, tableScrollEl.value, pendingBase ?? undefined)
+        : null) ??
+      pendingBase ??
       (tableScrollEl.value ? getScrollCss() : null);
-    // A deferred write stores its own CSS seed; clear that seed only when applied.
-    if (initial != null && setScrollCss(initial) != null) pendingScrollCss = null;
-    // The device seed is consumed here either way: a deferral kept the same offset as CSS.
+    const userScrolledBeforeBoot = preBootUserScroll;
+    preBootUserScroll = false;
     pendingScroll = null;
-    // An adopted table offset is a user scroll; mirror it to the sibling pane.
-    if (!seeded && initial) emitScrollDevice(getScrollCss());
+    pendingScrollCss = null;
+    pendingScrollRow = null;
+    // Let the measured row heights reach the DOM before clamping the scroll offset.
+    if (initial != null) {
+      void nextTick(() => {
+        if (disposed || !view) return;
+        setScrollCss(initial);
+        // An adopted table offset is a user scroll; mirror it to the sibling pane.
+        if (!seeded && (initial || userScrolledBeforeBoot)) emitScrollDevice(getScrollCss());
+      });
+    }
     paintCanvasRanges();
     // A Navigate By that landed before boot still needs the caret / theme.
     appliedRow = undefined;
@@ -1163,10 +1241,11 @@ function onViewportResize(): void {
   // A zoom that fires a resize re-measures both panes, so a seed produced at another
   // ratio is dropped. A resize that keeps the ratio keeps the seed.
   if (pendingScroll && pendingScroll.dpr !== currentDpr) pendingScroll = null;
-  if (!view || disposed || !suduApi || !props.workers) return;
   const held = measurement.value;
+  // Boot owns the first offset while geometry is pending; a resize must not replace its seeds.
+  if (!view || disposed || !suduApi || !props.workers || !held) return;
   // Equal ratio is no zoom, but a capped fallback read still needs its re-measure.
-  if (held?.settled && currentDpr === held.dpr) return;
+  if (held.settled && currentDpr === held.dpr) return;
   const oldRowH = rowH.value;
   const topRow = oldRowH > 0 ? Math.floor(getScrollCss() / oldRowH) : 0;
   const epoch = ++resizeEpoch;
@@ -1255,6 +1334,7 @@ watch(
 );
 
 onMounted(() => {
+  bindTableScroll();
   window.addEventListener('resize', onViewportResize);
   window.addEventListener('pointermove', onEditorPointerMove);
   window.addEventListener('pointerup', onEditorPointerUp);
@@ -1282,6 +1362,7 @@ onBeforeUnmount(() => {
 function setScrollCss(css: number): number | null {
   pendingScrollCss = css;
   pendingScroll = null;
+  pendingScrollRow = null;
   const dpr = window.devicePixelRatio || 1;
   if (!view) return null;
   pendingScrollCss = null;
@@ -1297,17 +1378,49 @@ function setScrollCss(css: number): number | null {
   const applied = scroll ? scroll.scrollTop : css;
   const devicePos = deviceScrollFromCss(applied, dpr);
   pendingEcho = devicePos;
+  lastEditorScrollPos = devicePos;
   view.setVScrollPos(devicePos);
   pendingEcho = -1;
   scrollCss.value = applied;
   return applied;
 }
 
+/**
+ * Target scroll offset for a view row: a visible row stays put, an off-screen
+ * row reveals one neighbor on each side.
+ */
+function revealTargetCss(
+  index: number,
+  scroll: HTMLElement | null,
+  viewTopOverride?: number,
+): number {
+  const rowHeight = rowH.value;
+  const rowTop = Math.max(0, index * rowHeight);
+  const viewHeight = scroll?.clientHeight ?? 0;
+  if (!scroll || viewHeight <= 0) return rowTop;
+  const viewTop = viewTopOverride ?? scroll.scrollTop;
+  const viewBottom = viewTop + viewHeight;
+  if (rowTop >= viewTop - 0.5 && rowTop + rowHeight <= viewBottom + 0.5) return viewTop;
+  if (rowTop < viewTop) return Math.max(0, (index - 1) * rowHeight);
+  const maxScroll = Math.max(0, props.rows.length * rowHeight - viewHeight);
+  return Math.min(maxScroll, Math.max(0, (index + 2) * rowHeight - viewHeight));
+}
+
 /** Jump to a view row (change navigation); returns the applied device offset, or null when the write deferred. */
 function scrollToRow(index: number): number | null {
-  const css = Math.max(0, index * rowH.value);
-  const adopted = setScrollCss(css);
-  if (adopted == null || !measurement.value) return null;
+  const row = Math.max(0, index);
+  const scroll = tableScrollEl.value;
+  if (!measurement.value || !view || !scroll) {
+    // A deferred jump supersedes an earlier pre-boot table scroll.
+    preBootUserScroll = false;
+    pendingScrollRow = row;
+    // Keep any pending mirror as the base offset; boot evaluates the jump against it.
+    return null;
+  }
+  pendingScrollRow = null;
+  const css = revealTargetCss(row, scroll);
+  const adopted = css === getScrollCss() ? css : setScrollCss(css);
+  if (adopted == null) return null;
   return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
 }
 

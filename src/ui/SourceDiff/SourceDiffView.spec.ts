@@ -882,6 +882,134 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-245: navigation reveals target rows in both panes', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const text = Array.from({ length: 30 }, (_, index) => `l${index + 1}`).join('\n');
+    const left = file('cur', text, columns);
+    left.lines = [
+      { line: 4, values: { cycles: 1 } },
+      { line: 20, values: { cycles: 2 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([file('cur', text, columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await settleGeometry();
+    try {
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      for (const table of [leftTable, rightTable]) {
+        Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+        table.scrollTop = 36;
+      }
+      const vm = wrapper.vm as unknown as { findNext: () => void; findPrev: () => void };
+
+      // Row 4 (index 3) is fully visible at offset 36: neither pane scrolls.
+      vm.findNext();
+      expect(leftTable.scrollTop).toBe(36);
+      expect(rightTable.scrollTop).toBe(36);
+
+      // Row 20 (index 19) is below the viewport: reveal row 19 plus neighbors.
+      vm.findNext();
+      expect(leftTable.scrollTop).toBe(198);
+      expect(rightTable.scrollTop).toBe(198);
+      const leftView = sudu.views[sudu.sides.indexOf(true)]!;
+      const rightView = sudu.views[sudu.sides.lastIndexOf(false)]!;
+      expect(leftView.setVScrollPos).toHaveBeenLastCalledWith(198);
+      expect(rightView.setVScrollPos).toHaveBeenLastCalledWith(198);
+
+      // Row 4 is above the viewport now: reveal its previous neighbor row 2.
+      vm.findPrev();
+      expect(leftTable.scrollTop).toBe(36);
+      expect(rightTable.scrollTop).toBe(36);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('PR-DIFF-245: navigation handles first, last and no-change files', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const text = Array.from({ length: 30 }, (_, index) => `l${index + 1}`).join('\n');
+    const left = file('cur', text, columns);
+    left.lines = [
+      { line: 1, values: { cycles: 1 } },
+      { line: 30, values: { cycles: 2 } },
+    ];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([file('cur', text, columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await settleGeometry();
+    try {
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      for (const table of [leftTable, rightTable]) {
+        Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+      }
+      const vm = wrapper.vm as unknown as { findNext: () => void; findPrev: () => void };
+
+      vm.findNext();
+      expect(leftTable.scrollTop).toBe(0);
+      expect(rightTable.scrollTop).toBe(0);
+
+      vm.findNext();
+      expect(leftTable.scrollTop).toBe(30 * 18 - 180);
+      expect(rightTable.scrollTop).toBe(30 * 18 - 180);
+
+      vm.findPrev();
+      expect(leftTable.scrollTop).toBe(0);
+      expect(rightTable.scrollTop).toBe(0);
+    } finally {
+      wrapper.unmount();
+    }
+
+    const empty = mount(SourceDiffView, {
+      props: {
+        current: correlation([file('cur', text, columns)]),
+        baseline: correlation([file('cur', text, columns)]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    await settleGeometry();
+    try {
+      const leftTable = empty
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      const rightTable = empty
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      for (const table of [leftTable, rightTable]) {
+        Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+      }
+      leftTable.scrollTop = 54;
+      rightTable.scrollTop = 72;
+      const vm = empty.vm as unknown as { findNext: () => void; findPrev: () => void };
+      vm.findNext();
+      vm.findPrev();
+      expect(leftTable.scrollTop).toBe(54);
+      expect(rightTable.scrollTop).toBe(72);
+    } finally {
+      empty.unmount();
+    }
+  });
+
   it('PR-DIFF-222: both panes paint their own source matches', async () => {
     const wrapper = await mountView('alpha\nkeep', 'keep\nALPHA');
     await wrapper.setProps({ searchQuery: 'alpha' });
@@ -1188,8 +1316,7 @@ describe('SourceDiffView', () => {
       attachTo: document.body,
     });
     try {
-      await flushPromises();
-      await nextTick();
+      await settleGeometry();
       (wrapper.vm as unknown as { findNext: () => void }).findNext();
       const leftTable = wrapper
         .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
