@@ -156,7 +156,7 @@ describe('synthetic stress report fixture', () => {
     expect(hardwareFields['UB Size']).toMatch(/^\d+ KB$/);
     const ubUnit = report.memoryHeatmap?.units.find((unit) => unit.id === 'ub');
     expect(hardwareFields['UB Size']).toBe(
-      `${ubUnit!.views[0]!.totalBytes / 1024} KB`,
+      `${ubUnit!.views[0]!.totalBytes! / 1024} KB`,
     );
     const gmReadEdge = topology.edges.find((edge) => edge.id === 'gm-l2-read');
     expect(gmReadEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
@@ -327,7 +327,7 @@ describe('synthetic stress report fixture', () => {
       expect(l2Peak!).toBeLessThan(100);
       for (const unit of report.memoryHeatmap?.units ?? []) {
         for (const view of unit.views) {
-          expect(`${view.totalBytes / 1024} KB`).toBe(
+          expect(`${view.totalBytes! / 1024} KB`).toBe(
             hardwareFieldsByReport[reports.indexOf(report)]!['UB Size'],
           );
           for (const block of view.blocks) {
