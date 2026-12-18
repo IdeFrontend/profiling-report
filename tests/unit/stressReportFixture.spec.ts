@@ -148,6 +148,13 @@ describe('synthetic stress report fixture', () => {
     expect(hardwareFields['GM Peak BW']).toBe(
       `${report.summary.gmBwTheoreticalGBs} GB/s`,
     );
+    expect(hardwareFields['GM Capacity']).toMatch(/^\d+ GB$/);
+    expect(hardwareFields['L2 Cache']).toMatch(/^\d+ MB$/);
+    expect(hardwareFields['UB Size']).toMatch(/^\d+ KB$/);
+    const ubUnit = report.memoryHeatmap?.units.find((unit) => unit.id === 'ub');
+    expect(hardwareFields['UB Size']).toBe(
+      `${ubUnit!.views[0]!.totalBytes / 1024} KB`,
+    );
     const gmReadEdge = topology.edges.find((edge) => edge.id === 'gm-l2-read');
     expect(gmReadEdge?.label).toBe(`${report.summary.gmReadBw!.toFixed(2)} GB/s`);
     const gmWriteEdge = topology.edges.find((edge) => edge.id === 'gm-l2-write');
@@ -258,6 +265,17 @@ describe('synthetic stress report fixture', () => {
     expect(uniqueCount(reports.map((r) => r.roofline))).toBe(4);
     expect(uniqueCount(reports.map((r) => r.memoryTopology))).toBe(4);
     expect(uniqueCount(reports.map((r) => r.memoryHeatmap))).toBe(4);
+    expect(uniqueCount(reports.map((r) => r.hardwareDetails))).toBe(4);
+    const hardwareFieldsByReport = reports.map((r) =>
+      Object.fromEntries(
+        r.hardwareDetails!.sections.flatMap((section) =>
+          section.fields.map((field) => [field.key, field.value]),
+        ),
+      ),
+    );
+    for (const key of ['GM Capacity', 'L2 Cache', 'UB Size']) {
+      expect(new Set(hardwareFieldsByReport.map((fields) => fields[key])).size).toBe(4);
+    }
     for (const key of [
       'aicFlops',
       'aivFlops',
@@ -304,11 +322,21 @@ describe('synthetic stress report fixture', () => {
       expect(l2Peak!).toBeLessThan(100);
       for (const unit of report.memoryHeatmap?.units ?? []) {
         for (const view of unit.views) {
+          expect(`${view.totalBytes / 1024} KB`).toBe(
+            hardwareFieldsByReport[reports.indexOf(report)]!['UB Size'],
+          );
           for (const block of view.blocks) {
             expect(Number.isFinite(block.intensity)).toBe(true);
             expect(block.intensity).toBeGreaterThanOrEqual(0);
             expect(block.intensity).toBeLessThan(1);
           }
+        }
+      }
+      for (const series of report.overviewSeries) {
+        for (const point of series.points) {
+          expect(Number.isFinite(point.v)).toBe(true);
+          expect(point.v).toBeGreaterThan(0);
+          expect(point.v).toBeLessThan(0.99);
         }
       }
       for (const point of report.roofline?.points ?? []) {

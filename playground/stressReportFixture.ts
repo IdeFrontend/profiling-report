@@ -146,7 +146,7 @@ function buildOverviewSeries(
     const t = Math.round(start + (end - start) * frac);
     const wave = Math.sin(frac * Math.PI * 4 + phase);
     const ripple = Math.sin(frac * Math.PI * 13 + phase) * 0.2;
-    cube.push({ t, v: round4(clampUtil(0.66 + wave * 0.16 + ripple)) });
+    cube.push({ t, v: round4(clampUtil(0.58 + wave * 0.12 + ripple)) });
     vector.push({
       t,
       v: round4(clampUtil(0.54 + Math.cos(frac * Math.PI * 3 + phase) * 0.14 - ripple)),
@@ -474,7 +474,24 @@ function buildRoofline(scale: number): RooflineViewModel {
   };
 }
 
-function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
+interface MemoryCapacity {
+  gmGB: number;
+  l2MB: number;
+  ubKB: number;
+  ubBytes: number;
+}
+
+function buildMemoryCapacity(scale: number): MemoryCapacity {
+  const ubKB = 128 + scale * 8;
+  return {
+    gmGB: 32 + scale * 4,
+    l2MB: 96 + scale * 4,
+    ubKB,
+    ubBytes: ubKB * 1024,
+  };
+}
+
+function buildMemoryHeatmap(scale: number, capacity: MemoryCapacity): MemoryHeatmapUnit[] {
   const aicViews: Pick<MemoryHeatmapView, 'coreId' | 'coreTypeId' | 'ownerName'>[] = [
     { coreId: 0, coreTypeId: 1, ownerName: 'AIC0' },
     { coreId: 1, coreTypeId: 1, ownerName: 'AIC1' },
@@ -499,9 +516,9 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
   ];
   const columns = 8;
   const rows = 4;
-  const cellSize = 128;
+  const totalBytes = capacity.ubBytes;
+  const cellSize = totalBytes / (columns * rows);
   const baseAddress = 4096;
-  const totalBytes = columns * rows * cellSize;
   return defs.map((def, unitIdx) => ({
     id: def.id,
     views: def.views.map((view, viewIdx) => {
@@ -543,7 +560,10 @@ function buildMemoryHeatmap(scale: number): MemoryHeatmapUnit[] {
   }));
 }
 
-function buildHardwareDetails(summary: SummaryMetrics): ReportViewModel['hardwareDetails'] {
+function buildHardwareDetails(
+  summary: SummaryMetrics,
+  capacity: MemoryCapacity,
+): ReportViewModel['hardwareDetails'] {
   return {
     sections: [
       {
@@ -560,10 +580,10 @@ function buildHardwareDetails(summary: SummaryMetrics): ReportViewModel['hardwar
         id: 'memory',
         title: 'Memory',
         fields: [
-          { key: 'GM Capacity', value: '64 GB' },
+          { key: 'GM Capacity', value: `${capacity.gmGB} GB` },
           { key: 'GM Peak BW', value: `${summary.gmBwTheoreticalGBs ?? 1600} GB/s` },
-          { key: 'L2 Cache', value: '192 MB' },
-          { key: 'UB Size', value: '192 KB' },
+          { key: 'L2 Cache', value: `${capacity.l2MB} MB` },
+          { key: 'UB Size', value: `${capacity.ubKB} KB` },
         ],
       },
       {
@@ -670,6 +690,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     parallelBalance: round4(0.54 + scale * 0.005),
   };
 
+  const memoryCapacity = buildMemoryCapacity(scale);
   const initialPipeOccupancy = buildPipeOccupancy(units, durationUs);
   const pipeRatios = Object.fromEntries(
     initialPipeOccupancy.map((item) => [item.id, item.ratio]),
@@ -721,9 +742,9 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     bandwidthCards: buildBandwidthCards(summary),
     computeCard: buildComputeCard(summary),
     roofline: buildRoofline(scale),
-    hardwareDetails: buildHardwareDetails(summary),
+    hardwareDetails: buildHardwareDetails(summary, memoryCapacity),
     memoryTopology: buildMemoryTopologyFromCategories(summaryCategories),
-    memoryHeatmap: { units: buildMemoryHeatmap(scale) },
+    memoryHeatmap: { units: buildMemoryHeatmap(scale, memoryCapacity) },
     performanceHints: buildPerformanceHints(),
     summaryCategories,
   };

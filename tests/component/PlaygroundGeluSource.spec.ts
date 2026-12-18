@@ -31,6 +31,8 @@ function geluRepBytes(): Uint8Array | null {
   return header.startsWith(LFS_POINTER_PREFIX) ? null : bytes;
 }
 
+const geluPayload = geluRepBytes();
+
 describe('PR-PLAYGROUND: gelu demo Source tab', () => {
   beforeEach(() => {
     // The App mount passes raw bytes; skip sql.js wasm init that outlives teardown.
@@ -42,20 +44,11 @@ describe('PR-PLAYGROUND: gelu demo Source tab', () => {
     vi.restoreAllMocks();
   });
 
-  it(
+  it.skipIf(!geluPayload)(
     'PR-PLAYGROUND-002: App mounts the gelu fixture with its real packed source and SASS',
     { timeout: 30_000 },
     async () => {
-      const bytes = geluRepBytes();
-      if (!bytes) {
-        console.info(
-          '[playground] PR-PLAYGROUND-002 skipped: data/gelu.npu-rep is not the Git LFS payload',
-        );
-        return;
-      }
-      console.info(
-        '[playground] PR-PLAYGROUND-002 running: data/gelu.npu-rep LFS payload present',
-      );
+      const bytes = geluPayload!;
 
       // App reads the query at setup and fetches the fixture URL on mount.
       vi.stubGlobal(
