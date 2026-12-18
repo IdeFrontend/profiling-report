@@ -69,7 +69,7 @@ describe('CsvFieldListPanel', () => {
     const { resolve } = await import('node:path');
     const src = readFileSync(resolve(__dirname, '../../tokens.css'), 'utf8');
     const rule = src.match(/\.pr-field-match\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toMatch(/background:\s*#1d283c/);
+    expect(rule).toMatch(/background:\s*var\(--pr-field-match-fill,\s*#1d283c\)/);
     // One source of truth: the rule reads the token, the value is pinned once.
     expect(rule).toMatch(/color:\s*var\(--pr-field-match-ink\);/);
     // The value has to live on the sheet the chip inherits (`:root, .pr-root`),
