@@ -522,26 +522,20 @@ function buildMemoryHeatmap(scale: number, capacity: MemoryCapacity): MemoryHeat
   return defs.map((def, unitIdx) => ({
     id: def.id,
     views: def.views.map((view, viewIdx) => {
-      const blocks: MemoryHeatmapBlock[] = Array.from({ length: columns * rows }, (_, index) => {
+      const counts = Array.from({ length: columns * rows }, (_, index) => {
         const accessCount =
           (index * 7 + viewIdx * 11 + unitIdx * 5) % 9 === 0
             ? 0
             : 1 + ((index * 13 + viewIdx * 7 + unitIdx * 3) % 24) + scale;
-        const intensity =
-          accessCount === 0
-            ? 0
-            : round4(
-                0.2 +
-                  ((index * 13 + viewIdx * 7 + unitIdx * 3) % 17) / 40 +
-                  scale / 200,
-              );
-        return {
-          index,
-          state: accessCount > 0 ? 'withData' : 'withoutData',
-          intensity,
-          accessCount,
-        };
+        return accessCount;
       });
+      const viewMax = Math.max(...counts);
+      const blocks: MemoryHeatmapBlock[] = counts.map((accessCount, index) => ({
+        index,
+        state: accessCount > 0 ? 'withData' : 'withoutData',
+        intensity: viewMax > 0 ? accessCount / viewMax : 0,
+        accessCount,
+      }));
       const usedBlocks = blocks.filter((b) => b.state === 'withData').length;
       const usedBytes = usedBlocks * cellSize;
       return {
