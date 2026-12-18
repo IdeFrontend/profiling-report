@@ -364,6 +364,7 @@ describe('MemoryTopologyPanel', () => {
       ['l0a-cube', 300.9, 54.8],
       ['l0b-cube', 300.9, 79.8],
       ['cube-l0c', 373.6, 83.8],
+      ['ub-l1', 373.6, 267.7],
     ];
     for (const [edge, ax, ay] of AMBER) {
       const slots = SLOTS[edge];
@@ -396,6 +397,23 @@ describe('MemoryTopologyPanel', () => {
     for (const id of ['l1-l0a', 'l1-l0b', 'l0a-cube', 'l0b-cube', 'cube-l0c']) {
       expect(wrapper.get(`[data-testid="edge-${id}-0"]`).text().length).toBeGreaterThan(0);
     }
+  });
+
+  it('PR-MEMTOP-002d (#391): renders L0C→UB and UB→L1 labels at their chrome slots', () => {
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: {
+        model: {
+          ...model,
+          plates: [],
+          edges: [
+            { id: 'l0c-ub', from: 'l0c', to: 'ub', label: '4.00 GB/s' },
+            { id: 'ub-l1', from: 'ub', to: 'l1', label: '7.00 GB/s' },
+          ],
+        },
+      },
+    });
+    expect(wrapper.get('[data-testid="edge-l0c-ub-0"]').text()).toBe('4.00 GB/s');
+    expect(wrapper.get('[data-testid="edge-ub-l1-0"]').text()).toBe('7.00 GB/s');
   });
 
   it('PR-MEMTOP-002c: Cube↔L0C is one plate; Cube util sits under CUBE', () => {
@@ -1557,6 +1575,8 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l0a-cube': [282, 300.9, 322],
       'l0b-cube': [282, 300.9, 322],
       'cube-l0c': [353, 373.6, 394],
+      'l0c-ub': [378, 405, 432],
+      'ub-l1': [353, 373.6, 394],
       'l2-peak': [94, 114.1, 133.75],
     };
     expect(Object.keys(SLOT_MAX_W).sort()).toEqual(Object.keys(CORRIDORS).sort());
