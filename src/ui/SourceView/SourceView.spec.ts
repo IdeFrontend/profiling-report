@@ -2305,14 +2305,66 @@ describe('SourceView', () => {
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     const twoLinePick = /\.pr-source-view--pane-bars-two \.pr-source-view__workspace-pick\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLinePick?.[1]).toMatch(/flex:\s*1 1 0/);
-    expect(twoLinePick?.[1]).toMatch(/min-width:\s*0/);
+    expect(twoLinePick?.[1]).toMatch(/max-width:\s*max-content/);
+    expect(twoLinePick?.[1]).not.toMatch(/max-width:\s*max\(96px/);
+    expect(twoLinePick?.[1]).not.toMatch(/calc-size/);
+    expect(twoLinePick?.[1]).toMatch(/min-width:\s*min\(96px,\s*max\(0px,\s*calc\(100% - 54px\)\)\)/);
     expect(twoLinePick?.[1]).toMatch(/text-overflow:\s*ellipsis/);
     // The pick shares the nav row's 8px top offset, so both sit on one baseline.
     expect(twoLinePick?.[1]).toMatch(/margin-top:\s*8px/);
-    // Nav reserves the gap and a visible pick, so the row cannot wrap again.
+    // Nav keeps its 44px floor; only a rendered pick reserves gap plus 96px floor.
     const twoLineNav = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
-    expect(twoLineNav?.[1]).toMatch(/max-width:\s*calc\(100% - 48px\)/);
+    expect(twoLineNav?.[1]).toMatch(/min-width:\s*44px/);
+    expect(twoLineNav?.[1]).toMatch(/max-width:\s*100%/);
+    expect(twoLineNav?.[1]).toMatch(/overflow:\s*hidden/);
+    const twoLineNavWithPick = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar--has-pick \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
+    expect(twoLineNavWithPick?.[1]).toMatch(/max-width:\s*max\(44px,\s*calc\(100% - 106px\)\)/);
+    expect(bars.every((b) => b.classes().includes('pr-source-view__pane-bar--has-pick'))).toBe(true);
     wrapper.unmount();
+  });
+
+  it('PR-SOURCE-022: wrapped pane bar without a workspace pick lets Navigate By use the row', async () => {
+    const base = mockSourceCorrelation();
+    const pathless: SourceCorrelationModel = {
+      ...base,
+      files: [{ ...base.files[0]!, path: '' }],
+    };
+    const wrapper = mount(SourceView, {
+      props: { model: pathless, workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    for (const bar of wrapper.findAll('[data-testid="source-pane-bar"]')) {
+      expect(bar.find('.pr-source-view__workspace-pick').exists()).toBe(false);
+      expect(bar.classes()).not.toContain('pr-source-view__pane-bar--has-pick');
+    }
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-048: source and diff toolbars wrap instead of overlapping or stretching', async () => {
+    const viewSrc = (await import('./SourceView.vue?raw')).default as string;
+    const pillSrc = (await import('./SourcePillSelect.vue?raw')).default as string;
+    expect(viewSrc).toMatch(/\.pr-source-view__views-row\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(viewSrc).toMatch(/\.pr-source-view__views-row\s*\{[^}]*overflow-x:\s*clip/);
+    expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*flex:\s*0 0 auto/);
+    expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(viewSrc).toMatch(/\.pr-source-view__actions\s*\{[^}]*justify-content:\s*flex-end/);
+    expect(viewSrc).toMatch(/\.pr-source-view__icon-btn\s*\{[^}]*flex:\s*0 0 auto/);
+    const declarations = (css: string, selector: string) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const body = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+      return new Map(body.split(';').map((line) => line.split(':')).filter(([k, v]) => k && v != null)
+        .map(([k, v]) => [k!.trim(), v!.trim()]));
+    };
+    const fieldDecls = declarations(pillSrc, '.pr-source-view__field');
+    expect(fieldDecls.get('min-width')).toBe('44px');
+    expect(fieldDecls.get('overflow')).toBe('hidden');
+    const labelDecls = declarations(pillSrc, '.pr-source-view__field > label');
+    expect(labelDecls.get('min-width')).toBe('0');
+    expect(labelDecls.get('text-overflow')).toBe('ellipsis');
+    const selectDecls = declarations(pillSrc, '.pr-source-view__select');
+    expect(selectDecls.get('min-width')).toBe('38px');
+    expect(selectDecls.get('overflow')).toBe('hidden');
   });
 
   it('PR-SOURCE-022b: a mounting pick re-measures the pane bars without a resize', async () => {

@@ -259,9 +259,21 @@ onBeforeUnmount(() => {
 <style scoped>
 .pr-source-view__field {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 6px;
+  min-width: 44px;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--pr-src-label, #b3b3b3);
+}
+
+.pr-source-view__field > label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*
@@ -272,9 +284,12 @@ onBeforeUnmount(() => {
 .pr-source-view__select {
   box-sizing: border-box;
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 38px;
   height: var(--pr-src-control-h, 28px);
   max-width: 220px;
+  overflow: hidden;
   padding: 0 2px 0 10px;
   border-radius: var(--pr-src-pill-radius, var(--pr-src-control-radius, 4px));
   background-image: none;
