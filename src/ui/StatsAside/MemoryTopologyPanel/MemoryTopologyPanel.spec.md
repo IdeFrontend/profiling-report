@@ -140,6 +140,7 @@ A `100.00%` badge (31.1 units) shrinks in `Cube` and the two `32`-unit scalar bo
 2. **PR-MEMTOP-002** — Renders data-driven edge labels (GB/s) from `model.edges`; Vec↔UB on the AIV × 2 row; AIC L1/L0/Cube labels when present.
 2b. **PR-MEMTOP-002b** — Every drawn value carries a unique `data-testid` (`edge-{edge-id}-{slot}`), so a `getByTestId`-style query resolves to one element even for the AIV0/AIV1 pairs.
 2c. **PR-MEMTOP-002c** — Cube↔L0C shares one chrome plate: only `cube-l0c` is overlaid; `l0c-cube` has an empty `SLOTS` list (no second GB/s). Adapters fold reverse onto `cube-l0c` (prefer forward when both labelled). `hasDrawableTopology` ignores empty-slot ids. `PLATE_SLOTS.cube` is the under-CUBE util sample centre (~338.1, 95.3), inside the Cube box.
+2d. **PR-MEMTOP-002d** — Emulate `l0c-ub` / `ub-l1` slots render the L0C→UB and UB→L1 labels.
 3. **PR-MEMTOP-003** — Omits the label for an edge with no `label` (slot drawn, blank).
 4. **PR-MEMTOP-004** — Hides the diagram when `model` is null/empty, or when the only labelled edges have no chrome overlay slot (plated-less edges, or empty-`SLOTS` ids such as unfolded `l0c-cube`) and there is no L2 plate.
 5. **PR-MEMTOP-005** — Edge labels update when `model.edges` labels change.
