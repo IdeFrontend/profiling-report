@@ -4,8 +4,6 @@ import type {
   CsvTableModel,
   MemoryHeatmapBlock,
   MemoryHeatmapUnit,
-  MemoryTopologyModel,
-  MemoryTopologyPlate,
   PerformanceHintItem,
   PipeOccupancyItem,
   ReportCapability,
@@ -17,6 +15,7 @@ import type {
   SwimThread,
   SwimlaneModel,
 } from '../src/domain/types';
+import { buildMemoryTopologyFromCategories } from '../src/adapters/memoryTopology';
 
 export interface StressReportFixture {
   report: ReportViewModel;
@@ -231,27 +230,35 @@ function buildCsvTables(
       'aiv_main_mem_read_bw(GB/s)',
       'aic_main_mem_write_bw(GB/s)',
       'aiv_main_mem_write_bw(GB/s)',
-      'gm_read_bw(GB/s)',
-      'gm_write_bw(GB/s)',
+      'aiv_gm_to_ub_bw(GB/s)',
+      'aiv_ub_to_gm_bw(GB/s)',
+      'aic_l1_read_bw(GB/s)',
+      'aic_l1_write_bw(GB/s)',
+      'L0C_to_L1_datas(KB)',
+      'L0C_to_GM_datas(KB)',
     ],
-    'L2Cache.csv': ['block_id', 'l2_read_hit_rate', 'l2_write_hit_rate', 'l2_hit_rate'],
+    'L2Cache.csv': [
+      'block_id',
+      'aic_total_hit_rate(%)',
+      'aiv_total_hit_rate(%)',
+      'aic_read_hit_rate(%)',
+      'aiv_read_hit_rate(%)',
+      'aic_write_hit_rate(%)',
+      'aiv_write_hit_rate(%)',
+    ],
     'MemoryL0.csv': [
       'block_id',
-      'l0a_hit_rate',
-      'l0b_hit_rate',
-      'l0c_hit_rate',
-      'l0a_read_bw(GB/s)',
-      'l0b_read_bw(GB/s)',
+      'aic_l0a_read_bw(GB/s)',
+      'aic_l0b_read_bw(GB/s)',
       'aic_l0a_write_bw(GB/s)',
       'aic_l0b_write_bw(GB/s)',
+      'aic_l0c_read_bw_cube(GB/s)',
       'aic_l0c_write_bw_cube(GB/s)',
     ],
     'MemoryUB.csv': [
       'block_id',
-      'ub_hit_rate',
-      'ub_read_bw(GB/s)',
-      'ub_write_bw(GB/s)',
-      'ub_bank_conflict_ratio',
+      'aiv_ub_read_bw_vector(GB/s)',
+      'aiv_ub_write_bw_vector(GB/s)',
     ],
   };
 
@@ -296,38 +303,43 @@ function buildCsvTables(
     });
     const aicRead = Math.round(metrics.gmReadBw * 0.53);
     const aicWrite = Math.round(metrics.gmWriteBw * 0.53);
+    const gmToUb = round4(metrics.gmReadBw * 0.35 * factor);
+    const ubToGm = round4(metrics.gmWriteBw * 0.35 * factor);
     rowsByTable['Memory.csv']!.push({
       block_id: blockId,
       'aic_main_mem_read_bw(GB/s)': String(aicRead),
       'aiv_main_mem_read_bw(GB/s)': String(metrics.gmReadBw - aicRead),
       'aic_main_mem_write_bw(GB/s)': String(aicWrite),
       'aiv_main_mem_write_bw(GB/s)': String(metrics.gmWriteBw - aicWrite),
-      'gm_read_bw(GB/s)': String(metrics.gmReadBw),
-      'gm_write_bw(GB/s)': String(metrics.gmWriteBw),
+      'aiv_gm_to_ub_bw(GB/s)': gmToUb.toFixed(2),
+      'aiv_ub_to_gm_bw(GB/s)': ubToGm.toFixed(2),
+      'aic_l1_read_bw(GB/s)': round4(metrics.gmReadBw * 0.25 * factor).toFixed(2),
+      'aic_l1_write_bw(GB/s)': round4(metrics.gmWriteBw * 0.2 * factor).toFixed(2),
+      'L0C_to_L1_datas(KB)': round4(64 * factor).toFixed(2),
+      'L0C_to_GM_datas(KB)': round4(48 * factor).toFixed(2),
     });
     rowsByTable['L2Cache.csv']!.push({
       block_id: blockId,
-      l2_read_hit_rate: round4(0.82 + (i % 3) * 0.02).toFixed(4),
-      l2_write_hit_rate: round4(0.78 + (i % 4) * 0.015).toFixed(4),
-      l2_hit_rate: round4(0.84 + (blocks % 7) * 0.01 - (i % 3) * 0.01).toFixed(4),
+      'aic_total_hit_rate(%)': round4(82 + (blocks % 7) * 1.2 - (i % 3) * 0.8).toFixed(4),
+      'aiv_total_hit_rate(%)': round4(81 + (blocks % 5) * 1.1 - (i % 4) * 0.7).toFixed(4),
+      'aic_read_hit_rate(%)': round4(83 + (blocks % 6) * 0.9 - (i % 3) * 0.5).toFixed(4),
+      'aiv_read_hit_rate(%)': round4(80 + (blocks % 4) * 1.3 - (i % 5) * 0.6).toFixed(4),
+      'aic_write_hit_rate(%)': round4(78 + (blocks % 3) * 1.4 - (i % 4) * 0.6).toFixed(4),
+      'aiv_write_hit_rate(%)': round4(77 + (blocks % 4) * 1 - (i % 3) * 0.5).toFixed(4),
     });
     rowsByTable['MemoryL0.csv']!.push({
       block_id: blockId,
-      l0a_hit_rate: round4(0.88 + (i % 3) * 0.01).toFixed(4),
-      l0b_hit_rate: round4(0.86 + (i % 4) * 0.01).toFixed(4),
-      l0c_hit_rate: round4(0.91 - (i % 3) * 0.01).toFixed(4),
-      'l0a_read_bw(GB/s)': round4(360 * factor).toFixed(2),
-      'l0b_read_bw(GB/s)': round4(320 * factor).toFixed(2),
+      'aic_l0a_read_bw(GB/s)': round4(360 * factor).toFixed(2),
+      'aic_l0b_read_bw(GB/s)': round4(320 * factor).toFixed(2),
       'aic_l0a_write_bw(GB/s)': round4(340 * factor).toFixed(2),
       'aic_l0b_write_bw(GB/s)': round4(300 * factor).toFixed(2),
+      'aic_l0c_read_bw_cube(GB/s)': round4(410 * factor).toFixed(2),
       'aic_l0c_write_bw_cube(GB/s)': round4(450 * factor).toFixed(2),
     });
     rowsByTable['MemoryUB.csv']!.push({
       block_id: blockId,
-      ub_hit_rate: round4(0.84 + (i % 5) * 0.01).toFixed(4),
-      'ub_read_bw(GB/s)': round4(420 * factor).toFixed(2),
-      'ub_write_bw(GB/s)': round4(380 * factor).toFixed(2),
-      ub_bank_conflict_ratio: f(0.22),
+      'aiv_ub_read_bw_vector(GB/s)': round4(420 * factor).toFixed(2),
+      'aiv_ub_write_bw_vector(GB/s)': round4(380 * factor).toFixed(2),
     });
   }
 
@@ -458,103 +470,6 @@ function buildRoofline(scale: number): RooflineViewModel {
       { id: 'mte', label: 'MTE', percent: 15 },
     ],
     series,
-  };
-}
-
-function tableMean(
-  tables: CsvTableModel[],
-  fileName: string,
-  column: string,
-): number | undefined {
-  return meanColumn(
-    tables.find((table) => table.fileName === fileName),
-    column,
-  );
-}
-
-function formatGbs(value: number): string {
-  return `${value.toFixed(2)} GB/s`;
-}
-
-function formatPlate(node: MemoryTopologyPlate['node'], pct: number): MemoryTopologyPlate {
-  const value = Number(pct.toFixed(2));
-  return { node, label: `${value.toFixed(2)}%`, value };
-}
-
-function buildMemoryTopology(
-  summary: SummaryMetrics,
-  computeTables: CsvTableModel[],
-  memoryTables: CsvTableModel[],
-  pipeOccupancy: PipeOccupancyItem[],
-): MemoryTopologyModel {
-  const l2PeakPct = round4(
-    (tableMean(memoryTables, 'L2Cache.csv', 'l2_hit_rate') ?? 0) * 100,
-  );
-  const gmReadBw = summary.gmReadBw ?? 0;
-  const aicReadBw =
-    tableMean(memoryTables, 'Memory.csv', 'aic_main_mem_read_bw(GB/s)') ?? gmReadBw;
-  const aivReadBw =
-    tableMean(memoryTables, 'Memory.csv', 'aiv_main_mem_read_bw(GB/s)') ?? gmReadBw;
-  const l0aReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0a_read_bw(GB/s)') ?? 0;
-  const l0bReadBw = tableMean(memoryTables, 'MemoryL0.csv', 'l0b_read_bw(GB/s)') ?? 0;
-  const l0aWriteBw =
-    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0a_write_bw(GB/s)') ?? 0;
-  const l0bWriteBw =
-    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0b_write_bw(GB/s)') ?? 0;
-  const cubeL0cBw =
-    tableMean(memoryTables, 'MemoryL0.csv', 'aic_l0c_write_bw_cube(GB/s)') ?? 0;
-  const ubReadBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_read_bw(GB/s)') ?? 0;
-  const ubWriteBw = tableMean(memoryTables, 'MemoryUB.csv', 'ub_write_bw(GB/s)') ?? 0;
-  const simtRatio =
-    tableMean(computeTables, 'PipeUtilization.csv', 'aiv_simt_ratio') ?? 0;
-  const ratioById = (id: string) =>
-    pipeOccupancy.find((item) => item.id === id)?.ratio ?? 0;
-  const pipePct = (id: string) => ratioById(id) * 100;
-  const cubePct = pipePct('cube:cube');
-  const vecPct = pipePct('vector:vector');
-  const aicScalarPct = pipePct('cube:scalar');
-  const aivScalarPct = pipePct('vector:scalar');
-  const simtPct = simtRatio * 100;
-  return {
-    nodes: [
-      { id: 'gm', label: 'GM' },
-      { id: 'l2', label: 'L2 Cache', peakPct: l2PeakPct },
-      { id: 'mte2', label: 'MTE2' },
-      { id: 'mte1', label: 'MTE1' },
-      { id: 'mte3', label: 'MTE3' },
-      { id: 'l1', label: 'L1' },
-      { id: 'l0a', label: 'L0A' },
-      { id: 'l0b', label: 'L0B' },
-      { id: 'l0c', label: 'L0C' },
-      { id: 'cube', label: 'Cube' },
-      { id: 'fixp', label: 'FixP' },
-      { id: 'aic_scalar', label: 'AIC Scalar' },
-      { id: 'ub', label: 'UB' },
-      { id: 'vec', label: 'Vec' },
-      { id: 'aiv_scalar', label: 'AIV Scalar' },
-      { id: 'simt', label: 'SIMT' },
-    ],
-    edges: [
-      { id: 'gm-l2-read', from: 'gm', to: 'l2', label: formatGbs(gmReadBw) },
-      { id: 'gm-l2-write', from: 'l2', to: 'gm', label: formatGbs(summary.gmWriteBw ?? 0) },
-      { id: 'l2-l1-read', from: 'l2', to: 'l1', label: formatGbs(aicReadBw) },
-      { id: 'l1-l0a', from: 'l1', to: 'l0a', label: formatGbs(l0aReadBw) },
-      { id: 'l1-l0b', from: 'l1', to: 'l0b', label: formatGbs(l0bReadBw) },
-      { id: 'l0a-cube', from: 'l0a', to: 'cube', label: formatGbs(l0aWriteBw) },
-      { id: 'l0b-cube', from: 'l0b', to: 'cube', label: formatGbs(l0bWriteBw) },
-      { id: 'cube-l0c', from: 'cube', to: 'l0c', label: formatGbs(cubeL0cBw) },
-      { id: 'l2-ub', from: 'l2', to: 'ub', label: formatGbs(aivReadBw) },
-      { id: 'ub-vec', from: 'ub', to: 'vec', label: formatGbs(ubReadBw) },
-      { id: 'vec-ub', from: 'vec', to: 'ub', label: formatGbs(ubWriteBw) },
-    ],
-    plates: [
-      formatPlate('cube', cubePct),
-      formatPlate('vec', vecPct),
-      formatPlate('aic_scalar', aicScalarPct),
-      formatPlate('aiv_scalar', aivScalarPct),
-      formatPlate('aiv_scalar_unit', aivScalarPct),
-      formatPlate('simt', simtPct),
-    ],
   };
 }
 
@@ -779,6 +694,7 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
         },
       ];
 
+  const summaryCategories = buildSummaryCategories(computeTables, memoryTables);
   const report: ReportViewModel = {
     profile: 'compute',
     summary,
@@ -792,15 +708,10 @@ export function buildStressReportFixture(model: SwimlaneModel): StressReportFixt
     computeCard: buildComputeCard(summary),
     roofline: buildRoofline(scale),
     hardwareDetails: buildHardwareDetails(summary),
-    memoryTopology: buildMemoryTopology(
-      summary,
-      computeTables,
-      memoryTables,
-      pipeOccupancy,
-    ),
+    memoryTopology: buildMemoryTopologyFromCategories(summaryCategories),
     memoryHeatmap: { units: buildMemoryHeatmap(scale) },
     performanceHints: buildPerformanceHints(),
-    summaryCategories: buildSummaryCategories(computeTables, memoryTables),
+    summaryCategories,
   };
 
   const capabilities: ReportCapability[] = [

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TOPOLOGY_SLOT_EDGE_IDS } from '../../src/adapters/memoryTopology';
+import {
+  buildMemoryTopology,
+  buildMemoryTopologyFromCategories,
+  hasDrawableTopology,
+  TOPOLOGY_SLOT_EDGE_IDS,
+} from '../../src/adapters/memoryTopology';
 import { generateStressSwimlane } from '../../src/domain/generateStressSwimlane';
 import { buildStressReportFixture } from '../../playground/stressReportFixture';
 
@@ -66,23 +71,29 @@ describe('synthetic stress report fixture', () => {
         series.peakComputeTops,
         (point.intensity * series.peakBandwidthGBs) / 1000,
       );
-      expect(point.performance).toBeLessThanOrEqual(roof);
+      expect(point.performance).toBeLessThan(roof);
     }
 
     const topology = report.memoryTopology!;
-    const renderableIds = new Set<string>(TOPOLOGY_SLOT_EDGE_IDS);
+    expect(topology).toEqual(buildMemoryTopologyFromCategories(report.summaryCategories!));
+    expect(hasDrawableTopology(topology)).toBe(true);
     expect(topology.edges.length).toBeGreaterThan(0);
     expect(new Set(topology.edges.map((edge) => edge.id)).size).toBe(topology.edges.length);
-    for (const edge of topology.edges) {
-      expect(renderableIds.has(edge.id)).toBe(true);
-      expect(edge.label).toBeTruthy();
+    for (const edgeId of TOPOLOGY_SLOT_EDGE_IDS) {
+      const edge = topology.edges.find((candidate) => candidate.id === edgeId);
+      if (edgeId === 'l0c-cube') {
+        expect(edge?.label).toBeUndefined();
+      } else {
+        expect(edge?.label).toBeTruthy();
+      }
     }
+    expect(topology.edges.find((edge) => edge.id === 'l2-hit')?.label).toBeTruthy();
     const l2Table = report.memoryTables.find((t) => t.fileName === 'L2Cache.csv')!;
     const l2Mean =
-      l2Table.rows.reduce((sum, row) => sum + Number(row.l2_hit_rate), 0) /
+      l2Table.rows.reduce((sum, row) => sum + Number(row['aic_total_hit_rate(%)']), 0) /
       l2Table.rows.length;
     expect(topology.nodes.find((n) => n.id === 'l2')?.peakPct).toBe(
-      Number((l2Mean * 100).toFixed(4)),
+      Number(l2Mean.toFixed(4)),
     );
     expect(report.memoryHeatmap?.units.map((u) => u.id)).toEqual([
       'l1',
@@ -163,6 +174,44 @@ describe('synthetic stress report fixture', () => {
     }
   });
 
+  it('builds block-scoped memory topology from canonical CSV headers', () => {
+    for (const preset of ['small', 'medium', 'large', 'lanes'] as const) {
+      const { report } = buildStressReportFixture(generateStressSwimlane({}, preset));
+      const blockIds = [...new Set(report.memoryTables.flatMap((table) => table.blockIds))];
+      expect(blockIds.length).toBeGreaterThan(0);
+      const tables = [
+        ...report.memoryTables,
+        ...report.computeTables.filter((table) => table.fileName === 'PipeUtilization.csv'),
+      ];
+      const l2Table = report.memoryTables.find((table) => table.fileName === 'L2Cache.csv')!;
+      for (const blockId of blockIds) {
+        const topology = buildMemoryTopology(tables, blockId)!;
+        expect(topology).toBeDefined();
+        expect(hasDrawableTopology(topology)).toBe(true);
+        expect(topology.edges.map((edge) => edge.id)).toEqual(
+          report.memoryTopology!.edges.map((edge) => edge.id),
+        );
+        for (const edgeId of TOPOLOGY_SLOT_EDGE_IDS) {
+          const edge = topology.edges.find((candidate) => candidate.id === edgeId);
+          if (edgeId === 'l0c-cube') {
+            expect(edge?.label).toBeUndefined();
+          } else {
+            expect(edge?.label).toBeTruthy();
+          }
+        }
+        expect(topology.edges.find((edge) => edge.id === 'l2-hit')?.label).toBeTruthy();
+        const l2Row = l2Table.rows.find((row) => row.block_id === blockId)!;
+        expect(topology.nodes.find((node) => node.id === 'l2')?.peakPct).toBe(
+          Number(l2Row['aic_total_hit_rate(%)']),
+        );
+        expect(topology.plates?.map((plate) => plate.node)).toEqual(
+          report.memoryTopology!.plates?.map((plate) => plate.node),
+        );
+        expect(topology.plates).toHaveLength(6);
+      }
+    }
+  });
+
   it('changes every metric across all presets and stays deterministic', () => {
     const buildTwice = (preset: 'small' | 'medium' | 'large' | 'lanes') => {
       const first = buildStressReportFixture(generateStressSwimlane({}, preset));
@@ -217,22 +266,22 @@ describe('synthetic stress report fixture', () => {
         expect(Number.isFinite(summary[key])).toBe(true);
         expect(summary[key]!).toBeGreaterThan(0);
       }
-      expect(summary.aicFlops!).toBeLessThanOrEqual(summary.aicFlopsTheoretical!);
-      expect(summary.aivFlops!).toBeLessThanOrEqual(summary.aivFlopsTheoretical!);
-      expect(summary.gmReadBw!).toBeLessThanOrEqual(summary.gmBwTheoreticalGBs!);
-      expect(summary.gmWriteBw!).toBeLessThanOrEqual(summary.gmBwTheoreticalGBs!);
-      expect(summary.parallelUtilization!).toBeLessThanOrEqual(1);
-      expect(summary.parallelBalance!).toBeLessThanOrEqual(1);
+      expect(summary.aicFlops!).toBeLessThan(summary.aicFlopsTheoretical!);
+      expect(summary.aivFlops!).toBeLessThan(summary.aivFlopsTheoretical!);
+      expect(summary.gmReadBw!).toBeLessThan(summary.gmBwTheoreticalGBs!);
+      expect(summary.gmWriteBw!).toBeLessThan(summary.gmBwTheoreticalGBs!);
+      expect(summary.parallelUtilization!).toBeLessThan(1);
+      expect(summary.parallelBalance!).toBeLessThan(1);
       const l2Peak = report.memoryTopology?.nodes.find((n) => n.id === 'l2')?.peakPct;
       expect(Number.isFinite(l2Peak)).toBe(true);
       expect(l2Peak!).toBeGreaterThan(0);
-      expect(l2Peak!).toBeLessThanOrEqual(100);
+      expect(l2Peak!).toBeLessThan(100);
       for (const unit of report.memoryHeatmap?.units ?? []) {
         for (const view of unit.views) {
           for (const block of view.blocks) {
             expect(Number.isFinite(block.intensity)).toBe(true);
             expect(block.intensity).toBeGreaterThanOrEqual(0);
-            expect(block.intensity).toBeLessThanOrEqual(1);
+            expect(block.intensity).toBeLessThan(1);
           }
         }
       }
@@ -244,7 +293,7 @@ describe('synthetic stress report fixture', () => {
         );
         expect(Number.isFinite(point.performance)).toBe(true);
         expect(point.performance).toBeGreaterThan(0);
-        expect(point.performance).toBeLessThanOrEqual(roof);
+        expect(point.performance).toBeLessThan(roof);
       }
     }
   });
