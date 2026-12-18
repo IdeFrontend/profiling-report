@@ -325,7 +325,7 @@ function buildCsvTables(
       block_id: blockId,
       'aic_total_hit_rate(%)': round4(82 + (blocks % 7) * 1.2 - (i % 3) * 0.8).toFixed(4),
       'aiv_total_hit_rate(%)': round4(81 + (blocks % 5) * 1.1 - (i % 4) * 0.7).toFixed(4),
-      'aic_read_hit_rate(%)': round4(83 + (blocks % 6) * 0.9 - (i % 3) * 0.5).toFixed(4),
+      'aic_read_hit_rate(%)': round4(83 + blocks * 0.1 - (i % 3) * 0.5).toFixed(4),
       'aiv_read_hit_rate(%)': round4(80 + (blocks % 4) * 1.3 - (i % 5) * 0.6).toFixed(4),
       'aic_write_hit_rate(%)': round4(78 + (blocks % 3) * 1.4 - (i % 4) * 0.6).toFixed(4),
       'aiv_write_hit_rate(%)': round4(77 + (blocks % 4) * 1 - (i % 3) * 0.5).toFixed(4),
