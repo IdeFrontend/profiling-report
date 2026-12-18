@@ -6,7 +6,8 @@
 
 const NEUTRALS: ReadonlyArray<readonly [string, string]> = [
   ['rgb(38,38,38)', 'rgb(255,255,255)'], // artboard → 1230 white card
-  ['rgb(45,45,45)', 'rgb(243,243,243)'], // row panels → F3 lift on white
+  ['rgb(45,45,45)', 'rgb(243,243,243)'], // AIC row panel (#2d2d2d) → F3 lift on white
+  ['rgb(53,53,53)', 'rgb(235,235,235)'], // AIV row panel (#353535) → deeper lift than AIC
   ['rgb(77,77,77)', 'rgb(201,201,201)'], // GM pillar → 1230 #C9C9C9
   ['rgb(102,102,102)', 'rgb(153,153,153)'],
 ];
