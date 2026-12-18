@@ -192,7 +192,8 @@ const legendColCount = computed(() =>
   Math.max(aivSeries.value.length, aicSeries.value.length, 1),
 );
 const legendGridStyle = computed(() => ({
-  gridTemplateColumns: `28px repeat(${legendColCount.value}, max-content)`,
+  // Head column sizes to AIV：/AIC： (fullwidth colon) so swatches stay aligned.
+  gridTemplateColumns: `max-content repeat(${legendColCount.value}, max-content)`,
 }));
 
 function isSeriesVisible(id: string): boolean {
