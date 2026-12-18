@@ -82,7 +82,7 @@ The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../
 | `exp-optimized.rep` (`?fixture=exp`) | Compute | Metrics-only `msprof op` pack with PMU CSVs and `OpBasicInfo`; no trace embed. | Legacy metrics-only coverage. |
 | `gather_2d.npu-rep` (`?fixture=gather_2d`) | Compute | SIMT Source tab with `gather_2d.asc`, `objdump.txt`, `symbolizer.json`, and `summary.db`. | Legacy Source/SIMT coverage. |
 | `roofline_multi.npu-rep` (`?fixture=roofline_multi`) | Compute | HardwareInfo Roofline category with several w/t/q circles. | Roofline-only smoke. |
-| `gelu.npu-rep` (`?fixture=gelu`) | Emulate | Timeline with Memory utilization tracks, AICore utilization card, Sub-Core utilization CounterTrack card, PIPE, Architecture Diagram, Memory Utilization Heatmap, performance hints, and Speed Of Light. | Pack embeds actual Source/SASS with `AsmMetrics.csv` Cross-Instruction Bank Conflicts and `SIMDStallsByAddr.csv` SIMD stall bars (`data/gelu.README.md:50,54`), and `?fixture=gelu` loads that real packed source ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L223-L250)). Also lacks `Roofline*.csv` (`docs/formats/emulate/TABLES.md:153`), trace `dependencies` args, and event-detail SIMD bank-conflict args; `emulate` covers them. |
+| `gelu.npu-rep` (`?fixture=gelu`) | Emulate | Timeline with Memory utilization tracks, AICore utilization card, Sub-Core utilization CounterTrack card, PIPE, Architecture Diagram, Memory Utilization Heatmap, performance hints, and Speed Of Light. | Pack embeds actual Source/SASS with `AsmMetrics.csv` Cross-Instruction Bank Conflicts and `SIMDStallsByAddr.csv` SIMD stall bars (`data/gelu.README.md:50,54`), and `?fixture=gelu` loads that real packed source ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)). Also lacks `Roofline*.csv` (`docs/formats/emulate/TABLES.md:153`), trace `dependencies` args, and event-detail SIMD bank-conflict args; `emulate` covers them. |
 | `gelu_workspace.npu-rep` (`?fixture=gelu_workspace`) | Emulate | Same leaf with `SourceLines` omitted for the Pick source workspace path. | Separate workspace-pick smoke. |
 | `aicore_util.npu-rep` (`?fixture=aicore_util`) | Emulate | Gelu timeline, Memory utilization tracks, AICore coverage card, PIPE aside. | Thin issue #180 smoke; not a full sample. |
 | `simd_bank_conflicts.npu-rep` (`?fixture=simd_bank_conflicts`) | Emulate | Five events with `conflict_count` and `conflict_instructions` args. | Thin issue #182 smoke; not a full sample. |
@@ -99,13 +99,13 @@ The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../
 
 1. **Complete compute sample — resolved.** `compute.npu-rep` combines the compute surfaces in one multi-operator leaf; the only waiver is the compute `SourceCounter.ub_bank_conflict` column above.
 2. **Complete emulate sample with Speed Of Light and Roofline — resolved.** `emulate.npu-rep` packs Roofline CSVs, passing `AnalysisState.csv` rows, trace dependencies, SIMD bank-conflict args, and real embedded Source/SASS in one leaf.
-3. **Switcher grouping — resolved.** The chrome renders grouped `compute` and `emulate` links plus a secondary smoke group and controls ([`playground/App.vue:372-420`](../playground/App.vue#L372-L420)).
-4. **Gelu Source masking — resolved.** `?fixture=gelu` now loads the real packed Source/SASS ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L223-L250)).
+3. **Switcher grouping — resolved.** The chrome renders grouped `compute` and `emulate` links plus a secondary smoke group and controls ([`playground/App.vue:372-476`](../playground/App.vue#L372-L476)).
+4. **Gelu Source masking — resolved.** `?fixture=gelu` now loads the real packed Source/SASS ([`playground/App.vue:277-290`](../playground/App.vue#L277-L290), [`tests/component/PlaygroundSamples.spec.ts:235-266`](../tests/component/PlaygroundSamples.spec.ts#L235-L266)).
 5. **Legacy fixtures remain query-selectable.** Smoke fixtures such as `gelu_workspace`, `aicore_util`, `simd_bank_conflicts`, and `simt_roofline` stay reachable by query name without switcher links.
 
 ## Switcher Grouping
 
-The switcher layout has two top-level groups: `compute` and `emulate`.
+The switcher layout has three top-level groups: `compute`, `emulate`, and `secondary`.
 
 | Group | Query | Sample content |
 |-------|-------|----------------|
