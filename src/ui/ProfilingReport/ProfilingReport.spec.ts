@@ -2205,6 +2205,7 @@ describe('ProfilingReport scaffold', () => {
       b3: { baselineId: 'b3', report: pack('ThirdAdd') },
     };
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: { ...emptyReportViewModel(), summary: { opName: 'Add', taskDurationUs: 1000 } },
@@ -2427,6 +2428,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-019: archDiagram Metric select appears in topology 全屏 and rebuilds labels', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'topo-fs-metric',
         swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
@@ -2461,6 +2463,7 @@ describe('ProfilingReport scaffold', () => {
     ].join('\n');
     const topo = topologyFromArchDiagramMetrics(archCsv)!;
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'topo-fs-empty-mode',
         swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
@@ -3393,6 +3396,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-045: a checkbox toggle forwards the checked set immediately', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3432,6 +3436,7 @@ describe('ProfilingReport scaffold', () => {
   it('PR-ROOT-046: 添加报告文件 appends the picked report as a checked baseline immediately', async () => {
     const pick = vi.fn().mockResolvedValue({ path: '/data/new.npu-rep', name: 'new-baseline' });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3453,6 +3458,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-047: removing a baseline drops its comparison rows (host-owned invariant)', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3506,6 +3512,7 @@ describe('ProfilingReport scaffold', () => {
     // A checked set with no rows (selected without comparing, or host-restored)
     // mounts in the plain state — no row is created behind the picker's back.
     const plain = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3520,6 +3527,7 @@ describe('ProfilingReport scaffold', () => {
 
     // 基线对比 starts the comparison: the first checked baseline gets 基线1.
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3548,6 +3556,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-054: 取消对比 clears the comparison rows and keeps the baseline list', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: emptyReportViewModel(),
@@ -3567,6 +3576,7 @@ describe('ProfilingReport scaffold', () => {
 
   it('PR-ROOT-053: a pointerdown on the aside comparison bar closes the baselines popover', async () => {
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: { ...emptyReportViewModel(), summary: { taskDurationUs: 1000 } },
@@ -3838,6 +3848,7 @@ describe('ProfilingReport scaffold', () => {
       },
     };
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         swimlaneModel: depsModel(),
         reportModel: markRaw(archModel(90, 9, 900)),
@@ -4471,6 +4482,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-report-select',
         swimlaneModel: depsModel(),
@@ -4570,6 +4582,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-late-packs',
         swimlaneModel: depsModel(),
@@ -4620,6 +4633,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-late-operators',
         swimlaneModel: depsModel(),
@@ -4682,6 +4696,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-reopen',
         swimlaneModel: depsModel(),
@@ -4722,6 +4737,7 @@ describe('ProfilingReport scaffold', () => {
       reportModel: { ...emptyReportViewModel(), sourceCorrelation },
     });
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'compare-operator-select',
         swimlaneModel: depsModel(),
@@ -5089,6 +5105,7 @@ describe('ProfilingReport scaffold', () => {
       files: [{ path: 'kernel.asc', text: 'int first() { return 1; }' }],
     }));
     const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
       props: {
         title: 'workspace-baseline-switch',
         swimlaneModel: depsModel(),
