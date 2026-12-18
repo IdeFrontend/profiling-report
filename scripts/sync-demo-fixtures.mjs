@@ -55,6 +55,8 @@ const copies = [
   ['data/gather_2d.npu-rep', 'gather_2d.npu-rep'],
   ['data/roofline_multi.npu-rep', 'roofline_multi.npu-rep'],
   ['data/simt_gather_1d_roofline.npu-rep', 'simt_gather_1d_roofline.npu-rep'],
+  ['data/compute.npu-rep', 'compute.npu-rep'],
+  ['data/emulate.npu-rep', 'emulate.npu-rep'],
 ]
 
 for (const [from, name] of copies) {
