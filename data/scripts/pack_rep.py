@@ -28,7 +28,9 @@ NPU .npu-rep 二进制打包脚本(支持递归层级)
   NpuRepFileInfo (160 字节):
     magic[8]          = "npu-rep\\0"
     fileName[128]     = 文件名(仅 basename, 不足补\\0)
-    type              = uint16, npu-rep=1 json=2 jsonl=3 csv=4 sqlite3=5 protobuf=6
+    type              = uint16, npu-rep=1 json=2 jsonl=3 csv=4
+                        sqlite3=5 (.sqlite3/.db) protobuf=6 (.pb/.protobuf)
+                        txt=7 (.asc/.txt/.cpp/.h)
     reserved          = uint16, 保留 (0)
     reserved1         = uint32, 保留 (0)
     fileLength        = uint64, 该项数据字节数
@@ -40,6 +42,7 @@ import os
 import stat
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -58,8 +61,13 @@ FILE_TYPES = {
     ".jsonl": 3,
     ".csv": 4,
     ".sqlite3": 5,
+    ".db": 5,
     ".pb": 6,
     ".protobuf": 6,
+    ".asc": 7,
+    ".txt": 7,
+    ".cpp": 7,
+    ".h": 7,
 }
 
 
@@ -257,11 +265,35 @@ def main():
         fail(f"output REP parent is not a directory: {destination.parent}")
 
     encoded = encode_rep(collect_entries(source))
+    temp_path = None
     try:
-        with destination.open("xb") as output:
-            output.write(encoded)
+        fd, temp_name = tempfile.mkstemp(
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+        )
+        temp_path = Path(temp_name)
+        try:
+            with os.fdopen(fd, "wb") as output:
+                output.write(encoded)
+        except BaseException:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            raise
+        os.chmod(temp_path, 0o644)
+        try:
+            os.link(temp_path, destination)
+        except FileExistsError:
+            fail(f"output REP already exists: {destination}")
+        os.unlink(temp_path)
+        temp_path = None
     except OSError as error:
         fail(f"write output REP failed: {destination}: {error.strerror}")
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
     print(f"[OK] packed {source} -> {destination}")
     print(f"     total size: {len(encoded)} bytes")
     print(f"     origin: {ORIGIN_NAME}")

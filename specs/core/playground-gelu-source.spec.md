@@ -1,35 +1,29 @@
-# Playground GELU Source Manifest
+# Playground GELU Embedded Source
 
 | spec-id-prefix |
 |----------------|
 | PR-PLAYGROUND-* |
 
-Demo-only `SourceCorrelationModel` for the playground gelu fixture, whose committed `data/gelu.npu-rep` carries no `SourceFiles` rows.
-
-```ts
-GELU_SOURCE_PATHS: readonly string[]
-geluSourceCorrelation(): SourceCorrelationModel
-```
+The playground gelu fixture loads the real embedded Source/SASS in `data/gelu.npu-rep` through the `?fixture=gelu` query route.
 
 ## Unit contract
 
-- `GELU_SOURCE_PATHS` holds the three demo paths in manifest order.
-- Each file **id** is its path basename and its **language** is `text`.
-- Text starts as the shared missing-embed placeholder (`missingSourceEmbedText(path, 1)`), one line, until the root pick fills it.
-- `mock` stays `false`; **assembly** is the empty `gelu.asc` row; `asmToSource` and `navigateBy` are empty.
+- The gelu fixture maps `?fixture=gelu` to `/data/gelu.npu-rep` and passes the fetched raw bytes as **source**.
+- The adapter reads the pack's embedded **sourceCorrelation**, including `/demo/gelu_custom.cpp`, assembly text, and SASS metrics, without a demo-only manifest.
+- Packed source stays authoritative; generic workspace-pick replacement applies only to missing embedded text.
 
 ## Behavior
 
-**Placeholder paths.** `geluSourceCorrelation()` returns one `SourceFileModel` per manifest path so the Source tab lists the demo files before any text load.
+**Playground wiring.** [`playground/App.vue`](../../playground/App.vue) maps `?fixture=gelu` to `/data/gelu.npu-rep` in its file fixture table. On mount the app fetches `/data/gelu.npu-rep` and passes the raw bytes to `ProfilingReport` as **source** with **allowHtmlExport** (`allow-html-export`) enabled, so `export-html` stays available.
 
-**Playground wiring.** [`playground/App.vue`](../../playground/App.vue) attaches the correlation plus the **`sourceTab`** capability only for the gelu fixture (`demoSources`), through a host-managed pack. The pack also carries the raw report bytes and passes them as `source` with `allowHtmlExport` so `export-html` stays available. Other fixtures, stress presets, dependency traces, and opened files clear that pack.
+**Embedded source.** The committed gelu pack embeds `/demo/gelu_custom.cpp` in `SourceFiles.csv` with instruction metrics for Cross-Instruction Bank Conflicts and SIMD stall sampling. `AsmMetrics.csv` carries no Assembly column; its `InstrName` rows render at the adapter path `Assembly[abi:emulate]`. The Source tab shows that real packed text instead of placeholder paths such as `data/scripts/unpack_rep.py` or `gelu.README.md`.
 
-**Root pick.** Picking the repo root fills each listed path with its real file text; the no-content card yields to the pane-bar pick after the first fill.
+**Workspace pick.** The playground keeps the generic `pickSourceWorkspace` host hook; it fills only missing-embed placeholders and never replaces packed source text.
 
 ## Acceptance Criteria
 
-1. **PR-PLAYGROUND-001** — Demo paths list and fill from picked root.
-1. **PR-PLAYGROUND-002** — App wires the gelu demo source manifest and keeps HTML export available.
+1. **PR-PLAYGROUND-002** — App loads gelu embedded source and export.
 
 ## Changelog
+- **2026-12-18** — Match real embedded gelu pack behavior; remove the dead demo source manifest.
 - **2026-12-10** — Initial spec (playground gelu demo source paths).

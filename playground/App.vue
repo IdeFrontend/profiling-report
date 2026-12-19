@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { emptyReportViewModel, loadReportSource, ProfilingReport } from '../src/index';
+import { ProfilingReport } from '../src/index';
 import {
   generateStressSwimlane,
   stressPresetFromQuery,
   stressSwimlaneStats,
   type StressSwimlanePreset,
 } from '../src/domain/generateStressSwimlane';
+import { buildStressReportFixture } from './stressReportFixture';
 import type { ReportCapability, ReportViewModel, SwimlaneModel } from '../src/domain/types';
 import {
   createBaselinesHost,
@@ -15,10 +16,13 @@ import {
 } from '../src/host/baselinesHost';
 import { pickSourceWorkspace } from '../src/host/sourceWorkspaceHost';
 import { depsTraceFixture } from './depsFixture';
-import { geluSourceCorrelation } from './geluSourceManifest';
 import { hydrateSampleRep } from './hydrateSampleRep';
 
 const FILE_FIXTURES = {
+  /** Complete compute sample for the grouped switcher (#412). */
+  compute: { name: 'compute.npu-rep', url: '/data/compute.npu-rep' },
+  /** Complete emulate sample with real embedded source/SASS (#412). */
+  emulate: { name: 'emulate.npu-rep', url: '/data/emulate.npu-rep' },
   sample: { name: 'sample.lite.rep', url: '/data/sample.lite.rep' },
   rep: { name: 'out.rep', url: '/data/out.rep' },
   example: { name: 'example.rep', url: '/data/example.rep' },
@@ -59,37 +63,29 @@ type PreferRenderer = 'auto' | 'webgl' | 'canvas';
 const status = ref('loading');
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
 const stressModel = shallowRef<SwimlaneModel | null>(null);
-const stressReport = computed<ReportViewModel | null>(() => {
-  const m = stressModel.value;
-  const processes = m?.processes.filter((p) => p.name) ?? [];
-  if (processes.length === 0) return null;
-  const spanUs = ((m?.maxTime ?? 0) - (m?.minTime ?? 0)) / 1000;
-  const taskDurationUs = Number.isFinite(spanUs) && spanUs > 0 ? Math.round(spanUs) : undefined;
-  const operatorRows = processes.map((p) => ({
-    opName: p.name,
-    opType: 'stress',
-    ...(taskDurationUs === undefined ? {} : { taskDurationUs }),
-    gridSize: p.threads.length,
-  }));
-  return { ...emptyReportViewModel(), operatorRows };
-});
+const stressFixture = computed(() =>
+  stressModel.value ? buildStressReportFixture(stressModel.value) : null,
+);
+const stressReport = computed<ReportViewModel | null>(
+  () => stressFixture.value?.report ?? null,
+);
 
-/** Host-managed pack for fixtures whose Source model the playground fakes. */
+/** Host-managed pack for the synthetic stress swimlane. */
 type HostReportPack = {
   swimlaneModel: SwimlaneModel | null;
   reportModel?: ReportViewModel;
   capabilities?: ReportCapability[];
   source?: ArrayBuffer;
 };
-const geluPack = shallowRef<HostReportPack | null>(null);
 const hostPack = computed<HostReportPack | null>(() => {
   if (stressModel.value) {
     return {
       swimlaneModel: stressModel.value,
       reportModel: stressReport.value ?? undefined,
+      capabilities: stressFixture.value?.capabilities,
     };
   }
-  return geluPack.value;
+  return null;
 });
 const error = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -223,13 +219,12 @@ async function hydrateRepBytes(bytes: Uint8Array): Promise<Uint8Array> {
 
 async function loadUrl(
   url: string,
-  opts?: { hydrateSample?: boolean; demoSources?: boolean },
+  opts?: { hydrateSample?: boolean },
 ): Promise<void> {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
-  geluPack.value = null;
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) {
     throw new Error(`Failed to fetch ${url}: ${res.status}`);
@@ -238,22 +233,7 @@ async function loadUrl(
   if (opts?.hydrateSample) {
     bytes = await hydrateRepBytes(bytes);
   }
-  if (opts?.demoSources) {
-    // Demo-only: gelu carries no SourceFiles, so attach path-only placeholders.
-    const adapted = loadReportSource(bytes);
-    const caps = adapted.capabilities ?? [];
-    geluPack.value = {
-      swimlaneModel: adapted.swimlaneModel,
-      reportModel: {
-        ...adapted.reportModel,
-        sourceCorrelation: geluSourceCorrelation(),
-      },
-      capabilities: caps.includes('sourceTab') ? caps : [...caps, 'sourceTab'],
-      source: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
-    };
-  } else {
-    source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  }
+  source.value = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   loadToken.value += 1;
   status.value = 'ready';
 }
@@ -262,7 +242,6 @@ function loadStress(preset: StressSwimlanePreset): void {
   status.value = 'loading';
   error.value = null;
   source.value = undefined;
-  geluPack.value = null;
   openedName.value = null;
   // Defer so the loading chrome can paint before a large sync generate.
   requestAnimationFrame(() => {
@@ -283,7 +262,6 @@ function loadDeps(): void {
   status.value = 'loading';
   error.value = null;
   stressModel.value = null;
-  geluPack.value = null;
   const bytes = new TextEncoder().encode(JSON.stringify(depsTraceFixture()));
   source.value = bytes.buffer.slice(0) as ArrayBuffer;
   loadToken.value += 1;
@@ -302,7 +280,6 @@ async function loadFixture(kind: FixtureKind): Promise<void> {
   }
   await loadUrl(FILE_FIXTURES[kind].url, {
     hydrateSample: kind === 'sample',
-    demoSources: kind === 'gelu',
   });
 }
 
@@ -321,7 +298,6 @@ async function onFileChosen(e: Event): Promise<void> {
   error.value = null;
   source.value = undefined;
   stressModel.value = null;
-  geluPack.value = null;
   try {
     let bytes = new Uint8Array(await file.arrayBuffer());
     if (/\.(rep|npu-rep|ncrep)$/i.test(file.name)) {
@@ -387,75 +363,55 @@ onMounted(async () => {
     <header class="playground__chrome">
       <div class="playground__left">
         <strong>playground</strong>
-        <a
-          :href="fixtureHref('sample')"
-          data-testid="fixture-sample"
-        >sample.lite.rep</a>
-        <a
-          :href="fixtureHref('rep')"
-          data-testid="fixture-rep"
-        >out.rep</a>
-        <a
-          :href="fixtureHref('example')"
-          data-testid="fixture-example"
-        >example.rep</a>
-        <a
-          :href="fixtureHref('npu160')"
-          data-testid="fixture-npu160"
-        >example160.rep</a>
-        <a
-          :href="fixtureHref('gelu')"
-          data-testid="fixture-gelu"
-        >gelu.npu-rep</a>
-        <a
-          :href="fixtureHref('gelu_workspace')"
-          data-testid="fixture-gelu-workspace"
-        >gelu_workspace.npu-rep</a>
-        <a
-          :href="fixtureHref('aicore_util')"
-          data-testid="fixture-aicore-util"
-        >aicore_util.npu-rep</a>
-        <a
-          :href="fixtureHref('simd_bank_conflicts')"
-          data-testid="fixture-simd-bank-conflicts"
-        >simd_bank_conflicts.npu-rep</a>
-        <a
-          :href="fixtureHref('gather_2d')"
-          data-testid="fixture-gather-2d"
-        >gather_2d.npu-rep</a>
-        <a
-          :href="fixtureHref('roofline_multi')"
-          data-testid="fixture-roofline-multi"
-        >roofline_multi.npu-rep</a>
-        <a
-          :href="fixtureHref('simt_roofline')"
-          data-testid="fixture-simt-roofline"
-        >simt_gather_1d_roofline.npu-rep</a>
-        <a
-          :href="fixtureHref('source-diff')"
-          data-testid="fixture-source-diff"
-        >source-diff demo</a>
-        <a
-          :href="fixtureHref('deps')"
-          data-testid="fixture-deps"
-        >deps</a>
-        <a
-          :href="fixtureHref('ffn_dense')"
-          data-testid="fixture-ffn-dense"
-        >ffn_dense.trace.json</a>
-        <a
-          :href="fixtureHref('exp')"
-          data-testid="fixture-exp"
-        >exp-optimized.rep (metrics-only)</a>
-        <a
-          href="#"
-          data-testid="baselines-link"
-          @click.prevent="openBaselinesPicker"
-        >baselines</a>
-        <a
-          :href="stressHref('medium')"
-          data-testid="fixture-stress"
-        >stress</a>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="compute"
+          data-testid="switcher-compute"
+        >
+          <span class="playground__group-label">compute</span>
+          <a
+            :href="fixtureHref('compute')"
+            data-testid="fixture-compute"
+          >compute.npu-rep</a>
+        </div>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="emulate"
+          data-testid="switcher-emulate"
+        >
+          <span class="playground__group-label">emulate</span>
+          <a
+            :href="fixtureHref('emulate')"
+            data-testid="fixture-emulate"
+          >emulate.npu-rep</a>
+        </div>
+        <span class="playground__sep">·</span>
+        <div
+          class="playground__group"
+          role="group"
+          aria-label="secondary"
+          data-testid="switcher-secondary"
+        >
+          <a
+            :href="fixtureHref('ffn_dense')"
+            data-testid="fixture-ffn-dense"
+          >ffn_dense.trace.json</a>
+          <a
+            :href="fixtureHref('deps')"
+            data-testid="fixture-deps"
+          >deps</a>
+          <a
+            :href="stressHref('medium')"
+            data-testid="fixture-stress"
+          >stress</a>
+          <a
+            href="#"
+            data-testid="baselines-link"
+            @click.prevent="openBaselinesPicker"
+          >baselines</a>
+        </div>
         <span class="playground__sep">·</span>
         <a
           :href="stressHref('small')"
@@ -648,6 +604,16 @@ body,
 
 .playground__sep {
   opacity: 0.4;
+}
+
+.playground__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.playground__group-label {
+  opacity: 0.65;
 }
 
 .playground__locale {
