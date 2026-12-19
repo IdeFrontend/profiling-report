@@ -49,9 +49,9 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
   it('has checkout LFS payloads for all sample packs in CI', () => {
     if (!process.env.CI) return;
     const missing = [
-      ...[computeBytes ? [] : [`compute: ${COMPUTE_REP}`]],
-      ...[emulateBytes ? [] : [`emulate: ${EMULATE_REP}`]],
-      ...[geluBytes ? [] : [`gelu: ${GELU_REP}`]],
+      ...(computeBytes ? [] : [`compute: ${COMPUTE_REP}`]),
+      ...(emulateBytes ? [] : [`emulate: ${EMULATE_REP}`]),
+      ...(geluBytes ? [] : [`gelu: ${GELU_REP}`]),
     ];
     expect(missing, 'Run scripts/checkout-lfs.sh before tests in CI').toEqual([]);
   });
