@@ -3326,6 +3326,9 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#472628/);
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*min-width:\s*421px/);
     expect(src).toMatch(
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+    );
+    expect(src).toMatch(
       /\.pr-source-view__pane-body--mismatch\s*\{[^}]*outline:\s*1px solid #e7434a/,
     );
   });

@@ -1039,7 +1039,60 @@ onBeforeUnmount(() => {
           @update:caret-doc="onSourceCaretDoc"
           @update:load-error="suduLoadError = $event"
           @pick-workspace="emit('pick-workspace')"
-        />
+        >
+          <template #overlay>
+            <div
+              v-if="showMismatchWarning"
+              class="pr-source-view__mismatch-banner"
+              data-testid="source-mismatch-banner"
+              role="status"
+            >
+              <div class="pr-source-view__mismatch-lead">
+                <span class="pr-source-view__mismatch-message">
+                  <svg
+                    class="pr-source-view__mismatch-icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#e02128"
+                      fill-rule="evenodd"
+                      d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
+                    />
+                  </svg>
+                  <span class="pr-source-view__mismatch-text">{{ t('sourceMismatchWarning', locale) }}</span>
+                </span>
+                <button
+                  v-if="workspacePickable"
+                  type="button"
+                  class="pr-source-view__mismatch-action"
+                  data-testid="source-mismatch-import"
+                  @click="emit('reimport-mismatch')"
+                >{{ t('sourceImport', locale) }}</button>
+              </div>
+              <button
+                type="button"
+                class="pr-source-view__mismatch-close"
+                data-testid="source-mismatch-dismiss"
+                :aria-label="t('sourceMismatchIgnore', locale)"
+                :title="t('sourceMismatchIgnore', locale)"
+                @click="dismissMismatchWarning"
+              >
+                <svg
+                  class="pr-source-view__mismatch-close-icon"
+                  viewBox="0 0 10.3844 10.3839"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    fill-rule="evenodd"
+                    d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
+                  />
+                </svg>
+              </button>
+            </div>
+          </template>
+        </SuduCodePane>
         <div
           v-else
           class="pr-source-view__pane-body pr-source-view__empty-card"
@@ -1062,56 +1115,6 @@ onBeforeUnmount(() => {
             :aria-label="t('sourceWorkspacePick', locale)"
             @click="emit('pick-workspace')"
           >{{ t('sourceImport', locale) }}</button>{{ t('sourceImportHintAfter', locale) }}</span>
-        </div>
-        <div
-          v-if="showMismatchWarning"
-          class="pr-source-view__mismatch-banner"
-          data-testid="source-mismatch-banner"
-          role="status"
-        >
-          <div class="pr-source-view__mismatch-lead">
-            <span class="pr-source-view__mismatch-message">
-              <svg
-                class="pr-source-view__mismatch-icon"
-                viewBox="0 0 20 20"
-                aria-hidden="true"
-              >
-                <path
-                  fill="#e02128"
-                  fill-rule="evenodd"
-                  d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
-                />
-              </svg>
-              <span class="pr-source-view__mismatch-text">{{ t('sourceMismatchWarning', locale) }}</span>
-            </span>
-            <button
-              v-if="workspacePickable"
-              type="button"
-              class="pr-source-view__mismatch-action"
-              data-testid="source-mismatch-import"
-              @click="emit('reimport-mismatch')"
-            >{{ t('sourceImport', locale) }}</button>
-          </div>
-          <button
-            type="button"
-            class="pr-source-view__mismatch-close"
-            data-testid="source-mismatch-dismiss"
-            :aria-label="t('sourceMismatchIgnore', locale)"
-            :title="t('sourceMismatchIgnore', locale)"
-            @click="dismissMismatchWarning"
-          >
-            <svg
-              class="pr-source-view__mismatch-close-icon"
-              viewBox="0 0 10.3844 10.3839"
-              aria-hidden="true"
-            >
-              <path
-                fill="currentColor"
-                fill-rule="evenodd"
-                d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
-              />
-            </svg>
-          </button>
         </div>
         <div
           v-if="showIncompleteSourceBanner"
@@ -1472,7 +1475,7 @@ onBeforeUnmount(() => {
 
 .pr-source-view__mismatch-banner {
   position: absolute;
-  top: 40px;
+  top: calc(var(--pr-src-row-h, 20px) + 8px);
   left: 50%;
   z-index: 4;
   display: flex;
