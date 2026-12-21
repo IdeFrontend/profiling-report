@@ -73,6 +73,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'open-user-guide': [url: string];
   'pick-workspace': [];
+  'reimport-mismatch': [];
 }>();
 
 type PaneApi = {
@@ -296,6 +297,32 @@ function dismissIncompleteSourceBanner() {
   const id = sourceFile.value?.id;
   if (id) dismissedIncompleteBannerFiles.value.add(id);
 }
+
+/** Per-file mismatch warning key; a changed mismatch signature shows again. */
+const currentFileMismatch = computed(() => {
+  const file = sourceFile.value;
+  if (!file) return null;
+  return props.model.sourceMismatches?.find((mismatch) => mismatch.fileId === file.id) ?? null;
+});
+const currentMismatchKey = computed(() => {
+  const file = sourceFile.value;
+  const mismatch = currentFileMismatch.value;
+  return file && mismatch ? `${file.id}:${mismatch.signature}` : '';
+});
+const dismissedMismatchKeys = ref(new Set<string>());
+const showMismatchWarning = computed(
+  () =>
+    currentMismatchKey.value !== '' &&
+    !sourceNoContentCard.value &&
+    !dismissedMismatchKeys.value.has(currentMismatchKey.value),
+);
+function dismissMismatchWarning() {
+  if (currentMismatchKey.value) dismissedMismatchKeys.value.add(currentMismatchKey.value);
+}
+watch(
+  () => props.session,
+  () => dismissedMismatchKeys.value.clear(),
+);
 
 /** Scroll the shared listing to the first instruction of the selected file. */
 function scrollToFileMatch() {
@@ -998,6 +1025,7 @@ onBeforeUnmount(() => {
           v-if="sourceFile"
           ref="sourcePane"
           class="pr-source-view__pane-body"
+          :class="{ 'pr-source-view__pane-body--mismatch': showMismatchWarning }"
           :file="sourceFile"
           :worker-url="suduWorkerUrl"
           :current-line="sourceLine"
@@ -1011,7 +1039,60 @@ onBeforeUnmount(() => {
           @update:caret-doc="onSourceCaretDoc"
           @update:load-error="suduLoadError = $event"
           @pick-workspace="emit('pick-workspace')"
-        />
+        >
+          <template #overlay>
+            <div
+              v-if="showMismatchWarning"
+              class="pr-source-view__mismatch-banner"
+              data-testid="source-mismatch-banner"
+              role="status"
+            >
+              <div class="pr-source-view__mismatch-lead">
+                <span class="pr-source-view__mismatch-message">
+                  <svg
+                    class="pr-source-view__mismatch-icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#e02128"
+                      fill-rule="evenodd"
+                      d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
+                    />
+                  </svg>
+                  <span class="pr-source-view__mismatch-text">{{ t('sourceMismatchWarning', locale) }}</span>
+                </span>
+                <button
+                  v-if="workspacePickable"
+                  type="button"
+                  class="pr-source-view__mismatch-action"
+                  data-testid="source-mismatch-import"
+                  @click="emit('reimport-mismatch')"
+                >{{ t('sourceImport', locale) }}</button>
+              </div>
+              <button
+                type="button"
+                class="pr-source-view__mismatch-close"
+                data-testid="source-mismatch-dismiss"
+                :aria-label="t('sourceMismatchIgnore', locale)"
+                :title="t('sourceMismatchIgnore', locale)"
+                @click="dismissMismatchWarning"
+              >
+                <svg
+                  class="pr-source-view__mismatch-close-icon"
+                  viewBox="0 0 10.3844 10.3839"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    fill-rule="evenodd"
+                    d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
+                  />
+                </svg>
+              </button>
+            </div>
+          </template>
+        </SuduCodePane>
         <div
           v-else
           class="pr-source-view__pane-body pr-source-view__empty-card"
@@ -1392,6 +1473,84 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+.pr-source-view__mismatch-banner {
+  position: absolute;
+  top: calc(var(--pr-src-row-h, 20px) + 8px);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: max-content;
+  min-width: 421px;
+  max-width: calc(100% - 16px);
+  height: 26px;
+  padding: 3px 4px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: #472628;
+  color: #e6e6e6;
+  font-size: 13px;
+  line-height: 20px;
+  transform: translateX(-50%);
+}
+
+.pr-source-view__mismatch-lead,
+.pr-source-view__mismatch-message {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.pr-source-view__mismatch-lead {
+  gap: 12px;
+}
+
+.pr-source-view__mismatch-message {
+  gap: 4px;
+}
+
+.pr-source-view__mismatch-icon {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 1px;
+}
+
+.pr-source-view__mismatch-action,
+.pr-source-view__mismatch-close {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.pr-source-view__mismatch-action {
+  color: #668cf7;
+  white-space: nowrap;
+}
+
+.pr-source-view__mismatch-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #e7434a;
+}
+
+.pr-source-view__mismatch-close-icon {
+  display: block;
+  width: 11px;
+  height: 11px;
+}
+
 .pr-source-view__incomplete-banner {
   position: absolute;
   top: 40px;
@@ -1464,6 +1623,13 @@ onBeforeUnmount(() => {
 
 .pr-source-view__pane--selected .pr-source-view__pane-body {
   border-color: var(--pr-src-accent, #3078f0);
+}
+
+.pr-source-view__pane .pr-source-view__pane-body--mismatch {
+  border-color: transparent;
+  border-radius: 8px;
+  outline: 1px solid #e7434a;
+  outline-offset: -1px;
 }
 
 .pr-source-view__empty-card {

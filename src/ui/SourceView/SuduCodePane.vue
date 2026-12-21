@@ -1255,6 +1255,7 @@ defineExpose({
       <span class="pr-field-sr">{{ t('sourceEditorLoading', locale) }}</span>
       <span class="pr-sudu-pane__spinner" />
     </div>
+    <slot name="overlay" />
     <Teleport to="body">
       <div
         v-if="copyMenu"

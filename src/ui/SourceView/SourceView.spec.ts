@@ -3267,6 +3267,72 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#317af7/);
   });
 
+  it('PR-SOURCE-048: current-file mismatch shows border and banner with import and dismiss', async () => {
+    const base = mockSourceCorrelation();
+    const first = base.files[0]!;
+    const model: SourceCorrelationModel = {
+      ...base,
+      files: [first, { ...first, id: 'other.cpp', path: 'other.cpp' }],
+      sourceMismatches: [
+        {
+          fileId: first.id,
+          path: first.path,
+          comparedLines: 2,
+          mismatchedLines: 1,
+          samples: [{ line: 1, expected: 'a', actual: 'b' }],
+          signature: 'sig-1',
+        },
+      ],
+    };
+    const wrapper = mount(SourceView, {
+      props: { model, workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(wrapper.find('.pr-source-view__pane-body--mismatch').exists()).toBe(true);
+    const banner = wrapper.get('[data-testid="source-mismatch-banner"]');
+    expect(banner.text()).toContain('当前源码文件不匹配');
+    expect(banner.get('[data-testid="source-mismatch-import"]').text()).toBe('导入源码');
+
+    await banner.get('[data-testid="source-mismatch-import"]').trigger('click');
+    expect(wrapper.emitted('reimport-mismatch')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="source-mismatch-banner"]').exists()).toBe(true);
+
+    await banner.get('[data-testid="source-mismatch-dismiss"]').trigger('click');
+    expect(wrapper.find('[data-testid="source-mismatch-banner"]').exists()).toBe(false);
+    expect(wrapper.find('.pr-source-view__pane-body--mismatch').exists()).toBe(false);
+
+    await wrapper.setProps({ session: 1 });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-mismatch-banner"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="source-file-select"]').trigger('click');
+    const option = document.querySelector(
+      '[data-testid="source-file-select-menu"] [data-value="other.cpp"]',
+    ) as HTMLElement | null;
+    expect(option).not.toBeNull();
+    option!.click();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="source-mismatch-banner"]').exists()).toBe(false);
+    expect(wrapper.find('.pr-source-view__pane-body--mismatch').exists()).toBe(false);
+    wrapper.unmount();
+
+    const plain = mount(SourceView, { props: { model: base } });
+    await flushPromises();
+    expect(plain.find('[data-testid="source-mismatch-banner"]').exists()).toBe(false);
+    plain.unmount();
+
+    const src = (await import('./SourceView.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#472628/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*min-width:\s*421px/);
+    expect(src).toMatch(
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-source-view__pane-body--mismatch\s*\{[^}]*outline:\s*1px solid #e7434a/,
+    );
+  });
+
   it('PR-SOURCE-047: no banner for complete files, placeholders, empty models, or SASS-only views', async () => {
     const complete = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await flushPromises();
