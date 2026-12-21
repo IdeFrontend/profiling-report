@@ -1086,6 +1086,7 @@ describe('PR-RENDER: lane chrome color', () => {
     const { CHROME_LIGHT } = await import('../../src/ui/chromeTheme');
     expect(CHROME_LIGHT.divider).toBe('rgba(0, 0, 0, 0.04)');
     expect(cssColorToRgba(CHROME_LIGHT.divider)).toEqual([0, 0, 0, 0.04]);
+    expect(cssColorToRgba('#0000000a')).toEqual([0, 0, 0, 10 / 255]);
     expect(cssColorToRgba('#3a3a3a')[3]).toBe(1);
     const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
       .default as string;

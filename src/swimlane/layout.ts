@@ -2344,7 +2344,7 @@ export function hexToRgb(hex: string): [number, number, number] {
   return [((n >> 16) & 0xff) / 255, ((n >> 8) & 0xff) / 255, (n & 0xff) / 255];
 }
 
-/** Parse `#RGB` / `#RRGGBB` / `rgb()` / `rgba()` → RGBA in 0..1. */
+/** Parse `#RGB` / `#RRGGBB` / `#RGBA` / `#RRGGBBAA` / `rgb()` / `rgba()` → RGBA in 0..1. */
 export function cssColorToRgba(css: string): [number, number, number, number] {
   const s = css.trim();
   const m = s.match(
@@ -2356,6 +2356,18 @@ export function cssColorToRgba(css: string): [number, number, number, number] {
       Number(m[2]) / 255,
       Number(m[3]) / 255,
       m[4] == null ? 1 : Number(m[4]),
+    ];
+  }
+  // Minified CSS emits 8-digit hex (`rgba(0,0,0,0.04)` → `#0000000a`).
+  const h = (s.startsWith('#') ? s.slice(1) : s).toLowerCase();
+  if (/^[0-9a-f]{4}$/.test(h) || /^[0-9a-f]{8}$/.test(h)) {
+    const full = h.length === 4 ? h.split('').map((c) => c + c).join('') : h;
+    const n = Number.parseInt(full, 16);
+    return [
+      ((n >>> 24) & 0xff) / 255,
+      ((n >>> 16) & 0xff) / 255,
+      ((n >>> 8) & 0xff) / 255,
+      (n & 0xff) / 255,
     ];
   }
   const [r, g, b] = hexToRgb(s);
