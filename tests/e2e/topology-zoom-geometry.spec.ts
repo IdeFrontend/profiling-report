@@ -184,21 +184,24 @@ test('PR-MEMTOP-013: each host fits the diagram, and pans it by its own overflow
   expect(Math.abs(asideReserved.box.h - asideFitted.box.h)).toBeLessThanOrEqual(SLOP);
 });
 
-test('PR-MEMTOP-014: the overlay drops the bar strip the aside keeps', async ({ page }) => {
+test('PR-MEMTOP-014: the overlay keeps the zoom strip fill and drops 全屏', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample&renderer=canvas');
 
   const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   await expect(aside).toBeVisible();
+  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131`).
   expect(await barBackground(aside)).toBe('rgb(49, 49, 49)');
+  await expect(aside.getByTestId('topology-fullscreen')).toBeVisible();
 
   await aside.getByTestId('topology-fullscreen').click();
   const overlay = page.locator(
     '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-topology-panel"]',
   );
   await expect(overlay).toBeVisible();
-  // Fullscreen drops the aside `#313131` strip and paints a `#262626` pill (1030 sketch).
-  expect(await barBackground(overlay)).toBe('rgb(38, 38, 38)');
+  // Overlay keeps the same 缩放控件 fill; 全屏 is omitted (already full).
+  expect(await barBackground(overlay)).toBe('rgb(49, 49, 49)');
+  await expect(overlay.getByTestId('topology-fullscreen')).toHaveCount(0);
 });
 
 /**
