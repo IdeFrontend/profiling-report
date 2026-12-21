@@ -103,7 +103,7 @@ function onEnter(event: KeyboardEvent) {
 .pr-toolbar__search-icon {
   position: absolute;
   left: 10px;
-  color: #9a9a9a;
+  color: var(--pr-toolbar-search-icon, #9a9a9a);
   pointer-events: none;
   display: block;
 }
@@ -115,8 +115,8 @@ function onEnter(event: KeyboardEvent) {
   padding: 0 12px 0 32px;
   border: 0;
   border-radius: 4px;
-  background: #2a2a2a;
-  color: #e0e0e0;
+  background: var(--pr-toolbar-search-fill, #2a2a2a);
+  color: var(--pr-toolbar-input-ink, #e0e0e0);
   font-size: 12px;
 }
 
@@ -126,7 +126,7 @@ function onEnter(event: KeyboardEvent) {
 }
 
 .pr-toolbar__search input::placeholder {
-  color: #808080;
+  color: var(--pr-toolbar-placeholder, #808080);
 }
 
 .pr-toolbar__search input::-webkit-search-cancel-button {
@@ -141,7 +141,7 @@ function onEnter(event: KeyboardEvent) {
   appearance: none;
   border: 0;
   background: transparent;
-  color: #9a9a9a;
+  color: var(--pr-toolbar-search-icon, #9a9a9a);
   font-size: 14px;
   line-height: 1;
   padding: 2px 4px;
@@ -153,7 +153,7 @@ function onEnter(event: KeyboardEvent) {
 }
 
 .pr-toolbar__search-clear:hover {
-  color: #d0d0d0;
+  color: var(--pr-toolbar-input-ink, #d0d0d0);
 }
 
 .pr-toolbar__search-clear:focus-visible {
@@ -196,6 +196,6 @@ function onEnter(event: KeyboardEvent) {
 }
 
 .pr-compare-search input::placeholder {
-  color: #999999;
+  color: var(--pr-toolbar-placeholder, #999999);
 }
 </style>

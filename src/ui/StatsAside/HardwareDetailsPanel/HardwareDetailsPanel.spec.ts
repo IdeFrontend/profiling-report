@@ -54,4 +54,12 @@ describe('HardwareDetailsPanel', () => {
     });
     expect(wrapper.find('[data-testid="hardware-details"]').exists()).toBe(false);
   });
+
+  it('PR-HW-004: title / key / value / row rule use theme text tokens (#395)', async () => {
+    const src = (await import('./HardwareDetailsPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-hw__title\s*\{[^}]*color:\s*var\(--pr-text/s);
+    expect(src).toMatch(/\.pr-hw__key\s*\{[^}]*color:\s*var\(--pr-text-muted/s);
+    expect(src).toMatch(/\.pr-hw__val\s*\{[^}]*color:\s*var\(--pr-text/s);
+    expect(src).toMatch(/\.pr-hw__row\s*\{[^}]*border-bottom:\s*1px solid var\(--pr-divider/s);
+  });
 });

@@ -49,6 +49,7 @@ import {
 import { counterTipRows } from '../../../../adapters/counterTracksEmulate';
 import { counterMarkerLocalGeometry } from '../../../counterHoverMarkers';
 import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../../../swimlane/CanvasSwimlaneRenderer';
+import { readChromeTheme, type ChromeTheme, type ReportTheme } from '../../../chromeTheme';
 import {
   bindWindowPointerDrag,
   measureResizeMinSpan,
@@ -124,6 +125,8 @@ const props = withDefaults(
      * `scrollY - contentTopPad` so they sit below the overview until scrolled away.
      */
     contentTopPad?: number;
+    /** Host theme — watched so idle swimlanes repaint when light/dark flips (#395). */
+    theme?: 'light' | 'dark';
   }>(),
   {
     dependencyMode: 'all',
@@ -141,6 +144,7 @@ const props = withDefaults(
     measureRange: undefined,
     preferRenderer: undefined,
     resolveMagnetize: undefined,
+    theme: undefined,
   },
 );
 
@@ -1046,6 +1050,70 @@ function flushPaint(): void {
   paintFrame();
 }
 
+/** Last theme baked into `rebuildLayout` lane hexes. */
+let appliedLaneTheme: ReportTheme | null = null;
+let cachedChrome: ChromeTheme | null = null;
+let themeObserver: MutationObserver | null = null;
+
+function resolveReportTheme(): ReportTheme {
+  const root = wrapRef.value?.closest?.('.pr-root') ?? wrapRef.value;
+  return props.theme === 'light' || props.theme === 'dark'
+    ? props.theme
+    : root?.getAttribute?.('data-theme') === 'light'
+      ? 'light'
+      : 'dark';
+}
+
+function chromeEquals(a: ChromeTheme, b: ChromeTheme): boolean {
+  return (
+    a.laneFill === b.laneFill &&
+    a.laneHover === b.laneHover &&
+    a.cardHeaderFill === b.cardHeaderFill &&
+    a.cardHeaderHover === b.cardHeaderHover &&
+    a.divider === b.divider
+  );
+}
+
+/** Push `.pr-root` chrome + category palette into canvas/WebGL (#395 light theme). */
+function syncChrome(): void {
+  const theme = resolveReportTheme();
+  if (appliedLaneTheme !== theme) {
+    appliedLaneTheme = theme;
+    backend.setLaneTheme(theme);
+    overlay.setLaneTheme(theme);
+    // Lane hexes are baked in rebuildLayout — force a model pass so pastels apply.
+    if (attached && props.model) applyViewState(true);
+  }
+  const chrome = readChromeTheme(wrapRef.value);
+  if (cachedChrome && chromeEquals(cachedChrome, chrome)) return;
+  cachedChrome = chrome;
+  backend.setChrome(chrome);
+  overlay.setChrome(chrome);
+}
+
+function bindThemeObserver(): void {
+  themeObserver?.disconnect();
+  themeObserver = null;
+  const root = wrapRef.value?.closest?.('.pr-root');
+  if (!root) return;
+  themeObserver = new MutationObserver(() => {
+    if (!attached) return;
+    syncChrome();
+    flushPaint();
+  });
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
+/** Theme flips without resize/hover — refresh cached chrome, then paint. */
+watch(
+  () => props.theme,
+  () => {
+    if (!attached) return;
+    syncChrome();
+    flushPaint();
+  },
+);
+
 function paintFrame(): void {
   if (lastDeviceW < 1 || lastDeviceH < 1) return;
   applyLiveScrollHint(laneScrollEasing);
@@ -1237,6 +1305,9 @@ function ensureAttach(): void {
       overlay.setDrawEventLabels(!glBackend.hasClearTypeLabels());
       attached = true;
       attachedModel = null;
+      appliedLaneTheme = null;
+      cachedChrome = null;
+      syncChrome();
       zeroBackingStores();
       return;
     }
@@ -1250,6 +1321,9 @@ function ensureAttach(): void {
   backend.attach(fb);
   attached = true;
   attachedModel = null;
+  appliedLaneTheme = null;
+  cachedChrome = null;
+  syncChrome();
   zeroBackingStores();
 }
 
@@ -1435,6 +1509,7 @@ onMounted(async () => {
   }
   window.addEventListener('keydown', onMarqueeKeydown);
   bindResizeObserver();
+  bindThemeObserver();
   if (import.meta.env.DEV) bindTestHooks();
 });
 
@@ -1450,6 +1525,8 @@ onBeforeUnmount(() => {
   endMarquee();
   window.removeEventListener('keydown', onMarqueeKeydown);
   resizeObserver?.disconnect();
+  themeObserver?.disconnect();
+  themeObserver = null;
   if (raf) cancelAnimationFrame(raf);
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
   scrollRaf = 0;
@@ -4108,7 +4185,7 @@ defineExpose({
   height: 100%;
   min-height: 160px;
   overflow: hidden;
-  background: #1f1f1f;
+  background: var(--pr-bg-deep);
 }
 
 .pr-swim-canvas-sizer {

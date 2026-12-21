@@ -1054,7 +1054,7 @@ test.describe('PR-STATS-041f card tooltip over the timeline seam', () => {
       const aside = document.querySelector('.pr-layout__aside')!.getBoundingClientRect();
       const r = tip.getBoundingClientRect();
       return {
-        parentIsBody: tip.parentElement === document.body,
+        parentIsPrRoot: tip.parentElement?.classList.contains('pr-root') === true,
         insideTimeline: !!tip.closest('.pr-main'),
         insideAside: !!tip.closest('.pr-layout__aside'),
         overTimelinePx: Math.round(Math.max(0, aside.left - r.left)),
@@ -1064,15 +1064,16 @@ test.describe('PR-STATS-041f card tooltip over the timeline seam', () => {
       };
     });
 
-    // Root stacking context: no ancestor panel can crop or cover it.
-    expect(geo.parentIsBody).toBe(true);
+    // Teleport into `.pr-root` so light tokens apply; still outside aside/main panels.
+    expect(geo.parentIsPrRoot).toBe(true);
     expect(geo.insideTimeline).toBe(false);
     expect(geo.insideAside).toBe(false);
     // The scenario the report describes is genuinely exercised, not passed vacuously.
     expect(geo.overTimelinePx, 'the tip must reach past the seam into the panel').toBeGreaterThan(
       20,
     );
-    expect(geo.hintColor).toBe('rgb(255, 255, 255)');
+    // `--pr-text` dark `#e6e6e6`.
+    expect(geo.hintColor).toBe('rgb(230, 230, 230)');
   });
 });
 
@@ -1241,14 +1242,14 @@ test('PR-BASELINE-027: the baselines popover teleports above the overview hover 
   await expect(popover).toBeVisible();
 
   // The panel must leave the toolbar tree: in-tree it lives under `.pr-main`'s
-  // z-index 1, while OverviewCharts paints its sample↔cursor stems on `body`
+  // z-index 1, while OverviewCharts paints its sample↔cursor stems on `.pr-root`
   // at z-index 998 — an in-tree popover can never win that paint order.
   const shell = await popover.evaluate((el) => ({
-    onBody: el.parentElement === document.body,
+    onPrRoot: el.parentElement?.classList.contains('pr-root') === true,
     position: getComputedStyle(el).position,
     zIndex: getComputedStyle(el).zIndex,
   }));
-  expect(shell).toEqual({ onBody: true, position: 'fixed', zIndex: '1000' });
+  expect(shell).toEqual({ onPrRoot: true, position: 'fixed', zIndex: '1000' });
 
   // Hover a summary track (the stems paint) and prove a point inside the
   // popover still hit-tests to the popover itself, not to a stem above it.
@@ -1286,7 +1287,8 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
   // rules that control rendering, not pixels.
   const state = await list.evaluate((el) => {
     const style = getComputedStyle(el);
-    let thumb = '';
+    const root = el.closest('.pr-root') ?? document.querySelector('.pr-root');
+    let thumbCss = '';
     let button = '';
     for (const sheet of Array.from(document.styleSheets)) {
       let rules: CSSRuleList;
@@ -1299,17 +1301,31 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
         if (!(rule instanceof CSSStyleRule) || !rule.selectorText.includes('pr-baseline__list')) {
           continue;
         }
-        if (rule.selectorText.includes('::-webkit-scrollbar-thumb')) thumb += rule.cssText;
+        if (
+          rule.selectorText.includes('::-webkit-scrollbar-thumb')
+          && !rule.selectorText.includes(':hover')
+        ) {
+          thumbCss += rule.cssText;
+        }
         if (rule.selectorText.includes('::-webkit-scrollbar-button')) button += rule.cssText;
       }
     }
-    return { width: style.scrollbarWidth, color: style.scrollbarColor, thumb, button };
+    return {
+      width: style.scrollbarWidth,
+      color: style.scrollbarColor,
+      thumbCss,
+      button,
+      // Chromium empties `background` longhands for `var(...)` in cssText; read the token.
+      thumbToken: root
+        ? getComputedStyle(root).getPropertyValue('--pr-scrollbar-thumb').trim()
+        : '',
+    };
   });
   expect(state.width).toBe('auto');
   expect(state.color).toBe('auto');
-  // Chromium serializes the authored `background` + `background-clip` pair as
-  // the shorthand `background: content-box rgb(90, 90, 90)`.
-  expect(state.thumb).toMatch(/content-box\s+rgb\(90,\s*90,\s*90\)/);
+  // Dark `--pr-scrollbar-thumb` + content-box clip (custom webkit ruleset still active).
+  expect(state.thumbToken).toBe('#5a5a5a');
+  expect(state.thumbCss).toMatch(/content-box/);
   expect(state.button).toMatch(/display:\s*none/);
 });
 

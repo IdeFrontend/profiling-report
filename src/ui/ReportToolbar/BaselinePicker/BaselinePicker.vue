@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import PrIcon from '../../PrIcon.vue';
 import CloseButton from '../../CloseButton.vue';
 import { t } from '../../../i18n';
 import { newBaselineId } from '../../../domain/baselineId';
 import { baselineDisplayTitle } from '../../../domain/baselineTitle';
 import type { Baseline, BaselinePick } from '../../../domain/types';
+import { resolvePrRootPortal } from '../../chromeTheme';
 
 /**
  * Fallthrough attrs (ReportToolbar passes `data-toolbar-clip`) bind to the
@@ -55,10 +56,14 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
-/** Wrap owns the trigger; the panel teleports to body (see the open watcher). */
+/** Wrap owns the trigger; the panel teleports into `.pr-root` when available. */
 const wrapRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLButtonElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(wrapRef.value);
+});
 /** Fixed coords — the panel teleports to body to clear the body-level hover
  *  stems (OverviewCharts paints them at z-index 998; an in-tree popover under
  *  `.pr-main`'s z-index 1 can never beat them). */
@@ -273,7 +278,7 @@ defineExpose({ close });
       <PrIcon name="add-baseline" />
     </button>
 
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="open"
         ref="panelRef"
@@ -392,7 +397,7 @@ defineExpose({ close });
   max-width: 480px;
   padding: 16px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid #5e5e5e;
+  border: 1px solid var(--pr-toolbar-menu-border, #5e5e5e);
   border-radius: 12px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
@@ -411,12 +416,12 @@ defineExpose({ close });
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   line-height: 1.2;
 }
 
 .pr-baseline__title .pr-icon {
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
 }
 
 .pr-baseline__close {
@@ -427,13 +432,13 @@ defineExpose({ close });
   padding: 0 2px;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-baseline__close:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-baseline__list {
@@ -442,12 +447,8 @@ defineExpose({ close });
   gap: 2px;
   max-height: 260px;
   overflow-y: auto;
-  /* Teleported to `body` — outside `.pr-root` — so the tokens.css scrollbar
-     rules do not apply. Mirror the other teleported menus (SourcePillSelect,
-     CardMetricSelect): keep AUTO so Chromium stays in custom-ruleset mode and
-     paints the ::-webkit-scrollbar block below; any non-auto value makes it
-     drop that whole block and paint its default bar with step buttons — the
-     arrow squares issue #266 is about. */
+  /* Portal is `.pr-root` when available; keep AUTO so Chromium stays in
+     custom-ruleset mode (non-auto drops ::-webkit-scrollbar — issue #266). */
   scrollbar-width: auto;
   scrollbar-color: auto;
 }
@@ -464,12 +465,12 @@ defineExpose({ close });
 .pr-baseline__list::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 4px;
-  background: #5a5a5a;
+  background: var(--pr-scrollbar-thumb, #5a5a5a);
   background-clip: content-box;
 }
 
 .pr-baseline__list::-webkit-scrollbar-thumb:hover {
-  background: #6e6e6e;
+  background: var(--pr-scrollbar-thumb-hover, #6e6e6e);
   background-clip: content-box;
 }
 
@@ -486,7 +487,7 @@ defineExpose({ close });
 .pr-baseline__empty {
   margin: 0;
   padding: 8px 4px;
-  color: #808080;
+  color: var(--pr-text-muted, #808080);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -499,7 +500,7 @@ defineExpose({ close });
   padding: 0;
   border-radius: 4px;
   background: transparent;
-  color: #d0d0d0;
+  color: var(--pr-toolbar-menu-item, #d0d0d0);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -507,8 +508,8 @@ defineExpose({ close });
 /* Same two tints as the operator menu's rows, so every toolbar popover answers
    the pointer the same way. */
 .pr-baseline__item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--pr-toolbar-menu-hover, rgba(255, 255, 255, 0.1));
+  color: var(--pr-text, #ffffff);
 }
 
 /* Checkbox rows are labels: the whole row toggles the check. */
@@ -546,7 +547,7 @@ defineExpose({ close });
   box-sizing: border-box;
   width: 16px;
   height: 16px;
-  border: 1px solid #8a8a8a;
+  border: 1px solid var(--pr-text-muted, #8a8a8a);
   border-radius: 3px;
   background: transparent;
 }
@@ -596,12 +597,12 @@ defineExpose({ close });
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   font-size: 11px;
 }
 
 .pr-baseline__item:hover .pr-baseline__path {
-  color: #c8c8c8;
+  color: var(--pr-axis-label, #c8c8c8);
 }
 
 /* Footer: 添加报告文件 / Add report file on the left; one right-hand slot that
@@ -640,15 +641,15 @@ defineExpose({ close });
 }
 
 .pr-baseline__action:hover:not(:disabled) {
-  color: #6a9ff0;
+  color: var(--pr-text-accent, #6a9ff0);
 }
 
 .pr-baseline__action--muted {
-  color: #b3b3b3;
+  color: var(--pr-toolbar-icon-ink, #b3b3b3);
 }
 
 .pr-baseline__action--muted:hover:not(:disabled) {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-baseline__action:disabled {

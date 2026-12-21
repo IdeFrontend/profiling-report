@@ -294,7 +294,7 @@ function onViewAll() {
   display: flex;
   flex-wrap: nowrap;
   gap: 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
   overflow-x: auto;
   scrollbar-width: none;
   flex-shrink: 0;
@@ -309,7 +309,7 @@ function onViewAll() {
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #9a9a9a;
+  color: var(--pr-tab-inactive, #9a9a9a);
   font-size: 11px;
   padding: 6px 10px;
   margin-bottom: -1px;
@@ -318,12 +318,13 @@ function onViewAll() {
 }
 
 .pr-csv__tab:hover {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-csv__tab--active {
-  color: #ffffff;
-  border-bottom-color: #ffffff;
+  color: var(--pr-text, #ffffff);
+  /* Ink underline (dark ≈ white; light primary) — not playhead blue. */
+  border-bottom-color: var(--pr-text, #ffffff);
 }
 
 .pr-csv__actions {
@@ -339,14 +340,14 @@ function onViewAll() {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  color: #b8b8b8;
+  color: var(--pr-text-muted, #b8b8b8);
 }
 
 .pr-csv__view-all {
   appearance: none;
   border: 0;
   background: transparent;
-  color: #c8c8c8;
+  color: var(--pr-axis-label, #c8c8c8);
   font-size: 12px;
   padding: 0;
   cursor: pointer;
@@ -372,7 +373,7 @@ function onViewAll() {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  border-top: 1px solid #333;
+  border-top: 1px solid var(--pr-divider, #333);
 }
 
 .pr-csv__field {
@@ -381,19 +382,19 @@ function onViewAll() {
   gap: 10px;
   font-size: 11px;
   padding: 5px 2px;
-  border-bottom: 1px solid #2e2e2e;
+  border-bottom: 1px solid var(--pr-divider, #2e2e2e);
   line-height: 1.35;
 }
 
 .pr-csv__field-name {
-  color: #8e8e8e;
+  color: var(--pr-text-muted, #8e8e8e);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .pr-csv__field-value {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-variant-numeric: tabular-nums;
   /* Details pages read value-first from the left edge (1130 diff-detail mockup). */
   text-align: left;

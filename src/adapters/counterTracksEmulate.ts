@@ -213,9 +213,10 @@ export function counterProcessesFromTrace(
   const byPid = new Map<string, { name: string; threads: SwimThread[] }>();
   const pidOrder: string[] = [];
 
+  const laneTheme = options?.laneColorTheme;
   for (const trackId of trackOrder) {
     const track = byTrack.get(trackId)!;
-    const baseColor = colorForCounterProcess(track.processName);
+    const baseColor = colorForCounterProcess(track.processName, laneTheme);
     const seriesList: { argKey: string; series: SwimCounterSeries }[] = [];
     for (let i = 0; i < track.argOrder.length; i++) {
       const argKey = track.argOrder[i]!;
@@ -223,7 +224,7 @@ export function counterProcessesFromTrace(
       if (points.length === 0) continue;
       seriesList.push({
         argKey,
-        series: makeSeries(points, counterSeriesColor(baseColor, i)),
+        series: makeSeries(points, counterSeriesColor(baseColor, i, laneTheme)),
       });
     }
     if (seriesList.length === 0) continue;

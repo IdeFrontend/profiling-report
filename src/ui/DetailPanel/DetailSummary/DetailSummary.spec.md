@@ -42,7 +42,7 @@ The metric **value line** shows number + unit (`479.6 ms`); the caption below is
 
 ## Visual
 
-Normative crop: [`visual/identity-card.png`](./visual/identity-card.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Digits share one size; unit suffix is muted text beside the value (not color-coded by unit).
+Normative crop: [`visual/identity-card.png`](./visual/identity-card.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Digits share one size; unit suffix is muted text beside the value (not color-coded by unit). Identity card `--pr-detail-card-fill` on `--pr-bg-dock` (dark 5% white on `#262626`; light `#FFFFFF` on `#F3F3F3`).
 
 ## Design sketches
 
@@ -54,6 +54,7 @@ Normative crop: [`visual/identity-card.png`](./visual/identity-card.png) — [`v
 [format-time](../../../../specs/core/format-time.spec.md).
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): identity card uses `--pr-detail-card-fill` on `--pr-bg-dock`.
 - **2026-09-10** — Hover titles under `nsPerPx` stay ≥ cell precision (PR-DSUM-004 / PR-TIME-009).
 - **2026-09-09** — Start/end use zoom-aware `nsPerPx` digits (PR-TIME-011); duration stays 4 significant digits.
 - **2026-09-01** — PR-DSUM-005: the card's fixed 290px track becomes `min-content` and the metric cells lose `min-width: 0` and their ellipsis, so start / duration / end are never cropped and the card claims only the width they need. 290px was chosen off one sketch frame and cropped as soon as a value ran wide.

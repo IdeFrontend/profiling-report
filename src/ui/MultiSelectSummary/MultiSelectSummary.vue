@@ -466,7 +466,7 @@ function toggleExpanded(): void {
   padding: 4px 16px 10px;
   border: 0;
   background: transparent;
-  color: #6c6c6c;
+  color: var(--pr-axis-label, #6c6c6c);
   cursor: pointer;
 }
 
@@ -475,7 +475,7 @@ function toggleExpanded(): void {
 }
 
 .pr-multi-select__expander:hover {
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
 }
 
 .pr-multi-select__expander-bar {
@@ -502,40 +502,42 @@ function toggleExpanded(): void {
   align-items: center;
   gap: 14px;
   padding: 8px 12px 0;
-  border-bottom: 1px solid #3a3a3a;
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-multi-select__count {
   padding-bottom: 6px;
   font-size: 13px;
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-multi-select__tab {
   padding-bottom: 6px;
-  /* Active tab rule, same as DetailPanel's 详情 tab. */
-  border-bottom: 2px solid #e8e8e8;
+  /* Active tab rule, same as DetailPanel's 详情 tab (`--pr-text`). */
+  border-bottom: 2px solid var(--pr-text, #e8e8e8);
   font-size: 13px;
   font-weight: 600;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-multi-select__visible-count {
   padding-bottom: 6px;
-  color: #969696;
+  color: var(--pr-text-muted, #969696);
 }
 
 .pr-multi-select__close {
   margin-left: auto;
   border: 0;
   background: transparent;
-  color: #b0b0b0;
+  color: var(--pr-tab-inactive, #b0b0b0);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .pr-multi-select__close:hover {
-  color: #f0f0f0;
+  color: var(--pr-text, #f0f0f0);
 }
 
 .pr-multi-select__pad {
@@ -578,15 +580,16 @@ function toggleExpanded(): void {
   padding: 0;
   text-align: left;
   font-weight: 400;
-  background: var(--pr-bg-panel, #262626);
-  border-bottom: 1px solid #3a3a3a;
+  /* Match the dock shell (light F3), not elevated panel white. */
+  background: var(--pr-bg-dock, var(--pr-bg-panel, #262626));
+  border-bottom: 1px solid var(--pr-divider, #3a3a3a);
 }
 
 .pr-multi-select__table td:not(.pr-multi-select__pad) {
   box-sizing: border-box;
   height: var(--pr-msel-row-h);
   padding: 4px 8px 4px 0;
-  border-bottom: 1px solid #303030;
+  border-bottom: 1px solid var(--pr-border-separator, #303030);
   min-width: 0;
   line-height: 20px;
   overflow: hidden;
@@ -599,21 +602,21 @@ function toggleExpanded(): void {
   padding: 8px 8px 8px 0;
   border: 0;
   background: transparent;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .pr-multi-select__sort:hover {
-  color: #e0e0e0;
+  color: var(--pr-text, #e0e0e0);
 }
 
 /* The sketch's arrows are identical on every column, so the sorted column is
    marked by its label brightening — not by a different glyph. */
 th[aria-sort='ascending'] .pr-multi-select__sort,
 th[aria-sort='descending'] .pr-multi-select__sort {
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 
 .pr-multi-select__name {
@@ -622,7 +625,7 @@ th[aria-sort='descending'] .pr-multi-select__sort {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #6ea8fe;
+  color: var(--pr-text-accent, #6ea8fe);
   font: inherit;
   text-align: left;
   text-decoration: underline;
@@ -650,8 +653,8 @@ th[aria-sort='descending'] .pr-multi-select__sort {
   padding: 2px 6px;
   line-height: 16px;
   border-radius: 3px;
-  background: #3c3c3c;
-  color: #e2e2e2;
+  background: var(--pr-detail-chip-fill, #3c3c3c);
+  color: var(--pr-text, #e2e2e2);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -663,13 +666,13 @@ th[aria-sort='descending'] .pr-multi-select__sort {
   display: block;
   height: 12px;
   border-radius: 2px;
-  background: #2b2b2b;
+  background: var(--pr-msel-bar-track, #2b2b2b);
   overflow: hidden;
 }
 
 .pr-multi-select__bar-fill {
   display: block;
   height: 100%;
-  background: #565656;
+  background: var(--pr-msel-bar-fill, #565656);
 }
 </style>

@@ -114,7 +114,7 @@ const SHARED_TOOLTIP_CHROME = [
   'box-sizing: border-box',
   'padding: 8px 10px',
   'background: var(--pr-surface-raised, #363636)',
-  'border: 1px solid rgba(255, 255, 255, 0.05)',
+  'border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05))',
   'border-radius: 12px',
   'box-shadow: 0 0 16px rgba(0, 0, 0, 0.2)',
   'font-size: 12px',
@@ -938,7 +938,8 @@ describe('StatsAside', () => {
     const sideRule =
       new RegExp(`\\.pr-pipe-side-label\\s*\\{([^}]*)\\}`).exec(sideSrc)?.[1] ?? '';
     expect(sideRule).toContain('font-weight: 600');
-    expect(sideRule).toContain('color: #ffffff');
+    expect(sideRule).toMatch(/color:\s*var\(--pr-text/);
+    expect(sideRule).toContain('font-size: 13px');
     expect(sideRule).not.toMatch(/\bbackground\b/);
     expect(sideRule).not.toMatch(/\bborder\b/);
     let rows = aic.findAll('.pr-pipe-row').map((r) => r.text()).join('|');
@@ -1967,7 +1968,8 @@ describe('StatsAside', () => {
 
   it('PR-STATS-041f: the popover is teleported to `body`, clear of the panel that covered it', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
-    expect(src).toContain('<Teleport to="body">');
+    expect(src).toContain('<Teleport :to="portalTarget">');
+    expect(src).toContain('resolvePrRootPortal');
     // The layering the teleport escapes: the aside slot is z-index 0 and the timeline panel 1, so
     // every tip that flipped left of the seam was painted over for the width of the overlap.
     const { default: reportLayout } = (await import('../ReportLayout/ReportLayout.vue?raw')) as {
@@ -1992,15 +1994,15 @@ describe('StatsAside', () => {
     expect(tip.getAttribute('style')).toMatch(/(left|right): \d+px/);
   });
 
-  it('PR-STATS-041e: both tooltip lines are white, the value leading on weight', async () => {
+  it('PR-STATS-041e: both tooltip lines use primary ink, the value leading on weight', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
     const rule = (selector: string) =>
       new RegExp(`${selector}\\s*\\{([^}]*)\\}`).exec(src)?.[1] ?? '';
 
-    expect(rule('\\.pr-stat-tip')).toContain('color: #ffffff');
+    expect(rule('\\.pr-stat-tip')).toContain('color: var(--pr-text, #ffffff)');
     // The hint is a full sentence, so it keeps contrast with the value instead of the timeline
     // tip's muted `#969696`; only the weight (600) separates the two lines.
-    expect(rule('\\.pr-stat-tip__hint')).toContain('color: #ffffff');
+    expect(rule('\\.pr-stat-tip__hint')).toContain('color: var(--pr-text, #ffffff)');
     expect(rule('\\.pr-stat-tip__value')).toContain('font-weight: 600');
   });
 
@@ -2160,6 +2162,21 @@ describe('StatsAside', () => {
     expect(wrapper.find('.pr-pipe-row__hatch').exists()).toBe(true);
     expect(wrapper.find('.pr-pipe-row__bar').exists()).toBe(true);
     expect(wrapper.get('.pr-pipe-row__track').find('.pr-pipe-row__pct').exists()).toBe(true);
+  });
+
+  it('PIPE typography (#395): labels 13px + pipe tokens; in-bar ink themeable', async () => {
+    const src = (await import('./StatsAside.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-pipe-row__label\s*\{[^}]*font-size:\s*13px/s);
+    expect(src).toMatch(/\.pr-pipe-row__label\s*\{[^}]*color:\s*var\(--pr-pipe-label/s);
+    expect(src).toMatch(/\.pr-pipe-scale\s*\{[^}]*color:\s*var\(--pr-pipe-label/s);
+    expect(src).toMatch(/\.pr-pipe-toggle__btn\s*\{[^}]*font-size:\s*13px/s);
+    expect(src).toMatch(/\.pr-pipe-row__pct\s*\{[^}]*color:\s*var\(--pr-pipe-value-ink/s);
+    expect(src).toMatch(/\.pr-stack-section__title\s*\{[^}]*font-weight:\s*700/s);
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-pipe-label:\s*#777777/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-pipe-value-ink:\s*#191919/);
   });
 
   it('PR-STATS-013: absolute time in bar when present', () => {
@@ -2980,6 +2997,16 @@ describe('StatsAside', () => {
       ),
     };
   }
+
+  it('PR-STATS-072: baseline step buttons keep the dark #222121 fill', async () => {
+    const src = (await import('./StatsAside.vue?raw')).default as string;
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(src).toMatch(/\.pr-aside__baseline-step\s*\{[^}]*background:\s*var\(--pr-aside-step-fill/s);
+    expect(tokens).toMatch(/--pr-aside-step-fill:\s*#222121/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-aside-step-fill:\s*#f3f3f3/);
+  });
 
   it('PR-STATS-052: the comparison bar renders only with comparison rows', () => {
     // No baselines at all → no row, no dropdowns (UI-63 resolved: hide).
@@ -4771,7 +4798,7 @@ describe('StatsAside', () => {
     expect(src).toMatch(/\.pr-diff__badge\s*\{[^}]*height:\s*12px/);
     expect(src).toMatch(/\.pr-diff__badge \.pr-icon\s*\{[^}]*width:\s*8px/);
     expect(src).toMatch(/\.pr-diff__text\s*\{[^}]*font-size:\s*13px/);
-    expect(src).toMatch(/\.pr-diff__text\s*\{[^}]*color:\s*#e6e6e6/);
+    expect(src).toMatch(/\.pr-diff__text\s*\{[^}]*color:\s*var\(--pr-text, #e6e6e6\)/);
   });
 
   it('PR-STATS-047: emulate 报告保留其所渲染章节的 CANNWork 组（compute / memory），summary 组仍按 DATA-47 省略', async () => {

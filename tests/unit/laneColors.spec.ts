@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   colorForCounterProcess,
+  colorForThread,
+  counterSeriesColor,
+  counterTrackSeriesColor,
   eventFill,
   eventStateOf,
   labelColorOn,
   LANE_COLOR_HEX,
+  LANE_COLOR_HEX_LIGHT,
   laneColorKey,
   ICACHE_MISS_COLOR,
   isIcacheMissEvent,
@@ -13,8 +17,13 @@ import {
   overviewStrokeHex,
   OVERVIEW_CUBE_STROKE,
   OVERVIEW_STROKE_LIFT_L,
+  setLaneColorTheme,
 } from '../../src/domain/laneColors';
 import { hexToOklch, oklchToHex } from '../../src/domain/oklch';
+
+afterEach(() => {
+  setLaneColorTheme('dark');
+});
 
 const L = (hex: string): number => hexToOklch(hex)!.L;
 const C = (hex: string): number => hexToOklch(hex)!.C;
@@ -75,6 +84,97 @@ describe('eventFill', () => {
   it('passes through anything that is not a 6-digit hex', () => {
     expect(eventFill('var(--pr-color-cube)', 'hover')).toBe('var(--pr-color-cube)');
     expect(eventFill('#abc', 'selected')).toBe('#abc');
+  });
+
+  it('darkens 1230 light pastels on hover instead of washing to white', () => {
+    const base = LANE_COLOR_HEX_LIGHT.vector;
+    expect(L(base)).toBeGreaterThan(0.7);
+    expect(L(eventFill(base, 'hover'))).toBeLessThan(L(base));
+    expect(L(eventFill(base, 'selected'))).toBeLessThan(L(base));
+  });
+});
+
+describe('light lane palette (#395)', () => {
+  it('setLaneColorTheme flips colorForThread to 1230 PIPE pastels', () => {
+    expect(colorForThread('Core0.Vec0/PIPE_V')).toBe(LANE_COLOR_HEX.vector);
+    setLaneColorTheme('light');
+    expect(colorForThread('Core0.Vec0/PIPE_V')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(colorForThread('Core0.Cube/MTE2')).toBe(LANE_COLOR_HEX_LIGHT.mte2);
+    expect(colorForThread('SCALAR')).toBe(LANE_COLOR_HEX_LIGHT.scalar);
+    expect(colorForThread('CUBE')).toBe(LANE_COLOR_HEX_LIGHT.cube);
+  });
+
+  it('explicit theme wins over the module-global palette', () => {
+    setLaneColorTheme('light');
+    expect(colorForThread('Core0.Vec0/PIPE_V', 'dark')).toBe(LANE_COLOR_HEX.vector);
+    expect(overviewSeriesStroke('VECTOR', 'dark')).not.toBe(overviewSeriesStroke('VECTOR', 'light'));
+    setLaneColorTheme('dark');
+    expect(colorForThread('Core0.Vec0/PIPE_V', 'light')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+  });
+
+  it('LANE_COLOR_HEX_LIGHT covers every dark key', () => {
+    for (const key of Object.keys(LANE_COLOR_HEX) as (keyof typeof LANE_COLOR_HEX)[]) {
+      expect(LANE_COLOR_HEX_LIGHT[key]).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
+  });
+
+  it('summary / selection-muted greys flip with setLaneColorTheme', async () => {
+    const {
+      summaryEventFill,
+      summaryLabelColor,
+      selectionMutedFill,
+      selectionMutedLabel,
+      SUMMARY_EVENT_FILL,
+      SUMMARY_EVENT_FILL_LIGHT,
+      SUMMARY_LABEL_COLOR,
+      SUMMARY_LABEL_COLOR_LIGHT,
+      SELECTION_MUTED_FILL,
+      SELECTION_MUTED_FILL_LIGHT,
+      SELECTION_MUTED_LABEL,
+      SELECTION_MUTED_LABEL_LIGHT,
+    } = await import('../../src/swimlane/layout');
+    expect(summaryEventFill()).toBe(SUMMARY_EVENT_FILL);
+    expect(summaryLabelColor()).toBe(SUMMARY_LABEL_COLOR);
+    expect(selectionMutedFill()).toBe(SELECTION_MUTED_FILL);
+    expect(selectionMutedLabel()).toBe(SELECTION_MUTED_LABEL);
+
+    setLaneColorTheme('light');
+    expect(summaryEventFill()).toBe(SUMMARY_EVENT_FILL_LIGHT);
+    expect(summaryLabelColor()).toBe(SUMMARY_LABEL_COLOR_LIGHT);
+    expect(selectionMutedFill()).toBe(SELECTION_MUTED_FILL_LIGHT);
+    expect(selectionMutedLabel()).toBe(SELECTION_MUTED_LABEL_LIGHT);
+    expect(SUMMARY_EVENT_FILL_LIGHT.toLowerCase()).toBe('#d0d0d0');
+  });
+
+  it('light → dark restores the pre-#395 dark palette and overview lifts', () => {
+    // Historical dark hexes (930 / #267) — must not drift when light ships.
+    expect(LANE_COLOR_HEX).toEqual({
+      cube: '#007084',
+      vector: '#007464',
+      mte1: '#885C00',
+      mte2: '#985000',
+      mte3: '#A44830',
+      fixp: '#586C0C',
+      scalar: '#1A743E',
+      'icache-read': '#3D64AD',
+      'icache-slot': '#6B5B9A',
+      default: '#606060',
+    });
+
+    setLaneColorTheme('light');
+    expect(colorForThread('VECTOR')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+
+    setLaneColorTheme('dark');
+    expect(colorForThread('VECTOR')).toBe(LANE_COLOR_HEX.vector);
+    expect(colorForThread('MTE2')).toBe(LANE_COLOR_HEX.mte2);
+    expect(colorForThread('SCALAR')).toBe(LANE_COLOR_HEX.scalar);
+    expect(colorForThread('CUBE')).toBe(LANE_COLOR_HEX.cube);
+    expect(overviewSeriesStroke('VECTOR').toLowerCase()).toBe('#56b19f');
+    // Dark hover still lifts (does not take the pastel darken path).
+    expect(L(eventFill(LANE_COLOR_HEX.vector, 'hover')) - L(LANE_COLOR_HEX.vector)).toBeCloseTo(
+      0.33,
+      2,
+    );
   });
 });
 
@@ -172,8 +272,32 @@ describe('colorForCounterProcess', () => {
   });
 });
 
+describe('counterSeriesColor', () => {
+  it('dark: later series lift lightness', () => {
+    const base = LANE_COLOR_HEX.vector;
+    expect(counterSeriesColor(base, 0, 'dark')).toBe(base);
+    expect(L(counterSeriesColor(base, 1, 'dark'))).toBeGreaterThan(L(base));
+  });
+
+  it('light: later series deepen pastels instead of washing out', () => {
+    const base = LANE_COLOR_HEX_LIGHT.vector;
+    const s1 = counterSeriesColor(base, 1, 'light');
+    expect(L(s1)).toBeLessThan(L(base) - 0.15);
+    expect(L(s1)).toBeGreaterThanOrEqual(0.38);
+    const s2 = counterSeriesColor(base, 2, 'light');
+    expect(L(s2)).toBeLessThanOrEqual(L(s1));
+  });
+
+  it('counterTrackSeriesColor tracks theme on PUSHQ base', () => {
+    const name = 'AIV0_PUSHQ_EXEC_QUEUE_UTILIZATION (simd_post)';
+    expect(counterTrackSeriesColor(name, 0, 'light')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(counterTrackSeriesColor(name, 1, 'light')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
+  });
+});
+
 describe('overviewStrokeHex', () => {
-  it('lifts pipe bases by OVERVIEW_STROKE_LIFT_L in OKLCH', () => {
+  it('lifts dark pipe bases by OVERVIEW_STROKE_LIFT_L in OKLCH', () => {
+    setLaneColorTheme('dark');
     for (const [key, base] of Object.entries(LANE_COLOR_HEX)) {
       if (key === 'cube') continue; // series path uses dedicated accent
       const lifted = overviewStrokeHex(base);
@@ -181,11 +305,24 @@ describe('overviewStrokeHex', () => {
     }
   });
 
-  it('leaves already-bright accents alone', () => {
+  it('deepens light pastel bases so strokes stay visible on white track', () => {
+    setLaneColorTheme('light');
+    for (const [key, base] of Object.entries(LANE_COLOR_HEX_LIGHT)) {
+      if (key === 'cube' || key === 'default') continue;
+      if (L(base) <= 0.55) continue;
+      const stroked = overviewStrokeHex(base);
+      expect(L(stroked), key).toBeLessThan(L(base) - 0.2);
+      expect(L(stroked), key).toBeGreaterThanOrEqual(0.38);
+    }
+  });
+
+  it('leaves already-bright accents alone (dark)', () => {
+    setLaneColorTheme('dark');
     expect(overviewStrokeHex('#B868F8')).toBe('#B868F8');
   });
 
   it('overviewSeriesStroke: Cube accent; Vector via laneColorKey lift; 通信 mov', () => {
+    setLaneColorTheme('dark');
     expect(overviewSeriesStroke('CUBE')).toBe(OVERVIEW_CUBE_STROKE);
     expect(overviewSeriesStroke('VECTOR').toLowerCase()).toBe('#56b19f');
     expect(overviewSeriesStroke('VECTOR')).not.toBe(LANE_COLOR_HEX.vector);
@@ -196,6 +333,14 @@ describe('overviewStrokeHex', () => {
     // Expected product stroke ~#53B3A3 sits within a few RGB of L+0.2 lift.
     const [r, g, b] = [0x56, 0xb1, 0x9f];
     expect(Math.hypot(r - 0x53, g - 0xb3, b - 0xa3)).toBeLessThan(8);
+  });
+
+  it('overviewSeriesStroke light: Cube accent; Vector deepens pastel; 通信 mov', () => {
+    setLaneColorTheme('light');
+    expect(overviewSeriesStroke('CUBE')).toBe(OVERVIEW_CUBE_STROKE);
+    expect(overviewSeriesStroke('VECTOR')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(L(overviewSeriesStroke('VECTOR'))).toBeLessThan(L(LANE_COLOR_HEX_LIGHT.vector));
+    expect(overviewSeriesStroke('通信')).toBe('#B868F8');
   });
 });
 

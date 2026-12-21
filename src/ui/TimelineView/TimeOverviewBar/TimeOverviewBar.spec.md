@@ -35,10 +35,11 @@ Axis chrome: [`AxisRuler.spec.md`](../TimeAxis/AxisRuler/AxisRuler.spec.md). Cro
 | Token | Value |
 |-------|--------|
 | Head | Vertical white pill **exactly 4×10 px**, `border-radius: 2px`, centered on stem; flush in the top 10px of the track |
-| Stem | `1px` solid `#ffffff`, from bottom of head (`top: 10px`) to track bottom |
+| Track fill | `var(--pr-axis-track)` — same as viewport `.pr-time-axis` (`#1f1f1f` dark / `#ffffff` light) |
+| Stem | `1px` solid `var(--pr-overview-handle)` (`#ffffff` dark / `#191919` light), from bottom of head (`top: 10px`) to track bottom |
 | Direction | Head is taller than wide (4×10 CSS) |
 | Hit target | ≥12px wide invisible hit area centered on stem |
-| Window fill | Selected: `rgba(255,255,255,0.06)`; outside dimmed via track |
+| Window fill | Selected: `var(--pr-overview-span)` (white 6% dark / transparent light — keeps `--pr-axis-track` white); outside dimmed via `--pr-axis-band-muted` |
 | Vertical | Handle head must **not** extend above the overview track / time axis (`top: 0`, no negative offset) |
 | Horizontal | Edge handles are **not** cropped left/right; overview uses `overflow: visible` (Y also unclipped; tabs stay within the 20px track). May slightly overlap the aside seam (`.pr-main` overflow visible + stacking). |
 

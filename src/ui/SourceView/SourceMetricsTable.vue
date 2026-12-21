@@ -258,6 +258,8 @@ const viewportHeight = ref(0);
 /** Native scrollbar width in CSS px, 0 when the browser overlays or hides it. */
 const scrollbarGutterW = ref(0);
 const gutterMeasured = ref(false);
+/** Stall tip inherits light `--pr-src-*` when teleported into `.pr-root`. */
+const portalTarget = ref<string | HTMLElement>('body');
 let bodyRo: ResizeObserver | null = null;
 
 const rowH = computed(() => props.rowHeightCss || 20);
@@ -449,6 +451,8 @@ function measureGutter(el: HTMLElement) {
 }
 
 onMounted(() => {
+  const root = scrollEl.value?.closest('.pr-root') ?? headEl.value?.closest('.pr-root');
+  if (root instanceof HTMLElement) portalTarget.value = root;
   const el = scrollEl.value;
   if (!el || typeof ResizeObserver === 'undefined') return;
   bodyRo = new ResizeObserver(() => {
@@ -870,7 +874,7 @@ const styleVars = computed(() => {
       </table>
     </div>
     <!-- Teleport: pane `overflow` and stacking would still clip a fixed tip near the seam. -->
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tip"
         class="pr-src-metrics__tip"
@@ -946,10 +950,10 @@ const styleVars = computed(() => {
   --pr-src-row-h: 20px;
   --pr-src-font-size: 12px;
   --pr-src-font-family: monospace;
-  /* Sketch metrics plane is #1E1E1E (Sudu canvas / editor host is #1E1F22). */
-  --table-bg: #1e1e1e;
+  /* Dark #1E1E1E / light white — tokens.css `--pr-src-bg-metrics`. */
+  --table-bg: var(--pr-src-bg-metrics, #1e1e1e);
   background: var(--table-bg);
-  color: #cccccc;
+  color: var(--pr-src-text, #cccccc);
 }
 
 .pr-src-metrics__head {
@@ -959,8 +963,8 @@ const styleVars = computed(() => {
   /* Reserve the body scrollbar width, or header and body columns drift by 12px.
      The measured gutter wins when the browser ignores `::-webkit-scrollbar`. */
   padding-inline-end: var(--pr-scrollbar-gutter-w, var(--pr-scrollbar-w));
-  border-bottom: 1px solid #353535;
-  background: #2a2a2a;
+  border-bottom: 1px solid var(--pr-src-border-soft, var(--pr-border-separator, #2a2a2a));
+  background: var(--pr-src-bg-header, #2a2a2a);
   border-radius: 6px 6px 0 0;
 }
 
@@ -1014,7 +1018,7 @@ const styleVars = computed(() => {
 
 .pr-src-metrics__table th {
   position: relative;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   /* v930-source: metric headers and values are left-aligned (not spreadsheet-right). */
   text-align: left;
   font-weight: 400;
@@ -1024,7 +1028,7 @@ const styleVars = computed(() => {
   font-size: 11px;
   line-height: var(--pr-src-row-h);
   height: var(--pr-src-row-h);
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 .pr-src-metrics__th-label {
@@ -1056,7 +1060,7 @@ const styleVars = computed(() => {
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: #555555;
+  background: var(--pr-src-resize-rail, #555555);
   pointer-events: none;
 }
 
@@ -1067,7 +1071,7 @@ const styleVars = computed(() => {
 
 .pr-src-metrics__col-resize:hover::before,
 .pr-src-metrics__col-resize:active::before {
-  background: #3078f0;
+  background: var(--pr-src-accent, #3078f0);
   width: 2px;
 }
 
@@ -1080,30 +1084,30 @@ const styleVars = computed(() => {
 .pr-src-metrics__line-th,
 .pr-src-metrics__line {
   text-align: right;
-  color: #858585;
+  color: var(--pr-src-line-num, #858585);
   font-variant-numeric: tabular-nums;
   padding-right: 10px !important;
 }
 
 .pr-src-metrics__num {
   text-align: left;
-  color: #cccccc;
+  color: var(--pr-src-text, #cccccc);
   font-variant-numeric: tabular-nums;
 }
 
 .pr-src-metrics__text {
   text-align: left;
-  color: #cccccc;
+  color: var(--pr-src-text, #cccccc);
 }
 
 .pr-src-metrics__addr {
-  /* Sketch addresses read as light grey, not VS Code cyan. */
-  color: #c1c1c1;
+  /* Sketch addresses read as muted ink, not VS Code cyan. */
+  color: var(--pr-src-label, #c1c1c1);
   font-variant-numeric: tabular-nums;
 }
 
 .pr-src-metrics__asm {
-  color: #d4d4d4;
+  color: var(--pr-asm-operand, #d4d4d4);
 }
 
 /*
@@ -1179,14 +1183,14 @@ const styleVars = computed(() => {
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--pr-src-bar-track-border, rgba(255, 255, 255, 0.1));
 }
 
 .pr-src-metrics__bar-fill {
   display: block;
   height: 100%;
   border-radius: 4px 0 0 4px;
-  background: #3f64ae;
+  background: var(--pr-src-bar-fill, #3f64ae);
   flex: 0 0 auto;
 }
 
@@ -1205,7 +1209,7 @@ const styleVars = computed(() => {
   position: absolute;
   top: 0;
   right: 8px;
-  color: #e6e6e6;
+  color: var(--pr-src-bar-label, #e6e6e6);
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -1213,33 +1217,35 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__row--current td {
-  background: #2a2a2a;
-  color: #ffffff;
+  background: var(--pr-src-row-current, #2a2a2a);
+  color: var(--pr-src-text-strong, #ffffff);
   /* Keep the row line on both planes; the accent below adds the non-colour cue. */
-  box-shadow: inset 0 -1px 0 #353535;
+  box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535);
 }
 
 /* Non-colour cue for the current row on the plain Source tab. The diff plane
    marks the current line with the Sudu caret band, so the toned table drops
    this bar below. */
 .pr-src-metrics__row--current td:first-child {
-  box-shadow: inset 2px 0 0 #c8c8c8, inset 0 -1px 0 #353535;
+  box-shadow:
+    inset 2px 0 0 var(--pr-src-text, #c8c8c8),
+    inset 0 -1px 0 var(--pr-src-border, #353535);
 }
 
 /* One cursor marker per pane: the toned cell keeps the 0.08 line while the
    pane's caret band carries the code-plane cue. The plain plane keeps
-   #353535. */
+   the border token. */
 .pr-src-metrics--toned .pr-src-metrics__row--current td {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Toned first cell drops the #c8c8c8 accent whatever the rule order. */
+/* Toned first cell drops the accent bar whatever the rule order. */
 .pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .pr-src-metrics__row--correlated td {
-  background: #252830;
+  background: var(--pr-src-row-correlated, #252830);
 }
 
 /* Match rows stay unmarked as a block — Assembly uses `pr-field-match` chips (UI-43). */
@@ -1249,7 +1255,7 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__row--correlated.pr-src-metrics__row--current td {
-  background: #2e323a;
+  background: var(--pr-src-row-correlated-current, #2e323a);
 }
 
 tr {
@@ -1257,11 +1263,11 @@ tr {
 }
 
 tr:hover td {
-  background: #242424;
+  background: var(--pr-src-row-hover, #242424);
 }
 
 .pr-src-metrics__row--current:hover td {
-  background: #323232;
+  background: var(--pr-src-row-current-hover, #323232);
 }
 
 /* Diff plane: only tinted band states highlight; untinted rows stay flat. */
@@ -1277,13 +1283,13 @@ tr:hover td {
 /* Diff plane: the metrics row repeats the code band it sits beside (SourceDiffPane). */
 .pr-src-metrics__row--removed td,
 .pr-src-metrics__row--removed:hover td {
-  background: #472628;
+  background: var(--pr-src-row-removed, #472628);
 }
 
 /* Current-only (added) band: muted green paired with theme index 15 `#224332`. */
 .pr-src-metrics__row--added td,
 .pr-src-metrics__row--added:hover td {
-  background: #284728;
+  background: var(--pr-src-row-added, #284728);
 }
 
 /*
@@ -1301,7 +1307,7 @@ tr:hover td {
       .pr-src-metrics__row--blank
     ):not(.pr-src-metrics__row--current)
   td.pr-src-metrics__bar-cell {
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 -1px 0 var(--pr-src-bar-track-border, rgba(255, 255, 255, 0.05));
 }
 
 /*
@@ -1318,20 +1324,20 @@ tr:hover td {
     .pr-src-metrics__row--modified
   )
   td {
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 -1px 0 var(--pr-src-bar-track-border, rgba(255, 255, 255, 0.08));
 }
 
 /* Diff plane: the modified band mirrors theme index 23 on the code plane. */
 .pr-src-metrics__row--modified td,
 .pr-src-metrics__row--modified:hover td {
-  background: #4a3924;
+  background: var(--pr-src-row-modified, #4a3924);
 }
 
-/* Diff plane: lighten the tint so Navigate By / click current stays visible over
-   band fills (band rules above would otherwise win). */
+/* Diff plane: lighten/deepen the tint so Navigate By / click current stays
+   visible over band fills (band rules above would otherwise win). */
 .pr-src-metrics--toned tbody tr.pr-src-metrics__row--current td,
 .pr-src-metrics--toned tbody tr.pr-src-metrics__row--current:hover td {
-  background: #3a3a3a;
+  background: var(--pr-src-row-current-toned, #3a3a3a);
 }
 
 .pr-src-metrics--toned
@@ -1342,7 +1348,7 @@ tr:hover td {
   tbody
   tr.pr-src-metrics__row--removed.pr-src-metrics__row--current:hover
   td {
-  background: #794144;
+  background: var(--pr-src-row-removed-current, #794144);
 }
 
 .pr-src-metrics--toned
@@ -1353,7 +1359,7 @@ tr:hover td {
   tbody
   tr.pr-src-metrics__row--added.pr-src-metrics__row--current:hover
   td {
-  background: #406c40;
+  background: var(--pr-src-row-added-current, #406c40);
 }
 
 .pr-src-metrics--toned
@@ -1364,7 +1370,7 @@ tr:hover td {
   tbody
   tr.pr-src-metrics__row--modified.pr-src-metrics__row--current:hover
   td {
-  background: #705a3b;
+  background: var(--pr-src-row-modified-current, #705a3b);
 }
 
 .pr-src-metrics__filler,
@@ -1389,7 +1395,7 @@ tr:hover td {
 
 .pr-src-metrics__row--gap.pr-src-metrics__row--current td,
 .pr-src-metrics__row--gap.pr-src-metrics__row--current:hover td {
-  background: #2a2a2a;
+  background: var(--pr-src-row-current, #2a2a2a);
 }
 
 .pr-src-metrics__filler:hover td {
@@ -1400,41 +1406,41 @@ tr:hover td {
    Teleported to body; z-index above Source chrome so a left-flipped tip stays visible.
    Default = compute Sampling Stall (UI-69 §6); `.pr-src-metrics__tip--simd` is 1230. */
 .pr-src-metrics__tip {
-  /* Teleported to body, outside `.pr-src-metrics`, so the hatch token must live here. */
-  --table-bg: #1e1e1e;
+  /* Teleported — inherit `.pr-root` tokens when portaled into it; dark fallbacks otherwise. */
+  --table-bg: var(--pr-src-bg-metrics, #1e1e1e);
   position: fixed;
   z-index: 1000;
   min-width: 340px;
   padding: 16px;
-  background: #2b2b2b;
-  border: 1px solid #4a4a4a;
+  background: var(--pr-surface-raised, #2b2b2b);
+  border: 1px solid var(--pr-toolbar-menu-border, #4a4a4a);
   border-radius: 10px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   font-size: 12px;
   font-weight: 400;
   pointer-events: none;
-  color: #e8e8e8;
+  color: var(--pr-src-text, #e8e8e8);
 }
 
 .pr-src-metrics__tip--simd {
-  background: #262626;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--pr-surface-raised, #262626);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-title {
   margin: 0 0 12px;
   font-weight: 600;
   font-size: 13px;
-  color: #ffffff;
+  color: var(--pr-src-text-strong, #ffffff);
 }
 
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-title {
   font-weight: 400;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-table {
@@ -1445,10 +1451,10 @@ tr:hover td {
 
 .pr-src-metrics__tip-table thead th {
   padding: 6px 12px;
-  /* Sketch header strip is lighter than the card (#363636 on #2b2b2b), not darker. */
-  color: #b3b3b3;
+  /* Raised strip vs tip card (`--pr-surface-raised`); not `--pr-src-bg-header` (darker than card). */
+  color: var(--pr-src-label, #b3b3b3);
   font-weight: 400;
-  background: #363636;
+  background: var(--pr-surface-hover, #424242);
   border: none;
 }
 
@@ -1481,14 +1487,14 @@ tr:hover td {
 }
 
 .pr-src-metrics__tip-metric {
-  color: #e8e8e8;
+  color: var(--pr-src-text, #e8e8e8);
   padding-right: 20px;
   white-space: nowrap;
 }
 
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-metric,
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-value {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-src-metrics__tip-swatch {
@@ -1501,7 +1507,7 @@ tr:hover td {
 }
 
 .pr-src-metrics__tip-value {
-  color: #e8e8e8;
+  color: var(--pr-src-text, #e8e8e8);
   padding-left: 16px;
   padding-right: 20px;
 }

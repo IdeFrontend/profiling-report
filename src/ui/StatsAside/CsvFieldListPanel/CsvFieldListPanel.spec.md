@@ -24,7 +24,7 @@ Reusable searchable CSV field list with tabs, optional block switcher, and 查�
 
 1. Tabs list present tables; selecting a tab switches the field list.
 2. Bound **selectedBlockId** when it is in the active table’s `blockIds`; otherwise an internal fallback to that table’s first `blockId` (DATA-19 / DATA-29). Only the block picker emits `update:selectedBlockId` — tab switches do not write through. Rows filtered to the displayed `block_id`.
-3. Search hides fields whose headers do not contain the query (case-insensitive substring). A match paints that slice as a navy chip with light-blue text, flush to the surrounding label (no pad). Values stay unchanged. Zero matches leave the list empty (no extra copy). The query persists across tab switches. Clear (×) empties the query and restores the full list. Same rule on compute and memory overlays.
+3. Search hides fields whose headers do not contain the query (case-insensitive substring). A match paints that slice as a `--pr-field-match-fill` chip with `--pr-field-match-ink` text, flush to the surrounding label (no pad). Values stay unchanged. Zero matches leave the list empty (no extra copy). The query persists across tab switches. Clear (×) empties the query and restores the full list. Same rule on compute and memory overlays.
 4. Field list shows header → value for the first matching row of the selected block (or all columns from that row). Show literal `NA`. **Exception:** `ArchDiagramMetrics.csv` (EAV headers `ArchDiagramParameterName` / `ArchDiagramParameterValue`) lists **parameterName → value** for unique parameters (last row wins; gelu duplicates are deduped). Search filters parameter names and paints match chips the same way.
 5. 查看全部 emits full CSV text for the active `fileName` — **only** when the active table is a **wide-row** projection (one selected row → many columns). Hidden for ArchDiagramMetrics EAV pivots (PR-CSV-008).
 
@@ -48,13 +48,13 @@ Crops: [`visual/tabs-search.png`](./visual/tabs-search.png), [`visual/field-rows
 
 | Token | Value |
 |-------|--------|
-| Active tab underline | `2px solid #ffffff` (label width; not playhead blue) |
-| Inactive tab | `#9a9a9a` |
-| Search | radius `4px`; fill `#262626`; stroke magnifying-glass SVG `12×12` `#9a9a9a`; focus border `#3078f0` |
-| Search match | substring chip: fill `#1d283c`, text `#688aec` weight `600`, radius `3px`, pad `0` (flush; no gap); rest of label `#8e8e8e`; non-matching rows hidden |
-| Block pill | `.pr-block-pill` (`tokens.css`): bg `#2a2a2a`; radius `4px`; custom chevron; no native arrow. Caption via `t('block')` — **分块** / **Block**. PIPE summary block select uses `CardMetricSelect` instead ([StatsAside](../StatsAside.spec.md)). |
-| 查看全部 | `#c8c8c8` `12px` |
-| Field key | `#8e8e8e`; value `#e6e6e6` left-aligned (PR-CSV-011) |
+| Active tab underline | `2px solid var(--pr-text)` (dark ≈ white; light primary ink — not playhead blue) |
+| Inactive tab | `var(--pr-tab-inactive)` (dark `#b3b3b3` / fallback `#9a9a9a`; light `#666666`) |
+| Search | radius `4px`; fill `--pr-field-search-fill` (`#262626` dark / `#FFFFFF` light); stroke magnifying-glass SVG `12×12` `#9a9a9a`; focus border `#3078f0` |
+| Search match | substring chip: fill `--pr-field-match-fill`, text `--pr-field-match-ink` weight `600`, radius `3px`, pad `0` (flush; no gap); rest of label `--pr-text-muted`; non-matching rows hidden |
+| Block pill | `.pr-block-pill` (`tokens.css`): bg `#2a2a2a` dark / `#FFFFFF` light; radius `4px`; custom chevron; no native arrow. Caption via `t('block')` — **分块** / **Block**. PIPE summary block select uses `CardMetricSelect` instead ([StatsAside](../StatsAside.spec.md)). |
+| 查看全部 | `--pr-text-muted` `12px` |
+| Field key | `--pr-text-muted`; value `--pr-text` left-aligned (PR-CSV-011) |
 | Field list | fills leftover overlay height; `overflow: auto` (no `max-height` cap) |
 
 ## Design sketches
@@ -67,6 +67,7 @@ Crops: [`visual/tabs-search.png`](./visual/tabs-search.png), [`visual/field-rows
 - [memory-load-detail](../../../../docs/ui/source/930/MemoryLoadAnalysisDetails/screenshot.png) — full frame
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): search / match / pill chrome use `--pr-field-*` and the light `.pr-block-pill` surface.
 - **2026-11-23** — Details pages read value-first from the left edge (PR-CSV-011): field values are left-aligned.
 - **2026-09-23** — Search restores filter **+** substring highlight chip (UI-43 reversed to filter + highlight).
 - **2026-09-11** — Search was temporarily filter-only (UI-43); superseded 2026-09-23.

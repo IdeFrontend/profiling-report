@@ -37,9 +37,10 @@ Keys are not translated: they are producer field names (`Code`, `Pc_addr`, `Proc
 
 ## Visual
 
-Normative crop: [`visual/parameter-list.png`](./visual/parameter-list.png) — [`visual/provenance.yaml`](./visual/provenance.yaml).
+Normative crop: [`visual/parameter-list.png`](./visual/parameter-list.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Keys `--pr-text-muted`; values `--pr-text`; source links `--pr-text-accent`.
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): parameter keys / values / links use `--pr-text-muted` / `--pr-text` / `--pr-text-accent`.
 - **2026-12-08** — Emulate bank-conflict args keys documented + `PR-DPARAM-006` ([UI-67](../../../../docs/context/decisions/UI.md) / [#182](https://github.com/IdeFrontend/profiling-report/issues/182)).
 - **2026-10-23** — An unmatched object parameter stays JSON. A Source link's visible text is `path` or `path:line`, and its `title` keeps the JSON (`PR-DPARAM-005`).
 - **2026-10-23** — Matching Parameter frames are Source-tab buttons (`PR-DPARAM-005`). A bare path still matches; `"None:None"` and unknown paths stay text.

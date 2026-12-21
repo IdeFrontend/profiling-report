@@ -6602,4 +6602,12 @@ describe('SwimlaneCanvas', () => {
     expect(tip!.sampleClientX).toBeLessThan(0);
     wrapper.unmount();
   });
+
+  it('paintFrame does not re-read chrome CSS on every animation frame', async () => {
+    const src = (await import('./SwimlaneCanvas.vue?raw')).default as string;
+    expect(src).toMatch(/function paintFrame\(\): void \{[^}]*backend\.render\(\);/s);
+    expect(src).not.toMatch(/function paintFrame\(\): void \{[^}]*syncChrome\(\);/s);
+    expect(src).toContain('MutationObserver');
+    expect(src).not.toContain('setLaneColorTheme');
+  });
 });

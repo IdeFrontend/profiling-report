@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import MemoryTopologyPanel, {
   DEFAULT_MAX_W,
   PLATE_MAX_W,
@@ -131,6 +131,39 @@ describe('MemoryTopologyPanel', () => {
     expect(src).toMatch(
       /\.pr-topo__unit--on(?::hover)?[^}]*fill:\s*rgb\(61 100 173 \/ 45%\)/s,
     );
+  });
+
+  it('light theme (#395): panel / bar use theme tokens; chrome remaps via data: URL', async () => {
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo\s*\{[^}]*background:\s*var\(--pr-bg-panel/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar/s);
+    expect(src).toContain('remapTopologyChromeForLight');
+    expect(src).toContain('topoChromeTheme');
+    // VS Code webview CSP allows `img-src … data:` but not `blob:` — light chrome must not
+    // mint a blob href for the SVG `<image>`.
+    expect(src).toContain('data:image/svg+xml;charset=utf-8');
+    expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
+  });
+
+  it('light chrome fetch failure restores dark erase fill and isLight', async () => {
+    const root = document.createElement('div');
+    root.className = 'pr-root';
+    root.setAttribute('data-theme', 'light');
+    document.body.appendChild(root);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: { model },
+      attachTo: root,
+    });
+    await flushPromises();
+    const href = wrapper.get('.pr-topo__svg image').attributes('href') ?? '';
+    expect(href.startsWith('data:image/svg+xml')).toBe(false);
+    expect(wrapper.findAll('rect').some((n) => n.attributes('fill') === 'rgb(243,243,243)')).toBe(
+      false,
+    );
+    expect(wrapper.findAll('rect').some((n) => n.attributes('fill') === 'rgb(45,45,45)')).toBe(true);
+    wrapper.unmount();
+    root.remove();
   });
 
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {
@@ -694,6 +727,31 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
   });
 
+  it('PR-MEMTOP-014: 缩放控件 strip + sibling 放大全屏 chip match screenshot fills', async () => {
+    const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
+    const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*#313131\)/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*border-radius:\s*6px/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*box-shadow:\s*var\(--pr-topo-bar-shadow/s);
+    expect(src).not.toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*var\(--pr-playhead,\s*#317af7\)/s);
+    expect(src).toMatch(/\.pr-topo__ctrl\s*\{[^}]*width:\s*24px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl\s*\{[^}]*height:\s*24px/s);
+    expect(src).toMatch(/\.pr-topo__bar-sep\s*\{[^}]*background:\s*var\(--pr-topo-bar-sep/s);
+    expect(src).toMatch(/\.pr-topo__ctrl:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-bar-hover/s);
+    expect(src).toMatch(
+      /\.pr-topo__ctrl--tile:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-tile-hover/s,
+    );
+    // 全屏 is outside the strip (sibling under .pr-topo__controls).
+    expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
+      'pr-topo__ctrl--tile',
+    );
+    expect(wrapper.get('.pr-topo__bar').find('[data-testid="topology-fullscreen"]').exists()).toBe(
+      false,
+    );
+  });
+
   it('PR-MEMTOP-014: renders 全屏 last only when the host asks for it', async () => {
     const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
     const bar = wrapper.get('[data-testid="topology-controls"]');
@@ -705,6 +763,13 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     ]);
     const fullscreen = wrapper.get('[data-testid="topology-fullscreen"]');
     expect(fullscreen.attributes('aria-label')).toBe('全屏');
+    // Fit-window glyph matches origin/master (corners + inner square), not the broken expand path.
+    const glyph = fullscreen.get('svg');
+    expect(glyph.attributes('viewBox')).toBe('0 0 16 16');
+    expect(glyph.get('path').attributes('d')).toBe('M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3');
+    expect(glyph.get('path').attributes('stroke')).toBe('currentColor');
+    expect(glyph.get('rect').attributes('width')).toBe('6');
+    expect(fullscreen.html()).not.toContain('M.42 1.17');
     // The panel never mounts the overlay itself — it only asks the host.
     expect(wrapper.find('[data-testid="topology-fullscreen-overlay"]').exists()).toBe(false);
     await fullscreen.trigger('click');

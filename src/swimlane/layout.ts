@@ -1,5 +1,12 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
-import { colorForThread, ICACHE_MISS_COLOR, isIcacheMissEvent } from '../domain/laneColors';
+import {
+  colorForThread,
+  counterTrackSeriesColor,
+  ICACHE_MISS_COLOR,
+  isIcacheMissEvent,
+  resolveLaneColorTheme,
+  type LaneColorTheme,
+} from '../domain/laneColors';
 import {
   buildFolderSummaryEvents,
   findThreadById,
@@ -20,6 +27,10 @@ export const COUNTER_LANE_HEIGHT = 26;
 export const LANE_PAD_Y = 3;
 /** Matches `.pr-gutter__group` height so canvas lanes align with gutter labels. */
 export const LANE_GROUP_HEADER_HEIGHT = 40;
+/**
+ * Dark lane / card chrome fallbacks (jsdom / tests without CSS). Live paint reads
+ * `ChromeTheme` from `src/ui/chromeTheme.ts` / CSS `--pr-lane-*` (#395).
+ */
 /** Card / root group-header strip across gutter + swimlane (`rgb(42, 42, 42)`). */
 export const LANE_GROUP_HEADER_FILL = '#2a2a2a';
 /** Card strip hover fill (`rgb(50, 50, 50)`); DOM only — canvas headers stay static. */
@@ -86,10 +97,24 @@ export function eventPaintRect(
 /** @deprecated Use EVENT_MARGIN_DEVICE — kept as alias for older call sites during migration. */
 export const EVENT_MARGIN = EVENT_MARGIN_DEVICE;
 
-/** Fill for collapsed-folder summary bars (gray). */
+/** Dark fill for collapsed-folder summary bars (gray). */
 export const SUMMARY_EVENT_FILL = '#2c2c2c';
+/** Light (1230) summary fill — sampled from `LightTheme_Pipeline` swimlane greys. */
+export const SUMMARY_EVENT_FILL_LIGHT = '#d0d0d0';
 /** Dimmed foreground for summary bar task-count labels (matches old ProfilerStep labels). */
 export const SUMMARY_LABEL_COLOR = '#555555';
+/** Light summary label — muted ink on `#d0d0d0` (matches `--pr-gutter-util-pct` light). */
+export const SUMMARY_LABEL_COLOR_LIGHT = '#777777';
+
+/** Theme-aware summary bar fill — explicit `theme` keeps two reports independent (#395). */
+export function summaryEventFill(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SUMMARY_EVENT_FILL_LIGHT : SUMMARY_EVENT_FILL;
+}
+
+/** Theme-aware summary "N tasks" label colour. */
+export function summaryLabelColor(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SUMMARY_LABEL_COLOR_LIGHT : SUMMARY_LABEL_COLOR;
+}
 
 /** Max quads per mesh (ushort indices: 65536 / 4 vertices). */
 export const MAX_QUADS_PER_MESH = 0x1_00_00 / 4;
@@ -112,6 +137,8 @@ export interface FlatLane {
   height?: number;
   /** 0..1 opacity during a collapse/expand tween (default 1, fully opaque). */
   alpha?: number;
+  /** CTEF `process_name` for CounterTrack strokes (theme flips without re-parse). */
+  counterProcessName?: string;
 }
 
 /** Laid-out lane band height (counter vs interval). */
@@ -601,6 +628,7 @@ export function applyCollapseAnim(
 export function collapseGhostSummaries(
   layout: SwimlaneLayout,
   state: CollapseAnimState | null,
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const summaries = state?.summaryEvents;
   if (!state || !summaries?.length) return [];
@@ -619,7 +647,7 @@ export function collapseGhostSummaries(
       laneIndex,
       y: lane.y,
       rowIndex: 0,
-      color: SUMMARY_EVENT_FILL,
+      color: summaryEventFill(theme),
       summary: true as const,
       alpha,
     }));
@@ -657,6 +685,7 @@ export function restFolderSummaries(
   skipGroupId: string | null,
   cache: Map<string, SwimEvent[]>,
   collapse: CollapseTransform = IDLE_COLLAPSE,
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const keep = collapse.active ? new Set(collapse.folds.map((f) => f.groupId)) : null;
   const out: LaidOutEvent[] = [];
@@ -682,7 +711,7 @@ export function restFolderSummaries(
         laneIndex,
         y: lane.y,
         rowIndex: 0,
-        color: SUMMARY_EVENT_FILL,
+        color: summaryEventFill(theme),
         summary: true,
         alpha: 1,
       });
@@ -698,10 +727,11 @@ export function collectCollapseSummaries(
   anim: CollapseAnimState | null,
   cache: Map<string, SwimEvent[]>,
   collapse: CollapseTransform = collapseFoldsFromLayout(layout, collapsedIds, anim),
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const skip = anim && anim.hiddenHeight > 0 && anim.visible < 1 ? anim.groupId : null;
-  const rest = restFolderSummaries(layout, collapsedIds, skip, cache, collapse);
-  const ghosts = collapseGhostSummaries(layout, anim);
+  const rest = restFolderSummaries(layout, collapsedIds, skip, cache, collapse, theme);
+  const ghosts = collapseGhostSummaries(layout, anim, theme);
   if (rest.length === 0) return ghosts;
   if (ghosts.length === 0) return rest;
   return rest.concat(ghosts);
@@ -775,6 +805,7 @@ export function promoteCollapsedCounterFolders(
   layout: SwimlaneLayout,
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null = null,
+  theme?: LaneColorTheme | null,
 ): SwimlaneLayout {
   if (collapsedIds.length === 0) return layout;
   const set = new Set(collapsedIds);
@@ -790,7 +821,9 @@ export function promoteCollapsedCounterFolders(
       ...l,
       counter: true,
       height: COUNTER_LANE_HEIGHT,
-      color: l.thread.counterSeries![0]!.colorHex ?? l.color,
+      color: l.counterProcessName
+        ? counterTrackSeriesColor(l.counterProcessName, 0, theme)
+        : (l.thread.counterSeries![0]!.colorHex ?? l.color),
     };
   });
   if (!changed) return layout;
@@ -807,13 +840,14 @@ export function collapsePaintState(
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null,
   cache: Map<string, SwimEvent[]>,
+  theme?: LaneColorTheme | null,
 ): { collapse: CollapseTransform; hitLayout: SwimlaneLayout } {
   const collapse = collapseFoldsFromLayout(layout, collapsedIds, anim);
-  const extras = collectCollapseSummaries(layout, collapsedIds, anim, cache, collapse);
+  const extras = collectCollapseSummaries(layout, collapsedIds, anim, cache, collapse, theme);
   const folded = applyCollapseFolds(layout, collapse, extras);
   return {
     collapse,
-    hitLayout: promoteCollapsedCounterFolders(folded, collapsedIds, anim),
+    hitLayout: promoteCollapsedCounterFolders(folded, collapsedIds, anim, theme),
   };
 }
 
@@ -1080,7 +1114,10 @@ export function layoutHeaders(model: SwimlaneModel | null): GroupHeader[] {
   return headers;
 }
 
-export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
+export function rebuildLayout(
+  model: SwimlaneModel | null,
+  theme?: LaneColorTheme | null,
+): SwimlaneLayout {
   if (!model) {
     return {
       lanes: [],
@@ -1103,28 +1140,44 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
   let y = 0;
   /** Sticky pin strip: flat leaf rows only — no Card header chrome. */
   const skipHeaders = model.skipCardHeaders === true;
+  let currentProcessName = '';
+  let openCounterFolder: { thread: SwimThread; depth: number } | null = null;
   for (const row of walkVisibleRows(model)) {
     if (row.kind === 'header') {
+      currentProcessName = row.process.name;
+      openCounterFolder = null;
       if (skipHeaders) continue;
       headers.push({ id: row.process.id, name: row.process.name, y });
       y += LANE_GROUP_HEADER_HEIGHT;
       continue;
     }
+    if (openCounterFolder && row.depth <= openCounterFolder.depth) {
+      openCounterFolder = null;
+    }
     const thread = row.thread;
-    const color = colorForThread(thread.name);
+    const color = colorForThread(thread.name, theme);
     if (row.kind === 'folder') {
+      if (isCounterSeriesFolder(thread)) {
+        openCounterFolder = { thread, depth: row.depth };
+      } else {
+        openCounterFolder = null;
+      }
       const collapsedCounter = isCollapsedCounterFolder(thread);
       const lane: FlatLane = {
         thread,
         y,
         color: collapsedCounter
-          ? (thread.counterSeries![0]!.colorHex ?? color)
+          ? counterTrackSeriesColor(currentProcessName, 0, theme)
           : color,
         folder: true,
         depth: row.depth,
         rowCount: 1,
         ...(collapsedCounter
-          ? { counter: true, height: COUNTER_LANE_HEIGHT }
+          ? {
+              counter: true,
+              height: COUNTER_LANE_HEIGHT,
+              counterProcessName: currentProcessName || undefined,
+            }
           : {}),
       };
       lanes.push(lane);
@@ -1143,7 +1196,7 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
             laneIndex: lanes.length - 1,
             y,
             rowIndex: 0,
-            color: SUMMARY_EVENT_FILL,
+            color: summaryEventFill(theme),
             summary: true,
           };
           events.push(item);
@@ -1156,14 +1209,22 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
       continue;
     }
     if (thread.counter) {
+      const seriesIdx =
+        openCounterFolder && row.depth > openCounterFolder.depth
+          ? (openCounterFolder.thread.children?.indexOf(thread) ?? 0)
+          : 0;
+      const counterColor = currentProcessName
+        ? counterTrackSeriesColor(currentProcessName, seriesIdx, theme)
+        : (thread.counter.colorHex ?? color);
       const lane: FlatLane = {
         thread,
         y,
-        color: thread.counter.colorHex ?? color,
+        color: counterColor,
         depth: row.depth,
         rowCount: 1,
         counter: true,
         height: COUNTER_LANE_HEIGHT,
+        ...(currentProcessName ? { counterProcessName: currentProcessName } : {}),
       };
       lanes.push(lane);
       lanesByTid.set(thread.id, lane);
@@ -2288,8 +2349,24 @@ export function encodeIntervalPair(
 
 /** Solid dark-gray fill for events muted by an active selection (non-selected, non-neighbor). */
 export const SELECTION_MUTED_FILL = '#2C2C2C';
-/** Label text color on muted gray blocks. */
+/** Light selection-muted fill — same grey family as light summary bars. */
+export const SELECTION_MUTED_FILL_LIGHT = '#D0D0D0';
+/** Label text color on muted gray blocks (dark theme). */
 export const SELECTION_MUTED_LABEL = '#969696';
+/** Label on light muted blocks — darker than dark-theme muted for contrast on `#D0D0D0`. */
+export const SELECTION_MUTED_LABEL_LIGHT = '#777777';
+
+/** Theme-aware selection-muted event fill (#395). */
+export function selectionMutedFill(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SELECTION_MUTED_FILL_LIGHT : SELECTION_MUTED_FILL;
+}
+
+/** Theme-aware label on selection-muted blocks. */
+export function selectionMutedLabel(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light'
+    ? SELECTION_MUTED_LABEL_LIGHT
+    : SELECTION_MUTED_LABEL;
+}
 
 export interface EventEmphasis {
   /** Opacity under search: 0.25 when the name misses the query, else 1. */
@@ -2312,7 +2389,7 @@ export function isKeepBright(
 }
 
 /** Canvas/WebGL fill+label emphasis. Search miss → alpha 0.25; an active selection mutes
- * non-selected, non-neighbor events to solid gray (`SELECTION_MUTED_FILL`). Callers pass
+ * non-selected, non-neighbor events to solid gray (`selectionMutedFill()`). Callers pass
  * `keepBright=true` for the selection, its laid-out dep neighbors, and the hovered block —
  * a light hover fill with a dark label washed by a dim is what made hovered-but-not-selected
  * blocks unreadable, so hover must keep its color. */
@@ -2333,4 +2410,34 @@ export function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
   const n = Number.parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
   return [((n >> 16) & 0xff) / 255, ((n >> 8) & 0xff) / 255, (n & 0xff) / 255];
+}
+
+/** Parse `#RGB` / `#RRGGBB` / `#RGBA` / `#RRGGBBAA` / `rgb()` / `rgba()` → RGBA in 0..1. */
+export function cssColorToRgba(css: string): [number, number, number, number] {
+  const s = css.trim();
+  const m = s.match(
+    /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i,
+  );
+  if (m) {
+    return [
+      Number(m[1]) / 255,
+      Number(m[2]) / 255,
+      Number(m[3]) / 255,
+      m[4] == null ? 1 : Number(m[4]),
+    ];
+  }
+  // Minified CSS emits 8-digit hex (`rgba(0,0,0,0.04)` → `#0000000a`).
+  const h = (s.startsWith('#') ? s.slice(1) : s).toLowerCase();
+  if (/^[0-9a-f]{4}$/.test(h) || /^[0-9a-f]{8}$/.test(h)) {
+    const full = h.length === 4 ? h.split('').map((c) => c + c).join('') : h;
+    const n = Number.parseInt(full, 16);
+    return [
+      ((n >>> 24) & 0xff) / 255,
+      ((n >>> 16) & 0xff) / 255,
+      ((n >>> 8) & 0xff) / 255,
+      (n & 0xff) / 255,
+    ];
+  }
+  const [r, g, b] = hexToRgb(s);
+  return [r, g, b, 1];
 }

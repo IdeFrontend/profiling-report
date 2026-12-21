@@ -64,6 +64,13 @@ describe('ReportLayout', () => {
     expect(src).toMatch(/\.pr-layout__aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
   });
 
+  it('PR-LAYOUT-009: main↔aside seam uses the aside seam token', async () => {
+    const src = (await import('./ReportLayout.vue?raw')).default as string;
+    expect(src).toMatch(
+      /\.pr-main\s*\{[^}]*border-right:\s*1px solid var\(--pr-aside-seam/,
+    );
+  });
+
   it('PR-LAYOUT-006: keeps two-column grid when aside is visible (no viewport stack)', async () => {
     const src = (await import('./ReportLayout.vue?raw')).default as string;
     expect(src).toMatch(

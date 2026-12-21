@@ -199,8 +199,7 @@ const metrics = computed(() => {
 </template>
 
 <style scoped>
-/* Translucent over the #262626 dock, which composites to the #313131 the sketch
-   was sampled at; the nested metrics panel layers the same 5% again for #3b3b3b. */
+/* Dark: translucent lift over the dock. Light (1230): solid white card on F3 dock. */
 /* No width of its own: DetailPanel gives it a `min-content` track, so the card is as
    wide as the widest thing in it that refuses to shrink — the metric panel below. */
 .pr-detail-summary {
@@ -209,7 +208,7 @@ const metrics = computed(() => {
   gap: 16px;
   padding: 16px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--pr-detail-card-fill, rgba(255, 255, 255, 0.05));
 }
 
 .pr-detail-summary__identity {
@@ -225,9 +224,9 @@ const metrics = computed(() => {
   width: 46px;
   height: 46px;
   flex: 0 0 auto;
-  border: 1.5px solid #9a9a9a;
+  border: 1.5px solid var(--pr-text-muted, #9a9a9a);
   border-radius: 50%;
-  color: #b4b4b4;
+  color: var(--pr-text-muted, #b4b4b4);
 }
 
 .pr-detail-summary__titles {
@@ -237,7 +236,7 @@ const metrics = computed(() => {
 .pr-detail-summary__name {
   font-size: 18px;
   font-weight: 700;
-  color: #f2f2f2;
+  color: var(--pr-text, #f2f2f2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -264,9 +263,9 @@ const metrics = computed(() => {
   height: 60px;
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-detail-card-inset, rgba(255, 255, 255, 0.05));
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--pr-detail-card-inset, rgba(255, 255, 255, 0.05));
 }
 
 /* Deliberately no `min-width: 0`: the automatic minimum keeps each cell at its own
@@ -280,21 +279,21 @@ const metrics = computed(() => {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: #f2f2f2;
+  color: var(--pr-text, #f2f2f2);
   font-variant-numeric: tabular-nums;
 }
 
 .pr-detail-summary__unit {
   margin-left: 4px;
   font-weight: 600;
-  color: #c8c8c8;
+  color: var(--pr-axis-label, #c8c8c8);
 }
 
 .pr-detail-summary__label {
   /* One line always (inherited nowrap): a wrapping caption would change the card height
      between selections and make the column jump. */
   margin: 0;
-  color: #a0a0a0;
+  color: var(--pr-text-muted, #a0a0a0);
   font-size: 11px;
   line-height: 1.35;
 }

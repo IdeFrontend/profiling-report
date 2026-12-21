@@ -61,7 +61,7 @@ defineProps<{
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-hw__row {
@@ -70,15 +70,15 @@ defineProps<{
   gap: 12px;
   font-size: 12px;
   padding: 6px 0;
-  border-bottom: 1px solid #3a424a;
+  border-bottom: 1px solid var(--pr-divider, #3a424a);
 }
 
 .pr-hw__key {
-  color: #a0a8b0;
+  color: var(--pr-text-muted, #a0a8b0);
 }
 
 .pr-hw__val {
-  color: #e8eef4;
+  color: var(--pr-text, #e8eef4);
   text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;

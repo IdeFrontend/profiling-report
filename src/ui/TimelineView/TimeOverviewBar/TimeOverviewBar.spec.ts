@@ -69,6 +69,20 @@ describe('TimeOverviewBar', () => {
     expect(src).not.toMatch(/\.pr-overview__handle-tab\s*\{[^}]*top:\s*-\d+px/s);
     expect(src).toMatch(/\.pr-overview__track\s*\{[^}]*overflow:\s*visible/s);
     expect(src).not.toMatch(/\.pr-overview__track\s*\{[^}]*overflow:\s*hidden/s);
+    expect(src).toMatch(
+      /\.pr-overview__track\s*\{[^}]*background:\s*var\(--pr-axis-track/s,
+    );
+    // Light: no black wash on the white track (full-range brush would grey the strip).
+    const { readFileSync } = await import('node:fs');
+    const { dirname, join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const tokens = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../../tokens.css'),
+      'utf8',
+    );
+    expect(tokens).toMatch(
+      /\[data-theme='light'\][\s\S]*--pr-overview-span:\s*transparent/,
+    );
   });
 
   it('PR-OVERVIEW-006: handle drag ends on window pointerup outside the track', async () => {

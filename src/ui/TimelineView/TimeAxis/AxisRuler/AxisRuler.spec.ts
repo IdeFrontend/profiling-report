@@ -110,8 +110,37 @@ describe('PR-AXIS: shared ruler', () => {
     expect(src).toMatch(/\.pr-axis-ruler__base-col\s*\{[^}]*align-items:\s*flex-start/);
     expect(src).toMatch(/\.pr-axis-ruler__base-col\s*\{[^}]*padding-left:\s*4px/);
     expect(src).toMatch(/\.pr-axis-ruler__base-col\s*\{[^}]*gap:\s*4px/);
+    expect(src).toMatch(
+      /\.pr-axis-ruler__base-col\s*\{[^}]*background:\s*var\(--pr-axis-track/,
+    );
     expect(src).not.toMatch(/\.pr-axis-ruler__base-col\s*\{[^}]*padding-right/);
     expect(src).toMatch(/\.pr-axis-ruler__track\s*\{[^}]*position:\s*absolute/);
     expect(src).toMatch(/\.pr-axis-ruler__track\s*\{[^}]*inset:\s*0/);
+  });
+
+  it('PR-AXIS-005: label/base/sep colours use theme tokens (#395 light)', async () => {
+    const src = (await import('./AxisRuler.vue?raw')).default as string;
+    expect(src).toMatch(
+      /\.pr-axis-ruler__label\s*\{[^}]*color:\s*var\(--pr-axis-label,\s*#c8c8c8\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-axis-ruler__major--muted\s+\.pr-axis-ruler__label\s*\{[^}]*color:\s*var\(--pr-axis-label-muted,\s*#666\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-axis-ruler__base\s*\{[^}]*color:\s*var\(--pr-axis-base-label,\s*#e0e0e0\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-axis-ruler__base-sep\s*\{[^}]*color:\s*var\(--pr-axis-base-sep,\s*#666\)/,
+    );
+    const { readFileSync } = await import('node:fs');
+    const { dirname, join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const tokens = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../../../tokens.css'),
+      'utf8',
+    );
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-axis-label:\s*#777777/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-axis-base-label:\s*#191919/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-axis-track:\s*#ffffff/);
   });
 });

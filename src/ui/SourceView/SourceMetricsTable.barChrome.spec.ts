@@ -21,24 +21,23 @@ describe('SourceMetricsTable overscroll', () => {
     expect(ruleBody('.pr-src-metrics__scroll')).toContain('overscroll-behavior: none');
   });
 
-  it('keeps the header bottom border at #353535 like SourceDiff (PR-DIFF-111)', () => {
+  it('keeps the header bottom border on source border tokens like SourceDiff (PR-DIFF-111)', () => {
     const head = ruleBody('.pr-src-metrics__head');
-    expect(head).toContain('border-bottom: 1px solid #353535;');
-    expect(head).not.toContain('--pr-border-separator');
+    expect(head).toContain('border-bottom: 1px solid var(--pr-src-border-soft');
   });
 });
 
 describe('SourceMetricsTable 1130 metric bars', () => {
-  it('uses a transparent track and solid #3f64ae fill (no hatch capsule)', () => {
+  it('uses a transparent track and themed --pr-src-bar-fill (no hatch capsule)', () => {
     const track = ruleBody('.pr-src-metrics__bar-track');
     expect(track).not.toContain('repeating-linear-gradient');
     expect(track).toContain('height: 16px');
     expect(track).toContain('width: 100%');
     expect(track).toContain('border-radius: 4px');
-    expect(track).toContain('border: 1px solid rgba(255, 255, 255, 0.1)');
+    expect(track).toContain('border: 1px solid var(--pr-src-bar-track-border');
 
     const fill = ruleBody('.pr-src-metrics__bar-fill');
-    expect(fill).toContain('background: #3f64ae');
+    expect(fill).toContain('background: var(--pr-src-bar-fill, #3f64ae)');
     expect(fill).not.toContain('gradient');
     expect(fill).toContain('border-radius: 4px 0 0 4px');
 
@@ -51,7 +50,10 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(label).toContain('right: 8px');
 
     const tip = ruleBody('.pr-src-metrics__tip');
-    expect(tip).toContain('--table-bg: #1e1e1e');
+    expect(tip).toContain('--table-bg: var(--pr-src-bg-metrics, #1e1e1e)');
+
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-src-bar-fill:\s*#bbd6ff/);
   });
 
   it('draws a 1px row rule on bar cells only (not # / Address / Assembly / gap / tinted / blank / current rows)', () => {
@@ -63,12 +65,14 @@ describe('SourceMetricsTable 1130 metric bars', () => {
       '    ):not(.pr-src-metrics__row--current)\n' +
       '  td.pr-src-metrics__bar-cell';
     expect(src).toContain(selector);
-    expect(ruleBody(selector)).toContain('box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.05)');
+    expect(ruleBody(selector)).toContain(
+      'box-shadow: inset 0 -1px 0 var(--pr-src-bar-track-border',
+    );
     // A later `box-shadow: none` declaration is less specific than this setter.
     expect(src).not.toContain('box-shadow: none;');
-    // The current row's own #353535 line must survive the bar paint (both planes).
+    // The current row's own border-token line must survive the bar paint (both planes).
     expect(ruleBody('.pr-src-metrics__row--current td')).toContain(
-      'box-shadow: inset 0 -1px 0 #353535',
+      'box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535)',
     );
   });
 

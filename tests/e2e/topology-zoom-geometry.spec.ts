@@ -184,21 +184,26 @@ test('PR-MEMTOP-013: each host fits the diagram, and pans it by its own overflow
   expect(Math.abs(asideReserved.box.h - asideFitted.box.h)).toBeLessThanOrEqual(SLOP);
 });
 
-test('PR-MEMTOP-014: the overlay drops the bar strip the aside keeps', async ({ page }) => {
+test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops 全屏', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample&renderer=canvas');
 
   const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   await expect(aside).toBeVisible();
+  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131`).
   expect(await barBackground(aside)).toBe('rgb(49, 49, 49)');
+  await expect(aside.getByTestId('topology-fullscreen')).toBeVisible();
 
   await aside.getByTestId('topology-fullscreen').click();
   const overlay = page.locator(
     '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-topology-panel"]',
   );
   await expect(overlay).toBeVisible();
-  // Fullscreen drops the aside `#313131` strip and paints a `#262626` pill (1030 sketch).
+  // Overlay 缩放控件 paints `--pr-topo-fs-bar` `#262626`; 全屏 is omitted (already full).
   expect(await barBackground(overlay)).toBe('rgb(38, 38, 38)');
+  await expect(overlay.getByTestId('topology-fullscreen')).toHaveCount(0);
 });
 
 /**
@@ -592,11 +597,12 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
   expect(heatBox.x - (columnBox.x + columnBox.width)).toBeCloseTo(16, 0);
   expect(Math.abs(heatBox.height - columnBox.height)).toBeLessThanOrEqual(SLOP + 2);
 
-  // Zoom bar stays in the diagram column (sketch 1030) — left of the heat panel, bottoms flush.
+  // Zoom bar stays in the diagram column (sketch 1030) — left of the heat panel.
+  // 6px under the pill keeps its radius and shadow inside the overflow clip.
   const controlsBox = (await overlay.getByTestId('topology-controls').boundingBox())!;
   expect(controlsBox.x + controlsBox.width).toBeLessThanOrEqual(heatBox.x - 16 + SLOP);
   expect(controlsBox.x).toBeGreaterThanOrEqual(columnBox.x - SLOP);
-  expect(controlsBox.y + controlsBox.height).toBeCloseTo(heatBox.y + heatBox.height, 0);
+  expect(heatBox.y + heatBox.height - (controlsBox.y + controlsBox.height)).toBeCloseTo(6, 0);
 
   // The diagram still fills its (now narrower) box at the chrome's own ratio (PR-MEMTOP-013b).
   const panel = overlay.locator('[data-testid="memory-topology-panel"]');
@@ -634,7 +640,8 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
     const after = getComputedStyle(el, '::after');
     return { bg: after.backgroundColor, h: after.height, w: after.width };
   });
-  expect(indicator.bg).toBe('rgb(255, 255, 255)');
+  // Active tab indicator uses `--pr-text` (dark `#e6e6e6`).
+  expect(indicator.bg).toBe('rgb(230, 230, 230)');
   expect(parseFloat(indicator.h)).toBe(2);
   expect(parseFloat(indicator.w)).toBeLessThan(tabBox.width);
   await expect(heat.locator('.pr-heat__legend')).toHaveCSS('justify-content', 'center');

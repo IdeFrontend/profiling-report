@@ -27,7 +27,7 @@ The button itself is a fixed square flex box centering that icon, with no paddin
 
 ## Visual
 
-20├ù20 button; 12├ù12 icon; 1.3px round-capped strokes at `#e6e6e6`, `#ffffff` on hover.
+20×20 button; 12×12 icon; 1.3px round-capped strokes at `--pr-text` (`#e6e6e6` dark / `#191919` light), `--pr-gutter-name-hover` on hover (`#ffffff` dark / `#191919` light).
 
 ## Design sketches
 
@@ -37,4 +37,5 @@ Design hierarchy: [`docs/ui/DESIGN_INDEX.md`](../../docs/ui/DESIGN_INDEX.md).
 
 ## Changelog
 
+- **2026-12-21** — Light theme (#395): strokes use `--pr-text` (`#e6e6e6` dark / `#191919` light).
 - **2026-08-26** ΓÇö Extracted from the four panels that each hand-rolled a `├ù` text button. The typographic glyph never centered; replaced by a stroked icon.

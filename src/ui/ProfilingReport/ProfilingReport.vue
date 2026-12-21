@@ -78,7 +78,11 @@ import type {
 import { cooldown } from '../../domain/cooldown';
 import { hasDependencies, neighborsOf } from '../../domain/dependencies';
 import { resolveTimeUnitFromVisibleRange, resolveClockFreqMHz, nsPerPxForTrack } from '../../domain/formatTime';
-import { colorVarForLaneName } from '../../domain/laneColors';
+import {
+  colorVarForLaneName,
+  counterTrackSeriesColor,
+  setLaneColorTheme,
+} from '../../domain/laneColors';
 import { COUNTER_LANE_HEIGHT, leafRowCount } from '../../swimlane/layout';
 import {
   buildFolderSummaryEvents,
@@ -121,6 +125,7 @@ import TimelineView from '../TimelineView/TimelineView.vue';
 import SourceView from '../SourceView/SourceView.vue';
 import SourceDiffView from '../SourceDiff/SourceDiffView.vue';
 import '../tokens.css';
+import { resolvePrRootPortal } from '../chromeTheme';
 import {
   availableGutterMetrics,
   averageBarWidthForCard,
@@ -151,7 +156,7 @@ const props = withDefaults(defineProps<{
   reportMeta?: CannbotReportMeta;
   /** CANNWork 最新会话状态（scope → session），宿主全量推送；缺省即全部 idle。 */
   cannbotSessions?: CannbotSessions;
-  /** Accepted for host compatibility; `'light'` currently paints the dark palette. */
+  /** Report chrome + category palette (`'light'` from 1230 LightTheme_* — #395). */
   theme?: 'light' | 'dark';
   locale?: string;
   timeDisplayMode?: TimeDisplayMode;
@@ -417,6 +422,9 @@ const timelineRef = ref<{
   ) => number;
 } | null>(null);
 const layoutRef = ref<{ rootEl: HTMLElement | null } | null>(null);
+const rootEl = ref<HTMLElement | null>(null);
+/** Land EventTooltip inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
 /** The mounted toolbar (fallback or main) — its exposed `closeBaselinesPicker`. */
 const toolbarRef = ref<InstanceType<typeof ReportToolbar> | null>(null);
 /** The mounted aside — its live topology models keep the 全屏 overlay in step
@@ -550,6 +558,15 @@ function onSelectMemoryUnit(unit: MemoryHeatmapUnitId) {
 watch(isArchDiagram, (on) => {
   if (!on) archMetricMode.value = ARCH_DIAGRAM_DEFAULT_METRIC_MODE;
 });
+
+/** Keep canvas / overview hex tables aligned with `data-theme` (#395). */
+watch(
+  () => props.theme,
+  (theme) => {
+    setLaneColorTheme(theme);
+  },
+  { immediate: true },
+);
 
 /** Keep the 全屏 diagram on the same Metric mode as the stacked aside (PR-ROOT-015 / PR-ROOT-019).
  *  Read the aside's LIVE models: it is the only place that resolves the block scope AND row 0's
@@ -1027,32 +1044,41 @@ const pipeUtilRows = computed(() => {
 function lanesWithBars(
   threads: SwimThread[],
   bars: Map<string, GutterBarDisplay>,
+  processName: string,
 ): GutterLane[] {
-  return threads.map((t) => {
-    const lane: GutterLane = {
-      id: t.id,
-      name: t.name,
-      color: colorVarForLaneName(t.name),
-      categoryKey: t.categoryKey,
-    };
-    const bar = bars.get(t.id);
-    if (bar) lane.bar = bar;
-    if (t.children !== undefined) {
-      lane.children = lanesWithBars(t.children, bars);
-      if ((t.counterSeries?.length ?? 0) > 0) {
-        lane.counterFolder = true;
-        if (t.counterSeries![0]?.colorHex) lane.color = t.counterSeries![0]!.colorHex;
+  const theme = props.theme;
+  const mapThreads = (
+    nodes: SwimThread[],
+    seriesFolder: boolean,
+  ): GutterLane[] =>
+    nodes.map((t, idx) => {
+      const lane: GutterLane = {
+        id: t.id,
+        name: t.name,
+        color: colorVarForLaneName(t.name),
+        categoryKey: t.categoryKey,
+      };
+      const bar = bars.get(t.id);
+      if (bar) lane.bar = bar;
+      if (t.children !== undefined) {
+        const counterFolder = (t.counterSeries?.length ?? 0) > 0;
+        lane.children = mapThreads(t.children, counterFolder);
+        if (counterFolder) {
+          lane.counterFolder = true;
+          lane.color = counterTrackSeriesColor(processName, 0, theme);
+        }
+      } else if (t.counter) {
+        lane.counter = true;
+        lane.height = COUNTER_LANE_HEIGHT;
+        lane.rowCount = 1;
+        const seriesIdx = seriesFolder ? idx : 0;
+        lane.color = counterTrackSeriesColor(processName, seriesIdx, theme);
+      } else {
+        lane.rowCount = leafRowCount(t);
       }
-    } else if (t.counter) {
-      lane.counter = true;
-      lane.height = COUNTER_LANE_HEIGHT;
-      lane.rowCount = 1;
-      if (t.counter.colorHex) lane.color = t.counter.colorHex;
-    } else {
-      lane.rowCount = leafRowCount(t);
-    }
-    return lane;
-  });
+      return lane;
+    });
+  return mapThreads(threads, false);
 }
 
 function initGutterMetrics(model: SwimlaneModel | null): void {
@@ -1100,7 +1126,7 @@ const laneGroups = computed((): GutterGroup[] => {
       id: p.id,
       name: p.name,
       utilMidlinePercent: metric != null ? averageBarWidthForCard(bars, metric) : undefined,
-      lanes: lanesWithBars(p.threads, bars),
+      lanes: lanesWithBars(p.threads, bars, p.name),
     };
   });
 });
@@ -1920,6 +1946,7 @@ watch(showAside, () => {
 });
 
 onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(rootEl.value);
   window.addEventListener('keydown', onRootKeydown);
   if (props.source) return;
   if (props.swimlaneModel || props.reportModel) {
@@ -2811,6 +2838,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 
 <template>
   <div
+    ref="rootEl"
     class="pr-root"
     data-testid="profiling-report"
     :data-theme="theme ?? 'dark'"
@@ -3007,6 +3035,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :gutter-metric-options-by-card="gutterMetricOptionsByCard"
           :prefer-renderer="preferRenderer ?? 'auto'"
           :locale="locale"
+          :theme="theme ?? 'dark'"
           @update:gutter-width="onGutterWidth"
           @update:scroll-y="onScrollY"
           @update:window="onOverviewWindow"
@@ -3381,7 +3410,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
       </div>
     </div>
 
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <EventTooltip
         v-if="hovered && showTimelineSurface"
         :event="hovered"
@@ -3407,7 +3436,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   height: 100%;
   min-height: 240px;
   padding: 0;
-  color: #e8e8e8;
+  color: var(--pr-text, #e6e6e6);
   background: var(--pr-bg-deep);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 12px;
@@ -3431,8 +3460,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   z-index: 2;
   box-sizing: border-box;
   height: min(var(--pr-dock-h), 60vh);
-  background: var(--pr-bg-panel, #262626);
-  border-top: 1px solid #3a3a3a;
+  background: var(--pr-bg-dock, var(--pr-bg-panel, #262626));
+  border-top: 1px solid var(--pr-divider, #3a3a3a);
   border-radius: 16px 16px 0 0;
   overflow: hidden;
   transition: height 200ms ease;
@@ -3460,7 +3489,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   box-sizing: border-box;
   min-height: 0;
   padding: 0 16px;
-  color: #a8a8a8;
+  color: var(--pr-text-muted, #a8a8a8);
   font-size: 12px;
 }
 
@@ -3527,8 +3556,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   min-width: 0;
   min-height: 0;
   padding: 10px 12px;
-  /* Sketch fullscreen ground is literal `#1a1a1a` (dark-only chrome, like `.pr-heat` / `.pr-topo`). */
-  background: #1a1a1a;
+  /* Fullscreen ground: dark `#1a1a1a` / light F3 (`--pr-topo-fs-bg`, #395). */
+  background: var(--pr-topo-fs-bg, #1a1a1a);
   overflow: hidden;
 }
 
@@ -3574,7 +3603,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-topo-fs__back {
@@ -3589,13 +3618,13 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   padding: 0;
   border: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--pr-tab-inactive, #e6e6e6);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-topo-fs__back:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-topo-fs__body {
@@ -3644,7 +3673,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   flex: 0 0 auto;
   margin: 0 0 8px;
   font-size: 11px;
-  color: #b8b8b8;
+  color: var(--pr-text-muted, #b8b8b8);
 }
 
 .pr-topo-fs__body :deep(.pr-topo) {
@@ -3655,9 +3684,10 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   overflow: hidden;
   /* Stacked aside keeps the `#262626` card; fullscreen sits on the overlay ground so only the
    * heat column reads as a grey panel (v930-sim/memory-topology-fullscreen). Drop the aside's
-   * 6px pad so the zoom pill's bottom lines up with the heat card (1030 sketch). */
+   * side pad; keep 6px under the zoom pill so its 6px radius and `0 2px 4px` shadow are not
+   * clipped by this overflow box. */
   background: transparent;
-  padding: 0;
+  padding: 0 0 6px;
   border-radius: 0;
 }
 
@@ -3687,12 +3717,12 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
  * old `width/height: 100%` — fills the stage's *used* box rather than the chrome ratio, and only
  * agreed with it while the stage happened to be that ratio. */
 
-/* Fullscreen drops the aside's `#313131` strip (PR-MEMTOP-014) but keeps a grey pill — sketch
- * `#262626` on the darker overlay ground, same `8px` corner as the heat card. Bar stays in the
- * diagram column (`align-self: flex-end`) — left of the heat panel, bottoms flush (1030). */
-.pr-topo-fs__body :deep(.pr-topo__bar) {
-  background: #262626;
-  border-radius: 8px;
+/* Fullscreen: zoom strip / 放大全屏 chip use `--pr-topo-fs-bar` on the overlay ground.
+ * Soften shadow so the chip does not float as a hard drop. */
+.pr-topo-fs__body :deep(.pr-topo__bar),
+.pr-topo-fs__body :deep(.pr-topo__ctrl--tile) {
+  background: var(--pr-topo-fs-bar, #262626);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 .pr-export-modal {
@@ -3710,9 +3740,9 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   min-width: 280px;
   max-width: min(420px, calc(100% - 32px));
   padding: 20px 22px 18px;
-  border: 1px solid #5e5e5e;
+  border: 1px solid var(--pr-toolbar-menu-border, #5e5e5e);
   border-radius: 12px;
-  background: #363636;
+  background: var(--pr-surface-raised, #363636);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
 
@@ -3720,7 +3750,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   margin: 0 0 14px;
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-export-modal__bar {
@@ -3728,7 +3758,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   margin: 0 0 16px;
   overflow: hidden;
   border-radius: 2px;
-  background: #1a1a1a;
+  background: var(--pr-zoom-track, #1a1a1a);
 }
 
 .pr-export-modal__bar::after {
@@ -3763,15 +3793,15 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   padding: 6px 12px;
   border: 0;
   border-radius: 6px;
-  background: #404040;
-  color: #e6e6e6;
+  background: var(--pr-toolbar-field-fill, #404040);
+  color: var(--pr-text, #e6e6e6);
   font-size: 12px;
   cursor: pointer;
 }
 
 .pr-export-modal__cancel:hover {
-  background: #1e2a3e;
-  color: #ffffff;
+  background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-export-modal.pr-source-mismatch-modal {

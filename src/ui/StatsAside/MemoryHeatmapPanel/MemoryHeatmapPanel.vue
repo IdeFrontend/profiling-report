@@ -21,6 +21,7 @@ import {
   FIXED_TIP_OFFSET_PX,
   placeFixedTip,
 } from '../../placeFixedTip';
+import { resolvePrRootPortal } from '../../chromeTheme';
 import {
   HEAT_GRID_BORDER_PX,
   HEAT_GRID_GAP_PX,
@@ -144,6 +145,12 @@ const emit = defineEmits<{
   'select-unit': [unit: MemoryHeatmapUnitId];
 }>();
 
+const rootEl = ref<HTMLElement | null>(null);
+/** Land cell tip inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+watch(rootEl, (el) => {
+  portalTarget.value = resolvePrRootPortal(el);
+}, { flush: 'post' });
 const tabsEl = ref<HTMLElement | null>(null);
 /** Painted legend strip — pointer % and occupancy width map to this, not the side pads. */
 const legendTrackEl = ref<HTMLElement | null>(null);
@@ -829,6 +836,7 @@ watch(
 <template>
   <section
     v-if="units.length > 0"
+    ref="rootEl"
     class="pr-heat"
     :style="{ '--pr-heat-dim-ms': `${LEGEND_DIM_MS}ms` }"
     data-testid="memory-heatmap-panel"
@@ -1060,7 +1068,7 @@ watch(
       SA Memory Utilization cell tip (#194): Start Address, Cell Size, Access Count.
       Teleport→body + placeFixedTip so the panel cannot crop it.
     -->
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tipContent"
         class="pr-tooltip pr-heat-cell-tip"
@@ -1111,9 +1119,9 @@ watch(
   height: 100%;
   min-height: 0;
   padding: 12px;
-  background: #262626;
+  background: var(--pr-bg-panel, #262626);
   border-radius: 8px;
-  color: #fff;
+  color: var(--pr-text, #fff);
   font-size: 12px;
   overflow: hidden;
 }
@@ -1123,7 +1131,7 @@ watch(
   flex: none;
   gap: 6px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #333333;
+  border-bottom: 1px solid var(--pr-divider, #333333);
   overflow-x: auto;
 }
 
@@ -1134,17 +1142,17 @@ watch(
   padding: 6px 10px 12px;
   border: none;
   background: none;
-  color: #b3b3b3;
+  color: var(--pr-tab-inactive, #b3b3b3);
   font: inherit;
   cursor: pointer;
 }
 
 .pr-heat__tab:hover {
-  color: #fff;
+  color: var(--pr-text, #fff);
 }
 
 .pr-heat__tab--active {
-  color: #fff;
+  color: var(--pr-text, #fff);
 }
 
 .pr-heat__tab--active::after {
@@ -1155,7 +1163,7 @@ watch(
   width: calc(100% - 16px);
   height: 2px;
   border-radius: 1px;
-  background: #ffffff;
+  background: var(--pr-text, #ffffff);
   transform: translateX(-50%);
 }
 
@@ -1187,7 +1195,7 @@ watch(
 
 .pr-heat__legend-title {
   margin: 0;
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 1;
   font-weight: 600;
@@ -1232,7 +1240,7 @@ watch(
 .pr-heat__legend-mute {
   position: absolute;
   inset: 0;
-  background: #2c2c2c;
+  background: var(--pr-bg-panel, #2c2c2c);
   opacity: 0;
   transition: opacity var(--pr-heat-dim-ms, 200ms) ease;
 }
@@ -1282,10 +1290,10 @@ watch(
   padding: 6px 10px;
   white-space: nowrap;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   font-size: 12px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -1300,7 +1308,7 @@ watch(
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
   font-size: 10px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1313,7 +1321,7 @@ watch(
   position: absolute;
   top: 50%;
   z-index: 0;
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 10px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1442,7 +1450,7 @@ watch(
 .pr-heat__title {
   flex: none;
   margin: 31px 0 0;
-  color: #e7e7e7;
+  color: var(--pr-text, #e7e7e7);
   font-size: 19px;
   font-weight: 600;
   line-height: 22px;
@@ -1452,7 +1460,7 @@ watch(
 .pr-heat__metric {
   flex: none;
   margin: 13px 0 0;
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 15px;
   text-align: center;
@@ -1460,7 +1468,7 @@ watch(
 
 .pr-heat__empty {
   margin: auto;
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   text-align: center;
 }
 </style>
@@ -1477,10 +1485,10 @@ watch(
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -1503,12 +1511,12 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 
 .pr-heat-cell-tip__value {
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 </style>

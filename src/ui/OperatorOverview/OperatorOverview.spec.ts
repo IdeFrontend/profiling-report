@@ -583,12 +583,18 @@ describe('OperatorOverview', () => {
     expect(enText).not.toContain('sample');
   });
 
-  it('PR-OVW-034: empty pipe occupancy renders an em dash without banner or chip', () => {
+  it('PR-OVW-034: empty pipe occupancy renders an em dash without banner or chip', async () => {
     const wrapper = mount(OperatorOverview, { props: { rows, locale: 'zh-CN' } });
     const dock = wrapper.get('[data-testid="operator-overview-dock"]');
     expect(dock.text()).toContain('流水线利用率: —');
     expect(dock.text()).not.toContain('低利用率');
     expect(wrapper.find('[data-testid="operator-overview-banner"]').exists()).toBe(false);
+
+    const src = (await import('./OperatorOverview.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-operator-overview__table th\s*\{[^}]*color:\s*var\(--pr-ovw-th-ink/);
+    expect(src).toMatch(/\.pr-operator-overview__row td\s*\{[^}]*color:\s*var\(--pr-ovw-row-ink/);
+    expect(src).toMatch(/\.pr-operator-overview__speedup\s*\{[^}]*color:\s*var\(--pr-ovw-banner-ink/);
+    expect(src).toMatch(/\.pr-operator-overview__banner\s*\{[^}]*color:\s*var\(--pr-ovw-banner-ink/);
   });
 
   it('PR-OVW-029: row click emits update:selectedOperatorId with the row pack id', async () => {

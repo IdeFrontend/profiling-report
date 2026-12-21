@@ -57,6 +57,7 @@ import DetailChevron from './DetailChevron.vue';
 import CannworkOptimizeIcon from '../CannworkOptimizeIcon.vue';
 import { cooldown } from '../../domain/cooldown';
 import type { CannbotBaselineContext, CannbotScope, CannbotSessions } from '../../domain/cannbot';
+import { resolvePrRootPortal } from '../chromeTheme';
 
 const props = defineProps<{
   report: ReportViewModel | null | undefined;
@@ -731,7 +732,14 @@ function onWindowResize() {
   closeDurationBreakdownTip();
 }
 
-onMounted(() => window.addEventListener('resize', onWindowResize));
+/** Land card / duration tips inside `.pr-root` so light `--pr-*` tokens resolve. */
+const asideRootRef = ref<HTMLElement | null>(null);
+const portalTarget = ref<string | HTMLElement>('body');
+
+onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(asideRootRef.value);
+  window.addEventListener('resize', onWindowResize);
+});
 onBeforeUnmount(() => window.removeEventListener('resize', onWindowResize));
 
 function openTip(content: CardTip, x: number, y: number) {
@@ -1804,6 +1812,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 
 <template>
   <aside
+    ref="asideRootRef"
     class="pr-aside"
     data-testid="stats-aside"
   >
@@ -2707,7 +2716,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
       `z-index: 1` and `.pr-layout__aside` `z-index: 0`, so the whole timeline panel paints over
       the whole aside subtree and a left-flipped tip lost 177px of 320px at the seam.
     -->
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="cardTip"
         :id="tipId"
@@ -2840,7 +2849,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-aside__title-row {
@@ -2851,7 +2860,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 
 .pr-aside__icon {
   flex-shrink: 0;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-aside__back,
@@ -2867,21 +2876,21 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   padding: 0;
   border: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--pr-tab-inactive, #e6e6e6);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-aside__back:hover,
 .pr-aside__close:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-aside__meta {
   margin: 12px 0 0;
   font-size: 12px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2915,7 +2924,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-aside__baseline-label {
   font-size: 12px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   white-space: nowrap;
   /* Every row caption takes the WIDEST caption's measured width: a proportional
    * fallback font renders 基线1 and 基线2 at different widths, which moved the
@@ -2995,7 +3004,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-aside__baseline-k {
   font-size: 12px;
   line-height: 16px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   white-space: nowrap;
 }
 
@@ -3030,14 +3039,14 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-aside__baseline-field :deep(.pr-metric-select__label) {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 .pr-aside__baseline-field :deep(.pr-metric-select__chev) {
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  background-color: #b3b3b3;
+  background-color: var(--pr-tab-inactive, #b3b3b3);
   -webkit-mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
   mask: url('../icons/chevron-down.png') center / 12px 12px no-repeat;
 }
@@ -3046,7 +3055,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   display: none;
 }
 
-/* 1130 export row action: 28×28, #222121, radius 4, #B3B3B3 plus/minus glyph
+/* 1130 export row action: 28×28, radius 4, muted plus/minus glyph
  * (the first row's `+`, the later rows' `−`). */
 .pr-aside__baseline-step {
   position: relative;
@@ -3057,8 +3066,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   flex: 0 0 28px;
   padding: 0;
   border-radius: 4px;
-  background: #222121;
-  color: #b3b3b3;
+  background: var(--pr-aside-step-fill, #222121);
+  color: var(--pr-tab-inactive, #b3b3b3);
   cursor: pointer;
 }
 
@@ -3087,12 +3096,12 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-aside__baseline-step:not(:disabled):hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 /* Every checked baseline already has a row — the + has nothing left to add. */
 .pr-aside__baseline-step:disabled {
-  color: #666666;
+  color: var(--pr-text-muted, #666666);
   cursor: default;
   opacity: 0.45;
 }
@@ -3104,11 +3113,11 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-aside__meta-k {
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
 }
 
 .pr-aside__meta-v {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
 }
 
 .pr-aside__more,
@@ -3121,32 +3130,32 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-aside__more {
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   font-size: 12px;
 }
 
 .pr-aside__hints {
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-size: 12px;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 .pr-aside__more:hover {
-  color: #d0d0d0;
+  color: var(--pr-text, #d0d0d0);
   text-decoration: underline;
 }
 
 .pr-aside__hints:hover {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   text-decoration: underline;
 }
 
 /* 执行优化 capsule: icon + label pill sitting in the title row, left of the close button. */
 .pr-aside__optimize {
   appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--pr-aside-chip-stroke, rgba(255, 255, 255, 0.14));
+  background: var(--pr-aside-chip-fill, rgba(255, 255, 255, 0.06));
   border-radius: 14px;
   padding: 0 10px;
   height: 28px;
@@ -3155,7 +3164,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   font-size: 12px;
   line-height: 1;
   cursor: pointer;
@@ -3163,8 +3172,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-aside__optimize:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--pr-text, #ffffff);
+  background: var(--pr-aside-chip-hover, rgba(255, 255, 255, 0.12));
 }
 
 .pr-pipe-head__actions {
@@ -3237,7 +3246,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   margin: 0;
   padding: 16px 8px;
   font-size: 12px;
-  color: #9a9a9a;
+  color: var(--pr-text-muted, #9a9a9a);
   text-align: center;
 }
 
@@ -3245,7 +3254,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   margin: 4px 0 2px;
   font-size: 12px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-aside__detail-head {
@@ -3302,10 +3311,13 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 
 .pr-card {
   min-width: 0;
-  /* detail-strip-raised samples: TR ≈ #272f31 → BL #252525 */
-  background: linear-gradient(225deg, #272f31 0%, #262b2c 35%, #252525 72%);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.04);
-  border: 0;
+  /* Dark: inset gradient. Light (1230): white tile + #E0E0E0 stroke on F3 shell. */
+  background: var(
+    --pr-card-fill,
+    linear-gradient(225deg, #272f31 0%, #262b2c 35%, #252525 72%)
+  );
+  box-shadow: var(--pr-card-shadow, inset 1px 1px 0 rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--pr-card-stroke, transparent);
   border-radius: 8px;
   padding: 12px 14px;
 }
@@ -3332,7 +3344,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   flex-shrink: 1;
   min-width: 0;
   font-size: 11px;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -3367,7 +3379,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   justify-content: space-between;
   margin-top: 6px;
   font-size: 11px;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
 }
 
 /* Teleported to `body` (same reason as `.pr-stat-tip`): aside overflow would clip an in-card box. */
@@ -3382,7 +3394,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   font-size: 12px;
   line-height: 1.5;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   pointer-events: none;
 }
 
@@ -3393,7 +3405,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-duration-tooltip__row span:last-child {
-  color: #c8c8c8;
+  color: var(--pr-axis-label, #c8c8c8);
   white-space: nowrap;
 }
 
@@ -3405,12 +3417,12 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-card--na .pr-card__value {
   flex: 1 1 auto;
   align-items: center;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
 }
 
 .pr-card__label {
   font-size: 11px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   margin-bottom: 6px;
   /* Wrap rather than spill: `nowrap` + `overflow: visible` painted a long label outside the
      tile, where the body's `overflow-x: hidden` cropped it (PR-STATS-036). */
@@ -3420,7 +3432,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-card__sub {
   margin-top: 6px;
   font-size: 11px;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   /* Same rule as the card label above: wrap inside the tile instead of painting past it. The
      secondary falls back to `opName`, whose underscores give no break opportunity, so it needs
      `anywhere` to wrap at all (PR-STATS-036). */
@@ -3436,7 +3448,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  color: #ececec;
+  color: var(--pr-text, #ececec);
 }
 
 .pr-card__num {
@@ -3448,7 +3460,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   flex: 0 0 auto;
   font-size: 12px;
   font-weight: 500;
-  color: #868686;
+  color: var(--pr-axis-label, #868686);
 }
 
 .pr-card__bar-track {
@@ -3466,8 +3478,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   border-radius: inherit;
   background: repeating-linear-gradient(
     -45deg,
-    #2a2a2a 0 2px,
-    #1f1f1f 2px 4px
+    var(--pr-card-hatch-a, #2a2a2a) 0 2px,
+    var(--pr-card-hatch-b, #1f1f1f) 2px 4px
   );
 }
 
@@ -3541,7 +3553,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 11px;
-  color: #999999;
+  color: var(--pr-text-muted, #999999);
   white-space: nowrap;
 }
 
@@ -3552,7 +3564,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   gap: 1px;
   margin-top: 6px;
   font-size: 11px;
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   line-height: 1.3;
   white-space: normal;
   overflow: hidden;
@@ -3583,8 +3595,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-stack-section__head h4 {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-weight: 700;
+  color: var(--pr-text, #ffffff);
 }
 
 /* Section heading turned into the 详情 entry (R-CANN-3): transparent button, no border,
@@ -3606,12 +3618,12 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-stack-section__title {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
+  font-weight: 700;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-stack-section__title-chevron {
-  color: #8a8a8a;
+  color: var(--pr-text-muted, #8a8a8a);
   flex-shrink: 0;
 }
 
@@ -3620,13 +3632,15 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-stack-section__title-btn:hover .pr-stack-section__title-chevron {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-panel--pipe,
 .pr-panel--topo {
   background: var(--pr-bg-panel);
-  border-radius: 4px;
+  border: 1px solid var(--pr-card-stroke, transparent);
+  box-shadow: var(--pr-card-shadow, none);
+  border-radius: 8px;
   padding: 10px;
 }
 
@@ -3640,13 +3654,13 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   gap: 6px;
   margin-bottom: 8px;
   font-size: 11px;
-  color: #b8b8b8;
+  color: var(--pr-text-muted, #b8b8b8);
 }
 
 .pr-pipe-toggle {
   display: inline-flex;
   margin: 0 0 10px;
-  background: #111111;
+  background: var(--pr-pipe-toggle-track, #111111);
   border-radius: 4px;
   padding: 2px;
 }
@@ -3655,28 +3669,29 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   appearance: none;
   border: 0;
   background: transparent;
-  color: #b3b3b3;
-  font-size: 12px;
+  color: var(--pr-pipe-label, #999999);
+  font-size: 13px;
   padding: 5px 14px;
   border-radius: 4px;
   cursor: pointer;
 }
 
 .pr-pipe-toggle__btn--active {
-  background: #343434;
-  color: #ffffff;
+  background: var(--pr-pipe-toggle-active, #343434);
+  color: var(--pr-text, #ffffff);
+  box-shadow: 0 0 0 1px var(--pr-card-stroke, transparent);
 }
 
 .pr-pipe-side-label {
   display: block;
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
 }
 
 .pr-pipe-chart {
-  background: #202020;
+  background: var(--pr-pipe-well, #202020);
   border-radius: 4px;
   padding: 10px 8px 12px;
 }
@@ -3692,7 +3707,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-scale {
   margin-bottom: 8px;
   font-size: 12px;
-  color: #999999;
+  color: var(--pr-pipe-label, #999999);
 }
 
 .pr-pipe-scale__axis {
@@ -3743,8 +3758,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-pipe-row__label {
-  font-size: 12px;
-  color: #999999;
+  font-size: 13px;
+  color: var(--pr-pipe-label, #999999);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3780,8 +3795,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   border-radius: 4px;
   background-image: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--pr-pipe) 8%, #202020) 0 2px,
-    color-mix(in srgb, var(--pr-pipe) 8%, #303030) 2px 4px
+    color-mix(in srgb, var(--pr-pipe) 8%, var(--pr-pipe-well, #202020)) 0 2px,
+    color-mix(in srgb, var(--pr-pipe) 8%, var(--pr-card-hatch-a, #303030)) 2px 4px
   );
 }
 
@@ -3802,27 +3817,12 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   z-index: 2;
   border-radius: 4px;
   pointer-events: none;
+  --pr-pipe-grid: var(--pr-pipe-grid-ink, rgba(255, 255, 255, 0.15));
   background-image:
-    linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.15),
-      rgba(255, 255, 255, 0.15)
-    ),
-    linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.15),
-      rgba(255, 255, 255, 0.15)
-    ),
-    linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.15),
-      rgba(255, 255, 255, 0.15)
-    ),
-    linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.15),
-      rgba(255, 255, 255, 0.15)
-    );
+    linear-gradient(to right, var(--pr-pipe-grid), var(--pr-pipe-grid)),
+    linear-gradient(to right, var(--pr-pipe-grid), var(--pr-pipe-grid)),
+    linear-gradient(to right, var(--pr-pipe-grid), var(--pr-pipe-grid)),
+    linear-gradient(to right, var(--pr-pipe-grid), var(--pr-pipe-grid));
   background-size: 1px 100%;
   background-position: 20% 0, 40% 0, 60% 0, 80% 0;
   background-repeat: no-repeat;
@@ -3845,7 +3845,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-row__abs {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
+  color: var(--pr-pipe-value-ink, #ffffff);
   white-space: nowrap;
   line-height: 1;
 }
@@ -3865,7 +3865,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 }
 
 .pr-pipe-row__value :deep(.pr-diff__text) {
-  color: #ffffff;
+  color: var(--pr-pipe-value-ink, #ffffff);
 }
 
 .pr-pipe-row__pct {
@@ -3876,7 +3876,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   transform: translateY(-50%);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  color: #ffffff;
+  color: var(--pr-pipe-value-ink, #ffffff);
   pointer-events: none;
 }
 
@@ -3897,11 +3897,11 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  /* Teleporting out of the aside drops the inherited `#e8e8e8`; both lines are white (041e). */
-  color: #ffffff;
+  /* Inherit primary ink from `.pr-root` when portaled (041e). */
+  color: var(--pr-text, #ffffff);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -3933,10 +3933,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 
 .pr-stat-tip__hint {
   margin-top: 4px;
-  /* White, not the timeline tip's muted `#969696`: the hint is a full sentence at 12px, and the
-   * muted grey read as washed out against the raised surface (PR-STATS-041e). The value keeps its
-   * lead through weight, not colour. */
-  color: #ffffff;
+  /* Same primary ink as the value (PR-STATS-041e): lead through weight, not colour. */
+  color: var(--pr-text, #ffffff);
   white-space: normal;
 }
 

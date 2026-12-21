@@ -1,3 +1,4 @@
+import type { LaneColorTheme } from '../domain/laneColors';
 import type {
   EventDependencies,
   EventRef,
@@ -66,6 +67,8 @@ export interface ChromeTraceToSwimlaneOptions {
    * Default `'us'` (Chrome Trace Event Format). Ascend `.rep` embeds use `'ns'`.
    */
   sourceTimeUnit?: TraceSourceTimeUnit;
+  /** Baked CounterTrack `colorHex` values; defaults to `laneColorTheme()` when omitted. */
+  laneColorTheme?: LaneColorTheme;
 }
 
 function key(pid: number | string | undefined, tid: number | string | undefined): string {

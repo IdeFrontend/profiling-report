@@ -483,21 +483,14 @@ describe('OverviewCharts', () => {
     );
   });
 
-  it('PR-OV-009: track hover uses swimlane LANE_HOVER_FILL whole-lane chrome', async () => {
-    const { LANE_HOVER_FILL } = await import('../../src/swimlane/layout');
-    const wrap = mount(OverviewCharts, {
-      props: { series, startTime: 0, endTime: 2000 },
-    });
-    const root = wrap.get('[data-testid="overview-charts"]');
-    expect((root.element as HTMLElement).style.getPropertyValue('--pr-overview-lane-hover')).toBe(
-      LANE_HOVER_FILL,
-    );
+  it('PR-OV-009: track hover uses --pr-lane-hover whole-lane chrome (#395)', async () => {
     const src = (await import('../../src/ui/TimelineView/OverviewCharts/OverviewCharts.vue?raw'))
       .default as string;
+    expect(src).toMatch(/\.pr-overview-track:hover\s*\{[^}]*background:\s*var\(--pr-lane-hover/);
     expect(src).toMatch(
-      /\.pr-overview-track:hover\s*\{[^}]*background:\s*var\(--pr-overview-lane-hover/,
+      /\.pr-overview-track:hover\s+\.pr-overview-label\s*\{[^}]*color:\s*var\(--pr-text\)/,
     );
-    expect(src).toMatch(/\.pr-overview-track:hover\s+\.pr-overview-label\s*\{[^}]*color:\s*#fff/);
+    expect(src).not.toMatch(/'--pr-overview-lane-hover':\s*LANE_HOVER_FILL/);
   });
 
   it('PR-OV-010: tracks share OVERVIEW_Y_MAX 0–100 domain', async () => {

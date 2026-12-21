@@ -45,12 +45,12 @@ defineProps<{
   appearance: none;
   border: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-close:hover {
-  color: #ffffff;
+  color: var(--pr-gutter-name-hover, #ffffff);
 }
 </style>

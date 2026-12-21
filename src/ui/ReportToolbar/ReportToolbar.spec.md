@@ -38,7 +38,7 @@ The toolbar emits user intent, not computed results. **zoom-in**, **zoom-out**, 
 
 **Timeline-trace selector (流水视图显示).** A **bars + focus-reticle** icon button (`pipeline-view` / `icons/pipeline-view.svg`, matching [`1130/pipeline-display-filter`](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png)) sits **immediately before measure** (`data-testid="timeline-trace-selector"`) and opens a radio menu of the parent-supplied timeline sources — present §11.14 catalog embeds, or the emulate native trace as a single **pipe trace** row ([`visual/timeline-trace-selector.png`](./visual/timeline-trace-selector.png)). Shown whenever `timelineTraces.length > 0`; a single-file list still renders the trigger, and its menu holds that one checked row. Selecting a row emits `update:selectedTimelineTraceId` and closes (re-selecting the active id does not emit). Keyboard matches the OP menu: ArrowDown/Enter/Space open and focus the checked row; ArrowUp/Down move; Enter/Space select and return focus to the trigger; Escape closes, restores focus, and does not reach handlers outside the menu. Leaving the Timeline tab closes the menu and drops those document listeners. Dismiss also via outside pointerdown or a second press of the trigger. Unmatched kinds (e.g. `stat`) are omitted from the list.
 
-**Secondary tabs ([UI-37](../../../docs/context/decisions/UI.md)).** **时间线** is always selectable. **源码** is in the strip only when `sourceTabEnabled` (real Source model); otherwise the control is absent. **详情** and **缓存** are not in the chrome.
+**Secondary tabs ([UI-37](../../../docs/context/decisions/UI.md)).** **时间线** is always selectable. **源码** is in the strip only when `sourceTabEnabled` (real Source model); otherwise the control is absent. **详情** and **缓存** are not in the chrome. Unchecked tab labels use `--pr-view-tab` (`#B3B3B3` dark / `#777777` light); the selected tab uses `--pr-view-tab-active` (`#C8C8C8` dark / `#000000` light).
 
 **Zoom-to-fit.** Square icon button (fit/frame glyph), not a text label — accessible name via `aria-label` (i18n). Icon actions use the shared `.pr-icon-tip` CSS bubble (same reason as AC-20.2: native `title` waits ~1s).
 
@@ -48,7 +48,7 @@ The toolbar emits user intent, not computed results. **zoom-in**, **zoom-out**, 
 
 Source band ~y=400–472 in [`source/930/EntryPoint/screenshot.png`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (device px @ dump resolution). Control height **~28–29 px** CSS. Chrome strip is **min-height 60px** on one row; when tabs + toolbar no longer fit side-by-side the **whole** `.pr-toolbar` (search, zoom, actions) wraps to a second row together and the corner wash stretches with the taller chrome. If the second row is still too narrow, trailing icon actions crop (`overflow-x: clip`) while search and zoom stay visible; cropped trailing controls are marked `inert` so they leave the tab order. **Compare mode differs:** the two inline selects cap at `11.5rem` (`184px`) and ellipsize long labels inside the left group, so the row keeps its structure while space shrinks; when the left group and right actions no longer fit, the right group wraps to a second row, with `overflow-x: visible` so compare controls never crop or overlap (PR-TOOLBAR-036, PR-TOOLBAR-042).
 
-The compare entry button (源码对比 / Compare source) is the flex item immediately before the View caption. The source toolbar is `justify-content: flex-end`, the button is the host's first child, and the teleported `.pr-source-view__views-row` sizes to its controls (`flex: 0 1 auto`, no `width: 100%`), so the button sits beside View rather than at the opposite end of a full-width row. `margin-right: 8px` is the gap before View, and `white-space: nowrap` keeps the label on one line. The button reuses the compare-exit box: `height: 28px`, `padding: 0 12px`, `border: 0`, `border-radius: 4px`, `background: #343434` (`#3d3d3d` on hover), `color: #b4b4b4`, `font-size: 12px`.
+The compare entry button (源码对比 / Compare source) is the flex item immediately before the View caption. The source toolbar is `justify-content: flex-end`, the button is the host's first child, and the teleported `.pr-source-view__views-row` sizes to its controls (`flex: 0 1 auto`, no `width: 100%`), so the button sits beside View rather than at the opposite end of a full-width row. `margin-right: 8px` is the gap before View, and `white-space: nowrap` keeps the label on one line. The button reuses the compare-exit box: `height: 28px`, `padding: 0 12px`, `border: 0`, `border-radius: 4px`, `background: --pr-pipe-toggle-active` (`#343434` dark / `#FFFFFF` light), `color: --pr-text-muted`, `font-size: 12px`.
 
 Lives in the **main** column only (above the timeline), not spanning the StatsAside — see [ReportLayout](../ReportLayout/ReportLayout.spec.md).
 
@@ -59,8 +59,8 @@ Lives in the **main** column only (above the timeline), not spanning the StatsAs
 | Height | `min-height: 60px` (`box-sizing: border-box`, includes bottom border); grows when the whole toolbar wraps to a second row |
 | Padding | `8px` — vertical inset so a wrapped toolbar row is not flush with the tabs above or the axis below |
 | Narrow host | Chrome `flex-wrap: wrap`; toolbar stays `nowrap` so search/zoom/actions jump together; second-row overflow uses `overflow-x: clip` (crop trailing icons, keep search/zoom); clipped trailing actions get `inert` |
-| Background | `#1f1f1f` (`--pr-bg-deep`) |
-| Border | `1px solid #3a3a3a` bottom |
+| Background | `--pr-bg-deep` (`#1f1f1f` dark / `#F3F3F3` light) |
+| Border | `1px solid --pr-chrome-edge` (`#3a3a3a` dark / `#EEEEEE` light) bottom |
 | Corner wash | 208px-wide top-left blue fade, `top: 0; bottom: 0` so it fills the full chrome height (including a wrapped second row): `radial-gradient(59% 100.4% at 41% 0%, rgba(44,41,175,0.2) 0%, rgba(0,0,0,0) 100%)` over `linear-gradient(90deg, rgba(0,90,219,0.1) 3.614%, rgba(0,2,172,0) 76.501%)`; `pointer-events: none`. Radial horizontal radius is **59%** so the transparent stop lands on the box’s right edge (Figma’s `150.89%` left residual α at the clip → hard seam into `#1f1f1f`) |
 
 ### OP selector (`visual/op-selector.png`, `visual/op-selector-open.png`)
@@ -70,14 +70,14 @@ Source: [`v930/entry`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (c
 | Token | Value |
 |-------|--------|
 | Trigger | Transparent — **no** pill fill, **no** border, **no** vertical divider |
-| Trigger label | Selected operator display name (short OpName of the pack's first row, archive-stem fallback; e.g. `add_custom`) — white, 18px / weight 700 / line-height 26px / letter-spacing 0 |
-| Chevron | Thin stroke `10×10`, color `#c8c8c8`; down when closed, rotated 180° when open |
+| Trigger label | Selected operator display name (short OpName of the pack's first row, archive-stem fallback; e.g. `add_custom`) — `--pr-text`, 18px / weight 700 / line-height 26px / letter-spacing 0 |
+| Chevron | Thin stroke `10×10`, color `--pr-toolbar-zoom-ink` (`#c8c8c8` dark / `#777777` light); down when closed, rotated 180° when open |
 | Gap label↔chevron | `4px` |
-| Menu bg | `#363636` (`--pr-surface-raised`) |
+| Menu bg | `--pr-surface-raised` (`#363636` dark / `#FFFFFF` light) |
 | Menu radius | `8px` |
 | Menu border | none |
 | Item radius | `4px` |
-| Item text | `#d0d0d0` / 12px; hover `#ffffff` on `rgba(255,255,255,0.1)`; active `#ffffff` on `rgba(49,122,247,0.2)`. Hover must **lighten** against the menu, never darken |
+| Item text | `--pr-toolbar-menu-item` / 12px; hover `--pr-toolbar-menu-hover`; active `--pr-text` on `rgba(49,122,247,0.2)`. Dark hover lightens against the menu; light hover uses `rgba(0,0,0,0.06)` |
 | Visible when | `operators.length > 1` |
 
 ### Search (`visual/search.png`)
@@ -87,11 +87,11 @@ Source: [`v930/entry`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (c
 | Height | `28px` |
 | Width | `190px` |
 | Shape | Rounded rect: `border-radius: 4px` (not capsule) |
-| Background | `#2a2a2a` |
-| Border | none (or `1px solid #3a3a3a` if needed) |
-| Icon | `search` design icon `16×16`, color `#9a9a9a`, left inset |
+| Background | `--pr-toolbar-search-fill` (dark `#2a2a2a` / light `#ffffff` on F3 strip) |
+| Border | none (or `1px solid` chrome-edge if needed) |
+| Icon | `search` design icon `16×16`, `--pr-toolbar-search-icon`, left inset |
 | Input padding | `0 12px 0 32px` (right `28px` when clear × is shown) |
-| Placeholder | `#808080`; text `#e0e0e0`; font `12px` |
+| Placeholder | `--pr-toolbar-placeholder`; text `--pr-toolbar-input-ink`; font `12px` |
 | Clear | × button (`data-testid="search-clear"`) **sibling** of the search `<label>` (not nested) when `searchQuery` is non-empty; `@mousedown.prevent` keeps focus on mouse clear; `@click` / Enter / Space clear and refocus the input |
 | Focus | `:focus` has no ring (mouse click); `:focus-visible` uses an **inset** playhead `box-shadow` so the ring is not clipped by toolbar `overflow-x: clip`; clear × has its own `:focus-visible` outline |
 
@@ -99,10 +99,10 @@ Source: [`v930/entry`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (c
 
 | Token | Value |
 |-------|--------|
-| Container | Single control, height `28px`, `border-radius: 4px`, bg `#363636` |
-| Zoom out / in | `zoom-out` / `zoom-in` design icons — magnifying glass with − / + inside (not bare ± text); `16×16`, color `#c8c8c8` |
-| Buttons | Transparent, no separate square border; padding `4px 6px` |
-| Slider | Width ~`100px`; track height `2px`; filled (left) `#ffffff`; unfilled `#1a1a1a`; thumb `10px` circle `#c8c8c8` |
+| Container | Single control, height `28px`, `border-radius: 4px`, bg `--pr-toolbar-pill-fill` (`#363636` dark / `#FFFFFF` light) |
+| Zoom out / in | `zoom-out` / `zoom-in` design icons — magnifying glass with − / + inside (not bare ± text); `16×16`, color `--pr-toolbar-zoom-ink` |
+| Buttons | Transparent, no separate square border; padding `4px 6px`; hover ink `--pr-toolbar-zoom-hover-ink` (`#FFFFFF` dark / `#2D70E3` light) |
+| Slider | Width ~`100px`; track height `2px`; filled (left) `--pr-toolbar-zoom-fill` (`#FFFFFF` dark / `#317AF7` light); unfilled `--pr-zoom-track`; thumb `10px` circle `--pr-toolbar-zoom-thumb` |
 | Gap | `4px` between icon / slider / icon inside pill |
 
 ### Action icon buttons (`visual/actions.png`)
@@ -114,9 +114,9 @@ Resting fill from `v930/entry` actions strip; hover/pressed from `v930/hardware-
 | Size | Square `28×28`; glyph `16×16` |
 | Radius | `6px` |
 | Border | none (no stroke ring); `:focus` has no outline (mouse click); `:focus-visible` uses playhead outline for keyboard Tab |
-| Background (rest) | `#363636` (not transparent) |
-| Icon (rest) | `#b3b3b3` |
-| Hover / `:active` / `--on` / `aria-pressed` / `aria-expanded` | bg `#1e2a3e`; icon `#2d70e3` |
+| Background (rest) | `--pr-toolbar-icon-fill` (`#363636` dark / `#FFFFFF` light; not transparent) |
+| Icon (rest) | `--pr-toolbar-icon-ink` (`#b3b3b3` dark / `#777777` light) |
+| Hover / `:active` / `--on` / `aria-pressed` / `aria-expanded` | bg `--pr-toolbar-icon-hover-fill` (`#1e2a3e` dark / `#E8F0FE` light); icon `--pr-toolbar-icon-hover-ink` `#2d70e3` |
 | Gap between buttons | `4px` |
 
 Sketch shows **seven** action icons (fit, measure, chart, flag, deps, layers, help). Implemented: fit, measure (caliper), **layers → 显示控制**, **help → user guide**, and **baselines (对比基线)** — the baselines trigger uses the mockup's own add-baseline icon (extracted from `docs/ui/source/1130/add-baseline.jpeg`, the highlighted toolbar action in the 增加基线操作 scene); remaining icons (chart, deps) stay visual-reference until their capabilities land.
@@ -129,24 +129,24 @@ Sketch shows **seven** action icons (fit, measure, chart, flag, deps, layers, he
 
 ### Compare chrome (source-diff)
 
-Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1130/1130_仿真上板公共_baseline和源码diff_源码对比.jpeg) (7680×4320 = 4 image px per CSS px). The compare band reuses the Timeline chrome: `60px` tall, `8px` padding, `#3a3a3a` bottom edge and the top-left accent wash. Only the structural left group (title → labeled report/operator field) is compare-specific; the shared search pill (`190px`, radius `4px`, icon `16px`) and the `6px` action-icon radius are the Timeline tokens.
+Source: [`1130/…baseline和源码diff_源码对比`](../../../docs/ui/source/1130/1130_仿真上板公共_baseline和源码diff_源码对比.jpeg) (7680×4320 = 4 image px per CSS px). The compare band reuses the Timeline chrome: `60px` tall, `8px` padding, `--pr-chrome-edge` bottom edge and the top-left accent wash. Only the structural left group (title → labeled report/operator field) is compare-specific; the shared search pill (`190px`, radius `4px`, icon `16px`) and the `6px` action-icon radius are the Timeline tokens.
 
 | Token | Value |
 |-------|--------|
-| Band | `60px` tall (same `.pr-chrome` box), `padding: 8px`, bg `#1f1f1f` |
+| Band | `60px` tall (same `.pr-chrome` box), `padding: 8px`, bg `--pr-bg-deep` |
 | Wash | visible: same 208px top-left accent fade as Timeline |
-| Edges | no top inset line; `border-bottom: 1px solid #3a3a3a` |
+| Edges | no top inset line; `border-bottom: 1px solid --pr-chrome-edge` |
 | Operator trigger (tab strip) | same `.pr-op-select__trigger` as the Timeline tab: `padding: 4px 6px`, `font-size: 18px` / `700` / lh `26px`; x = band `8px` inset |
-| Title 源码对比 | first item of the compare left group; `12px` / `400` / `#ffffff`; `8px` gap to the field |
-| Field chrome | one `.pr-compare__field` shared strip (`28px`, radius `4px`, `padding: 0 12px`, `rgba(42,42,42,0.41)`) holding both sub-selects — same tokens as the aside baseline row |
-| Report caption | `.pr-compare__k` `Report:` / `报告：` (`12px` / `#999999`) before the report select |
+| Title 源码对比 | first item of the compare left group; `12px` / `400` / `--pr-text`; `8px` gap to the field |
+| Field chrome | one `.pr-compare__field` shared strip (`28px`, radius `4px`, `padding: 0 12px`, `--pr-compare-field-fill`) holding both sub-selects — same tokens as the aside baseline row |
+| Report caption | `.pr-compare__k` `Report:` / `报告：` (`12px` / `--pr-text-muted`) before the report select |
 | Operator caption | `.pr-compare__k` `Operator:` / `算子：` before the operator select |
 | Report select | inline `CardMetricSelect` (`compare-report-select`); `max-width: 11.5rem` (`184px`), value ellipsis; lists only the checked baselines, labelled by `baselineDisplayTitle`; aria label `sourceDiffReport: <title>`; emits `update:primaryBaselineId` |
 | Operator select | inline `CardMetricSelect` (`compare-operator-select`); value ellipsis; lists the selected baseline's operators, labelled by `ReportOperator.label` then the id; aria label `sourceDiffOperator: <label>`; emits `update:compareOperatorId` |
-| Exit comparison | label `#b4b4b4`; box `114.41×28`, bg `#343434` (unchanged) |
+| Exit comparison | label `--pr-text-muted`; box `114.41×28`, bg `--pr-pipe-toggle-active` |
 | Right group | after exit: search, then 6 icon actions (find next/prev, highest, sort asc/desc, lowest); gaps `8px` |
 | Narrow widths | each select stays capped at `11.5rem` and ellipsizes its label; when the band runs out of room the compare toolbar wraps (`flex-wrap: wrap`, `overflow-x: visible`) and the right group drops to a second row instead of being cropped |
-| Search pill | width `190px`, radius `4px`, input padding-left `32px`, icon `16px` at `left: 10px`, placeholder `#999999`; label→field gap `4px` |
+| Search pill | width `190px`, radius `4px`, input padding-left `32px`, icon `16px` at `left: 10px`, placeholder `--pr-toolbar-placeholder` (`#808080` dark / `#999999` light); label→field gap `4px` |
 | Action icons | radius `6px` (Timeline base); `28×28`, gap `8px` |
 
 ### Display control popover
@@ -156,24 +156,24 @@ Source / crop: [`v930/hardware-more-detail`](../../../docs/ui/source/930/ReportS
 | Token | Value |
 |-------|--------|
 | Trigger | `display-config` design icon (stacked layers); `aria-expanded`; `--on` when open |
-| Panel bg | `#363636` |
-| Panel border | `1px solid #5e5e5e` |
+| Panel bg | `--pr-surface-raised` (`#363636` dark / `#FFFFFF` light) |
+| Panel border | `1px solid --pr-toolbar-menu-border` (`#5e5e5e` dark / `#E0E0E0` light) |
 | Panel radius | `12px` |
 | Panel padding | `20px 22px 22px` |
 | Shadow | soft `0 6px 20px rgba(0,0,0,0.55)` |
-| Title | `13px` / `600` / `#ffffff` |
-| Close | `close` design icon, `#b3b3b3` |
-| Section label | `12px` / `#b2b2b2` |
-| Help | `help` design icon as a `<button type="button">` (so clicks do not activate the depth field label); tip referenced via `aria-describedby`; hover/focus bubble on `--pr-surface-raised`, `11px` / `#e6e6e6`, above the icon |
-| Time unit select | `#404040` bg, radius `6px`, height `32px`, text `#ffffff`, `appearance: none` |
-| Time unit chevron | Down triangle on the select's right (`right: 12px`), `#b3b3b3`, `pointer-events: none` so clicks reach the field |
-| Depth input bg | `#404040` |
+| Title | `13px` / `600` / `--pr-text` |
+| Close | `close` design icon, `--pr-tab-inactive` |
+| Section label | `12px` / `--pr-text-muted` |
+| Help | `help` design icon as a `<button type="button">` (so clicks do not activate the depth field label); tip referenced via `aria-describedby`; hover/focus bubble on `--pr-surface-raised`, `11px` / `--pr-text`, above the icon |
+| Time unit select | `--pr-toolbar-field-fill` (`#404040` dark / `#F3F3F3` light) bg, radius `6px`, height `32px`, text `--pr-text`, `appearance: none` |
+| Time unit chevron | Down triangle on the select's right (`right: 12px`), `--pr-tab-inactive`, `pointer-events: none` so clicks reach the field |
+| Depth input bg | `--pr-toolbar-field-fill` |
 | Depth input radius | `6px` |
-| Depth input height | `32px`; text `#ffffff`; `40px` right padding to clear the stepper |
-| Stepper | Two `28px` half-height buttons inset at the field's right edge; `1px rgba(255,255,255,0.08)` hairline down the left and between them; outer corners follow the field at `5px` |
-| Stepper chevrons | Shared [`Chevron`](../Chevron.vue) at `direction="up"` / `"down"`, `#b3b3b3` |
-| Stepper hover / active | `rgba(255,255,255,0.1)` / `rgba(49,122,247,0.2)` with `--pr-text-accent` — the operator menu's two tints (AC-21.3) |
-| Stepper at a clamp | `disabled`, `#5e5e5e`, `cursor: default` |
+| Depth input height | `32px`; text `--pr-text`; `40px` right padding to clear the stepper |
+| Stepper | Two `28px` half-height buttons inset at the field's right edge; `1px --pr-toolbar-menu-border` hairline down the left and between them; outer corners follow the field at `5px` |
+| Stepper chevrons | Shared [`Chevron`](../Chevron.vue) at `direction="up"` / `"down"`, `--pr-toolbar-icon-ink` |
+| Stepper hover / active | `--pr-toolbar-menu-hover` / `rgba(49,122,247,0.2)` with `--pr-text-accent` — the operator menu's two tints (AC-21.3) |
+| Stepper at a clamp | `disabled`, `--pr-toolbar-menu-border`, `cursor: default` |
 
 ### Icons
 
@@ -218,7 +218,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 8. **PR-TOOLBAR-007b** — Active measure toggle uses `aria-pressed="true"` and `--on`.
 9. **PR-TOOLBAR-007c** — *WITHDRAWN (2026-09-01)* — policed the arrowhead geometry of the hand-drawn measure glyph, which the HDesign asset replaced.
 10. **PR-TOOLBAR-008** — Search exposes a magnifier icon (`data-testid="search-magnifier"`); zoom root uses compound pill class; zoom ± are icon buttons (not bare text-only ± outside a pill).
-11. **PR-TOOLBAR-009** — Strip uses `--pr-bg-deep`; search `#2a2a2a`; zoom pill `#363636`; zoom track filled `#ffffff` / unfilled `#1a1a1a`. `.pr-chrome` is `min-height: 60px` with `flex-wrap: wrap` and `padding: 8px` so the whole `.pr-toolbar` (search + zoom + actions, itself `nowrap`) jumps to a second row together when it no longer fits beside the tabs, with vertical inset so the wrapped row is not flush with the tabs or the axis; `overflow-x: clip` then crops trailing icon actions if the second row is still too narrow. Search and zoom stay visible.
+11. **PR-TOOLBAR-009** — Strip uses `--pr-bg-deep`; search `--pr-toolbar-search-fill` (`#2a2a2a` dark / `#FFFFFF` light); zoom pill `--pr-toolbar-pill-fill`; zoom track filled `--pr-toolbar-zoom-fill` / unfilled `--pr-zoom-track`. `.pr-chrome` is `min-height: 60px` with `flex-wrap: wrap` and `padding: 8px` so the whole `.pr-toolbar` (search + zoom + actions, itself `nowrap`) jumps to a second row together when it no longer fits beside the tabs, with vertical inset so the wrapped row is not flush with the tabs or the axis; `overflow-x: clip` then crops trailing icon actions if the second row is still too narrow. Search and zoom stay visible.
 12. **PR-TOOLBAR-010** — Display-control popover closes via X, toggling the layers button, a pointerdown outside the wrap (trigger + panel), or Escape.
 13. **PR-TOOLBAR-011** — 显示控制 carries the dependency depth field; emits normalized on change.
 14. **PR-TOOLBAR-013** — OP selector renders for multiple operators; trigger shows selected operator label; menu lists operators; selecting emits `update:selectedOperatorId`; Escape/Enter/Arrow supported; re-select does not emit; open state clears when selector unmounts.
@@ -245,9 +245,10 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 35. **PR-TOOLBAR-034** — The toolbar exposes `closeBaselinesPicker()` (next to `syncToolbarClipInert`): it calls the picker's exposed `close()` and dismisses an open baselines popover — the root wires it to the aside's `baseline-bar-down` (review PR #234).
 36. **PR-TOOLBAR-035** — The toolbar forwards the picker's `compare-baselines` (the checked list) and `cancel-comparison` emits verbatim, and passes `comparing` through to the picker.
 37. **PR-TOOLBAR-040** — The compare chrome has **no** `export-html` button (export stays in the normal report chrome only). It renders two inline `CardMetricSelect`s: `compare-report-select` lists the checked `baselines` and is labelled by `baselineDisplayTitle`; `compare-operator-select` lists the selected baseline's `operators` and is labelled by `ReportOperator.label`, falling back to the id. Neither control is a native `<select>`; the report select emits `update:primaryBaselineId` and the operator select emits `update:compareOperatorId`.
-38. **PR-TOOLBAR-041** — The compare chrome reuses the Timeline band: `60px` tall with `padding: 8px`, `border-bottom: 1px solid #3a3a3a`, no inset top line, corner wash visible, toolbar gap `8px`. The compare left group is a `flex` row with an `8px` gap (title → shared field), title `#ffffff` at weight `400`, exit label `#b4b4b4`. The report and operator selects sit in one `.pr-compare__field` (`28px`, radius `4px`, `rgba(42,42,42,0.41)`) with visible `Report:` / `Operator:` captions (`#999999`), matching the aside baseline row. The compare search pill reuses the Timeline tokens (`190px`, radius `4px`, `32px` text inset, icon `16px` at `10px`, placeholder `#999999`), and compare action icons keep the `6px` base radius with `8px` gaps. Exit box, labels, status bar, and the tab-strip operator selector (x `8` in both tabs) are unchanged.
+38. **PR-TOOLBAR-041** — The compare chrome reuses the Timeline band: `60px` tall with `padding: 8px`, `border-bottom: 1px solid --pr-chrome-edge`, no inset top line, corner wash visible, toolbar gap `8px`. The compare left group is a `flex` row with an `8px` gap (title → shared field), title `--pr-text` at weight `400`, exit label `--pr-text-muted`. The report and operator selects sit in one `.pr-compare__field` (`28px`, radius `4px`, `--pr-compare-field-fill`) with visible `Report:` / `Operator:` captions (`--pr-text-muted`), matching the aside baseline row. The compare search pill reuses the Timeline tokens (`190px`, radius `4px`, `32px` text inset, icon `16px` at `10px`, placeholder `--pr-toolbar-placeholder`), and compare action icons keep the `6px` base radius with `8px` gaps. Exit box, labels, status bar, and the tab-strip operator selector (x `8` in both tabs) are unchanged.
 39. **PR-TOOLBAR-042** — Picking a report emits `update:primaryBaselineId` with that baseline id; the root switches the right pane and resets the operator to the new baseline's default. Picking an operator emits `update:compareOperatorId` and swaps only the right pane. Long labels shrink with an ellipsis inside the left group before the right action group wraps, so no compare control overlaps or clips at 640–1920px.
 40. **PR-TOOLBAR-043** — On the Source tab the compare entry is always rendered: `disabled` when `compareAvailable` is false and enabled otherwise. The disabled state is greyed (`opacity: 0.45`, `cursor: default`) and its hover does not change the background.
+41. **PR-TOOLBAR-044** — Zoom ± hover ink is `--pr-toolbar-zoom-hover-ink` (`#FFFFFF` dark / `#2D70E3` light); 打开CANNWork hover fill is `--pr-toolbar-cannwork-hover-fill` (`rgba(255,255,255,0.08)` dark / `#E8F0FE` light).
 
 ## Edge Cases
 
@@ -273,6 +274,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): toolbar / zoom / action / compare chrome named by `--pr-*` tokens (white chips on F3; zoom fill `#317AF7`) (`PR-TOOLBAR-009` / `041`). View tabs use `--pr-view-tab` / `--pr-view-tab-active` (`#777777` / `#000000` light) (`PR-TOOLBAR-018`).
 - **2026-12-15** — Single-op tab-strip brand restored (`PR-TOOLBAR-014`); OP selector still multi-op only and remains visible on Source compare.
 - **2026-12-10** — 流水视图显示 also covers the emulate native trace: without a §11.14 catalog the adapter supplies the native `*_tracing_report_*.json` timeline as one **pipe trace** row, so the same non-empty gate keeps the trigger visible ([#336](https://github.com/IdeFrontend/profiling-report/pull/336)).
 - **2026-12-03** — 流水视图显示 stays in the toolbar for a single-file catalog: the trigger and its one-row menu render at `timelineTraces.length > 0` instead of `> 1` ([#335](https://github.com/IdeFrontend/profiling-report/issues/335)).

@@ -173,12 +173,12 @@ const rows = computed<ParameterRow[]>(() =>
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: #e0e0e0;
+  color: var(--pr-text, #e0e0e0);
 }
 
 .pr-detail-parameter__empty {
   margin: 0;
-  color: #888;
+  color: var(--pr-text-muted, #888);
   font-size: 12px;
 }
 
@@ -191,7 +191,7 @@ const rows = computed<ParameterRow[]>(() =>
 }
 
 .pr-detail-parameter__key {
-  color: #909090;
+  color: var(--pr-text-muted, #909090);
   font-size: 12px;
 }
 
@@ -208,7 +208,7 @@ const rows = computed<ParameterRow[]>(() =>
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #d8d8d8;
+  color: var(--pr-text, #d8d8d8);
   font-variant-numeric: tabular-nums;
 }
 
@@ -225,7 +225,7 @@ button.pr-detail-parameter__value {
 }
 
 .pr-detail-parameter__value--path {
-  color: #cfd8ff;
+  color: var(--pr-text-accent, #cfd8ff);
   text-decoration: underline;
 }
 </style>

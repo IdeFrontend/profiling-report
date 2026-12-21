@@ -153,10 +153,11 @@ describe('placeFixedTip', () => {
     expect(pos.left).toBe(40 + FIXED_TIP_OFFSET_PX);
   });
 
-  it('PR-TOOLTIP-005: ProfilingReport wires placeFixedTip + Teleport to body', async () => {
+  it('PR-TOOLTIP-005: ProfilingReport wires placeFixedTip + Teleport into .pr-root', async () => {
     const src = (await import('../../src/ui/ProfilingReport/ProfilingReport.vue?raw')).default as string;
     expect(src).toContain('placeFixedTip');
-    expect(src).toContain('<Teleport to="body">');
+    expect(src).toContain('<Teleport :to="portalTarget">');
+    expect(src).toContain('resolvePrRootPortal');
     expect(src).toContain('EventTooltip');
   });
 });

@@ -46,7 +46,7 @@ Legend: **M** = MVP must-have · **P2** = Phase 2+ · **H** = host (MSTT) respon
 | Cube / Vector overview charts | M | From `Sampling.json` `ph:C` — all counters present ([DATA-39](../context/decisions/DATA.md)); **hide** if empty ([DATA-32](../context/decisions/DATA.md)); with 流水视图显示, only while **pipeTrace** (or catalog absent) — hide for communication / occupancy / warpOccupy ([DATA-56](../context/decisions/DATA.md)); per-track pin → sticky strip above pinned lanes (PyPTO) |
 | Hierarchical lane gutter + util bars | M | Onboard/Simulator → Card → Core → Unit → Pipe → Slot ([UI-71](../context/decisions/UI.md)); **only** the root is group header; nested folders = lane-style expanders + util. Producer/stress **fixed** names ([DATA-35](../context/decisions/DATA.md)); flat CTEF still valid. Mid-row 统计 control **deferred** ([UI-47](../context/questions/deferred.md)) — do not ship. |
 | Card-header gutter metric selector | M | Per-Card dropdown (**利用率** + **时钟周期**); shared event-coverage bars; clockCycle labels = absolute `*_total_cycles` — [`gutter-metrics.spec.md`](../../specs/core/gutter-metrics.spec.md), [`DATA-38`](../context/decisions/DATA.md), [`UI-46`](../context/decisions/UI.md), [`SwimlaneView.spec.md`](../../src/ui/TimelineView/SwimlaneView/SwimlaneView.spec.md); sketch [`v930/entry`](./source/930/EntryPoint/screenshot.png) |
-| Uniform event-sequence lane background + horizontal row dividers | M | No zebra striping; gutter↔timeline continuous `#3a3a3a` lines ([UI_OVERVIEW](UI_OVERVIEW.md)) |
+| Uniform event-sequence lane background + horizontal row dividers | M | No zebra striping; fill `--pr-lane-fill` (`#1F1F1F` dark / `#F3F3F3` light); each lane paints `--pr-lane-divider` on top and bottom (dark `#3a3a3a`, light `rgba(0,0,0,0.04)`), so adjacent rows stack to a 2px seam. Timeline ↔ aside seam is `--pr-aside-seam` (dark `#3A3A3A`, light `rgba(0,0,0,0.12)`) ([UI_OVERVIEW](UI_OVERVIEW.md)) |
 | Colored event rectangles | M | Normative colors [COLOR_TOKENS](COLOR_TOKENS.md) |
 | Sub-Core utilization (CounterTrack Card) | M | Emulate [`UnitUtilization.csv`](../formats/emulate/UnitUtilization.csv.md) → **Sub-Core utilization** CounterTrack Card (step-after, same paint as Trace util / AICore) ([#181](https://github.com/IdeFrontend/profiling-report/issues/181) / [DATA-63](../context/decisions/DATA.md) / [UI-68](../context/decisions/UI.md)) |
 | AICore utilization coverage bars (emulate) | M | Swim Card **AICore utilization**; leaves AIC / AIV0 / AIV1; range = span, height = coverage % ([UI-66](../context/decisions/UI.md) / [DATA-60](../context/decisions/DATA.md)); [aicore-utilization](../views/aicore-utilization.md) |
@@ -104,7 +104,7 @@ Delivery: **M** = timeline MVP; **M1** = [roadmap M1](../process/roadmap/milesto
 | Feature | Phase | Notes |
 |---------|------:|-------|
 | Vue 3 library packaging | M | See architecture |
-| Dark theme + CSS variables | M | |
+| Dark and light theme + CSS variables | M | Host `theme="light"` flips `--pr-*` ([COLOR_TOKENS](COLOR_TOKENS.md), #395) |
 | i18n hooks (EN/ZH) | M | Host `locale` prop; catalog in `src/i18n` — [LOCALIZATION.md](LOCALIZATION.md) |
 | Dense-trace WebGL path | M | Hybrid implemented (`WebGlSwimlaneRenderer` + Canvas overlay); Canvas fallback when WebGL2 unavailable — [SWIMLANE_IMPLEMENTATIONS](../archive/research/SWIMLANE_IMPLEMENTATIONS.md) |
 | Canvas 2D renderer | M | Fallback / forced via `preferRenderer: 'canvas'` |

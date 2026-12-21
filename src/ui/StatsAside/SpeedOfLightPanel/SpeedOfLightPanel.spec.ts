@@ -188,8 +188,9 @@ describe('SpeedOfLightPanel (DATA-65 / #384)', () => {
     const scoped = blocks.filter((block) => block.scoped).map((block) => block.css).join('\n');
     const unscoped = blocks.filter((block) => !block.scoped).map((block) => block.css).join('\n');
 
-    // Teleported to body: the tip's chrome must not depend on the component scope id.
-    expect(src).toContain('<Teleport to="body">');
+    // Teleported into `.pr-root` when available: tip chrome must not depend on scope id.
+    expect(src).toContain('<Teleport :to="portalTarget">');
+    expect(src).toContain('resolvePrRootPortal');
     expect(scoped).not.toMatch(/\.pr-sol-tip/);
     expect(unscoped).toMatch(/\.pr-sol-tip\.pr-tooltip\s*\{/);
     expect(unscoped).toMatch(/\.pr-sol-tip__name\s*\{/);
@@ -198,7 +199,7 @@ describe('SpeedOfLightPanel (DATA-65 / #384)', () => {
       /position:\s*fixed/,
       /padding:\s*8px 10px/,
       /background:\s*var\(--pr-surface-raised, #363636\)/,
-      /border:\s*1px solid rgba\(255, 255, 255, 0\.05\)/,
+      /border:\s*1px solid var\(--pr-tip-border, rgba\(255, 255, 255, 0\.05\)\)/,
       /border-radius:\s*12px/,
       /display:\s*flex/,
       /flex-direction:\s*column/,
@@ -207,7 +208,7 @@ describe('SpeedOfLightPanel (DATA-65 / #384)', () => {
       expect(tipRule).toMatch(decl);
     }
     const nameRule = /\.pr-sol-tip__name\s*\{([^}]*)\}/s.exec(unscoped)?.[1] ?? '';
-    expect(nameRule).toMatch(/color:\s*#ffffff/);
+    expect(nameRule).toMatch(/color:\s*var\(--pr-text, #ffffff\)/);
     expect(nameRule).toMatch(/font-weight:\s*600/);
 
     // Card styles stay component-scoped and never leak globally.
@@ -263,7 +264,9 @@ describe('SpeedOfLightPanel (DATA-65 / #384)', () => {
     expect(src).toMatch(/var\(--sol-hatch-dark\)\s*0\s*2px/s);
     expect(src).toMatch(/var\(--sol-hatch-light\)\s*2px\s*4px/s);
     expect(src).toMatch(/\.pr-sol__grid\s*\{[^}]*inset:\s*0 0 0 64px/s);
-    expect(src).toMatch(/border-left:\s*1px dashed rgba\(255, 255, 255, 0\.122\)/);
+    expect(src).toMatch(
+      /border-left:\s*1px dashed var\(--pr-sol-grid, rgba\(255, 255, 255, 0\.122\)\)/,
+    );
     expect(src).toMatch(/\.pr-sol__pct\s*\{[^}]*left:\s*3px/s);
     expect(src).toMatch(
       /\.pr-sol__track:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--pr-accent, #3078f0\)/s,

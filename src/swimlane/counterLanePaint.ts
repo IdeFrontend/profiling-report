@@ -3,6 +3,7 @@
  */
 
 import type { SwimCounterSeries, SwimlaneViewWindow } from '../domain/types';
+import { counterTrackSeriesColor, type LaneColorTheme } from '../domain/laneColors';
 import { stepAfterVertices } from '../ui/TimelineView/OverviewCharts/stepPath';
 import {
   COUNTER_LANE_HEIGHT,
@@ -73,6 +74,17 @@ function paintOneSeries(
  * (shared Y); expanded folders are chevron-only — children paint as leaves.
  * Skips fold-hidden lanes (`collapseAlpha === 0`).
  */
+function counterStrokeColor(
+  lane: FlatLane,
+  seriesIndex: number,
+  baked: string,
+  theme?: LaneColorTheme | null,
+): string {
+  return lane.counterProcessName
+    ? counterTrackSeriesColor(lane.counterProcessName, seriesIndex, theme)
+    : baked;
+}
+
 export function paintCounterLanes(
   ctx: CanvasRenderingContext2D,
   lanes: readonly FlatLane[],
@@ -82,6 +94,7 @@ export function paintCounterLanes(
   dpr: number,
   collapse: CollapseTransform,
   collapsedIds: readonly string[] = [],
+  theme?: LaneColorTheme | null,
 ): void {
   const pad = LANE_PAD_Y * dpr;
   const viewH = height / Math.max(dpr, Number.EPSILON);
@@ -125,11 +138,12 @@ export function paintCounterLanes(
         if (s.yMax > yMax) yMax = s.yMax;
       }
       if (yMax <= 0) yMax = 1;
-      for (const s of multi) {
+      for (let si = 0; si < multi.length; si++) {
+        const s = multi[si]!;
         paintOneSeries(
           ctx,
           s,
-          s.colorHex ?? lane.color,
+          counterStrokeColor(lane, si, s.colorHex ?? lane.color, theme),
           view,
           width,
           plotTop,
@@ -147,7 +161,7 @@ export function paintCounterLanes(
     paintOneSeries(
       ctx,
       series,
-      series.colorHex ?? lane.color,
+      counterStrokeColor(lane, 0, series.colorHex ?? lane.color, theme),
       view,
       width,
       plotTop,

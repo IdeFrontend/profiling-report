@@ -46,37 +46,21 @@ import {
 } from './sourceColumnResize';
 import { matchRanges, type SearchRange } from '../searchHighlight';
 import { t } from '../../i18n';
+import { resolvePrRootPortal } from '../chromeTheme';
 import { selectedTextFromSudu } from './suduSelection';
 
 /**
- * Sudu `baseTheme: 'dark'` Idea New UI editBg (`IdeaCodeColors$Dark_editBg`).
- * Pin EditorBackground to this and reuse it when hiding the current-line band so
- * clearLine never paints a mismatched strip against the canvas.
+ * Sudu Idea New UI editBg — dark `#1e1f22` (`IdeaCodeColors$Dark_editBg`);
+ * light `#ffffff` (`IdeaCodeColors$Light_editBg`). Pin EditorBackground and
+ * reuse it when hiding the current-line band so clearLine never paints a
+ * mismatched strip against the canvas.
  */
-const SUDU_EDITOR_BG = '#1e1f22';
+const SUDU_EDITOR_BG_DARK = '#1e1f22';
+const SUDU_EDITOR_BG_LIGHT = '#ffffff';
 /** `ThemeColor.EditorBackground` / `CurrentLineBorder` / `CurrentLineBackground`. */
 const SUDU_THEME_EDITOR_BG = 11;
 const SUDU_THEME_CURRENT_LINE_BORDER = 13;
 const SUDU_THEME_CURRENT_LINE_BG = 14;
-
-function suduEditorTheme(opts?: { hideCurrentLine?: boolean }) {
-  return {
-    baseTheme: 'dark' as const,
-    editorFont: {
-      family: SOURCE_TAB_EDITOR_FONT.family,
-      size: SOURCE_TAB_EDITOR_FONT.size,
-      weight: SOURCE_TAB_EDITOR_FONT.weight,
-    },
-    [SUDU_THEME_EDITOR_BG]: SUDU_EDITOR_BG,
-    ...(opts?.hideCurrentLine
-      ? {
-          // Sudu keeps painting currentLineBg after blur; match EditorBackground.
-          [SUDU_THEME_CURRENT_LINE_BORDER]: SUDU_EDITOR_BG,
-          [SUDU_THEME_CURRENT_LINE_BG]: SUDU_EDITOR_BG,
-        }
-      : {}),
-  };
-}
 
 const props = withDefaults(
   defineProps<{
@@ -131,6 +115,31 @@ const bootErrorId = `pr-sudu-${domId}-boot-error`;
 const noContentHintId = `pr-sudu-${domId}-no-content-hint`;
 const rootEl = ref<HTMLElement | null>(null);
 const editorHost = ref<HTMLElement | null>(null);
+
+function reportIsLight(): boolean {
+  return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light';
+}
+
+function suduEditorTheme(opts?: { hideCurrentLine?: boolean }) {
+  const light = reportIsLight();
+  const bg = light ? SUDU_EDITOR_BG_LIGHT : SUDU_EDITOR_BG_DARK;
+  return {
+    baseTheme: light ? ('light' as const) : ('dark' as const),
+    editorFont: {
+      family: SOURCE_TAB_EDITOR_FONT.family,
+      size: SOURCE_TAB_EDITOR_FONT.size,
+      weight: SOURCE_TAB_EDITOR_FONT.weight,
+    },
+    [SUDU_THEME_EDITOR_BG]: bg,
+    ...(opts?.hideCurrentLine
+      ? {
+          // Sudu keeps painting currentLineBg after blur; match EditorBackground.
+          [SUDU_THEME_CURRENT_LINE_BORDER]: bg,
+          [SUDU_THEME_CURRENT_LINE_BG]: bg,
+        }
+      : {}),
+  };
+}
 const tableScrollEl = ref<HTMLElement | null>(null);
 const copyMenu = ref<{ x: number; y: number } | null>(null);
 const copyMenuEl = ref<HTMLElement | null>(null);
@@ -213,6 +222,8 @@ let caretEchoed = false;
 let mirroredScrollTop: number | null = null;
 /** True after `clearLine` hides the current-line band; cleared on first restore. */
 let themeOverridden = false;
+/** Re-apply Sudu theme when `.pr-root[data-theme]` flips. */
+let themeAttrObserver: MutationObserver | null = null;
 
 /** Source line → document row. `null` when the line is not in a sparse document. */
 function toDocLine(line: number): number | null {
@@ -1015,14 +1026,29 @@ watch(
   },
 );
 
+/** Land copy menu inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+
 onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(rootEl.value);
   window.addEventListener('resize', scheduleGeomRefresh);
   void boot().then(() => {
     bindTableScroll();
   });
+  const root = rootEl.value?.closest('.pr-root');
+  if (root) {
+    themeAttrObserver = new MutationObserver(() => {
+      if (!editor) return;
+      editor.setTheme(suduEditorTheme(themeOverridden ? { hideCurrentLine: true } : undefined));
+    });
+    themeAttrObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 });
 
 function disposeEditor() {
+  // Keep `themeAttrObserver` across dispose→boot retries (failure / placeholder /
+  // file swap). The callback already no-ops when `editor` is null; disconnect only
+  // on unmount so later `.pr-root[data-theme]` flips still call `setTheme`.
   if (geomFrame) cancelAnimationFrame(geomFrame);
   geomFrame = 0;
   if (geomWaitFrame) cancelAnimationFrame(geomWaitFrame);
@@ -1047,6 +1073,8 @@ function disposeEditor() {
 onBeforeUnmount(() => {
   disposed = true;
   window.removeEventListener('resize', scheduleGeomRefresh);
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
   disposeEditor();
 });
 
@@ -1256,7 +1284,7 @@ defineExpose({
       <span class="pr-sudu-pane__spinner" />
     </div>
     <slot name="overlay" />
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="copyMenu"
         ref="copyMenuEl"
@@ -1323,8 +1351,8 @@ defineExpose({
   width: 28px;
   height: 28px;
   box-sizing: border-box;
-  border: 2px solid #3a3a3a;
-  border-top-color: #3078f0;
+  border: 2px solid var(--pr-src-divider, #3a3a3a);
+  border-top-color: var(--pr-src-accent, #3078f0);
   border-radius: 50%;
   animation: pr-sudu-spin 0.8s linear infinite;
 }
@@ -1332,7 +1360,7 @@ defineExpose({
 @media (prefers-reduced-motion: reduce) {
   .pr-sudu-pane__spinner {
     animation: none;
-    border-top-color: #3078f0;
+    border-top-color: var(--pr-src-accent, #3078f0);
   }
 }
 
@@ -1352,8 +1380,8 @@ defineExpose({
 .pr-sudu-pane__header-row {
   flex: 0 0 auto;
   height: var(--pr-src-row-h);
-  background: #2a2a2a;
-  border-bottom: 1px solid #333333;
+  background: var(--pr-src-bg-header, #2a2a2a);
+  border-bottom: 1px solid var(--pr-src-border, #333333);
   border-radius: 6px 6px 0 0;
 }
 
@@ -1371,14 +1399,14 @@ defineExpose({
 .pr-sudu-pane__hpad {
   display: flex;
   align-items: stretch;
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
   overflow: hidden;
 }
 
 .pr-sudu-pane__hsplit,
 .pr-sudu-pane__splitter {
   flex: 0 0 var(--pr-splitter-w);
-  background: #333333;
+  background: var(--pr-src-border, #333333);
 }
 
 .pr-sudu-pane__hcols,
@@ -1403,7 +1431,7 @@ defineExpose({
   font-family: var(--pr-src-font-family);
   font-size: var(--pr-src-font-size);
   line-height: var(--pr-src-row-h);
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 .pr-sudu-pane__head-table {
@@ -1416,13 +1444,13 @@ defineExpose({
   font-family: var(--pr-src-font-family);
   font-size: var(--pr-src-font-size);
   line-height: var(--pr-src-row-h);
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 .pr-sudu-pane__source-head th,
 .pr-sudu-pane__head-table th {
   padding: 0 8px;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   /* Match SourceMetricsTable: sketch headers are left-aligned UI sans at 11px. */
   text-align: left;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -1432,7 +1460,7 @@ defineExpose({
   overflow: hidden;
   text-overflow: ellipsis;
   height: var(--pr-src-row-h);
-  background: #2a2a2a;
+  background: var(--pr-src-bg-header, #2a2a2a);
 }
 
 /* 1130 value-metric headers: 16px outer / 12px between (match body metric-pad). */
@@ -1484,7 +1512,7 @@ defineExpose({
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: #555555;
+  background: var(--pr-src-resize-rail, #555555);
   pointer-events: none;
 }
 
@@ -1495,7 +1523,7 @@ defineExpose({
 
 .pr-sudu-pane__col-resize:hover::before,
 .pr-sudu-pane__col-resize:active::before {
-  background: #3078f0;
+  background: var(--pr-src-accent, #3078f0);
   width: 2px;
 }
 
@@ -1518,7 +1546,7 @@ defineExpose({
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
-  background: #1e1f22;
+  background: var(--pr-src-editor-bg, #1e1f22);
   overflow: hidden;
 }
 
@@ -1531,7 +1559,7 @@ defineExpose({
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 12px;
   line-height: 16px;
 }
@@ -1550,7 +1578,7 @@ defineExpose({
 
 .pr-sudu-pane__empty-title {
   margin-top: 8px;
-  color: #b3b3b3;
+  color: var(--pr-src-label, #b3b3b3);
   font-size: 13px;
   font-weight: 700;
   line-height: 20px;
@@ -1565,7 +1593,7 @@ defineExpose({
   padding: 0;
   border: 0;
   background: none;
-  color: #317af7;
+  color: var(--pr-src-accent, #317af7);
   font: inherit;
   line-height: inherit;
   cursor: pointer;
@@ -1585,17 +1613,17 @@ defineExpose({
   top: 8px;
   right: 8px;
   padding: 2px 8px;
-  border: 1px solid #3c3c3c;
+  border: 1px solid var(--pr-src-border, #3c3c3c);
   border-radius: 4px;
-  background: #2a2a2a;
-  color: #d0d0d0;
+  background: var(--pr-src-bg-control, #2a2a2a);
+  color: var(--pr-src-text, #d0d0d0);
   font-size: 12px;
   cursor: pointer;
 }
 
 .pr-sudu-pane__fallback-retry:hover {
-  color: #e5e5e5;
-  border-color: #555555;
+  color: var(--pr-src-text-strong, #e5e5e5);
+  border-color: var(--pr-src-resize-rail, #555555);
 }
 
 .pr-sudu-pane__fallback {
@@ -1603,7 +1631,7 @@ defineExpose({
   padding: 8px;
   height: 100%;
   overflow: auto;
-  color: #d0d0d0;
+  color: var(--pr-src-text, #d0d0d0);
   font-size: 12px;
   white-space: pre;
 }

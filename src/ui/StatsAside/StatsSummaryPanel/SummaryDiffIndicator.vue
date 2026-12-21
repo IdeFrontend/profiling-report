@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import PrIcon from '../../PrIcon.vue';
 import type { DiffTone } from '../../../domain/metricDiff';
 import type { BaselineTipRow } from '../baselineTip';
+import { resolvePrRootPortal } from '../../chromeTheme';
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +50,11 @@ const describedBy = computed(() =>
 );
 
 const root = ref<HTMLElement | null>(null);
+/** Land compare tip inside `.pr-root` so light `--pr-*` tokens resolve. */
+const portalTarget = ref<string | HTMLElement>('body');
+onMounted(() => {
+  portalTarget.value = resolvePrRootPortal(root.value);
+});
 const tipOpen = ref(false);
 const tipStyle = ref<Record<string, string>>({});
 /** The popup's widest painted box (matches its own `max-width: 360px`); the
@@ -134,7 +140,7 @@ onBeforeUnmount(() => {
       :id="tipId"
       class="pr-field-sr"
     >{{ tipText }}</span>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tipOpen && tip && tip.length"
         class="pr-diff-tip"
@@ -221,7 +227,7 @@ onBeforeUnmount(() => {
 
 .pr-diff__text {
   font-size: 13px;
-  color: #e6e6e6;
+  color: var(--pr-text, #e6e6e6);
 }
 
 /*
@@ -249,8 +255,8 @@ onBeforeUnmount(() => {
   row-gap: 8px;
   padding: 12px;
   border-radius: 12px;
-  background: #262626;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--pr-surface-raised, #262626);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
   font-size: 12px;
   line-height: 16px;
@@ -269,14 +275,14 @@ onBeforeUnmount(() => {
 }
 
 .pr-diff-tip__label {
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .pr-diff-tip__value {
-  color: #ffffff;
+  color: var(--pr-text, #ffffff);
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
