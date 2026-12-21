@@ -120,7 +120,7 @@ npm run design:sanitize -- --self-check CannWorkButtonIdle
 Re-runs: `npm run design:sanitize -- docs/ui/source/1130` (check-only report) or `--fix`
 (re-run fixes + dedupe + verify; idempotent). `--skip-verify` skips the diff passes.
 Revision: `npm run design:sanitize -- <new-export.zip>` (auto-detected by batch prefix) or
-`--batch <name>`; the log prints `N imported (new/changed) | M unchanged skipped`.
+`--batch <name>`; the log prints `N imported (X new, Y changed) | M unchanged skipped`.
 
 ## 2. Locate a UI element (the common flow)
 
