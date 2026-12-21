@@ -432,12 +432,12 @@ onBeforeUnmount(() => {
   height: 22px;
   min-height: 22px;
   padding: 0 8px 0 24px;
-  border-bottom: 1px solid var(--pr-divider);
+  border-top: 1px solid var(--pr-lane-divider, var(--pr-divider));
+  border-bottom: 1px solid var(--pr-lane-divider, var(--pr-divider));
   width: 100%;
   margin: 0;
   border-left: 0;
   border-right: 0;
-  border-top: 0;
   background: var(--pr-bg-deep);
   font: inherit;
   color: inherit;

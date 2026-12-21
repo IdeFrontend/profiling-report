@@ -43,8 +43,8 @@ Crops: [`visual/expanders.png`](./visual/expanders.png), [`visual/expander-detai
 | Leaf chevron | **Omitted**. |
 | Lane / folder label | `11px` / weight `400` / `--pr-gutter-name` (`#b0b0b0` dark, `#191919` light); row height `22px` (`LANE_HEIGHT`); truncated with ellipsis. |
 | Indent | Depth 0 under Card: pad-left `24px` (= group pad `8` + chev `10` + gap `6`). Each nested level adds `14px`. |
-| Separators | `1px` rule under Card spacer and under each lane/folder (`#3a3a3a` / `#333`). |
-| Gutter surface | Lane rows `#1f1f1f` (`--pr-bg-deep`). Lane rows keep the gutter `1px solid #3a3a3a` right border. |
+| Separators | Each Card spacer and lane/folder paints a `1px` `--pr-lane-divider` top and bottom (dark `#3a3a3a`, light `rgba(0,0,0,0.04)`). Adjacent rows stack those edges into a 2px seam. |
+| Gutter surface | Lane rows `#1f1f1f` dark / `#f3f3f3` light (`--pr-bg-deep` / `--pr-lane-fill`). The gutter keeps its `1px solid --pr-border-gutter` right edge. |
 
 Clicking a **folder** lane toggles expand/collapse (`aria-expanded`). Card toggle is on the SwimlaneView strip. Collapse hides descendants; parent syncs canvas row heights.
 
@@ -149,6 +149,7 @@ Source: `v930/hardware-more-detail` (Core2.Cube expanded gutter). See [`visual/p
 20. **PR-GUTTER-020** — When the parent passes a positive **viewportHeight** and there are more than 16 Card groups, the gutter mounts only groups whose band intersects the viewport plus 240px overscan; off-screen runs collapse to height spacers so `scrollHeight` stays honest. Spacer math uses the same row heights as the mounted gutter: counter leaves and collapsed counter folders are `COUNTER_LANE_HEIGHT` (26px), not `rowCount * LANE_HEIGHT`. A Card group that holds keyboard focus stays mounted when its band leaves that window (same idea as card-strip focus). With no viewport (or ≤16 groups) every group stays mounted.
 21. **PR-GUTTER-021** — Lane rows and Card spacers set `content-visibility: auto` with `contain-intrinsic-size` equal to their real row height. The pin tooltip is teleported to `body` so that paint containment does not clip it. Collapse wrappers are not culled.
 22. **PR-GUTTER-022** — An in-flight collapse tween resizes the windowed Card band.
+23. **PR-GUTTER-023** — Lane rows and Card spacers use `1px` `--pr-lane-divider` top and bottom rules (light `rgba(0,0,0,0.04)`); adjacent rows stack to a 2px seam.
 
 ## Edge Cases
 
@@ -187,6 +188,7 @@ Source: `v930/hardware-more-detail` (Core2.Cube expanded gutter). See [`visual/p
 [gutter-metrics.spec.md](../../../../specs/core/gutter-metrics.spec.md), [SwimlaneView.spec.md](../SwimlaneView.spec.md).
 
 ## Changelog
+- **2026-12-21** — Lane / Card-spacer rows paint `--pr-lane-divider` on both top and bottom so adjacent rows stack to a 2px seam; light stays `rgba(0,0,0,0.04)` (`PR-GUTTER-023`).
 - **2026-11-25** — An in-flight collapse tween resizes windowed Card bands so spacers stay aligned with the canvas (`PR-GUTTER-022`).
 - **2026-11-25** — Gutter window spacers use counter row height so off-screen Cards stay aligned with the canvas (`PR-GUTTER-020`).
 - **2026-11-25** — DATA-59: utilization `barWidth` is event coverage on interval lanes and the time-weighted mean on ratio CounterTracks.

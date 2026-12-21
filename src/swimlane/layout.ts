@@ -2343,3 +2343,21 @@ export function hexToRgb(hex: string): [number, number, number] {
   const n = Number.parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
   return [((n >> 16) & 0xff) / 255, ((n >> 8) & 0xff) / 255, (n & 0xff) / 255];
 }
+
+/** Parse `#RGB` / `#RRGGBB` / `rgb()` / `rgba()` → RGBA in 0..1. */
+export function cssColorToRgba(css: string): [number, number, number, number] {
+  const s = css.trim();
+  const m = s.match(
+    /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i,
+  );
+  if (m) {
+    return [
+      Number(m[1]) / 255,
+      Number(m[2]) / 255,
+      Number(m[3]) / 255,
+      m[4] == null ? 1 : Number(m[4]),
+    ];
+  }
+  const [r, g, b] = hexToRgb(s);
+  return [r, g, b, 1];
+}

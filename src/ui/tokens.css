@@ -35,6 +35,8 @@
   /* Subtle list-row hover on dark `--pr-bg-deep` (hints dock, etc.). */
   --pr-row-hover: rgba(255, 255, 255, 0.02);
   --pr-divider: #3a3a3a;
+  /* Timeline ↔ stats aside seam — stronger than lane row dividers. */
+  --pr-aside-seam: #3a3a3a;
   /* Border roles: raised card, row separator, gutter divider. */
   --pr-border-card: #353535;
   --pr-border-separator: #2a2a2a;
@@ -152,6 +154,7 @@
    */
   --pr-lane-fill: #1f1f1f;
   --pr-lane-hover: #363636;
+  --pr-lane-divider: #3a3a3a;
   --pr-card-header-fill: #2a2a2a;
   --pr-card-header-hover: #323232;
   --pr-card-header-text: #e6e6e6;
@@ -264,6 +267,8 @@
   --pr-surface-raised: #ffffff;
   --pr-surface-hover: #f3f3f3;
   --pr-divider: #eeeeee;
+  /* 1230 报告统计 left edge — rgba(0,0,0,0.12), darker than lane seams. */
+  --pr-aside-seam: rgba(0, 0, 0, 0.12);
   --pr-border-card: #e0e0e0;
   --pr-border-separator: #eeeeee;
   --pr-border-gutter: #eeeeee;
@@ -303,6 +308,7 @@
   /* Lane rows match OP shell grey; hover lifts to white (dark: fill→lighter). */
   --pr-lane-fill: #f3f3f3;
   --pr-lane-hover: #ffffff;
+  --pr-lane-divider: rgba(0, 0, 0, 0.04);
   /* Card / PipeTrace strip — 1230 顶部 is white; hover uses F3. */
   --pr-card-header-fill: #ffffff;
   --pr-card-header-hover: #f3f3f3;

@@ -1081,6 +1081,24 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(webglSrc).toMatch(/hexToRgb\(this\.chrome\.cardHeaderFill\)/);
   });
 
+  it('PR-RENDER-070: light lane dividers keep rgba alpha on Canvas and WebGL', async () => {
+    const { cssColorToRgba } = await import('../../src/swimlane/layout');
+    const { CHROME_LIGHT } = await import('../../src/ui/chromeTheme');
+    expect(CHROME_LIGHT.divider).toBe('rgba(0, 0, 0, 0.04)');
+    expect(cssColorToRgba(CHROME_LIGHT.divider)).toEqual([0, 0, 0, 0.04]);
+    expect(cssColorToRgba('#3a3a3a')[3]).toBe(1);
+    const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
+      .default as string;
+    const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
+      .default as string;
+    expect(canvasSrc).toMatch(/ctx\.strokeStyle = this\.chrome\.divider/);
+    expect(canvasSrc).toMatch(/moveTo\(0, y \+ 0\.5\)/);
+    expect(canvasSrc).toMatch(/moveTo\(0, y \+ laneH - 0\.5\)/);
+    expect(webglSrc).toMatch(/cssColorToRgba\(this\.chrome\.divider\)/);
+    expect(webglSrc).toMatch(/drawSolidRect\(solid, unit, 0, y, devW, 1, \[dr, dg, db\], alpha \* da\)/);
+    expect(webglSrc).toMatch(/alpha \* da/);
+  });
+
   it('PR-RENDER-020b: overlay underpaint uses LANE_HOVER_FILL when the row is hovered', async () => {
     const { LANE_HOVER_FILL, LANE_FILL } = await import('../../src/swimlane/layout');
     const { SwimlaneOverlayPainter } = await import('../../src/swimlane/CanvasSwimlaneRenderer');

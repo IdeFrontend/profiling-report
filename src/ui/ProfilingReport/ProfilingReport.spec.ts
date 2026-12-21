@@ -4043,6 +4043,8 @@ describe('ProfilingReport scaffold', () => {
     expect(lightBlock).toMatch(/--pr-card-stroke:\s*#e0e0e0/i);
     expect(lightBlock).toMatch(/--pr-text:\s*#191919/i);
     expect(lightBlock).toMatch(/--pr-lane-fill:\s*#f3f3f3/i);
+    expect(lightBlock).toMatch(/--pr-lane-divider:\s*rgba\(\s*0,\s*0,\s*0,\s*0\.04\s*\)/i);
+    expect(lightBlock).toMatch(/--pr-aside-seam:\s*rgba\(\s*0,\s*0,\s*0,\s*0\.12\s*\)/i);
     expect(lightBlock).toMatch(/--pr-color-vector:\s*#00f0d5/i);
     expect(lightBlock).toMatch(/--pr-color-mte2:\s*#ffc995/i);
     expect(lightBlock).toMatch(/--pr-color-scalar:\s*#5bef8f/i);

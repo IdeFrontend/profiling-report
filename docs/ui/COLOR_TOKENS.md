@@ -42,6 +42,7 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-surface-hover` | `#424242` | `#F3F3F3` | Hover / active-item fill on raised chrome (e.g. `ContextMenu`) |
 | `--pr-lane-fill` | `#1F1F1F` | `#F3F3F3` | Swimlane / gutter row fill (canvas + DOM) — same grey as shell |
 | `--pr-lane-hover` | `#363636` | `#FFFFFF` | Hovered lane row (AC-07); light lifts toward white |
+| `--pr-lane-divider` | `#3A3A3A` | `rgba(0,0,0,0.04)` | Swimlane / gutter lane and Card-spacer 1px top and bottom edges |
 | `--pr-chevron` | `#A8A8A8` | `#777777` | Disclosure carets (Card / folder) |
 | `--pr-card-header-fill` | `#2A2A2A` | `#FFFFFF` | Card / PipeTrace / overview header strip (1230 顶部) |
 | `--pr-card-header-hover` | `#323232` | `#F3F3F3` | Card header hover |
@@ -49,6 +50,7 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-text` | `#E6E6E6` | `#191919` | Primary UI text |
 | `--pr-text-muted` | `#9AA0A6` | `#999999` | Secondary labels |
 | `--pr-divider` | `#3A3A3A` | `#EEEEEE` | Row / panel seams |
+| `--pr-aside-seam` | `#3A3A3A` | `rgba(0,0,0,0.12)` | Timeline ↔ stats aside seam (1230 报告统计 left edge) |
 | `--pr-axis-tick` | `#313131` | `#DFDFDF` | Viewport/overview axis ticks |
 | `--pr-axis-tick-muted` | `#313131` | `#DFDFDF` | Same as tick by default (band carries muting) |
 | `--pr-axis-band-muted` | `#1B1B1B` | `#E8E8E8` | Region outside the overview brush window (darker than shell) |
@@ -86,7 +88,7 @@ Duration / overview-cube / bandwidth fills stay theme-invariant (`--pr-color-dur
 | `--pr-src-bar-fill` | `#3F64AE` | `#BBD6FF` | Source metrics countBar / bar fill (1230 LightTheme_SourceCode) |
 | SIMD Stall Sampling segments | fixed hues | fixed hues | `SIMD_STALL_SEGMENT_COLORS` / [UI-69](../context/decisions/UI.md) |
 
-Lane event-sequence fill matches `--pr-bg-deep` / `--pr-lane-fill`.
+Lane event-sequence fill matches `--pr-bg-deep` / `--pr-lane-fill`. Lane / Card-spacer top and bottom edges use `--pr-lane-divider` (light `1px solid rgba(0,0,0,0.04)`), not the opaque panel `--pr-divider`. Adjacent rows stack those edges into a 2px seam. The timeline↔aside seam uses `--pr-aside-seam` (light `rgba(0,0,0,0.12)` from 1230 报告统计), stronger than the lane row edges.
 
 <a id="assembly-syntax"></a>
 
@@ -223,6 +225,8 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-surface-raised: #363636;
   --pr-surface-hover: #424242;
   --pr-divider: #3a3a3a;
+  --pr-aside-seam: #3a3a3a;
+  --pr-lane-divider: #3a3a3a;
   --pr-tab-inactive: #b3b3b3;
   --pr-axis-tick: #313131;
   --pr-axis-tick-muted: #313131;

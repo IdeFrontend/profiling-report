@@ -487,6 +487,17 @@ describe('LaneGutter', () => {
     expect(util.text()).not.toContain('%');
   });
 
+  it('PR-GUTTER-023: lane and Card spacer edges use the lane divider token', async () => {
+    const laneSrc = (await import('./LaneGutterNode.vue?raw')).default as string;
+    const gutterSrc = (await import('./LaneGutter.vue?raw')).default as string;
+    const lane = rule(laneSrc, '\\.pr-gutter__lane');
+    const group = rule(gutterSrc, '\\.pr-gutter__group');
+    expect(lane).toMatch(/border-top:\s*1px solid var\(--pr-lane-divider/);
+    expect(lane).toMatch(/border-bottom:\s*1px solid var\(--pr-lane-divider/);
+    expect(group).toMatch(/border-top:\s*1px solid var\(--pr-lane-divider/);
+    expect(group).toMatch(/border-bottom:\s*1px solid var\(--pr-lane-divider/);
+  });
+
   it('PR-GUTTER-015: row hover fills the raised surface and lifts the label to white', async () => {
     const src = (await import('./LaneGutterNode.vue?raw')).default as string;
 

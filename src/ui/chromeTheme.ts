@@ -11,7 +11,7 @@ export type ChromeTheme = {
   laneHover: string;
   cardHeaderFill: string;
   cardHeaderHover: string;
-  /** 1px row/header divider (matches `--pr-divider`). */
+  /** 1px swimlane / gutter row edge (matches `--pr-lane-divider`; adjacent rows stack to 2px). */
   divider: string;
 };
 
@@ -26,7 +26,7 @@ export const CHROME_DARK: ChromeTheme = {
 
 /**
  * Light chrome from 1230 `LightTheme_*` screens: `#F3F3F3` shell / lane plane
- * (OP算子 + 报告统计), white card headers + hover lift, `#EEEEEE` seams.
+ * (OP算子 + 报告统计), white card headers + hover lift, `rgba(0,0,0,0.04)` lane seams.
  * Category pastels live in `tokens.css` / `LANE_COLOR_HEX_LIGHT`.
  */
 export const CHROME_LIGHT: ChromeTheme = {
@@ -34,7 +34,7 @@ export const CHROME_LIGHT: ChromeTheme = {
   laneHover: '#ffffff',
   cardHeaderFill: '#ffffff',
   cardHeaderHover: '#f3f3f3',
-  divider: '#eeeeee',
+  divider: 'rgba(0, 0, 0, 0.04)',
 };
 
 export function chromeThemeFor(theme: ReportTheme | undefined | null): ChromeTheme {
@@ -65,6 +65,6 @@ export function readChromeTheme(el: Element | null | undefined): ChromeTheme {
     laneHover: pick('--pr-lane-hover', CHROME_DARK.laneHover),
     cardHeaderFill: pick('--pr-card-header-fill', CHROME_DARK.cardHeaderFill),
     cardHeaderHover: pick('--pr-card-header-hover', CHROME_DARK.cardHeaderHover),
-    divider: pick('--pr-divider', CHROME_DARK.divider),
+    divider: pick('--pr-lane-divider', pick('--pr-divider', CHROME_DARK.divider)),
   };
 }

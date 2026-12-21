@@ -20,7 +20,7 @@ describe('chromeTheme (#395)', () => {
     expect(CHROME_LIGHT.laneHover).toBe('#ffffff');
     expect(CHROME_LIGHT.cardHeaderFill).toBe('#ffffff');
     expect(CHROME_LIGHT.cardHeaderHover).toBe('#f3f3f3');
-    expect(CHROME_LIGHT.divider).toBe('#eeeeee');
+    expect(CHROME_LIGHT.divider).toBe('rgba(0, 0, 0, 0.04)');
   });
 
   it('chromeThemeFor picks light only for theme=light', () => {

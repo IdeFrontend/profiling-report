@@ -62,9 +62,12 @@ describe('ReportLayout', () => {
     expect(src).toMatch(/\.pr-main\s*\{[^}]*z-index:\s*1/s);
     expect(src).toMatch(/\.pr-layout__aside\s*\{[^}]*z-index:\s*0/s);
     expect(src).toMatch(/\.pr-layout__aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
-    // Main↔aside seam follows `--pr-divider` (light #EEEEEE, not hardcoded dark).
+  });
+
+  it('PR-LAYOUT-009: main↔aside seam uses the aside seam token', async () => {
+    const src = (await import('./ReportLayout.vue?raw')).default as string;
     expect(src).toMatch(
-      /\.pr-main\s*\{[^}]*border-right:\s*1px solid var\(--pr-divider/,
+      /\.pr-main\s*\{[^}]*border-right:\s*1px solid var\(--pr-aside-seam/,
     );
   });
 

@@ -183,13 +183,13 @@ interface SwimlaneRenderer {
 
 ### `CanvasSwimlaneRenderer` (M)
 
-Canvas 2D implementation of `SwimlaneRenderer`. Uniform `#1f1f1f` event-sequence backgrounds (no zebra) with `#3a3a3a` row dividers aligned to the gutter.
+Canvas 2D implementation of `SwimlaneRenderer`. Uniform `#1f1f1f` / light `#f3f3f3` event-sequence backgrounds (no zebra) with `--pr-lane-divider` on the top and bottom of each row, aligned to the gutter (dark `#3a3a3a`, light `rgba(0,0,0,0.04)`). Adjacent rows stack those edges into a 2px seam.
 
 **Why:** Adequate for sample-scale traces; ships MVP.
 
 ### `WebGlSwimlaneRenderer` (P2 → implemented)
 
-WebGL2 interval backend with sudu-style analytical horizontal coverage AA combined with SDF round-rect via `min(hCoverage, rrShape)`, emitting straight RGB × coverage (alpha constant 1.0) and blending **additively** `(ONE, ONE, ONE, ONE)`: events within a lane never nest or intersect (mutually exclusive spans), so each device pixel simply accumulates the `cov·dim·rgb` contribution of every event across lanes that intersects it. Dependency curves draw separately with premultiplied source-over `(ONE, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)` (their `CURVE_FS` emits `{vColor·a, a}`). Same uniform lane fill and 1px dividers as Canvas. Used by default from `SwimlaneCanvas` with a Canvas2D overlay for labels/selection; falls back to `CanvasSwimlaneRenderer` when WebGL2 is unavailable. The mouse-follow cursor bar is a DOM overlay in `SwimlaneView` (under Card strips), not stroked by the renderers.
+WebGL2 interval backend with sudu-style analytical horizontal coverage AA combined with SDF round-rect via `min(hCoverage, rrShape)`, emitting straight RGB × coverage (alpha constant 1.0) and blending **additively** `(ONE, ONE, ONE, ONE)`: events within a lane never nest or intersect (mutually exclusive spans), so each device pixel simply accumulates the `cov·dim·rgb` contribution of every event across lanes that intersects it. Dependency curves draw separately with premultiplied source-over `(ONE, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)` (their `CURVE_FS` emits `{vColor·a, a}`). Same uniform lane fill and top+bottom 1px dividers as Canvas. Used by default from `SwimlaneCanvas` with a Canvas2D overlay for labels/selection; falls back to `CanvasSwimlaneRenderer` when WebGL2 is unavailable. The mouse-follow cursor bar is a DOM overlay in `SwimlaneView` (under Card strips), not stroked by the renderers.
 
 **Why:** Named interface stays stable; WebGL path ships for dense traces.
 
@@ -217,13 +217,13 @@ Toolbar popover for comparison baselines (对比基线; 基线 / **Baseline**) �
 
 ### `ReportLayout` (M)
 
-CSS grid: gutter | main | aside (+ detail strip region).
+CSS grid: gutter | main | aside (+ detail strip region). The `.pr-main` right edge is `--pr-aside-seam` (dark `#3A3A3A`, light `rgba(0,0,0,0.12)` from 1230 报告统计).
 
 **Why:** Implements sketch regions ([UI_OVERVIEW](../ui/UI_OVERVIEW.md)) without coupling panel internals.
 
 ### `LaneGutter` (M)
 
-Hierarchical folder/leaf labels and utilization mini-bars, scroll-synced with the timeline. Open-angle stroke chevrons on **folders** and util % inside pill bars. Card expand chrome is owned by full-width strips in `SwimlaneView` (gutter Card row is a height spacer only). Row `#3a3a3a` bottom borders align with swimlane horizontal dividers. Spec: [`LaneGutter.spec.md`](../../src/ui/TimelineView/SwimlaneView/LaneGutter/LaneGutter.spec.md).
+Hierarchical folder/leaf labels and utilization mini-bars, scroll-synced with the timeline. Open-angle stroke chevrons on **folders** and util % inside pill bars. Card expand chrome is owned by full-width strips in `SwimlaneView` (gutter Card row is a height spacer only). Row `--pr-lane-divider` top and bottom borders align with swimlane horizontal dividers (light `rgba(0,0,0,0.04)`); adjacent rows stack to a 2px seam. Spec: [`LaneGutter.spec.md`](../../src/ui/TimelineView/SwimlaneView/LaneGutter/LaneGutter.spec.md).
 
 **Why:** DOM text for a11y/i18n; avoids baking labels into WebGL. Hierarchy comes from `SwimProcess` / `SwimThread`.
 

@@ -822,6 +822,8 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
         ctx.fillRect(0, headerTop, this.width, headerH);
         ctx.strokeStyle = this.chrome.divider;
         ctx.beginPath();
+        ctx.moveTo(0, headerTop + 0.5);
+        ctx.lineTo(this.width, headerTop + 0.5);
         ctx.moveTo(0, headerTop + headerH - 0.5);
         ctx.lineTo(this.width, headerTop + headerH - 0.5);
         ctx.stroke();
@@ -841,6 +843,8 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
       ctx.fillRect(0, y, this.width, laneH);
       ctx.strokeStyle = this.chrome.divider;
       ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(this.width, y + 0.5);
       ctx.moveTo(0, y + laneH - 0.5);
       ctx.lineTo(this.width, y + laneH - 0.5);
       ctx.stroke();

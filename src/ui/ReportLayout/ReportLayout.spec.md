@@ -20,7 +20,7 @@ The main column always renders as a vertical stack (toolbar strip, then timeline
 
 Main column background is `--pr-bg-deep` (`#1f1f1f`). There is no full-width border across the top of the two-column grid (toolbar `border-bottom` only covers main).
 
-**Aside seam.** `.pr-main` uses `overflow: visible` and `z-index: 1` so timeline top chrome (overview handles, cursor pill) may paint slightly over the aside seam. The grid uses `minmax(0, 1fr)` on the main column and `minmax(0, var(--pr-aside-width))` on the aside so both tracks can compress — **no horizontal scrollbar**. Inner swim rows use `minmax(0, var(--pr-gutter-width)) minmax(80px, 1fr)` with `min-width: 0` so the gutter caps at the token while the track keeps a non-zero floor. Swimlane body scroll containment lives on the swim body row (`overflow: hidden`). The aside column stays at `z-index: 0` with `--pr-bg-aside` and `overflow: hidden` so aside content reflows inside the column. `AxisRuler` clips its own tick labels so they never paint into the aside.
+**Aside seam.** `.pr-main` draws a `1px` right border in `--pr-aside-seam` (dark `#3A3A3A`, light `rgba(0,0,0,0.12)` from 1230 报告统计) — stronger than lane `--pr-lane-divider`. `.pr-main` uses `overflow: visible` and `z-index: 1` so timeline top chrome (overview handles, cursor pill) may paint slightly over the aside seam. The grid uses `minmax(0, 1fr)` on the main column and `minmax(0, var(--pr-aside-width))` on the aside so both tracks can compress — **no horizontal scrollbar**. Inner swim rows use `minmax(0, var(--pr-gutter-width)) minmax(80px, 1fr)` with `min-width: 0` so the gutter caps at the token while the track keeps a non-zero floor. Swimlane body scroll containment lives on the swim body row (`overflow: hidden`). The aside column stays at `z-index: 0` with `--pr-bg-aside` and `overflow: hidden` so aside content reflows inside the column. `AxisRuler` clips its own tick labels so they never paint into the aside.
 
 **Track budget.** ProfilingReport owns session gutter + aside widths (preferred + fitted). A `ResizeObserver` on the layout root runs `fitPanelWidths`: protect a **320px** swimlane track (`TIMELINE_TRACK_MIN`); shrink **aside** toward **280**, then **gutter** toward **180**, when the host is narrow. User drag updates preferred sizes; expanding the host restores toward preferred. Gutter resize handle pins to the used gutter column via explicit `grid-column: 1 / 2` (not a stale CSS-var `left`; abspos `grid-column: 1` alone would park on the container edge).
 
@@ -48,6 +48,7 @@ Resizable panel chrome (widths owned by ProfilingReport; handle lives here):
 6. **PR-LAYOUT-006** — Keeps two-column grid when aside is visible (`minmax(0, 1fr)` main + `minmax(0, var(--pr-aside-width))` aside; no viewport stack).
 7. **PR-LAYOUT-007** — Aside show/hide animates over 200ms (grid-track collapse + fade); transition disabled while resizing and under `prefers-reduced-motion: reduce`.
 8. **PR-LAYOUT-008** — While the aside grid track is tweening, ReportLayout signals `asideTrackAnimating` so the swimlane freezes its backing store (CSS-stretch) until the track settles.
+9. **PR-LAYOUT-009** — Aside seam uses `--pr-aside-seam`.
 
 ## Edge Cases
 
@@ -58,6 +59,7 @@ Resizable panel chrome (widths owned by ProfilingReport; handle lives here):
 - [Entry overview](../../../docs/ui/source/930/EntryPoint/screenshot.png) — two-column layout
 
 ## Changelog
+- **2026-12-21** — Light main↔aside seam uses `rgba(0,0,0,0.12)` (`PR-LAYOUT-009`).
 - **2026-09-07** — Aside track tween signals `asideTrackAnimating` so the swimlane freezes its backing store mid-animation (`PR-LAYOUT-008`).
 - **2026-09-03** — Aside show/hide animates over 200ms (grid-track collapse + fade); disabled while resizing and under reduced motion.
 - **2026-09-03** — Restore aside resize handle; default open **480px**, clamp **280–720**; narrow fit shrinks aside then gutter (no horizontal scroll).

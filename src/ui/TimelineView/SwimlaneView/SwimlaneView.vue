@@ -1725,7 +1725,8 @@ defineExpose({
   margin: 0;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--pr-divider);
+  border-top: 1px solid var(--pr-lane-divider, var(--pr-divider));
+  border-bottom: 1px solid var(--pr-lane-divider, var(--pr-divider));
   background: var(--pr-card-header-fill);
   color: var(--pr-card-header-text);
   font: inherit;

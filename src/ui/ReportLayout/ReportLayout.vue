@@ -199,8 +199,8 @@ defineExpose({ rootEl });
   min-height: 0;
   background: var(--pr-bg-deep);
   padding: 0;
-  /* Seam with the stats aside — dark #3A3A3A / light #EEEEEE (1230 ~#E4E4E4). */
-  border-right: 1px solid var(--pr-divider, #3a3a3a);
+  /* Seam with the stats aside — dark #3A3A3A / light rgba(0,0,0,0.12) (1230). */
+  border-right: 1px solid var(--pr-aside-seam, #3a3a3a);
   /* Visible so overview handles / cursor pill can paint over the aside seam. */
   overflow: visible;
   position: relative;

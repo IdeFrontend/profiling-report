@@ -36,6 +36,7 @@ import {
   findEvent,
   findLaidOutEvent,
   hexToRgb,
+  cssColorToRgba,
   hitTestLayout,
   rebuildLayout,
   selectionMutedFill,
@@ -845,7 +846,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     const laneBg = hexToRgb(this.chrome.laneFill);
     const laneHoverBg = hexToRgb(this.chrome.laneHover);
     const headerBg = hexToRgb(this.chrome.cardHeaderFill);
-    const [dr, dg, db] = hexToRgb(this.chrome.divider);
+    const [dr, dg, db, da] = cssColorToRgba(this.chrome.divider);
     const viewHCss = devH / Math.max(dpr, Number.EPSILON);
     const scrollY = this.view.scrollY;
     const headers = this.layout.headers;
@@ -873,7 +874,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       const headerH = LANE_GROUP_HEADER_HEIGHT * dpr;
       if (headerTop + headerH > 0 && headerTop < devH) {
         this.drawSolidRect(solid, unit, 0, headerTop, devW, headerH, headerBg);
-        this.drawSolidRect(solid, unit, 0, headerTop + headerH - 1, devW, 1, [dr, dg, db]);
+        this.drawSolidRect(solid, unit, 0, headerTop, devW, 1, [dr, dg, db], da);
+        this.drawSolidRect(solid, unit, 0, headerTop + headerH - 1, devW, 1, [dr, dg, db], da);
       }
     }
 
@@ -886,7 +888,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       if (y + laneH < 0 || y > devH) continue;
       const bg = lane.thread.id === this.hoveredLaneId ? laneHoverBg : laneBg;
       this.drawSolidRect(solid, unit, 0, y, devW, laneH, bg, alpha);
-      this.drawSolidRect(solid, unit, 0, y + laneH - 1, devW, 1, [dr, dg, db], alpha);
+      this.drawSolidRect(solid, unit, 0, y, devW, 1, [dr, dg, db], alpha * da);
+      this.drawSolidRect(solid, unit, 0, y + laneH - 1, devW, 1, [dr, dg, db], alpha * da);
     }
 
     // Coverage-AA intervals (analytical X) — additive (ONE, ONE, ONE, ONE): the FS emits straight
