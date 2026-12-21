@@ -136,7 +136,7 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
   });
 
   it.skipIf(!computeBytes)(
-    'groups compute/emulate links and keeps secondary smoke controls',
+    'groups compute/emulate links and keeps the stress sample link',
     { timeout: 30_000 },
     async () => {
       const source = computeBytes!;
@@ -163,14 +163,9 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       expect(emulate.get('a').attributes('href')).toBe('/?fixture=emulate');
       expect(emulate.get('a').text()).toContain('emulate');
 
-      const secondary = wrapper.get('[data-testid="switcher-secondary"]');
-      expect(secondary.get('[data-testid="fixture-ffn-dense"]').attributes('href')).toBe(
-        '/?fixture=ffn_dense',
-      );
-      expect(secondary.get('[data-testid="fixture-deps"]').attributes('href')).toBe('/?fixture=deps');
-      expect(secondary.get('[data-testid="fixture-stress"]').attributes('href')).toContain(
-        'fixture=stress',
-      );
+      const stress = wrapper.get('[data-testid="fixture-stress"]');
+      expect(stress.attributes('href')).toContain('fixture=stress');
+      expect(stress.attributes('href')).toContain('scale=medium');
       for (const removed of [
         'fixture-sample',
         'fixture-rep',
@@ -185,11 +180,20 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
         'fixture-simt-roofline',
         'fixture-source-diff',
         'fixture-exp',
+        'fixture-ffn-dense',
+        'fixture-deps',
+        'baselines-link',
+        'switcher-secondary',
+        'stress-small',
+        'stress-medium',
+        'stress-large',
+        'stress-lanes',
+        'renderer-webgl',
+        'renderer-canvas',
       ]) {
         expect(wrapper.find(`[data-testid="${removed}"]`).exists()).toBe(false);
       }
-      expect(wrapper.find('[data-testid="stress-small"]').exists()).toBe(true);
-      expect(wrapper.find('[data-testid="renderer-webgl"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="locale-zh"]').exists()).toBe(true);
       expect(wrapper.find('[data-testid="locale-en"]').exists()).toBe(true);
       expect(wrapper.find('[data-testid="open-file"]').exists()).toBe(true);
       wrapper.unmount();

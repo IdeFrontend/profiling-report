@@ -1637,12 +1637,12 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
   });
 });
 
-test('PR-E2E-020: the baselines link opens the picker; checked state is session-only', async ({ page }) => {
+test('PR-E2E-020: the baselines toggle opens the picker; checked state is session-only', async ({ page }) => {
   await page.goto('/?fixture=vector_muladd');
   await expect(page.getByTestId('toggle-baselines')).toBeVisible();
 
-  // The "baselines" link opens the picker: the five demo reports, none checked.
-  await page.getByTestId('baselines-link').click();
+  // The baselines toggle opens the picker: the five demo reports, none checked.
+  await page.getByTestId('toggle-baselines').click();
   await expect(page.getByTestId('baselines-popover')).toBeVisible();
   await expect(page.getByTestId('baselines-recent-list')).toBeVisible();
   await expect(page.getByTestId('baseline-check')).toHaveCount(8);
@@ -1696,7 +1696,7 @@ test('PR-E2E-020: the baselines link opens the picker; checked state is session-
   // Session-only: a reload starts with nothing checked again.
   await page.reload();
   await expect(page.getByTestId('toggle-baselines')).toBeVisible();
-  await page.getByTestId('baselines-link').click();
+  await page.getByTestId('toggle-baselines').click();
   await expect(page.getByTestId('baseline-check')).toHaveCount(8);
   for (let i = 0; i < 8; i++) {
     await expect(page.getByTestId('baseline-check').nth(i)).not.toBeChecked();

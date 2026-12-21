@@ -115,24 +115,6 @@ const {
   // measured by leaving the option off.
 } = createBaselinesHost(() => baselineInputRef.value, { demoPicks: true });
 
-/**
- * The "baselines" link opens the picker popover — the same trigger the toolbar
- * button presses. The saved-baseline list always starts EMPTY and nothing is
- * selected; the popover then shows the recent view with the demo reports (the
- * same set Add Recent lists) as unchecked checkboxes. A real host (MSTT) would
- * persist its own list via the `update:*` emits; the web host keeps baselines
- * session-only.
- */
-function openBaselinesPicker(): void {
-  const attempt = (n: number): void => {
-    const trigger = document.querySelector<HTMLElement>('[data-testid="toggle-baselines"]');
-    if (trigger) trigger.click();
-    // The viewer may still be loading — retry briefly (ponytail: demo harness).
-    else if (n < 30) requestAnimationFrame(() => attempt(n + 1));
-  };
-  attempt(0);
-}
-
 /** Baselines as passed to the viewer: every entry carries demo operators (the
  *  aside's Operator dropdown source) the way MSTT would pass the pack's real ones. */
 const viewerBaselines = computed(() => withDemoBaselineOperators(baselines.value));
@@ -421,56 +403,10 @@ function onOpenUserGuide(url: string) {
           >emulate.npu-rep</a>
         </div>
         <span class="playground__sep">·</span>
-        <div
-          class="playground__group"
-          role="group"
-          aria-label="secondary"
-          data-testid="switcher-secondary"
-        >
-          <a
-            :href="fixtureHref('ffn_dense')"
-            data-testid="fixture-ffn-dense"
-          >ffn_dense.trace.json</a>
-          <a
-            :href="fixtureHref('deps')"
-            data-testid="fixture-deps"
-          >deps</a>
-          <a
-            :href="stressHref('medium')"
-            data-testid="fixture-stress"
-          >stress</a>
-          <a
-            href="#"
-            data-testid="baselines-link"
-            @click.prevent="openBaselinesPicker"
-          >baselines</a>
-        </div>
-        <span class="playground__sep">·</span>
-        <a
-          :href="stressHref('small')"
-          data-testid="stress-small"
-        >small</a>
         <a
           :href="stressHref('medium')"
-          data-testid="stress-medium"
-        >medium</a>
-        <a
-          :href="stressHref('large')"
-          data-testid="stress-large"
-        >large</a>
-        <a
-          :href="stressHref('lanes')"
-          data-testid="stress-lanes"
-        >lanes</a>
-        <span class="playground__sep">·</span>
-        <a
-          :href="stressHref(stressPreset, 'webgl')"
-          data-testid="renderer-webgl"
-        >webgl</a>
-        <a
-          :href="stressHref(stressPreset, 'canvas')"
-          data-testid="renderer-canvas"
-        >canvas</a>
+          data-testid="fixture-stress"
+        >stress</a>
         <span class="playground__sep">·</span>
         <span
           class="playground__locale"
