@@ -110,7 +110,7 @@ export function diffBadgeGeometry(
  * unit fails typecheck until it has a bound here as well as coordinates there.
  */
 export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
-  aiv_scalar: 26.5,
+  aiv_scalar: 47,
   vec: 47,
   cube: 28.5,
   simt: 47,
@@ -937,6 +937,8 @@ const summary = computed(() => {
  * jsdom has no SVG text metrics — the fit then stays at the base size.
  */
 const measureTwin = ref<SVGTextElement | null>(null);
+/** In-box plate and percentage text is 8px, not the edge twin's 6.3px. */
+const measurePctTwin = ref<SVGTextElement | null>(null);
 
 /** Per-slot type size, set only where a value outgrows its slot (PR-MEMTOP-010). */
 const fitted = ref<Record<string, number>>({});
@@ -953,19 +955,24 @@ const subtitleWidth = ref(0);
 const FALLBACK_VALUE_W = 24;
 
 watchEffect(() => {
-  const el = measureTwin.value;
+  const edgeEl = measureTwin.value;
+  const pctEl = measurePctTwin.value;
   const next: Record<string, number> = {};
   const widths: Record<string, number> = {};
-  if (el && typeof el.getComputedTextLength === 'function') {
-    const measure = (text: string): number => {
-      if (!text) return 0;
-      el.textContent = text;
-      return el.getComputedTextLength();
-    };
+  const measureWith = (el: SVGTextElement) => (text: string): number => {
+    if (!text) return 0;
+    el.textContent = text;
+    return el.getComputedTextLength();
+  };
+  if (edgeEl && typeof edgeEl.getComputedTextLength === 'function') {
+    const measure = measureWith(edgeEl);
     for (const v of values.value) {
       const px = fitFontSize(measure(v.text), v.id);
       if (px < BASE_FONT_PX) next[v.key] = px;
     }
+  }
+  if (pctEl && typeof pctEl.getComputedTextLength === 'function') {
+    const measure = measureWith(pctEl);
     // In-box badges get their own, tighter wall table — they sit inside a box, not a corridor.
     for (const p of plates.value) {
       const w = measure(p.text);
@@ -1711,6 +1718,14 @@ onBeforeUnmount(stopZoomAnim);
                 opacity="0"
                 aria-hidden="true"
               />
+              <text
+                ref="measurePctTwin"
+                class="pr-topo__pct"
+                x="-1000"
+                y="-1000"
+                opacity="0"
+                aria-hidden="true"
+              />
             </template>
           </svg>
         </div>
@@ -1889,7 +1904,6 @@ onBeforeUnmount(stopZoomAnim);
   flex-direction: column;
   width: 100%;
   max-width: 448px;
-  height: 467px;
   min-width: 0;
   background: var(--pr-bg-panel, #262626);
   border-radius: 8px;
@@ -1976,9 +1990,7 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
-/* 缩放控件 — arkUIDSL `#0DFFFFFF` / blur composites to screenshot `#313131` (dark) /
- * `#FFFFFF` (light on white card). Paint the composited solids so host webviews match
- * the design raster pixel-for-pixel (no backdrop-filter drift). */
+/* 缩放控件 — design strip fill is rgba(255, 255, 255, 0.05) over the panel card. */
 .pr-topo__bar {
   position: absolute;
   /* 16 right pad + 28 fullscreen button + 8 gap. */
@@ -1989,18 +2001,32 @@ onBeforeUnmount(stopZoomAnim);
   height: 28px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 2px;
-  background: var(--pr-topo-bar, #313131);
+  justify-content: flex-start;
+  padding: 0;
+  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
   border-radius: 6px;
   box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
 }
 
+.pr-topo__bar > .pr-topo__ctrl:first-child {
+  margin-left: 8px;
+}
+
 .pr-topo__bar-sep {
+  position: absolute;
+  left: 132px;
+  top: 8px;
   width: 1px;
   height: 12px;
   background: var(--pr-topo-bar-sep, rgba(255, 255, 255, 0.2));
-  flex: 0 0 auto;
+}
+
+.pr-topo__zoom + .pr-topo__ctrl {
+  margin-left: 18px;
+}
+
+.pr-topo__bar-sep + .pr-topo__ctrl {
+  margin-left: 16px;
 }
 
 /* Sibling 28×28 放大全屏 chip at the card's right padding; 8px gap to the strip. */
@@ -2044,6 +2070,12 @@ onBeforeUnmount(stopZoomAnim);
   color: var(--pr-playhead, #317af7);
 }
 
+.pr-topo__ctrl--accent .pr-icon {
+  flex-basis: 13.36px;
+  width: 13.36px;
+  height: 16.19px;
+}
+
 .pr-topo__ctrl--accent:hover:not(:disabled) {
   color: var(--pr-topo-accent-hover, #5a9bff);
   background: rgba(49, 122, 247, 0.12);
@@ -2054,7 +2086,7 @@ onBeforeUnmount(stopZoomAnim);
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: var(--pr-topo-bar, #313131);
+  background: var(--pr-topo-bar, rgba(255, 255, 255, 0.05));
   box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
 }
 
@@ -2064,12 +2096,19 @@ onBeforeUnmount(stopZoomAnim);
 }
 
 .pr-topo__zoom {
-  min-width: 31px;
-  text-align: center;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 18px;
+  margin-left: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--pr-topo-zoom-ink, #ffffff);
+  white-space: nowrap;
 }
 
 /* Transparent anchor — the chrome supplies the pillar's fill. */

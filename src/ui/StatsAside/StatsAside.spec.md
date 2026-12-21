@@ -260,6 +260,7 @@ Sampled from `v930/report-stats-open` / `v930/report-stats-scrolled` (aside colu
 |-------|--------|
 | Background | `--pr-bg-aside` (`#1a1a1a` dark / `#F3F3F3` light) — shell / gutter between islands (`v930/detail-strip-raised`) |
 | Islands | `--pr-bg-panel` (`#262626` dark / `#FFFFFF` light) — Roofline chart card, PIPE chart body, topology diagram; summary cards keep `--pr-card-fill` on the same well |
+| Topology card | Owned by `MemoryTopologyPanel`: `max-width: 448px`, radius `8px`, padding `16px 16px 60px`, auto height; the aside wrapper is transparent with no padding and centres the card in the well. In the `archDiagram` metric-switcher-only state the wrapper keeps the panel surface and `10px` padding |
 | SOL card | Owned by [`SpeedOfLightPanel`](./SpeedOfLightPanel/SpeedOfLightPanel.spec.md) (DATA-65): `--pr-bg-panel`, 448×168 in the full three-row state, 16px inset; integer 0–100% bar/axis labels (PR-STATS-060 exception) |
 | Section titles | On the aside shell **outside** grey islands — **计算负载分析**, **内存负载分析**, Roofline title (see child specs); **详情** aligns with the title row |
 | Padding | `10px 12px` (content well **456px** at default **480px** aside; reflows when the aside is resized) |
@@ -269,7 +270,7 @@ Sampled from `v930/report-stats-open` / `v930/report-stats-scrolled` (aside colu
 | Meta | `12px` / line-height `16px`; label `--pr-text-muted`, value `--pr-text`; item gap `12px`; title→meta `12px` |
 | 更多 | `12px` / `--pr-text-muted` (not playhead blue) |
 | PIPE / topology 详情 | `12px` / `--pr-text` |
-| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `缩放控件` strip + optional `放大全屏` chip (`--pr-topo-bar`: `#313131` dark / `#FFFFFF` light), accent **适应窗口** pin |
+| Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `缩放控件` strip + optional `放大全屏` chip (`--pr-topo-bar`: `rgba(255, 255, 255, 0.05)` dark, compositing to `#313131` over the `#262626` card / `#FFFFFF` light), accent **适应窗口** pin |
 | Header | pinned (`flex-shrink: 0`); body / overlay `flex: 1; min-height: 0`; body `overflow-x: hidden; overflow-y: auto` (no horizontal scrollbar) |
 | Top wash | Absolute `96px` band at the top of `.pr-aside`: `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)`; `pointer-events: none`; paints under title/meta (`PR-STATS-028`) |
 

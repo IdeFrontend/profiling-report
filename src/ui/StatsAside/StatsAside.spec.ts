@@ -3798,14 +3798,19 @@ describe('StatsAside', () => {
     expect(wrapper.text()).toContain('1.50 GB/s');
   });
 
-  it('PR-STATS-025: aside shell is black; roofline / PIPE / topology islands are grey', async () => {
+  it('PR-STATS-025: aside shell is black; roofline / PIPE wrappers are grey; topology card owns its surface', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-cards\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-card__bar-track\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
+    expect(src).toMatch(/\.pr-panel--pipe\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s);
     expect(src).toMatch(
-      /\.pr-panel--pipe,\s*\.pr-panel--topo\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
+      /\.pr-panel--topo\s*\{[^}]*background:\s*transparent/s,
     );
+    expect(src).toMatch(
+      /\.pr-panel--topo-switcher-only\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
+    );
+    expect(src).toMatch(/\.pr-panel--topo :deep\(\.pr-topo\)\s*\{[^}]*margin-inline:\s*auto/s);
   });
 
   it('PR-STATS-028: orange top wash sits under the header inside the aside', async () => {

@@ -736,10 +736,20 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
   it('PR-MEMTOP-014: 缩放控件 strip + sibling 放大全屏 chip match screenshot fills', async () => {
     const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
     const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*#313131\)/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*background:\s*var\(--pr-topo-bar,\s*rgba\(255, 255, 255, 0\.05\)\)/s);
     expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*border-radius:\s*6px/s);
     expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*box-shadow:\s*var\(--pr-topo-bar-shadow/s);
     expect(src).not.toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*justify-content:\s*flex-start/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*padding:\s*0;/s);
+    expect(src).toMatch(/\.pr-topo__zoom\s*\{[^}]*flex:\s*0 0 31px/s);
+    expect(src).toMatch(/\.pr-topo__zoom\s*\{[^}]*margin-left:\s*19px/s);
+    expect(src).toMatch(/\.pr-topo__bar-sep\s*\{[^}]*left:\s*132px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--accent \.pr-icon\s*\{[^}]*width:\s*13\.36px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl--accent \.pr-icon\s*\{[^}]*height:\s*16\.19px/s);
+    expect(src).toMatch(/\.pr-topo\s*\{[^}]*max-width:\s*448px/s);
+    expect(src).not.toMatch(/\.pr-topo\s*\{[^}]*height:\s*467px/s);
+    expect(src).toMatch(/ref="measurePctTwin"\s+class="pr-topo__pct"/);
     expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
     expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*var\(--pr-playhead,\s*#317af7\)/s);
     expect(src).toMatch(/\.pr-topo__ctrl\s*\{[^}]*width:\s*24px/s);
@@ -932,6 +942,7 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     const scale = () =>
       Number(/--pr-topo-zoom:\s*([\d.]+)/.exec(root.attributes('style') ?? '')?.[1] ?? 1);
 
+    const frameStart = performance.now();
     await wrapper.get('[data-testid="topology-zoom-in"]').trigger('click');
     // Committed on the click, so the readout and the ladder ends do not lag the tween — while
     // `pannable` deliberately does: it reads the *painted* scale, because the box only becomes a
@@ -943,7 +954,7 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(viewport.classes()).not.toContain('pr-topo__viewport--pannable');
 
     // Half way (100 of the 200ms) the drawing is between the two stops — and the readout is not.
-    queued.shift()!(performance.now() + 100);
+    queued.shift()!(frameStart + 100);
     await nextTick();
     expect(scale()).toBeGreaterThan(1);
     expect(scale()).toBeLessThan(1.5);
@@ -1059,8 +1070,9 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
     });
 
     // Half way through a step up: the drawing overflows its box, so there is a pan to make.
+    const frameStart = performance.now();
     await wrapper.get('[data-testid="topology-zoom-in"]').trigger('click');
-    queued.shift()!(performance.now() + 100);
+    queued.shift()!(frameStart + 100);
     await nextTick();
     expect(scale()).toBeGreaterThan(1);
     expect(scale()).toBeLessThan(1.5);
@@ -1078,7 +1090,7 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
 
     // A frame lands under the live pointer: the placement stands down rather than rubber-banding
     // the diagram back out from under the gesture (the offset the drag wrote is the offset kept).
-    queued.shift()!(performance.now() + 130);
+    queued.shift()!(frameStart + 130);
     await nextTick();
     expect(el.scrollLeft).toBeCloseTo(beforeDrag.left + 40, 6);
     expect(el.scrollTop).toBeCloseTo(beforeDrag.top + 30, 6);
@@ -1086,14 +1098,14 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
     // Released, the flight's remaining frames carry on from *that* middle — the arrow the pointer
     // handed over — instead of yanking the drawing back to the middle the step aimed at.
     press(el, 'pointerup', { button: 0, pointerId: 7, clientX: 160, clientY: 170 });
-    queued.shift()!(performance.now() + 160);
+    queued.shift()!(frameStart + 160);
     await nextTick();
     const held = middle();
     expect(held.x).toBeCloseTo(dragged.x, 4);
     expect(held.y).toBeCloseTo(dragged.y, 4);
 
     // And the step still lands on its committed stop.
-    while (queued.length) queued.shift()!(performance.now() + 10_000);
+    while (queued.length) queued.shift()!(frameStart + 10_000);
     await nextTick();
     expect(scale()).toBe(1.5);
   });
@@ -1125,8 +1137,9 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
       el.dispatchEvent(new Event('scroll'));
     };
 
+    const frameStart = performance.now();
     await wrapper.get('[data-testid="topology-zoom-in"]').trigger('click');
-    queued.shift()!(performance.now() + 100);
+    queued.shift()!(frameStart + 100);
     await nextTick();
     expect(scale()).toBeGreaterThan(1);
 
@@ -1134,7 +1147,7 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
     // the wheel left rather than the one the step started with.
     userScroll(80, 90);
     const wheeled = middle();
-    queued.shift()!(performance.now() + 130);
+    queued.shift()!(frameStart + 130);
     await nextTick();
     const held = middle();
     expect(held.x).toBeCloseTo(wheeled.x, 4);
@@ -1143,11 +1156,11 @@ describe('MemoryTopologyPanel drag-to-pan (PR-MEMTOP-017)', () => {
     // The placement's own writes are not mistaken for a pan: they raise `scroll` too, and the offset
     // they leave is the one the anchor already asked for, so the step stays on it rather than
     // drifting to whatever the clamped read-back happens to be.
-    queued.shift()!(performance.now() + 160);
+    queued.shift()!(frameStart + 160);
     await nextTick();
     expect(middle().x).toBeCloseTo(wheeled.x, 4);
 
-    while (queued.length) queued.shift()!(performance.now() + 10_000);
+    while (queued.length) queued.shift()!(frameStart + 10_000);
     await nextTick();
     expect(scale()).toBe(1.5);
   });
@@ -1282,6 +1295,7 @@ describe('MemoryTopologyPanel wheel gestures (PR-MEMTOP-020)', () => {
       Number(/--pr-topo-zoom:\s*([\d.]+)/.exec(root.attributes('style') ?? '')?.[1] ?? 1);
     const target = nextZoom(100, 1); // 150
 
+    const frameStart = performance.now();
     await wrapper.get('[data-testid="topology-viewport"]').trigger('wheel', {
       deltaY: -120,
       ctrlKey: true,
@@ -1292,12 +1306,12 @@ describe('MemoryTopologyPanel wheel gestures (PR-MEMTOP-020)', () => {
     expect(root.attributes('data-topo-zoom-animating')).toBe('true');
     expect(scale()).toBe(1);
 
-    queued.shift()!(performance.now() + 100);
+    queued.shift()!(frameStart + 100);
     await nextTick();
     expect(scale()).toBeGreaterThan(1);
     expect(scale()).toBeLessThan(target / 100);
 
-    while (queued.length) queued.shift()!(performance.now() + 10_000);
+    while (queued.length) queued.shift()!(frameStart + 10_000);
     await nextTick();
     expect(scale()).toBe(1.5);
     expect(root.attributes('data-topo-zoom-animating')).toBe('false');
@@ -1630,12 +1644,13 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
   });
 
   it('shrinks an in-box badge that outgrows its unit box', () => {
-    // `100.00%` measures 31.11 units. The nested SIMT and SIMD boxes are 51 wide
-    // (bound 47), so they keep the base size. Cube and Scalar are still narrower.
+    // `100.00%` measures 31.11 units. The nested SIMT/SIMD and 52-wide UB Scalar boxes
+    // keep the base size; Cube and the 32-wide scalar boxes still shrink.
     // Badges are not corridor values: they never consult `SLOT_MAX_W`.
-    expect(fitFontSize(31.11, 'vec', UNIT_FONT_PX, PLATE_MAX_W)).toBe(UNIT_FONT_PX);
-    expect(fitFontSize(31.11, 'simt', UNIT_FONT_PX, PLATE_MAX_W)).toBe(UNIT_FONT_PX);
-    for (const node of ['cube', 'aiv_scalar'] as const) {
+    for (const node of ['vec', 'simt', 'aiv_scalar'] as const) {
+      expect(fitFontSize(31.11, node, UNIT_FONT_PX, PLATE_MAX_W), node).toBe(UNIT_FONT_PX);
+    }
+    for (const node of ['cube', 'aic_scalar', 'aiv_scalar_unit'] as const) {
       expect(fitFontSize(31.11, node, UNIT_FONT_PX, PLATE_MAX_W), node).toBeLessThan(UNIT_FONT_PX);
       expect(fitFontSize(31.11, node, UNIT_FONT_PX, PLATE_MAX_W), node).toBeCloseTo(
         (PLATE_MAX_W[node]! / 31.11) * UNIT_FONT_PX,

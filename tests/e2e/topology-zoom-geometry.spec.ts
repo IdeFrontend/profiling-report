@@ -81,9 +81,17 @@ async function probe(panel: Locator) {
 }
 
 const barBackground = (panel: Locator) =>
-  panel.evaluate(
-    (root) => getComputedStyle(root.querySelector('.pr-topo__bar')!).backgroundColor,
-  );
+  panel.evaluate((root) => {
+    const raw = getComputedStyle(root.querySelector('.pr-topo__bar')!).backgroundColor;
+    const bg = /^rgba?\(([^)]+)\)$/.exec(raw)?.[1].split(',').map(Number);
+    if (!bg || bg.length < 4 || bg[3] === 1) return raw;
+    const card = /^rgba?\(([^)]+)\)$/.exec(getComputedStyle(root).backgroundColor)?.[1]
+      .split(',')
+      .map(Number);
+    if (!card || card.length < 3) return raw;
+    const mix = (top: number, under: number) => Math.round(top * bg[3]! + under * (1 - bg[3]!));
+    return `rgb(${mix(bg[0]!, card[0]!)}, ${mix(bg[1]!, card[1]!)}, ${mix(bg[2]!, card[2]!)})`;
+  });
 
 /**
  * A ladder step is tweened (PR-MEMTOP-019), so a probe of the diagram's geometry is only the
