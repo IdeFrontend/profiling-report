@@ -3404,9 +3404,10 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   overflow: hidden;
   /* Stacked aside keeps the `#262626` card; fullscreen sits on the overlay ground so only the
    * heat column reads as a grey panel (v930-sim/memory-topology-fullscreen). Drop the aside's
-   * 6px pad so the zoom pill's bottom lines up with the heat card (1030 sketch). */
+   * side pad; keep 6px under the zoom pill so its 6px radius and `0 2px 4px` shadow are not
+   * clipped by this overflow box. */
   background: transparent;
-  padding: 0;
+  padding: 0 0 6px;
   border-radius: 0;
 }
 

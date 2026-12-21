@@ -2402,7 +2402,7 @@ describe('ProfilingReport scaffold', () => {
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo__ctrl--tile\)\s*\{[^}]*box-shadow:\s*0\s+2px\s+4px/s,
     );
-    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*padding:\s*0/s);
+    expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*padding:\s*0\s+0\s+6px/s);
 
     const wrapper = mount(ProfilingReport, {
       props: {
