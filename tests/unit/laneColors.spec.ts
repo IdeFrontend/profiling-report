@@ -10,6 +10,8 @@ import {
   LANE_COLOR_HEX,
   LANE_COLOR_HEX_LIGHT,
   laneColorKey,
+  ICACHE_MISS_COLOR,
+  isIcacheMissEvent,
   MEMORY_UTIL_COUNTER_COLOR,
   overviewSeriesStroke,
   overviewStrokeHex,
@@ -339,5 +341,26 @@ describe('overviewStrokeHex', () => {
     expect(overviewSeriesStroke('VECTOR')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
     expect(L(overviewSeriesStroke('VECTOR'))).toBeLessThan(L(LANE_COLOR_HEX_LIGHT.vector));
     expect(overviewSeriesStroke('通信')).toBe('#B868F8');
+  });
+});
+
+describe('ICache miss accent (#291)', () => {
+  it('recognises ICACHE_MISS names only, case-insensitively', () => {
+    expect(isIcacheMissEvent('ICACHE_MISS')).toBe(true);
+    expect(isIcacheMissEvent('icache_miss')).toBe(true);
+    expect(isIcacheMissEvent('ICACHE_HIT')).toBe(false);
+    expect(isIcacheMissEvent('ICACHE_READ')).toBe(false);
+    expect(isIcacheMissEvent('RV_SMOV')).toBe(false);
+  });
+
+  it('is a saturated red distinct from the ICACHE_READ lane blue', () => {
+    expect(ICACHE_MISS_COLOR.toLowerCase()).toBe('#e7434a');
+    expect(ICACHE_MISS_COLOR).not.toBe(LANE_COLOR_HEX['icache-read']);
+    const r = parseInt(ICACHE_MISS_COLOR.slice(1, 3), 16);
+    const g = parseInt(ICACHE_MISS_COLOR.slice(3, 5), 16);
+    const b = parseInt(ICACHE_MISS_COLOR.slice(5, 7), 16);
+    expect(r).toBeGreaterThan(g * 2);
+    expect(r).toBeGreaterThan(b * 2);
+    expect(C(ICACHE_MISS_COLOR)).toBeGreaterThan(0.15);
   });
 });

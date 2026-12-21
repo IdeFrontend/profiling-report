@@ -90,6 +90,17 @@ export function colorForThread(name: string, theme?: LaneColorTheme | null): str
 }
 
 /**
+ * ICache miss tick accent (#291): red over the `icache-read` lane blue so misses stay
+ * distinguishable from hits, including inside dense hit runs.
+ */
+export const ICACHE_MISS_COLOR = '#E7434A';
+
+/** True for Chrome Trace ICACHE miss ticks (case-insensitive; e.g. `ICACHE_MISS`). */
+export function isIcacheMissEvent(name: string): boolean {
+  return /icache[\s_-]*miss/i.test(name);
+}
+
+/**
  * Memory-util CounterTrack stroke/fill — same ink as heatmap "used"
  * ([COLOR_TOKENS](../../docs/ui/COLOR_TOKENS.md) `HEAT_BLOCK_WITH_DATA`).
  */

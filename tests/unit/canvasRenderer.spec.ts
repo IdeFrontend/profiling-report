@@ -4,12 +4,12 @@ import {
   contentHeightFromLayout,
   contentHeightFromModel,
   encodeIntervalPair,
-  nextFloat32Up,
   EVENT_MARGIN,
   eventEmphasis,
   isKeepBright,
   bandMissesViewport,
   drawChunkQuadRange,
+  drawChunkIndicesRange,
   eventLabelAnchor,
   eventLabelsCanFit,
   eventPaintRect,
@@ -46,14 +46,12 @@ import {
   tickCountSimilarity,
   tickDensityDim,
 } from '../../src/swimlane/layout';
-import { eventFill } from '../../src/domain/laneColors';
+import { colorForThread, eventFill, ICACHE_MISS_COLOR, isIcacheMissEvent } from '../../src/domain/laneColors';
 import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint } from '../../src/swimlane/dependencyLinks';
 import {
-  collapseSameXTicks,
   compositeLabelBackdrop,
   lanePlaneWantsSrcOver,
-  laneUsesCountMetric,
   WebGlSwimlaneRenderer,
 } from '../../src/swimlane/WebGlSwimlaneRenderer';
 import {
@@ -203,6 +201,16 @@ function recordingCanvas(): {
   const canvas = document.createElement('canvas');
   canvas.getContext = (() => ctx) as unknown as HTMLCanvasElement['getContext'];
   return { canvas, fills, texts };
+}
+
+/**
+ * Horizontal coverage of one device-pixel column `col` by a span `[l, r]` (device px),
+ * clipped to that column. Test-side mirror of the swimlane FS so the AA identity can be
+ * checked without WebGL (jsdom cannot run GL). Keep in sync with `SWIMLANE_FS`; the shader
+ * lines it mirrors are pinned in PR-RENDER-064 below.
+ */
+function columnCoverage(l: number, r: number, col: number): number {
+  return Math.max(0, Math.min(r, col + 1) - Math.max(l, col));
 }
 
 describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
@@ -1081,7 +1089,7 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(webglSrc).toMatch(/hexToRgb\(this\.chrome\.cardHeaderFill\)/);
   });
 
-  it('PR-RENDER-070: light lane dividers keep rgba alpha on Canvas and WebGL', async () => {
+  it('PR-RENDER-071: light lane dividers keep rgba alpha on Canvas and WebGL', async () => {
     const { cssColorToRgba } = await import('../../src/swimlane/layout');
     const { CHROME_LIGHT } = await import('../../src/ui/chromeTheme');
     expect(CHROME_LIGHT.divider).toBe('rgba(0, 0, 0, 0.04)');
@@ -1436,160 +1444,128 @@ describe('PR-RENDER: lane chrome color', () => {
     const overlay = classMethodBody(webglSrc, 'rebuildBrightOverlay');
     expect(overlay).toMatch(/createChunksFromIndices/);
     expect(overlay).not.toMatch(/createChunksFromPairs/);
+    // Search emphasis layers read full-row gaps too (#291); per-key pairs would skew tick alpha.
+    const split = classMethodBody(webglSrc, 'rebuildEmphasisSplit');
+    expect(split).toMatch(/createChunksFromIndices/);
+    expect(split).not.toMatch(/createChunksFromPairs/);
     expect(webglSrc).toMatch(
       /createChunk\(gl, pairs, off, count, \(i\) => indices\[off \+ i\]!\)/,
     );
   });
 
-  it('PR-RENDER-064: duration-0 events share the additive interval mesh (#205)', async () => {
+  it('PR-RENDER-064: duration-0 ticks ride the interval mesh with density-compensated alpha (#205)', async () => {
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
+    // Base events (hits + durables) share one mesh; ICACHE_MISS ticks get a separate red mesh
+    // (#291) and still read gaps from the full-row pair list.
     expect(webglSrc).not.toMatch(/partitionIntervalTickIndices/);
     expect(webglSrc).not.toMatch(/tickChunks/);
     expect(webglSrc).not.toMatch(/drawTickChunks/);
     expect(webglSrc).not.toMatch(/rebuildTickLodMeshes/);
-    // One createChunksFromPairs path for all events (including duration-0).
-    expect(webglSrc).toMatch(/chunks: createChunksFromPairs\(gl, pairs, collapsed\?\.hits\)/);
-    expect(webglSrc).toMatch(/uUseCountMetric/);
-    expect(webglSrc).toMatch(/laneUsesCountMetric/);
-    // Summary + muted count-metric + light lane plane: source-over. Resting dark count: additive /cap.
+    expect(webglSrc).not.toMatch(/collapseSameXTicks/);
+    expect(webglSrc).not.toMatch(/createDensityChunksFromMarks/);
+    expect(webglSrc).toMatch(/createChunksFromPairs\(gl, pairs\)/);
+    // Light lane planes source-over durable fills so additive white-wash does not hide series.
     expect(webglSrc).toMatch(/lanePlaneWantsSrcOver\(this\.chrome\.laneFill\)/);
-    expect(webglSrc).toMatch(
-      /srcOverBase = !!\(\s*meshes\.summary \|\|\s*\(meshes\.useCountMetric && mute\) \|\|\s*lightPlane\s*\)/,
-    );
-    expect(webglSrc).toMatch(/sampleTickDensityCap/);
-    expect(webglSrc).toMatch(/buildTickDensityCap/);
-    expect(webglSrc).toMatch(/dtDevice/);
+    expect(webglSrc).toMatch(/srcOverFill = !!\(meshes\.summary \|\| lightPlane\)/);
 
-    // Per-pipe metric: durable-majority → length; tick-majority / tie → count.
-    const durable = (n: number, d = 10) =>
-      Array.from({ length: n }, () => ({
-        event: { duration: d },
-        summary: false as const,
-      }));
-    const ticks = (n: number) =>
-      Array.from({ length: n }, () => ({
-        event: { duration: 0 },
-        summary: false as const,
-      }));
-    expect(laneUsesCountMetric([...durable(3), ...ticks(1)])).toBe(false);
-    expect(laneUsesCountMetric([...durable(1), ...ticks(3)])).toBe(true);
-    expect(laneUsesCountMetric([...durable(2), ...ticks(2)])).toBe(true);
-    expect(laneUsesCountMetric(ticks(1))).toBe(true);
-    expect(laneUsesCountMetric(durable(1))).toBe(false);
-    // Summary bars do not tip the tally.
-    expect(
-      laneUsesCountMetric([
-        ...durable(2),
-        ...ticks(1),
-        { event: { duration: 0 }, summary: true },
-        { event: { duration: 0 }, summary: true },
-      ]),
-    ).toBe(false);
+    // One blend equation for the whole interval pass: durables emit alpha 0 (=> additive),
+    // ticks emit the density alpha (=> source-over accumulation).
+    expect(webglSrc).toMatch(
+      /blendFuncSeparate\(gl\.ONE, gl\.ONE_MINUS_SRC_ALPHA, gl\.ONE, gl\.ONE_MINUS_SRC_ALPHA\)/,
+    );
+    // Tick knobs are uniforms; the bar is one CSS px wide in device px.
+    expect(webglSrc).toMatch(/uTickBand/);
+    expect(webglSrc).toMatch(/uTickAlphaMax/);
+    expect(webglSrc).toMatch(/uTickWidthPx/);
+    expect(webglSrc).toMatch(/Math\.max\(1, dpr\)/);
+    // The replaced per-pipe count metric / density cap / stipple are gone.
+    expect(webglSrc).not.toMatch(/uUseCountMetric/);
+    expect(webglSrc).not.toMatch(/uDensityCap/);
+    expect(webglSrc).not.toMatch(/uStipplePeriod/);
+    expect(webglSrc).not.toMatch(/aHit/);
 
     const shaderSrc = (await import('../../src/swimlane/shaders.ts?raw')).default as string;
-    expect(shaderSrc).toMatch(/mix\(1\.0, uColor\.a \* cov, uSrcOver\)/);
-    expect(shaderSrc).not.toMatch(/\baDim\b/);
-    expect(shaderSrc).not.toMatch(/\bvDim\b/);
-    // Per-pipe count-hit (center-in-column); zebra only for non-extended hits.
-    expect(shaderSrc).toMatch(/uUseCountMetric/);
-    expect(shaderSrc).toMatch(/abs\(vScreenPos\.x - center\) <= 0\.5/);
-    expect(shaderSrc).toMatch(/uDensityCap/);
-    expect(shaderSrc).toMatch(/min\(1\.0, vHit \* vStippleAlt \/ max\(uDensityCap, 1\.0\)\)/);
-    expect(shaderSrc).toMatch(/in float aHit/);
-    expect(webglSrc).toMatch(/bindAttribLocation\(program, 3, 'aHit'\)/);
-    expect(webglSrc).toMatch(/vertexAttrib1f\(3, 1\)/);
-    expect(webglSrc).toMatch(/collapseSameXTicks/);
-    expect(shaderSrc).toMatch(/rawW >= 1\.0 \|\| uSrcOver > 0\.5/);
-    // Pan-stable CSS-px stripes (not screen x) — same event keeps odd/even under pan;
-    // period ≈ round(dpr) keeps zebra readable when every device column is filled.
-    expect(shaderSrc).toMatch(/vStippleAlt/);
-    expect(shaderSrc).toMatch(/uStipplePeriod/);
-    expect(shaderSrc).toMatch(/floor\(\(\(lX \+ rX\) \* 0\.5\) \/ dt\)/);
-    expect(shaderSrc).toMatch(/floor\(worldCol \/ max\(uStipplePeriod, 1\.0\)\)/);
-    expect(shaderSrc).not.toMatch(/mod\(floor\(vScreenPos\.x\), 2\.0\)/);
-    // Sub-pixel ticks: continuous center±0.5 (no floor/ceil thrash under fractional pan).
-    expect(shaderSrc).toMatch(/if \(extW < 1\.0\)/);
-    expect(shaderSrc).toMatch(/screenL = c - 0\.5/);
-    expect(shaderSrc).toMatch(/screenR = c \+ 0\.5/);
-    expect(shaderSrc).toMatch(/if \(screenR <= screenL\) screenR = screenL \+ 1\.0/);
-    expect(webglSrc).toMatch(/uStipplePeriod/);
-    expect(webglSrc).toMatch(/Math\.max\(1, Math\.round\(dpr\)\)/);
-    expect(thinEventAlternateFactor).toBe(TICK_ALTERNATE_FACTOR);
-    expect(thinEventAlternateFactor).toBe(0.4);
+    // A tick is the only degenerate encoded pair (encoder contract) - no extra attribute.
+    expect(shaderSrc).toMatch(/vTick = \(lX == rX\) \? 1\.0 : 0\.0;/);
+    // Always-extended bar, one CSS px wide (unrounded so the FS can anti-alias it).
+    expect(shaderSrc).toMatch(/tickWpx = max\(1\.0, uTickWidthPx\)/);
+    // Ticks are always extended to uTickWidthPx and leave the pixel grid unquantised: the FS
+    // derives coverage from the exact span, so sub-pixel position is visible.
+    expect(shaderSrc).toMatch(/vLrScreen = vec2\(exactL, exactR\);/);
+    expect(shaderSrc).not.toMatch(/screenL = tickL;/);
+    // A covered column converges to uTickBand for any density: 1 - (1 - band)^(bars per px).
+    expect(shaderSrc).toMatch(/1\.0 - pow\(1\.0 - uTickBand, overlap\)/);
+    // Premultiplied output; durables carry alpha 0 in the shared pass.
+    // Always-extended tick span (unconditional), then analytical coverage - not a snapped quad.
+    expect(shaderSrc).toMatch(/tickC - tickWpx \* 0\.5/);
+    expect(shaderSrc).toMatch(/tickC \+ tickWpx \* 0\.5/);
 
-    // 2-point zoom-adaptive density cap: wide median ↔ cap=1 at median gap.
-    // ~10 events per ref column at W=1024 over [0,100] (gap 0.01, dtWide≈0.0977).
-    const dense = Array.from({ length: 10_001 }, (_, i) => i * 0.01);
-    const densCap = buildTickDensityCap(dense, 0, 100);
-    expect(densCap.dtOne).toBeCloseTo(0.01, 5);
-    expect(densCap.capWide).toBeGreaterThan(1);
-    expect(sampleTickDensityCap(densCap, densCap.dtWide)).toBeCloseTo(densCap.capWide, 5);
-    expect(sampleTickDensityCap(densCap, densCap.dtOne)).toBe(1);
-    const midDt = Math.exp(0.5 * (Math.log(densCap.dtWide) + Math.log(densCap.dtOne)));
-    const midCap = sampleTickDensityCap(densCap, midDt);
-    expect(midCap).toBeGreaterThan(1);
-    expect(midCap).toBeLessThan(densCap.capWide);
-    // Wider than the 1024-column anchor: cap keeps growing (a frozen capWide clips white).
-    const wideDt = densCap.dtWide * 4;
-    const wideCap = sampleTickDensityCap(densCap, wideDt);
-    const logWide = Math.log(densCap.dtWide);
-    const logOne = Math.log(densCap.dtOne);
-    const wideT = (logWide - Math.log(wideDt)) / (logWide - logOne);
-    expect(wideCap).toBeCloseTo(Math.exp((1 - wideT) * Math.log(densCap.capWide)), 5);
-    expect(wideCap).toBeGreaterThan(densCap.capWide * 2);
-    expect(tickDensityDim(8, 1)).toBe(1);
-    expect(tickDensityDim(8, 2)).toBe(1);
+    // Behavioural half: pin the AA identity the shader relies on. jsdom cannot run GL, so
+    // `columnCoverage` mirrors the FS hCoverage. Total ink must equal the exact span width
+    // and be independent of the sub-pixel offset, while two offsets inside one column must
+    // differ - the pre-fix snapped column rendered them identically.
+    const tickW = 1.65;
+    for (const centre of [10, 10.25, 10.5, 10.9]) {
+      let total = 0;
+      for (let col = 8; col <= 12; col++) {
+        total += columnCoverage(centre - tickW / 2, centre + tickW / 2, col);
+      }
+      expect(total).toBeCloseTo(tickW, 10);
+    }
+    // A 1 CSS px bar always leaves one column fully covered, so sub-pixel position lives in the
+    // two *edge* fractions: shifting the centre moves ink from one edge column to the other.
+    const inkInLeadingColumn = (centre: number) =>
+      columnCoverage(centre - tickW / 2, centre + tickW / 2, 9);
+    expect(inkInLeadingColumn(10.2)).toBeCloseTo(0.625, 10);
+    expect(inkInLeadingColumn(10.4)).toBeCloseTo(0.425, 10);
+    // Tie the mirror to the shader: these are the FS lines `columnCoverage` reproduces, so a
+    // change to the clip or the subtraction breaks the test instead of silently drifting.
+    expect(shaderSrc).toMatch(/float lPx = max\(l, vScreenPos\.x - 0\.5\);/);
+    expect(shaderSrc).toMatch(/float rPx = min\(r, vScreenPos\.x \+ 0\.5\);/);
+    expect(shaderSrc).toMatch(/float hCoverage = rPx - lPx;/);
+
+    // Durables keep the same identity over their exact extended span.
+    let durableInk = 0;
+    for (let col = 9; col <= 14; col++) durableInk += columnCoverage(10.2, 13.7, col);
+    expect(durableInk).toBeCloseTo(13.7 - 10.2, 10);
+
+    // Premultiplied: rgb scales by the tick alpha only (uColor.xyz already carries uColor.a),
+    // alpha carries uColor.a * tickK * cov.
+    expect(shaderSrc).toMatch(/cov \* mix\(1\.0, tickK, vTick\)/);
+    expect(shaderSrc).toMatch(/uColor\.a \* tickK \* cov/);
+    expect(shaderSrc).not.toMatch(/uColor\.a \* tickK, vTick/);
+    // Durables keep the pre-tick sub-pixel snap (continuous centre on a 1/2 px grid).
+    expect(shaderSrc).toMatch(/extW < 1\.0/);
+    expect(shaderSrc).toMatch(/screenL = c - 0\.5;/);
+    // Blend is chosen per row: additive for durable-only rows, source-over for tick rows.
+    expect(webglSrc).toMatch(/tickRow/);
+    expect(webglSrc).toMatch(/setRowBlend/);
+    // The blend cache must be updated by the same setter: a raw blendFuncSeparate inside the row
+    // loop would desync it (the restore would then early-return and leave the wrong mode).
+    expect(webglSrc).toMatch(/setRowBlend\(true\)/);
+    expect(shaderSrc).not.toMatch(/uUseCountMetric/);
+    expect(shaderSrc).not.toMatch(/vStippleAlt/);
+    expect(shaderSrc).not.toMatch(/uDensityCap/);
+    expect(shaderSrc).not.toMatch(/aHit/);
+    // Canvas keeps the stipple constant; the WebGL shader must not read it.
+    expect(thinEventAlternateFactor).toBe(TICK_ALTERNATE_FACTOR);
   });
 
-  it('PR-RENDER-065: duration-0 ticks do not merge into continuous time coverage (#205)', async () => {
-    // Sub-ns ICACHE spacing (~0.606ns). A ≥1ns encode pair overlaps neighbors into one slab.
-    const spacing = 0.606;
-    const starts = Array.from({ length: 40 }, (_, i) => 4300 + i * spacing);
-    const pairs = starts.map((t) => encodeIntervalPair(t, 0, 0));
-    for (const [a, b] of pairs) {
-      expect(b).toBeGreaterThan(a);
-      // Next-float32 only — nowhere near 1ns, so neighbors stay disjoint in time.
-      expect(b - a).toBeLessThan(spacing);
-      expect(b).toBe(nextFloat32Up(a));
+  it('PR-RENDER-065: duration-0 encodes a degenerate pair; durables keep a width (#205)', () => {
+    // Tick width is not encoded: the vertex shader detects the degenerate pair and paints a
+    // fixed-width bar, so the pair must not depend on the timestamp magnitude / float32 ULP.
+    for (const base of [0, 4300, 10_000_000, 1e9]) {
+      for (const t of [base, base + 0.606, base + 0.606 * 39]) {
+        const [a, b] = encodeIntervalPair(t, 0, 0);
+        expect(a).toBe(b);
+      }
     }
-    // Encoded union must not cover the whole cluster (would paint as one gray bar).
-    let covered = 0;
-    let cursor = -Infinity;
-    for (const [a, b] of pairs) {
-      if (b <= cursor) continue;
-      covered += b - Math.max(a, cursor);
-      cursor = b;
-    }
-    const span = starts[starts.length - 1]! - starts[0]!;
-    expect(covered).toBeLessThan(span * 0.05);
-
-    // From 2^23 ns the float32 ulp is ≥1 ns. Next-up pairs would overlap
-    // 0.606 ns ticks into a slab; those pairs stay degenerate instead.
-    const far = Array.from({ length: 40 }, (_, i) => 10_000_000 + i * spacing);
-    for (const t of far) {
-      const [a, b] = encodeIntervalPair(t, 0, 0);
-      expect(b).toBe(a);
-    }
-
-    // Positive-duration collapse path is unchanged (≥1ns nudge when float32 merges ends).
-    const base = 1_000_000_000;
-    const [, posEnd] = encodeIntervalPair(base + 100, 1, base);
-    const [posStart] = encodeIntervalPair(base + 100, 1, base);
-    expect(posEnd - posStart).toBeGreaterThanOrEqual(1);
-
-    // Same encoded x collapses to one quad; the hit count is the stack. Distinct x stays 1.
-    const farPairs = far.flatMap((t) => encodeIntervalPair(t, 0, 0));
-    const stacked = collapseSameXTicks(farPairs);
-    expect(stacked.hits.reduce((sum, hit) => sum + hit, 0)).toBe(far.length);
-    expect(stacked.pairs.length / 2).toBeLessThan(far.length);
-    expect(stacked.hits.some((hit) => hit > 1)).toBe(true);
-    const nearPairs = starts.flatMap((t) => encodeIntervalPair(t, 0, 0));
-    const distinct = collapseSameXTicks(nearPairs);
-    expect(distinct.pairs).toEqual(nearPairs);
-    expect(distinct.hits.every((hit) => hit === 1)).toBe(true);
-    expect(collapseSameXTicks([0, 10, 10, 20])).toEqual({ pairs: [0, 10, 10, 20], hits: [1, 1] });
-    expect(collapseSameXTicks([5, 5, 5, 5, 6, 6])).toEqual({ pairs: [5, 5, 6, 6], hits: [2, 1] });
+    // Durables must stay distinguishable from a tick: a duration below the float32 ULP of the
+    // timestamp still gets the >= 1 ns nudge, so the pair never collapses.
+    const [a, b] = encodeIntervalPair(10_000_000, 0.1, 0);
+    expect(b).toBeGreaterThan(a);
+    expect(b - a).toBeGreaterThanOrEqual(1);
   });
 
   it('PR-RENDER-066: dense ticks use continuous density LOD with similarity alternate (#205)', async () => {
@@ -1712,7 +1688,8 @@ describe('PR-RENDER: lane chrome color', () => {
     // WebGL: single additive mesh (no tickChunks / density VBO rebuild).
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    expect(webglSrc).toMatch(/createChunksFromPairs\(gl, pairs, collapsed\?\.hits\)/);
+    expect(webglSrc).toMatch(/createChunksFromPairs\(gl, pairs\)/);
+    expect(webglSrc).not.toMatch(/collapsed\?\.hits/);
     expect(webglSrc).not.toMatch(/tickChunks/);
     expect(webglSrc).not.toMatch(/rebuildTickLodMeshes/);
     expect(webglSrc).not.toMatch(/createDensityChunksFromMarks/);
@@ -1736,6 +1713,27 @@ describe('PR-RENDER: lane chrome color', () => {
     expect(densityMarks).not.toMatch(/eventPaintRect/);
     expect(canvasSrc).not.toMatch(/TICK_DENSITY_BAND_SCALE/);
     expect(canvasSrc).not.toMatch(/partitionTickLodByRuns/);
+
+    // 2-point zoom-adaptive density cap (Canvas only now): wide median -> cap=1 at the
+    // median gap. ~10 events per ref column at W=1024 over [0,100] (gap 0.01, dtWide~0.0977).
+    const dense = Array.from({ length: 10_001 }, (_, i) => i * 0.01);
+    const densCap = buildTickDensityCap(dense, 0, 100);
+    expect(densCap.dtOne).toBeCloseTo(0.01, 5);
+    expect(densCap.capWide).toBeGreaterThan(1);
+    expect(sampleTickDensityCap(densCap, densCap.dtWide)).toBeCloseTo(densCap.capWide, 5);
+    expect(sampleTickDensityCap(densCap, densCap.dtOne)).toBe(1);
+    const midDt = Math.exp(0.5 * (Math.log(densCap.dtWide) + Math.log(densCap.dtOne)));
+    const midCap = sampleTickDensityCap(densCap, midDt);
+    expect(midCap).toBeGreaterThan(1);
+    expect(midCap).toBeLessThan(densCap.capWide);
+    // Wider than the 1024-column anchor: the cap keeps growing (a frozen capWide clips white).
+    const wideDt = densCap.dtWide * 4;
+    const wideCap = sampleTickDensityCap(densCap, wideDt);
+    const logWide = Math.log(densCap.dtWide);
+    const logOne = Math.log(densCap.dtOne);
+    const wideT = (logWide - Math.log(wideDt)) / (logWide - logOne);
+    expect(wideCap).toBeCloseTo(Math.exp((1 - wideT) * Math.log(densCap.capWide)), 5);
+    expect(wideCap).toBeGreaterThan(densCap.capWide * 2);
   });
 
   it('PR-RENDER-036: ClearType label backdrop matches the fill and mutes to gray', async () => {
@@ -1884,7 +1882,7 @@ describe('PR-RENDER: SwimlaneRenderer surface', () => {
   it('WebGL keeps search alpha and selection muting in separate layers', async () => {
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    expect(webglSrc).toContain('const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}`;');
+    expect(webglSrc).toContain('const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}|${fill}`;');
     expect(webglSrc).toMatch(/byKey\.get\(key\)/);
   });
 });
@@ -2287,5 +2285,79 @@ describe('PR-RENDER: collapsed-group summary events', () => {
     expect(webglSrc).toMatch(/drawChunkQuads\(/);
     expect(webglSrc).toMatch(/pairOffset/);
     expect(webglSrc).toMatch(/quadStarts/);
+  });
+
+  it('PR-RENDER-070: ICACHE_MISS ticks paint red on a separate mesh over hits (#291)', async () => {
+    // Layout color: misses get the red accent; hits keep the ICACHE_READ lane blue.
+    const model: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [
+            {
+              id: 't',
+              name: 'ICACHE_READ',
+              events: [
+                { id: 'hit', name: 'ICACHE_HIT', startTime: 10, duration: 0 },
+                { id: 'miss', name: 'ICACHE_MISS', startTime: 20, duration: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const layout = rebuildLayout(model);
+    expect(layout.eventsById.get('miss')!.color).toBe(ICACHE_MISS_COLOR);
+    expect(layout.eventsById.get('hit')!.color).toBe(colorForThread('ICACHE_READ'));
+    expect(layout.lanes[0]!.color).toBe(colorForThread('ICACHE_READ'));
+    expect(isIcacheMissEvent('ICACHE_MISS')).toBe(true);
+    expect(isIcacheMissEvent('icache_miss')).toBe(true);
+    expect(isIcacheMissEvent('ICACHE_HIT')).toBe(false);
+
+    // Sparse chunk culling maps the visible global pair range through sorted pairIndices.
+    const sparse = [0, 3, 7, 10];
+    expect(drawChunkIndicesRange(sparse, 2, 8)).toEqual({ count: 12, byteOffset: 12 });
+    expect(drawChunkIndicesRange(sparse, 4, 11)).toEqual({ count: 12, byteOffset: 24 });
+    expect(drawChunkIndicesRange(sparse, 4, 7)).toBeNull();
+    expect(drawChunkIndicesRange(sparse, -5, 100)).toEqual({ count: 24, byteOffset: 0 });
+
+    // WebGL: hits + durables stay on the base mesh; misses are a separate red mesh drawn after
+    // the base (and after keep-bright overlays), using the same tick-row blend/alpha.
+    const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
+      .default as string;
+    const rebuild = classMethodBody(webglSrc, 'rebuildMeshes');
+    expect(rebuild).toMatch(/isIcacheMissEvent\(item\.event\.name\)/);
+    expect(rebuild).toMatch(/missPairs/);
+    expect(rebuild).toMatch(/missChunks:/);
+    expect(rebuild).toMatch(/createChunksFromPairs\(gl, missPairs\)/);
+    expect(rebuild).toMatch(/missQuadStarts:/);
+    expect(webglSrc).toMatch(/pairIndices = indices\.slice/);
+    expect(webglSrc).toMatch(/drawChunkIndicesRange\(chunk\.pairIndices, lo, hi\)/);
+    const renderBody = classMethodBody(webglSrc, 'render');
+    expect(renderBody).toMatch(/overlappingEncodedRange\(row\.missQuadStarts/);
+    const baseAt = renderBody.indexOf('drawChunks(row.chunks');
+    const liftAt = renderBody.indexOf('drawChunks(row.liftChunks');
+    const missAt = renderBody.indexOf('drawChunks(row.missChunks');
+    expect(baseAt).toBeGreaterThanOrEqual(0);
+    expect(liftAt).toBeGreaterThan(baseAt);
+    expect(missAt).toBeGreaterThan(liftAt);
+    expect(renderBody).toMatch(/ICACHE_MISS_COLOR/);
+    const split = classMethodBody(webglSrc, 'rebuildEmphasisSplit');
+    expect(split).toMatch(/Number\(a\.miss\) - Number\(b\.miss\)/);
+    expect(split).toMatch(/fill\}`/);
+
+    // Canvas dense tick path paints hits first and red misses after.
+    const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
+      .default as string;
+    expect(canvasSrc).toMatch(/isIcacheMissEvent\(item\.event\.name\)/);
+    expect(canvasSrc).toMatch(/paintClass\(hits, lane\.color\)/);
+    expect(canvasSrc).toMatch(/paintClass\(misses, ICACHE_MISS_COLOR\)/);
+    expect(canvasSrc.indexOf('paintClass(hits')).toBeLessThan(canvasSrc.indexOf('paintClass(misses'));
+    // Layout is the single source of the per-event accent.
+    const layoutSrc = (await import('../../src/swimlane/layout.ts?raw')).default as string;
+    expect(layoutSrc).toMatch(/isIcacheMissEvent\(ev\.name\) \? ICACHE_MISS_COLOR : color/);
   });
 });

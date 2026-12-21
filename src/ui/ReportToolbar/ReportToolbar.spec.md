@@ -101,7 +101,7 @@ Source: [`v930/entry`](../../../docs/ui/source/930/EntryPoint/screenshot.png) (c
 |-------|--------|
 | Container | Single control, height `28px`, `border-radius: 4px`, bg `--pr-toolbar-pill-fill` (`#363636` dark / `#FFFFFF` light) |
 | Zoom out / in | `zoom-out` / `zoom-in` design icons — magnifying glass with − / + inside (not bare ± text); `16×16`, color `--pr-toolbar-zoom-ink` |
-| Buttons | Transparent, no separate square border; padding `4px 6px` |
+| Buttons | Transparent, no separate square border; padding `4px 6px`; hover ink `--pr-toolbar-zoom-hover-ink` (`#FFFFFF` dark / `#2D70E3` light) |
 | Slider | Width ~`100px`; track height `2px`; filled (left) `--pr-toolbar-zoom-fill` (`#FFFFFF` dark / `#317AF7` light); unfilled `--pr-zoom-track`; thumb `10px` circle `--pr-toolbar-zoom-thumb` |
 | Gap | `4px` between icon / slider / icon inside pill |
 
@@ -248,6 +248,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 38. **PR-TOOLBAR-041** — The compare chrome reuses the Timeline band: `60px` tall with `padding: 8px`, `border-bottom: 1px solid --pr-chrome-edge`, no inset top line, corner wash visible, toolbar gap `8px`. The compare left group is a `flex` row with an `8px` gap (title → shared field), title `--pr-text` at weight `400`, exit label `--pr-text-muted`. The report and operator selects sit in one `.pr-compare__field` (`28px`, radius `4px`, `--pr-compare-field-fill`) with visible `Report:` / `Operator:` captions (`--pr-text-muted`), matching the aside baseline row. The compare search pill reuses the Timeline tokens (`190px`, radius `4px`, `32px` text inset, icon `16px` at `10px`, placeholder `--pr-toolbar-placeholder`), and compare action icons keep the `6px` base radius with `8px` gaps. Exit box, labels, status bar, and the tab-strip operator selector (x `8` in both tabs) are unchanged.
 39. **PR-TOOLBAR-042** — Picking a report emits `update:primaryBaselineId` with that baseline id; the root switches the right pane and resets the operator to the new baseline's default. Picking an operator emits `update:compareOperatorId` and swaps only the right pane. Long labels shrink with an ellipsis inside the left group before the right action group wraps, so no compare control overlaps or clips at 640–1920px.
 40. **PR-TOOLBAR-043** — On the Source tab the compare entry is always rendered: `disabled` when `compareAvailable` is false and enabled otherwise. The disabled state is greyed (`opacity: 0.45`, `cursor: default`) and its hover does not change the background.
+41. **PR-TOOLBAR-044** — Zoom ± hover ink is `--pr-toolbar-zoom-hover-ink` (`#FFFFFF` dark / `#2D70E3` light); 打开CANNWork hover fill is `--pr-toolbar-cannwork-hover-fill` (`rgba(255,255,255,0.08)` dark / `#E8F0FE` light).
 
 ## Edge Cases
 

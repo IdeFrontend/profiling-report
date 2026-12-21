@@ -2998,6 +2998,16 @@ describe('StatsAside', () => {
     };
   }
 
+  it('PR-STATS-072: baseline step buttons keep the dark #222121 fill', async () => {
+    const src = (await import('./StatsAside.vue?raw')).default as string;
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(src).toMatch(/\.pr-aside__baseline-step\s*\{[^}]*background:\s*var\(--pr-aside-step-fill/s);
+    expect(tokens).toMatch(/--pr-aside-step-fill:\s*#222121/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-aside-step-fill:\s*#f3f3f3/);
+  });
+
   it('PR-STATS-052: the comparison bar renders only with comparison rows', () => {
     // No baselines at all → no row, no dropdowns (UI-63 resolved: hide).
     const plain = mount(StatsAside, { props: { report: report({ summary: { pid: '9' } }) } });

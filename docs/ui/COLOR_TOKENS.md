@@ -87,7 +87,10 @@ Duration / overview-cube / bandwidth fills stay theme-invariant (`--pr-color-dur
 | `--pr-toolbar-input-ink` / `--pr-toolbar-placeholder` | `#E0E0E0` / `#808080` | `#191919` / `#999999` | Search text |
 | `--pr-toolbar-zoom-fill` | `#FFFFFF` | `#317AF7` | Filled zoom track (readable on light grey) |
 | `--pr-toolbar-zoom-thumb` / `--pr-toolbar-zoom-ink` | `#C8C8C8` | `#777777` | Thumb + ± icons |
+| `--pr-toolbar-zoom-hover-ink` | `#FFFFFF` | `#2D70E3` | Zoom ± hover ink (dark stays white; light uses the active-icon blue) |
+| `--pr-toolbar-cannwork-hover-fill` | `rgba(255,255,255,0.08)` | `#E8F0FE` | 打开CANNWork hover fill |
 | `--pr-toolbar-field-fill` | `#404040` | `#F3F3F3` | Display-control inputs |
+| `--pr-aside-step-fill` | `#222121` | `#F3F3F3` | Baseline comparison `+` / `−` step buttons |
 | Zoom track unfilled | `--pr-zoom-track` | `--pr-zoom-track` | Right of thumb |
 | `--pr-src-bar-fill` | `#3F64AE` | `#BBD6FF` | Source metrics countBar / bar fill (1230 LightTheme_SourceCode) |
 | SIMD Stall Sampling segments | fixed hues | fixed hues | `SIMD_STALL_SEGMENT_COLORS` / [UI-69](../context/decisions/UI.md) |
@@ -163,7 +166,8 @@ Leaf interval fills still follow `LANE_COLOR_HEX` / `LANE_COLOR_HEX_LIGHT` via `
 | `mov` / `transfer` | `#B868F8` | Purple blocks (e.g. `MOV_OUT_TO_L1_*`) |
 | `mov-muted` | `#6058A8` | Darker purple variant |
 | `cube-lane` | `#3860A8` | Blue cube/instruction bands on timeline |
-| `icache-read` | `#3D64AD` | Chrome Trace `ICACHE_READ` lane (instruction-cache read ticks; same slate as heatmap “used”) |
+| `icache-read` | `#3D64AD` | Chrome Trace `ICACHE_READ` lane (instruction-cache read ticks; same slate as heatmap "used") |
+| `icache-miss` | `#E7434A` | Chrome Trace `ICACHE_MISS` ticks: red accent drawn over the lane's hit mesh (#291) |
 | `icache-slot` | `#6B5B9A` | Chrome Trace `ICACHE_SLOT` lane (indigo-mauve sibling; distinct from mov purple) |
 | `aten` / `mixed` | striped blue/green | Aten-style labels — prefer `cube-lane` + `scalar` stripe in renderer |
 
@@ -212,6 +216,7 @@ Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/Mem
   --pr-color-fixp: #586c0c;
   --pr-color-scalar: #1a743e;
   --pr-color-icache-read: #3d64ad;
+  --pr-color-icache-miss: #e7434a;
   --pr-color-icache-slot: #6b5b9a;
   --pr-color-mov: #b868f8;
   --pr-color-overview-cube: #3078f0;

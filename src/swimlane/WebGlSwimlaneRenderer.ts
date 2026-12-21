@@ -30,6 +30,7 @@ import {
   overlappingLaneRange,
   overlappingEncodedRange,
   drawChunkQuadRange,
+  drawChunkIndicesRange,
   visibleIndexRange,
   collapseTweenOverlapsBands,
   eventScreenRect,
@@ -42,21 +43,34 @@ import {
   selectionMutedFill,
   selectionMutedLabel,
   summaryEventFill,
-  buildTickDensityCap,
-  sampleTickDensityCap,
   snapEventRect,
   type CollapseAnimState,
   type CollapseTransform,
   type FlatLane,
   type LaidOutEvent,
   type SwimlaneLayout,
-  type TickDensityCap,
 } from './layout';
-import { eventFill, labelColorOn, type LaneColorTheme } from '../domain/laneColors';
+import {
+  eventFill,
+  ICACHE_MISS_COLOR,
+  isIcacheMissEvent,
+  labelColorOn,
+  type LaneColorTheme,
+} from '../domain/laneColors';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint, glLinkTime, type DependencyLink } from './dependencyLinks';
-import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx } from './shaders';
+import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx, tickAlphaMax, tickBand } from './shaders';
 import { TextAtlas, EVENT_LABEL_FONT_CSS_PX } from './textAtlas';
 import { CHROME_DARK, type ChromeTheme } from '../ui/chromeTheme';
+
+/**
+ * [debug] Log the visual time window on every zoom / pan (dev switch; set to false to silence).
+ * One line per changed window, raw doubles so the console keeps full precision:
+ *   [swimlane:view] zoom 1.15 | startNs .. endNs spanNs .. | nsPerDevicePx .. | dpr .. devW ..
+ *   | busiest <lane> ticksInView .. spacingDevicePx ..
+ * `spacingDevicePx` is the mean distance between the busiest lane's duration-0 events in device
+ * px: below 1 means several ticks per pixel (dense band), above 1 means individual columns.
+ */
+const debugSwimlaneWindow = true;
 
 interface GlProgram {
   program: WebGLProgram;
@@ -69,9 +83,9 @@ interface GlProgram {
   uRR: WebGLUniformLocation | null;
   uExtendParameters: WebGLUniformLocation | null;
   uSrcOver: WebGLUniformLocation | null;
-  uUseCountMetric: WebGLUniformLocation | null;
-  uStipplePeriod: WebGLUniformLocation | null;
-  uDensityCap: WebGLUniformLocation | null;
+  uTickBand: WebGLUniformLocation | null;
+  uTickAlphaMax: WebGLUniformLocation | null;
+  uTickWidthPx: WebGLUniformLocation | null;
 }
 
 interface MeshChunk {
@@ -82,6 +96,11 @@ interface MeshChunk {
   /** First quad index in the parent start-sorted pair list. */
   pairOffset: number;
   pairCount: number;
+  /**
+   * Global pair index per local quad for a sparse subset mesh; sorted ascending. When set,
+   * culling maps the visible pair range through these indices instead of `pairOffset`.
+   */
+  pairIndices?: readonly number[];
 }
 
 interface EmphasisLayer {
@@ -137,14 +156,20 @@ interface SubRowMesh {
   y: number;
   /** Start-sorted encoded interval starts (same origin as `encodeIntervalPair`). */
   quadStarts: Float32Array;
-  /** All events (including duration-0) — additive blend; metric from lane `useCountMetric`. */
+  /** Base events (hits + durables, one quad each); ICACHE_MISS ticks live in `missChunks`. */
   chunks: MeshChunk[];
+  /** ICache miss ticks: a separate red mesh drawn over the hit mesh in the same row pass (#291). */
+  missChunks: MeshChunk[] | null;
+  /** Start-sorted encoded starts for `missChunks` (miss-only tick stream, for culling). */
+  missQuadStarts: Float32Array | null;
   /** When search is active: per-emphasis mesh layers (Canvas parity). */
   emphasisLayers: EmphasisLayer[] | null;
   /** Dep-neighbor intervals drawn over a muted base mesh (resting lane color). */
   brightChunks: MeshChunk[] | null;
   /** Selected / multi intervals: selected-state fill (overlay no longer 2D-lifts the set). */
   liftChunks: MeshChunk[] | null;
+  /** Row carries duration-0 ticks, so it needs the source-over (alpha-accumulating) pass. */
+  tickRow: boolean;
 }
 
 interface LaneMeshes {
@@ -152,30 +177,6 @@ interface LaneMeshes {
   rows: SubRowMesh[];
   /** Collapsed-folder summary lane: drawn source-over (exact color), never additive. */
   summary?: boolean;
-  /**
-   * Per-pipe brightness metric for SWIMLANE_FS: true → count-hit (tick-majority / tie),
-   * false → length AA (more durables than duration-0).
-   */
-  useCountMetric: boolean;
-  /** Zoom-adaptive thin-tick saturation (null when not count-metric). */
-  densityCap: TickDensityCap | null;
-}
-
-/**
- * Leaf-pipe brightness metric: count when duration-0 events are ≥ durables (tie → count);
- * length AA when durables strictly outnumber zero-width. Skips summary bars.
- */
-export function laneUsesCountMetric(
-  events: ReadonlyArray<{ event: { duration: number }; summary?: boolean }>,
-): boolean {
-  let durable = 0;
-  let zero = 0;
-  for (const item of events) {
-    if (item.summary) continue;
-    if (item.event.duration === 0) zero++;
-    else durable++;
-  }
-  return !(durable > zero);
 }
 
 function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -201,7 +202,6 @@ function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): 
   gl.bindAttribLocation(program, 0, 'aPos');
   if (vsSrc.includes('aTex')) gl.bindAttribLocation(program, 1, 'aTex');
   if (vsSrc.includes('aData')) gl.bindAttribLocation(program, 2, 'aData');
-  if (vsSrc.includes('aHit')) gl.bindAttribLocation(program, 3, 'aHit');
   gl.linkProgram(program);
   gl.deleteShader(vs);
   gl.deleteShader(fs);
@@ -224,9 +224,9 @@ function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): 
     uRR: gl.getUniformLocation(program, 'uRR'),
     uExtendParameters: gl.getUniformLocation(program, 'uExtendParameters'),
     uSrcOver: gl.getUniformLocation(program, 'uSrcOver'),
-    uUseCountMetric: gl.getUniformLocation(program, 'uUseCountMetric'),
-    uStipplePeriod: gl.getUniformLocation(program, 'uStipplePeriod'),
-    uDensityCap: gl.getUniformLocation(program, 'uDensityCap'),
+    uTickBand: gl.getUniformLocation(program, 'uTickBand'),
+    uTickAlphaMax: gl.getUniformLocation(program, 'uTickAlphaMax'),
+    uTickWidthPx: gl.getUniformLocation(program, 'uTickWidthPx'),
   };
 }
 
@@ -281,8 +281,8 @@ function linkTextProgram(gl: WebGL2RenderingContext, fsSrc: string): TextProgram
 }
 
 /**
- * Sudu setVbSquareWithGaps: 6 floats/vertex — adds gapPrev,gapNext per vertex (aData).
- * `stacked` writes a 7th float (`aHit`) so one quad can carry a same-x tick count.
+ * Sudu setVbSquareWithGaps: 6 floats/vertex - adds gapPrev,gapNext per vertex (aData).
+ * 6 floats per vertex: pos, uv, data. Tick-ness is derived from a degenerate pair, not a flag.
  */
 export function setVbSquareWithGaps(
   p: number,
@@ -291,10 +291,8 @@ export function setVbSquareWithGaps(
   gapPrev: number,
   gapNext: number,
   vb: Float32Array,
-  hit = 1,
-  stacked = false,
 ): void {
-  const s = stacked ? 7 : 6;
+  const s = 6;
   const write = (vertex: number, x: number, y: number, texX: number, texY: number) => {
     const o = p + vertex * s;
     vb[o] = x;
@@ -303,7 +301,6 @@ export function setVbSquareWithGaps(
     vb[o + 3] = texY;
     vb[o + 4] = gapPrev;
     vb[o + 5] = gapNext;
-    if (stacked) vb[o + 6] = hit;
   };
   // x1,-1, x0,1 | x1,1, x0,1 | x0,-1, x1,0 | x0,1, x1,0
   write(0, x1, -1, x0, 1);
@@ -313,40 +310,11 @@ export function setVbSquareWithGaps(
 }
 
 /**
- * Merge consecutive degenerate pairs that share one float32 x into one quad.
- * Positive-width intervals stay separate. `hits[i]` is how many events that quad stands for.
- * ponytail: consecutive equals only. A non-degenerate pair between two same-x ticks keeps both.
- */
-export function collapseSameXTicks(pairs: readonly number[]): { pairs: number[]; hits: number[] } {
-  const outPairs: number[] = [];
-  const hits: number[] = [];
-  const n = pairs.length / 2;
-  for (let i = 0; i < n; i++) {
-    const a = pairs[i * 2]!;
-    const b = pairs[i * 2 + 1]!;
-    const prev = hits.length - 1;
-    if (
-      prev >= 0 &&
-      a === b &&
-      a === outPairs[prev * 2] &&
-      outPairs[prev * 2] === outPairs[prev * 2 + 1]
-    ) {
-      hits[prev] = hits[prev]! + 1;
-      continue;
-    }
-    outPairs.push(a, b);
-    hits.push(1);
-  }
-  return { pairs: outPairs, hits };
-}
-
-/**
  * Build a swimlane mesh chunk from `pairs` (full lane of [x0,x1] intervals in event coords,
  * relative to timeBase), starting at pair offset `off`. Gaps are read straight from `pairs` via
  * the global index (`eventGapPrev` / `eventGapNext`) — no per-chunk copy or gap array is made,
  * so the only allocations are the vertex/index buffers themselves. The 6-float vertex format
- * (pos, uv, data) enables branchless extension in the vertex shader. A same-x tick stack adds
- * a 7th float (`aHit`); other quads leave that attrib disabled (generic value 1).
+ * (pos, uv, data) enables branchless extension in the vertex shader.
  *
  */
 function createChunk(
@@ -355,11 +323,9 @@ function createChunk(
   off: number,
   pairCount: number,
   indexAt: (i: number) => number = (i) => off + i,
-  hits?: number[],
 ): MeshChunk {
   const numSquares = Math.min(pairCount, MAX_QUADS_PER_MESH);
-  const stacked = hits != null;
-  const floatsPerVert = stacked ? 7 : 6;
+  const floatsPerVert = 6;
   const vb = new Float32Array(numSquares * floatsPerVert * 4);
   const ib = new Uint16Array(numSquares * 6);
   for (let i = 0; i < numSquares; i++) {
@@ -371,8 +337,6 @@ function createChunk(
       eventGapPrev(pairs, gi),
       eventGapNext(pairs, gi),
       vb,
-      stacked ? hits[gi]! : 1,
-      stacked,
     );
     const n = i * 4;
     const p = i * 6;
@@ -399,10 +363,6 @@ function createChunk(
   gl.vertexAttribPointer(1, 2, gl.FLOAT, false, strideBytes, 8);
   gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(2, 2, gl.FLOAT, false, strideBytes, 16);
-  if (stacked) {
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, strideBytes, 24);
-  }
 
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ib, gl.STATIC_DRAW);
@@ -455,14 +415,12 @@ export function eventGapNext(pairs: number[], gi: number): number {
 function createChunksFromPairs(
   gl: WebGL2RenderingContext,
   pairs: number[],
-  hits?: number[],
 ): MeshChunk[] {
   const chunks: MeshChunk[] = [];
   const totalPairs = pairs.length / 2;
-  const stacked = hits != null && hits.some((h) => h > 1);
   for (let off = 0; off < totalPairs; off += MAX_QUADS_PER_MESH) {
     const count = Math.min(MAX_QUADS_PER_MESH, totalPairs - off);
-    chunks.push(createChunk(gl, pairs, off, count, (i) => off + i, stacked ? hits : undefined));
+    chunks.push(createChunk(gl, pairs, off, count, (i) => off + i));
   }
   return chunks;
 }
@@ -477,7 +435,9 @@ function createChunksFromIndices(
   const total = indices.length;
   for (let off = 0; off < total; off += MAX_QUADS_PER_MESH) {
     const count = Math.min(MAX_QUADS_PER_MESH, total - off);
-    chunks.push(createChunk(gl, pairs, off, count, (i) => indices[off + i]!));
+    const chunk = createChunk(gl, pairs, off, count, (i) => indices[off + i]!);
+    chunk.pairIndices = indices.slice(off, off + count);
+    chunks.push(chunk);
   }
   return chunks;
 }
@@ -546,7 +506,9 @@ function drawChunkQuads(
   hi: number,
 ): void {
   for (const chunk of chunks) {
-    const range = drawChunkQuadRange(chunk.pairOffset, chunk.pairCount, lo, hi);
+    const range = chunk.pairIndices
+      ? drawChunkIndicesRange(chunk.pairIndices, lo, hi)
+      : drawChunkQuadRange(chunk.pairOffset, chunk.pairCount, lo, hi);
     if (!range) continue;
     gl.bindVertexArray(chunk.vao);
     gl.drawElements(gl.TRIANGLES, range.count, gl.UNSIGNED_SHORT, range.byteOffset);
@@ -558,6 +520,23 @@ function drawChunkQuads(
  * Draws uniform lane backgrounds, row dividers, rounded coverage-AA interval fills, and instanced
  * dependency polylines. Labels/selection use overlay.
  */
+/** [debug] Per-lane duration-0 timestamps, used by the view logging above. */
+function collectLaneTickStats(layout: SwimlaneLayout): { name: string; times: number[] }[] {
+  const byLane = new Map<number, number[]>();
+  for (const ev of layout.events) {
+    if (ev.event.duration !== 0 || ev.summary) continue;
+    const list = byLane.get(ev.laneIndex) ?? [];
+    list.push(ev.event.startTime);
+    byLane.set(ev.laneIndex, list);
+  }
+  const out: { name: string; times: number[] }[] = [];
+  for (const [laneIndex, times] of byLane) {
+    const lane = layout.lanes[laneIndex];
+    out.push({ name: lane ? lane.thread.name : String(laneIndex), times });
+  }
+  return out;
+}
+
 export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   private canvas: HTMLCanvasElement | null = null;
   private gl: WebGL2RenderingContext | null = null;
@@ -722,7 +701,61 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   }
 
   setView(view: SwimlaneViewWindow): void {
+    const prev = this.view;
     this.view = { ...view };
+    // Guard at the call site: with the flag off this is one branch and no call.
+    if (debugSwimlaneWindow) this.debugLogView(prev, view);
+  }
+
+  /**
+   * [debug] Visual window on every zoom / pan, so a problematic zoom can be described exactly.
+   * Units: ns (model time), ms (relative to minTime = what the tooltip shows), device px.
+   * Suppresses identical windows (render() calls setView again with the same object).
+   */
+  private debugLogView(prev: SwimlaneViewWindow, next: SwimlaneViewWindow): void {
+    // No usable viewport yet (first setView can precede the resize) - nothing to interpret.
+    if (!(this.width > 0) || !(next.endTime > next.startTime)) return;
+    // Exact compare: an unchanged window is passed as the same numbers; any real zoom/pan moves.
+    if (prev.startTime === next.startTime && prev.endTime === next.endTime) return;
+    const span = next.endTime - next.startTime;
+    const prevSpan = prev.endTime - prev.startTime;
+    const devW = Math.max(1, this.width);
+    const nsPerDevicePx = span / devW;
+    const zoom = prevSpan > 0 && span > 0 ? prevSpan / span : 1;
+    const ticks = collectLaneTickStats(this.layout);
+    // Busiest duration-0 lane in view: tick count and mean spacing in device px.
+    // spacing < 1 -> several ticks per pixel (ladder regime), > 1 -> individual columns.
+    let busiest = { name: '', inView: 0, spacingPx: NaN };
+    for (const lane of ticks) {
+      let inView = 0;
+      for (const t of lane.times) if (t >= next.startTime && t <= next.endTime) inView++;
+      if (inView > busiest.inView) {
+        busiest = { name: lane.name, inView, spacingPx: inView > 1 ? devW / inView : NaN };
+      }
+    }
+    // Raw numbers, several args -> console keeps full double precision (no toFixed rounding).
+    console.log(
+      '[swimlane:view] zoom',
+      zoom,
+      '| startNs',
+      next.startTime,
+      'endNs',
+      next.endTime,
+      'spanNs',
+      span,
+      '| nsPerDevicePx',
+      nsPerDevicePx,
+      '| dpr',
+      this.dpr,
+      'devW',
+      devW,
+      '| busiest',
+      busiest.name || '-',
+      'ticksInView',
+      busiest.inView,
+      'spacingDevicePx',
+      busiest.spacingPx,
+    );
   }
 
   /** Overlay owns hover lift; keep the arg so hover-only calls no-op on `selectedId`. */
@@ -903,15 +936,18 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       this.drawSolidRect(solid, unit, 0, y + laneH - 1, devW, 1, [dr, dg, db], alpha * da);
     }
 
-    // Coverage-AA intervals (analytical X) — additive (ONE, ONE, ONE, ONE): the FS emits straight
-    // RGB × cov with alpha constant 1.0, so SRC_ALPHA ≡ ONE and each event adds full cov·dim·rgb.
-    // Safe because each sub-row mesh is mutually exclusive (multi-row layout); each device pixel
-    // accumulates the coverage of all events across lanes / sub-rows.
+    // Coverage-AA intervals (analytical X), one pass, one blend: premultiplied source-over.
+    // Durables emit alpha 0, so (ONE, ONE_MINUS_SRC_ALPHA) degenerates to the additive equation
+    // they always had (dst.rgb = src.rgb + dst.rgb) - non-zero-duration rendering is unchanged.
+    // Duration-0 ticks are the only quads with alpha > 0: the pass then attenuates what is
+    // beneath them, which is what makes a dense column converge to uTickBand instead of piling
+    // up to white. Both are clipped to their sub-row band (uYBounds), so a tick never touches a
+    // neighbouring lane, and within a sub-row events are horizontally exclusive by the layout
+    // contract. The mode is chosen per row, so a pipe (and even a row) may carry both kinds:
+    // a tick row composites source-over while its durables still emit alpha 0 (=> additive).
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(swim.program);
-    // Disabled aHit reads the generic value (initial 0 would drop every unstacked tick).
-    gl.vertexAttrib1f(3, 1);
     if (swim.uResolution) gl.uniform2f(swim.uResolution, devW, devH);
     // Extension params are CSS px (shaders.extendTargetSizeCss/extendMargin1Css/extendMargin2Css),
     // converted to device px (× dpr) so they track the browser's dpr; unless the uniform was
@@ -934,18 +970,32 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         rrSwitchThreshold * this.dpr,
       );
     if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 0);
-    if (swim.uUseCountMetric) gl.uniform1f(swim.uUseCountMetric, 0);
-    if (swim.uDensityCap) gl.uniform1f(swim.uDensityCap, 1);
-    // One CSS-px zebra stripe (round(dpr) device columns) so dense zoom-out packs stay readable.
-    if (swim.uStipplePeriod) gl.uniform1f(swim.uStipplePeriod, Math.max(1, Math.round(dpr)));
+    // Dense-column target brightness: overlapping bars converge to this instead of piling up.
+    if (swim.uTickBand) gl.uniform1f(swim.uTickBand, tickBand);
+    if (swim.uTickAlphaMax) gl.uniform1f(swim.uTickAlphaMax, tickAlphaMax);
+    // One CSS px wide tick bar in device px (unrounded: the FS anti-aliases the exact span).
+    if (swim.uTickWidthPx) gl.uniform1f(swim.uTickWidthPx, Math.max(1, dpr));
+
+    // Blend is chosen per row: durable-only rows keep the literal pre-tick additive mode,
+    // tick rows need source-over so their alphas accumulate. Cached to avoid redundant GL calls.
+    let blendOver = true;
+    const setRowBlend = (over: boolean): void => {
+      if (over === blendOver) return;
+      blendOver = over;
+      gl.blendFuncSeparate(
+        gl.ONE,
+        over ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE,
+        gl.ONE,
+        gl.ONE_MINUS_SRC_ALPHA,
+      );
+    };
 
     const muteRest =
       this.searchQuery.length === 0 && (this.selectedId != null || this.multiIds.size > 0);
     const mutedRgb = hexToRgb(selectionMutedFill(this.laneTheme));
+    const missRgb = hexToRgb(ICACHE_MISS_COLOR);
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);
-    // Column dt for density cap: device columns (matches WebGL paint).
-    const dtDevice = span / Math.max(devW, 1);
     // aPos times are relative to timeBase (see encodeIntervalPair).
     const sx = 2 / span;
     const px = -1 + (2 * (this.timeBase - this.view.startTime)) / span;
@@ -977,28 +1027,18 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
         gl.uniform4f(swim.uSizePos, sx, sy, px, py);
         if (swim.uYBounds) gl.uniform2f(swim.uYBounds, topSnapped, topSnapped + bandHSnapped);
-        if (swim.uUseCountMetric) {
-          gl.uniform1f(swim.uUseCountMetric, meshes.useCountMetric ? 1 : 0);
-        }
-        if (swim.uDensityCap) {
-          const dens =
-            meshes.densityCap != null ? sampleTickDensityCap(meshes.densityCap, dtDevice) : 1;
-          gl.uniform1f(swim.uDensityCap, dens);
-        }
 
-        // Summary always source-over. Count-metric resting: additive so N hits ≈ N/cap.
-        // Selection mute for count-metric: source-over muted gray (no additive-white mute).
-        // Light lane plane (#395): source-over for all leaf intervals — additive on white
-        // washes every pastel to white, so series only appear under the hover overlay.
         const mute = muteRest && !meshes.summary;
+        // Light lane plane (#395): durable fills are source-over so additive `bg + rgb`
+        // on white does not wash pastels. Tick rows keep uSrcOver=0 so density alpha
+        // still accumulates; the blend itself is source-over for ticks and light planes.
         const lightPlane = lanePlaneWantsSrcOver(this.chrome.laneFill);
-        const srcOverBase = !!(
-          meshes.summary ||
-          (meshes.useCountMetric && mute) ||
-          lightPlane
-        );
+        const srcOverFill = !!(meshes.summary || lightPlane);
+        const srcOverBase = srcOverFill && !row.tickRow;
+        // Summary bars, light planes, and tick rows composite; dark durable-only rows
+        // keep the pre-tick additive mode.
+        setRowBlend(srcOverFill || row.tickRow);
         if (srcOverBase) {
-          gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 1);
         }
 
@@ -1013,12 +1053,14 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           rgb: [number, number, number],
           dim: number,
           cullTime = false,
+          cullLo = qLo,
+          cullHi = qHi,
         ): void => {
           // Premul RGB × dim + alpha dim — matches Canvas globalAlpha on fills.
           const a = dim * laneAlpha;
           gl.uniform4f(swim.uColor, rgb[0] * a, rgb[1] * a, rgb[2] * a, a);
           if (cullTime) {
-            drawChunkQuads(gl, chunks, qLo, qHi);
+            drawChunkQuads(gl, chunks, cullLo, cullHi);
             return;
           }
           for (const chunk of chunks) {
@@ -1037,7 +1079,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           if (row.brightChunks || row.liftChunks) {
             // Src-over so keep-bright fills replace the muted bar (additive would double).
             if (!srcOverBase) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+              setRowBlend(true); // keep blendOver in sync - raw gl calls would desync it
               if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 1);
             }
             if (row.brightChunks) drawChunks(row.brightChunks, meshes.color, 1);
@@ -1045,14 +1087,21 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
               drawChunks(row.liftChunks, hexToRgb(eventFill(lane.color, 'selected')), 1);
             }
             if (!srcOverBase) {
-              gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);
+              setRowBlend(row.tickRow);
               if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 0);
             }
+          }
+          // ICache miss ticks: separate red mesh drawn over the hit/base mesh (#291). Same
+          // tick-row blend as the hits, with miss-only gaps for their own density alpha.
+          if (row.missChunks) {
+            const [mLo, mHi] = row.missQuadStarts
+              ? overlappingEncodedRange(row.missQuadStarts, viewStartRel, viewEndRel, maxDur)
+              : [0, 0];
+            drawChunks(row.missChunks, missRgb, 1, true, mLo, mHi);
           }
         }
 
         if (srcOverBase) {
-          gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);
           if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 0);
         }
       }
@@ -1208,7 +1257,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           ? selectionMutedFill(this.laneTheme)
           : lifted
             ? eventFill(item.color, 'selected')
-            : lane.color;
+            : item.color;
         const fill = hexToRgb(fillHex);
         const bg = lane.thread.id === this.hoveredLaneId ? laneHoverBg : laneBg;
         const srcOverBright = !hasSearch && (hasSelection || hasMulti);
@@ -1313,48 +1362,46 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       }
       // Folder lanes carry only summary bars — paint the whole mesh in the summary gray.
       const summary = allEvents.length > 0 && allEvents.every((e) => e.summary);
-      const useCountMetric = summary ? false : laneUsesCountMetric(allEvents);
       const rows: SubRowMesh[] = rowEvents.map((events, r) => {
         const raw: number[] = [];
         for (const item of events) {
           const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
           raw.push(a, b);
         }
-        // Same-x degenerate ticks are one quad; length-AA pipes keep one quad per event.
-        const collapsed = useCountMetric ? collapseSameXTicks(raw) : null;
-        const pairs = collapsed?.pairs ?? raw;
+        // One quad per event: density alpha (not a same-x count metric) keeps ticks readable.
+        const pairs = raw;
+        const hitIdx: number[] = [];
+        const missPairs: number[] = [];
+        events.forEach((item, i) => {
+          if (isIcacheMissEvent(item.event.name) && !item.summary) {
+            missPairs.push(raw[i * 2]!, raw[i * 2 + 1]!);
+          } else {
+            hitIdx.push(i);
+          }
+        });
+        // Miss ticks are their own tick stream: miss-to-miss gaps let an isolated miss inside a
+        // dense hit run still reach alphaMax and read red over the hit band (#291). Base hits
+        // keep the full-row pairs so their spacing/alpha is unchanged.
         return {
           y: lane.y + r * LANE_HEIGHT,
           quadStarts: encodedQuadStarts(pairs),
-          chunks: createChunksFromPairs(gl, pairs, collapsed?.hits),
+          missQuadStarts: missPairs.length > 0 ? encodedQuadStarts(missPairs) : null,
+          chunks:
+            missPairs.length === 0
+              ? createChunksFromPairs(gl, pairs)
+              : createChunksFromIndices(gl, pairs, hitIdx),
+          missChunks:
+            missPairs.length === 0 ? null : createChunksFromPairs(gl, missPairs),
           emphasisLayers: null,
           brightChunks: null,
           liftChunks: null,
+          tickRow: events.some((e) => e.event.duration === 0),
         };
       });
-      let densityCap: TickDensityCap | null = null;
-      if (useCountMetric) {
-        const tickTimes: number[] = [];
-        let tMin = Infinity;
-        let tMax = -Infinity;
-        for (const item of allEvents) {
-          if (item.summary || item.event.duration !== 0) continue;
-          const t = item.event.startTime;
-          tickTimes.push(t);
-          if (t < tMin) tMin = t;
-          if (t > tMax) tMax = t;
-        }
-        // Lane events are startTime-ordered; tickTimes preserves that.
-        if (tickTimes.length > 0 && Number.isFinite(tMin) && Number.isFinite(tMax)) {
-          densityCap = buildTickDensityCap(tickTimes, tMin, tMax);
-        }
-      }
       return {
         color: hexToRgb(summary ? summaryEventFill(this.laneTheme) : lane.color),
         rows,
         summary,
-        useCountMetric,
-        densityCap,
       };
     });
     this.rebuildEmphasisSplit();
@@ -1402,8 +1449,16 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         if (!row) continue;
         const byKey = new Map<
           string,
-          { rgb: [number, number, number]; dim: number; pairs: number[] }
+          { rgb: [number, number, number]; dim: number; miss: boolean; indices: number[] }
         >();
+        // Full-row pairs so every emphasis bucket keeps the row's real tick gaps (#291 / PR-RENDER-063).
+        const rowPairs: number[] = [];
+        const giById = new Map<string, number>();
+        for (const item of events) {
+          giById.set(item.id, rowPairs.length / 2);
+          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
+          rowPairs.push(a, b);
+        }
         for (const item of events) {
           if (item.summary) continue;
           const matches = !hasSearch || item.event.name.toLowerCase().includes(q);
@@ -1420,28 +1475,28 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
             : lifted
               ? eventFill(item.color, 'selected')
               : item.color;
-          const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}`;
+          const miss = isIcacheMissEvent(item.event.name);
+          const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}|${fill}`;
           let entry = byKey.get(key);
           if (!entry) {
-            entry = { rgb: hexToRgb(fill), dim: alpha, pairs: [] };
+            entry = { rgb: hexToRgb(fill), dim: alpha, miss, indices: [] };
             byKey.set(key, entry);
           }
-          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
-          entry.pairs.push(a, b);
+          entry.indices.push(giById.get(item.id)!);
         }
-        // Dimmer layers first so full-bright selection/matches paint on top. Rows with only
-        // summary bars keep the base mesh full-bright.
+        // Dimmer layers first so full-bright selection/matches paint on top; miss layers last
+        // among equal dims so red stays above hits. Rows with only summary bars keep the base
+        // mesh full-bright.
         row.emphasisLayers =
           byKey.size === 0
             ? null
             : [...byKey.values()]
-                .sort((a, b) => a.dim - b.dim)
-                .map(({ rgb, dim, pairs }) => {
-                  const collapsed = meshes.useCountMetric ? collapseSameXTicks(pairs) : null;
+                .sort((a, b) => a.dim - b.dim || Number(a.miss) - Number(b.miss))
+                .map(({ rgb, dim, indices }) => {
                   return {
                     rgb,
                     dim,
-                    chunks: createChunksFromPairs(gl, collapsed?.pairs ?? pairs, collapsed?.hits),
+                    chunks: createChunksFromIndices(gl, rowPairs, indices),
                   };
                 });
       }
@@ -1549,6 +1604,9 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     for (const lane of this.laneMeshes) {
       for (const row of lane.rows) {
         for (const c of row.chunks) this.deleteChunk(c);
+        if (row.missChunks) {
+          for (const c of row.missChunks) this.deleteChunk(c);
+        }
       }
     }
     this.laneMeshes = [];

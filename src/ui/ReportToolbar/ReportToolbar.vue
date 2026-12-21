@@ -1722,7 +1722,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-toolbar__cannwork:hover {
-  background: var(--pr-toolbar-icon-hover-fill, rgba(255, 255, 255, 0.08));
+  background: var(--pr-toolbar-cannwork-hover-fill, rgba(255, 255, 255, 0.08));
 }
 
 .pr-toolbar__zoom-btn {
@@ -1750,7 +1750,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-toolbar__zoom-btn:hover {
-  color: var(--pr-toolbar-icon-hover-ink, #2d70e3);
+  color: var(--pr-toolbar-zoom-hover-ink, #ffffff);
 }
 
 .pr-toolbar__slider {

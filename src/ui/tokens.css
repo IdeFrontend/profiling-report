@@ -37,6 +37,7 @@
   --pr-divider: #3a3a3a;
   /* Timeline ↔ stats aside seam — stronger than lane row dividers. */
   --pr-aside-seam: #3a3a3a;
+  --pr-aside-step-fill: #222121;
   /* Border roles: raised card, row separator, gutter divider. */
   --pr-border-card: #353535;
   --pr-border-separator: #2a2a2a;
@@ -73,6 +74,8 @@
   --pr-toolbar-zoom-ink: #c8c8c8;
   --pr-toolbar-zoom-thumb: #c8c8c8;
   --pr-toolbar-zoom-fill: #ffffff;
+  --pr-toolbar-zoom-hover-ink: #ffffff;
+  --pr-toolbar-cannwork-hover-fill: rgba(255, 255, 255, 0.08);
   --pr-toolbar-menu-border: #5e5e5e;
   --pr-toolbar-field-fill: #404040;
   --pr-toolbar-menu-hover: rgba(255, 255, 255, 0.1);
@@ -86,6 +89,7 @@
   --pr-color-fixp: #586c0c;
   --pr-color-scalar: #1a743e;
   --pr-color-icache-read: #3d64ad;
+  --pr-color-icache-miss: #e7434a;
   --pr-color-icache-slot: #6b5b9a;
   --pr-color-mov: #b868f8;
   /* Overview Cube stroke accent; other series strokes are computed in laneColors.ts. */
@@ -275,6 +279,7 @@
   --pr-divider: #eeeeee;
   /* 1230 报告统计 left edge — rgba(0,0,0,0.12), darker than lane seams. */
   --pr-aside-seam: rgba(0, 0, 0, 0.12);
+  --pr-aside-step-fill: #f3f3f3;
   --pr-border-card: #e0e0e0;
   --pr-border-separator: #eeeeee;
   --pr-border-gutter: #eeeeee;
@@ -309,6 +314,8 @@
   --pr-toolbar-zoom-ink: #777777;
   --pr-toolbar-zoom-thumb: #777777;
   --pr-toolbar-zoom-fill: #317af7;
+  --pr-toolbar-zoom-hover-ink: #2d70e3;
+  --pr-toolbar-cannwork-hover-fill: #e8f0fe;
   --pr-toolbar-menu-border: #e0e0e0;
   --pr-toolbar-field-fill: #f3f3f3;
   --pr-toolbar-menu-hover: rgba(0, 0, 0, 0.06);

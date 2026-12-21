@@ -3066,7 +3066,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   flex: 0 0 28px;
   padding: 0;
   border-radius: 4px;
-  background: var(--pr-toolbar-field-fill, #222121);
+  background: var(--pr-aside-step-fill, #222121);
   color: var(--pr-tab-inactive, #b3b3b3);
   cursor: pointer;
 }

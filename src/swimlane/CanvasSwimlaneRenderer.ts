@@ -7,7 +7,14 @@ import type {
 } from '../domain/types';
 import { DEFAULT_DEPENDENCY_DEPTH, normalizeDependencyDepth } from '../domain/types';
 import { taskCountLabel } from '../i18n';
-import { eventFill, eventStateOf, labelColorOn, type LaneColorTheme } from '../domain/laneColors';
+import {
+  eventFill,
+  eventStateOf,
+  ICACHE_MISS_COLOR,
+  isIcacheMissEvent,
+  labelColorOn,
+  type LaneColorTheme,
+} from '../domain/laneColors';
 import { CHROME_DARK, type ChromeTheme } from '../ui/chromeTheme';
 import {
   cubicControlPull,
@@ -942,21 +949,20 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
         // Zoom-adaptive saturation from the setModel cap (not a per-paint gap sort).
         const cap = this.laneDensityCaps[i];
         const densCap = cap != null ? sampleTickDensityCap(cap, span / widthCss) : 1;
-        const ticksByRow = new Map<number, number[]>();
+        const ticksByRow = new Map<number, { hits: number[]; misses: number[] }>();
         for (let j = lo; j < hi; j++) {
           const item = laneEvts[j]!;
           if (item.summary || item.event.duration !== 0) continue;
-          const list = ticksByRow.get(item.rowIndex) ?? [];
-          list.push(item.event.startTime);
-          ticksByRow.set(item.rowIndex, list);
-        }
-        for (const [rowIndex, times] of ticksByRow) {
-          const marks = assignTickDensityDims(
-            binTicksByCssColumn(times, this.view.startTime, this.view.endTime, widthCss),
-            densCap,
+          let entry = ticksByRow.get(item.rowIndex);
+          if (!entry) {
+            entry = { hits: [], misses: [] };
+            ticksByRow.set(item.rowIndex, entry);
+          }
+          (isIcacheMissEvent(item.event.name) ? entry.misses : entry.hits).push(
+            item.event.startTime,
           );
-          if (marks.length === 0) continue;
-          densityRowIds.add(rowIndex);
+        }
+        for (const [rowIndex, { hits, misses }] of ticksByRow) {
           const sample = laneEvts.find((e) => !e.summary && e.rowIndex === rowIndex)!;
           const metrics = eventBlockMetrics(
             collapseShiftY(sample.y, this.collapse),
@@ -965,19 +971,29 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
           const bandY = metrics.y * dpr;
           const bandH = metrics.h * dpr;
           if (bandY + bandH < 0 || bandY > this.height) continue;
+          densityRowIds.add(rowIndex);
           const laneA = collapseAlpha(sample.y, this.collapse);
-          const fill = eventFill(sample.color, 'normal');
-          // Full CSS column, no event-gap inset: a 1px column would shift or dash.
-          for (const m of marks) {
-            const x = ((m.t0 - this.view.startTime) / span) * this.width;
-            const w = Math.max(1, ((m.t1 - m.t0) / span) * this.width);
-            const fr = { ...snapEventRect(x, bandY, w, bandH), r: 0 };
-            ctx.globalAlpha = m.dim * laneA;
-            ctx.fillStyle = fill;
-            roundRectPath(ctx, fr.x, fr.y, fr.w, fr.h, fr.r);
-            ctx.fill();
-          }
-          ctx.globalAlpha = 1;
+          const paintClass = (times: number[], color: string): void => {
+            if (times.length === 0) return;
+            const marks = assignTickDensityDims(
+              binTicksByCssColumn(times, this.view.startTime, this.view.endTime, widthCss),
+              densCap,
+            );
+            ctx.fillStyle = eventFill(color, 'normal');
+            // Full CSS column, no event-gap inset: a 1px column would shift or dash.
+            for (const m of marks) {
+              const x = ((m.t0 - this.view.startTime) / span) * this.width;
+              const w = Math.max(1, ((m.t1 - m.t0) / span) * this.width);
+              const fr = { ...snapEventRect(x, bandY, w, bandH), r: 0 };
+              ctx.globalAlpha = m.dim * laneA;
+              roundRectPath(ctx, fr.x, fr.y, fr.w, fr.h, fr.r);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          };
+          // Hits first, red misses after so misses stay visible over dense hit runs (#291).
+          paintClass(hits, lane.color);
+          paintClass(misses, ICACHE_MISS_COLOR);
         }
       }
 

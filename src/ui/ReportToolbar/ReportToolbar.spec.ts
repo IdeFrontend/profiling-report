@@ -348,6 +348,21 @@ describe('ReportToolbar', () => {
     );
   });
 
+  it('PR-TOOLBAR-044: zoom and CANNWork hover keep dark-theme white / wash', async () => {
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    const src = (await import('./ReportToolbar.vue?raw')).default as string;
+    expect(src).toMatch(
+      /\.pr-toolbar__zoom-btn:hover\s*\{[^}]*color:\s*var\(--pr-toolbar-zoom-hover-ink/,
+    );
+    expect(src).toMatch(
+      /\.pr-toolbar__cannwork:hover\s*\{[^}]*background:\s*var\(--pr-toolbar-cannwork-hover-fill/,
+    );
+    expect(tokens).toMatch(/--pr-toolbar-zoom-hover-ink:\s*#ffffff/);
+    expect(tokens).toMatch(/--pr-toolbar-cannwork-hover-fill:\s*rgba\(\s*255,\s*255,\s*255,\s*0\.08\s*\)/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-toolbar-zoom-hover-ink:\s*#2d70e3/);
+    expect(tokens).toMatch(/\[data-theme='light'\][\s\S]*--pr-toolbar-cannwork-hover-fill:\s*#e8f0fe/);
+  });
+
   it('PR-TOOLBAR-010: display control closes via X, layers toggle, outside pointerdown, or Escape', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps, attachTo: document.body });
     const btn = wrapper.find('[data-testid="toggle-display-control"]');
