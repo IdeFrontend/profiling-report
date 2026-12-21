@@ -184,7 +184,9 @@ test('PR-MEMTOP-013: each host fits the diagram, and pans it by its own overflow
   expect(Math.abs(asideReserved.box.h - asideFitted.box.h)).toBeLessThanOrEqual(SLOP);
 });
 
-test('PR-MEMTOP-014: the overlay keeps the zoom strip fill and drops 全屏', async ({ page }) => {
+test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops 全屏', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample&renderer=canvas');
 
@@ -199,8 +201,8 @@ test('PR-MEMTOP-014: the overlay keeps the zoom strip fill and drops 全屏', as
     '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-topology-panel"]',
   );
   await expect(overlay).toBeVisible();
-  // Overlay keeps the same 缩放控件 fill; 全屏 is omitted (already full).
-  expect(await barBackground(overlay)).toBe('rgb(49, 49, 49)');
+  // Overlay 缩放控件 paints `--pr-topo-fs-bar` `#262626`; 全屏 is omitted (already full).
+  expect(await barBackground(overlay)).toBe('rgb(38, 38, 38)');
   await expect(overlay.getByTestId('topology-fullscreen')).toHaveCount(0);
 });
 
