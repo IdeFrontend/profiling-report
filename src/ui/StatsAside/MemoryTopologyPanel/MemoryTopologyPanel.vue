@@ -1645,7 +1645,7 @@ onBeforeUnmount(stopZoomAnim);
         :title="t('fullscreen', locale)"
         @click="emit('open-fullscreen')"
       >
-        <!-- Design `放大全屏` / ic_public_expand (496_52989) — four corner expand arrows. -->
+        <!-- Fit-window glyph shared with origin/master and the toolbar 适应窗口 icon. -->
         <svg
           viewBox="0 0 16 16"
           width="16"
@@ -1653,8 +1653,21 @@ onBeforeUnmount(stopZoomAnim);
           aria-hidden="true"
         >
           <path
-            d="M.42 1.17V5.6c0 .42.33.75.75.75s.75-.33.75-.75V2.98L7.3 8.03a.75.75 0 0 0 1.06-1.06L2.98 1.92h2.62c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H1.17c-.1 0-.2.02-.29.05a.75.75 0 0 0-.46.46c-.03.09-.05.19-.05.29Zm9.98 0h4.43c.21 0 .38.07.53.22.07.07.13.16.17.24.03.09.05.19.05.29v4.43c0 .42-.33.75-.75.75s-.75-.33-.75-.75V2.98L9.03 7.03A.75.75 0 1 1 7.97 5.97l4.05-4.05h-2.62c-.42 0-.75-.33-.75-.75s.33-.75.75-.75ZM7.03 8.97a.75.75 0 0 1 0 1.06L2.98 14.08h2.62c.42 0 .75.33.75.75s-.33.75-.75.75H1.17c-.1 0-.2-.02-.29-.05a.75.75 0 0 1-.46-.46.75.75 0 0 1-.05-.29v-4.43c0-.42.33-.75.75-.75s.75.33.75.75v2.62l4.05-4.05a.75.75 0 0 1 1.06 0Zm1.94 0 4.05 4.05h-2.62c-.42 0-.75.33-.75.75s.33.75.75.75h4.43c.21 0 .38-.07.53-.22.15-.15.22-.32.22-.53v-4.43c0-.42-.33-.75-.75-.75s-.75.33-.75.75v2.62L9.03 8.97a.75.75 0 0 0-1.06 0Z"
-            fill="currentColor"
+            d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <rect
+            x="5"
+            y="5"
+            width="6"
+            height="6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
           />
         </svg>
       </button>

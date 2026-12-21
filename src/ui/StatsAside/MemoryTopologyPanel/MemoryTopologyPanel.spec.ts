@@ -763,6 +763,13 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     ]);
     const fullscreen = wrapper.get('[data-testid="topology-fullscreen"]');
     expect(fullscreen.attributes('aria-label')).toBe('全屏');
+    // Fit-window glyph matches origin/master (corners + inner square), not the broken expand path.
+    const glyph = fullscreen.get('svg');
+    expect(glyph.attributes('viewBox')).toBe('0 0 16 16');
+    expect(glyph.get('path').attributes('d')).toBe('M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3');
+    expect(glyph.get('path').attributes('stroke')).toBe('currentColor');
+    expect(glyph.get('rect').attributes('width')).toBe('6');
+    expect(fullscreen.html()).not.toContain('M.42 1.17');
     // The panel never mounts the overlay itself — it only asks the host.
     expect(wrapper.find('[data-testid="topology-fullscreen-overlay"]').exists()).toBe(false);
     await fullscreen.trigger('click');
