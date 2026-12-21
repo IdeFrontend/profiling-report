@@ -59,7 +59,7 @@ One command does the whole flow and verifies itself:
      `_shared/fonts/HMSymbolVF.ttf` and its `@font-face` blocks are removed (~4 MB).
    - `arkUIDSL.json` is minified at the end (whitespace is ~80% of the file: 24.9 MB saved
      across the batch) — parse it with a tool, not by eye.
-   Whole-batch result: 226 MB of raw export → **43 MB** on disk (6562 files).
+   Whole-batch result: 226 MB of raw export → **43 MB** on disk by `du -sh docs/ui/source/1130` (6562 files; `git ls-tree -r -l HEAD docs/ui/source/1130` totals 21,786,998 bytes).
 5. **Dedupe assets**: identical files across screens (same name + size + md5) move to
    `_shared/assets/` and every reference in `arkUIDSL.json` + `index.html` is rewritten to
    `../_shared/assets/<name>` (exact-pattern replaces, idempotent). Same-name-different-
@@ -96,7 +96,7 @@ One command does the whole flow and verifies itself:
    and ReferenceInvoked; the current export is full-canvas). Recovery for such screens
    proceeds from the structure only, not from the screenshot.
 9. **Verify**: render + pixel-diff every screen before and after the dedupe
-   (`design:diff --all --json` twice) and fail if any screen got worse than +0.05pp.
+   (`npm run design:diff -- --all --json` twice) and fail if any screen got worse than +0.05pp.
    Rendering runs on 6 concurrent pages (`--concurrency N`), so a full pass is fast.
 10. Regenerate the batch's section of `docs/ui/DESIGN_INDEX.md` (screens table + export gaps,
     pageIds preserved; the table width follows the columns actually emitted).
@@ -132,8 +132,8 @@ npm run design:find -- "UB" --word docs/ui/source/930   # 930 batch (default roo
 
 Output: per screen, matched nodes with type, name, bbox, text/src, and the **ancestor chain**
 (e.g. `基线对比数据 > … > 内存负载分析 > 组合 91334743 > AIV1 > …`). Then map to code with the
-table below, render the screen (`design:render <Screen>`, writes `_rebuilt.html`; the script does not open it), and if
-needed `design:diff <Screen>` to see how far the current render is from the design.
+table below, render the screen (`npm run design:render -- <Screen>`, writes `_rebuilt.html`; the script does not open it), and if
+needed `npm run design:diff -- <Screen>` to see how far the current render is from the design.
 
 | Design name (octoName) | Code |
 |---|---|
@@ -194,7 +194,7 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 - Linux has no `unzip`. `design:sanitize` calls `unzip`; provide an `UNZIP` shim supporting `-Z1` and `-q <zip> -d <dir>`, or install `unzip`.
 - Archive preflight: count top-level screen folders (1230 has 22) and check each screen has `arkUIDSL.json`, `index.html`, `screenshot.png`. Reject stale full archives (one old full zip had 16 screens and lacked `PipelineHierarchy_OnBoard_MultiCard`).
 - Windows backslash entry paths: normalize names to forward slashes in a temp zip with Python `zipfile`, and verify zero backslash entries before `design:sanitize`.
-- Partial patch zips: never run `design:sanitize` directly on a patch zip when existing screens lack `arkUIDSL.json` / `index.html`. `mergeUpdate` does `rmSync` then `renameSync` at `scripts/design-sanitize.mjs:179-180` and deletes those files. Ingest complete new screens from a normalized temp zip, copy changed screenshots and shared SVGs manually, then run `design:sanitize -- docs/ui/source/1230 --fix`.
+- Partial patch zips: never run the `design:sanitize` script directly on a patch zip whose patched screen entries lack `arkUIDSL.json` or `index.html`. `mergeUpdate` removes the existing target folder and moves the incomplete staged folder into place (`scripts/design-sanitize.mjs:179-180`), deleting those files. Ingest complete new screens from a normalized temp zip, copy changed screenshots and shared SVGs manually, then run `npm run design:sanitize -- docs/ui/source/1230 --fix`.
 - Fonts are blocking: require local `_shared/fonts/` (batches ship only `HarmonyOS_Sans_SC_Medium.woff2`; no `HMSymbolVF.ttf` exists). `hoistFonts` keeps a remote URL when the file is missing. Do not commit or open a PR while font problems exist; sanitize must show `problems: 0`.
 - Cleanup: standalone `design:diff` leaves `_rebuilt.html` per screen; failed sanitize leaves `docs/ui/source/_ingest-*`. Remove them and verify before commit.
 - Screenshot vs DSL check: after revision import, compare changed screenshots against `arkUIDSL.json` text, bboxes and asset refs. v200 screenshots showed `Memory_Utilization` while DSL still had `memory...` nodes and old chevron bboxes, producing follow-up issues.
@@ -222,7 +222,7 @@ Body sections:
 - Source archive name.
 - `## Screens`: table `| Change | Screen | pageId |` with Added/Updated rows.
 - `## Partial patch handling`.
-- `## Verification`: checklist with `design:diff --all docs/ui/source/1230` and `git diff`.
+- `## Verification`: checklist with `npm run design:diff -- --all docs/ui/source/1230` and `git diff`.
 
 No labels or assignees by default.
 
@@ -230,13 +230,13 @@ No labels or assignees by default.
 
 Title: `chore(design): update 1230 design sources to v200`.
 
-Body: Summary, Screens table, Verification quoting command output (sanitize line `screens: 22 | fixes applied: 0 | problems: 0 | warnings: 0 | verify: OK` and per-screen diff percentages), and `Fixes #418`.
+Body: Summary, Screens table, Verification quoting command output (`verify: OK (nothing got worse)` and `screens: 22 | fixes applied: 0 | problems: 0 | warnings: 0`, plus per-screen diff percentages), and `Fixes #418`.
 
 ### Review issue
 
 Title: `Design changes review: 1230 v196-v200`.
 
-Sections: `## Summary`, `## Screen changes`, one `## New screen: <Screen>` per new screen with screenshot, `## PipelineHierarchy updates`, `## Shared SVGs`, `## Design consistency notes / follow-ups`. No `Fixes`, and do not link it to the PR. Images via `gh issue create --attach`; add to project #1 with Status Backlog.
+Sections: `## Summary`, `## Screen changes`, one `## New screen: <Screen>` per new screen with screenshot, `## PipelineHierarchy updates`, `## Shared SVGs`, `## Design consistency notes / follow-ups`. Do not use `Fixes #N` (the tracking issue receives it); this review follow-up may reference the PR without a closing keyword. Images via `gh issue create --attach`; add to project #1 with Status Backlog.
 
 ### Sub-issue
 
@@ -244,6 +244,6 @@ Sections: `## Summary`, `## Screen changes`, one `## New screen: <Screen>` per n
 
 ### Handoff comment when token lacks project scope
 
-Name the issue URL, error text, token scopes, the exact `gh project item-add 1 --owner IdeFrontend --url ...` and `gh project item-edit ... --field Status --value ...` commands, and verify with `gh project item-list 1 --owner IdeFrontend --format json --limit 200 --jq ...`.
+Name both the issue URL and the PR URL, the error text, the token scopes, the exact `gh project item-add 1 --owner IdeFrontend --url ...` command for both URLs, the `gh project item-edit ... --field Status --value "In review"` command for both items (target Status normally `In review`), and verify with `gh project item-list 1 --owner IdeFrontend --format json --limit 200 --jq ...`.
 
 Do not create board issues for every chat.
