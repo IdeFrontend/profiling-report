@@ -198,7 +198,7 @@ Crops: [`visual/event-blocks.png`](./visual/event-blocks.png), [`visual/search-h
 **Input formats:** [METRICS_AND_TRACE.md](../../../../../docs/formats/compute/METRICS_AND_TRACE.md) (trace.json Chrome Trace events).
 
 ## Changelog
-- **2026-12-21** — Light theme (#395): selection-muted fills `#D0D0D0` / `#777777`; WebGL overlay underpaints `--pr-lane-fill` / `--pr-lane-hover`.
+- **2026-12-21** — Light theme (#395): selection-muted fills `#D0D0D0` / `#777777`; WebGL overlay underpaints `--pr-lane-fill` / `--pr-lane-hover`. Lane chrome is cached and refreshed on theme change, not on every paint; palette is per renderer instance.
 - **2026-11-24** — Ctrl(+Alt) pan keeps CounterTrack hover live; sample markers keep true x inside an overflow clip box so off-track outlines render partially at the edge and the stem reaches the border (`PR-CANVAS-129`).
 - **2026-11-23** — Ctrl/Cmd chorded while a press is still under the 4px gate pans instead of opening the marquee Δt line; the hover-gap overlay and event tooltip stay hidden for that pan, including when the view window updates or a lane scroll settles; the settle still restores the time cursor and lane highlight (`PR-CANVAS-130`). `pointerup` does not select.
 - **2026-10-01** — Hover recording on wheel is gated on the wheel originating on the canvas itself, so forwarded wheels (gutter, card strip, overview — including in-bounds overlays) never re-emit a phantom cursor on scroll settle (`PR-CANVAS-125` / `PR-CANVAS-127`).

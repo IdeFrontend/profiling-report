@@ -52,7 +52,7 @@ import {
   type SwimlaneLayout,
   type TickDensityCap,
 } from './layout';
-import { eventFill, labelColorOn } from '../domain/laneColors';
+import { eventFill, labelColorOn, type LaneColorTheme } from '../domain/laneColors';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint, glLinkTime, type DependencyLink } from './dependencyLinks';
 import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx } from './shaders';
 import { TextAtlas, EVENT_LABEL_FONT_CSS_PX } from './textAtlas';
@@ -605,6 +605,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
   private dpr = 1;
   /** Lane/card chrome — host theme via `setChrome` (#395); defaults match dark tokens. */
   private chrome: ChromeTheme = CHROME_DARK;
+  private laneTheme: LaneColorTheme | null = null;
+  private lastModel: SwimlaneModel | null = null;
 
   static isSupported(canvas: HTMLCanvasElement = document.createElement('canvas')): boolean {
     try {
@@ -666,8 +668,16 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     }
   }
 
+  setLaneTheme(theme: LaneColorTheme | null | undefined): void {
+    const next = theme === 'light' || theme === 'dark' ? theme : null;
+    if (this.laneTheme === next) return;
+    this.laneTheme = next;
+    if (this.lastModel) this.setModel(this.lastModel);
+  }
+
   setModel(model: SwimlaneModel): void {
-    this.baseLayout = rebuildLayout(model);
+    this.lastModel = model;
+    this.baseLayout = rebuildLayout(model, this.laneTheme);
     this.layout = this.baseLayout;
     this.hitLayout = this.baseLayout;
     this.collapsedIds = [];
@@ -704,6 +714,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
       this.collapsedIds,
       this.collapseState,
       this.summaryCache,
+      this.laneTheme,
     );
     this.collapse = next.collapse;
     this.hitLayout = next.hitLayout;
@@ -930,7 +941,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
     const muteRest =
       this.searchQuery.length === 0 && (this.selectedId != null || this.multiIds.size > 0);
-    const mutedRgb = hexToRgb(selectionMutedFill());
+    const mutedRgb = hexToRgb(selectionMutedFill(this.laneTheme));
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);
     // Column dt for density cap: device columns (matches WebGL paint).
@@ -1194,7 +1205,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         // the fill itself. `bg` is the hovered row's chrome when this event's lane is hovered.
         const lifted = !muted && (item.id === this.selectedId || this.multiIds.has(item.id));
         const fillHex = muted
-          ? selectionMutedFill()
+          ? selectionMutedFill(this.laneTheme)
           : lifted
             ? eventFill(item.color, 'selected')
             : lane.color;
@@ -1206,7 +1217,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         const [fr, fg, fb] = srcOverFill ? fill : compositeLabelBackdrop(bg, fill, 1);
         gl.uniform4f(prog.uBgColor, fr, fg, fb, 1);
         if (muted) {
-          const [mr, mg, mb] = hexToRgb(selectionMutedLabel());
+          const [mr, mg, mb] = hexToRgb(selectionMutedLabel(this.laneTheme));
           gl.uniform4f(prog.uColor, mr, mg, mb, labelAlpha);
         } else {
           // Light pastels need dark ink at rest; dark lanes keep white (labelColorOn).
@@ -1339,7 +1350,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         }
       }
       return {
-        color: hexToRgb(summary ? summaryEventFill() : lane.color),
+        color: hexToRgb(summary ? summaryEventFill(this.laneTheme) : lane.color),
         rows,
         summary,
         useCountMetric,
@@ -1405,7 +1416,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           );
           const lifted = !muted && (item.id === sel || multi.has(item.id));
           const fill = muted
-            ? selectionMutedFill()
+            ? selectionMutedFill(this.laneTheme)
             : lifted
               ? eventFill(item.color, 'selected')
               : item.color;

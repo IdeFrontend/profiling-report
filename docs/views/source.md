@@ -46,10 +46,11 @@ No real Source pack adapted → omit `sourceCorrelation` and `'sourceTab'` ([DAT
 | `files[].path` / `id` | [`symbolizer.json`](../formats/compute/symbolizer.json.md) | `Symbol.FileName` basename | One file per distinct basename; `id` = basename |
 | `sourceToAsm` (per file) / `asmToSource` | [`symbolizer.json`](../formats/compute/symbolizer.json.md) + [`objdump.txt`](../formats/compute/objdump.txt.md) | PC + `Line > 0` | Unmapped when `Line <= 0` ([DATA-54](../context/questions/DATA.md)) |
 | `files[].text` | [`.asc` / `.cpp` / `.h`](../formats/compute/symbolizer.json.md#source-text) pack embed | basename match to `FileName` | Else missing-embed placeholder; host may `resolveSourceFile` |
+| `files[].referenceLines` | [`objdump.txt`](../formats/compute/objdump.txt.md) | `file.ext:line` source annotation + printed line | Detection input only: line → recorded text used to flag a host / workspace fill that is out of sync with the pack ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)). Never rendered |
 
 **Switch:** `adaptSourceCorrelation` → `adaptComputeSourceCorrelation` when `hasComputeSourcePack`. Called from `adaptPayloads` and `adaptEmulate`.
 
-**Host:** optional `resolveSourceFile({ fileName, basename })` on `<ProfilingReport>` fills missing Ascend C after load ([MSTT_INTEGRATION](../architecture/MSTT_INTEGRATION.md) § `resolveSourceFile`). Library does not read the filesystem.
+**Host:** optional `resolveSourceFile({ fileName, basename })` on `<ProfilingReport>` fills missing Ascend C after load ([MSTT_INTEGRATION](../architecture/MSTT_INTEGRATION.md) § `resolveSourceFile`). Library does not read the filesystem. Each filled file is checked against the pack's recorded lines (`objdump.txt` source annotations); a disagreement records `sourceMismatches` and the root shows the out-of-sync dialog ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)).
 
 **Assembly-only / missing source text:** missing `.asc` still lights the tab with placeholder text and keeps mapped metrics ([DATA-53](../context/decisions/DATA.md) shared UX with emulate).
 

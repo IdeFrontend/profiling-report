@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import MemoryTopologyPanel, {
   DEFAULT_MAX_W,
   PLATE_MAX_W,
@@ -143,6 +143,27 @@ describe('MemoryTopologyPanel', () => {
     // mint a blob href for the SVG `<image>`.
     expect(src).toContain('data:image/svg+xml;charset=utf-8');
     expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
+  });
+
+  it('light chrome fetch failure restores dark erase fill and isLight', async () => {
+    const root = document.createElement('div');
+    root.className = 'pr-root';
+    root.setAttribute('data-theme', 'light');
+    document.body.appendChild(root);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: { model },
+      attachTo: root,
+    });
+    await flushPromises();
+    const href = wrapper.get('.pr-topo__svg image').attributes('href') ?? '';
+    expect(href.startsWith('data:image/svg+xml')).toBe(false);
+    expect(wrapper.findAll('rect').some((n) => n.attributes('fill') === 'rgb(243,243,243)')).toBe(
+      false,
+    );
+    expect(wrapper.findAll('rect').some((n) => n.attributes('fill') === 'rgb(45,45,45)')).toBe(true);
+    wrapper.unmount();
+    root.remove();
   });
 
   it('PR-MEMTOP-023: a unit click selects — it does not navigate, toggle, or eat the context menu', async () => {
@@ -715,6 +736,13 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(src).not.toMatch(/\.pr-topo__bar\s*\{[^}]*backdrop-filter/s);
     expect(src).toMatch(/\.pr-topo__ctrl--tile\s*\{[^}]*width:\s*28px/s);
     expect(src).toMatch(/\.pr-topo__ctrl--accent\s*\{[^}]*color:\s*var\(--pr-playhead,\s*#317af7\)/s);
+    expect(src).toMatch(/\.pr-topo__ctrl\s*\{[^}]*width:\s*24px/s);
+    expect(src).toMatch(/\.pr-topo__ctrl\s*\{[^}]*height:\s*24px/s);
+    expect(src).toMatch(/\.pr-topo__bar-sep\s*\{[^}]*background:\s*var\(--pr-topo-bar-sep/s);
+    expect(src).toMatch(/\.pr-topo__ctrl:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-bar-hover/s);
+    expect(src).toMatch(
+      /\.pr-topo__ctrl--tile:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-tile-hover/s,
+    );
     // 全屏 is outside the strip (sibling under .pr-topo__controls).
     expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
       'pr-topo__ctrl--tile',

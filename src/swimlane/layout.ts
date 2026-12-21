@@ -1,5 +1,9 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
-import { colorForThread, laneColorTheme } from '../domain/laneColors';
+import {
+  colorForThread,
+  resolveLaneColorTheme,
+  type LaneColorTheme,
+} from '../domain/laneColors';
 import {
   buildFolderSummaryEvents,
   findThreadById,
@@ -99,14 +103,14 @@ export const SUMMARY_LABEL_COLOR = '#555555';
 /** Light summary label — muted ink on `#d0d0d0` (matches `--pr-gutter-util-pct` light). */
 export const SUMMARY_LABEL_COLOR_LIGHT = '#777777';
 
-/** Theme-aware summary bar fill — follows `setLaneColorTheme` (#395). */
-export function summaryEventFill(): string {
-  return laneColorTheme() === 'light' ? SUMMARY_EVENT_FILL_LIGHT : SUMMARY_EVENT_FILL;
+/** Theme-aware summary bar fill — explicit `theme` keeps two reports independent (#395). */
+export function summaryEventFill(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SUMMARY_EVENT_FILL_LIGHT : SUMMARY_EVENT_FILL;
 }
 
 /** Theme-aware summary "N tasks" label colour. */
-export function summaryLabelColor(): string {
-  return laneColorTheme() === 'light' ? SUMMARY_LABEL_COLOR_LIGHT : SUMMARY_LABEL_COLOR;
+export function summaryLabelColor(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SUMMARY_LABEL_COLOR_LIGHT : SUMMARY_LABEL_COLOR;
 }
 
 /** Max quads per mesh (ushort indices: 65536 / 4 vertices). */
@@ -619,6 +623,7 @@ export function applyCollapseAnim(
 export function collapseGhostSummaries(
   layout: SwimlaneLayout,
   state: CollapseAnimState | null,
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const summaries = state?.summaryEvents;
   if (!state || !summaries?.length) return [];
@@ -637,7 +642,7 @@ export function collapseGhostSummaries(
       laneIndex,
       y: lane.y,
       rowIndex: 0,
-      color: summaryEventFill(),
+      color: summaryEventFill(theme),
       summary: true as const,
       alpha,
     }));
@@ -675,6 +680,7 @@ export function restFolderSummaries(
   skipGroupId: string | null,
   cache: Map<string, SwimEvent[]>,
   collapse: CollapseTransform = IDLE_COLLAPSE,
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const keep = collapse.active ? new Set(collapse.folds.map((f) => f.groupId)) : null;
   const out: LaidOutEvent[] = [];
@@ -700,7 +706,7 @@ export function restFolderSummaries(
         laneIndex,
         y: lane.y,
         rowIndex: 0,
-        color: summaryEventFill(),
+        color: summaryEventFill(theme),
         summary: true,
         alpha: 1,
       });
@@ -716,10 +722,11 @@ export function collectCollapseSummaries(
   anim: CollapseAnimState | null,
   cache: Map<string, SwimEvent[]>,
   collapse: CollapseTransform = collapseFoldsFromLayout(layout, collapsedIds, anim),
+  theme?: LaneColorTheme | null,
 ): LaidOutEvent[] {
   const skip = anim && anim.hiddenHeight > 0 && anim.visible < 1 ? anim.groupId : null;
-  const rest = restFolderSummaries(layout, collapsedIds, skip, cache, collapse);
-  const ghosts = collapseGhostSummaries(layout, anim);
+  const rest = restFolderSummaries(layout, collapsedIds, skip, cache, collapse, theme);
+  const ghosts = collapseGhostSummaries(layout, anim, theme);
   if (rest.length === 0) return ghosts;
   if (ghosts.length === 0) return rest;
   return rest.concat(ghosts);
@@ -825,9 +832,10 @@ export function collapsePaintState(
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null,
   cache: Map<string, SwimEvent[]>,
+  theme?: LaneColorTheme | null,
 ): { collapse: CollapseTransform; hitLayout: SwimlaneLayout } {
   const collapse = collapseFoldsFromLayout(layout, collapsedIds, anim);
-  const extras = collectCollapseSummaries(layout, collapsedIds, anim, cache, collapse);
+  const extras = collectCollapseSummaries(layout, collapsedIds, anim, cache, collapse, theme);
   const folded = applyCollapseFolds(layout, collapse, extras);
   return {
     collapse,
@@ -1098,7 +1106,10 @@ export function layoutHeaders(model: SwimlaneModel | null): GroupHeader[] {
   return headers;
 }
 
-export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
+export function rebuildLayout(
+  model: SwimlaneModel | null,
+  theme?: LaneColorTheme | null,
+): SwimlaneLayout {
   if (!model) {
     return {
       lanes: [],
@@ -1129,7 +1140,7 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
       continue;
     }
     const thread = row.thread;
-    const color = colorForThread(thread.name);
+    const color = colorForThread(thread.name, theme);
     if (row.kind === 'folder') {
       const collapsedCounter = isCollapsedCounterFolder(thread);
       const lane: FlatLane = {
@@ -1161,7 +1172,7 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
             laneIndex: lanes.length - 1,
             y,
             rowIndex: 0,
-            color: summaryEventFill(),
+            color: summaryEventFill(theme),
             summary: true,
           };
           events.push(item);
@@ -2291,13 +2302,15 @@ export const SELECTION_MUTED_LABEL = '#969696';
 export const SELECTION_MUTED_LABEL_LIGHT = '#777777';
 
 /** Theme-aware selection-muted event fill (#395). */
-export function selectionMutedFill(): string {
-  return laneColorTheme() === 'light' ? SELECTION_MUTED_FILL_LIGHT : SELECTION_MUTED_FILL;
+export function selectionMutedFill(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? SELECTION_MUTED_FILL_LIGHT : SELECTION_MUTED_FILL;
 }
 
 /** Theme-aware label on selection-muted blocks. */
-export function selectionMutedLabel(): string {
-  return laneColorTheme() === 'light' ? SELECTION_MUTED_LABEL_LIGHT : SELECTION_MUTED_LABEL;
+export function selectionMutedLabel(theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light'
+    ? SELECTION_MUTED_LABEL_LIGHT
+    : SELECTION_MUTED_LABEL;
 }
 
 export interface EventEmphasis {

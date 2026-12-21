@@ -1427,7 +1427,7 @@ describe('PR-RENDER: lane chrome color', () => {
     const renderBody = classMethodBody(webglSrc, 'render');
     expect(renderBody).toMatch(/brightChunks/);
     expect(renderBody).toMatch(/liftChunks/);
-    expect(renderBody).toMatch(/selectionMutedFill\(\)/);
+    expect(renderBody).toMatch(/selectionMutedFill\(this\.laneTheme\)/);
   });
 
   it('PR-RENDER-063: keep-bright overlay chunks read gaps from the full sub-row pairs', async () => {
@@ -1746,7 +1746,7 @@ describe('PR-RENDER: lane chrome color', () => {
     // the surrounding gray node. A muted event still uses the gray fill/label colors.
     expect(webglSrc).toMatch(/laneHoverBg = hexToRgb\(this\.chrome\.laneHover\)/);
     expect(webglSrc).toMatch(/compositeLabelBackdrop\(bg, fill, 1\)/);
-    expect(webglSrc).toMatch(/hexToRgb\(selectionMutedLabel\(\)\)/);
+    expect(webglSrc).toMatch(/hexToRgb\(selectionMutedLabel\(this\.laneTheme\)\)/);
     // keep-bright via shared helper (not an inline disjunct regex — reorder-safe).
     expect(webglSrc).toMatch(/\bisKeepBright\(/);
   });
@@ -2097,12 +2097,13 @@ describe('PR-RENDER: collapsed-group summary events', () => {
       SUMMARY_EVENT_FILL_LIGHT,
       SUMMARY_LABEL_COLOR_LIGHT,
     } = await import('../../src/swimlane/layout');
-    setLaneColorTheme('light');
+    setLaneColorTheme('dark');
     try {
       const { canvas, fills, texts } = recordingCanvas();
       const renderer = new CanvasSwimlaneRenderer();
       renderer.attach(canvas);
       renderer.resize(400, 120, 1);
+      renderer.setLaneTheme('light');
       renderer.setModel(summaryModel(4));
       renderer.setView({ startTime: 0, endTime: 100, scrollY: 0 });
       renderer.render();

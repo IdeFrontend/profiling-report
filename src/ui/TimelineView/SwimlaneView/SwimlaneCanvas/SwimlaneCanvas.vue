@@ -49,8 +49,7 @@ import {
 import { counterTipRows } from '../../../../adapters/counterTracksEmulate';
 import { counterMarkerLocalGeometry } from '../../../counterHoverMarkers';
 import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../../../swimlane/CanvasSwimlaneRenderer';
-import { readChromeTheme, type ReportTheme } from '../../../chromeTheme';
-import { setLaneColorTheme } from '../../../../domain/laneColors';
+import { readChromeTheme, type ChromeTheme, type ReportTheme } from '../../../chromeTheme';
 import {
   bindWindowPointerDrag,
   measureResizeMinSpan,
@@ -1051,35 +1050,66 @@ function flushPaint(): void {
   paintFrame();
 }
 
-/** Last theme baked into `rebuildLayout` lane hexes (module theme may already match). */
+/** Last theme baked into `rebuildLayout` lane hexes. */
 let appliedLaneTheme: ReportTheme | null = null;
+let cachedChrome: ChromeTheme | null = null;
+let themeObserver: MutationObserver | null = null;
+
+function resolveReportTheme(): ReportTheme {
+  const root = wrapRef.value?.closest?.('.pr-root') ?? wrapRef.value;
+  return props.theme === 'light' || props.theme === 'dark'
+    ? props.theme
+    : root?.getAttribute?.('data-theme') === 'light'
+      ? 'light'
+      : 'dark';
+}
+
+function chromeEquals(a: ChromeTheme, b: ChromeTheme): boolean {
+  return (
+    a.laneFill === b.laneFill &&
+    a.laneHover === b.laneHover &&
+    a.cardHeaderFill === b.cardHeaderFill &&
+    a.cardHeaderHover === b.cardHeaderHover &&
+    a.divider === b.divider
+  );
+}
 
 /** Push `.pr-root` chrome + category palette into canvas/WebGL (#395 light theme). */
 function syncChrome(): void {
-  const root = wrapRef.value?.closest?.('.pr-root') ?? wrapRef.value;
-  const theme: ReportTheme =
-    props.theme === 'light' ||
-    props.theme === 'dark'
-      ? props.theme
-      : root?.getAttribute?.('data-theme') === 'light'
-        ? 'light'
-        : 'dark';
-  setLaneColorTheme(theme);
+  const theme = resolveReportTheme();
   if (appliedLaneTheme !== theme) {
     appliedLaneTheme = theme;
+    backend.setLaneTheme(theme);
+    overlay.setLaneTheme(theme);
     // Lane hexes are baked in rebuildLayout — force a model pass so pastels apply.
     if (attached && props.model) applyViewState(true);
   }
   const chrome = readChromeTheme(wrapRef.value);
+  if (cachedChrome && chromeEquals(cachedChrome, chrome)) return;
+  cachedChrome = chrome;
   backend.setChrome(chrome);
   overlay.setChrome(chrome);
 }
 
-/** Theme flips without resize/hover — schedule a paint so syncChrome rebuilds lane hexes. */
+function bindThemeObserver(): void {
+  themeObserver?.disconnect();
+  themeObserver = null;
+  const root = wrapRef.value?.closest?.('.pr-root');
+  if (!root) return;
+  themeObserver = new MutationObserver(() => {
+    if (!attached) return;
+    syncChrome();
+    flushPaint();
+  });
+  themeObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+}
+
+/** Theme flips without resize/hover — refresh cached chrome, then paint. */
 watch(
   () => props.theme,
   () => {
     if (!attached) return;
+    syncChrome();
     flushPaint();
   },
 );
@@ -1087,7 +1117,6 @@ watch(
 function paintFrame(): void {
   if (lastDeviceW < 1 || lastDeviceH < 1) return;
   applyLiveScrollHint(laneScrollEasing);
-  syncChrome();
   backend.render();
   if (useWebGl.value) overlay.render();
 }
@@ -1276,6 +1305,9 @@ function ensureAttach(): void {
       overlay.setDrawEventLabels(!glBackend.hasClearTypeLabels());
       attached = true;
       attachedModel = null;
+      appliedLaneTheme = null;
+      cachedChrome = null;
+      syncChrome();
       zeroBackingStores();
       return;
     }
@@ -1289,6 +1321,9 @@ function ensureAttach(): void {
   backend.attach(fb);
   attached = true;
   attachedModel = null;
+  appliedLaneTheme = null;
+  cachedChrome = null;
+  syncChrome();
   zeroBackingStores();
 }
 
@@ -1474,6 +1509,7 @@ onMounted(async () => {
   }
   window.addEventListener('keydown', onMarqueeKeydown);
   bindResizeObserver();
+  bindThemeObserver();
   if (import.meta.env.DEV) bindTestHooks();
 });
 
@@ -1489,6 +1525,8 @@ onBeforeUnmount(() => {
   endMarquee();
   window.removeEventListener('keydown', onMarqueeKeydown);
   resizeObserver?.disconnect();
+  themeObserver?.disconnect();
+  themeObserver = null;
   if (raf) cancelAnimationFrame(raf);
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
   scrollRaf = 0;

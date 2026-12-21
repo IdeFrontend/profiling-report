@@ -100,6 +100,14 @@ describe('light lane palette (#395)', () => {
     expect(colorForThread('CUBE')).toBe(LANE_COLOR_HEX_LIGHT.cube);
   });
 
+  it('explicit theme wins over the module-global palette', () => {
+    setLaneColorTheme('light');
+    expect(colorForThread('Core0.Vec0/PIPE_V', 'dark')).toBe(LANE_COLOR_HEX.vector);
+    expect(overviewSeriesStroke('VECTOR', 'dark')).not.toBe(overviewSeriesStroke('VECTOR', 'light'));
+    setLaneColorTheme('dark');
+    expect(colorForThread('Core0.Vec0/PIPE_V', 'light')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+  });
+
   it('LANE_COLOR_HEX_LIGHT covers every dark key', () => {
     for (const key of Object.keys(LANE_COLOR_HEX) as (keyof typeof LANE_COLOR_HEX)[]) {
       expect(LANE_COLOR_HEX_LIGHT[key]).toMatch(/^#[0-9A-Fa-f]{6}$/);

@@ -398,10 +398,10 @@ function lightChromeDataUrl(svg: string): string {
 
 async function syncChromeTheme() {
   const light = reportIsLight();
-  isLight.value = light;
-  eraseFill.value = light ? 'rgb(243,243,243)' : 'rgb(45,45,45)';
   const gen = ++chromeLoadGen;
   if (!light) {
+    isLight.value = false;
+    eraseFill.value = 'rgb(45,45,45)';
     chromeHref.value = chromeUrl;
     return;
   }
@@ -411,11 +411,15 @@ async function syncChromeTheme() {
     const darkSvg = await res.text();
     if (gen !== chromeLoadGen) return;
     chromeHref.value = lightChromeDataUrl(remapTopologyChromeForLight(darkSvg));
+    isLight.value = true;
+    eraseFill.value = 'rgb(243,243,243)';
     chromeFailed.value = false;
   } catch (err) {
     if (gen !== chromeLoadGen) return;
     console.warn('[MemoryTopologyPanel] light chrome remap failed — keeping dark asset', err);
     chromeHref.value = chromeUrl;
+    isLight.value = false;
+    eraseFill.value = 'rgb(45,45,45)';
   }
 }
 
@@ -1818,7 +1822,7 @@ onBeforeUnmount(stopZoomAnim);
 .pr-topo__bar-sep {
   width: 1px;
   height: 12px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--pr-topo-bar-sep, rgba(255, 255, 255, 0.2));
   flex: 0 0 auto;
 }
 
@@ -1827,8 +1831,8 @@ onBeforeUnmount(stopZoomAnim);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -1840,7 +1844,7 @@ onBeforeUnmount(stopZoomAnim);
 
 .pr-topo__ctrl:hover:not(:disabled) {
   color: var(--pr-topo-bar-ink-hover, #ffffff);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--pr-topo-bar-hover, rgba(255, 255, 255, 0.08));
 }
 
 .pr-topo__ctrl:disabled {
@@ -1869,7 +1873,7 @@ onBeforeUnmount(stopZoomAnim);
 
 .pr-topo__ctrl--tile:hover:not(:disabled) {
   color: var(--pr-topo-bar-ink-hover, #ffffff);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--pr-topo-tile-hover, rgba(255, 255, 255, 0.1));
 }
 
 .pr-topo__zoom {

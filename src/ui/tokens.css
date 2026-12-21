@@ -202,6 +202,9 @@
   --pr-topo-bar-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
   --pr-topo-bar-ink: #b3b3b3;
   --pr-topo-bar-ink-hover: #ffffff;
+  --pr-topo-bar-sep: rgba(255, 255, 255, 0.2);
+  --pr-topo-bar-hover: rgba(255, 255, 255, 0.08);
+  --pr-topo-tile-hover: rgba(255, 255, 255, 0.1);
   --pr-topo-zoom-ink: #ffffff;
   --pr-topo-accent-hover: #5a9bff;
   --pr-topo-fs-bg: #1a1a1a;
@@ -404,6 +407,9 @@
   --pr-topo-bar-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   --pr-topo-bar-ink: #777777;
   --pr-topo-bar-ink-hover: #191919;
+  --pr-topo-bar-sep: rgba(0, 0, 0, 0.12);
+  --pr-topo-bar-hover: rgba(0, 0, 0, 0.06);
+  --pr-topo-tile-hover: rgba(0, 0, 0, 0.08);
   --pr-topo-zoom-ink: #191919;
   --pr-topo-accent-hover: #5a9bff;
   --pr-topo-fs-bg: #f3f3f3;

@@ -55,6 +55,7 @@ import {
   type ReportOperator,
   type ReportViewModel,
   type SourceCorrelationModel,
+  type SourceFileMismatch,
   type SelectedEvent,
   type SwimEvent,
   type SwimlaneModel,
@@ -86,7 +87,7 @@ import {
   findThreadById,
   isFolderNode,
 } from '../../domain/swimTree';
-import { t, archMetricModeLabel } from '../../i18n';
+import { t, archMetricModeLabel, resolveLocale } from '../../i18n';
 import { shortOperatorName } from '../../domain/operatorName';
 import ContextMenu, { type ContextMenuAction, type ContextMenuContext } from '../ContextMenu/ContextMenu.vue';
 import DetailPanel from '../DetailPanel/DetailPanel.vue';
@@ -745,6 +746,89 @@ const compareSourceKey = computed(() => {
   const pack = row ? props.baselineReports?.[row.baselineId]?.report : null;
   return row && pack ? compareSourceKeyOf(row, pack) : '';
 });
+/** Filled source files whose text disagrees with the pack's recorded lines. */
+interface SourceMismatchRow {
+  key: string;
+  scope: 'current' | 'baseline';
+  mismatch: SourceFileMismatch;
+}
+const sourceMismatchRows = computed<SourceMismatchRow[]>(() => {
+  const rows: SourceMismatchRow[] = [];
+  for (const mismatch of report.value?.sourceCorrelation?.sourceMismatches ?? []) {
+    rows.push({
+      key: `current:${mismatch.fileId}:${mismatch.path}`,
+      scope: 'current',
+      mismatch,
+    });
+  }
+  if (compareMode.value) {
+    for (const mismatch of compareBaselineModel.value?.sourceMismatches ?? []) {
+      rows.push({
+        key: `baseline:${mismatch.fileId}:${mismatch.path}`,
+        scope: 'baseline',
+        mismatch,
+      });
+    }
+  }
+  return rows;
+});
+/** Shown once per mismatch set; a new set (other files / lines / panes) reopens it. */
+const sourceMismatchOpen = ref(false);
+const dismissedSourceMismatchKey = ref('');
+const sourceMismatchKey = computed(() =>
+  sourceMismatchRows.value
+    .map(
+      ({ key, mismatch }) =>
+        `${key}:${mismatch.mismatchedLines}/${mismatch.comparedLines}:${mismatch.signature}`,
+    )
+    .sort()
+    .join('|'),
+);
+watch(sourceSession, () => {
+  dismissedSourceMismatchKey.value = '';
+  if (sourceMismatchKey.value) sourceMismatchOpen.value = true;
+});
+watch(
+  sourceMismatchKey,
+  (key) => {
+    if (!key) {
+      sourceMismatchOpen.value = false;
+      return;
+    }
+    if (key !== dismissedSourceMismatchKey.value) sourceMismatchOpen.value = true;
+  },
+  { immediate: true },
+);
+function closeSourceMismatch() {
+  dismissedSourceMismatchKey.value = sourceMismatchKey.value;
+  sourceMismatchOpen.value = false;
+}
+/** Re-import is possible while the hook for the mismatched pane is present. */
+const sourceMismatchCanReimport = computed(() => {
+  const rows = sourceMismatchRows.value;
+  if (rows.length === 0) return false;
+  if (rows.some((row) => row.scope === 'current')) {
+    return props.pickSourceWorkspace != null || props.resolveSourceFile != null;
+  }
+  return props.pickSourceWorkspace != null;
+});
+async function reimportSourceMismatch() {
+  if (!sourceMismatchCanReimport.value) return;
+  if (sourceMismatchRows.value.some((row) => row.scope === 'current')) {
+    if (props.pickSourceWorkspace) {
+      await reimportReportSourceWorkspace();
+    } else if (props.resolveSourceFile) {
+      const base = props.reportModel ?? internalReport.value;
+      await fillReportSourceFiles(
+        base?.sourceCorrelation,
+        ++sourceResolveGen,
+        props.resolveSourceFile,
+      );
+    }
+    return;
+  }
+  await reimportBaselineSourceWorkspace();
+}
 /** Both workspace chips require the host hook and a requestable path on that side:
  * the picker receives every file with a path, packed text included. */
 const baselineWorkspaceAvailable = computed(
@@ -1630,6 +1714,75 @@ async function onPickBaselineSourceWorkspace() {
   replayBaselineFill();
 }
 
+/** Re-import for a mismatch: pick again and refill from the pack's placeholder model. */
+async function reimportReportSourceWorkspace() {
+  const pick = props.pickSourceWorkspace;
+  if (!pick) return;
+  const requests = reportPickRequests();
+  if (requests.length === 0) return;
+  const sourceGenAtOpen = sourceLoadGen;
+  const propModelAtOpen = props.reportModel;
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] source workspace pick failed:', cause);
+    return;
+  }
+  if (!picked) return;
+  const swapped = props.reportModel
+    ? props.reportModel !== propModelAtOpen
+    : sourceLoadGen !== sourceGenAtOpen;
+  if (disposed || swapped) return;
+  // Replace the previous workspace pick so old conflicting paths cannot keep
+  // the resolver ambiguous and preserve the mismatch.
+  reportWorkspaceFiles = mergeWorkspaceFiles([], picked);
+  reportWorkspaceResolve = workspaceSourceResolver({ files: reportWorkspaceFiles });
+  const base = props.reportModel ?? internalReport.value;
+  await fillReportSourceFiles(
+    base?.sourceCorrelation,
+    ++sourceResolveGen,
+    chainResolve(reportWorkspaceResolve, props.resolveSourceFile),
+  );
+}
+
+/** Baseline-side re-import: drop the old overlay and fill from the pack model again. */
+async function reimportBaselineSourceWorkspace() {
+  const row = compareRow.value;
+  const pack = row ? props.baselineReports?.[row.baselineId]?.report : null;
+  const pick = props.pickSourceWorkspace;
+  if (!row || !pack || !pick) return;
+  const requests = baselinePickRequests(pack);
+  if (requests.length === 0) return;
+  let picked: Awaited<ReturnType<typeof pick>>;
+  try {
+    picked = await pick(requests);
+  } catch (cause) {
+    console.warn('[profiling-report] baseline workspace pick failed:', cause);
+    return;
+  }
+  if (!picked || disposed) return;
+  const currentRow = compareRow.value;
+  if (
+    !currentRow ||
+    currentRow.baselineId !== row.baselineId ||
+    props.baselineReports?.[row.baselineId]?.report !== pack
+  ) {
+    return;
+  }
+  baselineWorkspaceFiles = mergeWorkspaceFiles([], picked);
+  baselineWorkspaceResolve = workspaceSourceResolver({ files: baselineWorkspaceFiles });
+  baselineWorkspacePackId = row.baselineId;
+  // Invalidate any in-flight baseline fill before dropping the old overlay so it
+  // cannot write the stale source back and seed the replay.
+  baselineResolveGen += 1;
+  const key = compareSourceKey.value;
+  const kept = { ...baselineSourceCorrelation.value };
+  delete kept[key];
+  baselineSourceCorrelation.value = kept;
+  replayBaselineFill();
+}
+
 async function loadFromSource(source: ArrayBuffer | Uint8Array, gen: number) {
   try {
     // Best-effort sql.js for compute Source `summary.db`. Failure must not block the report.
@@ -1822,6 +1975,11 @@ function onRootKeydown(e: KeyboardEvent) {
     closeHtmlExportDialog();
     return;
   }
+  if (e.key === 'Escape' && sourceMismatchOpen.value) {
+    e.preventDefault();
+    closeSourceMismatch();
+    return;
+  }
   if (e.key === 'Escape' && (viewState.value.measureMode || viewState.value.measureRange)) {
     e.preventDefault();
     viewState.value = clearMeasure(viewState.value);
@@ -1853,7 +2011,14 @@ function onRootKeydown(e: KeyboardEvent) {
   }
   // Overlay covers the timeline (including the ~200ms leave fade while the model is still held).
   // WASD must not pan/zoom the hidden view.
-  if (htmlExportOpen.value || topologyFullscreen.value || fullscreenTopology.value != null) return;
+  if (
+    htmlExportOpen.value ||
+    sourceMismatchOpen.value ||
+    topologyFullscreen.value ||
+    fullscreenTopology.value != null
+  ) {
+    return;
+  }
   if (!showTimelineSurface.value) return;
   const target = e.target as HTMLElement | null;
   // Ignore shortcuts while typing — search, dependency depth, and editable controls own them.
@@ -2831,6 +2996,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
           :workspace-available="reportWorkspaceAvailable"
           @open-user-guide="emit('open-user-guide', $event)"
           @pick-workspace="onPickReportSourceWorkspace"
+          @reimport-mismatch="reimportSourceMismatch"
         />
         <TimelineView
           v-if="showTimelineSurface"
@@ -3091,6 +3257,107 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
         </div>
       </div>
     </Transition>
+
+    <div
+      v-if="sourceMismatchOpen && sourceMismatchRows.length > 0"
+      class="pr-export-modal pr-source-mismatch-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pr-source-mismatch-title"
+      data-testid="source-mismatch-dialog"
+    >
+      <div class="pr-source-mismatch">
+        <div class="pr-source-mismatch__header">
+          <div class="pr-source-mismatch__heading">
+            <svg
+              class="pr-source-mismatch__warning"
+              viewBox="0 0 20 20"
+              aria-hidden="true"
+            >
+              <path
+                fill="#e02128"
+                fill-rule="evenodd"
+                d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
+              />
+            </svg>
+            <h3
+              id="pr-source-mismatch-title"
+              class="pr-source-mismatch__title"
+            >
+              {{ t('sourceMismatchTitle', locale) }}
+            </h3>
+          </div>
+          <button
+            type="button"
+            class="pr-source-mismatch__close"
+            :aria-label="t('closePanel', locale)"
+            data-testid="source-mismatch-close"
+            @click="closeSourceMismatch"
+          >
+            <svg
+              class="pr-source-mismatch__close-icon"
+              viewBox="0 0 10.3844 10.3839"
+              aria-hidden="true"
+            >
+              <path
+                fill="currentColor"
+                fill-rule="evenodd"
+                d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
+              />
+            </svg>
+          </button>
+        </div>
+        <p class="pr-source-mismatch__body">
+          {{ t('sourceMismatchBody', locale) }}
+        </p>
+        <ul class="pr-source-mismatch__files">
+          <li
+            v-for="row in sourceMismatchRows"
+            :key="row.key"
+            class="pr-source-mismatch__file"
+          >
+            <span class="pr-source-mismatch__scope">
+              {{
+                t(
+                  row.scope === 'baseline' ? 'sourceMismatchBaseline' : 'sourceMismatchCurrent',
+                  locale,
+                )
+              }}{{ resolveLocale(locale) === 'zh-CN' ? '：' : ':' }}
+            </span>
+            <span
+              class="pr-source-mismatch__path"
+              :title="row.mismatch.path"
+            >{{ row.mismatch.path }}</span>
+            <span class="pr-source-mismatch__count">
+              {{
+                t('sourceMismatchLines', locale)
+                  .replace('{mismatched}', String(row.mismatch.mismatchedLines))
+                  .replace('{compared}', String(row.mismatch.comparedLines))
+              }}
+            </span>
+          </li>
+        </ul>
+        <div class="pr-source-mismatch__actions">
+          <button
+            type="button"
+            class="pr-source-mismatch__btn pr-source-mismatch__btn--secondary"
+            data-testid="source-mismatch-cancel"
+            @click="closeSourceMismatch"
+          >
+            {{ t('sourceMismatchIgnore', locale) }}
+          </button>
+          <button
+            type="button"
+            class="pr-source-mismatch__btn pr-source-mismatch__btn--primary"
+            data-testid="source-mismatch-reimport"
+            :disabled="!sourceMismatchCanReimport"
+            @click="reimportSourceMismatch"
+          >
+            {{ t('sourceMismatchReimport', locale) }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <div
       v-if="htmlExportOpen"
@@ -3437,10 +3704,11 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
  * old `width/height: 100%` — fills the stage's *used* box rather than the chrome ratio, and only
  * agreed with it while the stage happened to be that ratio. */
 
-/* Fullscreen: same 缩放控件 / 放大全屏 fills as the aside. Soften shadow on the darker
- * overlay ground so the chip does not float as a hard drop. */
+/* Fullscreen: zoom strip / 放大全屏 chip use `--pr-topo-fs-bar` on the overlay ground.
+ * Soften shadow so the chip does not float as a hard drop. */
 .pr-topo-fs__body :deep(.pr-topo__bar),
 .pr-topo-fs__body :deep(.pr-topo__ctrl--tile) {
+  background: var(--pr-topo-fs-bar, #262626);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
@@ -3520,6 +3788,202 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 
 .pr-export-modal__cancel:hover {
   background: var(--pr-toolbar-icon-hover-fill, #1e2a3e);
-  color: var(--pr-toolbar-icon-hover-ink, #ffffff);
+  color: var(--pr-text, #ffffff);
+}
+
+.pr-export-modal.pr-source-mismatch-modal {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.pr-source-mismatch {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  width: 488px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  background: #363636;
+  box-shadow: 0 10px 70px rgba(0, 0, 0, 0.5);
+  color: #b3b3b3;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.pr-source-mismatch__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding-right: 4px;
+}
+
+.pr-source-mismatch__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pr-source-mismatch__warning {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.pr-source-mismatch__title {
+  margin: 0;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.pr-source-mismatch__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  width: 20px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e6e6e6;
+  cursor: pointer;
+}
+
+.pr-source-mismatch__close:hover {
+  color: #ffffff;
+}
+
+.pr-source-mismatch__close:focus-visible {
+  outline: 1px solid #5291ff;
+  outline-offset: 2px;
+}
+
+.pr-source-mismatch__close-icon {
+  display: block;
+  width: 10.38px;
+  height: 10.38px;
+}
+
+.pr-source-mismatch__body {
+  margin: 0;
+  color: #b3b3b3;
+  font-size: 13px;
+  line-height: 20px;
+  user-select: text;
+}
+
+.pr-source-mismatch__files {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pr-source-mismatch__file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #b3b3b3;
+}
+
+.pr-source-mismatch__file + .pr-source-mismatch__file {
+  margin-top: 8px;
+}
+
+.pr-source-mismatch__scope {
+  flex: none;
+  user-select: text;
+}
+
+.pr-source-mismatch__path {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  user-select: text;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pr-source-mismatch__path::-webkit-scrollbar {
+  display: none;
+}
+
+.pr-source-mismatch__count {
+  flex: 0 0 100%;
+  color: #b3b3b3;
+  user-select: text;
+}
+
+.pr-source-mismatch__actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.pr-source-mismatch__btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 74px;
+  height: 28px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 8px;
+  color: #e6e6e6;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.pr-source-mismatch__btn:focus-visible {
+  outline: 1px solid #5291ff;
+  outline-offset: 1px;
+}
+
+.pr-source-mismatch__btn--secondary {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pr-source-mismatch__btn--secondary:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pr-source-mismatch__btn--primary {
+  background: #317af7;
+}
+
+.pr-source-mismatch__btn--primary:hover:not(:disabled) {
+  background: #4a8bf8;
+}
+
+.pr-source-mismatch__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 </style>

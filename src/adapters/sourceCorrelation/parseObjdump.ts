@@ -48,3 +48,36 @@ export function parseObjdump(text: string): ObjdumpInsn[] {
   }
   return out;
 }
+
+/** llvm-objdump leaves the source text out when it has nothing to print. */
+const SOURCE_TEXT_SKIP_RE = /^(?:.*\(\):|Disassembly of|\s*$)/;
+
+/**
+ * Source snippets `objdump.txt` records alongside the disassembly: each
+ * `file.ext:line` annotation followed by the source text line. Keyed by the
+ * annotation path; the adapter matches it to its source-file paths (with a
+ * unique-basename fallback). Annotated paths without printed text are skipped —
+ * they would compare against an unknown line.
+ */
+export function parseObjdumpSourceLines(text: string): Map<string, Map<number, string>> {
+  const lines = text.split(/\r?\n/);
+  const byFile = new Map<string, Map<number, string>>();
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    const match = ANNOTATION_RE.exec(lines[i]!);
+    if (!match) continue;
+    const path = match[1]!.trim();
+    if (!/\.[A-Za-z0-9_]+$/.test(path)) continue;
+    const lineNumber = Number(match[2]);
+    if (!Number.isInteger(lineNumber) || lineNumber < 1) continue;
+    const sourceText = lines[i + 1]!;
+    if (INSN_RE.test(sourceText) || ANNOTATION_RE.test(sourceText)) continue;
+    if (SOURCE_TEXT_SKIP_RE.test(sourceText)) continue;
+    let byLine = byFile.get(path);
+    if (!byLine) {
+      byLine = new Map();
+      byFile.set(path, byLine);
+    }
+    if (!byLine.has(lineNumber)) byLine.set(lineNumber, sourceText);
+  }
+  return byFile;
+}

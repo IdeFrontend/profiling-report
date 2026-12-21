@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { overviewSeriesStroke, setLaneColorTheme } from '../../../domain/laneColors';
+import { overviewSeriesStroke } from '../../../domain/laneColors';
 import type { OverviewSeries } from '../../../domain/types';
 import { formatDisplayTimeAuto, nsPerPxForTrack } from '../../../domain/formatTime';
 import { t } from '../../../i18n';
@@ -200,7 +200,7 @@ function onHeaderClick() {
 
 /** Map counter name → bright stroke hex (fill uses same at ~0.45 opacity). */
 function colorForName(name: string): string {
-  return overviewSeriesStroke(name);
+  return overviewSeriesStroke(name, props.theme);
 }
 
 const x0 = computed(() => props.startTime);
@@ -221,7 +221,6 @@ const hoverTimeNs = computed((): number | null => {
 });
 
 const tracks = computed(() => {
-  setLaneColorTheme(props.theme);
   const xSpan = x1.value - x0.value;
   const toX = (t: number) => ((t - x0.value) / xSpan) * VIEW_W;
   const toY = (v: number) => TRACK_H * (1 - Math.min(OVERVIEW_Y_MAX, Math.max(0, v)) / OVERVIEW_Y_MAX);

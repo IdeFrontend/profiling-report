@@ -65,7 +65,7 @@ const props = withDefaults(
     gutterWidth?: number;
     preferRenderer?: 'auto' | 'webgl' | 'canvas';
     locale?: string;
-    /** Report colour scheme — overview strokes follow `setLaneColorTheme` (#395). */
+    /** Report colour scheme — overview strokes follow the instance theme (#395). */
     theme?: 'light' | 'dark';
     gutterMetricByCard?: Record<string, GutterMetric>;
     gutterMetricOptionsByCard?: Record<string, GutterMetric[]>;

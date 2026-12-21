@@ -2,7 +2,7 @@
 
 import { hexToOklch, oklchToHex } from './oklch';
 
-type LaneColorTheme = 'light' | 'dark';
+export type LaneColorTheme = 'light' | 'dark';
 
 export const LANE_COLOR_HEX = {
   cube: '#007084',
@@ -42,7 +42,7 @@ export const LANE_COLOR_HEX_LIGHT: { readonly [K in LaneColorKey]: string } = {
 /** Active palette for canvas / layout; CSS vars cover DOM. Default dark. */
 let activeLaneTheme: LaneColorTheme = 'dark';
 
-/** Flip canvas/layout lane hexes with host `theme` (#395). Call before `rebuildLayout`. */
+/** Flip the default palette used when a caller omits `theme` (tests / legacy). */
 export function setLaneColorTheme(theme: LaneColorTheme | null | undefined): void {
   activeLaneTheme = theme === 'light' ? 'light' : 'dark';
 }
@@ -51,8 +51,13 @@ export function laneColorTheme(): LaneColorTheme {
   return activeLaneTheme;
 }
 
-function laneHex(key: LaneColorKey): string {
-  return activeLaneTheme === 'light' ? LANE_COLOR_HEX_LIGHT[key] : LANE_COLOR_HEX[key];
+/** Instance theme wins; omitted theme falls back to the module default. */
+export function resolveLaneColorTheme(theme?: LaneColorTheme | null): LaneColorTheme {
+  return theme === 'light' || theme === 'dark' ? theme : activeLaneTheme;
+}
+
+function laneHex(key: LaneColorKey, theme?: LaneColorTheme | null): string {
+  return resolveLaneColorTheme(theme) === 'light' ? LANE_COLOR_HEX_LIGHT[key] : LANE_COLOR_HEX[key];
 }
 
 /**
@@ -79,9 +84,9 @@ export function laneColorKey(name: string): LaneColorKey {
   return 'default';
 }
 
-/** Hex fill for canvas rendering — follows `setLaneColorTheme` / CSS `--pr-color-*`. */
-export function colorForThread(name: string): string {
-  return laneHex(laneColorKey(name));
+/** Hex fill for canvas rendering — explicit `theme` wins; else the module default / CSS `--pr-color-*`. */
+export function colorForThread(name: string, theme?: LaneColorTheme | null): string {
+  return laneHex(laneColorKey(name), theme);
 }
 
 /**
@@ -110,11 +115,14 @@ export function isMemoryUtilProcess(processName: string): boolean {
  * Pipe-tied queues reuse durable-lane hues; memory → heat blue; PUSHQ → vector;
  * unit util → scalar.
  */
-export function colorForCounterProcess(processName: string): string {
+export function colorForCounterProcess(
+  processName: string,
+  theme?: LaneColorTheme | null,
+): string {
   if (isMemoryUtilProcess(processName)) return MEMORY_UTIL_COUNTER_COLOR;
-  if (PUSHQ_PROCESS_RE.test(processName)) return laneHex('vector');
-  if (UNIT_UTIL_PROCESS_RE.test(processName)) return laneHex('scalar');
-  return colorForThread(processName);
+  if (PUSHQ_PROCESS_RE.test(processName)) return laneHex('vector', theme);
+  if (UNIT_UTIL_PROCESS_RE.test(processName)) return laneHex('scalar', theme);
+  return colorForThread(processName, theme);
 }
 
 export type EventState = 'normal' | 'hover' | 'selected';
@@ -248,15 +256,16 @@ const MOV_HEX = '#B868F8';
  * Dark: lift dim fills for sparkline contrast. Light: deepen pastel fills so
  * strokes stay visible on the white `--pr-axis-track` (#395).
  */
-export function overviewStrokeHex(baseHex: string): string {
-  const key = `${activeLaneTheme}|${baseHex}|overview`;
+export function overviewStrokeHex(baseHex: string, theme?: LaneColorTheme | null): string {
+  const resolved = resolveLaneColorTheme(theme);
+  const key = `${resolved}|${baseHex}|overview`;
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
 
   const base = hexToOklch(baseHex);
   let out = baseHex;
   if (base) {
-    if (activeLaneTheme === 'light') {
+    if (resolved === 'light') {
       if (base.L > 0.55) {
         out = oklchToHex({
           L: Math.max(0.38, base.L - 0.32),
@@ -303,12 +312,12 @@ export function counterSeriesColor(baseHex: string, seriesIndex: number): string
  * Fill uses the same colour at ~0.45 opacity.
  * Cube and 通信 need dedicated accents; every other pipe name goes through `laneColorKey`.
  */
-export function overviewSeriesStroke(name: string): string {
+export function overviewSeriesStroke(name: string, theme?: LaneColorTheme | null): string {
   const key = name.toLowerCase();
   if (key === 'cube') return OVERVIEW_CUBE_STROKE;
   // Dedicated accent — keep as-is in both themes (do not deepen under light).
   if (key.includes('通信') || key === 'comm' || key === 'communication') {
     return MOV_HEX;
   }
-  return overviewStrokeHex(laneHex(laneColorKey(name)));
+  return overviewStrokeHex(laneHex(laneColorKey(name), theme), theme);
 }

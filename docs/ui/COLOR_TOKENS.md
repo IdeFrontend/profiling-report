@@ -19,7 +19,8 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-bg-aside` | `#1A1A1A` | `#F3F3F3` | Right-aside shell / gutter between islands (1230 报告统计) |
 | `--pr-bg-panel` | `#262626` | `#FFFFFF` | Elevated chrome: PIPE / Roofline / topology aside sections |
 | `--pr-topo-bar` / `--pr-topo-bar-shadow` / `--pr-topo-bar-ink` / `--pr-topo-zoom-ink` | `#313131` / `0 4px 4px rgba(0,0,0,0.25)` / `#B3B3B3` / `#FFFFFF` | `#FFFFFF` / `0 2px 4px rgba(0,0,0,0.25)` / `#777777` / `#191919` | Topology `缩放控件` + `放大全屏` (930/1230 screenshot pixels; arkUIDSL `#0DFFFFFF` over the panel) |
-| `--pr-topo-fs-bg` | `#1A1A1A` | `#F3F3F3` | Topology fullscreen overlay ground (zoom strip keeps `--pr-topo-bar`) |
+| `--pr-topo-bar-sep` / `--pr-topo-bar-hover` / `--pr-topo-tile-hover` | `rgba(255,255,255,0.2)` / `0.08` / `0.1` | `rgba(0,0,0,0.12)` / `0.06` / `0.08` | Zoom-strip hairline and control hover washes |
+| `--pr-topo-fs-bg` / `--pr-topo-fs-bar` | `#1A1A1A` / `#262626` | `#F3F3F3` / `#FFFFFF` | Topology fullscreen overlay ground and zoom pill |
 | `--pr-card-fill` / `--pr-card-stroke` / `--pr-card-shadow` | dark inset gradient / transparent / inset highlight | `#FFFFFF` / `#E0E0E0` / `0 1px 3px rgba(0,0,0,0.06)` | StatsAside summary tiles (1230 报告统计 cards) |
 | `--pr-card-hatch-a` / `--pr-card-hatch-b` | `#2A2A2A` / `#1F1F1F` | `#F0F0F0` / `#E8E8E8` | Summary-card util bar hatch |
 | `--pr-pipe-well` / `--pr-pipe-toggle-track` / `--pr-pipe-toggle-active` | `#202020` / `#111111` / `#343434` | `#F8F8F8` / `rgba(0,0,0,0.06)` / `#FFFFFF` | PIPE chart well + Cube\|Vector segmented control |

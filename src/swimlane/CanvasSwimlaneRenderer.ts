@@ -7,7 +7,7 @@ import type {
 } from '../domain/types';
 import { DEFAULT_DEPENDENCY_DEPTH, normalizeDependencyDepth } from '../domain/types';
 import { taskCountLabel } from '../i18n';
-import { eventFill, eventStateOf, labelColorOn } from '../domain/laneColors';
+import { eventFill, eventStateOf, labelColorOn, type LaneColorTheme } from '../domain/laneColors';
 import { CHROME_DARK, type ChromeTheme } from '../ui/chromeTheme';
 import {
   cubicControlPull,
@@ -163,6 +163,7 @@ function paintCollapseSummaries(
   dpr: number,
   selectedId: string | null,
   hoveredId: string | null,
+  theme?: LaneColorTheme | null,
 ): void {
   if (items.length === 0) return;
   const span = Math.max(1, view.endTime - view.startTime);
@@ -193,7 +194,7 @@ function paintCollapseSummaries(
       fr.h,
       width,
       alpha,
-      summaryLabelColor(),
+      summaryLabelColor(theme),
       dpr,
     );
     ctx.globalAlpha = 1;
@@ -234,10 +235,19 @@ export class SwimlaneOverlayPainter {
   /** True after a ClearType overlay painted nothing — skip further empty `clearRect`. */
   private overlayBlank = false;
   private chrome: ChromeTheme = CHROME_DARK;
+  private laneTheme: LaneColorTheme | null = null;
 
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+  }
+
+  setLaneTheme(theme: LaneColorTheme | null | undefined): void {
+    const next = theme === 'light' || theme === 'dark' ? theme : null;
+    if (this.laneTheme === next) return;
+    this.laneTheme = next;
+    this.summaryCache.clear();
+    this.refreshCollapse();
   }
 
   setChrome(chrome: ChromeTheme): void {
@@ -288,6 +298,7 @@ export class SwimlaneOverlayPainter {
       this.collapseState,
       this.summaryCache,
       this.collapse,
+      this.laneTheme,
     );
   }
 
@@ -388,7 +399,7 @@ export class SwimlaneOverlayPainter {
         r.h,
         this.width,
         alpha,
-        muted ? selectionMutedLabel() : labelColorOn(fill),
+        muted ? selectionMutedLabel(this.laneTheme) : labelColorOn(fill),
         dpr,
       );
     }
@@ -435,7 +446,7 @@ export class SwimlaneOverlayPainter {
       r.h,
       this.width,
       1,
-      summaryLabelColor(),
+      summaryLabelColor(this.laneTheme),
       dpr,
     );
   }
@@ -497,6 +508,7 @@ export class SwimlaneOverlayPainter {
         dpr,
         this.selectedId,
         this.hoveredId,
+        this.laneTheme,
       );
       return;
     }
@@ -550,6 +562,7 @@ export class SwimlaneOverlayPainter {
       dpr,
       this.selectedId,
       this.hoveredId,
+      this.laneTheme,
     );
 
     // Cursor is a DOM overlay under Card strips (SwimlaneView); not painted here.
@@ -605,10 +618,19 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
   /** Per-lane density cap from setModel. Render only log-lerps it (PR-RENDER-064). */
   private laneDensityCaps: (TickDensityCap | null)[] = [];
   private chrome: ChromeTheme = CHROME_DARK;
+  private laneTheme: LaneColorTheme | null = null;
+  private lastModel: SwimlaneModel | null = null;
 
   attach(canvas: HTMLCanvasElement): void {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+  }
+
+  setLaneTheme(theme: LaneColorTheme | null | undefined): void {
+    const next = theme === 'light' || theme === 'dark' ? theme : null;
+    if (this.laneTheme === next) return;
+    this.laneTheme = next;
+    if (this.lastModel) this.setModel(this.lastModel);
   }
 
   setChrome(chrome: ChromeTheme): void {
@@ -629,7 +651,8 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
   }
 
   setModel(model: SwimlaneModel): void {
-    this.baseLayout = rebuildLayout(model);
+    this.lastModel = model;
+    this.baseLayout = rebuildLayout(model, this.laneTheme);
     this.layout = this.baseLayout;
     this.collapsedIds = [];
     this.summaryCache.clear();
@@ -681,6 +704,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
       this.collapsedIds,
       this.collapseState,
       this.summaryCache,
+      this.laneTheme,
     );
     this.collapse = next.collapse;
     this.hitLayout = next.hitLayout;
@@ -991,7 +1015,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
             fr.h,
             this.width,
             1,
-            summaryLabelColor(),
+            summaryLabelColor(this.laneTheme),
             dpr,
           );
           continue;
@@ -1007,7 +1031,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
         );
         const alpha = emphAlpha * collapseAlpha(item.y, this.collapse);
         const state = eventStateOf(item.id, this.selectedId, this.hoveredId, this.multiIds);
-        const fill = muted ? selectionMutedFill() : eventFill(item.color, state);
+        const fill = muted ? selectionMutedFill(this.laneTheme) : eventFill(item.color, state);
         ctx.globalAlpha = alpha;
         ctx.fillStyle = fill;
         roundRectPath(ctx, fr.x, fr.y, fr.w, fr.h, fr.r);
@@ -1039,6 +1063,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
       dpr,
       this.selectedId,
       this.hoveredId,
+      this.laneTheme,
     );
 
     for (const { item, x, y, w, h, matches, alpha, muted, fill } of visible) {
@@ -1052,7 +1077,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
           h,
           this.width,
           alpha,
-          muted ? selectionMutedLabel() : labelColorOn(fill),
+          muted ? selectionMutedLabel(this.laneTheme) : labelColorOn(fill),
           dpr,
         );
       }
