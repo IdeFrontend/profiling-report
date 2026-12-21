@@ -32,7 +32,7 @@ The tooltip is transient (follows cursor, appears/disappears on hover). The deta
 
 ## Visual
 
-Crops: [`visual/tooltip.png`](./visual/tooltip.png), [`visual/tooltip-context.png`](./visual/tooltip-context.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Time digits share one size; unit identity is the suffix string.
+Crops: [`visual/tooltip.png`](./visual/tooltip.png), [`visual/tooltip-context.png`](./visual/tooltip-context.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Time digits share one size; unit identity is the suffix string. Surface `--pr-surface-raised` (`#363636` dark / `#FFFFFF` light), hairline `--pr-tip-border`, ink `--pr-text`.
 
 ## Design sketches
 
@@ -49,6 +49,7 @@ Crops: [`visual/tooltip.png`](./visual/tooltip.png), [`visual/tooltip-context.pn
 **Input formats:** [METRICS_AND_TRACE.md](../../../docs/formats/compute/METRICS_AND_TRACE.md) (trace.json event schema — name, startTime, duration fields).
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): tip surface / ink use `--pr-surface-raised` / `--pr-text`.
 - **2026-12-09** — Dropped interval-bar Utilization % tip row (#181 Sub-Core is CounterTrack; no `SwimEvent.utilization`).
 - **2026-11-19** — Zero-duration ticks show a bare formatted time (no `Timestamp:` label) instead of Start/Dur/End (PR-TOOLTIP-005, #205).
 - **2026-09-09** — Start/end use zoom-aware `nsPerPx` digits (PR-TIME-011); duration stays 4 significant digits.

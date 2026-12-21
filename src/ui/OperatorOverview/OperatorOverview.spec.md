@@ -24,7 +24,7 @@ Below the table sits the 低利用率 dock: a donut icon, the utilization line, 
 
 **Assumption.** The 0.5 underutilization threshold is an evidential heuristic, not a measured contract: shipped fixtures sit on both sides of it (gather_2d peak 0.994, example.npu.rep peak 0.381), so a full pipeline stays quiet while a sparse one warns. Revisit the threshold if real packs cluster near 0.5.
 
-The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls when rows overflow. Column widths are inline percentages normalized from their declared proportions so they total exactly 100 with the 序号 column included, with or without MixBlockDim, so the rendered table never overflows its scroller horizontally. Header rows are 30px and data rows 32px at 12px; numeric cells are right-aligned and text cells left-aligned. The selected row uses a blue-grey fill with white text declared on its cells, which beats the default cell color; hover uses a lighter tint and there is no zebra striping.
+The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls when rows overflow. Column widths are inline percentages normalized from their declared proportions so they total exactly 100 with the 序号 column included, with or without MixBlockDim, so the rendered table never overflows its scroller horizontally. Header rows are 30px and data rows 32px at 12px; numeric cells are right-aligned and text cells left-aligned. The selected row uses `--pr-ovw-row-selected` fill (`#404040` dark / `#E8F0FE` light) with `--pr-ovw-selected-ink` (`#FFFFFF` dark / `#191919` light) declared on its cells, which beats the default cell color; hover uses `--pr-ovw-row-hover` and there is no zebra striping.
 
 ## Acceptance Criteria
 
@@ -64,6 +64,7 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 34. **PR-OVW-034** — Rows without pipe data render an em dash and hide the chip and banner.
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): selected row uses `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` (`#E8F0FE` / `#191919`).
 - **2026-11-12** — Spec introduced with the 概览 tab (1130 mock).
 - **2026-11-12** — Duration formatting and grid ARIA roles (PR-OVW-009/010).
 - **2026-11-12** — Interactive sort/filter, MixBlockDim column, dock and optimize wiring (PR-OVW-012/017).
@@ -76,4 +77,4 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 - **2026-11-23** — A filtered-out `selectedOperatorId` clears the highlight; a rows swap keeps that pack when it is still present; Enter/Space on the OpName button are not cancelled (PR-OVW-021/030/031).
 - **2026-11-23** — Writing `selectedOperatorId` back after a row click keeps that row when it belongs to the pack; a host change still highlights the first visible row of the pack (PR-OVW-031).
 - **2026-11-23** — Switching filter columns keeps one set of document listeners (PR-OVW-024).
-- **2026-12-16** — Light theme: `--pr-ovw-*` tokens from 1230 LightTheme_Overview (F3 shell, `#E7E7E7` header, white rows, blue-tint selection with primary ink).
+- **2026-12-16** — Light theme: `--pr-ovw-*` tokens from 1230 LightTheme_Overview (F3 shell, `#E7E7E7` header, white rows, selected fill `#E8F0FE` with primary ink `#191919`).

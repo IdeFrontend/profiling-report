@@ -21,7 +21,7 @@ Searchable `summary.jsonl` category field list used under **All** block scope in
 ## Behavior
 
 1. Tabs list categories; selecting a tab switches the field list.
-2. Search hides fields whose keys do not contain the query (case-insensitive substring). A match paints that slice as a navy chip with light-blue text, flush to the surrounding label (no pad). Values stay unchanged. Zero matches leave the list empty (no extra copy). The query persists across tab switches. Clear (×) empties the query and restores the full list.
+2. Search hides fields whose keys do not contain the query (case-insensitive substring). A match paints that slice as a `--pr-field-match-fill` chip with `--pr-field-match-ink` text, flush to the surrounding label (no pad). Values stay unchanged. Zero matches leave the list empty (no extra copy). The query persists across tab switches. Clear (×) empties the query and restores the full list.
 3. Field list shows key → value for the active category. Show literal `NA` when present. Values are **left-aligned** in their column (the 1130 diff-detail mockup), and a baseline delta sits on the same line **after** its value — never in a separate right-hand column.
 
 ## Acceptance Criteria
@@ -40,12 +40,13 @@ Same search / match tokens as [CsvFieldListPanel](../CsvFieldListPanel/CsvFieldL
 
 | Token | Value |
 |-------|--------|
-| Search | radius `4px`; fill `#262626`; stroke magnifying-glass SVG `12×12` `#9a9a9a`; focus border `#3078f0` |
-| Search match | substring chip: fill `#1d283c`, text `#688aec` weight `600`, radius `3px`, pad `0`; rest of label `#8e8e8e`; non-matching rows hidden |
-| Field key | `#8e8e8e`; value `#e6e6e6` left-aligned (PR-SUMM-006) |
+| Search | radius `4px`; fill `--pr-field-search-fill` (`#262626` dark / `#FFFFFF` light); stroke magnifying-glass SVG `12×12` `#9a9a9a`; focus border `#3078f0` |
+| Search match | substring chip: fill `--pr-field-match-fill`, text `--pr-field-match-ink` weight `600`, radius `3px`, pad `0`; rest of label `--pr-text-muted`; non-matching rows hidden |
+| Field key | `--pr-text-muted`; value `--pr-text` left-aligned (PR-SUMM-006) |
 
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): search / match chrome use `--pr-field-*` tokens.
 - **2026-11-25** — Review fix: the shared `aria-describedby` text spells each comparison row's **direction word** (`label value direction delta`), so a non-primary row's direction is not visual-only (PR-SUMM-007 restated).
 - **2026-11-25** — Review fixes: sub-`1e-4` values keep their significant digits instead of printing `0` (PR-SUMM-005), and the inline details badge is described rather than a per-row tab stop (PR-SUMM-007).
 - **2026-11-24** — Product review: the inline details badge prints the bare magnitude too — no minus sign on a green (decrease) badge, the arrow carries the direction (PR-SUMM-004 restated); the popup and inline badges now read the same.

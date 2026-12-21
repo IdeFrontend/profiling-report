@@ -106,6 +106,7 @@ Pin state is shared with the gutter pushpin per [view-state.spec.md](../../../sp
 Design hierarchy: [docs/ui/DESIGN_INDEX.md](../../../docs/ui/DESIGN_INDEX.md).
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): menu surface / hover / separator follow `--pr-surface-raised` / `--pr-surface-hover` / `--pr-divider`.
 - **2026-09-14** — `update:scrollY` dismisses the menu only when it is open, so ordinary wheel scroll keeps `hoveredEventId` (`PR-CTXMENU-016`).
 - **2026-09-14** — Review fixes: global Shift+P now respects editable controls; programmatic scroll clears the pinned event highlight through the shared dismiss path; Escape releases empty-command contexts; unrelated `.opencode/` ignore removed (`PR-CTXMENU-014`, `PR-CTXMENU-016`, `PR-CTXMENU-018`).
 - **2026-09-14** — Shift+P is now a global shortcut: it toggles the hovered leaf lane's pin with the menu closed, in addition to the menu's Pin row (`PR-CTXMENU-010`, `PR-CTXMENU-018`).

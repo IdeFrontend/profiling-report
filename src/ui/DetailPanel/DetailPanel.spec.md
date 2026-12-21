@@ -22,7 +22,7 @@ The header renders the 详情 tab label with a 2px underline (`var(--pr-text)` �
 
 **Two heights, not a range.** The dock is `DOCK_HEIGHT_COLLAPSED` (247px) or `DOCK_HEIGHT_EXPANDED` (407px) — both measured off the v930 pair, whose exports put the dock bottom at 1049 CSS and its top at 802 and 642. A centred expander on the top edge switches between them; there is no drag resize, because the design offers one affordance and free heights only ever produced layouts the sketch never sanctioned. `height` is a prop and `update:height` an emit — the component derives `expanded` from it unless the parent passes an explicit `expanded` boolean (used when live marquee preview height is slack-capped below the session target) — so the root owns the state as it owns the gutter and aside widths. Painted height is `min(var(--pr-dock-h), 60vh)` so a short host cannot have the expanded dock eat the timeline — the old drag path left `innerHeight - 160` for the same reason.
 
-The expander is the sketch's 14×1px bar plus a 6×4px solid triangle in `#6c6c6c`, 4px below the dock's top edge. The two swap order between states — triangle above the bar reads as "push up to expand", below it as "push down to collapse" — which is a flex `column-reverse` / `column` flip. Padding, not margin, grows the hit target so the visual keeps its sketch position.
+The expander is the sketch's 14×1px bar plus a 6×4px solid triangle in `--pr-axis-label` (dark `#c8c8c8` / light `#777777`), 4px below the dock's top edge. The two swap order between states — triangle above the bar reads as "push up to expand", below it as "push down to collapse" — which is a flex `column-reverse` / `column` flip. Padding, not margin, grows the hit target so the visual keeps its sketch position.
 
 Whichever way the height changes — appear, disappear, or expander — it animates over 200ms. The dock's mount/unmount is a `translateY(100%)` + opacity slide (the timeline above does not reflow at the mount/unmount rate; only an already-mounted height change, e.g. the expander, animates `height` and reflows the timeline smoothly). `prefers-reduced-motion: reduce` drops the transition.
 
@@ -42,7 +42,7 @@ The identity track is `min-content` rather than a fixed width, so the card fits 
 
 ## Visual
 
-Normative crop: [`visual/panel-chrome.png`](./visual/panel-chrome.png) — [`visual/provenance.yaml`](./visual/provenance.yaml).
+Normative crop: [`visual/panel-chrome.png`](./visual/panel-chrome.png) — [`visual/provenance.yaml`](./visual/provenance.yaml). Dock shell `--pr-bg-dock` (`#262626` dark / `#F3F3F3` light); identity card `--pr-detail-card-fill`; nested metrics `--pr-detail-card-inset`.
 
 ## Design sketches
 
@@ -54,6 +54,7 @@ Normative crop: [`visual/panel-chrome.png`](./visual/panel-chrome.png) — [`vis
 [dependencies](../../../specs/core/dependencies.spec.md) for the neighbour model.
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): dock / tab underline / expander use `--pr-bg-dock` / `--pr-text` / `--pr-axis-label`.
 - **2026-09-13** — Optional `expanded` prop overrides height-derived chevron state (slack-capped preview).
 - **2026-09-10** — Dock mount/unmount is a `translateY(100%)` + opacity slide (`ProfilingReport.vue`'s `pr-dock` transition), not a `height: 0` collapse; duration aligned to 200ms both here and in code.
 - **2026-09-02** — Expanded dock height is `min(var(--pr-dock-h), 60vh)` so a short host cannot lose the timeline; the free-drag path used to leave `innerHeight - 160` for the same reason.

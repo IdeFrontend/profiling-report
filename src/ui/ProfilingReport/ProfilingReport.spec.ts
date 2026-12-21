@@ -4060,7 +4060,7 @@ describe('ProfilingReport scaffold', () => {
     expect(css).toMatch(/color-scheme:\s*light/);
   });
 
-  it('PR-ROOT theme=light sets data-theme and keeps dark default', async () => {
+  it('PR-ROOT-074: theme=light sets data-theme and keeps dark default', async () => {
     const light = mount(ProfilingReport, {
       props: {
         title: 'light',

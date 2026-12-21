@@ -21,7 +21,7 @@ Emulate packs may pass many dtype×bandwidth series ([DATA-57a](../../../../docs
 
 ## Acceptance Criteria
 
-1. **PR-ROOF-001** — Renders chart with at least one measured point, a roof path, and a **filled rounded-square** knee per series. Sketch rule (`report-stats-duration-source`): **circles** for measured points off the roofs; **filled rounded squares** (`8×8`, `rx=2`, legend-matched, series-color fill) for ridge knees on the lines. Hollow measured points fill `#262626`.
+1. **PR-ROOF-001** — Renders chart with at least one measured point, a roof path, and a **filled rounded-square** knee per series. Sketch rule (`report-stats-duration-source`): **circles** for measured points off the roofs; **filled rounded squares** (`8×8`, `rx=2`, legend-matched, series-color fill) for ridge knees on the lines. Hollow measured points fill `--pr-bg-panel`.
 2. **PR-ROOF-001b** — Raised chart card includes under-roof `#3078f0` gradient wash.
 3. **PR-ROOF-002** — Shows mix labels when present.
 4. **PR-ROOF-002b** — Sketch-calibrated layout via `rooflineLayout.ts`: chart **440×303** @ **480px** aside; scaled `PAD.l` **47**; **op-mix and TOps/s share one alphabetic baseline** at `y = PAD.t − TOPS_GAP` (just above the plot). **Do not** place mix inside the plot (`PAD.t + inset` / former `MIX_TOP_INSET`) — that placement is rejected. **TOps/s** start-anchored at SVG `x=0` (same vertical line as aside title / AIV / AIC); **Ops/Byte** grid-aligned; markers not clipped; SVG display width tracks the card (`width: 100%`).
@@ -43,22 +43,22 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 
 | Token | Value |
 |-------|--------|
-| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `#ffffff`, `t('roofline')`: **Roofline 性能模型** / **Roofline performance model**, issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292)) sits outside the raised card |
-| Raised card | Uniform `#262626` for header + plot + tick gutters; `8px` radius; soft inset top highlight (no outer border) |
+| Title | **Not rendered by the panel** — `StatsAside`'s section-head `h4` (`14px` / `600` / `--pr-text`, `t('roofline')`: **Roofline 性能模型** / **Roofline performance model**, issue [#292](https://github.com/IdeFrontend/profiling-report/issues/292)) sits outside the raised card |
+| Raised card | Uniform `--pr-bg-panel` (`#262626` dark / `#FFFFFF` light) for header + plot + tick gutters; `8px` radius; soft inset top highlight (no outer border) |
 | Chart title | **Omitted** inside the card (section-head title only) |
-| Plot well | `#262626` (same as card) |
+| Plot well | `--pr-bg-panel` (same as card) |
 | Insets | Card pad **8px 8px 6px**; legend, TOps/s, and SVG share the left edge |
 | Legend | Top of raised card; scrollport wraps the grid (`overflow-x: auto` + `overflow-y: hidden`, webkit H-scrollbar **8px**; Firefox `scrollbar-width: thin` only when `::-webkit-scrollbar` is unsupported) so the classic bar cannot clip rows; wheel over an overflowing scrollport maps to `scrollLeft`; grid is `max-content + repeat(n, max-content)` with `padding-bottom: 8px` across AIV then AIC so nth swatches align; heads `#b3b3b3` (off `#666666` when no child is on), labels `#999999` (off `#666666`), `12px`; 8×8 swatches with **2px** radius (series color on, `#666666` off) + full series labels as buttons; title click toggles that series, head click toggles the whole group (**PR-ROOF-010** / [`1230/RooflineDisplayOptimization`](../../../../docs/ui/source/1230/RooflineDisplayOptimization/)); bidirectional series highlight with roofs/knees when that series is on (**PR-ROOF-008**) |
 | Roof | Per-series stroke color (AIV/AIC legend palette); stroke **`2px`** (lit **`3.5px`** on series hover); **AIV** dashed / **AIC** solid on **both** slope and plateau (`4 3`). Dashed roofs use **butt** caps so the 3px gap stays open at 3.5px (round caps would close it). |
 | Area wash | Vertical `#3078f0` under the topmost ridge: 16% → 10% @40% → 5% @75% → 0% at floor |
-| Mix annotation | Two-tone on the **TOps/s** row (**same** alphabetic baseline `PAD.t − TOPS_GAP`, centered): names `#999999`, percents `#ffffff`, `12px`; `label (percent.toFixed(6)%)`, comma-separated. **Locked:** must not sit inside the plot under the top grid |
+| Mix annotation | Two-tone on the **TOps/s** row (**same** alphabetic baseline `PAD.t − TOPS_GAP`, centered): names `--pr-text-muted`, percents `--pr-text`, `12px`; `label (percent.toFixed(6)%)`, comma-separated. **Locked:** must not sit inside the plot under the top grid |
 | Axis / ticks | `#999999` `12px`; ticks as decimals; x ticks at `plotBottom + 16`; y ticks at tick line `+ 4`; **TOps/s** start-anchored at SVG `x=0` (alphabetic baseline `PAD.t − TOPS_GAP`); **Ops/Byte** start-anchored `4px` right of plot on bottom grid line |
 | Chart SVG | Intrinsic **`440×303`** viewBox @ **480px** aside; CSS `width: 100%` |
 | Plot inset | `PAD` `{ l: 47, r: 66, t: 28, b: 39 }` — sketch `{34,48,20,28}` scaled by `440/320`; plot frame has no stroke |
 | Header→plot | Legend at card top; card→SVG **6px**; point hover tip is teleported (not an in-card band) |
-| Point tip | Teleported `pr-tooltip` chrome: raised `#363636`, 12px radius, 8×10 pad, 12px/1.45, min 180 / max 280; bold label + Ops/Byte + TOps/s lines; below-right of the pointer by 12px. Flip (max box would leave the viewport; height estimate covers ~4 wrapped name lines plus knee’s three value lines) uses `right` / `bottom` so the near edge stays 12px from the pointer; after paint, clamp the far edge inside the viewport pad so labels are not cropped; unpinned dismiss on leave / aside scroll / resize / `pointercancel` / drill-in. A selected point keeps the tip (`pointer-events: auto`, `padding-right: 34px`, translucent `color-mix` of `--pr-surface-raised` at 72%, non-modal `role="dialog"`) with a 22px copy button at the upper right. A missing or rejected `clipboard.writeText` falls back to `execCommand('copy')` and shows Copied only when that succeeds and the pin is unchanged (**PR-ROOF-016**) |
+| Point tip | Teleported `pr-tooltip` chrome: `--pr-surface-raised`, 12px radius, 8×10 pad, 12px/1.45, min 180 / max 280; bold label + Ops/Byte + TOps/s lines; below-right of the pointer by 12px. Flip (max box would leave the viewport; height estimate covers ~4 wrapped name lines plus knee’s three value lines) uses `right` / `bottom` so the near edge stays 12px from the pointer; after paint, clamp the far edge inside the viewport pad so labels are not cropped; unpinned dismiss on leave / aside scroll / resize / `pointercancel` / drill-in. A selected point keeps the tip (`pointer-events: auto`, `padding-right: 34px`, translucent `color-mix` of `--pr-surface-raised` at 72%, non-modal `role="dialog"`) with a 22px copy button at the upper right. A missing or rejected `clipboard.writeText` falls back to `execCommand('copy')` and shows Copied only when that succeeds and the pin is unchanged (**PR-ROOF-016**) |
 | Knee tip | Same chrome (`data-tip-kind="knee"`): series label + ridge Ops/Byte + peak TOps/s + peak GB/s (**PR-ROOF-009**) |
-| Grid | `#4a5568` (blue-grey; visible on `#262626` well) |
+| Grid | `#4a5568` (blue-grey; visible on the `--pr-bg-panel` well) |
 | Markers | Measured points (off roofs) = filled/hollow **circles** (`r=4`, series color; `r=5` while that point's tip is open or the point is selected). Roof knees (on ridges) = **filled rounded squares** (`8×8` paint in a **16×16** hit pad, `rx=2`, interactive; **10×10** while that knee's tip is open or the knee is selected). Knees paint under points so a pad cannot steal point hover. Dimmed knees use **0.7** opacity (roofs **0.28**). Both marker kinds render **outside** plot clip |
 
 ## Dependencies
@@ -66,6 +66,7 @@ Normative crop: [`visual/roofline.png`](./visual/roofline.png) — [`visual/prov
 [view-models](../../../../specs/core/view-models.spec.md) (PR-VM-009), DATA-37a–f, [roofline](../../../../docs/views/roofline.md).
 
 ## Changelog
+- **2026-12-21** — Light theme (#395): card / hollow points / tip use `--pr-bg-panel` / `--pr-surface-raised`.
 - **2026-12-17** — The pinned tip copies through a textarea when `navigator.clipboard` is missing or rejects (PR-ROOF-016).
 - **2026-12-17** — Hiding the chart through an ancestor clears the pinned tip without a scroll or resize event (PR-ROOF-016).
 - **2026-12-17** — Enter or Space on a marker moves focus to the pinned tip's copy button, and clearing that pin returns focus to the marker (PR-ROOF-016).

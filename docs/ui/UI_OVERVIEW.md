@@ -73,12 +73,12 @@ Reference: `source/930/EntryPoint/screenshot.png`, `source/930/ReportStatisticsM
 - Color-coded duration rectangles on each lane, vertically centered between gutter-aligned row dividers
 - **Multi-height lanes:** a titled leaf lane whose events overlap in time splits into non-overlapping **sub-rows** under one title (`source/930/MultipleTasksHeightIncreased/screenshot.png` — “Task 存在多个时，高度加高”); the lane grows to `rowCount × 22px`, each event vertically centered in its own sub-row band, one gutter title cell spanning them all
 - Labels on blocks when width allows (`DC_PRELOAD_XN_IMM`, Aten ops, …): vertically centered in the block; horizontally centered in the on-screen (clipped) event rect
-- Uniform lane background for all event-sequence rows (no zebra striping); horizontal dividers continue from the left gutter across each lane
+- Uniform lane background for all event-sequence rows (no zebra striping; `--pr-lane-fill`, `#1F1F1F` dark / `#F3F3F3` light); each lane paints `--pr-lane-divider` on top and bottom (dark `#3A3A3A`, light `rgba(0,0,0,0.04)`), so adjacent rows stack to a 2px seam; dividers continue from the left gutter across each lane. Timeline ↔ aside seam is `--pr-aside-seam` (dark `#3A3A3A`, light `rgba(0,0,0,0.12)`).
 - **Pin lane (P2):** leaf-row pushpin in gutter (`source/930/ReportStatisticsMoreHardwareInfo/screenshot.png`); pinned duplicates in sticky strip at top (events only, no dep links; cross-card pin order) — see [`INTERACTIONS.md`](INTERACTIONS.md)
 - Optional faint background bands (`ProfilerStep#N`) — Phase 2 / when data exists
 - Dependency curves between blocks — Phase 2 (`source/930/EntryPoint/screenshot.png`)
 
-Visual language should feel close to PyPTO swimlane (dark gutter, dense bars, idle gaps as empty space).
+Visual language should feel close to PyPTO swimlane (gutter and lanes share `--pr-lane-fill`, dense bars, idle gaps as empty space). Light chrome follows the 1230 `LightTheme_*` screens ([COLOR_TOKENS](COLOR_TOKENS.md)).
 
 ### 5. Right analytics panel
 

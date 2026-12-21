@@ -32,7 +32,17 @@ The dock shows a header with the selection count and the "Slices" tab label, a s
 10. **PR-MSEL-010** — `dimmed` keeps the stale table mounted with reduced opacity instead of unmounting it.
 11. **PR-MSEL-011** — `livePreview` keeps the table non-interactive for the whole live gesture, even after the dim clears.
 
+## Visual
+
+| Token | Value |
+|-------|--------|
+| Dock | `--pr-bg-dock` (`#262626` dark / `#F3F3F3` light) |
+| Header / row rules | `--pr-divider` |
+| Title / cells | `--pr-text`; muted captions `--pr-text-muted` |
+| Metric bars | `--pr-msel-bar-track` / `--pr-msel-bar-fill` (dark `#2B2B2B` / `#565656`; light `#E8E8E8` / `#BDBDBD`) |
+
 ## Changelog
+- **2026-12-21** — Light theme (#395): dock chrome uses `--pr-bg-dock` / `--pr-text` / `--pr-msel-bar-*`.
 
 - **2026-09-23** — `livePreview` keeps the table non-interactive for the whole gesture, separate from the `dimmed` stale window (`PR-MSEL-011`).
 - **2026-09-23** — `dimmed` keeps the stale table mounted (dimmed) while the marquee is still growing; the table recalculates on settle/commit (`PR-MSEL-010`).

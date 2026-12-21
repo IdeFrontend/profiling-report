@@ -498,7 +498,7 @@ describe('LaneGutter', () => {
     expect(group).toMatch(/border-bottom:\s*1px solid var\(--pr-lane-divider/);
   });
 
-  it('PR-GUTTER-015: row hover fills the raised surface and lifts the label to white', async () => {
+  it('PR-GUTTER-015: row hover fills the raised surface and uses the hover name ink', async () => {
     const src = (await import('./LaneGutterNode.vue?raw')).default as string;
 
     // Both UCD crops measure #363636, not the value the pin slice first shipped.
