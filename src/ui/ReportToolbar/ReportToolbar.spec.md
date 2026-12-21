@@ -38,7 +38,7 @@ The toolbar emits user intent, not computed results. **zoom-in**, **zoom-out**, 
 
 **Timeline-trace selector (流水视图显示).** A **bars + focus-reticle** icon button (`pipeline-view` / `icons/pipeline-view.svg`, matching [`1130/pipeline-display-filter`](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png)) sits **immediately before measure** (`data-testid="timeline-trace-selector"`) and opens a radio menu of the parent-supplied timeline sources — present §11.14 catalog embeds, or the emulate native trace as a single **pipe trace** row ([`visual/timeline-trace-selector.png`](./visual/timeline-trace-selector.png)). Shown whenever `timelineTraces.length > 0`; a single-file list still renders the trigger, and its menu holds that one checked row. Selecting a row emits `update:selectedTimelineTraceId` and closes (re-selecting the active id does not emit). Keyboard matches the OP menu: ArrowDown/Enter/Space open and focus the checked row; ArrowUp/Down move; Enter/Space select and return focus to the trigger; Escape closes, restores focus, and does not reach handlers outside the menu. Leaving the Timeline tab closes the menu and drops those document listeners. Dismiss also via outside pointerdown or a second press of the trigger. Unmatched kinds (e.g. `stat`) are omitted from the list.
 
-**Secondary tabs ([UI-37](../../../docs/context/decisions/UI.md)).** **时间线** is always selectable. **源码** is in the strip only when `sourceTabEnabled` (real Source model); otherwise the control is absent. **详情** and **缓存** are not in the chrome.
+**Secondary tabs ([UI-37](../../../docs/context/decisions/UI.md)).** **时间线** is always selectable. **源码** is in the strip only when `sourceTabEnabled` (real Source model); otherwise the control is absent. **详情** and **缓存** are not in the chrome. Unchecked tab labels use `--pr-view-tab` (`#B3B3B3` dark / `#777777` light); the selected tab uses `--pr-view-tab-active` (`#C8C8C8` dark / `#000000` light).
 
 **Zoom-to-fit.** Square icon button (fit/frame glyph), not a text label — accessible name via `aria-label` (i18n). Icon actions use the shared `.pr-icon-tip` CSS bubble (same reason as AC-20.2: native `title` waits ~1s).
 
@@ -273,7 +273,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
-- **2026-12-21** — Light theme (#395): toolbar / zoom / action / compare chrome named by `--pr-*` tokens (white chips on F3; zoom fill `#317AF7`) (`PR-TOOLBAR-009` / `041`).
+- **2026-12-21** — Light theme (#395): toolbar / zoom / action / compare chrome named by `--pr-*` tokens (white chips on F3; zoom fill `#317AF7`) (`PR-TOOLBAR-009` / `041`). View tabs use `--pr-view-tab` / `--pr-view-tab-active` (`#777777` / `#000000` light) (`PR-TOOLBAR-018`).
 - **2026-12-15** — Single-op tab-strip brand restored (`PR-TOOLBAR-014`); OP selector still multi-op only and remains visible on Source compare.
 - **2026-12-10** — 流水视图显示 also covers the emulate native trace: without a §11.14 catalog the adapter supplies the native `*_tracing_report_*.json` timeline as one **pipe trace** row, so the same non-empty gate keeps the trigger visible ([#336](https://github.com/IdeFrontend/profiling-report/pull/336)).
 - **2026-12-03** — 流水视图显示 stays in the toolbar for a single-file catalog: the trigger and its one-row menu render at `timelineTraces.length > 0` instead of `> 1` ([#335](https://github.com/IdeFrontend/profiling-report/issues/335)).

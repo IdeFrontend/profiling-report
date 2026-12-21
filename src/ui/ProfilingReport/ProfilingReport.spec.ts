@@ -4378,6 +4378,9 @@ describe('ProfilingReport scaffold', () => {
     expect(darkBlock).toMatch(/--pr-color-fixp:\s*#586c0c/i);
     expect(darkBlock).toMatch(/--pr-color-scalar:\s*#1a743e/i);
     expect(darkBlock).toMatch(/--pr-lane-fill:\s*#1f1f1f/i);
+    expect(darkBlock).toMatch(/--pr-view-tab:\s*#b3b3b3/i);
+    expect(darkBlock).toMatch(/--pr-view-tab-active:\s*#c8c8c8/i);
+    expect(darkBlock).toMatch(/--pr-src-label:\s*#b3b3b3/i);
     expect(darkBlock).not.toMatch(/--pr-color-vector:\s*#00f0d5/i);
 
     // Light pastels only under [data-theme='light'].
@@ -4400,6 +4403,12 @@ describe('ProfilingReport scaffold', () => {
     expect(darkBlock).toMatch(/--pr-card-header-fill:\s*#2a2a2a/i);
     expect(lightBlock).toMatch(/--pr-gutter-name:\s*#191919/i);
     expect(lightBlock).toMatch(/--pr-gutter-util-pct:\s*#777777/i);
+    expect(lightBlock).toMatch(/--pr-view-tab:\s*#777777/i);
+    expect(lightBlock).toMatch(/--pr-view-tab-active:\s*#000000/i);
+    expect(lightBlock).toMatch(/--pr-ovw-th-ink:\s*#191919/i);
+    expect(lightBlock).toMatch(/--pr-ovw-row-ink:\s*#191919/i);
+    expect(lightBlock).toMatch(/--pr-ovw-banner-ink:\s*#191919/i);
+    expect(lightBlock).toMatch(/--pr-src-label:\s*#191919/i);
     expect(lightBlock).toMatch(/--pr-util-track:\s*#f2f2f2/i);
     expect(lightBlock).toMatch(/--pr-util-fill-high:\s*rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\.08\s*\)/i);
     expect(darkBlock).toMatch(/--pr-util-fill-high:\s*rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*0\.08\s*\)/i);

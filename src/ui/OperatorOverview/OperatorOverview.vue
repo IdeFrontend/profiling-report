@@ -956,7 +956,7 @@ function duration(value: number | undefined): string {
 
 .pr-operator-overview__speedup {
   margin: 0;
-  color: var(--pr-tab-inactive);
+  color: var(--pr-ovw-banner-ink, #b4b4b4);
   font-size: 12px;
 }
 

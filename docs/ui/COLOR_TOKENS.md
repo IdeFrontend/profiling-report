@@ -15,6 +15,7 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-src-row-removed` / `--added` / `--modified` | `#472628` / `#284728` / `#4A3924` | `#FCE8E8` / `#E8F5E8` / `#F5EEDC` | Diff metrics + SideDiff band fills |
 | `--pr-src-row-*-current` / `--pr-src-row-current-toned` | `#794144`… / `#3A3A3A` | `#F5D0D0`… / `#E8F0FE` | Diff metrics current-over-band |
 | `--pr-ovw-th-fill` / `--pr-ovw-table-fill` | `#2A2A2A` / transparent | `#E7E7E7` / `#FFFFFF` | 概览 table header + body (1230 LightTheme_Overview) |
+| `--pr-ovw-th-ink` / `--pr-ovw-row-ink` / `--pr-ovw-banner-ink` | `#B4B4B4` / `#E7E7E7` / `#B4B4B4` | `#191919` / `#191919` / `#191919` | 概览 table header, body, dock + banner copy (1230 LightTheme_Overview) |
 | `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` | `#404040` / `#FFFFFF` | `#E8F0FE` / `#191919` | 概览 selected row |
 | `--pr-bg-aside` | `#1A1A1A` | `#F3F3F3` | Right-aside shell / gutter between islands (1230 报告统计) |
 | `--pr-bg-panel` | `#262626` | `#FFFFFF` | Elevated chrome: PIPE / Roofline / topology aside sections |
@@ -50,6 +51,8 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-card-header-text` | `#E6E6E6` | `#191919` | Card strip title + metric trigger |
 | `--pr-text` | `#E6E6E6` | `#191919` | Primary UI text |
 | `--pr-text-muted` | `#9AA0A6` | `#999999` | Secondary labels |
+| `--pr-view-tab` / `--pr-view-tab-active` | `#B3B3B3` / `#C8C8C8` | `#777777` / `#000000` | 概览 / 时间线 / 源码 tabs (1230 LightTheme_*) |
+| `--pr-src-label` | `#B3B3B3` | `#191919` | Source tab captions, pane-bar labels, metric headers (1230 LightTheme_SourceCode) |
 | `--pr-divider` | `#3A3A3A` | `#EEEEEE` | Row / panel seams |
 | `--pr-aside-seam` | `#3A3A3A` | `rgba(0,0,0,0.12)` | Timeline ↔ stats aside seam (1230 报告统计 left edge) |
 | `--pr-axis-tick` | `#313131` | `#DFDFDF` | Viewport/overview axis ticks |

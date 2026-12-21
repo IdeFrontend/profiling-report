@@ -202,6 +202,8 @@ describe('ReportToolbar', () => {
     expect(src).not.toMatch(/\.pr-chrome\s*\{[^}]*(z-index|isolation)\s*:/);
     // Tabs paint over the wash only because they are positioned.
     expect(src).toMatch(/\.pr-tabs\s*\{[^}]*position:\s*relative/);
+    expect(src).toMatch(/\.pr-tabs__tab\s*\{[^}]*color:\s*var\(--pr-view-tab/);
+    expect(src).toMatch(/\.pr-tabs__tab--active\s*\{[^}]*color:\s*var\(--pr-view-tab-active/);
   });
 
   it('PR-TOOLBAR-016: design icons are currentColor-tinted masks, not per-state glyphs', async () => {

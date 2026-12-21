@@ -466,6 +466,13 @@ describe('SourceView', () => {
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
+
+    const src = (await import('./SourceView.vue?raw')).default as string;
+    const pill = (await import('./SourcePillSelect.vue?raw')).default as string;
+    const metrics = (await import('./SourceMetricsTable.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*color:\s*var\(--pr-src-label/);
+    expect(pill).toMatch(/\.pr-source-view__field\s*\{[^}]*color:\s*var\(--pr-src-label/);
+    expect(metrics).toMatch(/\.pr-src-metrics__table th\s*\{[^}]*color:\s*var\(--pr-src-label/);
   });
 
   it('a load error clears the stale source caret and document row', async () => {

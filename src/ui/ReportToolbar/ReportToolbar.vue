@@ -1603,7 +1603,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
      drawn by ::after so it tracks the label instead of the padded hit box. */
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--pr-tab-inactive, #b3b3b3);
+  color: var(--pr-view-tab, #b3b3b3);
   font-size: 12px;
   cursor: pointer;
 }
@@ -1614,8 +1614,8 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 }
 
 .pr-tabs__tab--active {
-  /* Dark: mid grey (not white); light: primary ink. Underline carries the accent. */
-  color: var(--pr-axis-label, #c8c8c8);
+  /* Dark: mid grey (not white); light: #000000. Underline carries the accent. */
+  color: var(--pr-view-tab-active, #c8c8c8);
 }
 
 .pr-tabs__tab--active::after {

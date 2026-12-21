@@ -24,7 +24,7 @@ Below the table sits the 低利用率 dock: a donut icon, the utilization line, 
 
 **Assumption.** The 0.5 underutilization threshold is an evidential heuristic, not a measured contract: shipped fixtures sit on both sides of it (gather_2d peak 0.994, example.npu.rep peak 0.381), so a full pipeline stays quiet while a sparse one warns. Revisit the threshold if real packs cluster near 0.5.
 
-The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls when rows overflow. Column widths are inline percentages normalized from their declared proportions so they total exactly 100 with the 序号 column included, with or without MixBlockDim, so the rendered table never overflows its scroller horizontally. Header rows are 30px and data rows 32px at 12px; numeric cells are right-aligned and text cells left-aligned. The selected row uses `--pr-ovw-row-selected` fill (`#404040` dark / `#E8F0FE` light) with `--pr-ovw-selected-ink` (`#FFFFFF` dark / `#191919` light) declared on its cells, which beats the default cell color; hover uses `--pr-ovw-row-hover` and there is no zebra striping.
+The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls when rows overflow. Column widths are inline percentages normalized from their declared proportions so they total exactly 100 with the 序号 column included, with or without MixBlockDim, so the rendered table never overflows its scroller horizontally. Header rows are 30px and data rows 32px at 12px; numeric cells are right-aligned and text cells left-aligned. Header ink is `--pr-ovw-th-ink` (`#B4B4B4` dark / `#191919` light); body cells use `--pr-ovw-row-ink` (`#E7E7E7` dark / `#191919` light). Dock utilization copy and the underutilization banner use `--pr-ovw-banner-ink` (`#B4B4B4` dark / `#191919` light). The selected row uses `--pr-ovw-row-selected` fill (`#404040` dark / `#E8F0FE` light) with `--pr-ovw-selected-ink` (`#FFFFFF` dark / `#191919` light) declared on its cells, which beats the default cell color; hover uses `--pr-ovw-row-hover` and there is no zebra striping.
 
 ## Acceptance Criteria
 
@@ -64,7 +64,7 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 34. **PR-OVW-034** — Rows without pipe data render an em dash and hide the chip and banner.
 
 ## Changelog
-- **2026-12-21** — Light theme (#395): selected row uses `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` (`#E8F0FE` / `#191919`).
+- **2026-12-21** — Light theme (#395): selected row uses `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` (`#E8F0FE` / `#191919`). Header, body, dock, and banner copy use `#191919`.
 - **2026-11-12** — Spec introduced with the 概览 tab (1130 mock).
 - **2026-11-12** — Duration formatting and grid ARIA roles (PR-OVW-009/010).
 - **2026-11-12** — Interactive sort/filter, MixBlockDim column, dock and optimize wiring (PR-OVW-012/017).

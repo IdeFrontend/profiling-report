@@ -46,6 +46,9 @@
   --pr-accent: #3078f0;
   --pr-text-accent: #6ea8fe;
   --pr-tab-inactive: #b3b3b3;
+  /* Overview / Timeline / Source view tabs. */
+  --pr-view-tab: #b3b3b3;
+  --pr-view-tab-active: #c8c8c8;
   --pr-axis-tick: #313131;
   /* Muting is carried by the band behind the ticks (see --pr-axis-band-muted),
      so muted ticks keep the normal color. */
@@ -280,6 +283,9 @@
   --pr-accent: #317af7;
   --pr-text-accent: #005fdb;
   --pr-tab-inactive: #666666;
+  /* 1230 LightTheme_* view tabs: unchecked #777777, selected #000000. */
+  --pr-view-tab: #777777;
+  --pr-view-tab-active: #000000;
   --pr-axis-tick: #dfdfdf;
   --pr-axis-tick-muted: #dfdfdf;
   /* Slightly darker than shell so the brush window still reads. */
@@ -357,7 +363,7 @@
   --pr-src-border: #e0e0e0;
   --pr-src-border-soft: #eeeeee;
   --pr-src-divider: #eeeeee;
-  --pr-src-label: #666666;
+  --pr-src-label: #191919;
   --pr-src-text: #191919;
   --pr-src-text-strong: #191919;
   --pr-src-accent: #317af7;
@@ -391,7 +397,7 @@
   --pr-ovw-table-border: #e0e0e0;
   --pr-ovw-table-fill: #ffffff;
   --pr-ovw-th-fill: #e7e7e7;
-  --pr-ovw-th-ink: #666666;
+  --pr-ovw-th-ink: #191919;
   --pr-ovw-th-border: #dadada;
   --pr-ovw-row-ink: #191919;
   --pr-ovw-row-rule: #eeeeee;
@@ -399,7 +405,7 @@
   --pr-ovw-row-selected: #e8f0fe;
   --pr-ovw-selected-ink: #191919;
   --pr-ovw-banner-fill: #ffffff;
-  --pr-ovw-banner-ink: #666666;
+  --pr-ovw-banner-ink: #191919;
   --pr-ovw-banner-stroke: #e0e0e0;
   --pr-ovw-action-border: #e0e0e0;
   /* Topology — 1230 LightTheme_Baseline: white card; 缩放控件 samples #fff (arkUIDSL #0DFFFFFF). */
