@@ -33,6 +33,7 @@ import {
   overlappingLaneRange,
   overlappingEncodedRange,
   drawChunkQuadRange,
+  drawChunkIndicesRange,
   visibleIndexRange,
   collapseTweenOverlapsBands,
   eventScreenRect,
@@ -51,7 +52,7 @@ import {
   type LaidOutEvent,
   type SwimlaneLayout,
 } from './layout';
-import { eventFill, labelColorOn } from '../domain/laneColors';
+import { eventFill, labelColorOn, ICACHE_MISS_COLOR, isIcacheMissEvent } from '../domain/laneColors';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint, glLinkTime, type DependencyLink } from './dependencyLinks';
 import { CLEARTYPE_TEXT_POW, CURVE_FS, CURVE_VS, SOLID_FS, SOLID_VS, SWIMLANE_FS, SWIMLANE_VS, TEXT_CLEARTYPE_FS, TEXT_VS, extendMargin1Css, extendMargin2Css, extendTargetSizeCss, maxRR, minRR, rrSwitchThreshold, rrToDevicePx, tickAlphaMax, tickBand } from './shaders';
 import { TextAtlas, EVENT_LABEL_FONT_CSS_PX } from './textAtlas';
@@ -90,6 +91,11 @@ interface MeshChunk {
   /** First quad index in the parent start-sorted pair list. */
   pairOffset: number;
   pairCount: number;
+  /**
+   * Global pair index per local quad for a sparse subset mesh; sorted ascending. When set,
+   * culling maps the visible pair range through these indices instead of `pairOffset`.
+   */
+  pairIndices?: readonly number[];
 }
 
 interface EmphasisLayer {
@@ -136,8 +142,12 @@ interface SubRowMesh {
   y: number;
   /** Start-sorted encoded interval starts (same origin as `encodeIntervalPair`). */
   quadStarts: Float32Array;
-  /** All events, including duration-0 ticks (one quad each, additive-or-density blend). */
+  /** Base events (hits + durables, one quad each); ICACHE_MISS ticks live in `missChunks`. */
   chunks: MeshChunk[];
+  /** ICache miss ticks: a separate red mesh drawn over the hit mesh in the same row pass (#291). */
+  missChunks: MeshChunk[] | null;
+  /** Start-sorted encoded starts for `missChunks` (miss-only tick stream, for culling). */
+  missQuadStarts: Float32Array | null;
   /** When search is active: per-emphasis mesh layers (Canvas parity). */
   emphasisLayers: EmphasisLayer[] | null;
   /** Dep-neighbor intervals drawn over a muted base mesh (resting lane color). */
@@ -411,7 +421,9 @@ function createChunksFromIndices(
   const total = indices.length;
   for (let off = 0; off < total; off += MAX_QUADS_PER_MESH) {
     const count = Math.min(MAX_QUADS_PER_MESH, total - off);
-    chunks.push(createChunk(gl, pairs, off, count, (i) => indices[off + i]!));
+    const chunk = createChunk(gl, pairs, off, count, (i) => indices[off + i]!);
+    chunk.pairIndices = indices.slice(off, off + count);
+    chunks.push(chunk);
   }
   return chunks;
 }
@@ -480,7 +492,9 @@ function drawChunkQuads(
   hi: number,
 ): void {
   for (const chunk of chunks) {
-    const range = drawChunkQuadRange(chunk.pairOffset, chunk.pairCount, lo, hi);
+    const range = chunk.pairIndices
+      ? drawChunkIndicesRange(chunk.pairIndices, lo, hi)
+      : drawChunkQuadRange(chunk.pairOffset, chunk.pairCount, lo, hi);
     if (!range) continue;
     gl.bindVertexArray(chunk.vao);
     gl.drawElements(gl.TRIANGLES, range.count, gl.UNSIGNED_SHORT, range.byteOffset);
@@ -946,6 +960,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     const muteRest =
       this.searchQuery.length === 0 && (this.selectedId != null || this.multiIds.size > 0);
     const mutedRgb = hexToRgb(SELECTION_MUTED_FILL);
+    const missRgb = hexToRgb(ICACHE_MISS_COLOR);
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);
     // aPos times are relative to timeBase (see encodeIntervalPair).
@@ -999,12 +1014,14 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           rgb: [number, number, number],
           dim: number,
           cullTime = false,
+          cullLo = qLo,
+          cullHi = qHi,
         ): void => {
           // Premul RGB × dim + alpha dim — matches Canvas globalAlpha on fills.
           const a = dim * laneAlpha;
           gl.uniform4f(swim.uColor, rgb[0] * a, rgb[1] * a, rgb[2] * a, a);
           if (cullTime) {
-            drawChunkQuads(gl, chunks, qLo, qHi);
+            drawChunkQuads(gl, chunks, cullLo, cullHi);
             return;
           }
           for (const chunk of chunks) {
@@ -1034,6 +1051,14 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
               setRowBlend(row.tickRow);
               if (swim.uSrcOver) gl.uniform1f(swim.uSrcOver, 0);
             }
+          }
+          // ICache miss ticks: separate red mesh drawn over the hit/base mesh (#291). Same
+          // tick-row blend as the hits, with miss-only gaps for their own density alpha.
+          if (row.missChunks) {
+            const [mLo, mHi] = row.missQuadStarts
+              ? overlappingEncodedRange(row.missQuadStarts, viewStartRel, viewEndRel, maxDur)
+              : [0, 0];
+            drawChunks(row.missChunks, missRgb, 1, true, mLo, mHi);
           }
         }
 
@@ -1193,7 +1218,7 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
           ? SELECTION_MUTED_FILL
           : lifted
             ? eventFill(item.color, 'selected')
-            : lane.color;
+            : item.color;
         const fill = hexToRgb(fillHex);
         const bg = lane.thread.id === this.hoveredLaneId ? laneHoverBg : laneBg;
         const srcOverBright = !hasSearch && (hasSelection || hasMulti);
@@ -1303,10 +1328,28 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         }
         // One quad per event: density alpha (not a same-x count metric) keeps ticks readable.
         const pairs = raw;
+        const hitIdx: number[] = [];
+        const missPairs: number[] = [];
+        events.forEach((item, i) => {
+          if (isIcacheMissEvent(item.event.name) && !item.summary) {
+            missPairs.push(raw[i * 2]!, raw[i * 2 + 1]!);
+          } else {
+            hitIdx.push(i);
+          }
+        });
+        // Miss ticks are their own tick stream: miss-to-miss gaps let an isolated miss inside a
+        // dense hit run still reach alphaMax and read red over the hit band (#291). Base hits
+        // keep the full-row pairs so their spacing/alpha is unchanged.
         return {
           y: lane.y + r * LANE_HEIGHT,
           quadStarts: encodedQuadStarts(pairs),
-          chunks: createChunksFromPairs(gl, pairs),
+          missQuadStarts: missPairs.length > 0 ? encodedQuadStarts(missPairs) : null,
+          chunks:
+            missPairs.length === 0
+              ? createChunksFromPairs(gl, pairs)
+              : createChunksFromIndices(gl, pairs, hitIdx),
+          missChunks:
+            missPairs.length === 0 ? null : createChunksFromPairs(gl, missPairs),
           emphasisLayers: null,
           brightChunks: null,
           liftChunks: null,
@@ -1364,8 +1407,16 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
         if (!row) continue;
         const byKey = new Map<
           string,
-          { rgb: [number, number, number]; dim: number; pairs: number[] }
+          { rgb: [number, number, number]; dim: number; miss: boolean; indices: number[] }
         >();
+        // Full-row pairs so every emphasis bucket keeps the row's real tick gaps (#291 / PR-RENDER-063).
+        const rowPairs: number[] = [];
+        const giById = new Map<string, number>();
+        for (const item of events) {
+          giById.set(item.id, rowPairs.length / 2);
+          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
+          rowPairs.push(a, b);
+        }
         for (const item of events) {
           if (item.summary) continue;
           const matches = !hasSearch || item.event.name.toLowerCase().includes(q);
@@ -1382,27 +1433,28 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
             : lifted
               ? eventFill(item.color, 'selected')
               : item.color;
-          const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}`;
+          const miss = isIcacheMissEvent(item.event.name);
+          const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}|${fill}`;
           let entry = byKey.get(key);
           if (!entry) {
-            entry = { rgb: hexToRgb(fill), dim: alpha, pairs: [] };
+            entry = { rgb: hexToRgb(fill), dim: alpha, miss, indices: [] };
             byKey.set(key, entry);
           }
-          const [a, b] = encodeIntervalPair(item.event.startTime, item.event.duration, this.timeBase);
-          entry.pairs.push(a, b);
+          entry.indices.push(giById.get(item.id)!);
         }
-        // Dimmer layers first so full-bright selection/matches paint on top. Rows with only
-        // summary bars keep the base mesh full-bright.
+        // Dimmer layers first so full-bright selection/matches paint on top; miss layers last
+        // among equal dims so red stays above hits. Rows with only summary bars keep the base
+        // mesh full-bright.
         row.emphasisLayers =
           byKey.size === 0
             ? null
             : [...byKey.values()]
-                .sort((a, b) => a.dim - b.dim)
-                .map(({ rgb, dim, pairs }) => {
+                .sort((a, b) => a.dim - b.dim || Number(a.miss) - Number(b.miss))
+                .map(({ rgb, dim, indices }) => {
                   return {
                     rgb,
                     dim,
-                    chunks: createChunksFromPairs(gl, pairs),
+                    chunks: createChunksFromIndices(gl, rowPairs, indices),
                   };
                 });
       }
@@ -1510,6 +1562,9 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     for (const lane of this.laneMeshes) {
       for (const row of lane.rows) {
         for (const c of row.chunks) this.deleteChunk(c);
+        if (row.missChunks) {
+          for (const c of row.missChunks) this.deleteChunk(c);
+        }
       }
     }
     this.laneMeshes = [];

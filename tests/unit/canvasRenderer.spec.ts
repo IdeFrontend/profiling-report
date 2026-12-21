@@ -9,6 +9,7 @@ import {
   isKeepBright,
   bandMissesViewport,
   drawChunkQuadRange,
+  drawChunkIndicesRange,
   eventLabelAnchor,
   eventLabelsCanFit,
   eventPaintRect,
@@ -45,7 +46,7 @@ import {
   tickCountSimilarity,
   tickDensityDim,
 } from '../../src/swimlane/layout';
-import { eventFill } from '../../src/domain/laneColors';
+import { colorForThread, eventFill, ICACHE_MISS_COLOR, isIcacheMissEvent } from '../../src/domain/laneColors';
 import { CanvasSwimlaneRenderer, SwimlaneOverlayPainter } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { dependencyGraph, dependencyStrokeWidth, depLinksForCollapsePaint } from '../../src/swimlane/dependencyLinks';
 import {
@@ -1411,6 +1412,10 @@ describe('PR-RENDER: lane chrome color', () => {
     const overlay = classMethodBody(webglSrc, 'rebuildBrightOverlay');
     expect(overlay).toMatch(/createChunksFromIndices/);
     expect(overlay).not.toMatch(/createChunksFromPairs/);
+    // Search emphasis layers read full-row gaps too (#291); per-key pairs would skew tick alpha.
+    const split = classMethodBody(webglSrc, 'rebuildEmphasisSplit');
+    expect(split).toMatch(/createChunksFromIndices/);
+    expect(split).not.toMatch(/createChunksFromPairs/);
     expect(webglSrc).toMatch(
       /createChunk\(gl, pairs, off, count, \(i\) => indices\[off \+ i\]!\)/,
     );
@@ -1419,14 +1424,15 @@ describe('PR-RENDER: lane chrome color', () => {
   it('PR-RENDER-064: duration-0 ticks ride the interval mesh with density-compensated alpha (#205)', async () => {
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    // One mesh for every event; no separate tick / density pass exists.
+    // Base events (hits + durables) share one mesh; ICACHE_MISS ticks get a separate red mesh
+    // (#291) and still read gaps from the full-row pair list.
     expect(webglSrc).not.toMatch(/partitionIntervalTickIndices/);
     expect(webglSrc).not.toMatch(/tickChunks/);
     expect(webglSrc).not.toMatch(/drawTickChunks/);
     expect(webglSrc).not.toMatch(/rebuildTickLodMeshes/);
     expect(webglSrc).not.toMatch(/collapseSameXTicks/);
     expect(webglSrc).not.toMatch(/createDensityChunksFromMarks/);
-    expect(webglSrc).toMatch(/chunks: createChunksFromPairs\(gl, pairs\)/);
+    expect(webglSrc).toMatch(/createChunksFromPairs\(gl, pairs\)/);
 
     // One blend equation for the whole interval pass: durables emit alpha 0 (=> additive),
     // ticks emit the density alpha (=> source-over accumulation).
@@ -1841,7 +1847,7 @@ describe('PR-RENDER: SwimlaneRenderer surface', () => {
   it('WebGL keeps search alpha and selection muting in separate layers', async () => {
     const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
       .default as string;
-    expect(webglSrc).toContain('const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}`;');
+    expect(webglSrc).toContain('const key = `${muted ? 1 : 0}|${lifted ? 1 : 0}|${alpha}|${fill}`;');
     expect(webglSrc).toMatch(/byKey\.get\(key\)/);
   });
 });
@@ -2221,5 +2227,79 @@ describe('PR-RENDER: collapsed-group summary events', () => {
     expect(webglSrc).toMatch(/drawChunkQuads\(/);
     expect(webglSrc).toMatch(/pairOffset/);
     expect(webglSrc).toMatch(/quadStarts/);
+  });
+
+  it('PR-RENDER-070: ICACHE_MISS ticks paint red on a separate mesh over hits (#291)', async () => {
+    // Layout color: misses get the red accent; hits keep the ICACHE_READ lane blue.
+    const model: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 100,
+      processes: [
+        {
+          id: 'p',
+          name: 'P',
+          threads: [
+            {
+              id: 't',
+              name: 'ICACHE_READ',
+              events: [
+                { id: 'hit', name: 'ICACHE_HIT', startTime: 10, duration: 0 },
+                { id: 'miss', name: 'ICACHE_MISS', startTime: 20, duration: 0 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const layout = rebuildLayout(model);
+    expect(layout.eventsById.get('miss')!.color).toBe(ICACHE_MISS_COLOR);
+    expect(layout.eventsById.get('hit')!.color).toBe(colorForThread('ICACHE_READ'));
+    expect(layout.lanes[0]!.color).toBe(colorForThread('ICACHE_READ'));
+    expect(isIcacheMissEvent('ICACHE_MISS')).toBe(true);
+    expect(isIcacheMissEvent('icache_miss')).toBe(true);
+    expect(isIcacheMissEvent('ICACHE_HIT')).toBe(false);
+
+    // Sparse chunk culling maps the visible global pair range through sorted pairIndices.
+    const sparse = [0, 3, 7, 10];
+    expect(drawChunkIndicesRange(sparse, 2, 8)).toEqual({ count: 12, byteOffset: 12 });
+    expect(drawChunkIndicesRange(sparse, 4, 11)).toEqual({ count: 12, byteOffset: 24 });
+    expect(drawChunkIndicesRange(sparse, 4, 7)).toBeNull();
+    expect(drawChunkIndicesRange(sparse, -5, 100)).toEqual({ count: 24, byteOffset: 0 });
+
+    // WebGL: hits + durables stay on the base mesh; misses are a separate red mesh drawn after
+    // the base (and after keep-bright overlays), using the same tick-row blend/alpha.
+    const webglSrc = (await import('../../src/swimlane/WebGlSwimlaneRenderer.ts?raw'))
+      .default as string;
+    const rebuild = classMethodBody(webglSrc, 'rebuildMeshes');
+    expect(rebuild).toMatch(/isIcacheMissEvent\(item\.event\.name\)/);
+    expect(rebuild).toMatch(/missPairs/);
+    expect(rebuild).toMatch(/missChunks:/);
+    expect(rebuild).toMatch(/createChunksFromPairs\(gl, missPairs\)/);
+    expect(rebuild).toMatch(/missQuadStarts:/);
+    expect(webglSrc).toMatch(/pairIndices = indices\.slice/);
+    expect(webglSrc).toMatch(/drawChunkIndicesRange\(chunk\.pairIndices, lo, hi\)/);
+    const renderBody = classMethodBody(webglSrc, 'render');
+    expect(renderBody).toMatch(/overlappingEncodedRange\(row\.missQuadStarts/);
+    const baseAt = renderBody.indexOf('drawChunks(row.chunks');
+    const liftAt = renderBody.indexOf('drawChunks(row.liftChunks');
+    const missAt = renderBody.indexOf('drawChunks(row.missChunks');
+    expect(baseAt).toBeGreaterThanOrEqual(0);
+    expect(liftAt).toBeGreaterThan(baseAt);
+    expect(missAt).toBeGreaterThan(liftAt);
+    expect(renderBody).toMatch(/ICACHE_MISS_COLOR/);
+    const split = classMethodBody(webglSrc, 'rebuildEmphasisSplit');
+    expect(split).toMatch(/Number\(a\.miss\) - Number\(b\.miss\)/);
+    expect(split).toMatch(/fill\}`/);
+
+    // Canvas dense tick path paints hits first and red misses after.
+    const canvasSrc = (await import('../../src/swimlane/CanvasSwimlaneRenderer.ts?raw'))
+      .default as string;
+    expect(canvasSrc).toMatch(/isIcacheMissEvent\(item\.event\.name\)/);
+    expect(canvasSrc).toMatch(/paintClass\(hits, lane\.color\)/);
+    expect(canvasSrc).toMatch(/paintClass\(misses, ICACHE_MISS_COLOR\)/);
+    expect(canvasSrc.indexOf('paintClass(hits')).toBeLessThan(canvasSrc.indexOf('paintClass(misses'));
+    // Layout is the single source of the per-event accent.
+    const layoutSrc = (await import('../../src/swimlane/layout.ts?raw')).default as string;
+    expect(layoutSrc).toMatch(/isIcacheMissEvent\(ev\.name\) \? ICACHE_MISS_COLOR : color/);
   });
 });

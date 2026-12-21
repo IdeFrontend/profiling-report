@@ -1,5 +1,5 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
-import { colorForThread } from '../domain/laneColors';
+import { colorForThread, ICACHE_MISS_COLOR, isIcacheMissEvent } from '../domain/laneColors';
 import {
   buildFolderSummaryEvents,
   findThreadById,
@@ -1190,7 +1190,7 @@ export function rebuildLayout(model: SwimlaneModel | null): SwimlaneLayout {
         laneIndex: lanes.length - 1,
         y: y + rowIndex * LANE_HEIGHT,
         rowIndex,
-        color,
+        color: isIcacheMissEvent(ev.name) ? ICACHE_MISS_COLOR : color,
       };
       events.push(item);
       eventsById.set(ev.id, item);
@@ -1353,6 +1353,32 @@ export function drawChunkQuadRange(
   if (cLo >= cHi) return null;
   const local = cLo - pairOffset;
   return { count: (cHi - cLo) * 6, byteOffset: local * 6 * 2 };
+}
+
+/**
+ * `drawElements` args for a sparse chunk whose local quad `i` is global pair
+ * `indices[i]` (sorted ascending). Same visible range as `drawChunkQuadRange`, but the
+ * selected local quads are not contiguous in the pair list (e.g. the miss-only tick mesh).
+ */
+export function drawChunkIndicesRange(
+  indices: ArrayLike<number>,
+  lo: number,
+  hi: number,
+): { count: number; byteOffset: number } | null {
+  const atLeast = (target: number): number => {
+    let a = 0;
+    let b = indices.length;
+    while (a < b) {
+      const mid = (a + b) >> 1;
+      if (indices[mid]! < target) a = mid + 1;
+      else b = mid;
+    }
+    return a;
+  };
+  const first = atLeast(lo);
+  const last = atLeast(hi);
+  if (first >= last) return null;
+  return { count: (last - first) * 6, byteOffset: first * 6 * 2 };
 }
 
 /** Event block height and Y, vertically centered in the lane between row dividers. */

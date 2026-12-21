@@ -43,9 +43,20 @@ export function laneColorKey(name: string): LaneColorKey {
   return 'default';
 }
 
-/** Hex fill for canvas rendering — single source of truth for all lane colors. */
+/** Hex fill for canvas rendering - single source of truth for all lane colors. */
 export function colorForThread(name: string): string {
   return LANE_COLOR_HEX[laneColorKey(name)];
+}
+
+/**
+ * ICache miss tick accent (#291): red over the `icache-read` lane blue so misses stay
+ * distinguishable from hits, including inside dense hit runs.
+ */
+export const ICACHE_MISS_COLOR = '#E7434A';
+
+/** True for Chrome Trace ICACHE miss ticks (case-insensitive; e.g. `ICACHE_MISS`). */
+export function isIcacheMissEvent(name: string): boolean {
+  return /icache[\s_-]*miss/i.test(name);
 }
 
 /**
