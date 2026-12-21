@@ -78,7 +78,11 @@ import type {
 import { cooldown } from '../../domain/cooldown';
 import { hasDependencies, neighborsOf } from '../../domain/dependencies';
 import { resolveTimeUnitFromVisibleRange, resolveClockFreqMHz, nsPerPxForTrack } from '../../domain/formatTime';
-import { colorVarForLaneName, setLaneColorTheme } from '../../domain/laneColors';
+import {
+  colorVarForLaneName,
+  counterTrackSeriesColor,
+  setLaneColorTheme,
+} from '../../domain/laneColors';
 import { COUNTER_LANE_HEIGHT, leafRowCount } from '../../swimlane/layout';
 import {
   buildFolderSummaryEvents,
@@ -1040,32 +1044,41 @@ const pipeUtilRows = computed(() => {
 function lanesWithBars(
   threads: SwimThread[],
   bars: Map<string, GutterBarDisplay>,
+  processName: string,
 ): GutterLane[] {
-  return threads.map((t) => {
-    const lane: GutterLane = {
-      id: t.id,
-      name: t.name,
-      color: colorVarForLaneName(t.name),
-      categoryKey: t.categoryKey,
-    };
-    const bar = bars.get(t.id);
-    if (bar) lane.bar = bar;
-    if (t.children !== undefined) {
-      lane.children = lanesWithBars(t.children, bars);
-      if ((t.counterSeries?.length ?? 0) > 0) {
-        lane.counterFolder = true;
-        if (t.counterSeries![0]?.colorHex) lane.color = t.counterSeries![0]!.colorHex;
+  const theme = props.theme;
+  const mapThreads = (
+    nodes: SwimThread[],
+    seriesFolder: boolean,
+  ): GutterLane[] =>
+    nodes.map((t, idx) => {
+      const lane: GutterLane = {
+        id: t.id,
+        name: t.name,
+        color: colorVarForLaneName(t.name),
+        categoryKey: t.categoryKey,
+      };
+      const bar = bars.get(t.id);
+      if (bar) lane.bar = bar;
+      if (t.children !== undefined) {
+        const counterFolder = (t.counterSeries?.length ?? 0) > 0;
+        lane.children = mapThreads(t.children, counterFolder);
+        if (counterFolder) {
+          lane.counterFolder = true;
+          lane.color = counterTrackSeriesColor(processName, 0, theme);
+        }
+      } else if (t.counter) {
+        lane.counter = true;
+        lane.height = COUNTER_LANE_HEIGHT;
+        lane.rowCount = 1;
+        const seriesIdx = seriesFolder ? idx : 0;
+        lane.color = counterTrackSeriesColor(processName, seriesIdx, theme);
+      } else {
+        lane.rowCount = leafRowCount(t);
       }
-    } else if (t.counter) {
-      lane.counter = true;
-      lane.height = COUNTER_LANE_HEIGHT;
-      lane.rowCount = 1;
-      if (t.counter.colorHex) lane.color = t.counter.colorHex;
-    } else {
-      lane.rowCount = leafRowCount(t);
-    }
-    return lane;
-  });
+      return lane;
+    });
+  return mapThreads(threads, false);
 }
 
 function initGutterMetrics(model: SwimlaneModel | null): void {
@@ -1113,7 +1126,7 @@ const laneGroups = computed((): GutterGroup[] => {
       id: p.id,
       name: p.name,
       utilMidlinePercent: metric != null ? averageBarWidthForCard(bars, metric) : undefined,
-      lanes: lanesWithBars(p.threads, bars),
+      lanes: lanesWithBars(p.threads, bars, p.name),
     };
   });
 });

@@ -14,6 +14,7 @@ import type {
   TimelineTraceOption,
 } from '../domain/types';
 import { hasDependencies } from '../domain/dependencies';
+import { laneColorTheme } from '../domain/laneColors';
 import { chromeTraceToSwimlane } from './chromeTraceToSwimlane';
 import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
@@ -480,7 +481,10 @@ export function adaptEmulate(
   ): SwimlaneModel | null => {
     let m = model;
     if (withCounters && m && counterTraceJson != null) {
-      m = mergeCounterTracksFromTrace(m, counterTraceJson, { sourceTimeUnit: 'us' });
+      m = mergeCounterTracksFromTrace(m, counterTraceJson, {
+        sourceTimeUnit: 'us',
+        laneColorTheme: laneColorTheme(),
+      });
     }
     // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
     if (m) m = mergeAiCoreUtilizationCard(m, payloads);

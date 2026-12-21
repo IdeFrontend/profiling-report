@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   colorForCounterProcess,
   colorForThread,
+  counterSeriesColor,
+  counterTrackSeriesColor,
   eventFill,
   eventStateOf,
   labelColorOn,
@@ -265,6 +267,29 @@ describe('colorForCounterProcess', () => {
     expect(colorForCounterProcess('AIC_FIXP_ISSUE_QUEUE_UTILIZATION (fixp_post)')).toBe(
       LANE_COLOR_HEX.fixp,
     );
+  });
+});
+
+describe('counterSeriesColor', () => {
+  it('dark: later series lift lightness', () => {
+    const base = LANE_COLOR_HEX.vector;
+    expect(counterSeriesColor(base, 0, 'dark')).toBe(base);
+    expect(L(counterSeriesColor(base, 1, 'dark'))).toBeGreaterThan(L(base));
+  });
+
+  it('light: later series deepen pastels instead of washing out', () => {
+    const base = LANE_COLOR_HEX_LIGHT.vector;
+    const s1 = counterSeriesColor(base, 1, 'light');
+    expect(L(s1)).toBeLessThan(L(base) - 0.15);
+    expect(L(s1)).toBeGreaterThanOrEqual(0.38);
+    const s2 = counterSeriesColor(base, 2, 'light');
+    expect(L(s2)).toBeLessThanOrEqual(L(s1));
+  });
+
+  it('counterTrackSeriesColor tracks theme on PUSHQ base', () => {
+    const name = 'AIV0_PUSHQ_EXEC_QUEUE_UTILIZATION (simd_post)';
+    expect(counterTrackSeriesColor(name, 0, 'light')).toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(counterTrackSeriesColor(name, 1, 'light')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
   });
 });
 

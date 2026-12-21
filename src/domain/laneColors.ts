@@ -287,24 +287,49 @@ export function overviewStrokeHex(baseHex: string, theme?: LaneColorTheme | null
 
 /**
  * Distinct stroke for the i-th series under one CounterTrack process
- * (collapsed multi-series overlay). Index 0 = base; later indices lift L.
+ * (collapsed multi-series overlay). Index 0 = base; later indices lift L (dark)
+ * or deepen pastels (light) so strokes stay visible on `--pr-axis-track`.
  */
-export function counterSeriesColor(baseHex: string, seriesIndex: number): string {
+export function counterSeriesColor(
+  baseHex: string,
+  seriesIndex: number,
+  theme?: LaneColorTheme | null,
+): string {
   if (seriesIndex <= 0) return baseHex;
-  const key = `${baseHex}|counter-series|${seriesIndex}`;
+  const resolved = resolveLaneColorTheme(theme);
+  const key = `${resolved}|${baseHex}|counter-series|${seriesIndex}`;
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
   const base = hexToOklch(baseHex);
   let out = baseHex;
   if (base) {
-    out = oklchToHex({
-      L: Math.min(1, base.L + OVERVIEW_STROKE_LIFT_L * seriesIndex),
-      C: base.C,
-      h: base.h,
-    });
+    if (resolved === 'light' && base.L > 0.55) {
+      const extra = 0.1 * (seriesIndex - 1);
+      out = oklchToHex({
+        L: Math.max(0.38, base.L - 0.32 - extra),
+        C: Math.min(0.18, base.C * 1.15),
+        h: base.h,
+      });
+    } else {
+      out = oklchToHex({
+        L: Math.min(1, base.L + OVERVIEW_STROKE_LIFT_L * seriesIndex),
+        C: base.C,
+        h: base.h,
+      });
+    }
   }
   memo.set(key, out);
   return out;
+}
+
+/** Theme-aware CounterTrack series stroke from CTEF `process_name`. */
+export function counterTrackSeriesColor(
+  processName: string,
+  seriesIndex: number,
+  theme?: LaneColorTheme | null,
+): string {
+  const base = colorForCounterProcess(processName, theme);
+  return counterSeriesColor(base, seriesIndex, theme);
 }
 
 /**

@@ -495,6 +495,7 @@ export class SwimlaneOverlayPainter {
       dpr,
       this.collapse,
       this.collapsedIds,
+      this.laneTheme,
     );
     if (!this.drawEventLabels) {
       this.paintLiftedLeaves(ctx);
@@ -884,6 +885,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
       dpr,
       this.collapse,
       this.collapsedIds,
+      this.laneTheme,
     );
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);

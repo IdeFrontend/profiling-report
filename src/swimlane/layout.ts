@@ -1,6 +1,7 @@
 import type { SwimEvent, SwimlaneModel, SwimlaneViewWindow, SwimThread } from '../domain/types';
 import {
   colorForThread,
+  counterTrackSeriesColor,
   resolveLaneColorTheme,
   type LaneColorTheme,
 } from '../domain/laneColors';
@@ -134,6 +135,8 @@ export interface FlatLane {
   height?: number;
   /** 0..1 opacity during a collapse/expand tween (default 1, fully opaque). */
   alpha?: number;
+  /** CTEF `process_name` for CounterTrack strokes (theme flips without re-parse). */
+  counterProcessName?: string;
 }
 
 /** Laid-out lane band height (counter vs interval). */
@@ -800,6 +803,7 @@ export function promoteCollapsedCounterFolders(
   layout: SwimlaneLayout,
   collapsedIds: readonly string[],
   anim: CollapseAnimState | null = null,
+  theme?: LaneColorTheme | null,
 ): SwimlaneLayout {
   if (collapsedIds.length === 0) return layout;
   const set = new Set(collapsedIds);
@@ -815,7 +819,9 @@ export function promoteCollapsedCounterFolders(
       ...l,
       counter: true,
       height: COUNTER_LANE_HEIGHT,
-      color: l.thread.counterSeries![0]!.colorHex ?? l.color,
+      color: l.counterProcessName
+        ? counterTrackSeriesColor(l.counterProcessName, 0, theme)
+        : (l.thread.counterSeries![0]!.colorHex ?? l.color),
     };
   });
   if (!changed) return layout;
@@ -839,7 +845,7 @@ export function collapsePaintState(
   const folded = applyCollapseFolds(layout, collapse, extras);
   return {
     collapse,
-    hitLayout: promoteCollapsedCounterFolders(folded, collapsedIds, anim),
+    hitLayout: promoteCollapsedCounterFolders(folded, collapsedIds, anim, theme),
   };
 }
 
@@ -1132,28 +1138,44 @@ export function rebuildLayout(
   let y = 0;
   /** Sticky pin strip: flat leaf rows only — no Card header chrome. */
   const skipHeaders = model.skipCardHeaders === true;
+  let currentProcessName = '';
+  let openCounterFolder: { thread: SwimThread; depth: number } | null = null;
   for (const row of walkVisibleRows(model)) {
     if (row.kind === 'header') {
+      currentProcessName = row.process.name;
+      openCounterFolder = null;
       if (skipHeaders) continue;
       headers.push({ id: row.process.id, name: row.process.name, y });
       y += LANE_GROUP_HEADER_HEIGHT;
       continue;
     }
+    if (openCounterFolder && row.depth <= openCounterFolder.depth) {
+      openCounterFolder = null;
+    }
     const thread = row.thread;
     const color = colorForThread(thread.name, theme);
     if (row.kind === 'folder') {
+      if (isCounterSeriesFolder(thread)) {
+        openCounterFolder = { thread, depth: row.depth };
+      } else {
+        openCounterFolder = null;
+      }
       const collapsedCounter = isCollapsedCounterFolder(thread);
       const lane: FlatLane = {
         thread,
         y,
         color: collapsedCounter
-          ? (thread.counterSeries![0]!.colorHex ?? color)
+          ? counterTrackSeriesColor(currentProcessName, 0, theme)
           : color,
         folder: true,
         depth: row.depth,
         rowCount: 1,
         ...(collapsedCounter
-          ? { counter: true, height: COUNTER_LANE_HEIGHT }
+          ? {
+              counter: true,
+              height: COUNTER_LANE_HEIGHT,
+              counterProcessName: currentProcessName || undefined,
+            }
           : {}),
       };
       lanes.push(lane);
@@ -1185,14 +1207,22 @@ export function rebuildLayout(
       continue;
     }
     if (thread.counter) {
+      const seriesIdx =
+        openCounterFolder && row.depth > openCounterFolder.depth
+          ? (openCounterFolder.thread.children?.indexOf(thread) ?? 0)
+          : 0;
+      const counterColor = currentProcessName
+        ? counterTrackSeriesColor(currentProcessName, seriesIdx, theme)
+        : (thread.counter.colorHex ?? color);
       const lane: FlatLane = {
         thread,
         y,
-        color: thread.counter.colorHex ?? color,
+        color: counterColor,
         depth: row.depth,
         rowCount: 1,
         counter: true,
         height: COUNTER_LANE_HEIGHT,
+        ...(currentProcessName ? { counterProcessName: currentProcessName } : {}),
       };
       lanes.push(lane);
       lanesByTid.set(thread.id, lane);

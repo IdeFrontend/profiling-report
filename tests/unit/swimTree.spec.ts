@@ -11,6 +11,7 @@ import {
   unionEventIntervals,
   walkVisibleRows,
 } from '../../src/domain/swimTree';
+import { MEMORY_UTIL_COUNTER_COLOR } from '../../src/domain/laneColors';
 import type { SwimlaneModel, SwimThread } from '../../src/domain/types';
 import {
   contentHeightFromModel,
@@ -142,14 +143,14 @@ describe('swimTree + nested layout', () => {
     expect(countLeafThreads(nestedModel().processes[0]!.threads)).toBe(4);
   });
 
-  it('rebuildLayout uses SwimCounterSeries.colorHex for counter lanes', () => {
+  it('rebuildLayout resolves counter lane color from CTEF process_name + theme', () => {
     const layout = rebuildLayout({
       minTime: 0,
       maxTime: 1000,
       processes: [
         {
           id: 'p-ct',
-          name: 'Memory utilization',
+          name: 'AIV0_UB_UTILIZATION (memory_utilization)',
           threads: [
             {
               id: 'counter-AIV0_UB_UTILIZATION',
@@ -172,7 +173,7 @@ describe('swimTree + nested layout', () => {
       ],
     });
     const lane = layout.lanes.find((l) => l.counter);
-    expect(lane?.color).toBe('#E7434A');
+    expect(lane?.color).toBe(MEMORY_UTIL_COUNTER_COLOR);
     expect(lane?.thread.counter?.points[0]?.values?.['Using Bytes (KB)']).toBe(0.05);
   });
 
