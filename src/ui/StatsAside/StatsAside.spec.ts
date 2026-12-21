@@ -2835,15 +2835,14 @@ describe('StatsAside', () => {
     expect(actions.findAll('button').map((b) => b.attributes('data-testid')))
       .toEqual(['cannbot-memory', 'cannbot-memory-reference']);
     // The bar's 全屏 is the aside's only fullscreen control (MemoryTopologyPanel PR-MEMTOP-014);
-    // it sits inside the panel, after the zoom controls, and only when the aside asks for it.
+    // it sits beside the zoom pill, and only when the aside asks for it.
     const bar = withTopo.get('[data-testid="topology-controls"]');
     expect(bar.findAll('button').map((b) => b.attributes('data-testid'))).toEqual([
       'topology-zoom-out',
       'topology-zoom-in',
       'topology-zoom-fit',
-      'topology-fullscreen',
     ]);
-    const fullscreen = bar.get('[data-testid="topology-fullscreen"]');
+    const fullscreen = withTopo.get('[data-testid="topology-fullscreen"]');
     expect(fullscreen.find('svg').exists()).toBe(true);
     expect(fullscreen.attributes('aria-label')).toBe('全屏');
 

@@ -3678,6 +3678,8 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 
 .pr-topo-fs__body :deep(.pr-topo) {
   flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
   height: auto;
   min-height: 0;
   box-sizing: border-box;
@@ -3717,11 +3719,16 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
  * old `width/height: 100%` — fills the stage's *used* box rather than the chrome ratio, and only
  * agreed with it while the stage happened to be that ratio. */
 
-/* Fullscreen: zoom strip / 放大全屏 chip use `--pr-topo-fs-bar` on the overlay ground.
- * Soften shadow so the chip does not float as a hard drop. */
-.pr-topo-fs__body :deep(.pr-topo__bar),
-.pr-topo-fs__body :deep(.pr-topo__ctrl--tile) {
+/* Fullscreen drops the aside's `#313131` strip (PR-MEMTOP-014) but keeps a grey pill — sketch
+ * `#262626` on the darker overlay ground, same `8px` corner as the heat card. Bar stays in the
+ * diagram column (`align-self: flex-end`) — left of the heat panel, bottoms flush (1030).
+ * Uses `--pr-topo-fs-bar` (dark `#262626`); softened shadow so it does not float as a hard drop. */
+.pr-topo-fs__body :deep(.pr-topo__bar) {
+  position: static;
+  flex: 0 0 auto;
+  align-self: flex-end;
   background: var(--pr-topo-fs-bar, #262626);
+  border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 

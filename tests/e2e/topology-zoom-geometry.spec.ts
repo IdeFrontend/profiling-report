@@ -6,12 +6,14 @@ import { test, expect, type Locator } from '@playwright/test';
  *
  * The panel renders in two hosts with different pixel budgets — the stacked aside (a box that
  * already has the chrome's ratio) and the wide fullscreen overlay — and the invariant has to hold in
- * both: the *drawing* keeps 448:423, the fitted scale fills the box it was given, and the scroll
+ * both: the visible *drawing* keeps 416:391, the fitted scale fills the box it was given, and the scroll
  * range covers exactly the diagram's own overflow rather than empty stage.
  */
 
-const CHROME_W = 448;
-const CHROME_H = 423;
+const VIEW_X = 16;
+const VIEW_Y = 16;
+const CHROME_W = 416;
+const CHROME_H = 391;
 /** `scrollWidth` reports an integer, and the diagram's own edges land on fractions. */
 const SLOP = 2;
 
@@ -31,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * The diagram's on-screen rectangle, mapped from chrome units (0,0)–(448,423) through the `svg`'s own
+ * The diagram's on-screen rectangle, mapped from visible viewBox units (16,16)–(432,407) through the `svg`'s own
  * CTM — the *drawing*, not the `svg` element around it, which letterboxes under
  * `preserveAspectRatio` when the element and the viewBox disagree.
  */
@@ -45,8 +47,8 @@ async function probe(panel: Locator) {
       x: ctm.a * x + ctm.c * y + ctm.e,
       y: ctm.b * x + ctm.d * y + ctm.f,
     });
-    const tl = map(0, 0);
-    const br = map(chrome.w, chrome.h);
+    const tl = map(chrome.x, chrome.y);
+    const br = map(chrome.x + chrome.w, chrome.y + chrome.h);
     // Frame is the stable fit box (PR-MEMTOP-013b); the scrollport's border box matches it, but
     // classic bars shrink only `clientWidth` / `clientHeight`.
     const box = frame.getBoundingClientRect();
@@ -75,7 +77,7 @@ async function probe(panel: Locator) {
       gutterX: Math.round(box.width - viewport.clientWidth),
       gutterY: Math.round(box.height - viewport.clientHeight),
     };
-  }, { w: CHROME_W, h: CHROME_H, slop: SLOP });
+  }, { x: VIEW_X, y: VIEW_Y, w: CHROME_W, h: CHROME_H, slop: SLOP });
 }
 
 const barBackground = (panel: Locator) =>
@@ -192,7 +194,7 @@ test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops �
 
   const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   await expect(aside).toBeVisible();
-  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131`).
+  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131` composites the design glass).
   expect(await barBackground(aside)).toBe('rgb(49, 49, 49)');
   await expect(aside.getByTestId('topology-fullscreen')).toBeVisible();
 
@@ -223,7 +225,7 @@ test('PR-MEMTOP-018: a zoom step keeps the middle on the same part of the drawin
   const viewport = aside.getByTestId('topology-viewport');
   await expect(viewport).toBeVisible();
 
-  /** The drawing's own point under the middle of the visible box, in the chrome's 448×423 units.
+  /** The drawing's own point under the middle of the visible box, in the visible viewBox units.
    *  Measured from the box's `clientWidth` because that is the visible width on a platform whose
    *  bars reserve a gutter, while the border box also counts the band they reserved. */
   const middle = () =>

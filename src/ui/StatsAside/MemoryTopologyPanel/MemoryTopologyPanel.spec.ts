@@ -7,6 +7,7 @@ import MemoryTopologyPanel, {
   PLATE_SLOTS,
   SLOT_MAX_W,
   SLOTS,
+  UNIT_FONT_PX,
   ZOOM_STEPS,
   ZOOM_WHEEL_TWEEN_MIN_DELTA,
   continuousZoomFromDelta,
@@ -82,7 +83,7 @@ describe('MemoryTopologyPanel', () => {
     expect(chrome.attributes('width')).toBe('448');
     expect(chrome.attributes('height')).toBe('423');
     expect(wrapper.find('[data-testid="node-l2"]').exists()).toBe(true);
-    expect(wrapper.get('svg').attributes('viewBox')).toBe('0 0 448 423');
+    expect(wrapper.get('svg').attributes('viewBox')).toBe('16 16 416 391');
   });
 
   it('PR-MEMTOP-021: the five heat units are hit targets only when selectableUnits is on', async () => {
@@ -383,7 +384,7 @@ describe('MemoryTopologyPanel', () => {
     expect(cubeGb).toHaveLength(1);
     expect(wrapper.get('[data-testid="plate-cube-0"]').text()).toBe('0.00%');
     // The unit control centres its word/value block vertically in the CUBE box.
-    expect(Number(wrapper.get('[data-testid="plate-cube-0"]').attributes('y'))).toBeCloseTo(93.25425, 5);
+    expect(Number(wrapper.get('[data-testid="plate-cube-0"]').attributes('y'))).toBeCloseTo(94.51425, 5);
   });
 
   it('PR-MEMTOP-016: unit badges sit on stripped util centres, clear of the unit word', () => {
@@ -433,14 +434,13 @@ describe('MemoryTopologyPanel', () => {
         },
       },
     });
-    // Data Cache sits on the pitch between the word and the percent, so the percent
-    // is one extra 8.73 below the old under-word centre.
-    expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(328.61925, 5);
-    // SIMD (`vec`) is centred in its nested box (360, 330, 51×30), not on the old export slot.
+    // Data Cache sits on the 12-unit pitch between the word and the percent.
+    expect(Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'))).toBeCloseTo(333.51425, 5);
+    // SIMD (`vec`) is centred in its nested box (361, 332, 53×27), not on the old export slot.
     const vecPlate = wrapper.get('[data-testid="plate-vec-0"]');
-    expect(Number(vecPlate.attributes('x'))).toBeCloseTo(385.5, 5);
-    expect(Number(vecPlate.attributes('y'))).toBeCloseTo(349.75425, 5);
-    expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('y'))).toBeCloseTo(216.286, 5);
+    expect(Number(vecPlate.attributes('x'))).toBeCloseTo(387.5, 5);
+    expect(Number(vecPlate.attributes('y'))).toBeCloseTo(351.51425, 5);
+    expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('y'))).toBeCloseTo(217.546, 5);
     expect(Number(wrapper.get('[data-testid="node-l2-peak"]').attributes('x'))).toBeCloseTo(114, 5);
     // L2 peak vs L2 word (114.2, 204.5) — must clear half-cap (~3.15); sample band is ~13.8u under.
     expect(Math.hypot(114.1 - 114.2, 218.3 - 204.5)).toBeGreaterThanOrEqual(12);
@@ -749,7 +749,7 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(src).toMatch(
       /\.pr-topo__ctrl--tile:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-tile-hover/s,
     );
-    // 全屏 is outside the strip (sibling under .pr-topo__controls).
+    // 全屏 is outside the strip (sibling button under .pr-topo).
     expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
       'pr-topo__ctrl--tile',
     );
@@ -765,9 +765,9 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
       'topology-zoom-out',
       'topology-zoom-in',
       'topology-zoom-fit',
-      'topology-fullscreen',
     ]);
     const fullscreen = wrapper.get('[data-testid="topology-fullscreen"]');
+    expect(fullscreen.classes()).toContain('pr-topo__fullscreen');
     expect(fullscreen.attributes('aria-label')).toBe('全屏');
     // Fit-window glyph matches origin/master (corners + inner square), not the broken expand path.
     const glyph = fullscreen.get('svg');
@@ -833,7 +833,7 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     const root = wrapper.get('[data-testid="memory-topology-panel"]');
     const viewport = wrapper.get('[data-testid="topology-viewport"]');
     const stage = viewport.get('.pr-topo__stage');
-    expect(stage.get('svg[role="img"]').attributes('viewBox')).toBe('0 0 448 423');
+    expect(stage.get('svg[role="img"]').attributes('viewBox')).toBe('16 16 416 391');
     const scale = () => root.attributes('style') ?? '';
     expect(scale()).toMatch(/--pr-topo-zoom:\s*1(\.0+)?(;|$)/);
     await wrapper.get('[data-testid="topology-zoom-in"]').trigger('click');
@@ -1505,9 +1505,9 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     });
     const frame = wrapper.get('[data-testid="vec-frame"] rect');
     expect(frame.attributes()).toMatchObject({
-      x: '356',
+      x: '353',
       y: '293',
-      width: '59',
+      width: '68',
       height: '83',
       fill: 'rgb(54,193,141)',
     });
@@ -1516,28 +1516,28 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     const simd = fillOf('vec');
     expect(simt.attributes('width')).toBe(simd.attributes('width'));
     expect(simt.attributes('height')).toBe(simd.attributes('height'));
-    expect(simt.attributes('x')).toBe('360');
-    expect(simd.attributes('x')).toBe('360');
-    expect(simt.attributes('y')).toBe('297');
-    expect(simd.attributes('y')).toBe('330');
+    expect(simt.attributes('x')).toBe('361');
+    expect(simd.attributes('x')).toBe('361');
+    expect(simt.attributes('y')).toBe('302');
+    expect(simd.attributes('y')).toBe('332');
     expect(simt.attributes('fill')).toBe('rgba(255, 255, 255, 0.2)');
     expect(simd.attributes('fill')).toBe('rgba(255, 255, 255, 0.2)');
-    const frameRight = 356 + 59;
+    const frameRight = 353 + 68;
     const frameBottom = 293 + 83;
     for (const inner of [simt, simd]) {
       const x = Number(inner.attributes('x'));
       const y = Number(inner.attributes('y'));
-      expect(x).toBeGreaterThan(356);
+      expect(x).toBeGreaterThan(353);
       expect(y).toBeGreaterThan(293);
       expect(x + Number(inner.attributes('width'))).toBeLessThan(frameRight);
       expect(y + Number(inner.attributes('height'))).toBeLessThan(frameBottom);
     }
     const innerCx = Number(simt.attributes('x')) + Number(simt.attributes('width')) / 2;
-    expect(innerCx).toBeCloseTo(356 + 59 / 2, 5);
+    expect(innerCx).toBeCloseTo(387.5, 5);
     const title = wrapper.get('[data-testid="unit-title-vec-frame"]');
     const match = (title.attributes('transform') ?? '').match(/translate\(([^ ]+) ([^)]+)\)/);
     expect(match).not.toBeNull();
-    expect(Number(match![1]) + (396.065 + 15.784 / 2)).toBeCloseTo(385.5, 5);
+    expect(Number(match![1]) + (396.065 + 15.784 / 2)).toBeCloseTo(387, 5);
     expect(Number(match![2]) + (331.539 + 6.057 / 2)).toBeCloseTo(368, 5);
 
     // Utilization percent sits under its word, inside that inner box.
@@ -1554,10 +1554,10 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     const simdPctY = Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'));
     expect(simtPctY).toBeGreaterThan(simtTitleY);
     expect(simdPctY).toBeGreaterThan(simdTitleY);
-    expect(simtPctY).toBeGreaterThan(297);
-    expect(simtPctY).toBeLessThan(327);
-    expect(simdPctY).toBeGreaterThan(330);
-    expect(simdPctY).toBeLessThan(360);
+    expect(simtPctY).toBeGreaterThan(302);
+    expect(simtPctY).toBeLessThan(329);
+    expect(simdPctY).toBeGreaterThan(332);
+    expect(simdPctY).toBeLessThan(359);
 
     // Right-pointing heads: local tip x=0.142, so tx − 0.142 is the tip. Each tip is on
     // the inner left edge, and its line centre falls inside the box it points at.
@@ -1571,10 +1571,10 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       return Number(/matrix\(-1,0,0,1,[^,]+,([^)]+)\)/.exec(t)?.[1]) + 3;
     };
     for (const id of ['vec-link-simt-a', 'vec-link-simt-b']) {
-      expect(tipX(id), id).toBeCloseTo(360, 2);
+      expect(tipX(id), id).toBeCloseTo(361, 2);
       const y = lineY(id);
-      expect(y, id).toBeGreaterThan(297);
-      expect(y, id).toBeLessThan(327);
+      expect(y, id).toBeGreaterThan(302);
+      expect(y, id).toBeLessThan(329);
     }
     // The top SIMT↔SIMT link matches the SIMD link blue, shaft and both heads.
     const simdBlue = 'rgb(57,121,249)';
@@ -1582,7 +1582,7 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     expect(wrapper.get('[data-testid="vec-link-simt-a-left"]').attributes('fill')).toBe(simdBlue);
     const simtLine = wrapper.get('[data-testid="vec-link-simt-line"]');
     expect(simtLine.attributes('stroke')).toBe(simdBlue);
-    expect(simtLine.attributes('transform')).toBe('matrix(-1,0,0,1,360,308)');
+    expect(simtLine.attributes('transform')).toBe('matrix(-1,0,0,1,361,308)');
     // The cover that hides the old gray shaft stays clear of the inner SIMT stroke (outer edge x308),
     // so that stroke stays the box's only border and keeps one color all the way around.
     // The redrawn links overlap the UB heat-unit hit box, so they stay in the
@@ -1590,17 +1590,17 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     const overlay = wrapper.get('[data-testid="vec-link-overlay"]');
     expect(overlay.classes()).toContain('pr-topo__unit-control');
     for (const id of ['vec-link-simt-erase-ub', 'vec-link-simt-line', 'vec-link-simt-a-left']) {
-      expect(overlay.get(`[data-testid="${id}"]`).exists()).toBe(true);
+      expect(overlay.find(`[data-testid="${id}"]`).exists()).toBe(true);
     }
     expect(Number(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('x'))).toBeGreaterThan(308);
     expect(wrapper.find('[data-testid="vec-link-simt-border"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="vec-link-simt-b"]').attributes('fill')).toBe('rgb(128,128,128)');
-    expect(tipX('vec-link-simd-in-head')).toBeCloseTo(360, 2);
+    expect(tipX('vec-link-simd-in-head')).toBeCloseTo(361, 2);
     expect(lineY('vec-link-simd-in-head')).toBeCloseTo(342, 2);
     const simdIn = wrapper.get('[data-testid="vec-link-simd-in"]');
-    expect(simdIn.attributes('transform')).toBe('matrix(-1,0,0,1,360,342)');
+    expect(simdIn.attributes('transform')).toBe('matrix(-1,0,0,1,361,342)');
     const simdOut = wrapper.get('[data-testid="vec-link-simd-out"]');
-    expect(simdOut.attributes('d')).toBe('M360 354L320 354');
+    expect(simdOut.attributes('d')).toBe('M361 354L320 354');
     expect(Number(wrapper.get('[data-testid="edge-ub-vec-0"]').attributes('y'))).toBeCloseTo(337.8, 5);
     expect(Number(wrapper.get('[data-testid="edge-vec-ub-0"]').attributes('y'))).toBeCloseTo(349.8, 5);
     wrapper.unmount();
@@ -1610,12 +1610,12 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     // The sketch's nine in-box badges; only the plated three get a slot (UI-49), and each has to
     // stay inside its own box wall — these are box interiors, not the corridors between pillars.
     // Walls are the painted box at each badge's height band: AIV × 2 `Scalar` x256–308,
-    // nested SIMT and SIMD x360–411 (centre 385.5), AIC `Cube` x322–354.
+    // nested SIMT and SIMD x361–414 (centre 387.5), AIC `Cube` x322–354.
     const BOXES: Record<TopologyPlateNodeId, [number, number, number]> = {
-      aiv_scalar: [256, 282.2, 308],
-      vec: [360, 385.5, 411],
+      aiv_scalar: [256, 282, 308],
+      vec: [361, 387.5, 414],
       cube: [322, 338.1, 354],
-      simt: [360, 385.5, 411],
+      simt: [361, 387.5, 414],
       aic_scalar: [294, 310.05, 326],
       aiv_scalar_unit: [294, 310.05, 326],
     };
@@ -1633,17 +1633,17 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     // `100.00%` measures 31.11 units. The nested SIMT and SIMD boxes are 51 wide
     // (bound 47), so they keep the base size. Cube and Scalar are still narrower.
     // Badges are not corridor values: they never consult `SLOT_MAX_W`.
-    expect(fitFontSize(31.11, 'vec', 6.3, PLATE_MAX_W)).toBe(6.3);
-    expect(fitFontSize(31.11, 'simt', 6.3, PLATE_MAX_W)).toBe(6.3);
+    expect(fitFontSize(31.11, 'vec', UNIT_FONT_PX, PLATE_MAX_W)).toBe(UNIT_FONT_PX);
+    expect(fitFontSize(31.11, 'simt', UNIT_FONT_PX, PLATE_MAX_W)).toBe(UNIT_FONT_PX);
     for (const node of ['cube', 'aiv_scalar'] as const) {
-      expect(fitFontSize(31.11, node, 6.3, PLATE_MAX_W), node).toBeLessThan(6.3);
-      expect(fitFontSize(31.11, node, 6.3, PLATE_MAX_W), node).toBeCloseTo(
-        (PLATE_MAX_W[node]! / 31.11) * 6.3,
+      expect(fitFontSize(31.11, node, UNIT_FONT_PX, PLATE_MAX_W), node).toBeLessThan(UNIT_FONT_PX);
+      expect(fitFontSize(31.11, node, UNIT_FONT_PX, PLATE_MAX_W), node).toBeCloseTo(
+        (PLATE_MAX_W[node]! / 31.11) * UNIT_FONT_PX,
         6,
       );
     }
     // A badge the box holds keeps the base size.
-    expect(fitFontSize(15, 'vec', 6.3, PLATE_MAX_W)).toBe(6.3);
+    expect(fitFontSize(15, 'vec', UNIT_FONT_PX, PLATE_MAX_W)).toBe(UNIT_FONT_PX);
   });
 
   it('shrinks a value that outgrows the tight GM↔L2 corridor', () => {
@@ -1720,7 +1720,7 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       expect(vec.attributes('style') ?? '').not.toContain('font-size');
       const cube = wrapper.get('[data-testid="plate-cube-0"]');
       const px = /font-size:\s*([\d.]+)px/.exec(cube.attributes('style') ?? '')?.[1];
-      expect(Number(px)).toBeCloseTo((PLATE_MAX_W['cube']! / 31.11) * 6.3, 4);
+      expect(Number(px)).toBeCloseTo((PLATE_MAX_W['cube']! / 31.11) * UNIT_FONT_PX, 4);
     } finally {
       restore();
     }
@@ -1766,20 +1766,16 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const box = wrapper.get('[data-testid="unit-control-aiv_scalar"]').find('rect');
     const boxY = Number(box.attributes('y'));
     const boxBottom = boxY + Number(box.attributes('height'));
-    expect(Number(box.attributes('height'))).toBe(37);
+    expect(Number(box.attributes('height'))).toBe(41);
     expect(Number(box.attributes('width'))).toBe(52);
     // The UB word's ink starts at y≈348.
     expect(boxBottom).toBeLessThan(348);
 
-    const titleTy = Number(
-      (wrapper.get('[data-testid="unit-title-aiv_scalar"]').attributes('transform') ?? '')
-        .match(/translate\([^ ]+ ([^)]+)\)/)?.[1],
-    );
-    const titleY = titleTy + (306.039 + 6.057 / 2);
     const subY = Number(sub.attributes('y'));
     const pctY = Number(wrapper.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'));
-    expect(subY).toBeCloseTo(titleY + 8.73, 5);
-    expect(pctY).toBeCloseTo(subY + 8.73, 5);
+    // With a comparison badge the rows shrink to stay inside the box.
+    expect(pctY - subY).toBeLessThanOrEqual(12);
+    expect(pctY).toBeGreaterThan(subY);
     expect(subY).toBeGreaterThan(boxY);
     expect(pctY).toBeLessThan(boxBottom);
 
@@ -1788,6 +1784,19 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     expect(Number(badge.attributes('y'))).toBeGreaterThan(pctY);
     expect(badgeBottom).toBeLessThanOrEqual(boxBottom);
     wrapper.unmount();
+
+    // The design card (no comparison badge) lays the three rows on the 12-unit pitch.
+    const plain = mount(MemoryTopologyPanel, { props: { model: currentModel } });
+    const plainTitleTy = Number(
+      (plain.get('[data-testid="unit-title-aiv_scalar"]').attributes('transform') ?? '')
+        .match(/translate\([^ ]+ ([^)]+)\)/)?.[1],
+    );
+    const plainTitleY = plainTitleTy + (306.039 + 6.057 / 2);
+    const plainSubY = Number(plain.get('[data-testid="unit-subtitle-aiv_scalar"]').attributes('y'));
+    const plainPctY = Number(plain.get('[data-testid="plate-aiv_scalar-0"]').attributes('y'));
+    expect(plainSubY).toBeCloseTo(plainTitleY + 12, 5);
+    expect(plainPctY).toBeCloseTo(plainSubY + 12, 5);
+    plain.unmount();
   });
 
   it('PR-MEMTOP-024: no baseline paints zero badge nodes; edges are never badged', () => {
@@ -1861,10 +1870,9 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const sy = Number(scalarValue.attributes('y'));
     const rect = scalar.get('rect');
     expect(Number(rect.attributes('x')) + Number(rect.attributes('width')) / 2).toBeCloseTo(sx, 5);
-    expect(Number(rect.attributes('y')) + Number(rect.attributes('height')) / 2).toBeCloseTo(
-      sy + 6.6,
-      5,
-    );
+    const scalarBadgeCy = Number(rect.attributes('y')) + Number(rect.attributes('height')) / 2;
+    expect(scalarBadgeCy).toBeGreaterThan(sy);
+    expect(scalarBadgeCy - sy).toBeLessThanOrEqual(12);
     expect(Number(rect.attributes('width'))).toBeCloseTo((4.7 * 4) / 3, 5);
     expect(scalar.find('text').exists()).toBe(false);
     // Full arrow path (shaft + head).
@@ -1874,7 +1882,8 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const vecBadgeCy =
       Number(vecBadgeRect.attributes('y')) + Number(vecBadgeRect.attributes('height')) / 2;
     const vecValueY = Number(wrapper.get('[data-testid="plate-vec-0"]').attributes('y'));
-    expect(vecBadgeCy).toBeCloseTo(vecValueY + 6.6, 5);
+    expect(vecBadgeCy).toBeGreaterThan(vecValueY);
+    expect(vecBadgeCy - vecValueY).toBeLessThanOrEqual(12);
     const vecTitleTy = Number(
       (wrapper.get('[data-testid="unit-title-vec"]').attributes('transform') ?? '')
         .match(/translate\([^ ]+ ([^)]+)\)/)?.[1],
@@ -1882,7 +1891,7 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     const vecTitleY = vecTitleTy + (356.039 + 6.057 / 2);
     expect(
       (vecTitleY - 6.057 / 2 + (vecBadgeCy + (4.7 * 4) / 3 / 2)) / 2,
-    ).toBeCloseTo(345, 5);
+    ).toBeCloseTo(345.5, 5);
     // The peak badge anchors on the control's own centre.
     const peakRect = wrapper.get('[data-testid="topo-diff-l2-peak"] rect');
     expect(Number(peakRect.attributes('x')) + Number(peakRect.attributes('width')) / 2).toBeCloseTo(

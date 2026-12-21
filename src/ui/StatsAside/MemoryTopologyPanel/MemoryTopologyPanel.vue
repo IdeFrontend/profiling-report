@@ -13,6 +13,8 @@ import { UNIT_WORD_GLYPHS, type UnitWordKey } from './unitWordPaths';
 /** Base value type size, cap-height matched to the export's own values (see Visual).
  *  Mirrors the `.pr-topo__edge` font-size; the fit rule below only ever shrinks from it. */
 export const BASE_FONT_PX = 6.3;
+/** Base size for the in-box labels and percentages (design: 8px / 700). */
+export const UNIT_FONT_PX = 8;
 
 /** Horizontal room each slot's value has before it touches the chrome, in chrome units,
  *  measured off the export. A value is drawn centred on its slot, not on the corridor, so the
@@ -437,7 +439,7 @@ function onContextMenu(e: MouseEvent) {
   // UI-35's gesture is the diagram's. The bar sits inside this panel too, so a right-click on a
   // control — or on the strip between them — would otherwise open the memory CSV overlay on top
   // of the chrome that was clicked. (`?.closest` also covers a non-Element target.)
-  if ((e.target as Element | null)?.closest?.('.pr-topo__controls')) return;
+  if ((e.target as Element | null)?.closest?.('.pr-topo__bar, .pr-topo__fullscreen')) return;
   if (props.openDetailsOnContextmenu) emit('open-details');
 }
 
@@ -587,10 +589,12 @@ const peakDiff = computed<DiffBadge | null>(() => {
  * enlarged by one third (× 4/3). Every unit control is vertically centred in its box. */
 const CONTROL_BADGE_D = (4.7 * 4) / 3;
 const CONTROL_ROWS = {
-  valueH: 4.5,
-  titleToValue: 8.73,
-  /** Value-centre → badge-centre: the confirmed 5.6 pitch dropped a further 1 unit. */
-  valueToBadge: 6.6,
+  valueH: 6,
+  /** Design row pitch for the in-box label / value stack. */
+  titleToValue: 12,
+  valueToBadge: 12,
+  /** Keep every row (including a comparison badge) clear of the box border. */
+  inset: 1.2,
 } as const;
 
 interface UnitControlConfig {
@@ -608,24 +612,22 @@ interface UnitControlConfig {
 const SUBTITLE_MAX_W = 48;
 
 /** Outer VEC frame: the old SIMT column, the gap, and the green bar, as one box. */
-const VEC_FRAME = { x: 356, y: 293, w: 59, h: 83, rx: 2, fill: 'rgb(54,193,141)' } as const;
+const VEC_FRAME = { x: 353, y: 293, w: 68, h: 83, rx: 2, fill: 'rgb(54,193,141)' } as const;
 /** VEC word centre, in the band under the equal SIMT / SIMD boxes. */
-const VEC_LABEL = { x: 385.5, y: 368 } as const;
+const VEC_LABEL = { x: 387, y: 368 } as const;
 const VEC_FRAME_WORD = UNIT_WORD_GLYPHS.vec_frame;
 const vecFrameWordTransform = `translate(${VEC_LABEL.x - (VEC_FRAME_WORD.abs.x + VEC_FRAME_WORD.abs.w / 2)} ${VEC_LABEL.y - (VEC_FRAME_WORD.abs.y + VEC_FRAME_WORD.abs.h / 2)})`;
 
 const INNER_FILL = 'rgba(255, 255, 255, 0.2)';
 
 const UNIT_CONTROLS: UnitControlConfig[] = [
-  { id: 'simt', node: 'simt', box: { x: 360, y: 297, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 316.57 },
-  { id: 'vec', node: 'vec', box: { x: 360, y: 330, w: 51, h: 30, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 359.07 },
-  // One extra pitch (8.73) taller than the export's 28, so SIMT / Data Cache / percent
-  // keep the same padding, and a comparison badge still clears the bottom. The UB
-  // word ink starts at y≈348, so the box stops at 338.
-  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 37, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.07, subtitle: 'Data Cache' },
+  { id: 'simt', node: 'simt', box: { x: 361, y: 302, w: 53, h: 27, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 315.5 },
+  { id: 'vec', node: 'vec', box: { x: 361, y: 332, w: 53, h: 27, rx: 2, fill: INNER_FILL }, center: true, wordCenterY: 345.5 },
+  // UB SIMT card: title, Data Cache, percent on the design's 12-unit row pitch.
+  { id: 'aiv_scalar', node: 'aiv_scalar', box: { x: 256, y: 301, w: 52, h: 41, rx: 2, fill: 'rgb(132,163,248)' }, center: true, wordCenterY: 309.5, subtitle: 'Data Cache' },
   { id: 'cube', node: 'cube', box: { x: 322, y: 54, w: 32, h: 69, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 84.57 },
-  { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 164, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 174.99 },
-  { id: 'aiv_scalar_unit', node: 'aiv_scalar_unit', box: { x: 294, y: 233, w: 32, h: 27, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 246.0 },
+  { id: 'aic_scalar', node: 'aic_scalar', box: { x: 294, y: 167, w: 32, h: 22, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 176.0 },
+  { id: 'aiv_scalar_unit', node: 'aiv_scalar_unit', box: { x: 294, y: 238, w: 32, h: 22, rx: 2, fill: 'rgb(54,193,141)' }, center: true, wordCenterY: 247.0 },
   { id: 'peak', node: 'peak', box: { x: 94, y: 16, w: 40, h: 391, rx: 2, fill: 'rgb(102,114,148)' }, center: true, wordCenterY: 204.5 },
 ];
 
@@ -650,11 +652,23 @@ const unitControls = computed(() =>
     const titleH = word.abs.h;
     const hasSubtitle = !!cfg.subtitle;
     const midH = CONTROL_ROWS.valueH;
-    const midGap = CONTROL_ROWS.titleToValue - titleH / 2 - midH / 2;
+    const rows = 1 + (hasSubtitle ? 1 : 0) + (hasValue ? 1 : 0) + (hasBadge ? 1 : 0);
+    const firstH = titleH;
+    const lastH = hasBadge ? CONTROL_BADGE_D : CONTROL_ROWS.valueH;
+    // Fitted scalar boxes are shorter than three 12-unit rows; shrink the row pitch
+    // only when the stack would cross the box border (badges stay inside every box).
+    const available = Math.max(0, cfg.box.h - CONTROL_ROWS.inset * 2);
+    const pitch = rows > 1
+      ? Math.min(
+          CONTROL_ROWS.titleToValue,
+          (available - (firstH + lastH) / 2) / (rows - 1),
+        )
+      : CONTROL_ROWS.titleToValue;
+    const midGap = pitch - titleH / 2 - midH / 2;
     const valueGap = hasSubtitle
-      ? CONTROL_ROWS.titleToValue - midH / 2 - CONTROL_ROWS.valueH / 2
-      : CONTROL_ROWS.titleToValue - titleH / 2 - CONTROL_ROWS.valueH / 2;
-    const badgeGap = CONTROL_ROWS.valueToBadge - CONTROL_ROWS.valueH / 2 - CONTROL_BADGE_D / 2;
+      ? pitch - midH / 2 - CONTROL_ROWS.valueH / 2
+      : pitch - titleH / 2 - CONTROL_ROWS.valueH / 2;
+    const badgeGap = pitch - CONTROL_ROWS.valueH / 2 - CONTROL_BADGE_D / 2;
     const blockH =
       titleH +
       (hasSubtitle ? midGap + midH : 0) +
@@ -665,18 +679,18 @@ const unitControls = computed(() =>
       : cfg.wordCenterY - titleH / 2;
     const cx = cfg.box.x + cfg.box.w / 2;
     const titleY = top + titleH / 2;
-    const subtitleY = titleY + CONTROL_ROWS.titleToValue;
+    const subtitleY = titleY + pitch;
     const valueY = hasSubtitle
-      ? subtitleY + (hasValue ? CONTROL_ROWS.titleToValue : 0)
+      ? subtitleY + (hasValue ? pitch : 0)
       : top + titleH + valueGap + CONTROL_ROWS.valueH / 2;
     const subtitleNatural = hasSubtitle ? subtitleWidth.value : 0;
     const subtitlePx = subtitleNatural > SUBTITLE_MAX_W
-      ? (SUBTITLE_MAX_W / subtitleNatural) * BASE_FONT_PX
-      : BASE_FONT_PX;
+      ? (SUBTITLE_MAX_W / subtitleNatural) * UNIT_FONT_PX
+      : UNIT_FONT_PX;
     const subtitleW = hasSubtitle
-      ? (subtitleNatural > 0 ? subtitleNatural * (subtitlePx / BASE_FONT_PX) : 40)
+      ? (subtitleNatural > 0 ? subtitleNatural * (subtitlePx / UNIT_FONT_PX) : 40)
       : 0;
-    const badgeY = valueY + CONTROL_ROWS.valueToBadge;
+    const badgeY = valueY + pitch;
     const valueTestid = cfg.node === 'peak'
       ? (l2PeakPct.value != null ? 'node-l2-peak' : 'edge-l2-hit')
       : plate?.key;
@@ -693,9 +707,9 @@ const unitControls = computed(() =>
     // from the widest row; jsdom / first paint fall back to a nominal width.
     const hasTip = hasValue && plateTipRows(valueKey) != null;
     const hitTestid = cfg.node === 'peak' ? 'topo-hit-l2-peak' : valueKey.replace(/^plate-/, 'topo-hit-');
-    const paintedPx = fitted.value[valueKey] ?? BASE_FONT_PX;
+    const paintedPx = fitted.value[valueKey] ?? UNIT_FONT_PX;
     const naturalW = measuredValueWidths.value[valueKey] ?? 0;
-    const valueW = naturalW > 0 ? naturalW * (paintedPx / BASE_FONT_PX) : FALLBACK_VALUE_W;
+    const valueW = naturalW > 0 ? naturalW * (paintedPx / UNIT_FONT_PX) : FALLBACK_VALUE_W;
     const blockW = Math.max(word.abs.w, valueW, subtitleW, CONTROL_BADGE_D) + 4;
     const blockTop = Math.min(
       titleY - word.abs.h / 2,
@@ -717,7 +731,7 @@ const unitControls = computed(() =>
       word,
       subtitle: cfg.subtitle ?? null,
       subtitleY,
-      subtitleFontPx: hasSubtitle && subtitlePx < BASE_FONT_PX ? subtitlePx : null,
+      subtitleFontPx: hasSubtitle && subtitlePx < UNIT_FONT_PX ? subtitlePx : null,
       value: hasValue
         ? { x: cx, y: valueY, text: text ?? '', key: valueKey, testid: valueTestid }
         : null,
@@ -956,13 +970,13 @@ watchEffect(() => {
     for (const p of plates.value) {
       const w = measure(p.text);
       widths[p.key] = w;
-      const px = fitFontSize(w, p.node, BASE_FONT_PX, PLATE_MAX_W);
-      if (px < BASE_FONT_PX) next[p.key] = px;
+      const px = fitFontSize(w, p.node, UNIT_FONT_PX, PLATE_MAX_W);
+      if (px < UNIT_FONT_PX) next[p.key] = px;
     }
     const peak = measure(peakText.value ?? '');
     widths.peak = peak;
-    const peakPx = fitFontSize(peak, 'l2-peak');
-    if (peakPx < BASE_FONT_PX) next.peak = peakPx;
+    const peakPx = fitFontSize(peak, 'l2-peak', UNIT_FONT_PX);
+    if (peakPx < UNIT_FONT_PX) next.peak = peakPx;
     const subtitle = UNIT_CONTROLS.find((c) => c.subtitle)?.subtitle ?? '';
     subtitleWidth.value = measure(subtitle);
   }
@@ -1053,8 +1067,13 @@ function onPanStart(e: PointerEvent) {
   unitPress = unitUnder(e);
   unitPressMoved = false;
   // A finger reports `button === 0` too, and capturing it would delay the platform's takeover.
-  if (e.pointerType === 'touch' || !el || !pannable.value || e.button !== 0 || pressedScrollbar(el, e))
+  if (e.pointerType === 'touch' || !el || !pannable.value || e.button !== 0) return;
+  // A transparent custom scrollbar track lets the press fall through to the diagram: still
+  // cancel the default text selection, or its autoscroll moves the box the thumb should own.
+  if (pressedScrollbar(el, e)) {
+    e.preventDefault();
     return;
+  }
   // The chrome is an `<image>` and its values are `<text>`: without this a drag starts the
   // platform's own image drag / text selection, which outlives the pointer.
   e.preventDefault();
@@ -1362,7 +1381,7 @@ onBeforeUnmount(stopZoomAnim);
         <div class="pr-topo__stage">
           <svg
             class="pr-topo__svg"
-            viewBox="0 0 448 423"
+            viewBox="16 16 416 391"
             role="img"
             :aria-label="t('memoryTopology', locale)"
             :aria-describedby="chromeFailed ? undefined : summaryId"
@@ -1550,103 +1569,103 @@ onBeforeUnmount(stopZoomAnim);
                 />
               </g>
 
-              <!-- Corridor arrows meet the inner SIMT / SIMD boxes (left edge x=360), not the
-                 VEC frame. The export head's tip is local x=0.142, so tx=360.142 lands it on
+              <!-- Corridor arrows meet the inner SIMT / SIMD boxes (left edge x=361), not the
+                 VEC frame. The export head's tip is local x=0.142, so tx=361.142 lands it on
                  that edge. The two blue UB↔SIMD links are redrawn inside the SIMD box
-                 (y330–360); the chrome strokes they leave in the corridor are covered.
+                 (y332–359); the chrome strokes they leave in the corridor are covered.
                  The group is pointer-transparent: these shapes overlap the UB heat-unit
                  hit box, which is painted underneath (PR-MEMTOP-021). -->
               <g
                 class="pr-topo__unit-control"
                 data-testid="vec-link-overlay"
               >
-              <rect
-                data-testid="vec-link-erase-in"
-                x="316"
-                y="355.2"
-                width="40"
-                height="1.6"
-                fill="rgb(45,45,45)"
-              />
-              <rect
-                data-testid="vec-link-erase-out"
-                x="316"
-                y="364.7"
-                width="40"
-                height="6.8"
-                fill="rgb(45,45,45)"
-              />
-              <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
+                <rect
+                  data-testid="vec-link-erase-in"
+                  x="316"
+                  y="355.2"
+                  width="37"
+                  height="1.6"
+                  fill="rgb(45,45,45)"
+                />
+                <rect
+                  data-testid="vec-link-erase-out"
+                  x="316"
+                  y="364.7"
+                  width="37"
+                  height="6.8"
+                  fill="rgb(45,45,45)"
+                />
+                <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
                  and both heads in the SIMD link blue. The cover starts at x309.2 so it
                  stays clear of the inner SIMT stroke (the stroke's outer edge is x308). -->
-              <rect
-                data-testid="vec-link-simt-erase-ub"
-                x="309.2"
-                y="307.4"
-                width="6.8"
-                height="1.2"
-                fill="rgb(102,140,247)"
-              />
-              <rect
-                data-testid="vec-link-simt-erase-corridor"
-                x="316"
-                y="307.4"
-                width="40"
-                height="1.2"
-                fill="rgb(45,45,45)"
-              />
-              <path
-                data-testid="vec-link-simt-line"
-                d="M50 0L0 0"
-                stroke="rgb(57,121,249)"
-                stroke-linejoin="round"
-                stroke-width="1"
-                transform="matrix(-1,0,0,1,360,308)"
-              />
-              <path
-                data-testid="vec-link-simt-a-left"
-                d="M311.57 310.963L308.142 308.239C307.953 308.133 307.953 307.867 308.142 307.761L311.57 305.038C311.76 304.931 312 305.064 312 305.276L312 310.724C312 310.936 311.76 311.069 311.57 310.963Z"
-                fill="rgb(57,121,249)"
-              />
-              <path
-                data-testid="vec-link-simt-a"
-                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                transform="matrix(-1,0,0,1,360.142,305)"
-                fill="rgb(57,121,249)"
-              />
-              <path
-                data-testid="vec-link-simt-b"
-                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                transform="matrix(-1,0,0,1,360.142,318)"
-                fill="rgb(128,128,128)"
-              />
-              <path
-                data-testid="vec-link-simd-in"
-                d="M44 0L0 0"
-                stroke="rgb(57,121,249)"
-                stroke-linejoin="round"
-                stroke-width="1"
-                transform="matrix(-1,0,0,1,360,342)"
-              />
-              <path
-                data-testid="vec-link-simd-in-head"
-                d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
-                transform="matrix(-1,0,0,1,360.142,339)"
-                fill="rgb(57,121,249)"
-              />
-              <path
-                data-testid="vec-link-simd-out"
-                d="M360 354L320 354"
-                stroke="rgb(57,121,249)"
-                stroke-linejoin="round"
-                stroke-width="1"
-              />
-              <path
-                data-testid="vec-link-simd-out-head"
-                d="M319.57 370.963L316.142 368.239C315.953 368.133 315.953 367.867 316.142 367.761L319.57 365.038C319.76 364.931 320 365.064 320 365.276L320 370.724C320 370.936 319.76 371.069 319.57 370.963Z"
-                transform="translate(0 -14)"
-                fill="rgb(57,121,249)"
-              />
+                <rect
+                  data-testid="vec-link-simt-erase-ub"
+                  x="309.2"
+                  y="307.4"
+                  width="6.8"
+                  height="1.2"
+                  fill="rgb(102,140,247)"
+                />
+                <rect
+                  data-testid="vec-link-simt-erase-corridor"
+                  x="316"
+                  y="307.4"
+                  width="37"
+                  height="1.2"
+                  fill="rgb(45,45,45)"
+                />
+                <path
+                  data-testid="vec-link-simt-line"
+                  d="M50 0L0 0"
+                  stroke="rgb(57,121,249)"
+                  stroke-linejoin="round"
+                  stroke-width="1"
+                  transform="matrix(-1,0,0,1,361,308)"
+                />
+                <path
+                  data-testid="vec-link-simt-a-left"
+                  d="M311.57 310.963L308.142 308.239C307.953 308.133 307.953 307.867 308.142 307.761L311.57 305.038C311.76 304.931 312 305.064 312 305.276L312 310.724C312 310.936 311.76 311.069 311.57 310.963Z"
+                  fill="rgb(57,121,249)"
+                />
+                <path
+                  data-testid="vec-link-simt-a"
+                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                  transform="matrix(-1,0,0,1,361.142,305)"
+                  fill="rgb(57,121,249)"
+                />
+                <path
+                  data-testid="vec-link-simt-b"
+                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                  transform="matrix(-1,0,0,1,361.142,318)"
+                  fill="rgb(128,128,128)"
+                />
+                <path
+                  data-testid="vec-link-simd-in"
+                  d="M45 0L0 0"
+                  stroke="rgb(57,121,249)"
+                  stroke-linejoin="round"
+                  stroke-width="1"
+                  transform="matrix(-1,0,0,1,361,342)"
+                />
+                <path
+                  data-testid="vec-link-simd-in-head"
+                  d="M3.5703 5.9626L0.142423 3.2388C-0.0474744 3.1326 -0.0474744 2.86695 0.142423 2.76075L3.5703 0.037439C3.76019 -0.0687629 4 0.0635494 4 0.276223L4 5.72381C4 5.93622 3.76019 6.0688 3.5703 5.9626Z"
+                  transform="matrix(-1,0,0,1,361.142,339)"
+                  fill="rgb(57,121,249)"
+                />
+                <path
+                  data-testid="vec-link-simd-out"
+                  d="M361 354L320 354"
+                  stroke="rgb(57,121,249)"
+                  stroke-linejoin="round"
+                  stroke-width="1"
+                />
+                <path
+                  data-testid="vec-link-simd-out-head"
+                  d="M319.57 370.963L316.142 368.239C315.953 368.133 315.953 367.867 316.142 367.761L319.57 365.038C319.76 364.931 320 365.064 320 365.276L320 370.724C320 370.936 319.76 371.069 319.57 370.963Z"
+                  transform="translate(0 -14)"
+                  fill="rgb(57,121,249)"
+                />
               </g>
               <!-- AIC Scalar moved 2 down: erase the old export head under the new bottom border,
                  then redraw the SAME glyph with its tip on the new bottom border. -->
@@ -1702,141 +1721,117 @@ onBeforeUnmount(stopZoomAnim);
          Frosted strip holds − / % / + / 定位; 全屏 is a sibling 28×28 chip. Hides with failed chrome. -->
     <div
       v-if="!chromeFailed"
-      class="pr-topo__controls"
+      class="pr-topo__bar"
       data-testid="topology-controls"
     >
-      <div class="pr-topo__bar">
-        <button
-          type="button"
-          class="pr-topo__ctrl"
-          data-testid="topology-zoom-out"
-          :aria-label="t('zoomOut', locale)"
-          :title="t('zoomOut', locale)"
-          :disabled="zoom <= zoomMin"
-          @click="stepZoom(-1)"
-        >
-          <!-- Design asset 496_52984 — filled rounded minus bar. -->
-          <svg
-            viewBox="0 0 14 14"
-            width="14"
-            height="14"
-            aria-hidden="true"
-          >
-            <rect
-              x="0.25"
-              y="6.25"
-              width="13.5"
-              height="1.5"
-              rx="0.75"
-              fill="currentColor"
-            />
-          </svg>
-        </button>
-
-        <span
-          class="pr-topo__zoom"
-          data-testid="topology-zoom-percent"
-          aria-live="polite"
-        >{{ zoomPct }}</span>
-
-        <button
-          type="button"
-          class="pr-topo__ctrl"
-          data-testid="topology-zoom-in"
-          :aria-label="t('zoomIn', locale)"
-          :title="t('zoomIn', locale)"
-          :disabled="zoom >= zoomMax"
-          @click="stepZoom(1)"
-        >
-          <!-- Design asset 496_52982 — filled rounded plus. -->
-          <svg
-            viewBox="0 0 14 14"
-            width="14"
-            height="14"
-            aria-hidden="true"
-          >
-            <path
-              d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
-              fill="currentColor"
-            />
-          </svg>
-        </button>
-
-        <span
-          class="pr-topo__bar-sep"
-          aria-hidden="true"
-        />
-
-        <button
-          type="button"
-          class="pr-topo__ctrl pr-topo__ctrl--accent"
-          data-testid="topology-zoom-fit"
-          :aria-label="t('zoomFit', locale)"
-          :title="t('zoomFit', locale)"
-          @click="fitZoom"
-        >
-          <!-- Design `定位` pin (496_52985), accent stroke. -->
-          <svg
-            viewBox="0 0 16 16"
-            width="16"
-            height="16"
-            aria-hidden="true"
-          >
-            <path
-              d="M2.07 6.5C2.07 10.8 8 15.33 8 15.33s5.93-4.53 5.93-8.83C13.93 3.22 11.27.67 8 .67S2.07 3.22 2.07 6.5Z"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-            />
-            <circle
-              cx="8"
-              cy="6.6"
-              r="1.87"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-          </svg>
-        </button>
-      </div>
-
       <button
-        v-if="showFullscreen"
         type="button"
-        class="pr-topo__ctrl pr-topo__ctrl--tile"
-        data-testid="topology-fullscreen"
-        :aria-label="t('fullscreen', locale)"
-        :title="t('fullscreen', locale)"
-        @click="emit('open-fullscreen')"
+        class="pr-topo__ctrl"
+        data-testid="topology-zoom-out"
+        :aria-label="t('zoomOut', locale)"
+        :title="t('zoomOut', locale)"
+        :disabled="zoom <= zoomMin"
+        @click="stepZoom(-1)"
       >
-        <!-- Fit-window glyph shared with origin/master and the toolbar 适应窗口 icon. -->
+        <!-- Design asset 496_52984 — filled rounded minus bar. -->
         <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
+          viewBox="0 0 14 14"
+          width="14"
+          height="14"
           aria-hidden="true"
         >
-          <path
-            d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
           <rect
-            x="5"
-            y="5"
-            width="6"
-            height="6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
+            x="0.25"
+            y="6.25"
+            width="13.5"
+            height="1.5"
+            rx="0.75"
+            fill="currentColor"
           />
         </svg>
       </button>
+
+      <span
+        class="pr-topo__zoom"
+        data-testid="topology-zoom-percent"
+        aria-live="polite"
+      >{{ zoomPct }}</span>
+
+      <button
+        type="button"
+        class="pr-topo__ctrl"
+        data-testid="topology-zoom-in"
+        :aria-label="t('zoomIn', locale)"
+        :title="t('zoomIn', locale)"
+        :disabled="zoom >= zoomMax"
+        @click="stepZoom(1)"
+      >
+        <!-- Design asset 496_52982 — filled rounded plus. -->
+        <svg
+          viewBox="0 0 14 14"
+          width="14"
+          height="14"
+          aria-hidden="true"
+        >
+          <path
+            d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
+
+      <span
+        class="pr-topo__bar-sep"
+        aria-hidden="true"
+      />
+
+      <button
+        type="button"
+        class="pr-topo__ctrl pr-topo__ctrl--accent"
+        data-testid="topology-zoom-fit"
+        :aria-label="t('zoomFit', locale)"
+        :title="t('zoomFit', locale)"
+        @click="fitZoom"
+      >
+        <PrIcon name="topology-fit" />
+      </button>
     </div>
+
+    <button
+      v-if="showFullscreen && !chromeFailed"
+      type="button"
+      class="pr-topo__ctrl pr-topo__ctrl--tile pr-topo__fullscreen"
+      data-testid="topology-fullscreen"
+      :aria-label="t('fullscreen', locale)"
+      :title="t('fullscreen', locale)"
+      @click="emit('open-fullscreen')"
+    >
+      <!-- Fit-window glyph shared with origin/master and the toolbar 适应窗口 icon. -->
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        aria-hidden="true"
+      >
+        <path
+          d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <rect
+          x="5"
+          y="5"
+          width="6"
+          height="6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.2"
+        />
+      </svg>
+    </button>
 
     <!-- The diagram's accessible text alternative — see `summary` (PR-MEMTOP-011). -->
     <span
@@ -1888,13 +1883,17 @@ onBeforeUnmount(stopZoomAnim);
 /* Panel surface follows `--pr-bg-panel` (#395). Diagram artboard remaps for light via
  * `topoChromeTheme.ts` (single dark SVG asset). */
 .pr-topo {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  width: 100%;
+  max-width: 448px;
+  height: 467px;
   min-width: 0;
   background: var(--pr-bg-panel, #262626);
-  border-radius: 4px;
-  padding: 6px;
+  border-radius: 8px;
+  padding: 16px 16px 60px;
 }
 
 /* Fit box for the diagram (PR-MEMTOP-013). `aspect-ratio` is the chrome's own 448×423, so at the
@@ -1906,9 +1905,11 @@ onBeforeUnmount(stopZoomAnim);
 .pr-topo__frame {
   container-type: size;
   position: relative;
+  flex: 0 0 auto;
+  width: 100%;
   min-width: 0;
   min-height: 0;
-  aspect-ratio: 448 / 423;
+  aspect-ratio: 416 / 391;
 }
 
 /* Scrollport filling the frame. `hidden`, not `auto`, while fitted: the box height comes from
@@ -1962,7 +1963,7 @@ onBeforeUnmount(stopZoomAnim);
  * scroll origin is the diagram's own left edge rather than a letterbox. */
 .pr-topo__stage {
   height: calc(100cqh * var(--pr-topo-zoom, 1));
-  aspect-ratio: 448 / 423;
+  aspect-ratio: 416 / 391;
   margin-inline: auto;
 }
 
@@ -1975,23 +1976,21 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
-/* Zoom + fullscreen row (930 `缩放控件` + `放大全屏`). Sits at the panel's end. */
-.pr-topo__controls {
-  align-self: flex-end;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* 缩放控件 — arkUIDSL `#0DFFFFFF` / blur composites to screenshot `#313131` (dark) /
  * `#FFFFFF` (light on white card). Paint the composited solids so host webviews match
  * the design raster pixel-for-pixel (no backdrop-filter drift). */
 .pr-topo__bar {
+  position: absolute;
+  /* 16 right pad + 28 fullscreen button + 8 gap. */
+  right: 52px;
+  bottom: 16px;
+  box-sizing: border-box;
+  width: 172px;
+  height: 28px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 28px;
-  padding: 0 10px;
+  justify-content: space-between;
+  padding: 0 2px;
   background: var(--pr-topo-bar, #313131);
   border-radius: 6px;
   box-shadow: var(--pr-topo-bar-shadow, 0 4px 4px rgba(0, 0, 0, 0.25));
@@ -2002,6 +2001,16 @@ onBeforeUnmount(stopZoomAnim);
   height: 12px;
   background: var(--pr-topo-bar-sep, rgba(255, 255, 255, 0.2));
   flex: 0 0 auto;
+}
+
+/* Sibling 28×28 放大全屏 chip at the card's right padding; 8px gap to the strip. */
+.pr-topo__fullscreen {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
 }
 
 .pr-topo__ctrl {
@@ -2055,9 +2064,10 @@ onBeforeUnmount(stopZoomAnim);
 }
 
 .pr-topo__zoom {
-  min-width: 34px;
+  min-width: 31px;
   text-align: center;
   font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--pr-topo-zoom-ink, #ffffff);
 }
@@ -2099,10 +2109,9 @@ onBeforeUnmount(stopZoomAnim);
   font-weight: 800;
 }
 
-/* Same size/weight as the edge values: the export's in-box `%` numbers are the same type
- * (measured cap 4.25 units, ink fill ≈ the 800 weight). Colour is the export's pure white.
- * One rule for the L2 plate, whichever source fills it (Peak% or `l2-hit`), and for the UI-49
- * in-box unit-utilization badges (Scalar / Vec / Cube / SIMT / AIC Scalar / AIV Scalar unit). */
+/* In-box labels and `%` values use the design's 8px / 700 type. Colour is the export's
+ * pure white. One rule for the L2 plate, whichever source fills it (Peak% or `l2-hit`),
+ * and for the in-box unit-utilization values and subtitles. */
 /* The control's opaque cover + redrawn chrome must stay click-through: the
  * heat unit hit boxes are painted under it (PR-MEMTOP-021), and a cover that
  * took pointer events punched a hole in the UB target wherever a unit sits
@@ -2121,8 +2130,8 @@ onBeforeUnmount(stopZoomAnim);
 
 .pr-topo__pct {
   fill: #fff;
-  font-size: 6.3px;
-  font-weight: 800;
+  font-size: 8px;
+  font-weight: 700;
 }
 
 /* Unit-control titles are the export's own outlined word paths (`unitWordPaths.ts`) —
