@@ -1917,8 +1917,10 @@ describe('SourceDiffPane', () => {
       /\.pr-src-metrics__row--current\)\s*td\.pr-src-metrics__bar-cell/,
     );
     expect(tableSrc).toMatch(
-      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:[\s\S]*inset 2px 0 0 var\(--pr-src-text/,
+      /\.pr-src-metrics__row--current td:first-child \{[^}]*box-shadow:\s*inset 0 -1px 0 var\(--pr-src-border/,
     );
+    expect(tableSrc).not.toMatch(/\.pr-src-metrics__row--current td:first-child \{[^}]*inset 2px/);
+    expect(tableSrc).not.toMatch(/\.pr-src-metrics__row--current td:first-child \{[^}]*#c8c8c8/);
     expect(tableSrc).not.toMatch(/\.pr-src-metrics--toned\s+tbody\s+tr\[data-line\]/);
   });
 

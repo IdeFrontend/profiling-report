@@ -141,7 +141,7 @@ describe('SourceMetricsTable 1130 metric bars', () => {
       expect(getComputedStyle(firstCell).boxShadow).toContain('rgba(255, 255, 255, 0.08)');
       expect(getComputedStyle(firstCell).boxShadow).not.toContain('#c8c8c8');
 
-      // The plain Source tab keeps its own accent.
+      // The plain Source tab keeps its #353535 line and adds no accent.
       const plainFile: SourceFileModel = {
         ...file,
         metricsColumns: [
@@ -164,8 +164,9 @@ describe('SourceMetricsTable 1130 metric bars', () => {
         attachTo: document.body,
       });
       try {
-        const accent = plain.get('tr[data-line="1"] td').element;
-        expect(getComputedStyle(accent).boxShadow).toContain('#c8c8c8');
+        const first = plain.get('tr[data-line="1"] td').element;
+        expect(getComputedStyle(first).boxShadow).not.toContain('#c8c8c8');
+        expect(getComputedStyle(first).boxShadow).toContain('#353535');
         // The body cell keeps the plain #353535 row line.
         const body = plain.get('tr[data-line="1"] td:nth-child(2)').element;
         expect(getComputedStyle(body).boxShadow).toContain('#353535');
