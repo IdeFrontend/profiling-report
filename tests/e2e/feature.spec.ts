@@ -2417,7 +2417,7 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
   expect(Math.abs(enOneLineBox.width - enNatural)).toBeLessThanOrEqual(1.5);
   expect(enOneLineBarBox.width - enOneLineBox.width).toBeGreaterThan(100);
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1024, height: 900 });
   await expect(sourceView).toHaveAttribute('data-pane-bars', 'two');
   await expect.poll(async () => (await enPick.boundingBox())?.width ?? 0).toBeLessThan(130);
   const enWrappedBox = (await enPick.boundingBox())!;
@@ -2443,7 +2443,7 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
   expect(enNarrowLabelState.whiteSpace).toBe('nowrap');
   expect(enNarrowLabelState.scrollWidth).toBeGreaterThan(enNarrowLabelState.clientWidth);
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('tab-source').click();
