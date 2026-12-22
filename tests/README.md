@@ -1,8 +1,17 @@
-# Test catalog (deprecated)
+# Test catalog
 
-> **Deprecated as of 2026-08-04.** The canonical source of truth for spec-to-test traceability is now in the co-located spec files and validated by `node scripts/check-spec-coverage.mjs`. See [specs/README.md](../specs/README.md) for the current spec index.
+Index of test layers and stable **test ids**. Spec-to-test traceability lives in the spec files and is validated by `npm run check:specs` (`node scripts/check-spec-coverage.mjs`). See [specs/README.md](../specs/README.md) for the spec index, [docs/process/TESTING.md](../docs/process/TESTING.md) for the testing strategy, and [decisions/interim/](../docs/context/decisions/interim/).
 
-Maps product specs and interim decisions to stable **test ids**. See [docs/process/TESTING.md](../docs/process/TESTING.md) and [decisions/interim/](../docs/context/decisions/interim/).
+## Current layers
+
+| Layer | Location | Count | Command |
+|-------|----------|-------|---------|
+| Unit | `tests/unit/*.spec.ts`, co-located `src/**/*.spec.ts` | 56 + 73 files | `npm test` |
+| Component | `tests/component/*.spec.ts` | 3 files | `npm run test:feature` |
+| E2E | `tests/e2e/*.spec.ts` (Playwright) | 4 files | `npm run test:e2e` |
+| DSH integration | `integrations/dsh-profiling-report/tests/*.test.ts` | 16 files | `pnpm test` in `integrations/dsh-profiling-report` |
+
+The tables below map product specs and interim decisions to stable test ids.
 
 ## Scaffold (Milestone 1 — green)
 
@@ -10,7 +19,7 @@ Maps product specs and interim decisions to stable **test ids**. See [docs/proce
 |----|-------|------|--------|
 | PR-SCAFFOLD-001 | unit | `tests/unit/scaffold.spec.ts` | green |
 | PR-SCAFFOLD-002 | unit | `tests/unit/scaffold.spec.ts` | green |
-| PR-SCAFFOLD-003 | component | `tests/component/ProfilingReport.spec.ts` | green |
+| PR-SCAFFOLD-003 | component | `src/ui/ProfilingReport/ProfilingReport.spec.ts` | green |
 | PR-SCAFFOLD-004 | e2e | `tests/e2e/playground.spec.ts` | green |
 
 ## Feature (Milestone 2+ — green)

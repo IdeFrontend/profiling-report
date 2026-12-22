@@ -13,10 +13,13 @@ Automated verification for profiling-report. Complements [DEVELOPMENT.md](DEVELO
 | Layer | Tool | Role |
 |-------|------|------|
 | Unit | **Vitest** | `.rep` parse, CSV parse, aggregations, Trace → `SwimlaneModel`, layout math |
-| Component | **Vitest + Vue Test Utils** (+ happy-dom or jsdom) | `ProfilingReport`, stats/PIPE panels, selection emits |
+| Component | **Vitest + Vue Test Utils** + happy-dom | `ProfilingReport`, stats/PIPE panels, selection emits |
 | E2E | **Playwright** vs Vite **playground** | Load report, zoom/pan smoke, hover tooltip, select → detail |
-| Visual (Phase 2) | Playwright screenshots | Optional baselines for swimlane frames |
-| Lint / types | ESLint + `vue-tsc` (when scaffolded) | Static checks in CI before tests |
+| Visual (future) | Playwright screenshots | Future screenshot baselines for swimlane frames; current Playwright records trace on first retry |
+| Lint / types | ESLint + `vue-tsc` | Static checks in CI before tests |
+| DSH integration | Node test runner (`node --import tsx --test`) | Plugin host, viewer bridge, HTML export, preview flows in `integrations/dsh-profiling-report` |
+
+Vitest uses `happy-dom` (`vitest.config.ts`) and includes `src/**/*.spec.ts`, `tests/unit/**/*.spec.ts`, and `tests/component/**/*.spec.ts`.
 
 No Cucumber/Gherkin in v1. Map acceptance criteria to `describe` / `it` (or `test`) titles and stable **test ids**.
 
@@ -55,8 +58,11 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 | Source | Use |
 |--------|-----|
 | [`data/out.rep`](../../data/out.rep) | Primary golden container for MVP CI (**Interim [DATA-31a](../context/decisions/interim/DATA.md)** — not sketch pixel-parity) |
-| `tests/fixtures/` (when code exists) | Unpacked snapshots, expected `SwimlaneModel` / `ReportViewModel` JSON |
+| [`data/out.trace.json`](../../data/out.trace.json) | Real trace fixture |
+| `tests/fixtures/` | Reserved directory; holds only `.gitkeep`. Real fixtures live under `data/` |
 | Synthetic tiny traces | Edge cases (empty events, NA-only AIC columns, single lane) |
+
+DSH integration tests live in `integrations/dsh-profiling-report/tests/` and use the Node test runner. Run `pnpm test` for the suite, `pnpm run check` for typecheck, tests, build, and vendor drift, and `pnpm run e2e:smoke` for the smoke check.
 
 Rules:
 
@@ -105,21 +111,33 @@ The `verify` aggregator job needs every split job and fails unless each succeeds
 
 Do not merge if tests for the touched matrix IDs are missing or red.
 
-## Local commands (after scaffold)
+## Local commands
 
-Exact scripts will live in `package.json`. Expected shape:
+Actual scripts in `package.json` and `integrations/dsh-profiling-report/package.json`:
 
 ```bash
-npm test           # vitest
-npm run test:e2e   # playwright
-npm run playground # vite playground for manual checks
+npm test                     # vitest run (unit + component; includes co-located src/**/*.spec.ts)
+npm run test:scaffold        # scaffold unit/component tests
+npm run test:feature         # feature unit/component tests (all specs except scaffold)
+npm run test:e2e             # playwright test (all e2e)
+npm run test:e2e:scaffold    # playground.spec.ts
+npm run test:e2e:feature     # feature e2e specs
+npm run check:specs          # spec ↔ test traceability
+npm run ci                   # root CI aggregate without feature tests
+npm run ci:tdd               # ci + feature e2e
+npm run playground           # vite playground for manual checks
+
+# In integrations/dsh-profiling-report
+pnpm test                    # Node test runner for tests/*.test.ts
+pnpm run check               # typecheck + test + build + vendor:check
+pnpm run e2e:smoke           # DSH smoke check
 ```
 
 ## Renderer testing notes
 
 - Assert against `SwimlaneModel` and the `SwimlaneRenderer` interface (setModel / setView / hitTest), not WebGL internals.
 - Canvas vs WebGL backends should share the same contract tests; swap implementations without rewriting e2e selectors that use `data-testid` on Vue chrome.
-- Pixel-perfect Canvas assertions are discouraged in unit tests; use e2e/visual only when necessary.
+- Pixel-perfect Canvas assertions are discouraged in unit tests; Playwright screenshot baselines are future work. Current Playwright records a trace on first retry.
 
 ## Related specs
 
