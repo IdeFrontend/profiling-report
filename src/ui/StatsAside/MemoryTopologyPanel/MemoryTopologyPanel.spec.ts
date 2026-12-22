@@ -146,7 +146,7 @@ describe('MemoryTopologyPanel', () => {
     expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
   });
 
-  it('light theme binds the corridor erase rects to eraseFill and keeps the blue patch', async () => {
+  it('light theme binds the corridor erase rects to AIV fill and keeps the blue patch', async () => {
     const root = document.createElement('div');
     root.className = 'pr-root';
     root.setAttribute('data-theme', 'light');
@@ -165,13 +165,31 @@ describe('MemoryTopologyPanel', () => {
       'vec-link-erase-out',
       'vec-link-simt-erase-corridor',
     ]) {
-      expect(wrapper.get(`[data-testid="${id}"]`).attributes('fill'), id).toBe('rgb(243,243,243)');
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('fill'), id).toBe('rgb(235,235,235)');
     }
     expect(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('fill')).toBe(
       'rgb(102,140,247)',
     );
     wrapper.unmount();
     root.remove();
+  });
+
+  it('dark theme binds the corridor erase rects to AIV row fill', async () => {
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: { model },
+    });
+    await flushPromises();
+    for (const id of [
+      'vec-link-erase-in',
+      'vec-link-erase-out',
+      'vec-link-simt-erase-corridor',
+    ]) {
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('fill'), id).toBe('rgb(53,53,53)');
+    }
+    expect(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('fill')).toBe(
+      'rgb(102,140,247)',
+    );
+    wrapper.unmount();
   });
 
   it('light chrome fetch failure restores dark erase fill and isLight', async () => {

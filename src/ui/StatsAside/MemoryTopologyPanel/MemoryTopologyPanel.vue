@@ -387,6 +387,8 @@ const rootEl = ref<HTMLElement | null>(null);
 const chromeHref = ref(chromeUrl);
 /** Overlay erase patch under moved edge heads — matches chrome row-panel fill. */
 const eraseFill = ref('rgb(45,45,45)');
+/** AIV row panel fill for erase patches inside the AIV frame. */
+const aivEraseFill = ref('rgb(53,53,53)');
 /** Mirrored onto the body-teleported tip so it can flip without `.pr-root` ancestry. */
 const isLight = ref(false);
 let chromeLoadGen = 0;
@@ -406,6 +408,7 @@ async function syncChromeTheme() {
   if (!light) {
     isLight.value = false;
     eraseFill.value = 'rgb(45,45,45)';
+    aivEraseFill.value = 'rgb(53,53,53)';
     chromeHref.value = chromeUrl;
     return;
   }
@@ -417,6 +420,7 @@ async function syncChromeTheme() {
     chromeHref.value = lightChromeDataUrl(remapTopologyChromeForLight(darkSvg));
     isLight.value = true;
     eraseFill.value = 'rgb(243,243,243)';
+    aivEraseFill.value = 'rgb(235,235,235)';
     chromeFailed.value = false;
   } catch (err) {
     if (gen !== chromeLoadGen) return;
@@ -424,6 +428,7 @@ async function syncChromeTheme() {
     chromeHref.value = chromeUrl;
     isLight.value = false;
     eraseFill.value = 'rgb(45,45,45)';
+    aivEraseFill.value = 'rgb(53,53,53)';
   }
 }
 
@@ -874,6 +879,7 @@ watch(
       chromeHref.value = chromeUrl;
       isLight.value = false;
       eraseFill.value = 'rgb(45,45,45)';
+      aivEraseFill.value = 'rgb(53,53,53)';
       return;
     }
     void syncChromeTheme();
@@ -1593,7 +1599,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="355.2"
                   width="37"
                   height="1.6"
-                  :fill="eraseFill"
+                  :fill="aivEraseFill"
                 />
                 <rect
                   data-testid="vec-link-erase-out"
@@ -1601,7 +1607,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="364.7"
                   width="37"
                   height="6.8"
-                  :fill="eraseFill"
+                  :fill="aivEraseFill"
                 />
                 <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
                  and both heads in the SIMD link blue. The cover starts at x309.2 so it
@@ -1620,7 +1626,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="307.4"
                   width="37"
                   height="1.2"
-                  :fill="eraseFill"
+                  :fill="aivEraseFill"
                 />
                 <path
                   data-testid="vec-link-simt-line"
