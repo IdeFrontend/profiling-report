@@ -769,7 +769,7 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
-  it('PR-TOOLBAR-044: heatmap trigger is gated, sits before user-guide and emits open-heatmap', async () => {
+  it('PR-TOOLBAR-045: heatmap trigger is gated, sits before user-guide and emits open-heatmap', async () => {
     const hidden = mount(ReportToolbar, { props: defaultProps });
     expect(hidden.find('[data-testid="open-heatmap"]').exists()).toBe(false);
     hidden.unmount();

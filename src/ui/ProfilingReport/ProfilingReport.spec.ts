@@ -2387,7 +2387,7 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
-  it('PR-ROOT-072: opens the 3D heatmap modal from the toolbar for a heatmap report without topology', async () => {
+  it('PR-ROOT-076: opens the 3D heatmap modal from the toolbar for a heatmap report without topology', async () => {
     const { memoryTopology: _unused, ...base } = heatmapReport();
     const wrapper = mount(ProfilingReport, {
       props: {
@@ -2430,7 +2430,7 @@ describe('ProfilingReport scaffold', () => {
     plain.unmount();
   });
 
-  it('PR-ROOT-073: export dialog blocks the 3D heatmap and keeps both toolbars inert', async () => {
+  it('PR-ROOT-077: export dialog blocks the 3D heatmap and keeps both toolbars inert', async () => {
     const { flushPromises } = await import('@vue/test-utils');
     const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
     const { memoryTopology: _unused, ...base } = heatmapReport();
