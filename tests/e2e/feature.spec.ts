@@ -2330,7 +2330,7 @@ async function openSourceDiffCompare(page: Page, path = '/?fixture=source-diff')
   await expect(page.getByTestId('source-diff-workspace-pick-right')).toBeVisible({ timeout: 15_000 });
 }
 
-test('PR-SOURCE-048: source toolbar wraps controls inside the 640px viewport without overlap', async ({ page }) => {
+test('PR-SOURCE-049: source toolbar wraps controls inside the 640px viewport without overlap', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
