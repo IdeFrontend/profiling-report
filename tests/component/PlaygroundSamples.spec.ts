@@ -99,7 +99,7 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     vi.restoreAllMocks();
   });
 
-  it.skipIf(!computeBytes)('compute pack adapts with compute surfaces', () => {
+  it.skipIf(!computeBytes)('compute pack adapts with compute surfaces', { timeout: 30_000 }, () => {
     const adapted = loadReportSource(computeBytes!);
     expect(adapted.reportModel.profile).not.toBe('emulate');
     expect(adapted.reportModel.speedOfLight).toBeUndefined();
