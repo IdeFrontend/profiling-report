@@ -17,6 +17,11 @@ vi.mock('@sudu-ide/code-review', () => ({
 const COMPUTE_REP = resolve(__dirname, '../../data/compute.npu-rep');
 const EMULATE_REP = resolve(__dirname, '../../data/emulate.npu-rep');
 const GELU_REP = resolve(__dirname, '../../data/gelu.npu-rep');
+const SOURCE_MISSING_OBJDUMP_REP = resolve(
+  __dirname,
+  '../../data/source-missing-objdump.npu-rep',
+);
+const SOURCE_NONE_REP = resolve(__dirname, '../../data/source-none.npu-rep');
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
 
@@ -44,6 +49,8 @@ function stubFetch(source: Uint8Array) {
 const computeBytes = readSource(COMPUTE_REP);
 const emulateBytes = readSource(EMULATE_REP);
 const geluBytes = readSource(GELU_REP);
+const sourceMissingObjdumpBytes = readSource(SOURCE_MISSING_OBJDUMP_REP);
+const sourceNoneBytes = readSource(SOURCE_NONE_REP);
 
 describe('PR-PLAYGROUND #412 complete samples', () => {
   it('has checkout LFS payloads for all sample packs in CI', () => {
@@ -52,6 +59,8 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       ...(computeBytes ? [] : [`compute: ${COMPUTE_REP}`]),
       ...(emulateBytes ? [] : [`emulate: ${EMULATE_REP}`]),
       ...(geluBytes ? [] : [`gelu: ${GELU_REP}`]),
+      ...(sourceMissingObjdumpBytes ? [] : [`source-missing-objdump: ${SOURCE_MISSING_OBJDUMP_REP}`]),
+      ...(sourceNoneBytes ? [] : [`source-none: ${SOURCE_NONE_REP}`]),
     ];
     expect(missing, 'Run scripts/checkout-lfs.sh before tests in CI').toEqual([]);
   });
@@ -170,6 +179,12 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       const stress = wrapper.get('[data-testid="fixture-stress"]');
       expect(stress.attributes('href')).toContain('fixture=stress');
       expect(stress.attributes('href')).toContain('scale=medium');
+      const missingObjdump = wrapper.get('[data-testid="fixture-source-missing-objdump"]');
+      expect(missingObjdump.attributes('href')).toBe('/?fixture=source-missing-objdump');
+      expect(missingObjdump.text()).toBe('source-missing-objdump');
+      const sourceNone = wrapper.get('[data-testid="fixture-source-none"]');
+      expect(sourceNone.attributes('href')).toBe('/?fixture=source-none');
+      expect(sourceNone.text()).toBe('source-none');
       for (const removed of [
         'fixture-sample',
         'fixture-rep',
@@ -263,6 +278,57 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       expect(file!.text.length).toBeGreaterThan(100);
       expect(model.assembly.text.length).toBeGreaterThan(100);
       expect(model.files.some((f) => f.path.startsWith('data/scripts/'))).toBe(false);
+      wrapper.unmount();
+    },
+  );
+
+  it.skipIf(!sourceMissingObjdumpBytes)(
+    'loads source-missing-objdump with placeholder source and assembly',
+    { timeout: 60_000 },
+    async () => {
+      const source = sourceMissingObjdumpBytes!;
+      const fetchMock = stubFetch(source);
+      window.history.replaceState({}, '', '/?fixture=source-missing-objdump');
+      const wrapper = mount(App);
+      await flushPromises();
+      await vi.waitFor(
+        () => {
+          expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(true);
+        },
+        { timeout: 30_000 },
+      );
+      expect(fetchMock).toHaveBeenCalledWith('/data/source-missing-objdump.npu-rep', {
+        cache: 'no-store',
+      });
+      await wrapper.get('[data-testid="tab-source"]').trigger('click');
+      await flushPromises();
+      const model = wrapper.findComponent(SourceView).props('model') as SourceCorrelationModel;
+      expect(model.mock).toBe(false);
+      expect(model.files.length).toBeGreaterThan(0);
+      expect(model.files.some((f) => f.text.includes('// missing source embed:'))).toBe(true);
+      expect(model.assembly.text.length).toBeGreaterThan(0);
+      expect(model.assembly.lines.length).toBeGreaterThan(0);
+      wrapper.unmount();
+    },
+  );
+
+  it.skipIf(!sourceNoneBytes)(
+    'loads source-none without the source tab',
+    { timeout: 60_000 },
+    async () => {
+      const source = sourceNoneBytes!;
+      const fetchMock = stubFetch(source);
+      window.history.replaceState({}, '', '/?fixture=source-none');
+      const wrapper = mount(App);
+      await flushPromises();
+      await vi.waitFor(
+        () => {
+          expect(wrapper.find('[data-testid="profiling-report"]').exists()).toBe(true);
+        },
+        { timeout: 30_000 },
+      );
+      expect(fetchMock).toHaveBeenCalledWith('/data/source-none.npu-rep', { cache: 'no-store' });
+      expect(wrapper.find('[data-testid="tab-source"]').exists()).toBe(false);
       wrapper.unmount();
     },
   );

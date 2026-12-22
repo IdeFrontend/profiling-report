@@ -114,7 +114,7 @@ npm run build:demo          # production static build
 npm run preview:demo        # preview playground/dist
 ```
 
-Fixture switcher: `?fixture=sample` (default), `?fixture=rep`, `?fixture=example`, or `?fixture=ffn_dense`.
+Fixture switcher: `?fixture=sample` (default), `?fixture=rep`, `?fixture=example`, `?fixture=ffn_dense`, `?fixture=source-missing-objdump`, or `?fixture=source-none`.
 
 Production URL: [https://profiling-report.vercel.app](https://profiling-report.vercel.app)
 

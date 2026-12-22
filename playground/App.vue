@@ -24,6 +24,13 @@ const FILE_FIXTURES = {
   compute: { name: 'compute.npu-rep', url: '/data/compute.npu-rep' },
   /** Complete emulate sample with real embedded source/SASS (#412). */
   emulate: { name: 'emulate.npu-rep', url: '/data/emulate.npu-rep' },
+  /** Compute sample with objdump/symbolizer but no embedded source (#412). */
+  'source-missing-objdump': {
+    name: 'source-missing-objdump.npu-rep',
+    url: '/data/source-missing-objdump.npu-rep',
+  },
+  /** Compute sample with no source correlation embeds (#412). */
+  'source-none': { name: 'source-none.npu-rep', url: '/data/source-none.npu-rep' },
   sample: { name: 'sample.lite.rep', url: '/data/sample.lite.rep' },
   rep: { name: 'out.rep', url: '/data/out.rep' },
   example: { name: 'example.rep', url: '/data/example.rep' },
@@ -405,6 +412,16 @@ function onOpenUserGuide(url: string) {
           :href="stressHref('medium')"
           data-testid="fixture-stress"
         >stress</a>
+        <span class="playground__sep">·</span>
+        <a
+          :href="fixtureHref('source-missing-objdump')"
+          data-testid="fixture-source-missing-objdump"
+        >source-missing-objdump</a>
+        <span class="playground__sep">·</span>
+        <a
+          :href="fixtureHref('source-none')"
+          data-testid="fixture-source-none"
+        >source-none</a>
         <span class="playground__sep">·</span>
         <span
           class="playground__locale"
