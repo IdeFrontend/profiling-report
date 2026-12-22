@@ -62,7 +62,7 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 | `tests/fixtures/` | Reserved directory; holds only `.gitkeep`. Real fixtures live under `data/` |
 | Synthetic tiny traces | Edge cases (empty events, NA-only AIC columns, single lane) |
 
-DSH integration tests live in `integrations/dsh-profiling-report/tests/` and use the Node test runner. Run `pnpm test` for the suite, `pnpm run check` for typecheck, tests, build, and vendor drift, and `pnpm run e2e:smoke` for the smoke check.
+DSH integration tests live in `integrations/dsh-profiling-report/tests/` and use the Node test runner. Run `pnpm test` for the suite, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
 
 Rules:
 
@@ -105,7 +105,7 @@ On every PR, `.github/workflows/ci.yml` runs split jobs in parallel:
 | `e2e-scaffold` | `test:e2e:scaffold` |
 | `e2e-feature` | `test:e2e:feature` sharded across 3 matrix jobs |
 | `html-report` | `build:report-shell`, `check:html-report` |
-| `dsh-profiling-report` | `pnpm` typecheck, tests, build, and vendor drift check |
+| `dsh-profiling-report` | `pnpm` typecheck, tests, build, vendor drift check, `verify:skill`, and `e2e:smoke` |
 
 The `verify` aggregator job needs every split job and fails unless each succeeds. Keep the job name `verify` so branch protection that requires it stays attached.
 
@@ -129,7 +129,7 @@ npm run playground           # vite playground for manual checks
 
 # In integrations/dsh-profiling-report
 pnpm test                    # Node test runner for tests/*.test.ts
-pnpm run check               # typecheck + test + build + vendor:check
+pnpm run check               # typecheck + test + build + vendor:check + verify:skill + e2e:smoke
 pnpm run e2e:smoke           # DSH smoke check
 ```
 

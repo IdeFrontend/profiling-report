@@ -232,7 +232,7 @@ Integration and E2E tests span multiple components. Unit tests also live beside 
 | `tests/e2e/` | `feature.spec.ts`, `hover-gap-measure.spec.ts`, `playground.spec.ts`, `topology-zoom-geometry.spec.ts` | Playwright tests against the live playground (4 files) |
 | `integrations/dsh-profiling-report/tests/` | 16 `*.test.ts` files | DSH plugin host and bridge behavior via Node test runner |
 
-Commands: `npm test` runs all Vitest unit and component specs; `npm run test:feature` runs all specs except scaffold; `npm run test:e2e` runs all Playwright specs; in `integrations/dsh-profiling-report`, run `pnpm test` for the DSH suite, `pnpm run check` for the full check, and `pnpm run e2e:smoke` for the smoke check.
+Commands: `npm test` runs all Vitest unit and component specs; `npm run test:feature` runs all specs except scaffold; `npm run test:e2e` runs all Playwright specs; in `integrations/dsh-profiling-report`, run `pnpm test` for the DSH suite, `pnpm run check` for the full check (including vendor drift, skill verification, and e2e smoke), and `pnpm run e2e:smoke` for the smoke check.
 
 The `tests/component/` and `tests/e2e/` acceptance criteria are documented in `specs/core/integration.spec.md` with `PR-UI-*` and `PR-E2E-*` prefixes.
 
@@ -301,7 +301,7 @@ The script `scripts/check-spec-coverage.mjs` validates bidirectional traceabilit
 - Every test ID appears in a spec
 - No duplicate AC IDs across specs
 
-Run it with `npm run check:specs`. CI runs `lint → typecheck → check:specs → check:design → check:questions → check:sample → test:scaffold → test:e2e:scaffold → check:html-report → test:feature → test:e2e:feature` and fails the build on any mismatch.
+Run it with `npm run check:specs`. CI runs `lint → typecheck → check:specs → check:design → check:questions → check:sample → test:scaffold → test:e2e:scaffold → check:html-report → DSH npu-rep-html drift check → test:feature → test:e2e:feature` and fails the build on any mismatch.
 
 ## Adding a new module
 

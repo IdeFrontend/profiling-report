@@ -35,6 +35,7 @@
     "build:report-shell": "vite build --config report-shell/vite.config.ts && node scripts/inline-report-shell.mjs && node scripts/pack-npu-rep-html.mjs",
     "ensure:html-export-template": "node scripts/ensure-html-export-template.mjs",
     "generate:html-report": "node scripts/generate-html-report.mjs",
+    "precheck:html-report": "npm run build:report-shell",
     "check:html-report": "node scripts/check-html-report.mjs",
     "typecheck": "vue-tsc -p tsconfig.lib.json --noEmit && vue-tsc -p tsconfig.app.json --noEmit",
     "lint": "eslint .",
@@ -54,7 +55,7 @@
     "design:find": "node scripts/design-find.mjs",
     "render:question-visuals": "node scripts/render-question-visuals.mjs",
     "check:questions": "node scripts/check-questions.mjs",
-    "ci": "npm run lint && npm run typecheck && npm run check:specs && npm run check:design && npm run check:questions && npm run check:sample && npm run test:scaffold && npm run test:feature && npm run test:e2e:scaffold && npm run check:html-report",
+    "ci": "npm run lint && npm run typecheck && npm run check:specs && npm run check:design && npm run check:questions && npm run check:sample && npm run test:scaffold && npm run test:feature && npm run test:e2e:scaffold && npm run check:html-report && git diff --exit-code -- integrations/dsh-profiling-report/vendor/npu-rep-html.mjs",
     "ci:tdd": "npm run ci && npm run test:e2e:feature",
     "pretest": "npm run sync:demo-fixtures",
     "pretest:feature": "npm run sync:demo-fixtures"

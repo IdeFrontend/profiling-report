@@ -109,7 +109,7 @@ pnpm run verify:skill
 pnpm run e2e:smoke
 ```
 
-CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, and `pnpm run vendor:check` in this directory. The smoke and test commands load TypeScript through `tsx`, which works on the minimum Node 20 runtime.
+CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. The smoke and test commands load TypeScript through `tsx`, which works on the minimum Node 20 runtime.
 
 ## Preview modes
 

@@ -109,10 +109,10 @@ const suduWorker = resolveDep(
   join(repoRoot, 'playground/public/sudu/worker.js'),
 )
 
-// vendor:check builds into a temp dir and must not touch the committed assets.
-if (!process.env.DSH_VIEWER_OUT_DIR) {
-  copyRequired(sqlWasm, join(pluginRoot, 'vendor/assets/sql-wasm.wasm'), 'sql-wasm.wasm')
-  copyRequired(suduWorker, join(pluginRoot, 'vendor/assets/sudu-worker.js'), 'sudu-worker.js')
-}
+const assetsOut = process.env.DSH_VIEWER_OUT_DIR
+  ? join(viewerOut, 'assets')
+  : join(pluginRoot, 'vendor/assets')
+copyRequired(sqlWasm, join(assetsOut, 'sql-wasm.wasm'), 'sql-wasm.wasm')
+copyRequired(suduWorker, join(assetsOut, 'sudu-worker.js'), 'sudu-worker.js')
 
 console.log('[build-viewer] done')

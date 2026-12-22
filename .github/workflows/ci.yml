@@ -79,6 +79,9 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Check DSH html CLI drift
+        run: git diff --exit-code -- integrations/dsh-profiling-report/vendor/npu-rep-html.mjs
+
       - name: Feature unit/component tests
         run: npm run test:feature
         env:
@@ -193,6 +196,12 @@ jobs:
 
       - name: Vendor drift
         run: pnpm run vendor:check
+
+      - name: Verify skill drop-in
+        run: pnpm run verify:skill
+
+      - name: E2E smoke
+        run: pnpm run e2e:smoke
 
   # Keep the historical check name so branch protection that still requires
   # `verify` continues to gate merges after the job split.

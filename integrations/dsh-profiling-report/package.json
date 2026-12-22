@@ -50,7 +50,7 @@
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "node --import tsx --test tests/*.test.ts",
-    "check": "pnpm run typecheck && pnpm test && pnpm run build && pnpm run vendor:check",
+    "check": "pnpm run typecheck && pnpm test && pnpm run build && pnpm run vendor:check && pnpm run verify:skill && pnpm run e2e:smoke",
     "verify:skill": "node scripts/verify-skill-dropin.mjs",
     "e2e:smoke": "node --import tsx scripts/e2e-smoke.mjs",
     "vendor:check": "node scripts/vendor-check.mjs",
