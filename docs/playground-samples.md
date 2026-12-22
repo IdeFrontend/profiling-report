@@ -105,7 +105,7 @@ The script rejects Git LFS pointers ([`scripts/sync-demo-fixtures.mjs:8-23`](../
 2. **Complete emulate sample with Speed Of Light and Roofline — resolved.** `emulate.npu-rep` packs Roofline CSVs derived from the packed metrics, passing `AnalysisState.csv` rows, gelu's existing trace s/f dependencies, and real embedded Source/SASS in one leaf.
 3. **Switcher grouping — resolved.** The chrome renders `aria-label` groups for `compute` and `emulate` links plus secondary smoke links and controls; visible group labels were removed ([`playground/App.vue:382-419`](../playground/App.vue#L382-L419), [`tests/component/PlaygroundSamples.spec.ts:166-187`](../tests/component/PlaygroundSamples.spec.ts#L166-L187)).
 4. **Gelu Source masking — resolved.** `?fixture=gelu` now loads the real packed Source/SASS ([`playground/App.vue:38`](../playground/App.vue#L38), [`tests/component/PlaygroundSamples.spec.ts:256-283`](../tests/component/PlaygroundSamples.spec.ts#L256-L283)).
-5. **Legacy fixtures remain query-selectable.** Smoke fixtures such as `gelu_workspace`, `aicore_util`, `simd_bank_conflicts`, and `simt_roofline` stay reachable by query name without switcher links.
+5. **Legacy fixtures remain query-selectable.** Smoke fixtures such as `gelu_workspace`, `aicore_util`, `simd_bank_conflicts`, `simt_roofline`, `ffn_dense`, and `deps` stay reachable by query name without switcher links.
 
 ## Source Availability Scenarios
 
@@ -149,6 +149,6 @@ The target sample fixtures must be synced by `scripts/sync-demo-fixtures.mjs` be
    Packed source stays authoritative, so workspace-pick replacement cannot be folded into a leaf with complete embedded source.
    Add path-bearing source files to the main leaf for the import control, and use a placeholder or the separate `gelu_workspace` fixture for missing-embed workspace replacement.
 3. Group the switcher links with `aria-label` groups for `compute` and `emulate` (no visible group labels), and keep stress, source-availability smoke links, renderer, locale, and Open file as secondary controls.
-4. Keep `ffn_dense.trace.json`, `deps`, and `stress` as secondary smoke links because they do not represent a profile sample.
+4. Keep `stress` plus the source-availability fixtures as secondary smoke links. `ffn_dense.trace.json` and `deps` stay query-selectable and are not chrome links.
 5. Verify each target sample shows every row marked `Both` or its profile in the Feature Coverage Map.
 6. Verify the source-availability scenarios: `compute` and `emulate` show embedded source, `source-missing-objdump` shows placeholder source with assembly, and `source-none` hides the Source tab.

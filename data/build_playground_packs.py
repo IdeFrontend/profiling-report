@@ -311,6 +311,24 @@ def write_pipe_histogram(op_dir):
             writer.writerow([pipe, core, f"{means[column]:.6f}"])
 
 
+def scale_heatmap_cells(op_dir, factor):
+    path = op_dir / "MemoryHeatmapCells.csv"
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        fieldnames = reader.fieldnames
+        rows = list(reader)
+    if not fieldnames:
+        raise ValueError(f"{path} is missing a header")
+    for row in rows:
+        for column in ("ReadAddresses", "WriteAddresses"):
+            value = int(float(row[column] or 0))
+            row[column] = str(max(1, int(round(value * factor))) if value else 0)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def build_compute(work):
     sample_dir = work / "sample"
     source_dir = work / "compute-donor"
@@ -319,6 +337,8 @@ def build_compute(work):
     for op_dir in sorted(path for path in sample_dir.iterdir() if path.is_dir()):
         for name in COMPUTE_COPIED:
             shutil.copyfile(source_dir / name, op_dir / name)
+        digits = "".join(ch for ch in op_dir.name if ch.isdigit())
+        scale_heatmap_cells(op_dir, int(digits) if digits else 1)
         write_pipe_histogram(op_dir)
     return sample_dir
 

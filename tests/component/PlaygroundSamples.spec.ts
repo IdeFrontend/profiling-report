@@ -153,7 +153,23 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.reportModel.bandwidthCards?.length).toBeGreaterThan(0);
     expect(adapted.operatorReports?.['op2.npu.rep']?.swimlaneModel).toBeNull();
     const hydrated = loadReportSource(hydrateSampleRep(computeBytes!));
+    expect(hydrated.operatorReports?.['op1.npu.rep']?.swimlaneModel).not.toBeNull();
     expect(hydrated.operatorReports?.['op2.npu.rep']?.swimlaneModel).not.toBeNull();
+    expect(
+      hydrated.reportModel.memoryTopology?.plates?.some((plate) => plate.node === 'simt'),
+    ).toBe(true);
+    const heatmapTotals = (adapted.operators ?? []).map((op) => {
+      const heatmap = adapted.operatorReports?.[op.id]?.reportModel.memoryHeatmap;
+      let total = 0;
+      for (const unit of heatmap?.units ?? []) {
+        for (const view of unit.views) {
+          for (const block of view.blocks) total += block.accessCount;
+        }
+      }
+      return total;
+    });
+    expect(heatmapTotals.every((total) => total > 0)).toBe(true);
+    expect(new Set(heatmapTotals).size).toBe(heatmapTotals.length);
   });
 
   it.skipIf(!emulateBytes)('emulate pack adapts with real embedded source and SASS', () => {
