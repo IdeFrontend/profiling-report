@@ -26,8 +26,8 @@ export const UNIT_FONT_PX = 8;
  *  common bound. Measured walls at the value's own height band:
  *  `gm-l2-*` x≈55.75/x≈94; `l2-l1-read` / `l2-ub` / `ub-l2` x≈133.75/x≈188 (L2↔row corridor);
  *  `ub-vec`/`vec-ub` x≈315/x≈356; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
- *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; `ub-l1` x≈356/x≈394 (MTE_3 chip right edge);
- *  the L2 in-box plate spans the 40-unit pillar. */
+ *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; `l0c-ub` x≈334/x≈367 (FixPipe chip left edge);
+ *  `ub-l1` x≈356/x≈394 (MTE_3 chip right edge); the L2 in-box plate spans the 40-unit pillar. */
 export const SLOT_MAX_W: Record<string, number> = {
   'gm-l2-read': 35.4,
   'gm-l2-write': 35.4,
@@ -41,7 +41,7 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l0a-cube': 36.7,
   'l0b-cube': 34.7,
   'cube-l0c': 37.5,
-  'l0c-ub': 50.5,
+  'l0c-ub': 31.7,
   'ub-l1': 31.7,
   'l2-peak': 36,
 };
@@ -167,10 +167,10 @@ export const SLOTS: Record<TopologySlotEdgeId, readonly (readonly [number, numbe
   'cube-l0c': [[373.6, 83.8]],
   /** Shared plate with `cube-l0c` — no second overlay (PR-MEMTOP-002c). */
   'l0c-cube': [],
-  /** Emulate-only #391: L0C → FixPipe → UB, below the FixPipe chip on the vertical run. */
-  'l0c-ub': [[405, 155]],
-  /** Emulate-only #391: UB → MTE3 → L1, the design's amber plate right of MTE_3. */
-  'ub-l1': [[373.6, 267.7]],
+  /** Emulate-only #391: L0C → FixPipe → UB, left of the lower FixPipe chip (design v203). */
+  'l0c-ub': [[350.4, 285.5]],
+  /** Emulate-only #391: UB → MTE3 → L1, right of MTE_3 (design v203). */
+  'ub-l1': [[373.6, 267.4]],
 };
 
 /**
