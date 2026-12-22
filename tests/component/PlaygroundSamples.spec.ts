@@ -12,6 +12,8 @@ import {
 import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import App from '../../playground/App.vue';
+import * as hydrateSampleRepModule from '../../playground/hydrateSampleRep';
+import { hydrateSampleRep } from '../../playground/hydrateSampleRep';
 
 vi.mock('@sudu-ide/code-review', () => ({
   newWorkerPool: vi.fn(() => new Promise(() => {})),
@@ -149,6 +151,9 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.reportModel.summary.taskDurationUs).toBeGreaterThan(0);
     expect(adapted.reportModel.computeCard).toBeDefined();
     expect(adapted.reportModel.bandwidthCards?.length).toBeGreaterThan(0);
+    expect(adapted.operatorReports?.['op2.npu.rep']?.swimlaneModel).toBeNull();
+    const hydrated = loadReportSource(hydrateSampleRep(computeBytes!));
+    expect(hydrated.operatorReports?.['op2.npu.rep']?.swimlaneModel).not.toBeNull();
   });
 
   it.skipIf(!emulateBytes)('emulate pack adapts with real embedded source and SASS', () => {
@@ -196,6 +201,11 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     async () => {
       const source = computeBytes!;
       const fetchMock = stubFetch(source);
+      // happy-dom cannot mount the hydrated ~150k-event op2 swimlane; keep the
+      // switcher mount cheap and lock hydration in the adapt test above.
+      const hydrateSpy = vi
+        .spyOn(hydrateSampleRepModule, 'hydrateSampleRep')
+        .mockImplementation((input) => (input instanceof Uint8Array ? input : new Uint8Array(input)));
       window.history.replaceState({}, '', '/?fixture=compute');
       const wrapper = mount(App);
       await flushPromises();
@@ -207,6 +217,7 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       );
       expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(true);
       expect(fetchMock).toHaveBeenCalledWith('/data/compute.npu-rep', { cache: 'no-store' });
+      expect(hydrateSpy).toHaveBeenCalled();
       const reportSource = wrapper.findComponent(ProfilingReport).props('source') as ArrayBuffer;
       expect(new Uint8Array(reportSource)).toEqual(source);
 
