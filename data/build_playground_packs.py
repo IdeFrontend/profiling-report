@@ -18,6 +18,9 @@ from unpack_rep import decode_rep, validate_tree, write_tree  # noqa: E402
 
 EMULATE_SOURCE = DATA / "gelu.npu-rep"
 COMPUTE_SOURCE = DATA / "sample.lite.rep"
+SOURCE_SCENARIO_SOURCE = DATA / "gather_2d.npu-rep"
+SOURCE_FILE_SUFFIXES = {".asc", ".c", ".cc", ".cpp", ".h", ".hpp"}
+SOURCE_CORRELATION_NAMES = {"objdump.txt", "symbolizer.json", "summary.db"}
 
 # Full-chip v100 reference ceilings; KernelInfo supplies the measured kernel metadata.
 V100_COMPUTE_PEAKS = (
@@ -37,8 +40,16 @@ V100_BANDWIDTH_PEAKS = (
     ("AIC", "CUBE-OUT", 1638.4),
 )
 ROOFLINE_COLUMNS = {
-    "RooflineBandwidthPeaks": [("Unit", "TEXT"), ("MemoryLevel", "TEXT"), ("PeakGBs", "REAL")],
-    "RooflineComputePeaks": [("Unit", "TEXT"), ("DataType", "TEXT"), ("PeakGFlops", "REAL")],
+    "RooflineBandwidthPeaks": [
+        ("Unit", "TEXT"),
+        ("MemoryLevel", "TEXT"),
+        ("PeakGBs", "REAL"),
+    ],
+    "RooflineComputePeaks": [
+        ("Unit", "TEXT"),
+        ("DataType", "TEXT"),
+        ("PeakGFlops", "REAL"),
+    ],
     "RooflineMetadata": [
         ("AnalysisId", "INTEGER"),
         ("Architecture", "TEXT"),
@@ -131,7 +142,10 @@ def read_csv_file(path):
 
 def read_kernel_info(path):
     with path.open("r", encoding="utf-8", newline="") as handle:
-        return {row["KernelInfoAttr"]: row["KernelInfoVal"] for row in csv.DictReader(handle)}
+        return {
+            row["KernelInfoAttr"]: row["KernelInfoVal"]
+            for row in csv.DictReader(handle)
+        }
 
 
 def write_roofline(emulate_dir):
@@ -164,7 +178,11 @@ def write_roofline(emulate_dir):
     active_cores = len({row["CoreId"] for row in occupancy})
     active_aic = len({row["CoreId"] for row in occupancy if row["CoreTypeId"] == "1"})
     active_aiv = len(
-        {(row["CoreId"], row["CoreTypeId"]) for row in occupancy if row["CoreTypeId"] in {"2", "3"}}
+        {
+            (row["CoreId"], row["CoreTypeId"])
+            for row in occupancy
+            if row["CoreTypeId"] in {"2", "3"}
+        }
     )
 
     tables = {
@@ -242,14 +260,19 @@ def write_roofline(emulate_dir):
     manifest_path = emulate_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     objects = {obj["name"]: obj for obj in manifest["objects"]}
-    objects["AnalysisState"]["row_count"] = csv_row_count(emulate_dir / "AnalysisState.csv")
+    objects["AnalysisState"]["row_count"] = csv_row_count(
+        emulate_dir / "AnalysisState.csv"
+    )
     for name, rows in tables.items():
         table_name = name.removesuffix(".csv")
         objects[table_name] = {
             "name": table_name,
             "type": "table",
             "row_count": len(rows) - 1,
-            "columns": [{"name": col, "type": kind} for col, kind in ROOFLINE_COLUMNS[table_name]],
+            "columns": [
+                {"name": col, "type": kind}
+                for col, kind in ROOFLINE_COLUMNS[table_name]
+            ],
             "file": name,
         }
     merged = sorted(objects.values(), key=lambda obj: obj["name"])
@@ -298,6 +321,28 @@ def build_compute(work):
             shutil.copyfile(source_dir / name, op_dir / name)
         write_pipe_histogram(op_dir)
     return sample_dir
+
+
+def strip_source_payloads(directory, correlation_names=frozenset()):
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix in SOURCE_FILE_SUFFIXES or path.name in correlation_names:
+            path.unlink()
+
+
+def build_source_missing_objdump(work):
+    pack_dir = work / "source-missing-objdump"
+    unpack(SOURCE_SCENARIO_SOURCE, pack_dir)
+    strip_source_payloads(pack_dir)
+    return pack_dir
+
+
+def build_source_none(work):
+    pack_dir = work / "source-none"
+    unpack(SOURCE_SCENARIO_SOURCE, pack_dir)
+    strip_source_payloads(pack_dir, SOURCE_CORRELATION_NAMES)
+    return pack_dir
 
 
 def write_packs(outputs):
@@ -359,13 +404,22 @@ def main():
         work = Path(temp)
         emulate_dir = build_emulate(work)
         compute_dir = build_compute(work)
+        missing_objdump_dir = build_source_missing_objdump(work)
+        source_none_dir = build_source_none(work)
         outputs = [
             (DATA / "emulate.npu-rep", pack(emulate_dir)),
             (DATA / "compute.npu-rep", pack(compute_dir)),
+            (
+                DATA / "source-missing-objdump.npu-rep",
+                pack(missing_objdump_dir),
+            ),
+            (DATA / "source-none.npu-rep", pack(source_none_dir)),
         ]
     write_packs(outputs)
     print(f"[OK] wrote {DATA / 'emulate.npu-rep'}")
     print(f"[OK] wrote {DATA / 'compute.npu-rep'}")
+    print(f"[OK] wrote {DATA / 'source-missing-objdump.npu-rep'}")
+    print(f"[OK] wrote {DATA / 'source-none.npu-rep'}")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,8 @@ def build():
         work = Path(temp)
         emulate_dir = module.build_emulate(work)
         compute_dir = module.build_compute(work)
+        missing_objdump_dir = module.build_source_missing_objdump(work)
+        source_none_dir = module.build_source_none(work)
         mismatches = []
         for op_dir in sorted(path for path in compute_dir.iterdir() if path.is_dir()):
             with (op_dir / "PipeUtilization.csv").open(newline="", encoding="utf-8") as handle:
@@ -54,6 +56,8 @@ def build():
         return {
             "emulate": hashlib.sha256(module.pack(emulate_dir)).hexdigest(),
             "compute": hashlib.sha256(module.pack(compute_dir)).hexdigest(),
+            "sourceMissingObjdump": hashlib.sha256(module.pack(missing_objdump_dir)).hexdigest(),
+            "sourceNone": hashlib.sha256(module.pack(source_none_dir)).hexdigest(),
             "histogramMismatches": mismatches,
             "roofline": {
                 "name": point["FunctionName"],
@@ -71,6 +75,10 @@ second = build()
 committed = {
     "emulate": hashlib.sha256((root / "data/emulate.npu-rep").read_bytes()).hexdigest(),
     "compute": hashlib.sha256((root / "data/compute.npu-rep").read_bytes()).hexdigest(),
+    "sourceMissingObjdump": hashlib.sha256(
+        (root / "data/source-missing-objdump.npu-rep").read_bytes()
+    ).hexdigest(),
+    "sourceNone": hashlib.sha256((root / "data/source-none.npu-rep").read_bytes()).hexdigest(),
 }
 print(json.dumps({"first": first, "second": second, "committed": committed}))
 `;
@@ -100,22 +108,33 @@ describe('playground pack builders', () => {
       first: {
         emulate: string;
         compute: string;
+        sourceMissingObjdump: string;
+        sourceNone: string;
         histogramMismatches: string[];
         roofline: Record<string, string | number>;
       };
       second: {
         emulate: string;
         compute: string;
+        sourceMissingObjdump: string;
+        sourceNone: string;
         histogramMismatches: string[];
         roofline: Record<string, string | number>;
       };
-      committed: { emulate: string; compute: string };
+      committed: {
+        emulate: string;
+        compute: string;
+        sourceMissingObjdump: string;
+        sourceNone: string;
+      };
     };
     expect(result.first).toEqual(result.second);
     expect(result.first.histogramMismatches).toEqual([]);
     expect(result.first).toEqual({
       emulate: result.committed.emulate,
       compute: result.committed.compute,
+      sourceMissingObjdump: result.committed.sourceMissingObjdump,
+      sourceNone: result.committed.sourceNone,
       histogramMismatches: [],
       roofline: {
         name: 'gelu_kernel',
