@@ -67,6 +67,8 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 
 DSH integration tests live in `integrations/dsh-profiling-report/tests/` (Node test runner) and `tests/vitest/` (Vitest + happy-dom). Run `pnpm test` for both suites, `pnpm run test:vitest` for the Vitest client/viewer specs alone, `pnpm run test:coverage` for v8 coverage thresholds, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
 
+DSH integration tests live in `integrations/dsh-profiling-report/tests/` and use the Node test runner. Run `pnpm test` for the suite, `pnpm run check` for typecheck, tests, build, and vendor drift, and `pnpm run e2e:smoke` for the smoke check.
+
 Rules:
 
 1. Do not regenerate goldens casually — review binary/JSON diffs in PR.
