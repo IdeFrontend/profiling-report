@@ -192,7 +192,7 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 
 - Node and npm may not be on PATH. Preflight every design command with `PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$HOME/.local/bin:$PATH"`.
 - Linux has no `unzip`. `design:sanitize` calls `unzip`; provide an `UNZIP` shim supporting `-Z1` and `-q <zip> -d <dir>`, or install `unzip`.
-- Archive preflight: count top-level screen folders (1230 has 22) and check each screen has `arkUIDSL.json`, `index.html`, `screenshot.png`. Reject stale full archives (one old full zip had 16 screens and lacked `PipelineHierarchy_OnBoard_MultiCard`).
+- Archive preflight: count top-level screen folders and compare that count to the batch's `docs/ui/DESIGN_INDEX.md` screens table (1230 currently has 25; it had 22 at v200). Check each screen has `arkUIDSL.json`, `index.html`, `screenshot.png`. Reject stale full archives (one old full zip had 16 screens and lacked `PipelineHierarchy_OnBoard_MultiCard`).
 - Windows backslash entry paths: normalize names to forward slashes in a temp zip with Python `zipfile`, and verify zero backslash entries before `design:sanitize`.
 - Partial patch zips: never run the `design:sanitize` script directly on a patch zip whose patched screen entries lack `arkUIDSL.json` or `index.html`. `mergeUpdate` removes the existing target folder and moves the incomplete staged folder into place (`scripts/design-sanitize.mjs:179-180`), deleting those files. Ingest complete new screens from a normalized temp zip, copy changed screenshots and shared SVGs manually, then run `npm run design:sanitize -- docs/ui/source/1230 --fix`.
 - Fonts are blocking: require local `_shared/fonts/` (batches ship only `HarmonyOS_Sans_SC_Medium.woff2`; no `HMSymbolVF.ttf` exists). `hoistFonts` keeps a remote URL when the file is missing. Do not commit or open a PR while font problems exist; sanitize must show `problems: 0`.
@@ -209,6 +209,8 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 Report: the element's chain + mapped component, the render path, and the diff % if asked.
 
 ## 6. Design issues and PRs
+
+The titles and quoted numbers below are the v200 import worked example (#418 / #419). Adapt the version, screen count, and `Fixes #N` for each later import. Board ops SSOT: `docs/process/BOARD.md`.
 
 Board: IdeFrontend project #1. Status flow: Backlog → Ready → In progress → In review → Done. Add the issue and PR to project #1, keep Status in sync, and link the PR with `Fixes #N`.
 
@@ -230,7 +232,7 @@ No labels or assignees by default.
 
 Title: `chore(design): update 1230 design sources to v200`.
 
-Body: Summary, Screens table, Verification quoting command output (`verify: OK (nothing got worse)` and `screens: 22 | fixes applied: 0 | problems: 0 | warnings: 0`, plus per-screen diff percentages), and `Fixes #418`.
+Body: Summary, Screens table, Verification quoting command output (`verify: OK (nothing got worse)` and the sanitize summary line from that import — v200 printed `screens: 22 | fixes applied: 0 | problems: 0 | warnings: 0`; current 1230 is `screens: 25 | …` — plus per-screen diff percentages), and `Fixes #N` for that import's tracking issue (v200 used `Fixes #418`).
 
 ### Review issue
 
