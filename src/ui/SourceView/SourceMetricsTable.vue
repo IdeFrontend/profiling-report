@@ -1219,12 +1219,13 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: var(--pr-src-row-current, #2a2a2a);
   color: var(--pr-src-text-strong, #ffffff);
-  /* Keep the row line on both planes; both planes rely on the Sudu current-line band. */
+  /* Keep the row line; Source/diff code planes use the Sudu band, while the
+     metrics current row keeps its fill and row line with no left accent. */
   box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535);
 }
 
-/* The plain plane keeps the #353535 row line; both planes rely on the Sudu
-   current-line band for the cursor cue. */
+/* The plain plane keeps the #353535 row line and adds no left accent; Source/diff
+   code planes use the Sudu band for the cursor cue. */
 .pr-src-metrics__row--current td:first-child {
   box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535);
 }
@@ -1310,7 +1311,7 @@ tr:hover td {
 /*
  * PR-SOURCE-039: 1px row line on tinted metrics rows only. Untinted text cells stay clear
  * (PR-DIFF-111); their bar cells keep the 1130 chrome line above. Blank spacer
- * rows skip it. The current row draws its own line and left accent. The line is
+ * rows skip it. The current row draws its own line and no left accent. The line is
  * inset so it does not add a pixel to the measured row height.
  */
 .pr-src-metrics
