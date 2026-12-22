@@ -106,10 +106,11 @@ Checks in this package:
 ```sh
 pnpm test
 pnpm run verify:skill
+node scripts/verify-skill-dropin.mjs --skill <dir>   # verify another skill directory
 pnpm run e2e:smoke
 ```
 
-CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. The smoke and test commands load TypeScript through `tsx`, which works on the minimum Node 20 runtime.
+CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. With `CI=true`, the smoke treats missing required artifacts and HTML conversion failures as fatal; local runs still warn and skip HTML conversion only on network errors. The optional `dsh` profile install check stays optional in local and CI runs. The smoke and test commands load TypeScript through `tsx`, which works on the minimum Node 20 runtime.
 
 ## Preview modes
 

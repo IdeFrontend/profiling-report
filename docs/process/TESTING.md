@@ -107,6 +107,8 @@ On every PR, `.github/workflows/ci.yml` runs split jobs in parallel:
 | `html-report` | `build:report-shell`, `check:html-report` |
 | `dsh-profiling-report` | `pnpm` typecheck, tests, build, vendor drift check, `verify:skill`, and `e2e:smoke` |
 
+GitHub Actions sets `CI=true`, so the smoke fails on missing required artifacts or HTML conversion errors; the optional `dsh` profile install check stays optional.
+
 The `verify` aggregator job needs every split job and fails unless each succeeds. Keep the job name `verify` so branch protection that requires it stays attached.
 
 Do not merge if tests for the touched matrix IDs are missing or red.
@@ -130,7 +132,9 @@ npm run playground           # vite playground for manual checks
 # In integrations/dsh-profiling-report
 pnpm test                    # Node test runner for tests/*.test.ts
 pnpm run check               # typecheck + test + build + vendor:check + verify:skill + e2e:smoke
-pnpm run e2e:smoke           # DSH smoke check
+pnpm run verify:skill        # verify the packaged skill drop-in
+node scripts/verify-skill-dropin.mjs --skill <dir>  # verify another skill directory
+pnpm run e2e:smoke           # DSH smoke check (strict when CI=true)
 ```
 
 ## Renderer testing notes

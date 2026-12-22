@@ -91,15 +91,16 @@ Run checks in the Electron app, not in the web UI.
 
 ```sh
 cd integrations/dsh-profiling-report
-pnpm run check                # typecheck + tests + build + vendor:check
+pnpm run check                # typecheck + tests + build + vendor:check + verify:skill + e2e:smoke
 pnpm test                     # node --import tsx --test tests/*.test.ts
 pnpm run build:all
 pnpm run verify:skill
+node scripts/verify-skill-dropin.mjs --skill <dir>   # verify another skill directory
 ```
 
 `pnpm run check` needs only this package's install: `tsconfig.json` maps the `sql.js` types used by the shared repo-root `src/` sources imported by `src/host/index.ts` to this package's `@types/sql.js`, so typecheck runs without a repo-root `node_modules`. The full test suite must run through the `tsx` loader (`pnpm test`): `tests/host.test.ts` imports the host half, which pulls in the repo-root `src/` sources that use extensionless imports, so plain `node --test tests/*.test.ts` fails with `ERR_MODULE_NOT_FOUND` on that chain and also needs the package install for `@deepseek-ai/dsh-tools`. `pnpm run e2e:smoke` imports the same TypeScript modules and runs through the same loader (`node --import tsx scripts/e2e-smoke.mjs`), so it works on the minimum Node 20 runtime, where type stripping is off. `pnpm run build:all` resolves the toolchain from this package's pinned install first and falls back to the monorepo install.
 
-CI runs the plugin gate in the `dsh-profiling-report` job: `pnpm install --frozen-lockfile --ignore-scripts` (lifecycle scripts stay off so the pack-time `prepare` build cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, and `pnpm run vendor:check`, so the package suite and the committed viewer bundle are checked on every PR.
+CI runs the plugin gate in the `dsh-profiling-report` job: `pnpm install --frozen-lockfile --ignore-scripts` (lifecycle scripts stay off so the pack-time `prepare` build cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, and `pnpm run vendor:check`, so the package suite and the committed viewer bundle are checked on every PR. With `CI=true`, `e2e:smoke` fails on missing required artifacts or HTML conversion errors; local runs keep the network-skip warning. The optional `dsh` profile install check stays optional in both local and CI runs.
 
 ### Known limitations
 
