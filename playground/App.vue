@@ -384,7 +384,6 @@ function onOpenUserGuide(url: string) {
           aria-label="compute"
           data-testid="switcher-compute"
         >
-          <span class="playground__group-label">compute</span>
           <a
             :href="fixtureHref('compute')"
             data-testid="fixture-compute"
@@ -396,7 +395,6 @@ function onOpenUserGuide(url: string) {
           aria-label="emulate"
           data-testid="switcher-emulate"
         >
-          <span class="playground__group-label">emulate</span>
           <a
             :href="fixtureHref('emulate')"
             data-testid="fixture-emulate"
@@ -618,10 +616,6 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.playground__group-label {
-  opacity: 0.65;
 }
 
 .playground__locale {

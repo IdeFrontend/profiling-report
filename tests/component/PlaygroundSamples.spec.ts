@@ -158,10 +158,14 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       expect(compute.findAll('a')).toHaveLength(1);
       expect(compute.get('a').attributes('href')).toBe('/?fixture=compute');
       expect(compute.get('a').text()).toContain('compute');
+      expect(compute.find('.playground__group-label').exists()).toBe(false);
+      expect(compute.text()).toBe('compute.npu-rep');
       const emulate = wrapper.get('[data-testid="switcher-emulate"]');
       expect(emulate.findAll('a')).toHaveLength(1);
       expect(emulate.get('a').attributes('href')).toBe('/?fixture=emulate');
       expect(emulate.get('a').text()).toContain('emulate');
+      expect(emulate.find('.playground__group-label').exists()).toBe(false);
+      expect(emulate.text()).toBe('emulate.npu-rep');
 
       const stress = wrapper.get('[data-testid="fixture-stress"]');
       expect(stress.attributes('href')).toContain('fixture=stress');
