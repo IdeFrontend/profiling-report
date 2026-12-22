@@ -166,9 +166,24 @@ Write the intent brief from the pull request body and the commit subjects now on
 
 `master` can move while the review-fix loop is running. Fetch `origin/master` before the first pass, before each later pass, and before leaving this step. If `origin/master` is already an ancestor of `HEAD`, continue the loop.
 
-If it is not an ancestor, do not start the next pass on the old base. Rebase onto the new `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with the step 1 force-with-lease. Then run this review-fix loop again from a fresh pass. A clean rebase still runs that loop: the commits that landed on `master` were outside the diff the earlier passes reviewed. A range-diff of `=` does not skip it. If the rebase hand-resolved a conflict, name those resolutions in the next prompt, and keep the effective strength at least `short`.
+If it is not an ancestor, do not start the next pass on the old base. Fetch `origin/<branch>` and record this rebase before it starts. Do not reuse the `REMOTE_TIP` or `PRE_REBASE` values from step 1: review passes may already have pushed a newer tip.
 
-If that rebase drops the feature commits, restore the pre-rebase tip and stop. Do not regroup, and do not fast-forward `master`, until the loop that follows the rebase leaves only nits.
+```bash
+PRE_REBASE=$(git rev-parse HEAD)
+REMOTE_TIP=$(git rev-parse "origin/<branch>")
+```
+
+Rebase onto the new `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with a force-with-lease against this fresh `REMOTE_TIP`:
+
+```bash
+git push --force-with-lease="refs/heads/<branch>:$REMOTE_TIP" origin HEAD:<branch>
+git fetch origin <branch>
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)"
+```
+
+If the push is rejected or the SHAs differ, `git reset --hard "$PRE_REBASE"` and stop. After a successful push, run this review-fix loop again from a fresh pass. A clean rebase still runs that loop: the commits that landed on `master` were outside the diff the earlier passes reviewed. A range-diff of `=` does not skip it. If the rebase hand-resolved a conflict, name those resolutions in the next prompt, and keep the effective strength at least `short`.
+
+If that rebase drops the feature commits, `git reset --hard "$PRE_REBASE"` and stop. Do not regroup, and do not fast-forward `master`, until the loop that follows the rebase leaves only nits.
 
 ## Step 2: Review-fix loop
 
@@ -189,7 +204,7 @@ When the effective strength is `short`, run **at most 1 pass** with the short-pa
 3. Classify leftovers with the table in [reference.md](reference.md). The parent's classification wins when it disagrees with the subagent's tag.
 4. After the pass, fetch `origin/master`. If it is not an ancestor of `HEAD`, rebase and restart this loop as **Master moved during review** describes. Do not stop the loop, regroup, or fast-forward on the old base.
 5. If the pass **adds no commit** and leftovers are only nits (or empty), stop the loop. Stop the skill if the user asked only for the review-fix loop. Continue to step 3 if the user asked to integrate, land, or merge.
-6. If the pass fixed something or a must-fix remains, **do not start another pass**. If must-fix remains, stop the skill and report it. Do not regroup or fast-forward.
+6. If the pass fixed something or a must-fix remains, **do not start another pass**. If a must-fix remains, stop the skill and report it. Do not regroup or fast-forward. When no must-fix remains, stop the loop. Stop the skill if the user asked only for the review-fix loop. Continue to step 3 if the user asked to integrate, land, or merge.
 
 ### Strength: full (default)
 
@@ -271,7 +286,7 @@ Fetch `origin/master` again. Stay on the feature branch.
 
 Run `git merge-base --is-ancestor origin/master HEAD`. Exit 0 means `origin/master` is already an ancestor of `HEAD`. Exit 1 means `master` moved. Any other exit means stop.
 
-On exit 1, do not fast-forward. Rebase onto `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with the step 1 force-with-lease, then return to step 2 and run the review-fix loop again. A clean rebase returns too: the new `master` commits were not in the diff that loop already reviewed. Do not fast-forward from that rebased tip in this step. After the later loop leaves only nits, regroup again, then start this step again.
+On exit 1, do not fast-forward. Fetch `origin/<branch>` and record `PRE_REBASE` and `REMOTE_TIP` from the current tip, as **Master moved during review** describes. Do not reuse the step 1 lease value. Rebase onto `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with a force-with-lease against that fresh `REMOTE_TIP`. If the push is rejected or the SHAs differ, `git reset --hard "$PRE_REBASE"` and stop. After a successful push, return to step 2 and run the review-fix loop again. A clean rebase returns too: the new `master` commits were not in the diff that loop already reviewed. Do not fast-forward from that rebased tip in this step. After the later loop leaves only nits, regroup again, then start this step again.
 
 Fast-forward only when `origin/master` is an ancestor of the feature branch and `HEAD` equals `origin/<branch>`. Stay on the feature branch. Do not check out local `master` and push that branch. `git pull --ff-only` can succeed from a local `master` that is already ahead, and a later `git push origin master` then publishes commits this skill did not review. Push the feature tip with a non-force refspec. Do not add `--force` or a leading `+` on the `master` push. Do not run `gh pr merge`. Do not create a merge commit.
 
