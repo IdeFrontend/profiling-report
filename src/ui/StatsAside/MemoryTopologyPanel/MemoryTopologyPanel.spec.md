@@ -77,8 +77,8 @@ Visible viewBox: x16–432, y16–407 (416×391). Pillars: GM x16–56, L2 x94�
 | `l0b-cube` | (300.9, 79.8) | L0B → Cube |
 | `cube-l0c` | (373.6, 83.8) | Cube → L0C — **sole** overlay on the export's one Cube↔L0C corridor plate |
 | `l0c-cube` | _(no slot)_ | L0C → Cube — adapter folds label onto `cube-l0c` (prefer forward); empty `SLOTS` / not drawable alone (PR-MEMTOP-002c / 004) |
-| `l0c-ub` | (405, 155) | L0C → FixPipe → UB (emulate #391) — below the `FixPipe` chip on the vertical run |
-| `ub-l1` | (373.6, 267.7) | UB → MTE3 → L1 (emulate #391) — the design's amber plate right of `MTE_3` |
+| `l0c-ub` | (350.4, 285.5) | L0C → FixPipe → UB (emulate #391) - left of the lower `FixPipe` chip (design v203) |
+| `ub-l1` | (373.6, 267.4) | UB → MTE3 → L1 (emulate #391) - the design's amber plate right of `MTE_3` |
 | L2 plate | (114.1, 218.3) | in-box plate on the L2 pillar — `peakPct`, else `l2-hit` |
 | `aiv_scalar` plate | (282.2, 321.0) | AIV × 2 `Scalar` **control** (sketch-measured reference slot) |
 | `vec` plate | (372.1, 366.8) | reference slot; painted at the control centre (387.5, 351.51425) |
@@ -106,11 +106,11 @@ The export's slots were sized for its own 27.6-unit placeholders. Real values ar
 | `l1-l0a` / `l1-l0b` | x≈217 … x≈262 | 41.1 / 40.3 |
 | `l0a-cube` / `l0b-cube` | x≈282 … x≈322 | 36.7 / 34.7 |
 | `cube-l0c` | x≈353 … x≈394 | 37.5 |
-| `l0c-ub` | x≈378 … x≈432 (right side of a row) | 50.5 |
+| `l0c-ub` | x≈334 … x≈367 (left of the lower `FixPipe` chip) | 31.7 |
 | `ub-l1` | x≈356 … x≈394 | 31.7 |
 | L2 plate (`peakPct` / `l2-hit`) | x≈94 … x≈133.75 (the pillar) | 36 |
 
-**Every** slot carries its own bound (`SLOT_MAX_W`): the row stack's inner corridors are far tighter than the pillars' (UB→L1 is 31.7 against L2↔row's 49.0), so no single bound serves them all. A slot the table forgets falls back to the **tightest** bound (31.7) — a generous fallback would silently overflow a narrow corridor. A value whose natural width exceeds its bound is drawn at `bound / natural × 6.3px` — the same strokes, scaled down — so e.g. `504.00 GB/s` (43.2 units) lands at 5.17px inside the GM↔L2 link and at 5.06px inside L0B↔Cube. Widths come from the rendered label's own metrics (`getComputedTextLength`), so they follow the platform font; where metrics are unavailable — a non-browser DOM, or a mount inside a hidden container, where text has no layout and measures 0 — the panel keeps the base size.
+**Every** slot carries its own bound (`SLOT_MAX_W`): the row stack's inner corridors are far tighter than the pillars' (L0C→UB and UB→L1 are 31.7 against L2↔row's 49.0), so no single bound serves them all. A slot the table forgets falls back to the **tightest** bound (31.7) — a generous fallback would silently overflow a narrow corridor. A value whose natural width exceeds its bound is drawn at `bound / natural × 6.3px` — the same strokes, scaled down — so e.g. `504.00 GB/s` (43.2 units) lands at 5.17px inside the GM↔L2 link and at 5.06px inside L0B↔Cube. Widths come from the rendered label's own metrics (`getComputedTextLength`), so they follow the platform font; where metrics are unavailable — a non-browser DOM, or a mount inside a hidden container, where text has no layout and measures 0 — the panel keeps the base size.
 
 **In-box badges** measure against their **box**, not a corridor (`PLATE_MAX_W`, passed as the bound table to the same `fitFontSize`), at their own `8px` base size (a separate hidden twin from the `6.3px` edge-label twin): the `32`-unit AIC/AIV `Scalar` and `Cube` boxes are narrow, and the nested SIMT/SIMD and UB inner SIMT boxes are `51`/`52` wide, so the bound is the box's inner width minus a small margin:
 
@@ -257,6 +257,7 @@ DATA-20 (L2 Peak, resolved), DATA-21, DATA-22, DATA-23, DATA-24, DATA-25, DATA-2
 - **2026-09-23** — PR-MEMTOP-002c / 004: fold `l0c-cube` onto `cube-l0c` in adapters; empty-slot ids excluded from `hasDrawableTopology`. AIV × 2 a11y no longer mentions dual-row pairs.
 - **2026-09-22** — Review follow-up: `PLATE_SLOTS.vec` / `aiv_scalar` and L2 peak remasured onto stripped under-word util centres (372.1, 367.8) / (282.2, 321.0) / (114.1, 218.3) so badges clear unit words; PR-MEMTOP-001b/001d hardened; `check-spec-coverage` gates lettered ACs (`001c`/`008b`).
 - **2026-09-22** — PR-MEMTOP-002c: Cube↔L0C shares one chrome plate — only `cube-l0c` overlays; `l0c-cube` has empty `SLOTS` (fixes double `0.00 GB/s`). `PLATE_SLOTS.cube` remasured to under-CUBE util sample (338.1, 95.3).
+- **2026-12-22** — Design v203 (#455): the L0C `FixPipe` chip is duplicated/moved onto the L0C↔L2 and L0C→UB paths (`(322, 145)` / `(367, 276)`); `l0c-ub` moves from (405, 155) to (350.4, 285.5) left of the lower chip (bound 31.7, same tightest corridor as `ub-l1`), and `ub-l1` settles at (373.6, 267.4). The L0C→UB and UB→L1 link strokes/arrowheads are blue in the chrome.
 - **2026-12-22** — `ub-l1` fit bound remasured at the AIV-row height: left wall is the `MTE_3` chip's right edge (x≈356), so the bound is 31.7 and `DEFAULT_MAX_W` follows that tightest corridor.
 - **2026-12-18** — #391: emulate plates `l0c-ub` (L0C→FixPipe→UB, `aic_l0c_to_ub0/1`) and `ub-l1` (UB→MTE3→L1, `aiv{0,1}_ub_to_l1`) on the chrome's existing link paths; both use the existing amber/vertical-link overlay slots (`SLOTS`) with their own fit bounds.
 - **2026-09-22** — PR-MEMTOP-001d: orange MTE/FixPipe chips keep `MTE_*` / `FixPipe` labels; `SLOTS` remasured to amber sample centres (not chip centres) so overlays no longer paint GB/s on top of MTE ink.

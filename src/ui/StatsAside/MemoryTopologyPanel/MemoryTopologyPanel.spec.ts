@@ -293,7 +293,8 @@ describe('MemoryTopologyPanel', () => {
       ['L0B', 272.5, 84.2],
       ['BT', 272.6, 110.9],
       ['FP', 272.6, 136.7],
-      ['FixPipe (L0C)', 404.1, 137.4],
+      ['FixPipe (L0C→L2)', 336.8, 151.4],
+      ['FixPipe (L0C→UB)', 381.8, 282.4],
       ['FixPipe (L1→FP)', 237.9, 137.4],
       ['MTE_1 L1→L0A', 237.6, 59.4],
       ['MTE_1 L1→L0B', 237.6, 84.4],
@@ -364,7 +365,7 @@ describe('MemoryTopologyPanel', () => {
       ['l0a-cube', 300.9, 54.8],
       ['l0b-cube', 300.9, 79.8],
       ['cube-l0c', 373.6, 83.8],
-      ['ub-l1', 373.6, 267.7],
+      ['ub-l1', 373.6, 267.4],
     ];
     for (const [edge, ax, ay] of AMBER) {
       const slots = SLOTS[edge];
@@ -1575,7 +1576,7 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l0a-cube': [282, 300.9, 322],
       'l0b-cube': [282, 300.9, 322],
       'cube-l0c': [353, 373.6, 394],
-      'l0c-ub': [378, 405, 432],
+      'l0c-ub': [334, 350.4, 367],
       'ub-l1': [356, 373.6, 394],
       'l2-peak': [94, 114.1, 133.75],
     };
