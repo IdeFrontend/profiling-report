@@ -6,7 +6,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
-  workers: 4,
+  workers: process.env.CI ? 4 : undefined,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   use: {
