@@ -710,16 +710,17 @@ const unitControls = computed(() =>
     const paintedPx = fitted.value[valueKey] ?? UNIT_FONT_PX;
     const naturalW = measuredValueWidths.value[valueKey] ?? 0;
     const valueW = naturalW > 0 ? naturalW * (paintedPx / UNIT_FONT_PX) : FALLBACK_VALUE_W;
-    const blockW = Math.max(word.abs.w, valueW, subtitleW, CONTROL_BADGE_D) + 4;
+    const blockW =
+      Math.max(word.abs.w, valueW, subtitleW, hasBadge ? CONTROL_BADGE_D : 0) + 4;
     const blockTop = Math.min(
       titleY - word.abs.h / 2,
       valueY - CONTROL_ROWS.valueH / 2,
-      badgeY - CONTROL_BADGE_D / 2,
+      ...(hasBadge ? [badgeY - CONTROL_BADGE_D / 2] : []),
     );
     const blockBottom = Math.max(
       titleY + word.abs.h / 2,
       valueY + CONTROL_ROWS.valueH / 2,
-      badgeY + CONTROL_BADGE_D / 2,
+      ...(hasBadge ? [badgeY + CONTROL_BADGE_D / 2] : []),
     );
     return {
       ...cfg,
@@ -1592,7 +1593,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="355.2"
                   width="37"
                   height="1.6"
-                  fill="rgb(45,45,45)"
+                  :fill="eraseFill"
                 />
                 <rect
                   data-testid="vec-link-erase-out"
@@ -1600,7 +1601,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="364.7"
                   width="37"
                   height="6.8"
-                  fill="rgb(45,45,45)"
+                  :fill="eraseFill"
                 />
                 <!-- Top SIMT↔SIMT link (y308): cover the gray chrome shaft, then redraw it
                  and both heads in the SIMD link blue. The cover starts at x309.2 so it
@@ -1619,7 +1620,7 @@ onBeforeUnmount(stopZoomAnim);
                   y="307.4"
                   width="37"
                   height="1.2"
-                  fill="rgb(45,45,45)"
+                  :fill="eraseFill"
                 />
                 <path
                   data-testid="vec-link-simt-line"

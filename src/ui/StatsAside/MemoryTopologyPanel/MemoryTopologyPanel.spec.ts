@@ -146,6 +146,34 @@ describe('MemoryTopologyPanel', () => {
     expect(src).not.toMatch(/URL\.createObjectURL\s*\(/);
   });
 
+  it('light theme binds the corridor erase rects to eraseFill and keeps the blue patch', async () => {
+    const root = document.createElement('div');
+    root.className = 'pr-root';
+    root.setAttribute('data-theme', 'light');
+    document.body.appendChild(root);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('<svg></svg>') }),
+    );
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: { model },
+      attachTo: root,
+    });
+    await flushPromises();
+    for (const id of [
+      'vec-link-erase-in',
+      'vec-link-erase-out',
+      'vec-link-simt-erase-corridor',
+    ]) {
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('fill'), id).toBe('rgb(243,243,243)');
+    }
+    expect(wrapper.get('[data-testid="vec-link-simt-erase-ub"]').attributes('fill')).toBe(
+      'rgb(102,140,247)',
+    );
+    wrapper.unmount();
+    root.remove();
+  });
+
   it('light chrome fetch failure restores dark erase fill and isLight', async () => {
     const root = document.createElement('div');
     root.className = 'pr-root';
@@ -2081,6 +2109,31 @@ describe('MemoryTopologyPanel 对比基线 badges', () => {
     window.dispatchEvent(new Event('resize'));
     await nextTick();
     expect(tip()).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('PR-MEMTOP-029: a no-badge hover column omits the badge width and extent', () => {
+    const same = {
+      ...currentModel,
+      plates: currentModel.plates!.map((p) => ({ ...p })),
+    };
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: {
+        model: currentModel,
+        baseline: same,
+        baselineRows: [{ label: '基线 1', model: same }],
+      },
+    });
+    expect(wrapper.find('[data-testid="topo-diff-vec-0"]').exists()).toBe(false);
+    const hit = wrapper.get('[data-testid="topo-hit-vec-0"]');
+    const value = wrapper.get('[data-testid="plate-vec-0"]');
+    const valueY = Number(value.attributes('y'));
+    const hitY = Number(hit.attributes('y'));
+    const hitBottom = hitY + Number(hit.attributes('height'));
+    // Without a badge the column stops at the value row, not one badge pitch lower.
+    expect(hitBottom).toBeCloseTo(valueY + 3, 5);
+    // And its width is the value fallback plus padding, not badge-inflated.
+    expect(Number(hit.attributes('width'))).toBeCloseTo(24 + 4, 5);
     wrapper.unmount();
   });
 
