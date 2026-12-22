@@ -711,10 +711,10 @@ const paneBarsTwoLine = ref(false);
 let paneBarObserver: ResizeObserver | null = null;
 
 /**
- * One-line design floor (`min-width: 96px` on the pick). The wrapped rule sets
- * `min-width: 0` so the button can shrink. The probe still counts this floor:
- * reading the wrapped min-width would let a short label unwrap a bar the
- * 96px button does not fit.
+ * One-line design floor (`min-width: 96px` on the pick). The wrapped rule
+ * reserves the gap and shrinks the floor with the row so it never starts a
+ * third line. The probe still counts this floor: reading the wrapped min-width
+ * would let a short label unwrap a bar the 96px button does not fit.
  */
 const SOURCE_PICK_MIN_PX = 96;
 
@@ -980,6 +980,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
+          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1017,7 +1018,7 @@ onBeforeUnmount(() => {
               alt=""
               class="pr-source-view__workspace-icon"
             />
-            {{ t('sourceImport', locale) }}
+            <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
         </div>
         <!-- v930-source: # + Source ≈ 63% of the left pane; metrics strip takes the rest. -->
@@ -1170,6 +1171,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
+          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1206,7 +1208,7 @@ onBeforeUnmount(() => {
               alt=""
               class="pr-source-view__workspace-icon"
             />
-            {{ t('sourceImport', locale) }}
+            <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
         </div>
         <!-- SASS: Address + Assembly are table cells (sketch) — no Sudu editor. -->
@@ -1281,7 +1283,7 @@ onBeforeUnmount(() => {
   --pr-src-ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -1291,6 +1293,7 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   min-width: 0;
   justify-content: flex-end;
+  overflow-x: clip;
   color: var(--pr-src-label, #b3b3b3);
   font-family: var(--pr-src-ui-font);
   font-size: 12px;
@@ -1336,18 +1339,27 @@ onBeforeUnmount(() => {
 }
 
 /* One 8px row gap. A zero-height flex break would add row-gap on both sides.
-   Cap nav so the 10px gap and a visible pick still fit the wrapped row. */
+   Nav keeps a 44px usable floor. Only a rendered pick reserves its 10px gap
+   and 96px floor; without one nav can use the whole wrapped row. */
 .pr-source-view--pane-bars-two .pr-source-view__pane-bar-nav {
   margin-top: 8px;
-  max-width: calc(100% - 48px);
+  min-width: 44px;
+  max-width: 100%;
+  overflow: hidden;
 }
 
-/* The wrapped row must fit: shrink the pick to an ellipsis, never a third row.
+.pr-source-view--pane-bars-two .pr-source-view__pane-bar--has-pick .pr-source-view__pane-bar-nav {
+  max-width: max(44px, calc(100% - 106px));
+}
+
+/* The wrapped row must fit: grow only to the natural width, then shrink to an
+   ellipsis instead of stretching across the row or starting a third row.
    The 8px top margin matches the nav row so both sit on the same baseline. */
 .pr-source-view--pane-bars-two .pr-source-view__workspace-pick {
   flex: 1 1 0;
   width: auto;
-  min-width: 0;
+  max-width: max-content;
+  min-width: min(96px, max(0px, calc(100% - 54px)));
   margin-top: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1389,8 +1401,19 @@ onBeforeUnmount(() => {
   height: 13px;
 }
 
+.pr-source-view__workspace-pick-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pr-source-view__actions {
   display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
   align-items: center;
   gap: 4px;
 }
@@ -1399,6 +1422,7 @@ onBeforeUnmount(() => {
 .pr-source-view__icon-btn {
   box-sizing: border-box;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: var(--pr-src-control-h, 28px);
