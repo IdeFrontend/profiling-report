@@ -32,7 +32,7 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
   await page.evaluate(
     () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
   );
-  const hit = await canvas.evaluate(
+  const candidates = await canvas.evaluate(
     (el, args) => {
       type Hooks = {
         hitTestCss: (x: number, y: number) => string | null;
@@ -41,8 +41,9 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
         __prSwimlaneTestHooks?: Hooks;
       };
       const hooks = wrap?.__prSwimlaneTestHooks;
-      if (!hooks) return null;
+      if (!hooks) return [] as { clientX: number; clientY: number }[];
       const origin = wrap.getBoundingClientRect();
+      const out: { clientX: number; clientY: number }[] = [];
       // UI-71 adds Card/Core/Unit folder rows under Onboard. Prefer a mid-viewport gap
       // so both sticks render (left edge-trimmed gaps hide showLeft).
       for (let lane = 0; lane < 40; lane++) {
@@ -57,8 +58,9 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
         for (let x = 80; x < wrap.clientWidth - 80; x += 2) {
           const id = hooks.hitTestCss(x, y);
           if (id) {
-            if (runStart != null && prevId != null && id !== prevId && x - runStart >= 16) {
-              return { clientX: origin.left + (runStart + x) / 2, clientY: origin.top + y };
+            // Overlay stays hidden unless the inline Δt fits (chrome 28px + label).
+            if (runStart != null && prevId != null && id !== prevId && x - runStart >= 48) {
+              out.push({ clientX: origin.left + (runStart + x) / 2, clientY: origin.top + y });
             }
             prevId = id;
             runStart = null;
@@ -67,7 +69,7 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
           }
         }
       }
-      return null;
+      return out;
     },
     {
       topPad,
@@ -75,10 +77,34 @@ test('hover gap measure overlay appears between events', async ({ page }) => {
       laneHeight: LANE_HEIGHT,
     },
   );
-  expect(hit, 'a hover gap between adjacent events exists on a visible lane').toBeTruthy();
-  await page.mouse.move(hit!.clientX, hit!.clientY);
 
-  await expect(gap).toBeVisible();
+  let foundBoth = false;
+  for (const hit of candidates) {
+    await page.mouse.move(hit.clientX, hit.clientY);
+    if ((await gap.count()) === 0) continue;
+    if ((await leftStick.count()) > 0 && (await rightStick.count()) > 0) {
+      foundBoth = true;
+      break;
+    }
+  }
+
+  if (!foundBoth) {
+    for (let lane = 0; lane < 40; lane++) {
+      const y = box!.y + topPad + LANE_GROUP_HEADER_HEIGHT + lane * LANE_HEIGHT + LANE_HEIGHT / 2;
+      if (y > box!.y + box!.height - 2) break;
+      for (let px = 80; px < box!.width - 80; px += 8) {
+        await page.mouse.move(box!.x + px, y);
+        if ((await gap.count()) === 0) continue;
+        if ((await leftStick.count()) > 0 && (await rightStick.count()) > 0) {
+          foundBoth = true;
+          break;
+        }
+      }
+      if (foundBoth) break;
+    }
+  }
+
+  expect(foundBoth).toBe(true);
   await expect(leftStick).toBeVisible();
   await expect(rightStick).toBeVisible();
   await expect(page.locator('[data-testid="measure-label"]')).toBeVisible();

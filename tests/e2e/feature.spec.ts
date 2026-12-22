@@ -130,7 +130,7 @@ async function probeSwimlane(
       if (opts.predicate && !(await opts.predicate())) continue;
       return true;
     }
-    return false;
+    // Hook candidates can miss a predicate the old lane×fraction grid still hits.
   }
 
   const topPad = await overviewTopPad(page);
@@ -1062,9 +1062,16 @@ test('PR-STATS-059: comparison tiles go vertical before their diff chips overlap
     await page.mouse.down();
     await page.mouse.move(box!.x + box!.width / 2 + dx, box!.y + box!.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.evaluate(
-      () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-    );
+    await expect
+      .poll(async () => {
+        const w1 = await page.evaluate(() => document.querySelector('.pr-aside__body')!.clientWidth);
+        await page.evaluate(
+          () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+        );
+        const w2 = await page.evaluate(() => document.querySelector('.pr-aside__body')!.clientWidth);
+        return w1 === w2 ? w1 : 0;
+      })
+      .toBeGreaterThan(0);
   };
 
   await dragSplitter(-260);
@@ -1646,13 +1653,16 @@ test('PR-E2E-022: the aside Baseline bar hides until checked and follows the che
   await expect
     .poll(async () => page.getByTestId('aside-baseline-select').getAttribute('data-value'))
     .toBe('demo-recent-2');
+  const trackSettledAt = await page.evaluate(
+    () => (window as unknown as { __trackSamples: number[] }).__trackSamples.length,
+  );
   await expect
     .poll(async () =>
       page.evaluate(
         () => (window as unknown as { __trackSamples: number[] }).__trackSamples.length,
       ),
     )
-    .toBeGreaterThan(5);
+    .toBeGreaterThan(trackSettledAt + 5);
   const samples = await page.evaluate(() => {
     (window as unknown as { __trackSampling: boolean }).__trackSampling = false;
     return (window as unknown as { __trackSamples: number[] }).__trackSamples;
@@ -2308,13 +2318,16 @@ test('PR-E2E-025: memory topology node percentages paint in-place baseline badge
     .toBe('demo-recent-2');
   // Different baselines paint different deltas on the same nodes.
   await expect.poll(async () => (await titlesNow()).join(',')).not.toBe(beforeSwitch);
+  const topoSettledAt = await page.evaluate(
+    () => (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples.length,
+  );
   await expect
     .poll(async () =>
       page.evaluate(
         () => (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples.length,
       ),
     )
-    .toBeGreaterThan(5);
+    .toBeGreaterThan(topoSettledAt + 5);
   const samples = await page.evaluate(() => {
     (window as unknown as { __topoBadgeSampling: boolean }).__topoBadgeSampling = false;
     return (window as unknown as { __topoBadgeSamples: string[][] }).__topoBadgeSamples;

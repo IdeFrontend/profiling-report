@@ -1,6 +1,6 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1'
 
@@ -22,12 +22,12 @@ function assertNotLfsPointer(path) {
   }
 }
 
-/** Skip identical copies so a second sync in the same test run costs no I/O. */
-function copyIfChanged(from, to) {
+/** Skip identical copies so a second sync in the same test run costs no write. */
+export function copyIfChanged(from, to) {
   try {
     const src = statSync(from)
     const dst = statSync(to)
-    if (src.size === dst.size && dst.mtimeMs >= src.mtimeMs) return false
+    if (src.size === dst.size && readFileSync(from).equals(readFileSync(to))) return false
   } catch {
     // Missing destination: copy below.
   }
@@ -35,6 +35,8 @@ function copyIfChanged(from, to) {
   return true
 }
 
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+if (isMain) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const destDir = join(root, 'playground/public/data')
 
@@ -110,4 +112,5 @@ if (existsSync(shellTemplate)) {
   if (copyIfChanged(shellTemplate, join(root, 'playground/public/npu-rep-html-template.txt'))) {
     console.log('synced dist/report-shell/template.html -> playground/public/npu-rep-html-template.txt')
   }
+}
 }

@@ -193,3 +193,21 @@ jobs:
 
       - name: Vendor drift
         run: pnpm run vendor:check
+
+  # Keep the historical check name so branch protection that still requires
+  # `verify` continues to gate merges after the job split.
+  verify:
+    if: always()
+    needs: [static, unit-scaffold, unit-feature, e2e-scaffold, e2e-feature, html-report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All CI jobs succeeded
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test '${{ needs.static.result }}' = success
+          test '${{ needs.unit-scaffold.result }}' = success
+          test '${{ needs.unit-feature.result }}' = success
+          test '${{ needs.e2e-scaffold.result }}' = success
+          test '${{ needs.e2e-feature.result }}' = success
+          test '${{ needs.html-report.result }}' = success
