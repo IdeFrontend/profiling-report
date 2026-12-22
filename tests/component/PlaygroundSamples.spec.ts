@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { loadReportSource, ProfilingReport, type SourceCorrelationModel } from '../../src/index';
+import {
+  loadReportSource,
+  ProfilingReport,
+  type SourceCorrelationModel,
+  type SwimlaneModel,
+  type SwimThread,
+} from '../../src/index';
 import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
 import App from '../../playground/App.vue';
@@ -44,6 +50,23 @@ function stubFetch(source: Uint8Array) {
   }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
+}
+
+function findSwimCard(
+  model: SwimlaneModel | null | undefined,
+  pred: (card: { id: string; name: string; threads: SwimThread[] }) => boolean,
+): { id: string; name: string; threads: SwimThread[] } | undefined {
+  if (!model) return undefined;
+  const top = model.processes.find((p) => pred(p));
+  if (top) return top;
+  if (model.processes.length !== 1) return undefined;
+  const root = model.processes[0]!;
+  for (const t of root.threads) {
+    if (!t.children?.length) continue;
+    const card = { id: t.id, name: t.name, threads: t.children };
+    if (pred(card)) return card;
+  }
+  return undefined;
 }
 
 const computeBytes = readSource(COMPUTE_REP);
@@ -112,6 +135,20 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.reportModel.sourceCorrelation?.files.length).toBeGreaterThan(0);
     expect(adapted.reportModel.sourceCorrelation?.files.every((f) => f.text.length > 0)).toBe(true);
     expect(adapted.reportModel.sourceCorrelation?.assembly.lines.length).toBeGreaterThan(0);
+    expect(adapted.timelineTraces?.map((trace) => trace.id)).toEqual(
+      expect.arrayContaining(['communication', 'warpOccupy', 'pipeTrace']),
+    );
+    expect([...new Set(adapted.reportModel.pipeOccupancy.map((row) => row.side))].sort()).toEqual([
+      'cube',
+      'vector',
+    ]);
+    expect(
+      adapted.reportModel.computeTables.find((table) => table.fileName === 'ArithmeticUtilization.csv')
+        ?.blockIds.length,
+    ).toBeGreaterThan(1);
+    expect(adapted.reportModel.summary.taskDurationUs).toBeGreaterThan(0);
+    expect(adapted.reportModel.computeCard).toBeDefined();
+    expect(adapted.reportModel.bandwidthCards?.length).toBeGreaterThan(0);
   });
 
   it.skipIf(!emulateBytes)('emulate pack adapts with real embedded source and SASS', () => {
@@ -142,6 +179,15 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(source.assembly.metricsColumns.map((c) => c.id)).toEqual(
       expect.arrayContaining(['ubCrossInstructionBankConflicts', 'simdStallSampling']),
     );
+    expect(adapted.timelineTraces).toEqual([
+      { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
+    ]);
+    const aicore = findSwimCard(adapted.swimlaneModel, (card) => card.id === 'p-aicore-utilization');
+    expect(aicore?.name).toBe('AICore utilization');
+    expect(aicore?.threads.map((thread) => thread.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    const subCore = findSwimCard(adapted.swimlaneModel, (card) => card.id === 'p-subcore-util');
+    expect(subCore?.name).toBe('Sub-Core utilization');
+    expect(subCore?.threads.map((thread) => thread.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
   });
 
   it.skipIf(!computeBytes)(
@@ -159,6 +205,7 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
         },
         { timeout: 30_000 },
       );
+      expect(wrapper.find('[data-testid="tab-overview"]').exists()).toBe(true);
       expect(fetchMock).toHaveBeenCalledWith('/data/compute.npu-rep', { cache: 'no-store' });
       const reportSource = wrapper.findComponent(ProfilingReport).props('source') as ArrayBuffer;
       expect(new Uint8Array(reportSource)).toEqual(source);
