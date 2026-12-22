@@ -190,7 +190,7 @@ the residue is composite-asset color drift and font raster mismatch, not layout.
 
 ### Recent lessons / pitfalls
 
-- Node and npm may not be on PATH. Preflight every design command with `PATH="$HOME/.nvm/versions/node/v24.21.0/bin:$HOME/.local/bin:$PATH"`.
+- Node and npm may not be on PATH. Preflight that the skill prerequisite (Node >= 20) is on PATH before running any design command (for example, add your nvm Node bin dir and `$HOME/.local/bin` to `PATH`).
 - Linux has no `unzip`. `design:sanitize` calls `unzip`; provide an `UNZIP` shim supporting `-Z1` and `-q <zip> -d <dir>`, or install `unzip`.
 - Archive preflight: count top-level screen folders and compare that count to the batch's `docs/ui/DESIGN_INDEX.md` screens table (1230 currently has 25; it had 22 at v200). Check each screen has `arkUIDSL.json`, `index.html`, `screenshot.png`. Reject stale full archives (one old full zip had 16 screens and lacked `PipelineHierarchy_OnBoard_MultiCard`).
 - Windows backslash entry paths: normalize names to forward slashes in a temp zip with Python `zipfile`, and verify zero backslash entries before `design:sanitize`.
