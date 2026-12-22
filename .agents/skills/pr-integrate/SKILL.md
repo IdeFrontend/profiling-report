@@ -2,8 +2,9 @@
 name: pr-integrate
 description: >-
   Final integration of a pull request: rebase the branch onto master, then a
-  fresh-context review-fix loop until only nits remain, then regroup into a
-  few logical commits, then fast-forward master to that tip. Use when the
+  fresh-context review-fix loop until only nits remain, then squash a small
+  pull request to one commit or regroup a big pull request into a few logical
+  commits, then fast-forward master to that tip. Use when the
   user asks to integrate a PR, do final integration, review-fix and merge,
   merge into master, or to run the review-fix loop.
   Parameter `review_fix: full | short | off` — configures review-fix loop
@@ -42,7 +43,8 @@ If `master` moves during the review-fix loop, or step 4 later finds that `origin
 - Hand the subagent the parent chat, discarded approaches, or a verdict that the diff is already fine.
 - Deploy from the agent. A fast-forward of `master` is what publishes this repository through its normal GitHub and hosting hooks.
 - Commit lockfile edits the review did not need. A lockfile that is already part of the reviewed tree stays, so the regrouped tip matches that tree.
-- Squash the pull request into one commit when landing. Step 3 is what makes the history short. Fast-forward `master`; do not create a merge commit.
+- Land with `gh pr merge --squash`. Step 3 squashes a small pull request into one commit on the feature branch. Fast-forward `master`; do not create a merge commit.
+- Require at least 3 commits, or split a small pull request so the history reaches that count.
 - Close the pull request with a status call that records “closed without merging”.
 - Start the review-fix loop before step 1 has made `origin/master` an ancestor of `HEAD`. A return from step 4 is the later path back into the loop.
 - Abort a rebase, or stop the skill, because a commit replay stopped on conflicts. Resolve the conflicts and continue the rebase.
@@ -59,7 +61,7 @@ The pull request the user names. With no number, use the current branch’s open
 - [ ] 0. Identify the pull request, fetch origin/master, require a clean tree
 - [ ] 1. Rebase the feature branch onto origin/master, resolve every conflict, and publish that tip before any review
 - [ ] 2. Review-fix loop in a fresh subagent until a pass leaves only nits. If `master` moves during the loop, rebase, resolve every conflict, and run the loop again. A review-only request stops the skill here.
-- [ ] 3. Regroup into 3–7 logical commits with the same tip tree, then force-push that tip to the original branch (skip if the user asked only for the loop)
+- [ ] 3. Squash a small pull request into one commit, or regroup a big pull request into 3–5 logical commits, keeping the reviewed tree, then force-push that tip to the original branch (skip if the user asked only for the loop)
 - [ ] 4. Fast-forward master after checks are green (skip if the user asked only for the loop). Do not create a merge commit.
 ```
 
@@ -222,10 +224,12 @@ If `git merge-base` fails, stop. Do not guess a parent.
 
 `PARENT` is the `master` commit the reviewed tip already contains. Fetch `origin/master` before the reset. If `origin/master` is not an ancestor of `HEAD`, do not regroup. Rebase, resolve every conflict, and return to step 2 as **Master moved during review** describes. After that loop leaves only nits, start this step again. When `origin/master` is an ancestor of `HEAD`, `PARENT` is `origin/master`. Soft-reset onto `PARENT`. A soft reset onto a `master` commit that `HEAD` does not contain keeps the old tree and drops the newer `master` changes. Fast-forwarding that result publishes the drop. Do not rebase inside the regroup itself. A rebase changes the reviewed tree, so it belongs in the step that then runs the review-fix loop again.
 
-Read `git diff --name-status origin/master...HEAD` and split the paths into logical groups:
+Read `git diff --name-status origin/master...HEAD` and decide the commit count from the size of the pull request. Do not require a minimum of 3 commits.
 
-- One group is one user-visible behavior or one subsystem, with the tests and docs that belong to it.
-- Aim for **3–7** groups. A pull request that is a single concern stays in fewer commits. Past 7, fold the smallest related groups together. Do not split files to hit a count.
+- A small pull request, or a pull request that is one concern, becomes **one** commit. Squash review-fix commits into that commit. Do not split it to make the history look larger.
+- Use **3–5** commits only when the pull request is big and contains several large changes. One commit is one of those large changes, with the tests and docs that belong to it.
+- A pull request that is neither small nor big keeps a reasonable count: one commit, or two when the second change is large and separate. Do not pad the count.
+- Past 5, fold the smallest related groups together. Do not split files to hit a count.
 - Order groups so earlier commits are the ones later groups build on.
 
 Stay on the feature branch. Never run these resets on `master`.
@@ -235,7 +239,7 @@ git reset --soft "$PARENT"
 git reset --mixed
 ```
 
-The mixed reset unstages the reviewed tree and leaves those files in the working tree. `git add` each group and commit it. The last commit is whatever remains. If the working tree is already clean, do not create an empty commit.
+The mixed reset unstages the reviewed tree and leaves those files in the working tree. For a small pull request, `git add` the whole tree and make one commit. For a big pull request, `git add` each group and commit it. The last commit is whatever remains. If the working tree is already clean, do not create an empty commit.
 
 After the last commit, the tip tree must be the reviewed tree:
 
