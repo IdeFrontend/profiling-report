@@ -442,7 +442,7 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
   });
 
-  it('source-page user-guide button emits open-user-guide once without calling window.open', async () => {
+  it('PR-SOURCE-050: source-page user-guide button emits open-user-guide once without calling window.open', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await wrapper.find('[data-testid="source-user-guide"]').trigger('click');
