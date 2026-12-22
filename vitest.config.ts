@@ -20,5 +20,23 @@ export default defineConfig({
     include: ['src/**/*.spec.ts', 'tests/unit/**/*.spec.ts', 'tests/component/**/*.spec.ts'],
     globals: false,
     maxWorkers: 4,
+    coverage: {
+      provider: 'v8',
+      include: ['src/ui/counterHoverMarkers.ts', 'src/domain/detailValue.ts'],
+      thresholds: {
+        'src/ui/counterHoverMarkers.ts': {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
+        'src/domain/detailValue.ts': {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
+      },
+    },
   },
 });
