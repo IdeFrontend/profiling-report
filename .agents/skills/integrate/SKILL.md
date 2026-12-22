@@ -1,5 +1,5 @@
 ---
-name: pr-integrate
+name: integrate
 description: >-
   Final integration of a pull request: rebase the branch onto master, then a
   fresh-context review-fix loop until only nits remain, then squash a small
