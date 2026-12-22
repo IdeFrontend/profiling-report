@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
@@ -3326,13 +3328,13 @@ describe('SwimlaneView', () => {
       expect(sample!.style.position).toBe('absolute');
       expect(sample!.style.left).toBe('100px');
       expect(sample!.style.background).toMatch(/transparent/i);
-      expect(sample!.style.border).toMatch(/#fff|rgb\(255,\s*255,\s*255\)/i);
+      expect(sample!.style.borderStyle).toBe('solid');
       expect(sample!.style.width).toBe('10px');
       const hold = document.querySelector('[data-testid="counter-hover-dot"]') as HTMLElement | null;
       expect(hold).not.toBeNull();
       expect(hold!.style.left).toBe('150px');
       expect(hold!.style.background.toLowerCase()).toMatch(/#e7434a|rgb\(231,\s*67,\s*74\)/i);
-      expect(hold!.style.border).toMatch(/^(none|$)/i);
+      expect(hold!.style.borderStyle).toMatch(/^(none|$)/i);
       expect(hold!.style.position).toBe('absolute');
       expect(hold!.style.width).toBe('6px');
       expect(hold!.style.height).toBe('6px');
@@ -3344,7 +3346,7 @@ describe('SwimlaneView', () => {
       expect(link!.style.position).toBe('absolute');
       expect(link!.style.left).toBe('105px');
       expect(link!.style.width).toBe('42px');
-      expect(link!.style.borderTop).toMatch(/#fff|rgb\(255,\s*255,\s*255\)/i);
+      expect(link!.style.borderTopStyle).toBe('solid');
 
       // Same lane hit, but a short iframe: tip must flip above/left instead of cropping.
       // Horizontal flip anchors via CSS `right`; vertical pin uses `top` (tip taller than
@@ -3369,6 +3371,17 @@ describe('SwimlaneView', () => {
       expect(document.querySelector('[data-testid="counter-hover-sample"]')).toBeNull();
       expect(document.querySelector('[data-testid="counter-hover-link"]')).toBeNull();
       wrapper.unmount();
+    });
+
+    it('PR-SWIMVIEW-048: light theme marker chrome uses dark contrast token', () => {
+      const vue = readFileSync(
+        join(process.cwd(), 'src/ui/TimelineView/SwimlaneView/SwimlaneView.vue'),
+        'utf8',
+      );
+      expect(vue).toMatch(/border-color:\s*var\(--pr-counter-marker/);
+      expect(vue).toMatch(/border-top-color:\s*var\(--pr-counter-marker/);
+      expect(vue).toMatch(/box-shadow:\s*0 0 0 1px var\(--pr-counter-marker/);
+      expect(vue).not.toMatch(/box-shadow:\s*0 0 0 1px #fff/i);
     });
 
     it('PR-SWIMVIEW-048: KB / percent tip values cap at 2 decimal places', () => {

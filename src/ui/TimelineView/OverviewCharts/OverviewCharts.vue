@@ -16,7 +16,7 @@ import {
 } from './stepPath';
 import { OVERVIEW_HEADER_H, OVERVIEW_LANE_H, OVERVIEW_TRACK_GAP, OVERVIEW_TRACK_H, OVERVIEW_Y_MAX } from './overviewLayout';
 import {
-  COUNTER_MARKER_WHITE,
+  COUNTER_MARKER_CHROME,
   counterHoldLinkSegment,
   counterMarkerClipBoxStyle,
   counterMarkerHoldPx,
@@ -445,7 +445,7 @@ type OverviewMarkerSet = {
   link: { left: string; top: string; width: string } | null;
 };
 
-/** Sample outline + series-colored hold + white link per track (clipped to paint). */
+/** Sample outline + series-colored hold + theme-chrome link per track (clipped to paint). */
 const markerSets = computed((): OverviewMarkerSet[] => {
   const xRatio = hoverXRatio.value;
   const time = hoverTimeNs.value;
@@ -661,7 +661,9 @@ const markerSets = computed((): OverviewMarkerSet[] => {
             top: m.link.top,
             width: m.link.width,
             height: '0px',
-            borderTop: `${counterMarkerRingPx(m.active)}px solid ${COUNTER_MARKER_WHITE}`,
+            borderTopWidth: `${counterMarkerRingPx(m.active)}px`,
+            borderTopStyle: 'solid',
+            borderTopColor: COUNTER_MARKER_CHROME,
             transform: 'translateY(-50%)',
             pointerEvents: 'none',
             opacity: m.active ? 1 : 0.55,
@@ -678,7 +680,9 @@ const markerSets = computed((): OverviewMarkerSet[] => {
             left: m.sampleLeft,
             top: m.sampleTop,
             background: 'transparent',
-            border: `${counterMarkerRingPx(m.active)}px solid ${COUNTER_MARKER_WHITE}`,
+            borderWidth: `${counterMarkerRingPx(m.active)}px`,
+            borderStyle: 'solid',
+            borderColor: COUNTER_MARKER_CHROME,
             width: `${counterMarkerSizePx(m.active)}px`,
             height: `${counterMarkerSizePx(m.active)}px`,
             borderRadius: '50%',
@@ -970,12 +974,13 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 
 /* Teleported markers — fixed so overview translateY / parent overflow cannot crop them. */
 .pr-overview-value-dot--sample {
+  border-color: var(--pr-counter-marker, #fff);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 .pr-overview-value-dot--hold {
-  /* White 1px ring around the opaque series-colored hold disc. */
-  box-shadow: 0 0 0 1px #fff;
+  /* Theme 1px ring around the opaque series-colored hold disc. */
+  box-shadow: 0 0 0 1px var(--pr-counter-marker, #fff);
 }
 
 .pr-overview-value-dot.is-active {
@@ -984,5 +989,6 @@ const markerSets = computed((): OverviewMarkerSet[] => {
 
 .pr-overview-hover-link {
   pointer-events: none;
+  border-top-color: var(--pr-counter-marker, #fff);
 }
 </style>

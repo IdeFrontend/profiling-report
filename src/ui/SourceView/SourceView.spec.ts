@@ -463,6 +463,8 @@ describe('SourceView', () => {
     expect(wrapper.findAll('[data-testid="source-workspace-hint"]')).toHaveLength(1);
     expect(wrapper.find('.pr-sudu-pane__code [data-testid="source-workspace-hint"]').exists()).toBe(false);
     expect(button.text()).toBe(t('sourceImport'));
+    const icon = button.get('.pr-source-view__workspace-icon');
+    expect(icon.element.tagName).not.toBe('IMG');
     await button.trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
     wrapper.unmount();
@@ -473,6 +475,9 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*color:\s*var\(--pr-src-label/);
     expect(pill).toMatch(/\.pr-source-view__field\s*\{[^}]*color:\s*var\(--pr-src-label/);
     expect(metrics).toMatch(/\.pr-src-metrics__table th\s*\{[^}]*color:\s*var\(--pr-src-label/);
+    expect(src).toMatch(
+      /\.pr-source-view__workspace-icon\s*\{[^}]*background-color:\s*currentColor[^}]*mask(?:-image)?:/,
+    );
   });
 
   it('a load error clears the stale source caret and document row', async () => {
@@ -2142,6 +2147,12 @@ describe('SourceView', () => {
     expect(menu()).not.toBeNull();
     expect(button.attributes('aria-expanded')).toBe('true');
     wrapper.unmount();
+
+    const pill = (await import('./SourcePillSelect.vue?raw')).default as string;
+    // Light `.pr-block-pill` restates a filled triangle; Source pills keep the stroke chevron.
+    expect(pill).toMatch(
+      /\.pr-root\[data-theme='light'\]\s+\.pr-source-view__select\.pr-block-pill\s*\{[^}]*background-image:\s*none/,
+    );
   });
 
   it('PR-SOURCE-020: search reuses the timeline control; clear does not widen it', async () => {

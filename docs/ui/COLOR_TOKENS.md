@@ -44,6 +44,7 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-surface-hover` | `#424242` | `#F3F3F3` | Hover / active-item fill on raised chrome (e.g. `ContextMenu`) |
 | `--pr-lane-fill` | `#1F1F1F` | `#F3F3F3` | Swimlane / gutter row fill (canvas + DOM) — same grey as shell |
 | `--pr-lane-hover` | `#363636` | `#FFFFFF` | Hovered lane row (AC-07); light lifts toward white |
+| `--pr-counter-marker` | `#FFFFFF` | `#191919` | OverviewCharts / CounterTrack hover sample outline, hold 1px ring, and stem — light flips so the chrome stays visible on F3 / white lanes |
 | `--pr-lane-divider` | `#3A3A3A` | `rgba(0,0,0,0.04)` | Swimlane / gutter lane and Card-spacer 1px top and bottom edges |
 | `--pr-chevron` | `#A8A8A8` | `#777777` | Disclosure carets (Card / folder) |
 | `--pr-card-header-fill` | `#2A2A2A` | `#FFFFFF` | Card / PipeTrace / overview header strip (1230 顶部) |

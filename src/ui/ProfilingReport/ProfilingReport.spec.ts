@@ -4405,6 +4405,8 @@ describe('ProfilingReport scaffold', () => {
     expect(lightBlock).toMatch(/--pr-card-header-fill:\s*#ffffff/i);
     expect(lightBlock).toMatch(/--pr-card-header-text:\s*#191919/i);
     expect(darkBlock).toMatch(/--pr-card-header-fill:\s*#2a2a2a/i);
+    expect(darkBlock).toMatch(/--pr-counter-marker:\s*#ffffff/i);
+    expect(lightBlock).toMatch(/--pr-counter-marker:\s*#191919/i);
     expect(lightBlock).toMatch(/--pr-gutter-name:\s*#191919/i);
     expect(lightBlock).toMatch(/--pr-gutter-util-pct:\s*#777777/i);
     expect(lightBlock).toMatch(/--pr-view-tab:\s*#777777/i);
