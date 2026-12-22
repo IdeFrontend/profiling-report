@@ -2835,15 +2835,14 @@ describe('StatsAside', () => {
     expect(actions.findAll('button').map((b) => b.attributes('data-testid')))
       .toEqual(['cannbot-memory', 'cannbot-memory-reference']);
     // The bar's 全屏 is the aside's only fullscreen control (MemoryTopologyPanel PR-MEMTOP-014);
-    // it sits inside the panel, after the zoom controls, and only when the aside asks for it.
+    // it sits beside the zoom pill, and only when the aside asks for it.
     const bar = withTopo.get('[data-testid="topology-controls"]');
     expect(bar.findAll('button').map((b) => b.attributes('data-testid'))).toEqual([
       'topology-zoom-out',
       'topology-zoom-in',
       'topology-zoom-fit',
-      'topology-fullscreen',
     ]);
-    const fullscreen = bar.get('[data-testid="topology-fullscreen"]');
+    const fullscreen = withTopo.get('[data-testid="topology-fullscreen"]');
     expect(fullscreen.find('svg').exists()).toBe(true);
     expect(fullscreen.attributes('aria-label')).toBe('全屏');
 
@@ -3799,14 +3798,19 @@ describe('StatsAside', () => {
     expect(wrapper.text()).toContain('1.50 GB/s');
   });
 
-  it('PR-STATS-025: aside shell is black; roofline / PIPE / topology islands are grey', async () => {
+  it('PR-STATS-025: aside shell is black; roofline / PIPE wrappers are grey; topology card owns its surface', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-aside\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-cards\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
     expect(src).toMatch(/\.pr-card__bar-track\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
+    expect(src).toMatch(/\.pr-panel--pipe\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s);
     expect(src).toMatch(
-      /\.pr-panel--pipe,\s*\.pr-panel--topo\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
+      /\.pr-panel--topo\s*\{[^}]*background:\s*transparent/s,
     );
+    expect(src).toMatch(
+      /\.pr-panel--topo-switcher-only\s*\{[^}]*background:\s*var\(--pr-bg-panel\)/s,
+    );
+    expect(src).toMatch(/\.pr-panel--topo :deep\(\.pr-topo\)\s*\{[^}]*margin-inline:\s*auto/s);
   });
 
   it('PR-STATS-028: orange top wash sits under the header inside the aside', async () => {

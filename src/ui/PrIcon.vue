@@ -12,6 +12,7 @@ export type PrIconName =
   | 'search'
   | 'zoom-in'
   | 'zoom-out'
+  | 'topology-fit'
   | 'stats'
   | 'measure'
   | 'display-config'
@@ -67,6 +68,11 @@ defineProps<{ name: PrIconName }>();
 .pr-icon--zoom-out {
   -webkit-mask-image: url('./icons/zoom-out.svg');
   mask-image: url('./icons/zoom-out.svg');
+}
+
+.pr-icon--topology-fit {
+  -webkit-mask-image: url('./icons/topology-fit.svg');
+  mask-image: url('./icons/topology-fit.svg');
 }
 
 .pr-icon--stats {

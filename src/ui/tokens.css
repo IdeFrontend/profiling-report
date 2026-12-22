@@ -204,8 +204,8 @@
    * Memory topology chrome (MemoryTopologyPanel + fullscreen overlay).
    * Panel surface uses `--pr-bg-panel`. SVG artboard remaps at runtime for light (#395).
    */
-  /* Zoom strip / fullscreen chip: 930 screenshot pixels (#0DFFFFFF over panel → #313131). */
-  --pr-topo-bar: #313131;
+  /* Zoom strip / fullscreen chip: design glass fills rgba(255, 255, 255, 0.05). */
+  --pr-topo-bar: rgba(255, 255, 255, 0.05);
   --pr-topo-bar-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
   --pr-topo-bar-ink: #b3b3b3;
   --pr-topo-bar-ink-hover: #ffffff;

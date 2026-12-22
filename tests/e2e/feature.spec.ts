@@ -1775,9 +1775,10 @@ test('PR-E2E-024: PIPE comparison keeps one bar with the baseline delta; details
 
 /** The unit-control badge rule (PR-MEMTOP-027): every control badge is the same white circle,
  *  the confirmed 4.7-unit size enlarged by one third (× 4/3), centred on its value's x and
- *  hanging `6.6` units below the value's centre (the 5.6 pitch dropped 1 more). */
+ *  hanging below the value's centre on the fitted `12`-unit row pitch (`≤ 12` when a shallow
+ *  box shrinks the stack, PR-MEMTOP-031). */
 const TOPO_BADGE_SIZE = (4.7 * 4) / 3;
-const TOPO_BADGE_PITCH = 6.6;
+const TOPO_BADGE_MAX_PITCH = 12;
 
 test('PR-E2E-026: multiple comparison rows paint only the first inline; hover lists every baseline', async ({ page }) => {
   await page.goto('/?fixture=vector_muladd');
@@ -2133,11 +2134,12 @@ test('PR-E2E-025: memory topology node percentages paint in-place baseline badge
   // sample carries the six in-box unit controls plus the L2 peak.
   expect(geometry.badges).toHaveLength(7);
   for (const b of geometry.badges) {
-    // (a) ONE control badge size, centred under the value at the fixed 5.6 pitch.
+    // (a) ONE control badge size, centred under the value on the fitted row pitch.
     expect(b.diameterChrome, `badge ${b.id} circle diameter`).toBeCloseTo(TOPO_BADGE_SIZE, 1);
-    expect(b.badgeCentreChrome, `badge ${b.id} centre below the value`).toBeCloseTo(
-      b.valueYAttr + TOPO_BADGE_PITCH,
-      1,
+    const badgePitch = b.badgeCentreChrome - b.valueYAttr;
+    expect(badgePitch, `badge ${b.id} centre below the value`).toBeGreaterThan(0);
+    expect(badgePitch, `badge ${b.id} fitted row pitch`).toBeLessThanOrEqual(
+      TOPO_BADGE_MAX_PITCH + 0.05,
     );
     expect(Math.abs(b.centreX - b.valueX), `badge ${b.id} centred on its value`).toBeLessThanOrEqual(
       0.8 * geometry.scale,

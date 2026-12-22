@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * PR-MEMTOP-013's geometry, which no unit test can reach: jsdom has no layout, so the ratio of the
@@ -6,12 +6,14 @@ import { test, expect, type Locator } from '@playwright/test';
  *
  * The panel renders in two hosts with different pixel budgets — the stacked aside (a box that
  * already has the chrome's ratio) and the wide fullscreen overlay — and the invariant has to hold in
- * both: the *drawing* keeps 448:423, the fitted scale fills the box it was given, and the scroll
+ * both: the visible *drawing* keeps 416:391, the fitted scale fills the box it was given, and the scroll
  * range covers exactly the diagram's own overflow rather than empty stage.
  */
 
-const CHROME_W = 448;
-const CHROME_H = 423;
+const VIEW_X = 16;
+const VIEW_Y = 16;
+const CHROME_W = 416;
+const CHROME_H = 391;
 /** `scrollWidth` reports an integer, and the diagram's own edges land on fractions. */
 const SLOP = 2;
 
@@ -31,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 /**
- * The diagram's on-screen rectangle, mapped from chrome units (0,0)–(448,423) through the `svg`'s own
+ * The diagram's on-screen rectangle, mapped from visible viewBox units (16,16)–(432,407) through the `svg`'s own
  * CTM — the *drawing*, not the `svg` element around it, which letterboxes under
  * `preserveAspectRatio` when the element and the viewBox disagree.
  */
@@ -45,8 +47,8 @@ async function probe(panel: Locator) {
       x: ctm.a * x + ctm.c * y + ctm.e,
       y: ctm.b * x + ctm.d * y + ctm.f,
     });
-    const tl = map(0, 0);
-    const br = map(chrome.w, chrome.h);
+    const tl = map(chrome.x, chrome.y);
+    const br = map(chrome.x + chrome.w, chrome.y + chrome.h);
     // Frame is the stable fit box (PR-MEMTOP-013b); the scrollport's border box matches it, but
     // classic bars shrink only `clientWidth` / `clientHeight`.
     const box = frame.getBoundingClientRect();
@@ -75,13 +77,21 @@ async function probe(panel: Locator) {
       gutterX: Math.round(box.width - viewport.clientWidth),
       gutterY: Math.round(box.height - viewport.clientHeight),
     };
-  }, { w: CHROME_W, h: CHROME_H, slop: SLOP });
+  }, { x: VIEW_X, y: VIEW_Y, w: CHROME_W, h: CHROME_H, slop: SLOP });
 }
 
 const barBackground = (panel: Locator) =>
-  panel.evaluate(
-    (root) => getComputedStyle(root.querySelector('.pr-topo__bar')!).backgroundColor,
-  );
+  panel.evaluate((root) => {
+    const raw = getComputedStyle(root.querySelector('.pr-topo__bar')!).backgroundColor;
+    const bg = /^rgba?\(([^)]+)\)$/.exec(raw)?.[1].split(',').map(Number);
+    if (!bg || bg.length < 4 || bg[3] === 1) return raw;
+    const card = /^rgba?\(([^)]+)\)$/.exec(getComputedStyle(root).backgroundColor)?.[1]
+      .split(',')
+      .map(Number);
+    if (!card || card.length < 3) return raw;
+    const mix = (top: number, under: number) => Math.round(top * bg[3]! + under * (1 - bg[3]!));
+    return `rgb(${mix(bg[0]!, card[0]!)}, ${mix(bg[1]!, card[1]!)}, ${mix(bg[2]!, card[2]!)})`;
+  });
 
 /**
  * A ladder step is tweened (PR-MEMTOP-019), so a probe of the diagram's geometry is only the
@@ -99,14 +109,20 @@ async function stepZoom(panel: Locator, control: 'in' | 'out' | 'fit'): Promise<
   await expect(panel).toHaveAttribute('data-topo-zoom-animating', 'false');
 }
 
+/** The sample fixture parses in the background; wait for the playground shell and the panel. */
+async function openSampleTopology(page: Page): Promise<Locator> {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/?fixture=sample&renderer=canvas');
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 15_000 });
+  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
+  await expect(aside).toBeVisible({ timeout: 30_000 });
+  return aside;
+}
+
 test('PR-MEMTOP-013: each host fits the diagram, and pans it by its own overflow', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
-  await expect(aside).toBeVisible();
+  const aside = await openSampleTopology(page);
 
   // Fitted: the drawing is the chrome's ratio, it fills the box it was given, and the box is not a
   // scroll container at all (PR-MEMTOP-015's stray-scrollbar rule).
@@ -187,12 +203,9 @@ test('PR-MEMTOP-013: each host fits the diagram, and pans it by its own overflow
 test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops 全屏', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
-  await expect(aside).toBeVisible();
-  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131`).
+  const aside = await openSampleTopology(page);
+  await expect(aside.getByTestId('topology-controls')).toBeVisible();
+  // Screenshot fill for 缩放控件 (`--pr-topo-bar` `#313131` composites the design glass).
   expect(await barBackground(aside)).toBe('rgb(49, 49, 49)');
   await expect(aside.getByTestId('topology-fullscreen')).toBeVisible();
 
@@ -201,6 +214,7 @@ test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops �
     '[data-testid="topology-fullscreen-overlay"] [data-testid="memory-topology-panel"]',
   );
   await expect(overlay).toBeVisible();
+  await expect(overlay.getByTestId('topology-controls')).toBeVisible();
   // Overlay 缩放控件 paints `--pr-topo-fs-bar` `#262626`; 全屏 is omitted (already full).
   expect(await barBackground(overlay)).toBe('rgb(38, 38, 38)');
   await expect(overlay.getByTestId('topology-fullscreen')).toHaveCount(0);
@@ -216,14 +230,11 @@ test('PR-MEMTOP-014: the overlay uses the fullscreen zoom strip fill and drops �
 test('PR-MEMTOP-018: a zoom step keeps the middle on the same part of the drawing', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
+  const aside = await openSampleTopology(page);
   const viewport = aside.getByTestId('topology-viewport');
   await expect(viewport).toBeVisible();
 
-  /** The drawing's own point under the middle of the visible box, in the chrome's 448×423 units.
+  /** The drawing's own point under the middle of the visible box, in the visible viewBox units.
    *  Measured from the box's `clientWidth` because that is the visible width on a platform whose
    *  bars reserve a gutter, while the border box also counts the band they reserved. */
   const middle = () =>
@@ -341,10 +352,7 @@ test('PR-MEMTOP-018: a zoom step keeps the middle on the same part of the drawin
  * handler at all, that the grab cursor follows the gesture, and that 100% is not draggable.
  */
 test('PR-MEMTOP-017: dragging the zoomed diagram pans it', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
+  const aside = await openSampleTopology(page);
   const viewport = aside.getByTestId('topology-viewport');
   await expect(viewport).toBeVisible();
 
@@ -408,11 +416,8 @@ test('PR-MEMTOP-017: dragging the zoomed diagram pans it', async ({ page }) => {
  * same switch), which is where the press of a thumb would otherwise fight the drag.
  */
 test('PR-MEMTOP-017: a press on a reserved scrollbar gutter does not pan', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
+  const aside = await openSampleTopology(page);
   await page.addStyleTag({ content: '.pr-topo__viewport--pannable { scrollbar-gutter: stable; }' });
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
   const viewport = aside.getByTestId('topology-viewport');
   await expect(viewport).toBeVisible();
   for (let i = 0; i < 3; i++) await stepZoom(aside, 'in');
@@ -454,10 +459,7 @@ test('PR-MEMTOP-017: a press on a reserved scrollbar gutter does not pan', async
 test('PR-MEMTOP-019: a ladder step contracts the bar at once and tweens the drawing', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto('/?fixture=sample&renderer=canvas');
-
-  const aside = page.locator('[data-testid="stats-topology"] [data-testid="memory-topology-panel"]');
+  const aside = await openSampleTopology(page);
   const viewport = aside.getByTestId('topology-viewport');
   await expect(viewport).toBeVisible();
 

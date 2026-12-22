@@ -2490,6 +2490,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
           <div
             v-if="showTopology || isArchDiagram"
             class="pr-panel pr-panel--topo"
+            :class="{ 'pr-panel--topo-switcher-only': isArchDiagram && !showTopology }"
           >
             <div
               v-if="isArchDiagram"
@@ -3635,17 +3636,31 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   color: var(--pr-text, #ffffff);
 }
 
-.pr-panel--pipe,
-.pr-panel--topo {
+.pr-panel--pipe {
   background: var(--pr-bg-panel);
   border: 1px solid var(--pr-card-stroke, transparent);
   box-shadow: var(--pr-card-shadow, none);
   border-radius: 8px;
+  padding: 12px 10px 10px;
+}
+
+.pr-panel--topo {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  padding: 0;
+}
+
+.pr-panel--topo-switcher-only {
+  background: var(--pr-bg-panel);
+  border: 1px solid var(--pr-card-stroke, transparent);
+  box-shadow: var(--pr-card-shadow, none);
   padding: 10px;
 }
 
-.pr-panel--pipe {
-  padding: 12px 10px 10px;
+.pr-panel--topo :deep(.pr-topo) {
+  margin-inline: auto;
 }
 
 .pr-pipe-block {
