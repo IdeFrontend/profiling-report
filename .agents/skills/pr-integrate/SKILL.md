@@ -306,11 +306,14 @@ Wait until GitHub checks on the pull request head are complete and green. If a r
 git fetch origin <branch> master \
   && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)" \
   && git merge-base --is-ancestor origin/master HEAD \
-  && gh pr checks <n> \
+  && gh pr checks <n> --watch \
+  && git fetch origin <branch> master \
+  && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)" \
+  && git merge-base --is-ancestor origin/master HEAD \
   && gh pr merge <n> --merge
 ```
 
-`gh pr checks` must exit 0. If the block fails, stop the skill. Do not return to step 1 or step 2 unless a rebase in this step hand-resolved a path, which already returned above.
+`gh pr checks` exits 8 while checks are still pending, so the merge gate uses `--watch` and waits until they finish. `--watch` must exit 0. If checks fail, stop and do not merge. After the wait, fetch again: if `HEAD` no longer equals `origin/<branch>`, or `origin/master` is no longer an ancestor of `HEAD`, do not merge. When `origin/master` moved, start this step again. If the block fails for another reason, stop the skill. Do not return to step 1 or step 2 unless a rebase in this step hand-resolved a path, which already returned above.
 
 When the merge succeeds, tell the user the `master` SHA (`git fetch origin master && git rev-parse origin/master`), the commit subjects now on `master`, and the pull request URL. GitHub marks the pull request **Merged**. If it is still open, say so. Do not mark it closed through a “closed without merging” status. When the block fails, say that `master` was not updated.
 
