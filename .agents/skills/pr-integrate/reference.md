@@ -37,7 +37,7 @@ This pass:
 4. Run the tests you touched. When you change TypeScript or Vue, run `npm run lint` and `npm run typecheck` when they are practical; do not add new type errors. When the change can affect spec coverage, also run `npm run check:specs`.
 5. When you changed files, commit with a subject that matches recent master history (`fix: …`, `feat(ui): …`), in English, and push with `git push -u origin HEAD`. When you changed nothing, do not create an empty commit.
 
-Constraints: stay on this branch. Do not open or edit the pull request. Do not merge. Do not edit plan files. Do not commit lockfiles unless a dependency change you made requires it. Do not force-push.
+Constraints: stay on this branch. Do not open or edit the pull request. Do not fast-forward `master`, and do not create a merge commit. Do not edit plan files. Do not commit lockfiles unless a dependency change you made requires it. Do not force-push.
 
 Return:
 - Fixed: file, what was wrong, what you changed, commit SHA. Or "no code changes".
@@ -72,7 +72,7 @@ This pass:
 3. Run quick validation: `npm run lint` and `npm run typecheck` if practical, plus the tests this pass touched.
 4. When you changed files, commit with a subject that matches recent master history (`fix: …`, `feat(ui): …`), in English, and push with `git push -u origin HEAD`. When you changed nothing, do not create an empty commit.
 
-Constraints: stay on this branch. Do not open or edit the pull request. Do not merge. Do not edit plan files. Do not commit lockfiles unless a dependency change you made requires it. Do not force-push.
+Constraints: stay on this branch. Do not open or edit the pull request. Do not fast-forward `master`, and do not create a merge commit. Do not edit plan files. Do not commit lockfiles unless a dependency change you made requires it. Do not force-push.
 
 Return:
 - Fixed: file, what was wrong, what you changed, commit SHA. Or "no code changes".

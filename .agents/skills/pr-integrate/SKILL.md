@@ -3,7 +3,7 @@ name: pr-integrate
 description: >-
   Final integration of a pull request: rebase the branch onto master, then a
   fresh-context review-fix loop until only nits remain, then regroup into a
-  few logical commits, then merge into master with a merge commit. Use when the
+  few logical commits, then fast-forward master to that tip. Use when the
   user asks to integrate a PR, do final integration, review-fix and merge,
   merge into master, or to run the review-fix loop.
   Parameter `review_fix: full | short | off` — configures review-fix loop
@@ -14,7 +14,7 @@ description: >-
 
 Land one pull request on `master` in this order. The prompt for the review subagent and the severity table are in [reference.md](reference.md).
 
-A request that only names the review-fix loop runs the rebase and the review-fix loop, then stops. Regroup and merge run when the user asks to integrate, land, or merge the pull request.
+A request that only names the review-fix loop runs the rebase and the review-fix loop, then stops. Regroup and the fast-forward run when the user asks to integrate, land, or merge the pull request.
 
 ## Review-fix strength
 
@@ -23,29 +23,31 @@ Parameter `review_fix: full | short | off` controls step 2 intensity. Default is
 | Strength | Loop behavior | When to use |
 | --- | --- | --- |
 | **full** | Up to 4 fresh-subagent passes until only nits remain. | Default, including when the caller does not name a strength. |
-| **short** | At most **1** pass. Scope limited to rebase resolutions and regressions vs intent. If that pass adds no commit and leftovers are only nits (or empty), continue to regroup/merge. Prompt variant: [reference.md § Short-pass prompt](reference.md#short-pass-prompt). | Caller names `review_fix: short`. |
-| **off** | Skip step 2 entirely. Proceed directly to regroup (step 3), then merge (step 4). | Caller names `review_fix: off`, and step 1 did not hand-resolve any conflict. |
+| **short** | At most **1** pass. Scope limited to rebase resolutions and regressions vs intent. If that pass adds no commit and leftovers are only nits (or empty), continue to regroup and fast-forward. Prompt variant: [reference.md § Short-pass prompt](reference.md#short-pass-prompt). | Caller names `review_fix: short`. |
+| **off** | Skip step 2 entirely. Proceed directly to regroup (step 3), then fast-forward (step 4). | Caller names `review_fix: off`, and step 1 did not hand-resolve any conflict. |
 
 ### Conflict override
 
 If step 1 hand-resolved any conflict, the effective strength is **at least `short`** — never stay on `off`. A caller that requested `off` is upgraded to `short`.
 
-If step 4 later hand-resolves a conflict, return to step 2 at **at least `short`**.
+If `master` moves during the review-fix loop, or step 4 later finds that `origin/master` is not an ancestor of `HEAD`, rebase onto the new `origin/master`, resolve every conflict, and return to step 2. That return runs the loop again. If the rebase hand-resolved a conflict, the effective strength is at least `short`.
 
 ## Do not
 
-- Merge into any branch other than `master`. The landing branch is `master`.
+- Land on any branch other than `master`. The landing branch is `master`.
 - Force-push `master`.
-- Merge before the original pull request branch is at the commit being merged. GitHub then shows the pull request **Closed** instead of **Merged**.
+- Create a merge commit. Do not run `gh pr merge`. Do not pass `--merge`, `--squash`, or `--rebase`. Landing is a fast-forward of `master` to the reviewed tip.
+- Fast-forward `master` before the original pull request branch is at that same commit. GitHub then shows the pull request **Closed** instead of **Merged**.
 - Resume the review subagent. Each pass is a new general-purpose subagent with a self-contained prompt.
 - Hand the subagent the parent chat, discarded approaches, or a verdict that the diff is already fine.
-- Deploy from the agent. A merge to `master` is what publishes this repository through its normal GitHub and hosting hooks.
+- Deploy from the agent. A fast-forward of `master` is what publishes this repository through its normal GitHub and hosting hooks.
 - Commit lockfile edits the review did not need. A lockfile that is already part of the reviewed tree stays, so the regrouped tip matches that tree.
-- Squash the pull request into one commit during the merge. Step 3 is what makes the history short. Merge with a merge commit.
+- Squash the pull request into one commit when landing. Step 3 is what makes the history short. Fast-forward `master`; do not create a merge commit.
 - Close the pull request with a status call that records “closed without merging”.
 - Start the review-fix loop before step 1 has made `origin/master` an ancestor of `HEAD`. A return from step 4 is the later path back into the loop.
 - Abort a rebase, or stop the skill, because a commit replay stopped on conflicts. Resolve the conflicts and continue the rebase.
-- Merge while GitHub checks on the pull request are pending or red, or while tests for the touched matrix IDs are missing or red.
+- Fast-forward `master` while GitHub checks on the pull request are pending or red, or while tests for the touched matrix IDs are missing or red.
+- Leave the review-fix loop, regroup, or fast-forward while `origin/master` is not an ancestor of `HEAD`. Rebase onto the new `master`, resolve every conflict, and run the review-fix loop again.
 
 ## Scope
 
@@ -56,9 +58,9 @@ The pull request the user names. With no number, use the current branch’s open
 ```
 - [ ] 0. Identify the pull request, fetch origin/master, require a clean tree
 - [ ] 1. Rebase the feature branch onto origin/master, resolve every conflict, and publish that tip before any review
-- [ ] 2. Review-fix loop in a fresh subagent until a pass leaves only nits (a review-only request stops the skill here; the immediate no-commit pass after a step 4 return that restored the pre-rebase tip stops the skill)
+- [ ] 2. Review-fix loop in a fresh subagent until a pass leaves only nits. If `master` moves during the loop, rebase, resolve every conflict, and run the loop again. A review-only request stops the skill here.
 - [ ] 3. Regroup into 3–7 logical commits with the same tip tree, then force-push that tip to the original branch (skip if the user asked only for the loop)
-- [ ] 4. Merge into master with a merge commit after checks are green (skip if the user asked only for the loop)
+- [ ] 4. Fast-forward master after checks are green (skip if the user asked only for the loop). Do not create a merge commit.
 ```
 
 ## Step 0: Identify
@@ -140,7 +142,7 @@ git merge-base --is-ancestor origin/master HEAD \
 
 If that fails, `git reset --hard "$PRE_REBASE"` and stop. A count of 0 means the rebase dropped the feature commits. Do not start the review-fix loop. Do not push.
 
-A finished rebase writes new SHAs. The patch may differ from the pre-rebase patch, including where a conflict was resolved. The review-fix loop reviews this patch. Do not require a range-diff of `=` here. Step 4 merges when `origin/master` is already an ancestor of the reviewed tip, or when a later clean rebase kept the reviewed patch unchanged. A later rebase that needed a hand resolution is published and reviewed again before that merge.
+A finished rebase writes new SHAs. The patch may differ from the pre-rebase patch, including where a conflict was resolved. The review-fix loop reviews this patch. Do not require a range-diff of `=` here. Step 4 fast-forwards `master` only when `origin/master` is still an ancestor of the tip that loop reviewed. If `master` moved after that review started, rebase again, resolve every conflict, and run the review-fix loop again before any fast-forward.
 
 Publish the rebased tip to the original pull request branch before the loop. The review subagent pushes with a fast-forward, so the remote branch has to already be this tip. Lease against the pre-rebase remote tip. This push is required for a review-only request too. It does not push `master`.
 
@@ -158,15 +160,23 @@ When this step did not rebase, skip the force-push. Still require `HEAD` to equa
 
 Write the intent brief from the pull request body and the commit subjects now on `HEAD`: what the user should be able to do when this is on `master`, and which behaviors are deliberate. Keep it under fifteen lines. Rebase resolutions stay in their own prompt field.
 
+## Master moved during review
+
+`master` can move while the review-fix loop is running. Fetch `origin/master` before the first pass, before each later pass, and before leaving this step. If `origin/master` is already an ancestor of `HEAD`, continue the loop.
+
+If it is not an ancestor, do not start the next pass on the old base. Rebase onto the new `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with the step 1 force-with-lease. Then run this review-fix loop again from a fresh pass. A clean rebase still runs that loop: the commits that landed on `master` were outside the diff the earlier passes reviewed. A range-diff of `=` does not skip it. If the rebase hand-resolved a conflict, name those resolutions in the next prompt, and keep the effective strength at least `short`.
+
+If that rebase drops the feature commits, restore the pre-rebase tip and stop. Do not regroup, and do not fast-forward `master`, until the loop that follows the rebase leaves only nits.
+
 ## Step 2: Review-fix loop
 
-Start this step after step 1, with `origin/master` an ancestor of `HEAD`. A return from step 4 is the exception. When that return published a hand-resolved rebase, this pass reviews that tip. When that return restored the pre-rebase tip, item 4 below stops the skill if the pass adds no commit.
+Start this step after step 1, with `origin/master` an ancestor of `HEAD`. A return because `master` moved publishes the rebased tip first, and this loop reviews that tip.
 
-Determine the effective strength from the Review-fix strength section. Record whether step 1 hand-resolved any conflict — if so, the effective strength is at least `short` (never `off`).
+Determine the effective strength from the Review-fix strength section. Record whether step 1 hand-resolved any conflict — if so, the effective strength is at least `short` (never `off`). Before the first pass, fetch `origin/master`. If it moved, take the rebase in **Master moved during review** before that pass.
 
 ### Strength: off
 
-When the effective strength is `off`, skip this step entirely. Proceed directly to step 3. The caller named `off`, and step 1 did not hand-resolve any conflict.
+When the effective strength is `off`, skip the passes. Fetch `origin/master`. If it is not an ancestor of `HEAD`, rebase and run the review-fix loop as **Master moved during review** describes, at least at `short` when that rebase hand-resolved a conflict. Otherwise proceed to step 3. The caller named `off`, and step 1 did not hand-resolve any conflict.
 
 ### Strength: short
 
@@ -175,8 +185,9 @@ When the effective strength is `short`, run **at most 1 pass** with the short-pa
 1. Start a **new** general-purpose subagent (`run_in_background: false`). Do not set `resume`. Paste the short-pass prompt from [reference.md](reference.md), filled in. Include the intent brief, the base, the branch, and any rebase resolutions from step 1.
 2. Wait for it. Read the commits it added (`git show`) and its list of leftover items.
 3. Classify leftovers with the table in [reference.md](reference.md). The parent's classification wins when it disagrees with the subagent's tag.
-4. If the pass **adds no commit** and leftovers are only nits (or empty), stop the loop. Stop the skill if the user asked only for the review-fix loop. Continue to step 3 if the user asked to integrate, land, or merge.
-5. If the pass fixed something or a must-fix remains, **do not start another pass**. If must-fix remains, stop the skill and report it. Do not regroup or merge.
+4. After the pass, fetch `origin/master`. If it is not an ancestor of `HEAD`, rebase and restart this loop as **Master moved during review** describes. Do not stop the loop, regroup, or fast-forward on the old base.
+5. If the pass **adds no commit** and leftovers are only nits (or empty), stop the loop. Stop the skill if the user asked only for the review-fix loop. Continue to step 3 if the user asked to integrate, land, or merge.
+6. If the pass fixed something or a must-fix remains, **do not start another pass**. If must-fix remains, stop the skill and report it. Do not regroup or fast-forward.
 
 ### Strength: full (default)
 
@@ -185,15 +196,15 @@ Repeat up to four times.
 1. Start a **new** general-purpose subagent (`run_in_background: false`). Do not set `resume`. Do not use the bugbot or security-review subagents for this loop. Paste the prompt from [reference.md](reference.md), filled in. Include the intent brief, the base, the branch, any rebase resolutions from step 1 or step 4, and — from pass 2 on — the SHAs and one-line fixes from earlier passes, as facts to re-check.
 2. Wait for it. Read the commits it added (`git show`) and its list of leftover items.
 3. Classify leftovers with the table in [reference.md](reference.md). The parent’s classification wins when it disagrees with the subagent’s tag.
-4. If a pass **adds no commit** and it is the pass that immediately follows a step 4 return which restored the pre-rebase tip, stop the skill. Report why step 4 returned and the leftovers. Do not start another pass, regroup, or merge. A step 4 return that published a hand-resolved rebase does not use this stop. A pass that then adds no commit and leaves only nits continues to step 3.
+4. After the pass, fetch `origin/master`. If it is not an ancestor of `HEAD`, rebase and restart this loop as **Master moved during review** describes. Do not apply item 5 or item 6 on the old base.
 5. Otherwise, when a pass **adds no commit** and every leftover is a nit, stop the loop. Stop the skill if the user asked only for the review-fix loop. Continue to step 3 if the user asked to integrate, land, or merge.
-6. When a pass fixes something, or a must-fix was missed or mistagged, start the next pass from scratch. Name the missed bug in the prompt. Do not do this when item 4 stopped the skill. The parent does not edit the product code during the loop unless the same must-fix survives two passes; then the parent fixes that one item, commits, pushes, and runs one more fresh pass.
+6. When a pass fixes something, or a must-fix was missed or mistagged, start the next pass from scratch. Name the missed bug in the prompt. Before that pass, fetch `origin/master` and rebase first if it moved. The parent does not edit the product code during the loop unless the same must-fix survives two passes; then the parent fixes that one item, commits, pushes, and runs one more fresh pass.
 
-After four passes, any remaining must-fix stops the skill. Report it. Do not regroup or merge.
+After four passes, any remaining must-fix stops the skill. Report it. Do not regroup or fast-forward. A restart because `master` moved starts a new loop and a new count of four passes.
 
-### Step 4 return
+### Return after master moved
 
-A return from step 4 starts this loop again at **at least `short`** strength — never `off`. If step 4 hand-resolved a conflict, return at `short` even if the original strength was `off`. A pass that then commits a fix stays in the loop. A later pass that adds no commit and leaves only nits continues to step 3 when the user asked to integrate, land, or merge, including after a published hand-resolved rebase. The restored-tip return is the case item 4 stops.
+A return because `master` moved starts this loop again. Keep the strength already in force, except never `off`, and use at least `short` when the rebase hand-resolved a conflict. A pass that then commits a fix stays in the loop. A later pass that adds no commit and leaves only nits continues to step 3 when the user asked to integrate, land, or merge. Before that continue, fetch `origin/master` again. If `master` moved during this loop too, rebase and run the loop again.
 
 ## Step 3: Regroup commits
 
@@ -209,7 +220,7 @@ PARENT=$(git merge-base HEAD origin/master)
 
 If `git merge-base` fails, stop. Do not guess a parent.
 
-`PARENT` is the `master` commit the reviewed tip already contains. It is `origin/master` when that ref is an ancestor of `HEAD`, and the fork point when `master` has moved. Soft-reset onto `PARENT`, not onto a newer `origin/master`. A soft reset onto a `master` commit that `HEAD` does not contain keeps the old tree and drops the newer `master` changes. Merging that result publishes the drop. Do not rebase in this step. Step 1 already put this branch on `origin/master` before review. A rebase here changes the reviewed tree. If `origin/master` moved during the loop, step 4 rebases after this tree is preserved. A clean replay merges only when that replay kept the feature patch unchanged. A conflict that the step 4 rebase hand-resolves is published on the feature branch and returns to step 2 before any merge. That merge is a later step 4, after the review leaves only nits. A step 1 resolution does not return this step to review and does not block that merge.
+`PARENT` is the `master` commit the reviewed tip already contains. Fetch `origin/master` before the reset. If `origin/master` is not an ancestor of `HEAD`, do not regroup. Rebase, resolve every conflict, and return to step 2 as **Master moved during review** describes. After that loop leaves only nits, start this step again. When `origin/master` is an ancestor of `HEAD`, `PARENT` is `origin/master`. Soft-reset onto `PARENT`. A soft reset onto a `master` commit that `HEAD` does not contain keeps the old tree and drops the newer `master` changes. Fast-forwarding that result publishes the drop. Do not rebase inside the regroup itself. A rebase changes the reviewed tree, so it belongs in the step that then runs the review-fix loop again.
 
 Read `git diff --name-status origin/master...HEAD` and split the paths into logical groups:
 
@@ -236,7 +247,7 @@ If the test fails, `git reset --hard "$REVIEWED"` and stop. Do not push.
 
 Commit subjects follow recent `master` history (`fix(ui): …`, `feat: …`) and stay English. Do not put Han characters in a commit subject. Add a body line only when the subject does not say why. Do not add a `Co-authored-by` trailer; the commit hook adds it.
 
-Force-push that tip to the original pull request branch before any merge. GitHub marks the pull request **Merged** only when this branch’s head commit is the commit that lands on `master`. Merging while the pull request head is still the old history can leave the pull request **Closed** instead of **Merged**.
+Force-push that tip to the original pull request branch before any fast-forward. GitHub marks the pull request **Merged** only when this branch’s head commit is the commit that lands on `master`. Fast-forwarding while the pull request head is still the old history can leave the pull request **Closed** instead of **Merged**.
 
 Force-with-lease is the force-push. It is allowed only on the original feature branch, against the tip recorded above:
 
@@ -248,59 +259,19 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)"
 
 If the push is rejected or the SHAs differ, `git reset --hard "$REVIEWED"` and stop. Do not run step 4, and do not push the feature branch without the lease. A rejected lease means the remote feature branch is not the tip this regroup started from.
 
-Update the pull request body so the summary matches the new commits, and only after that push succeeds. Leave the draft state as it was. Do not merge until `origin/<branch>` is this tip.
+Update the pull request body so the summary matches the new commits, and only after that push succeeds. Leave the draft state as it was. Do not fast-forward `master` until `origin/<branch>` is this tip.
 
-## Step 4: Merge into master
+## Step 4: Fast-forward master
 
 Fetch `origin/master` again. Stay on the feature branch.
 
-Run `git merge-base --is-ancestor origin/master HEAD`. Exit 0 means `origin/master` is already an ancestor of `HEAD`; skip the rebase. Exit 1 means it is not. Any other exit means stop.
+Run `git merge-base --is-ancestor origin/master HEAD`. Exit 0 means `origin/master` is already an ancestor of `HEAD`. Exit 1 means `master` moved. Any other exit means stop.
 
-On exit 1, rebase onto `origin/master` before the merge. Record the regrouped tip first:
+On exit 1, do not fast-forward. Rebase onto `origin/master` with the conflict rules in step 1. Resolve every conflict. Do not abort the rebase. Publish the rebased tip with the step 1 force-with-lease, then return to step 2 and run the review-fix loop again. A clean rebase returns too: the new `master` commits were not in the diff that loop already reviewed. Do not fast-forward from that rebased tip in this step. After the later loop leaves only nits, regroup again, then start this step again.
 
-```bash
-TIP=$(git rev-parse HEAD)
-BASE=$(git merge-base HEAD origin/master)
-```
+Fast-forward only when `origin/master` is an ancestor of the feature branch and `HEAD` equals `origin/<branch>`. Stay on the feature branch. Do not check out local `master` and push that branch. `git pull --ff-only` can succeed from a local `master` that is already ahead, and a later `git push origin master` then publishes commits this skill did not review. Push the feature tip with a non-force refspec. Do not add `--force` or a leading `+` on the `master` push. Do not run `gh pr merge`. Do not create a merge commit.
 
-If `git merge-base` fails, stop. Do not rebase.
-
-```bash
-git rebase origin/master
-```
-
-A non-zero exit that stops on conflicts is the start of resolution, not a failed rebase. Resolve every conflict with the rules in step 1. Before `git rebase --continue`, run the step 1 empty-replay check. Do not continue while the index matches `HEAD` and the feature change is missing. Skip an empty replay only when that feature change is already in `HEAD`. When the resolution dropped the feature change, put that change back and continue, as step 1 describes. `git rebase --continue` drops an empty replay without saying the commit is empty. Repeat until `git status` shows no rebase in progress and no unmerged paths. Do not `git rebase --abort` because of a conflict. Do not `git reset --hard` while the rebase is in progress. Remember only the paths this rebase hand-resolved. A step 1 resolution is not in that set.
-
-When the rebase has finished, compare the feature patch:
-
-```bash
-git --no-pager range-diff "$BASE".."$TIP" origin/master..HEAD
-```
-
-Paths this rebase hand-resolved mean the patch differs because the resolution kept both sides. Do not require `=` for that rebase. Do not `git reset --hard "$TIP"`. Do not merge from this tip. Publish it with the force-push below, and return to step 2 only after that push. After that review leaves only nits, a later step 4 can merge. Name the resolutions in that prompt. A step 1 resolution is not one of those paths and does not take this return.
-
-When this rebase hand-resolved no path, continue only when that command exits 0 and every commit line has `=` between the two short SHAs. An unchanged patch still prints one such line per commit; do not look for empty output.
-
-Any other result when this rebase hand-resolved no path means the patch changed: a `<`, `>`, or `!` between the short SHAs, or a non-zero exit. An empty range makes `git range-diff` fail because the rebase dropped the feature commits. If a rebase is still in progress, finish it with the rules above. Do not abort it. If that finish hand-resolved a path, take the hand-resolved path. If it hand-resolved no path, run the range-diff again. When the rebase has finished, this rebase hand-resolved no path, and the range-diff is not all `=`, restore the regrouped tip with `git reset --hard "$TIP"`. Return to step 2. Do not push the feature branch, and do not merge. If the pass that follows adds no commit, stop the skill as step 2 describes.
-
-A finished rebase writes new SHAs. The original branch still has the pre-rebase tip from step 3, so force-push this rebased tip there before merging. Lease against that pre-rebase remote tip (`origin/<branch>` after step 3). If the push is rejected, `git reset --hard "$TIP"` and stop. Do not merge.
-
-```bash
-PR_TIP=$(git rev-parse "origin/<branch>")
-git push --force-with-lease="refs/heads/<branch>:$PR_TIP" origin HEAD:<branch>
-git fetch origin <branch>
-test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)"
-```
-
-Skip this second force-push when this step did not rebase: step 3 already published this same commit. Still require `HEAD` and `origin/<branch>` to be equal before the merge. If they differ, stop. Do not merge a commit the pull request branch does not have.
-
-After this step force-pushes a rebase it hand-resolved, stop this step and return to step 2. Do not merge that tip yet. A hand resolution from step 1 was already reviewed and is not this stop.
-
-Merge only when `origin/master` is an ancestor of the feature branch, `HEAD` equals `origin/<branch>`, this step's rebase hand-resolved no path, and, if this step rebased, the range-diff was all `=` and the second force-push succeeded. A hand resolution from step 1 does not block this merge; that resolution was already reviewed. Stay on the feature branch.
-
-Do not check out local `master` and push that branch. Do not push `master` with a fast-forward of the feature tip. Recent `master` history lands pull requests with a merge commit (`Merge pull request #<n>`). Use GitHub’s merge commit. Do not pass `--squash` or `--rebase`. Do not add `--force` on any `master` push.
-
-Wait until GitHub checks on the pull request head are complete and green. If a required check is pending, wait for it. If a required check failed, or tests for the touched matrix IDs are missing or red, stop and do not merge.
+Wait until GitHub checks on the pull request head are complete and green. If a check is pending, wait for it. If a check failed, or tests for the touched matrix IDs are missing or red, stop and do not fast-forward.
 
 ```bash
 git fetch origin <branch> master \
@@ -310,15 +281,15 @@ git fetch origin <branch> master \
   && git fetch origin <branch> master \
   && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/<branch>)" \
   && git merge-base --is-ancestor origin/master HEAD \
-  && gh pr merge <n> --merge
+  && git push origin HEAD:master
 ```
 
-`gh pr checks` exits 8 while checks are still pending, so the merge gate uses `--watch` and waits until they finish. `--watch` must exit 0. If checks fail, stop and do not merge. After the wait, fetch again: if `HEAD` no longer equals `origin/<branch>`, or `origin/master` is no longer an ancestor of `HEAD`, do not merge. When `origin/master` moved, start this step again. If the block fails for another reason, stop the skill. Do not return to step 1 or step 2 unless a rebase in this step hand-resolved a path, which already returned above.
+`gh pr checks` exits 8 while checks are still pending, so the gate uses `--watch` and waits until they finish. `--watch` must exit 0. If checks fail, stop and do not fast-forward. After the wait, fetch again. If `HEAD` no longer equals `origin/<branch>`, stop. If `origin/master` is no longer an ancestor of `HEAD`, do not push. Rebase, resolve every conflict, publish the tip, and return to step 2 so the review-fix loop runs again. If the push is rejected, or the block fails for another reason, stop the skill and say that `master` was not updated. Do not fall back to `gh pr merge`, and do not create a merge commit.
 
-When the merge succeeds, tell the user the `master` SHA (`git fetch origin master && git rev-parse origin/master`), the commit subjects now on `master`, and the pull request URL. GitHub marks the pull request **Merged**. If it is still open, say so. Do not mark it closed through a “closed without merging” status. When the block fails, say that `master` was not updated.
+When the fast-forward succeeds, tell the user the `master` SHA (`git fetch origin master && git rev-parse origin/master`), the commit subjects now on `master`, and the pull request URL. The pull request head and `master` are the same commit, so GitHub marks the pull request **Merged**. If it is still open, say so. Do not mark it closed through a “closed without merging” status. When the block fails, say that `master` was not updated.
 
-After the merge, set the linked board item to **Done** with the recipe in [`docs/process/BOARD.md`](../../../docs/process/BOARD.md), and close the issue when the board doc says to. If the board write fails, post the handoff comment that doc requires.
+After the fast-forward, set the linked board item to **Done** with the recipe in [`docs/process/BOARD.md`](../../../docs/process/BOARD.md), and close the issue when the board doc says to. If the board write fails, post the handoff comment that doc requires.
 
 ## Report
 
-In chat: how many review passes ran, what each pass fixed, the nits left untouched, the new commit list, the `master` SHA when step 4 ran, and that the pull request is **Merged** because its branch was published before that merge. Match the language of the user’s request.
+In chat: how many review passes ran, what each pass fixed, the nits left untouched, the new commit list, the `master` SHA when step 4 ran, and that the pull request is **Merged** because its branch was published before that fast-forward. Match the language of the user’s request.
