@@ -389,7 +389,10 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
       const model = wrapper.findComponent(SourceView).props('model') as SourceCorrelationModel;
       expect(model.mock).toBe(false);
       expect(model.files.length).toBeGreaterThan(0);
-      expect(model.files.some((f) => f.text.includes('// missing source embed:'))).toBe(true);
+      const sparse = model.files.find((f) => f.sparse === true);
+      expect(sparse).toBeDefined();
+      expect(sparse!.text).toContain('__global__ void gather_2d_custom(');
+      expect(model.files.some((f) => f.text.includes('// missing source embed:'))).toBe(false);
       expect(model.assembly.text.length).toBeGreaterThan(0);
       expect(model.assembly.lines.length).toBeGreaterThan(0);
       wrapper.unmount();

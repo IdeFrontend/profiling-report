@@ -225,13 +225,73 @@ describe('adaptComputeSourceCorrelation', () => {
       '__clang_cce_simt_builtin_vars.h',
       'gather_2d.asc',
     ]);
-    expect(model.files.every((f) => f.text.startsWith('// missing source embed:'))).toBe(true);
+    expect(model.files.every((f) => f.sparse === true)).toBe(true);
+    expect(model.files.some((f) => f.text.startsWith('// missing source embed:'))).toBe(false);
     const asc = model.files.find((f) => f.id === 'gather_2d.asc')!;
+    expect(asc.sparse).toBe(true);
+    expect(asc.lineCount).toBe(41);
+    const ascLines = asc.text.split(/\r?\n/);
+    expect(ascLines[22]).toBe('__global__ void gather_2d_custom(');
+    expect(ascLines[24]).toBe('{');
     expect(asc.sourceToAsm!.get(23)?.length).toBeGreaterThan(0);
     expect(asc.sourceToAsm!.get(25)?.length).toBeGreaterThan(0);
     expect(model.asmToSource.size).toBeGreaterThan(0);
     // summary.db stalls still roll up through the annotation mapping.
     expect(asc.lines.some((l) => (l.values.samplingStall as number) > 0)).toBe(true);
+  });
+
+  it('objdump annotations produce partial sparse source text', () => {
+    const enc = (text: string) => new TextEncoder().encode(text);
+    const model = adaptSourceCorrelation({
+      'objdump.txt': enc(
+        [
+          '/src/partial.asc:3',
+          'void partial_kernel() {',
+          '     100:\t11111111\tMOV r0, r1',
+          '/src/partial.asc:7',
+          '  int x = 1;',
+          '     104:\t22222222\tNOP',
+        ].join('\n'),
+      ),
+      'symbolizer.json': enc('[]'),
+    })!;
+    expect(model).not.toBeNull();
+    expect(model.files).toHaveLength(1);
+    const file = model.files[0]!;
+    expect(file.sparse).toBe(true);
+    expect(file.lineCount).toBe(7);
+    expect(file.text.startsWith('// missing source embed:')).toBe(false);
+    const textLines = file.text.split(/\r?\n/);
+    expect(textLines).toHaveLength(8);
+    expect(textLines[0]).toBe('');
+    expect(textLines[2]).toBe('void partial_kernel() {');
+    expect(textLines[6]).toBe('  int x = 1;');
+    expect(file.lines.map((l) => l.line)).toEqual([3, 7]);
+    expect(file.sourceToAsm?.get(3)).toEqual([1]);
+    expect(file.sourceToAsm?.get(7)).toEqual([2]);
+  });
+
+  it('missing source without objdump snippets keeps dense placeholder text', () => {
+    const enc = (text: string) => new TextEncoder().encode(text);
+    const model = adaptSourceCorrelation({
+      'objdump.txt': enc(
+        ['     100:\t11111111\tMOV r0, r1', '     104:\t22222222\tNOP'].join('\n'),
+      ),
+      'symbolizer.json': enc(
+        JSON.stringify([
+          { Address: '0x100', Symbol: [{ FileName: '/src/missing.asc', FunctionName: 'k', Line: 3 }] },
+          { Address: '0x104', Symbol: [{ FileName: '/src/missing.asc', FunctionName: 'k', Line: 3 }] },
+        ]),
+      ),
+    })!;
+    expect(model.files).toHaveLength(1);
+    const file = model.files[0]!;
+    expect(file.sparse).toBeUndefined();
+    expect(file.lineCount).toBeUndefined();
+    expect(file.referenceLines).toBeUndefined();
+    expect(file.text.startsWith('// missing source embed:')).toBe(true);
+    expect(file.text.split(/\r?\n/).length - 1).toBe(3);
+    expect(file.lines.map((l) => l.line)).toEqual([1, 2, 3]);
   });
 
   it('keeps distinct objdump paths with the same basename as separate source files', () => {
@@ -270,14 +330,17 @@ describe('adaptComputeSourceCorrelation', () => {
     expect(maps?.size).toBeGreaterThan(0);
   });
 
-  it('PR-SRC-010: missing .asc embed keeps placeholder and mapped-line stall metrics', () => {
+  it('PR-SRC-010: missing .asc embed renders sparse source and keeps mapped-line stall metrics', () => {
     const payloads = loadGatherPayloads();
     delete payloads['gather_2d.asc'];
     const model = adaptSourceCorrelation(payloads)!;
-    expect(model.files[0]!.text.startsWith('// missing source embed:')).toBe(true);
+    expect(model.files[0]!.sparse).toBe(true);
+    expect(model.files[0]!.text.startsWith('// missing source embed:')).toBe(false);
+    expect(model.files[0]!.text.split(/\r?\n/)[22]).toBe('__global__ void gather_2d_custom(');
+    expect(model.files[0]!.lineCount).toBe(41);
     expect(model.files[0]!.path).toMatch(/gather_2d\.asc/);
-    // Placeholder line count matches metrics so Navigate By / Sudu stay aligned.
-    expect(model.files[0]!.text.split(/\r?\n/).length - 1).toBe(model.files[0]!.lines.length);
+    // Padded sparse text line count matches lineCount so Navigate By / Sudu stay aligned.
+    expect(model.files[0]!.text.split(/\r?\n/).length - 1).toBe(model.files[0]!.lineCount);
     // Stall rollups survive so resolveSourceFile can fill text without losing them.
     const srcHot = model.files[0]!.lines.find((l) => (l.values.samplingStall as number) > 0);
     expect(srcHot?.stallBreakdown?.length).toBeGreaterThan(0);
