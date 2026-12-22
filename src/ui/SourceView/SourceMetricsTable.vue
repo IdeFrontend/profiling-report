@@ -1219,17 +1219,14 @@ const styleVars = computed(() => {
 .pr-src-metrics__row--current td {
   background: var(--pr-src-row-current, #2a2a2a);
   color: var(--pr-src-text-strong, #ffffff);
-  /* Keep the row line on both planes; the accent below adds the non-colour cue. */
+  /* Keep the row line on both planes; both planes rely on the Sudu current-line band. */
   box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535);
 }
 
-/* Non-colour cue for the current row on the plain Source tab. The diff plane
-   marks the current line with the Sudu caret band, so the toned table drops
-   this bar below. */
+/* The plain plane keeps the #353535 row line; both planes rely on the Sudu
+   current-line band for the cursor cue. */
 .pr-src-metrics__row--current td:first-child {
-  box-shadow:
-    inset 2px 0 0 var(--pr-src-text, #c8c8c8),
-    inset 0 -1px 0 var(--pr-src-border, #353535);
+  box-shadow: inset 0 -1px 0 var(--pr-src-border, #353535);
 }
 
 /* One cursor marker per pane: the toned cell keeps the 0.08 line while the
@@ -1239,7 +1236,7 @@ const styleVars = computed(() => {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Toned first cell drops the accent bar whatever the rule order. */
+/* Toned first cell keeps the 0.08 line whatever the rule order. */
 .pr-src-metrics--toned .pr-src-metrics__row--current td:first-child {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 }
