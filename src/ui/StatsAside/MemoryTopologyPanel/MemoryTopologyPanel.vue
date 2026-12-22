@@ -26,7 +26,8 @@ export const UNIT_FONT_PX = 8;
  *  common bound. Measured walls at the value's own height band:
  *  `gm-l2-*` x≈55.75/x≈94; `l2-l1-read` / `l2-ub` / `ub-l2` x≈133.75/x≈188 (L2↔row corridor);
  *  `ub-vec`/`vec-ub` x≈315/x≈356; `l1-l0a`/`l1-l0b` x≈217/x≈262; `l0a-cube`/`l0b-cube`
- *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; the L2 in-box plate spans the 40-unit pillar. */
+ *  x≈282/x≈322; `cube-l0c` x≈353/x≈394; `ub-l1` x≈356/x≈394 (MTE_3 chip right edge);
+ *  the L2 in-box plate spans the 40-unit pillar. */
 export const SLOT_MAX_W: Record<string, number> = {
   'gm-l2-read': 35.4,
   'gm-l2-write': 35.4,
@@ -41,7 +42,7 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l0b-cube': 34.7,
   'cube-l0c': 37.5,
   'l0c-ub': 50.5,
-  'ub-l1': 37.5,
+  'ub-l1': 31.7,
   'l2-peak': 36,
 };
 
@@ -123,7 +124,7 @@ export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
 /** Fallback for a slot the table above forgets. It is the *tightest* measured bound, so a new
  *  slot shrinks its value rather than spilling over the chrome — a generous default here would
  *  silently overflow the narrow row-stack corridors. */
-export const DEFAULT_MAX_W = 34.7;
+export const DEFAULT_MAX_W = 31.7;
 
 /**
  * Value slots of the chrome (`memory-topology.svg`, 448×423 units), keyed by the adapter's

@@ -1576,7 +1576,7 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l0b-cube': [282, 300.9, 322],
       'cube-l0c': [353, 373.6, 394],
       'l0c-ub': [378, 405, 432],
-      'ub-l1': [353, 373.6, 394],
+      'ub-l1': [356, 373.6, 394],
       'l2-peak': [94, 114.1, 133.75],
     };
     expect(Object.keys(SLOT_MAX_W).sort()).toEqual(Object.keys(CORRIDORS).sort());
