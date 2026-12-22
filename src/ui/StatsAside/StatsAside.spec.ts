@@ -2168,15 +2168,19 @@ describe('StatsAside', () => {
     expect(wrapper.get('.pr-pipe-row__track').find('.pr-pipe-row__pct').exists()).toBe(true);
   });
 
-  it('PR-STATS-012b: narrow PIPE axis hides 20/40/60/80 labels', async () => {
+  it('PR-STATS-012b: narrow PIPE axis hides 20/80 then 40/60', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
     expect(src).toMatch(/container:\s*pipe-scale\s*\/\s*inline-size/);
-    expect(src).toMatch(
-      /@container\s+pipe-scale\s+\(max-width:\s*300px\)\s*\{[\s\S]*?data-tick='20'[\s\S]*?data-tick='80'[\s\S]*?visibility:\s*hidden/,
-    );
-    expect(src).toMatch(
-      /@container\s+pipe-scale\s+\(max-width:\s*180px\)\s*\{[\s\S]*?data-tick='40'[\s\S]*?data-tick='60'[\s\S]*?visibility:\s*hidden/,
-    );
+    const mid = src.split('@container pipe-scale (max-width: 300px)')[1]?.split('@container')[0] ?? '';
+    expect(mid).toMatch(/data-tick='20'/);
+    expect(mid).toMatch(/data-tick='80'/);
+    expect(mid).toMatch(/visibility:\s*hidden/);
+    expect(mid).not.toMatch(/data-tick='40'/);
+    expect(mid).not.toMatch(/data-tick='60'/);
+    const ends = src.split('@container pipe-scale (max-width: 180px)')[1]?.split('@container')[0] ?? '';
+    expect(ends).toMatch(/data-tick='40'/);
+    expect(ends).toMatch(/data-tick='60'/);
+    expect(ends).toMatch(/visibility:\s*hidden/);
     const wrapper = mount(StatsAside, {
       props: {
         report: report({

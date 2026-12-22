@@ -3729,7 +3729,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-scale__axis {
   position: relative;
   height: 16px;
-  /* Query the axis itself: labels thin at 300px, then again at 180px. */
+  /* Query the axis itself: labels thin at ≤300px, then again at ≤180px. */
   container: pipe-scale / inline-size;
 }
 
@@ -3766,7 +3766,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   transform: translateX(-100%);
 }
 
-/* Six NN% labels collide once the axis drops below 300px: keep 0/40/60/100. */
+/* Six NN% labels collide once the axis is 300px or narrower: keep 0/40/60/100. */
 @container pipe-scale (max-width: 300px) {
   .pr-pipe-scale__tick[data-tick='20'],
   .pr-pipe-scale__tick[data-tick='80'] {
@@ -3774,7 +3774,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   }
 }
 
-/* 40% and 60% then collide with each other / the ends: keep 0% and 100%. */
+/* 40% and 60% then collide once the axis is 180px or narrower: keep 0% and 100%. */
 @container pipe-scale (max-width: 180px) {
   .pr-pipe-scale__tick[data-tick='40'],
   .pr-pipe-scale__tick[data-tick='60'] {
