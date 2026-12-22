@@ -3722,7 +3722,16 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
 /* Fullscreen drops the aside's `#313131` strip (PR-MEMTOP-014) but keeps a grey pill — sketch
  * `#262626` on the darker overlay ground, same `8px` corner as the heat card. Bar stays in the
  * diagram column (`align-self: flex-end`) — left of the heat panel, bottoms flush (1030).
- * Uses `--pr-topo-fs-bar` (dark `#262626`); softened shadow so it does not float as a hard drop. */
+ * Uses `--pr-topo-fs-bar` (dark `#262626`); softened shadow so it does not float as a hard drop.
+ * The shared controls wrapper becomes the static flex item so the bar keeps that corner while
+ * still covering the gap for PR-MEMTOP-008c. */
+.pr-topo-fs__body :deep(.pr-topo__controls) {
+  position: static;
+  align-self: flex-end;
+  width: auto;
+  height: auto;
+}
+
 .pr-topo-fs__body :deep(.pr-topo__bar) {
   position: static;
   flex: 0 0 auto;

@@ -662,12 +662,19 @@ describe('MemoryTopologyPanel', () => {
     expect(wrapper.emitted('open-details')).toBeUndefined();
   });
 
-  it('PR-MEMTOP-008c: right-click on the zoom bar is not the diagram gesture', async () => {
-    // The bar lives inside the panel that carries the handler, so without a guard a right-click on
-    // a control opens the memory CSV overlay over the chrome that was clicked.
-    const wrapper = mount(MemoryTopologyPanel, { props: { model } });
+  it('PR-MEMTOP-008c: right-click on chrome, including the 8px gap, is not the diagram gesture', async () => {
+    // The controls live inside the panel that carries the handler, so without a guard a right-click
+    // on a control — or in the 8px gap between strip and fullscreen chip — opens the memory CSV
+    // overlay over the chrome that was clicked.
+    const wrapper = mount(MemoryTopologyPanel, { props: { model, showFullscreen: true } });
+    const controls = wrapper.get('.pr-topo__controls');
+    expect(controls.find('[data-testid="topology-controls"]').exists()).toBe(true);
+    expect(controls.find('[data-testid="topology-fullscreen"]').exists()).toBe(true);
     await wrapper.get('[data-testid="topology-zoom-in"]').trigger('contextmenu');
     await wrapper.get('[data-testid="topology-controls"]').trigger('contextmenu');
+    await wrapper.get('[data-testid="topology-fullscreen"]').trigger('contextmenu');
+    // The gap has no child, so a hit there targets the shared wrapper itself.
+    await controls.trigger('contextmenu');
     expect(wrapper.emitted('open-details')).toBeUndefined();
     // The diagram itself still emits.
     await wrapper.get('[data-testid="topology-viewport"]').trigger('contextmenu');
@@ -805,7 +812,16 @@ describe('MemoryTopologyPanel zoom / fullscreen bar (PR-MEMTOP-013/014/015)', ()
     expect(src).toMatch(
       /\.pr-topo__ctrl--tile:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--pr-topo-tile-hover/s,
     );
-    // 全屏 is outside the strip (sibling button under .pr-topo).
+    // Shared wrapper keeps the strip and chip coordinates, with the 8px gap between them.
+    expect(src).toMatch(/\.pr-topo__controls\s*\{[^}]*right:\s*16px/s);
+    expect(src).toMatch(/\.pr-topo__controls\s*\{[^}]*bottom:\s*16px/s);
+    expect(src).toMatch(/\.pr-topo__controls\s*\{[^}]*width:\s*208px/s);
+    expect(src).toMatch(/\.pr-topo__controls\s*\{[^}]*height:\s*28px/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*left:\s*0;/s);
+    expect(src).toMatch(/\.pr-topo__bar\s*\{[^}]*bottom:\s*0;/s);
+    expect(src).toMatch(/\.pr-topo__fullscreen\s*\{[^}]*right:\s*0;/s);
+    expect(src).toMatch(/\.pr-topo__fullscreen\s*\{[^}]*bottom:\s*0;/s);
+    // 全屏 is outside the strip (sibling button under .pr-topo__controls).
     expect(wrapper.get('[data-testid="topology-fullscreen"]').classes()).toContain(
       'pr-topo__ctrl--tile',
     );

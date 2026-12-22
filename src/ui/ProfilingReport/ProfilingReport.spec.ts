@@ -2397,6 +2397,9 @@ describe('ProfilingReport scaffold', () => {
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo\)\s*\{[^}]*background:\s*transparent/s,
     );
     // Fullscreen zoom strip uses `--pr-topo-fs-bar`; shadow softened on overlay ground.
+    expect(src).toMatch(
+      /\.pr-topo-fs__body\s+:deep\(\.pr-topo__controls\)\s*\{[^}]*position:\s*static/s,
+    );
     expect(src).toMatch(/\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)/);
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)[\s\S]*?background:\s*var\(--pr-topo-fs-bar/s,

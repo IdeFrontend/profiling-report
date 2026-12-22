@@ -444,7 +444,7 @@ function onContextMenu(e: MouseEvent) {
   // UI-35's gesture is the diagram's. The bar sits inside this panel too, so a right-click on a
   // control — or on the strip between them — would otherwise open the memory CSV overlay on top
   // of the chrome that was clicked. (`?.closest` also covers a non-Element target.)
-  if ((e.target as Element | null)?.closest?.('.pr-topo__bar, .pr-topo__fullscreen')) return;
+  if ((e.target as Element | null)?.closest?.('.pr-topo__controls')) return;
   if (props.openDetailsOnContextmenu) emit('open-details');
 }
 
@@ -1740,120 +1740,125 @@ onBeforeUnmount(stopZoomAnim);
     </div>
 
     <!-- Zoom / fullscreen (design: MemoryLoadAnalysisZoomFullscreen `缩放控件` + `放大全屏`).
-         Frosted strip holds − / % / + / 定位; 全屏 is a sibling 28×28 chip. Hides with failed chrome. -->
+         Frosted strip holds − / % / + / 定位; 全屏 is a sibling 28×28 chip. Shared wrapper
+         covers the 8px gap so right-click there stays chrome (PR-MEMTOP-008c). -->
     <div
       v-if="!chromeFailed"
-      class="pr-topo__bar"
-      data-testid="topology-controls"
+      class="pr-topo__controls"
     >
-      <button
-        type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-out"
-        :aria-label="t('zoomOut', locale)"
-        :title="t('zoomOut', locale)"
-        :disabled="zoom <= zoomMin"
-        @click="stepZoom(-1)"
+      <div
+        class="pr-topo__bar"
+        data-testid="topology-controls"
       >
-        <!-- Design asset 496_52984 — filled rounded minus bar. -->
-        <svg
-          viewBox="0 0 14 14"
-          width="14"
-          height="14"
-          aria-hidden="true"
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-out"
+          :aria-label="t('zoomOut', locale)"
+          :title="t('zoomOut', locale)"
+          :disabled="zoom <= zoomMin"
+          @click="stepZoom(-1)"
         >
-          <rect
-            x="0.25"
-            y="6.25"
-            width="13.5"
-            height="1.5"
-            rx="0.75"
-            fill="currentColor"
-          />
-        </svg>
-      </button>
+          <!-- Design asset 496_52984 — filled rounded minus bar. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <rect
+              x="0.25"
+              y="6.25"
+              width="13.5"
+              height="1.5"
+              rx="0.75"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
 
-      <span
-        class="pr-topo__zoom"
-        data-testid="topology-zoom-percent"
-        aria-live="polite"
-      >{{ zoomPct }}</span>
+        <span
+          class="pr-topo__zoom"
+          data-testid="topology-zoom-percent"
+          aria-live="polite"
+        >{{ zoomPct }}</span>
+
+        <button
+          type="button"
+          class="pr-topo__ctrl"
+          data-testid="topology-zoom-in"
+          :aria-label="t('zoomIn', locale)"
+          :title="t('zoomIn', locale)"
+          :disabled="zoom >= zoomMax"
+          @click="stepZoom(1)"
+        >
+          <!-- Design asset 496_52982 — filled rounded plus. -->
+          <svg
+            viewBox="0 0 14 14"
+            width="14"
+            height="14"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+
+        <span
+          class="pr-topo__bar-sep"
+          aria-hidden="true"
+        />
+
+        <button
+          type="button"
+          class="pr-topo__ctrl pr-topo__ctrl--accent"
+          data-testid="topology-zoom-fit"
+          :aria-label="t('zoomFit', locale)"
+          :title="t('zoomFit', locale)"
+          @click="fitZoom"
+        >
+          <PrIcon name="topology-fit" />
+        </button>
+      </div>
 
       <button
+        v-if="showFullscreen"
         type="button"
-        class="pr-topo__ctrl"
-        data-testid="topology-zoom-in"
-        :aria-label="t('zoomIn', locale)"
-        :title="t('zoomIn', locale)"
-        :disabled="zoom >= zoomMax"
-        @click="stepZoom(1)"
+        class="pr-topo__ctrl pr-topo__ctrl--tile pr-topo__fullscreen"
+        data-testid="topology-fullscreen"
+        :aria-label="t('fullscreen', locale)"
+        :title="t('fullscreen', locale)"
+        @click="emit('open-fullscreen')"
       >
-        <!-- Design asset 496_52982 — filled rounded plus. -->
+        <!-- Fit-window glyph shared with origin/master and the toolbar 适应窗口 icon. -->
         <svg
-          viewBox="0 0 14 14"
-          width="14"
-          height="14"
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
           aria-hidden="true"
         >
           <path
-            d="M6 7.5V12.75c0 .42.33.75.75.75s.75-.33.75-.75V7.5h5.25c.42 0 .75-.33.75-.75s-.33-.75-.75-.75H7.5V0.75C7.5.33 7.17 0 6.75 0S6 .33 6 .75V6H.75C.33 6 0 6.33 0 6.75s.33.75.75.75H6Z"
-            fill="currentColor"
+            d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <rect
+            x="5"
+            y="5"
+            width="6"
+            height="6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
           />
         </svg>
       </button>
-
-      <span
-        class="pr-topo__bar-sep"
-        aria-hidden="true"
-      />
-
-      <button
-        type="button"
-        class="pr-topo__ctrl pr-topo__ctrl--accent"
-        data-testid="topology-zoom-fit"
-        :aria-label="t('zoomFit', locale)"
-        :title="t('zoomFit', locale)"
-        @click="fitZoom"
-      >
-        <PrIcon name="topology-fit" />
-      </button>
     </div>
-
-    <button
-      v-if="showFullscreen && !chromeFailed"
-      type="button"
-      class="pr-topo__ctrl pr-topo__ctrl--tile pr-topo__fullscreen"
-      data-testid="topology-fullscreen"
-      :aria-label="t('fullscreen', locale)"
-      :title="t('fullscreen', locale)"
-      @click="emit('open-fullscreen')"
-    >
-      <!-- Fit-window glyph shared with origin/master and the toolbar 适应窗口 icon. -->
-      <svg
-        viewBox="0 0 16 16"
-        width="16"
-        height="16"
-        aria-hidden="true"
-      >
-        <path
-          d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-        <rect
-          x="5"
-          y="5"
-          width="6"
-          height="6"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-        />
-      </svg>
-    </button>
 
     <!-- The diagram's accessible text alternative — see `summary` (PR-MEMTOP-011). -->
     <span
@@ -1997,12 +2002,22 @@ onBeforeUnmount(stopZoomAnim);
   overflow: hidden;
 }
 
+/* Shared hit region for the strip + fullscreen chip, including the 8px gap between them:
+   right-click there must stay chrome, not the diagram's open-details gesture (PR-MEMTOP-008c).
+   Children keep their panel coordinates: bar right = 16 + (208 - 172) = 52px. */
+.pr-topo__controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 208px;
+  height: 28px;
+}
+
 /* 缩放控件 — design strip fill is rgba(255, 255, 255, 0.05) over the panel card. */
 .pr-topo__bar {
   position: absolute;
-  /* 16 right pad + 28 fullscreen button + 8 gap. */
-  right: 52px;
-  bottom: 16px;
+  left: 0;
+  bottom: 0;
   box-sizing: border-box;
   width: 172px;
   height: 28px;
@@ -2039,8 +2054,8 @@ onBeforeUnmount(stopZoomAnim);
 /* Sibling 28×28 放大全屏 chip at the card's right padding; 8px gap to the strip. */
 .pr-topo__fullscreen {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  right: 0;
+  bottom: 0;
   box-sizing: border-box;
   width: 28px;
   height: 28px;
