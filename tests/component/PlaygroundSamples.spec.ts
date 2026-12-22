@@ -151,15 +151,25 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.reportModel.summary.taskDurationUs).toBeGreaterThan(0);
     expect(adapted.reportModel.computeCard).toBeDefined();
     expect(adapted.reportModel.bandwidthCards?.length).toBeGreaterThan(0);
+    const computeOperatorIds = (adapted.operators ?? []).map((op) => op.id);
+    expect(computeOperatorIds).toEqual(
+      expect.arrayContaining(['op1.npu.rep', 'op2.npu.rep']),
+    );
+    for (const id of computeOperatorIds) {
+      expect(adapted.operatorReports?.[id]?.reportModel).toBeDefined();
+    }
     expect(adapted.operatorReports?.['op2.npu.rep']?.swimlaneModel).toBeNull();
     const hydrated = loadReportSource(hydrateSampleRep(computeBytes!));
+    for (const id of computeOperatorIds) {
+      expect(hydrated.operatorReports?.[id]?.reportModel).toBeDefined();
+    }
     expect(hydrated.operatorReports?.['op1.npu.rep']?.swimlaneModel).not.toBeNull();
     expect(hydrated.operatorReports?.['op2.npu.rep']?.swimlaneModel).not.toBeNull();
     expect(
       hydrated.reportModel.memoryTopology?.plates?.some((plate) => plate.node === 'simt'),
     ).toBe(true);
-    const heatmapTotals = (adapted.operators ?? []).map((op) => {
-      const heatmap = adapted.operatorReports?.[op.id]?.reportModel.memoryHeatmap;
+    const heatmapTotals = computeOperatorIds.map((id) => {
+      const heatmap = adapted.operatorReports?.[id]?.reportModel.memoryHeatmap;
       let total = 0;
       for (const unit of heatmap?.units ?? []) {
         for (const view of unit.views) {

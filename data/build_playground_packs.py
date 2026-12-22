@@ -78,10 +78,7 @@ ROOFLINE_COLUMNS = {
         ("PerformanceGFlops", "REAL"),
     ],
 }
-COMPUTE_COPIED = (
-    "MemoryHeatmapLayout.csv",
-    "MemoryHeatmapCells.csv",
-)
+COMPUTE_COPIED = ("MemoryHeatmapLayout.csv",)
 PIPE_HIST_COLUMNS = (
     ("CUBE", "AIC", "aic_cube_ratio"),
     ("FIXP", "AIC", "aic_fixpipe_ratio"),
@@ -311,19 +308,18 @@ def write_pipe_histogram(op_dir):
             writer.writerow([pipe, core, f"{means[column]:.6f}"])
 
 
-def scale_heatmap_cells(op_dir, factor):
-    path = op_dir / "MemoryHeatmapCells.csv"
-    with path.open("r", encoding="utf-8", newline="") as handle:
+def write_scaled_heatmap_cells(source, destination, factor):
+    with source.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames
         rows = list(reader)
     if not fieldnames:
-        raise ValueError(f"{path} is missing a header")
+        raise ValueError(f"{source} is missing a header")
     for row in rows:
         for column in ("ReadAddresses", "WriteAddresses"):
             value = int(float(row[column] or 0))
             row[column] = str(max(1, int(round(value * factor))) if value else 0)
-    with path.open("w", encoding="utf-8", newline="") as handle:
+    with destination.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
@@ -334,11 +330,15 @@ def build_compute(work):
     source_dir = work / "compute-donor"
     unpack(COMPUTE_SOURCE, sample_dir)
     unpack(EMULATE_SOURCE, source_dir)
+    heatmap_cells = source_dir / "MemoryHeatmapCells.csv"
     for op_dir in sorted(path for path in sample_dir.iterdir() if path.is_dir()):
         for name in COMPUTE_COPIED:
             shutil.copyfile(source_dir / name, op_dir / name)
         digits = "".join(ch for ch in op_dir.name if ch.isdigit())
-        scale_heatmap_cells(op_dir, int(digits) if digits else 1)
+        factor = int(digits) if digits else 1
+        write_scaled_heatmap_cells(
+            heatmap_cells, op_dir / "MemoryHeatmapCells.csv", factor
+        )
         write_pipe_histogram(op_dir)
     return sample_dir
 
