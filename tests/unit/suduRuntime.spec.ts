@@ -46,6 +46,12 @@ describe('suduRuntime cache', () => {
     expect(resolveSuduApiBaseUrl('not a url', 'http://localhost/app/')).toBe(expected);
   });
 
+  it('does not throw when both the module URL and baseURI are blob URLs', () => {
+    expect(resolveSuduApiBaseUrl('blob:http://localhost/module', 'blob:http://localhost/doc')).toBe(
+      'blob:http://localhost/doc',
+    );
+  });
+
   it('preserves valid module URL resolution', () => {
     expect(
       resolveSuduApiBaseUrl('https://example.test/src/ui/SourceView/suduRuntime.ts'),
