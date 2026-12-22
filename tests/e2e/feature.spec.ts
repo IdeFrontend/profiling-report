@@ -963,6 +963,81 @@ test.describe('PR-STATS-036 summary tiles at resized widths', () => {
   });
 });
 
+/** PR-STATS-012b: first thin step hides 20/80; second hides 40/60. */
+const PIPE_SCALE_MID_MAX_AXIS = 300;
+const PIPE_SCALE_ENDS_MAX_AXIS = 180;
+
+async function probePipeScale(page: Page) {
+  return page.evaluate(() => {
+    const axis = document.querySelector<HTMLElement>('.pr-pipe-scale__axis');
+    const ticks = [...document.querySelectorAll<HTMLElement>('.pr-pipe-scale__tick')];
+    if (!axis) throw new Error('PIPE scale axis missing');
+    const visible = ticks
+      .map((el) => {
+        const style = getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        return {
+          tick: el.dataset.tick ?? el.textContent ?? '',
+          visible: style.visibility !== 'hidden' && style.display !== 'none' && box.width > 0,
+          left: box.left,
+          right: box.right,
+        };
+      })
+      .filter((tick) => tick.visible);
+    const overlaps: string[] = [];
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        const a = visible[i]!;
+        const b = visible[j]!;
+        if (a.right > b.left + 0.5 && b.right > a.left + 0.5) overlaps.push(`${a.tick}/${b.tick}`);
+      }
+    }
+    return {
+      axis: axis.getBoundingClientRect().width,
+      visible: visible.map((tick) => tick.tick),
+      overlaps,
+    };
+  });
+}
+
+test.describe('PR-STATS-012b PIPE scale ticks at resized widths', () => {
+  test('PR-STATS-012b: scale labels stay readable as the aside narrows', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto('/?fixture=example');
+    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('pipe-scale')).toBeVisible({ timeout: 30_000 });
+
+    const wide = await probePipeScale(page);
+    expect(wide.axis, 'default aside keeps a wide PIPE axis').toBeGreaterThan(PIPE_SCALE_MID_MAX_AXIS);
+    expect(wide.visible).toEqual(['0', '20', '40', '60', '80', '100']);
+    expect(wide.overlaps, 'wide PIPE ticks must not overlap').toEqual([]);
+
+    // Mid host: six NN% labels no longer fit, but 0/40/60/100 still do.
+    await page.setViewportSize({ width: 980, height: 900 });
+    await expect
+      .poll(async () => (await probePipeScale(page)).axis, { timeout: 10_000 })
+      .toBeLessThanOrEqual(PIPE_SCALE_MID_MAX_AXIS);
+
+    const mid = await probePipeScale(page);
+    expect(mid.axis, 'mid host must stay above the 0/100-only step').toBeGreaterThan(
+      PIPE_SCALE_ENDS_MAX_AXIS,
+    );
+    expect(mid.visible).toEqual(['0', '40', '60', '100']);
+    expect(mid.overlaps, 'mid PIPE ticks must not overlap').toEqual([]);
+
+    // Aside at its 280px minimum: even 0/40/60/100 cannot sit on the axis.
+    await page.setViewportSize({ width: 820, height: 900 });
+    await expect
+      .poll(async () => (await probePipeScale(page)).axis, { timeout: 10_000 })
+      .toBeLessThanOrEqual(PIPE_SCALE_ENDS_MAX_AXIS);
+
+    const narrow = await probePipeScale(page);
+    expect(narrow.visible).toEqual(['0', '100']);
+    expect(narrow.overlaps, 'narrow PIPE ticks must not overlap').toEqual([]);
+    await expect(page.locator('.pr-pipe-row__grid').first()).toBeVisible();
+  });
+});
+
 test('PR-STATS-059: comparison tiles go vertical before their diff chips overlap the card edge', async ({ page }) => {
   // The comparison grid's 2-column state must not start while a value + diff
   // chip still paints past its card (product saw text over the block right

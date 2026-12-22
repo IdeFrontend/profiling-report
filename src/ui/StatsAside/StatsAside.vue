@@ -2398,6 +2398,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
                     v-for="tick in PIPE_SCALE"
                     :key="tick"
                     class="pr-pipe-scale__tick"
+                    :data-tick="tick"
                   >{{ tick }}%</span>
                 </div>
               </div>
@@ -3728,6 +3729,8 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-scale__axis {
   position: relative;
   height: 16px;
+  /* Query the axis itself: labels thin at 300px, then again at 180px. */
+  container: pipe-scale / inline-size;
 }
 
 .pr-pipe-scale__tick {
@@ -3761,6 +3764,22 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-scale__tick:nth-child(6) {
   left: 100%;
   transform: translateX(-100%);
+}
+
+/* Six NN% labels collide once the axis drops below 300px: keep 0/40/60/100. */
+@container pipe-scale (max-width: 300px) {
+  .pr-pipe-scale__tick[data-tick='20'],
+  .pr-pipe-scale__tick[data-tick='80'] {
+    visibility: hidden;
+  }
+}
+
+/* 40% and 60% then collide with each other / the ends: keep 0% and 100%. */
+@container pipe-scale (max-width: 180px) {
+  .pr-pipe-scale__tick[data-tick='40'],
+  .pr-pipe-scale__tick[data-tick='60'] {
+    visibility: hidden;
+  }
 }
 
 .pr-pipe-list {

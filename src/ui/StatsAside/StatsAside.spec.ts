@@ -2157,11 +2157,44 @@ describe('StatsAside', () => {
     });
     const scale = wrapper.get('[data-testid="pipe-scale"]').text();
     expect(scale).toContain('0%');
+    expect(scale).toContain('20%');
+    expect(scale).toContain('40%');
+    expect(scale).toContain('60%');
+    expect(scale).toContain('80%');
     expect(scale).toContain('100%');
     expect(wrapper.find('.pr-pipe-chart').exists()).toBe(true);
     expect(wrapper.find('.pr-pipe-row__hatch').exists()).toBe(true);
     expect(wrapper.find('.pr-pipe-row__bar').exists()).toBe(true);
     expect(wrapper.get('.pr-pipe-row__track').find('.pr-pipe-row__pct').exists()).toBe(true);
+  });
+
+  it('PR-STATS-012b: narrow PIPE axis hides 20/40/60/80 labels', async () => {
+    const src = (await import('./StatsAside.vue?raw')).default as string;
+    expect(src).toMatch(/container:\s*pipe-scale\s*\/\s*inline-size/);
+    expect(src).toMatch(
+      /@container\s+pipe-scale\s+\(max-width:\s*300px\)\s*\{[\s\S]*?data-tick='20'[\s\S]*?data-tick='80'[\s\S]*?visibility:\s*hidden/,
+    );
+    expect(src).toMatch(
+      /@container\s+pipe-scale\s+\(max-width:\s*180px\)\s*\{[\s\S]*?data-tick='40'[\s\S]*?data-tick='60'[\s\S]*?visibility:\s*hidden/,
+    );
+    const wrapper = mount(StatsAside, {
+      props: {
+        report: report({
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+        }),
+      },
+    });
+    const ticks = wrapper.findAll('[data-testid="pipe-scale"] [data-tick]');
+    expect(ticks.map((tick) => tick.attributes('data-tick'))).toEqual([
+      '0',
+      '20',
+      '40',
+      '60',
+      '80',
+      '100',
+    ]);
   });
 
   it('PIPE typography (#395): labels 13px + pipe tokens; in-bar ink themeable', async () => {
