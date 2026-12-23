@@ -3032,4 +3032,134 @@ foo();</script></head><body>
     expect(transformedNamespaced).not.toContain('evil.example');
     expect(transformedNamespaced).toContain('/local.png');
   });
+
+  it('extracts and verifies JSON array references with inherited parent keys', () => {
+    expect(extractJsonSrcRefs({
+      src: ['assets/a.png', { src: 'assets/b.png' }],
+      ping: ['assets/p.png assets/q.png'],
+      srcset: ['assets/s.png 1x, assets/t.png 2x'],
+      nested: [{ backgroundImage: 'assets/bg.png' }],
+    })).toEqual([
+      { ref: 'assets/a.png', kind: 'arkUIDSL src' },
+      { ref: 'assets/b.png', kind: 'arkUIDSL src' },
+      { ref: 'assets/p.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/q.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/s.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/t.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/bg.png', kind: 'arkUIDSL asset' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        src: ['assets/missing.png'],
+        nested: [{ src: ['assets/missing-nested.png'] }],
+        ping: ['../_shared/assets/missing-ping.png', 'assets/a.png'],
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/a.png': verifyPng(1, 1),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('missing file: assets/missing.png');
+      expect(errors).toContain('missing file: assets/missing-nested.png');
+      expect(errors).toContain('missing file: ../_shared/assets/missing-ping.png');
+      expect(errors).not.toContain('missing file: assets/a.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats non-DOCTYPE declarations and PIs in HTML as bogus comments', () => {
+    const payloads = [
+      '<!foo "><img src=x onerror=alert(1)>">',
+      '<?foo "><img src=x onerror=alert(1)>">',
+    ];
+    for (const payload of payloads) {
+      const html = `<!DOCTYPE html><html><body>${payload}</body></html>`;
+      expect(checkHtmlWellFormed(html)).toBeNull();
+      expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+      const root = buildBatch({
+        'Screen1/index.html': html,
+        'Screen1/arkUIDSL.json': '{}',
+        'Screen1/screenshot.png': verifyPng(10, 10),
+      }, { dirs: ['_shared/assets'] });
+      try {
+        const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+        expect(errors).toMatch(/event handler onerror/);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('does not treat malformed self-closing tags as self-closing', () => {
+    const probes = [
+      '<svg/ ><title><img src=x onerror="window.__x=5"></title></svg>',
+      '<svg/ ><textarea><img src=x onerror="window.__x=6"></textarea></svg>',
+      '<svg/\n><title><img src=x onerror="window.__x=7"></title></svg>',
+      '<svg/ ><title><script>window.__x=8</script></title></svg>',
+    ];
+    for (const probe of probes) {
+      const html = `<!DOCTYPE html><html><body>${probe}</body></html>`;
+      const active = findActiveHtmlContent(html).join('\n');
+      expect(active).toMatch(/event handler onerror|inline script content/);
+    }
+    expect(extractHtmlRefs('<svg/ ><title><img src="../_shared/assets/a.png"></title></svg>'))
+      .toContainEqual({ ref: '../_shared/assets/a.png', kind: 'img src' });
+  });
+
+  it('inherits foreign namespaces inside SVG and MathML children', () => {
+    const probes = [
+      '<svg><math><mtext><title><img src=x onerror="window.__x=12"></title></mtext></math></svg>',
+      '<svg><math><mtext><title><script>window.__x=13</script></title></mtext></math></svg>',
+    ];
+    for (const probe of probes) {
+      const html = `<!DOCTYPE html><html><body>${probe}</body></html>`;
+      expect(checkHtmlWellFormed(html)).toBeNull();
+      const active = findActiveHtmlContent(html).join('\n');
+      expect(active).toMatch(/event handler onerror|inline script content/);
+    }
+  });
+
+  it('scans semicolon-separated SMIL values and to attributes for active URLs', () => {
+    const html = '<!DOCTYPE html><html><body>'
+      + '<svg xmlns="http://www.w3.org/2000/svg"><a href="#">'
+      + '<animate attributeName="href" values="#;javascript:window.__x=23" dur="1s"/>'
+      + '<animate attributeName="href" values="https://example.com/;javascript:window.__x=24" dur="1s"/>'
+      + '<set attributeName="href" to="javascript:window.__x=25"/>'
+      + '</a></svg></body></html>';
+    expect(checkHtmlWellFormed(html)).toBeNull();
+    const active = findActiveHtmlContent(html).join('\n');
+    expect(active).toContain('active URL in <animate values>');
+    expect(active).toContain('active URL in <set to>');
+    const root = buildBatch({
+      'Screen1/index.html': html,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('active URL in <animate values>');
+      expect(errors).toContain('active URL in <set to>');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('pins tailwind-play.js by content hash independent of the batch root', () => {
+    const pinnedTailwind = readFileSync(resolve(process.cwd(), 'docs/ui/source/1230/_shared/tailwind-play.js'));
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><head><script src="../_shared/tailwind-play.js"></script></head><body></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/tailwind-play.js': pinnedTailwind,
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors).toEqual([]);
+      expect(res.globalErrors).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -27,7 +27,7 @@ const ACTIVE_TAGS = new Set([
   'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'portal',
 ]);
 const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json', '.js', '.mjs']);
-const PINNED_TAILWIND = join(ROOT, 'docs/ui/source/1230/_shared/tailwind-play.js');
+const PINNED_TAILWIND_SHA256 = '176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15';
 const URL_ATTRS = new Set([
   'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction', 'ping',
 ]);
@@ -57,6 +57,7 @@ function parentNamespace(stack) {
 }
 
 function namespaceForTag(parentNs, localTag) {
+  if (parentNs !== 'html') return parentNs;
   if (localTag === 'svg') return 'svg';
   if (localTag === 'math') return 'math';
   return parentNs;
@@ -128,6 +129,15 @@ function findDeclarationEnd(html, start) {
   return findXmlDeclarationEnd(html, start);
 }
 
+function isSpecialHtmlDeclaration(html, start) {
+  return /^<!doctype\b/i.test(html.slice(start, start + 10))
+    || /^<!entity\b/i.test(html.slice(start, start + 9));
+}
+
+function findHtmlBogusCommentEnd(html, start) {
+  return html.indexOf('>', start + 2);
+}
+
 function unsafeXmlDeclarationKind(declaration) {
   const trimmed = declaration.trim();
   if (/^<!DOCTYPE\b/i.test(trimmed)) {
@@ -158,6 +168,14 @@ export function checkHtmlWellFormed(html) {
       continue;
     }
     if (html[lt + 1] === '!' || html[lt + 1] === '?') {
+      const foreign = isForeignNamespace(stack);
+      const isBogus = !foreign && (html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt));
+      if (isBogus) {
+        const end = findHtmlBogusCommentEnd(html, lt);
+        if (end < 0) return `unterminated declaration at line ${lineOf(html, lt)}`;
+        i = end + 1;
+        continue;
+      }
       const end = html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
       if (end < 0) return `unterminated declaration at line ${lineOf(html, lt)}`;
       if (html[lt + 1] === '!') {
@@ -203,7 +221,7 @@ export function checkHtmlWellFormed(html) {
       j++;
     }
     if (j >= html.length) return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
-    const selfClosing = /\/\s*$/.test(html.slice(lt, j));
+    const selfClosing = /\/$/.test(html.slice(lt, j));
     i = j + 1;
     if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
       const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
@@ -312,8 +330,17 @@ export function extractHtmlRefs(html) {
       if (html[lt + 1] === '/') {
         const closeName = /^<\/([^\s/>="']+)/.exec(html.slice(lt));
         if (closeName) popContext(stack, htmlLocalName(closeName[1]));
+        const end = findXmlTagEnd(html, lt);
+        if (end < 0) break;
+        i = end + 1;
+        continue;
       }
-      const end = html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
+      const foreign = isForeignNamespace(stack);
+      const isBogus = !foreign
+        && (html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt));
+      const end = isBogus
+        ? findHtmlBogusCommentEnd(html, lt)
+        : html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
       if (end < 0) break;
       i = end + 1;
       continue;
@@ -349,7 +376,7 @@ export function extractHtmlRefs(html) {
     }
     let next = end;
     if (next < html.length && html[next] === '>') next++;
-    const selfClosing = /\/\s*>$/.test(html.slice(lt, next));
+    const selfClosing = /\/>$/.test(html.slice(lt, next));
     if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
       const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const close = closeRe.exec(html.slice(next));
@@ -410,38 +437,37 @@ function localJsonAssetPath(value, key = '') {
   return null;
 }
 
-export function extractJsonSrcRefs(value, out = []) {
+export function extractJsonSrcRefs(value, out = [], key = '') {
   if (Array.isArray(value)) {
-    for (const item of value) extractJsonSrcRefs(item, out);
+    for (const item of value) extractJsonSrcRefs(item, out, key);
     return out;
   }
   if (value && typeof value === 'object') {
-    for (const [key, val] of Object.entries(value)) {
-      if (typeof val === 'string') {
-        const name = key.toLowerCase();
-        if (name === 'src') {
-          out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
-        } else if (name === 'ping' || name === 'srcset' || name === 'imagesrcset') {
-          const text = unescapeHtml(val);
-          const tokens = name === 'ping'
-            ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
-            : parseSrcset(text);
-          for (const token of tokens) {
-            const direct = localJsonAssetPath(token, name);
-            if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
-          }
-        } else {
-          const direct = localJsonAssetPath(val, name);
-          if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
-        }
-        extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
-          out.push({ ref: raw.trim(), kind });
-        });
-      } else {
-        extractJsonSrcRefs(val, out);
-      }
+    for (const [childKey, val] of Object.entries(value)) {
+      extractJsonSrcRefs(val, out, childKey);
     }
+    return out;
   }
+  if (typeof value !== 'string') return out;
+  const name = String(key).toLowerCase();
+  if (name === 'src') {
+    out.push({ ref: value.trim(), kind: 'arkUIDSL src' });
+  } else if (name === 'ping' || name === 'srcset' || name === 'imagesrcset') {
+    const text = unescapeHtml(value);
+    const tokens = name === 'ping'
+      ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
+      : parseSrcset(text);
+    for (const token of tokens) {
+      const direct = localJsonAssetPath(token, name);
+      if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
+    }
+  } else {
+    const direct = localJsonAssetPath(value, name);
+    if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
+  }
+  extractCssRefs(unescapeHtml(value), 'arkUIDSL url', (raw, kind) => {
+    out.push({ ref: raw.trim(), kind });
+  });
   return out;
 }
 
@@ -499,6 +525,23 @@ export function findActiveHtmlContent(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      if (s[lt + 1] === '/') {
+        const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
+        if (closeName) popContext(stack, htmlLocalName(closeName[1]));
+        const end = findXmlTagEnd(s, lt);
+        if (end < 0) break;
+        i = end + 1;
+        continue;
+      }
+      const foreign = isForeignNamespace(stack);
+      const isBogus = !foreign
+        && (s[lt + 1] === '?' || !isSpecialHtmlDeclaration(s, lt));
+      if (isBogus) {
+        const end = findHtmlBogusCommentEnd(s, lt);
+        if (end < 0) break;
+        i = end + 1;
+        continue;
+      }
       if (s[lt + 1] === '!') {
         const end = findDeclarationEnd(s, lt);
         if (end < 0) break;
@@ -510,27 +553,17 @@ export function findActiveHtmlContent(html) {
         i = end + 1;
         continue;
       }
-      if (s[lt + 1] === '?') {
-        const end = findXmlTagEnd(s, lt);
-        if (end < 0) break;
-        const pi = s.slice(lt + 2, end);
-        const target = /^\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
-        const line = lineOf(s, lt);
-        if (target === 'xml-stylesheet') {
-          errors.push(`disallowed xml-stylesheet processing instruction at line ${line}`);
-        } else {
-          const active = findActiveUrlInText(pi);
-          if (active) errors.push(`active URL in processing instruction at line ${line}`);
-        }
-        i = end + 1;
-        continue;
-      }
-      if (s[lt + 1] === '/') {
-        const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
-        if (closeName) popContext(stack, htmlLocalName(closeName[1]));
-      }
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
+      const pi = s.slice(lt + 2, end);
+      const target = /^\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
+      const line = lineOf(s, lt);
+      if (target === 'xml-stylesheet') {
+        errors.push(`disallowed xml-stylesheet processing instruction at line ${line}`);
+      } else {
+        const active = findActiveUrlInText(pi);
+        if (active) errors.push(`active URL in processing instruction at line ${line}`);
+      }
       i = end + 1;
       continue;
     }
@@ -576,6 +609,15 @@ export function findActiveHtmlContent(html) {
             errors.push(`disallowed URL in <${tag} ${name}> at line ${line}`);
           }
         }
+      } else if (name === 'values' || name === 'to') {
+        for (const token of decoded.split(';')) {
+          const tokenNorm = normalizeUrlForScan(token);
+          if (isActiveUrlValue(tokenNorm)) {
+            errors.push(`active URL in <${tag} ${name}> at line ${line}`);
+          } else if (isDisallowedUrlValue(tokenNorm)) {
+            errors.push(`disallowed URL in <${tag} ${name}> at line ${line}`);
+          }
+        }
       } else if (isActiveUrlValue(normalized)) {
         errors.push(`active URL in <${tag} ${name}> at line ${line}`);
       }
@@ -590,7 +632,7 @@ export function findActiveHtmlContent(html) {
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
-    const selfClosing = /\/\s*>$/.test(s.slice(lt, next));
+    const selfClosing = /\/>$/.test(s.slice(lt, next));
     if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
       const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
@@ -913,8 +955,8 @@ export function verifyBatchStatic(requestedRoot) {
         && dirname(asset) === join(batchRoot, '_shared');
       let pinnedTailwind = false;
       if (isTailwind) {
-        pinnedTailwind = existsSync(PINNED_TAILWIND)
-          && Buffer.compare(readFileSync(asset), readFileSync(PINNED_TAILWIND)) === 0;
+        pinnedTailwind = createHash('sha256').update(readFileSync(asset)).digest('hex')
+          === PINNED_TAILWIND_SHA256;
         if (!pinnedTailwind) addError(`tailwind-play.js differs from pinned repository copy: ${relAsset}`);
       }
       if ((assetExt === '.js' || assetExt === '.mjs') && !pinnedTailwind) {
