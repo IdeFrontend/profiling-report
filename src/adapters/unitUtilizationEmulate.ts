@@ -1,15 +1,11 @@
 /**
- * Emulate Sub-Core Utilization (#181) — UnitUtilization → swim CounterTrack leaves.
- * Same step-after paint path as Trace util CounterTracks / AICore coverage (#180).
+ * Emulate Sub-Core Utilization (#181) — UnitUtilization → per-(CoreId, CoreType) series.
+ * Same step-after paint path as Trace util CounterTracks.
  */
 
-import { LANE_COLOR_HEX } from '../domain/laneColors';
-import type {
-  SwimCounterPoint,
-  SwimlaneModel,
-  SwimProcess,
-  SwimThread,
-} from '../domain/types';
+import { occupancyBarColor } from '../domain/laneColors';
+import type { SwimCounterPoint, SwimCounterSeries } from '../domain/types';
+import { DEFAULT_CORE_TYPE_LABELS } from './aicoreUtilizationEmulate';
 import { parseCsv } from './parseCsv';
 import { idNameMap } from './pipeOccupancyEmulate';
 
@@ -22,14 +18,13 @@ const CORE_ORDER = ['AIC', 'AIV0', 'AIV1'] as const;
 /** Tip key so `formatCounterArgValue` appends `%` (leaf names are AIC/AIV*). */
 const UTIL_VALUE_KEY = 'Utilization (%)';
 
-/** Fixed 0–100 domain so step height = util % of the lane (AICore CounterTrack parity). */
+/** Fixed 0–100 domain so step height = util % of the lane. */
 export const SUBCORE_UTIL_Y_MAX = 100;
 
-/** Unit-util scalar green (UI-61 unit util → scalar). */
-export const SUBCORE_UTIL_COUNTER_COLOR = LANE_COLOR_HEX.scalar;
-
-export const SUBCORE_UTIL_CARD_ID = 'p-subcore-util';
-export const SUBCORE_UTIL_CARD_NAME = 'Sub-Core utilization';
+/** Sub-Core chart hue — same SOL Cube / Vector fills as the occupancy bars. */
+export function subcoreUtilCounterColor(label: string): string {
+  return occupancyBarColor(label);
+}
 
 function decodeUtf8(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes);
@@ -108,102 +103,90 @@ export function samplesToUtilCounterPoints(
   return points;
 }
 
-/** Build AIC / AIV0 / AIV1 CounterTrack leaves from UnitUtilization.csv (+ CoreTypes / KernelInfo). */
-export function unitUtilizationThreadsFromPayloads(
+function integerCoreId(raw: string | undefined): number | null {
+  const s = (raw ?? '').trim();
+  if (!s || !/^\d+$/.test(s)) return null;
+  return Number(s);
+}
+
+function sortLabels(labels: string[]): string[] {
+  const rank = new Map<string, number>(CORE_ORDER.map((l, i) => [l, i]));
+  return [...labels].sort((a, b) => {
+    const ra = rank.get(a);
+    const rb = rank.get(b);
+    if (ra != null && rb != null) return ra - rb;
+    if (ra != null) return -1;
+    if (rb != null) return 1;
+    return a.localeCompare(b);
+  });
+}
+
+export type UnitUtilSeries = {
+  coreName: string;
+  label: string;
+  series: SwimCounterSeries;
+};
+
+/** One CounterTrack series per `(CoreId, CoreTypeId)` from UnitUtilization.csv. */
+export function unitUtilizationSeriesFromPayloads(
   payloads: Record<string, Uint8Array>,
-): SwimThread[] {
+): UnitUtilSeries[] {
   const utilBytes = payloadByName(payloads, UNIT_UTIL_NAMES);
   if (!utilBytes) return [];
   const nsPerTick = nsPerTickFromKernelInfo(payloadByName(payloads, KERNEL_INFO_NAMES));
   if (nsPerTick == null) return [];
 
-  const coreNames = idNameMap(payloadByName(payloads, CORE_TYPE_NAMES), [
-    'CoreTypeId',
-    'CoreTypeName',
-  ]);
+  const coreTypesBytes = payloadByName(payloads, CORE_TYPE_NAMES);
+  // Same rule as occupancy: CoreTypes when present, else gelu 1/2/3 → AIC/AIV0/AIV1.
+  // Unresolved ids are skipped so a numeric CoreTypeId never becomes a unit folder.
+  const coreNames =
+    coreTypesBytes != null
+      ? idNameMap(coreTypesBytes, ['CoreTypeId', 'CoreTypeName'])
+      : DEFAULT_CORE_TYPE_LABELS;
   const { rows } = parseCsv(decodeUtf8(utilBytes));
-  const byCore = new Map<string, Sample[]>();
+  const byKey = new Map<string, { coreName: string; label: string; samples: Sample[] }>();
   for (const row of rows) {
-    // Blank Tick/Util → Number('') === 0 invents t=0 / false util (AICore skips empties).
     if (!(row.Tick ?? '').trim() || !(row.Util ?? '').trim()) continue;
     const tick = Number(row.Tick);
     const util = normalizeUtil(Number(row.Util));
     if (!Number.isFinite(tick) || util == null) continue;
+    const coreId = integerCoreId(row.CoreId);
+    if (coreId == null) continue;
     const typeId = (row.CoreTypeId ?? '').trim();
-    const label = (coreNames.get(typeId) ?? typeId).trim().toUpperCase();
+    const label = (coreNames.get(typeId) ?? '').trim().toUpperCase();
     if (!label) continue;
-    let list = byCore.get(label);
-    if (!list) {
-      list = [];
-      byCore.set(label, list);
+    const coreName = `Core${coreId}`;
+    const key = `${coreName}\0${label}`;
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = { coreName, label, samples: [] };
+      byKey.set(key, entry);
     }
-    list.push({ tick, util });
+    entry.samples.push({ tick, util });
   }
 
-  const threads: SwimThread[] = [];
-  const ordered = [
-    ...CORE_ORDER.filter((n) => byCore.has(n)),
-    ...[...byCore.keys()].filter((n) => !(CORE_ORDER as readonly string[]).includes(n)).sort(),
-  ];
-  for (const name of ordered) {
-    const points = samplesToUtilCounterPoints(byCore.get(name)!, nsPerTick);
-    if (points.length === 0) continue;
-    threads.push({
-      id: `t-subcore-${name}`,
-      name,
-      events: [],
-      counter: {
-        points,
-        yMax: SUBCORE_UTIL_Y_MAX,
-        colorHex: SUBCORE_UTIL_COUNTER_COLOR,
-      },
-    });
-  }
-  return threads;
-}
-
-/**
- * Append a **Sub-Core utilization** CounterTrack Card (#181).
- * Hide when UnitUtilization / tick scale is missing (DATA-30).
- */
-export function mergeSubCoreUtilization(
-  model: SwimlaneModel | null,
-  payloads: Record<string, Uint8Array>,
-): SwimlaneModel | null {
-  const threads = unitUtilizationThreadsFromPayloads(payloads);
-  if (threads.length === 0) return model;
-
-  const proc: SwimProcess = {
-    id: SUBCORE_UTIL_CARD_ID,
-    name: SUBCORE_UTIL_CARD_NAME,
-    threads,
-  };
-
-  let minTime = Number.POSITIVE_INFINITY;
-  let lastSampleT = Number.NEGATIVE_INFINITY;
-  for (const t of threads) {
-    for (const p of t.counter?.points ?? []) {
-      minTime = Math.min(minTime, p.t);
-      lastSampleT = Math.max(lastSampleT, p.t);
+  const out: UnitUtilSeries[] = [];
+  const cores = [...new Set([...byKey.values()].map((e) => e.coreName))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true }),
+  );
+  for (const coreName of cores) {
+    const labels = sortLabels(
+      [...byKey.values()].filter((e) => e.coreName === coreName).map((e) => e.label),
+    );
+    for (const label of labels) {
+      const entry = byKey.get(`${coreName}\0${label}`)!;
+      const points = samplesToUtilCounterPoints(entry.samples, nsPerTick);
+      if (points.length === 0) continue;
+      out.push({
+        coreName,
+        label,
+        series: {
+          points,
+          yMax: SUBCORE_UTIL_Y_MAX,
+          colorHex: subcoreUtilCounterColor(label),
+        },
+      });
     }
   }
-  // Step-after only holds *after* a sample. Pad past the last tick only when that
-  // sample is at/after the current end (otherwise the prior model already gives hold width).
-  const span =
-    Number.isFinite(lastSampleT) && lastSampleT > minTime ? lastSampleT - minTime : 1;
-  const pad = Math.max(span * 0.01, 1);
-
-  if (!model) {
-    return { processes: [proc], minTime, maxTime: lastSampleT + pad };
-  }
-
-  const baseMax = Math.max(model.maxTime, lastSampleT);
-  const maxTime = baseMax > lastSampleT ? baseMax : lastSampleT + pad;
-
-  return {
-    ...model,
-    minTime: Math.min(model.minTime, minTime),
-    maxTime,
-    processes: [...model.processes, proc],
-  };
+  return out;
 }

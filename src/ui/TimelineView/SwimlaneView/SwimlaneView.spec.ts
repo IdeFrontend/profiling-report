@@ -3301,7 +3301,8 @@ describe('SwimlaneView', () => {
       const rows = rowEls.map((el) => el.textContent ?? '');
       // Single leaf: only the hovered series (sibling args on `values` omitted).
       expect(rowEls).toHaveLength(1);
-      expect(rows[0]).toMatch(/Utilization \(%\)/);
+      expect(rows[0]).toMatch(/Utilization/);
+      expect(rows[0]).not.toMatch(/Utilization \(%\)/);
       expect(rows[0]).toMatch(/2%/);
       // No bold/swatch — nothing to contrast when the tip has one series row.
       expect(rowEls[0]!.classList.contains('is-active')).toBe(false);
@@ -3399,7 +3400,8 @@ describe('SwimlaneView', () => {
       expect(tip.find('[data-testid="counter-hover-name"]').exists()).toBe(false);
       expect(tip.get('[data-testid="counter-hover-time"]').text()).toMatch(/Sample Time\s*5 µs/);
       const rows = tip.findAll('[data-testid="counter-hover-row"]');
-      expect(rows[0]!.text()).toMatch(/Utilization \(%\)\s*12\.35%/);
+      expect(rows[0]!.text()).toMatch(/Utilization\s*12\.35%/);
+      expect(rows[0]!.text()).not.toMatch(/Utilization \(%\)/);
       expect(rows[1]!.text()).toMatch(/Using Bytes \(KB\)\s*12\.35 KB/);
       // Multi-series: swatch on every row; bold only on active.
       expect(rows[0]!.find('.pr-counter-hover-tip__swatch').attributes('style')).toMatch(

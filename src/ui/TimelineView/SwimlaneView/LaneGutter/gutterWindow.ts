@@ -23,6 +23,7 @@ export function asIdSet(v?: readonly string[] | ReadonlySet<string>): ReadonlySe
 /** Rest height of one gutter row. Matches LaneGutterNode (collapsed counter folders are 26px). */
 function gutterRowHeight(lane: GutterLane, collapsed: ReadonlySet<string>): number {
   if (lane.children !== undefined) {
+    if (lane.counterFolderPersistent) return COUNTER_LANE_HEIGHT;
     if (lane.counterFolder && collapsed.has(lane.id)) return COUNTER_LANE_HEIGHT;
     return LANE_HEIGHT;
   }
@@ -58,7 +59,9 @@ function laneTreeHas(lanes: readonly GutterLane[], id: string): boolean {
 /** Nested counter-folder tween adds the 4px keep the node puts back on the wrapper. */
 function counterKeepOf(lanes: readonly GutterLane[], id: string): number {
   for (const lane of lanes) {
-    if (lane.id === id) return lane.counterFolder ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
+    if (lane.id === id) {
+      return lane.counterFolder && !lane.counterFolderPersistent ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
+    }
     if (lane.children?.length && laneTreeHas(lane.children, id)) return counterKeepOf(lane.children, id);
   }
   return 0;

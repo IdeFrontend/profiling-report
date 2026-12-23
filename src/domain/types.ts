@@ -63,6 +63,17 @@ export interface SwimCounterSeries {
   colorHex?: string;
 }
 
+/** One AICore occupancy span on a Core folder (paint-only; not a hit-tested event). */
+export interface SwimOccupancyBar {
+  /** Sub-core label: AIC / AIV0 / AIV1. */
+  name: string;
+  startTime: number;
+  duration: number;
+  colorHex: string;
+  /** Optional coverage % for the Core-lane tooltip; does not set bar height. */
+  utilization?: number;
+}
+
 export interface SwimThread {
   id: string;
   name: string;
@@ -84,10 +95,22 @@ export interface SwimThread {
    */
   counter?: SwimCounterSeries;
   /**
-   * Collapsed multi-series CounterTrack folder: overlay paint for every arg series.
-   * Present with non-empty `children` (one leaf per arg key). Ignored when expanded.
+   * CounterTrack folder overlay: every series paints on the folder row.
+   * Multi-series memory pipes paint this only while rest-collapsed.
+   * Sub-Core unit folders set `counterOverlayPersistent` so the chart stays
+   * while the folder is expanded.
    */
   counterSeries?: SwimCounterSeries[];
+  /**
+   * Sub-Core unit folder: keep the `counterSeries` chart on the folder row
+   * when the folder is expanded (pipe children stay visible below).
+   */
+  counterOverlayPersistent?: boolean;
+  /**
+   * Core folder: thin occupancy bars (AIC / AIV0 / AIV1), kept while expanded.
+   * Hover hit-tests a bar; bars are not selected.
+   */
+  occupancyBars?: SwimOccupancyBar[];
 }
 
 export interface SwimProcess {

@@ -101,16 +101,32 @@ export function isIcacheMissEvent(name: string): boolean {
 }
 
 /**
- * Memory-util CounterTrack stroke/fill — same ink as heatmap "used"
- * ([COLOR_TOKENS](../../docs/ui/COLOR_TOKENS.md) `HEAT_BLOCK_WITH_DATA`).
+ * Speed-of-Light solid fills ([SpeedOfLightPanel](../ui/StatsAside/SpeedOfLightPanel/SpeedOfLightPanel.vue)).
+ * Theme-invariant — the SOL panel uses the same hex in light and dark.
  */
-export const MEMORY_UTIL_COUNTER_COLOR = '#3D64AD';
+export const SOL_FILL_HEX = {
+  cube: '#3f64ae',
+  vector: '#007566',
+  memory: '#7456a7',
+} as const;
 
 /**
- * Emulate AICore utilization coverage plateaus ([UI-66](../context/decisions/UI.md)).
- * Distinct from memory-util heat blue (`MEMORY_UTIL_COUNTER_COLOR`).
+ * Memory-util CounterTrack stroke/fill — SOL Memory ([UI-61](../../docs/context/decisions/UI.md)).
+ * Heatmap "used" stays `#3D64AD`; these charts follow the SOL Memory bar.
  */
-export const AICORE_UTIL_COUNTER_COLOR = '#3B82F6';
+export const MEMORY_UTIL_COUNTER_COLOR = SOL_FILL_HEX.memory;
+
+/**
+ * AICore occupancy / Sub-Core chart hues ([UI-66](../context/decisions/UI.md)).
+ * AIC = SOL Cube; AIV0 and AIV1 share SOL Vector. `theme` is unused — SOL fills
+ * do not flip with the pipe palette.
+ */
+export function occupancyBarColor(label: string, theme?: LaneColorTheme | null): string {
+  const key = label.trim().toUpperCase();
+  if (key === 'AIC') return SOL_FILL_HEX.cube;
+  if (key === 'AIV0' || key === 'AIV1' || /^AIV\d+$/.test(key)) return SOL_FILL_HEX.vector;
+  return laneHex('default', theme);
+}
 
 const MEMORY_UTIL_PROCESS_RE = /_(?:UB|L0A|L0B|L0C|L1)_UTILIZATION\b/i;
 const PUSHQ_PROCESS_RE = /_PUSHQ_/i;
@@ -123,7 +139,7 @@ export function isMemoryUtilProcess(processName: string): boolean {
 
 /**
  * Color for a Trace `ph:C` CounterTrack from its CTEF `process_name`.
- * Pipe-tied queues reuse durable-lane hues; memory → heat blue; PUSHQ → vector;
+ * Pipe-tied queues reuse durable-lane hues; memory → SOL Memory; PUSHQ → vector;
  * unit util → scalar.
  */
 export function colorForCounterProcess(
