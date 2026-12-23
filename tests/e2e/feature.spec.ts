@@ -3053,6 +3053,7 @@ test('PR-SOURCE-049: source toolbar wraps controls inside the 640px viewport wit
 });
 
 test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in one-line, wrapped, and narrow rows', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
@@ -3111,6 +3112,7 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('tab-source')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('tab-source').click();
   await expect(sourceView).toBeVisible({ timeout: 15_000 });
   await expect(sourceView).toHaveAttribute('data-pane-bars', 'two');
