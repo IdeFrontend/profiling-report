@@ -6,7 +6,7 @@
 // entity-encoded quotes, so match attribute syntax rather than literal spellings.
 import { decodeHTML } from 'entities';
 
-const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping';
+const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset';
 
 function stripQuotes(value) {
   const m = /^(['"])([\s\S]*)\1$/.exec(value);
@@ -330,52 +330,127 @@ function rewriteCssUrlRefs(text, source, target) {
   return out + s.slice(last);
 }
 
+function entityDecodeAt(raw, index) {
+  if (raw[index] !== '&') return null;
+  const match = /^&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]+;)/.exec(raw.slice(index));
+  if (!match) return null;
+  return { raw: match[0], decoded: decodeHTML(match[0]) };
+}
+
+function isAsciiWhitespaceText(text) {
+  return /^[\t\n\f\r ]+$/.test(text);
+}
+
+function rewriteWhitespaceList(raw, rewriteToken) {
+  let out = '';
+  let i = 0;
+  let tokenStart = -1;
+  const flush = (end) => {
+    if (tokenStart < 0) return;
+    const token = raw.slice(tokenStart, end);
+    out += rewriteToken(token);
+    tokenStart = -1;
+  };
+  while (i < raw.length) {
+    let separatorLength = 0;
+    if (/[\t\n\f\r ]/.test(raw[i])) {
+      separatorLength = 1;
+    } else {
+      const entity = entityDecodeAt(raw, i);
+      if (entity && isAsciiWhitespaceText(entity.decoded)) separatorLength = entity.raw.length;
+    }
+    if (separatorLength) {
+      flush(i);
+      out += raw.slice(i, i + separatorLength);
+      i += separatorLength;
+    } else {
+      if (tokenStart < 0) tokenStart = i;
+      i++;
+    }
+  }
+  flush(raw.length);
+  return out;
+}
+
+function rewriteSrcsetValue(raw, rewriteToken) {
+  let out = '';
+  let i = 0;
+  let expectUrl = true;
+  while (i < raw.length) {
+    const entity = entityDecodeAt(raw, i);
+    const decoded = entity ? entity.decoded : raw[i];
+    const length = entity ? entity.raw.length : 1;
+    if (isAsciiWhitespaceText(decoded)) {
+      out += raw.slice(i, i + length);
+      i += length;
+      continue;
+    }
+    if (decoded === ',') {
+      out += raw.slice(i, i + length);
+      i += length;
+      expectUrl = true;
+      continue;
+    }
+    if (!expectUrl) {
+      out += raw.slice(i, i + length);
+      i += length;
+      continue;
+    }
+    const start = i;
+    while (i < raw.length) {
+      const nextEntity = entityDecodeAt(raw, i);
+      const nextDecoded = nextEntity ? nextEntity.decoded : raw[i];
+      if (isAsciiWhitespaceText(nextDecoded) || nextDecoded === ',') break;
+      i += nextEntity ? nextEntity.raw.length : 1;
+    }
+    const token = raw.slice(start, i);
+    out += rewriteToken(token);
+    expectUrl = false;
+  }
+  return out;
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
   let out = String(text);
+  const rewriteToken = (token) => (refMatches(token, source) ? target : token);
+  const replaceUrlList = (raw) => rewriteWhitespaceList(raw, rewriteToken);
+  const replaceSrcset = (raw) => rewriteSrcsetValue(raw, rewriteToken);
 
   out = rewriteCssUrlRefs(out, source, target);
 
   out = rewriteImportRefs(out, source, target);
 
-  const replaceUrlList = (raw) => raw.replace(
-    /[^\t\n\f\r ]+/g,
-    (token) => (refMatches(token, source) ? target : token),
-  );
   const attrPattern = new RegExp(
     `(\\b(${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\5|([^\\s>]+))`,
     'gi',
   );
+  const rewriteAttrValue = (attr, raw) => {
+    const name = attr.toLowerCase();
+    if (name === 'ping') return replaceUrlList(raw);
+    if (name === 'srcset' || name === 'imagesrcset') return replaceSrcset(raw);
+    return refMatches(raw, source) ? target : raw;
+  };
   out = out.replace(attrPattern, (full, prefix, attr, dq, sq, eq, eqValue, unquoted) => {
     const raw = dq ?? sq ?? eqValue ?? unquoted ?? '';
-    const next = attr.toLowerCase() === 'ping'
-      ? replaceUrlList(raw)
-      : (refMatches(raw, source) ? target : raw);
+    const next = rewriteAttrValue(attr, raw);
     if (next === raw) return full;
-    if (dq != null) return `${prefix}"${next}"`;
-    if (sq != null) return `${prefix}'${next}'`;
-    if (eq != null) return `${prefix}${eq}${next}${eq}`;
-    return `${prefix}${next}`;
+    const isSrcset = /^(?:srcset|imagesrcset)$/i.test(attr);
+    if (dq != null) return `${isSrcset ? `${attr}=` : prefix}"${next}"`;
+    if (sq != null) return `${isSrcset ? `${attr}=` : prefix}'${next}'`;
+    if (eq != null) return `${isSrcset ? `${attr}=` : prefix}${eq}${next}${eq}`;
+    return `${isSrcset ? `${attr}=` : prefix}${next}`;
   });
 
   out = out.replace(
     new RegExp(`("(?:${URL_ATTRS})"\\s*:\\s*)("([^"]*)")`, 'gi'),
     (full, prefix, raw, value) => {
-      const next = /"ping"\s*:\s*$/i.test(prefix)
-        ? replaceUrlList(value)
-        : (refMatches(value, source) ? target : value);
+      const key = /"([^"]+)"\s*:\s*$/.exec(prefix)?.[1] ?? '';
+      const next = rewriteAttrValue(key, value);
       return next === value ? full : `${prefix}"${next}"`;
     },
   );
 
-  out = out.replace(/\b(srcset|imagesrcset)\s*=\s*(["'])([\s\S]*?)\2/gi,
-    (full, attr, quote, value) => {
-      const next = value.replace(/(^|,|&#(?:0*44|x0*2c);?|&comma;)(\s*)([^\s,]+)/gi,
-        (match, sep, space, token) => (
-          refMatches(token, source) ? `${sep}${space}${target}` : match
-        ));
-      return next === value ? full : `${attr}=${quote}${next}${quote}`;
-    });
   out = rewriteCssImageSetRefs(out, source, target);
   return out;
 }

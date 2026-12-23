@@ -30,6 +30,7 @@ import {
 import {
   checkHtmlWellFormed,
   extractHtmlRefs,
+  extractJsonSrcRefs,
   findActiveHtmlContent,
   findExternalUrls as verifyFindExternalUrls,
   isAllowedBrowserFileUrl,
@@ -2259,5 +2260,171 @@ foo();</script></head><body>
       rmSync(work, { recursive: true, force: true });
       rmSync(temp, { recursive: true, force: true });
     }
+  });
+
+  it('rewrites entity-whitespace ping lists and srcset candidates', () => {
+    const target = '../_shared/assets/111111111111.png';
+    expect(rewriteAssetRefs(
+      '<a ping="assets/a.png&#32;assets/b.png">x</a>',
+      'a.png',
+      target,
+    )).toBe(`<a ping="${target}&#32;assets/b.png">x</a>`);
+    expect(rewriteAssetRefs(
+      '<a ping="assets/a.png&#9;assets/b.png&#x20;assets/a.png">x</a>',
+      'a.png',
+      target,
+    )).toBe(`<a ping="${target}&#9;assets/b.png&#x20;${target}">x</a>`);
+    expect(rewriteAssetRefs(
+      '<a ping="assets/a.png&Tab;assets/b.png">x</a>',
+      'a.png',
+      target,
+    )).toBe(`<a ping="${target}&Tab;assets/b.png">x</a>`);
+    expect(rewriteAssetRefs(
+      '<img srcset="assets/a.png&#32;1x, assets/a.png 2x">',
+      'a.png',
+      target,
+    )).toBe(`<img srcset="${target}&#32;1x, ${target} 2x">`);
+    expect(rewriteAssetRefs(
+      '<img srcset=assets/a.png>',
+      'a.png',
+      target,
+    )).toBe(`<img srcset=${target}>`);
+    expect(rewriteAssetRefs(
+      '{"srcset":"assets/a.png 1x, assets/b.png 2x"}',
+      'a.png',
+      target,
+    )).toBe(`{"srcset":"${target} 1x, assets/b.png 2x"}`);
+  });
+
+  it('detects single-label protocol-relative URLs followed by srcset descriptors in JSON', () => {
+    expect(findExternalUrls('//intranet 1x')).toEqual(['//intranet']);
+    expect(verifyFindExternalUrls('//intranet 1x')).toEqual(['//intranet']);
+    const cleaned = cleanJsonExternalUrls(
+      { ping: '//intranet 1x', srcset: '//intranet 2x' },
+      (name) => `../_shared/assets/${name}`,
+    );
+    expect(cleaned.value).toEqual({
+      ping: '../_shared/assets/intranet 1x',
+      srcset: '../_shared/assets/intranet 2x',
+    });
+    expect(cleaned.changes).toEqual([
+      { path: 'ping', url: '//intranet', action: 'rewritten', target: '../_shared/assets/intranet' },
+      { path: 'srcset', url: '//intranet', action: 'rewritten', target: '../_shared/assets/intranet' },
+    ]);
+    const dropped = cleanJsonExternalUrls({ ping: '//intranet 1x' }, () => null);
+    expect(dropped.value).toEqual({});
+    expect(dropped.changes).toEqual([
+      { path: 'ping', url: '//intranet', action: 'dropped' },
+    ]);
+  });
+
+  it('extracts and verifies JSON ping and srcset list references', () => {
+    expect(extractJsonSrcRefs({
+      ping: 'assets/a.png assets/b.png',
+      srcset: 'assets/a.png 1x, assets/b.png 2x',
+    })).toEqual([
+      { ref: 'assets/a.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/b.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/a.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/b.png', kind: 'arkUIDSL asset' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        ping: 'assets/a.png assets/b.png',
+        srcset: 'assets/a.png 1x, assets/b.png 2x',
+        remotePing: 'https://cdn.example/rem-a.png https://cdn.example/rem-b.png',
+        remoteSrcset: 'https://cdn.example/rem-c.png 1x, https://cdn.example/rem-d.png 2x',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/a.png': verifyPng(10, 10),
+      'Screen1/assets/b.png': verifyPng(12, 12),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(res.results.get('Screen1')!.refs).toBeGreaterThanOrEqual(4);
+      expect(errors).not.toMatch(/missing.*assets\/(?:a|b)\.png/);
+      for (const name of ['rem-a.png', 'rem-b.png', 'rem-c.png', 'rem-d.png']) {
+        expect(errors).toContain(`external URL in arkUIDSL.json: https://cdn.example/${name}`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('imports local and remote JSON ping and srcset list assets', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const aPng = png(10, 10);
+      const bPng = png(12, 12);
+      const raPng = png(14, 14);
+      const rbPng = png(16, 16);
+      const json = {
+        local: {
+          ping: 'assets/a.png assets/b.png',
+          srcset: 'assets/a.png 1x, assets/b.png 2x',
+        },
+        remote: {
+          ping: 'https://cdn.example/pix/remote-a.png https://cdn.example/pix/remote-b.png',
+          srcset: 'https://cdn.example/pix/remote-a.png 1x, https://cdn.example/pix/remote-b.png 2x',
+        },
+      };
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: JSON.stringify(json) },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.png', data: aPng },
+        { name: 'Screen1/assets/b.png', data: bPng },
+        { name: 'Screen1/assets/remote-a.png', data: raPng },
+        { name: 'Screen1/assets/remote-b.png', data: rbPng },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
+      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(data, 'png')}`;
+      expect(outJson.local.ping).toBe(`${target(aPng)} ${target(bPng)}`);
+      expect(outJson.local.srcset).toBe(`${target(aPng)} 1x, ${target(bPng)} 2x`);
+      expect(outJson.remote.ping).toBe(`${target(raPng)} ${target(rbPng)}`);
+      expect(outJson.remote.srcset).toBe(`${target(raPng)} 1x, ${target(rbPng)} 2x`);
+      expect(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8')).not.toContain('cdn.example');
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('treats title and textarea as RCDATA and escapes angle brackets in attributes', () => {
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const payload = '<title><img alt="</title><img src=\'x\' onerror=\'window.__xss=1\'>">';
+    const raw = `<!DOCTYPE html><html><head></head><body>${payload}</body></html>`;
+    expect(checkHtmlWellFormed(raw)).toBeNull();
+    expect(findActiveHtmlContent(raw).join('\n')).toMatch(/event handler onerror/);
+    const sanitized = applyHtmlFixes(raw, opts);
+    expect(sanitized).not.toMatch(/onerror/i);
+    expect(sanitized).not.toContain('<img alt="</title>');
+    expect(sanitized).toContain('&lt;img alt="</title>');
+    expect(findActiveHtmlContent(sanitized)).toEqual([]);
+    const textarea = '<textarea><img alt="</textarea><img src=x onerror=alert(1)>">';
+    expect(checkHtmlWellFormed(textarea)).toBeNull();
+    expect(findActiveHtmlContent(textarea).join('\n')).toMatch(/event handler onerror/);
+    expect(checkHtmlWellFormed('<title><b></title>')).toBeNull();
+    const attrHtml = applyHtmlFixes(
+      '<!DOCTYPE html><html><body><div title="a<b>c">x</div></body></html>',
+      opts,
+    );
+    expect(attrHtml).toContain('title="a&lt;b&gt;c"');
   });
 });

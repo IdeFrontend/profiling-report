@@ -74,16 +74,20 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
    sources, event handler attributes, active processing instructions, and
    `javascript:`/`vbscript:`/`data:text/html` URLs) is rejected.
 2. Every local HTML and `arkUIDSL.json` reference resolves to an existing file inside the
-   batch. Checked references include `src`, `href`, `poster`, `data`, `srcset`/`imagesrcset`
-   (data-URI commas preserved), CSS `url()`, `image-set()`, and `image()` in any attribute
-   (including `style` and `class`), `<style>` `url()`/`@import`, and JSON `src`/CSS `url()`
-   values. References escaping the batch or traversing symlinks are rejected.
+   batch. Checked references include `src`, `href`, `poster`, `data`, `xlink:href`,
+   `background`, `action`, `formaction`, `ping`, `srcset`/`imagesrcset` (data-URI commas
+   preserved), CSS `url()`, `image-set()`, and `image()` in any attribute (including `style`
+   and `class`), `<style>` `url()`/`@import`, and JSON `src`/`ping`/`srcset`/`imagesrcset`
+   lists and CSS `url()` values. References escaping the batch or traversing symlinks are
+   rejected.
 3. No external `http`, `https`, `file`, or protocol-relative URLs remain in HTML, parsed JSON
    values, or referenced text assets after decoding the full HTML5 entity table (including
    semicolonless numeric/legacy named references) and CSS/JS escapes. XML namespace
    declarations and `data:` URIs are ignored; `//comment` in inline JS/CSS is not a URL.
    Protocol-relative matches accept a dotted host, `localhost`, an IPv6 literal, a port, a
-   bare single-label host, or userinfo.
+   bare single-label host followed by a URL or srcset descriptor token (for example
+   `//intranet 1x`), or userinfo. JSON `ping` and `srcset` list values are scanned token by
+   token, so the line-comment heuristic does not hide their URLs.
 4. No `_rebuilt.html` remains; shared asset names match their SHA-1 content hash and no
    duplicate content exists.
 5. Playwright opens each screen that passed static checks through `file://` with request

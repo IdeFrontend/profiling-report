@@ -465,8 +465,14 @@ function maskLineComments(text) {
         || /^[^/]+\.[^/]+/i.test(body)
         || /^localhost(?=[^a-z0-9-]|$)/i.test(body)
         || /^\[/.test(body);
+      const trailing = rest.slice(urlMatch[0].length);
+      const trailingToken = /^[ \t]+(\S+)/.exec(trailing)?.[1] ?? '';
+      const looksLikeSrcsetDescriptor = /^\d+(?:\.\d+)?[wx]$/i.test(trailingToken);
+      const looksLikeUrlToken = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\.\.?\/|\/|#|\?)/i.test(trailingToken)
+        || /[/.?#:]/.test(trailingToken);
       looksLikeUrl = hasStructure || hasUrlContextBefore(input, next)
-        || !/[^\s]/.test(rest.slice(urlMatch[0].length));
+        || !/[^\s]/.test(trailing)
+        || looksLikeSrcsetDescriptor || looksLikeUrlToken;
     }
     const isCommentContext = !looksLikeUrl
       && (next === 0 || /[\s;{}]/.test(prev));
@@ -1102,23 +1108,40 @@ function collectHtmlRefs(html) {
   return refs;
 }
 
-function walkJsonStrings(value, onString) {
+function walkJsonStrings(value, onString, key = '') {
   if (typeof value === 'string') {
-    onString(value);
+    onString(value, key);
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) walkJsonStrings(item, onString);
+    for (const item of value) walkJsonStrings(item, onString, key);
     return;
   }
   if (value && typeof value === 'object') {
-    for (const item of Object.values(value)) walkJsonStrings(item, onString);
+    for (const [childKey, item] of Object.entries(value)) {
+      walkJsonStrings(item, onString, childKey);
+    }
   }
+}
+
+function splitJsonListTokens(key, text) {
+  const name = String(key).toLowerCase();
+  if (name === 'ping') return splitAsciiWhitespace(text);
+  if (name === 'srcset' || name === 'imagesrcset') return parseSrcset(text);
+  return null;
 }
 
 function collectJsonRefs(json) {
   const refs = new Set();
-  walkJsonStrings(json, (text) => {
+  walkJsonStrings(json, (text, key) => {
+    const listTokens = splitJsonListTokens(key, text);
+    if (listTokens) {
+      for (const token of listTokens) {
+        const direct = normalizeAssetRef(token);
+        if (direct) refs.add(direct);
+      }
+      return;
+    }
     const direct = normalizeAssetRef(text);
     if (direct) refs.add(direct);
     extractCssAssetRefs(text, (ref) => refs.add(ref));
@@ -1165,19 +1188,49 @@ function rewriteJsonCssRefs(text, refMap) {
   return out;
 }
 
-function rewriteJsonSrc(value, refMap) {
+function rewriteJsonListValue(value, key, refMap) {
+  const name = String(key).toLowerCase();
+  const rewriteToken = (token) => {
+    const ref = normalizeAssetRef(token);
+    return ref && refMap.has(ref) ? refMap.get(ref) : token;
+  };
+  if (name === 'ping') {
+    return value.replace(/[^\t\n\f\r ]+/g, rewriteToken);
+  }
+  if (name === 'srcset' || name === 'imagesrcset') {
+    let out = '';
+    let i = 0;
+    while (i < value.length) {
+      while (i < value.length && /[\s,]/.test(value[i])) out += value[i++];
+      if (i >= value.length) break;
+      const start = i;
+      const isData = /^data:/i.test(value.slice(i));
+      while (i < value.length && !/\s/.test(value[i]) && (isData || value[i] !== ',')) i++;
+      out += rewriteToken(value.slice(start, i));
+      while (i < value.length && value[i] !== ',') out += value[i++];
+    }
+    return out;
+  }
+  return value;
+}
+
+function rewriteJsonSrc(value, refMap, key = '') {
   if (typeof value === 'string') {
+    const listKey = String(key).toLowerCase();
+    if (listKey === 'ping' || listKey === 'srcset' || listKey === 'imagesrcset') {
+      return rewriteJsonCssRefs(rewriteJsonListValue(value, key, refMap), refMap);
+    }
     const ref = normalizeAssetRef(value);
     if (ref && refMap.has(ref)) return refMap.get(ref);
     return rewriteJsonCssRefs(value, refMap);
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) value[i] = rewriteJsonSrc(value[i], refMap);
+    for (let i = 0; i < value.length; i++) value[i] = rewriteJsonSrc(value[i], refMap, key);
     return value;
   }
   if (value && typeof value === 'object') {
-    for (const [key, item] of Object.entries(value)) {
-      value[key] = rewriteJsonSrc(item, refMap);
+    for (const [childKey, item] of Object.entries(value)) {
+      value[childKey] = rewriteJsonSrc(item, refMap, childKey);
     }
   }
   return value;
@@ -1713,6 +1766,12 @@ function sanitizeHtml(html) {
           end: attr.end,
           value: `${attr.name}="${escapeHtmlAttribute(replace)}"`,
         });
+      } else if (attr.rawValue != null && /[<>]/.test(attr.rawValue)) {
+        replacements.push({
+          start: attr.valueStart,
+          end: attr.valueEnd,
+          value: attr.rawValue.replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+        });
       }
     }
     if (!removals.length && !replacements.length) {
@@ -1725,6 +1784,20 @@ function sanitizeHtml(html) {
           + tagOut.slice(edit.end - lt);
       }
       out += tagOut;
+    }
+    if (svgDepth === 0 && (tag === 'title' || tag === 'textarea')) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
+      const rest = s.slice(rawTagEnd);
+      const close = closeRe.exec(rest);
+      const content = close ? rest.slice(0, close.index) : rest;
+      out += content.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      if (close) {
+        out += `</${tag}>`;
+        i = rawTagEnd + close.index + close[0].length;
+      } else {
+        i = s.length;
+      }
+      continue;
     }
     i = rawTagEnd;
   }

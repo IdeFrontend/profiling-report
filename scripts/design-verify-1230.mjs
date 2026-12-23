@@ -21,6 +21,7 @@ const VOID_TAGS = new Set([
   'link', 'meta', 'param', 'source', 'track', 'wbr',
 ]);
 const RAW_TAGS = new Set(['script', 'style']);
+const RCDATA_TAGS = new Set(['title', 'textarea']);
 const ACTIVE_TAGS = new Set([
   'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'portal',
 ]);
@@ -183,6 +184,14 @@ export function checkHtmlWellFormed(html) {
     if (j >= html.length) return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
     const selfClosing = /\/\s*$/.test(html.slice(lt, j));
     i = j + 1;
+    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
+      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const rest = html.slice(i);
+      const close = closeRe.exec(rest);
+      if (!close) return `unclosed <${tag}> at line ${lineOf(html, lt)}`;
+      i += close.index + close[0].length;
+      continue;
+    }
     if (RAW_TAGS.has(tag)) {
       if (tag === 'style' && selfClosing && parentNs !== 'html') continue;
       const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
@@ -369,6 +378,15 @@ export function extractJsonSrcRefs(value, out = []) {
       if (typeof val === 'string') {
         if (key === 'src') {
           out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
+        } else if (key === 'ping' || key === 'srcset' || key === 'imagesrcset') {
+          const text = unescapeHtml(val);
+          const tokens = key === 'ping'
+            ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
+            : parseSrcset(text);
+          for (const token of tokens) {
+            const direct = directJsonAssetPath(token);
+            if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
+          }
         } else {
           const direct = directJsonAssetPath(val);
           if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
@@ -519,7 +537,12 @@ export function findActiveHtmlContent(html) {
     let next = end;
     if (next < s.length && s[next] === '>') next++;
     const selfClosing = /\/\s*>$/.test(s.slice(lt, next));
-    if (localTag === 'script') {
+    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
+      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const rest = s.slice(next);
+      const close = closeRe.exec(rest);
+      i = close ? next + close.index + close[0].length : s.length;
+    } else if (localTag === 'script') {
       const closeRe = parentNs === 'html'
         ? new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i')
         : new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
