@@ -92,8 +92,6 @@ const props = withDefaults(
     recentBaselines?: Baseline[];
     /** Comparison rows exist — the picker swaps 基线对比 for 取消对比. */
     comparing?: boolean;
-    /** Open report carries a drawable memory heatmap (3D showcase entry). */
-    heatmapAvailable?: boolean;
   }>(),
   {
     userGuideUrl: DEFAULT_USER_GUIDE_URL,
@@ -119,7 +117,6 @@ const props = withDefaults(
     pickBaselineFile: undefined,
     recentBaselines: undefined,
     comparing: false,
-    heatmapAvailable: false,
   },
 );
 
@@ -138,7 +135,6 @@ const emit = defineEmits<{
   'update:zoomPercent': [value: number];
   'open-user-guide': [url: string];
   'export-html': [];
-  'open-heatmap': [];
   'update:baselines': [baselines: Baseline[]];
   'compare-baselines': [baselines: Baseline[]];
   'cancel-comparison': [];
@@ -506,7 +502,7 @@ watch(
  * the baselines trigger or the HTML export button appear/disappear.
  */
 watch(
-  [() => props.pickBaselineFile != null, () => props.htmlExportAvailable, () => props.heatmapAvailable],
+  [() => props.pickBaselineFile != null, () => props.htmlExportAvailable],
   async () => {
     await nextTick();
     syncToolbarClipInert();
@@ -1288,38 +1284,6 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
         @click="emit('export-html')"
       >
         <ExportHtmlIcon />
-      </button>
-
-      <button
-        v-if="heatmapAvailable"
-        type="button"
-        class="pr-toolbar__icon-btn pr-icon-tip"
-        data-testid="open-heatmap"
-        data-toolbar-clip
-        :aria-label="t('memoryHeatmap3d', locale)"
-        @click="emit('open-heatmap')"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          aria-hidden="true"
-        >
-          <path
-            d="M8 2 14 5.2 8 8.4 2 5.2Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linejoin="round"
-          />
-          <path
-            d="M2 8.2 8 11.4 14 8.2M2 11.2 8 14.4 14 11.2"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.2"
-            stroke-linejoin="round"
-          />
-        </svg>
       </button>
 
       <button

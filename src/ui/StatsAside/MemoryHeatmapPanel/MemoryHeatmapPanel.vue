@@ -139,12 +139,21 @@ const props = withDefaults(
     selectedUnit?: MemoryHeatmapUnitId | null;
     locale?: string;
     renderer?: 'lattice' | 'columns';
+    /** Host enables the 3D entry in the 2D panel header. */
+    heatmap3dAvailable?: boolean;
   }>(),
-  { model: null, selectedUnit: null, locale: undefined, renderer: 'lattice' },
+  {
+    model: null,
+    selectedUnit: null,
+    locale: undefined,
+    renderer: 'lattice',
+    heatmap3dAvailable: false,
+  },
 );
 
 const emit = defineEmits<{
   'select-unit': [unit: MemoryHeatmapUnitId];
+  'open-heatmap': [];
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -849,27 +858,60 @@ watch(
     role="region"
     :aria-label="t('memoryAnalysis', locale)"
   >
-    <div
-      ref="tabsEl"
-      class="pr-heat__tabs"
-      role="tablist"
-      data-testid="heat-tabs"
-      @keydown="onTabsKeydown"
-    >
-      <button
-        v-for="id in TABS"
-        :id="`heat-tab-${id}`"
-        :key="id"
-        type="button"
-        role="tab"
-        class="pr-heat__tab"
-        :class="{ 'pr-heat__tab--active': id === selectedUnit }"
-        :data-testid="`heat-tab-${id}`"
-        :aria-selected="id === selectedUnit"
-        :tabindex="id === (selectedUnit ?? TABS[0]) ? 0 : -1"
-        @click="emit('select-unit', id)"
+    <div class="pr-heat__header">
+      <div
+        ref="tabsEl"
+        class="pr-heat__tabs"
+        role="tablist"
+        data-testid="heat-tabs"
+        @keydown="onTabsKeydown"
       >
-        {{ unitLabel(id) }}
+        <button
+          v-for="id in TABS"
+          :id="`heat-tab-${id}`"
+          :key="id"
+          type="button"
+          role="tab"
+          class="pr-heat__tab"
+          :class="{ 'pr-heat__tab--active': id === selectedUnit }"
+          :data-testid="`heat-tab-${id}`"
+          :aria-selected="id === selectedUnit"
+          :tabindex="id === (selectedUnit ?? TABS[0]) ? 0 : -1"
+          @click="emit('select-unit', id)"
+        >
+          {{ unitLabel(id) }}
+        </button>
+      </div>
+      <button
+        v-if="renderer !== 'columns' && heatmap3dAvailable"
+        type="button"
+        class="pr-heat__heatmap3d"
+        data-testid="open-heatmap"
+        :aria-label="t('memoryHeatmap3d', locale)"
+        :title="t('memoryHeatmap3d', locale)"
+        @click="emit('open-heatmap')"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          aria-hidden="true"
+        >
+          <path
+            d="M8 2 14 5.2 8 8.4 2 5.2Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M2 8.2 8 11.4 14 8.2M2 11.2 8 14.4 14 11.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
     </div>
 
@@ -1156,13 +1198,41 @@ watch(
   overflow: hidden;
 }
 
-.pr-heat__tabs {
+.pr-heat__header {
   display: flex;
   flex: none;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--pr-divider, #333333);
+}
+
+.pr-heat__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
   overflow-x: auto;
+}
+
+.pr-heat__heatmap3d {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pr-tab-inactive, #b3b3b3);
+  cursor: pointer;
+}
+
+.pr-heat__heatmap3d:hover {
+  color: var(--pr-text, #fff);
+  background: var(--pr-hover-fill, rgba(255, 255, 255, 0.08));
 }
 
 .pr-heat__tab {

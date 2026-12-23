@@ -769,22 +769,14 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
-  it('PR-TOOLBAR-045: heatmap trigger is gated, sits before user-guide and emits open-heatmap', async () => {
-    const hidden = mount(ReportToolbar, { props: defaultProps });
-    expect(hidden.find('[data-testid="open-heatmap"]').exists()).toBe(false);
-    hidden.unmount();
-
+  it('PR-TOOLBAR-045: toolbar has no 3D heatmap entry; export sits before user-guide', async () => {
     const wrapper = mount(ReportToolbar, {
-      props: { ...defaultProps, htmlExportAvailable: true, heatmapAvailable: true },
+      props: { ...defaultProps, htmlExportAvailable: true },
     });
     const actions = wrapper.findAll('[data-toolbar-clip]');
     expect(actions[actions.length - 1].attributes('data-testid')).toBe('open-user-guide');
-    expect(actions[actions.length - 2].attributes('data-testid')).toBe('open-heatmap');
-    expect(actions[actions.length - 3].attributes('data-testid')).toBe('export-html');
-    const heatmap = wrapper.get('[data-testid="open-heatmap"]');
-    expect(heatmap.attributes('aria-label')).toBe(t('memoryHeatmap3d', 'zh-CN'));
-    await heatmap.trigger('click');
-    expect(wrapper.emitted('open-heatmap')).toHaveLength(1);
+    expect(actions[actions.length - 2].attributes('data-testid')).toBe('export-html');
+    expect(wrapper.find('[data-testid="open-heatmap"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

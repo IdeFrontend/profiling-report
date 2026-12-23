@@ -12,13 +12,15 @@ biprof **§11.2.3.2 Memory Utilization Heatmap** — the right-hand panel of the
 **Carrier:** `MemoryHeatmapModel` ([`src/domain/types.ts`](../../../domain/types.ts)) — `units: { id, views[] }[]`; each view carries Layout lattice + capacity; **capability `memoryHeatmap`**, independent of `memoryDiagram` / `archDiagram`.
 **Builder:** [`emulateMemoryHeatmap.ts`](../../../adapters/emulateMemoryHeatmap.ts) (`memoryHeatmapFromTexts`) — Layout+Cells only ([DATA-50](../../../../docs/context/decisions/DATA.md)); wired in [`adaptEmulate`](../../../adapters/adaptEmulate.ts) / compute path. No UbRw path.
 
-**model** — optional `MemoryHeatmapModel` (`units[].views[]`). **selectedUnit** — host-owned tab. Multi-view units (AIV0/AIV1 UB) keep a **local** view selector (PR-HEAT-012) — same `SourcePillSelect` chrome as the Source tab. Optional **locale**.
+**model** — optional `MemoryHeatmapModel` (`units[].views[]`). **selectedUnit** — host-owned tab. Multi-view units (AIV0/AIV1 UB) keep a **local** view selector (PR-HEAT-012) — same `SourcePillSelect` chrome as the Source tab. Optional **locale**, **renderer**, and **heatmap3dAvailable** (host enables the 3D entry in the 2D header).
 
 **Filled by:** one view per Layout row — lattice cols/rows from `Width`×`Height`, capacity from [DATA-51](../../../../docs/context/decisions/DATA.md); `OutsideDeclared` badge. Missing units blank ([UI-60](../../../../docs/context/decisions/UI.md) — no L2Cache tab).
 
 ## Outputs
 
 **select-unit** — a tab click names the unit the host should show; the host writes it back as **selectedUnit**, so the tab strip, the diagram's selected unit and the panel body cannot disagree (PR-MEMTOP-022).
+
+**open-heatmap** — the header's 3D entry asks the host to open the 3D heatmap modal.
 
 ## Behavior
 
@@ -52,6 +54,7 @@ biprof **§11.2.3.2 Memory Utilization Heatmap** — the right-hand panel of the
 15. **PR-HEAT-015** — With `renderer="columns"`, the panel keeps the five tabs, legend title, unit-name caption and capacity metric, and mounts the Sculta 3D columns scene (`sculta-heatmap-scene`) bound to the active single-unit view instead of the Canvas 2D lattice (`heat-grid`). The legend stays visible but disabled and labelled inert in columns mode. The scene renders a perspective projection (no axonometric/orthographic camera), has no all-units/pie mode or mode toggle, normalizes columns against the active view's max access count, and keeps rotation, zoom, fit, near-plane clipping, per-face culling, depth sorting, DPR/resize and block tooltips. The scene host shows a crosshair cursor before and during drag, and while a column tooltip is visible it outlines exactly that hovered column; the outline and tooltip clear on pointer leave, drag, wheel, keyboard change, resize, DPR change, view change and unmount without snapping or magnetism. A visible reset button (stopping `pointerdown` so it never starts a drag) restores the default view. The focused scene's `ArrowLeft` / `ArrowRight` rotate yaw, `ArrowUp` / `ArrowDown` change pitch, `+` / `=` and `-` / `_` zoom, and `Home` / `0` reset the default yaw, pitch and zoom; modifier combinations and unhandled keys are ignored, and a fresh mount starts from the default camera. Wheel zoom normalizes `deltaMode` (pixel, line, page) and clamps one step. The scene is focusable with visible `:focus-visible` styling, a keyboard hint, and `aria-keyshortcuts`.
 16. **PR-HEAT-016** — Access Count is the sole column metric: column height normalizes `accessCount / viewMax` and never falls back to `intensity`. Zero access always renders a flat cell tile even when intensity is positive; an all-zero grid renders only flat empty tiles with valid colors and no division by zero. Every present zero-access block gets a subtle inset flat tile distinct from populated columns and from absent board positions, and hovering an empty tile reports its actual start address, cell size and access count `0` without implying nonzero intensity. Nonzero columns keep the shared Free→Used blue ramp. Empty tiles stay depth-sorted and hit-testable with the existing hover highlight.
 17. **PR-HEAT-017** — The Sculta 3D scene coalesces repaint requests through `requestAnimationFrame` while preserving the final camera, hover, tooltip and size state; unmount cancels any pending frame. Projected scene geometry (faces, points and per-face AABBs) is cached and reused for hover repaints and hit-testing until view data, camera yaw/pitch/zoom, container size or DPR changes, keeping depth order and visual output unchanged. Face hit-testing rejects points outside each face's cached AABB before point-in-polygon tests without changing visible-face occlusion.
+18. **PR-HEAT-018** — When `heatmap3dAvailable` is true and `renderer` is not `columns`, the panel header renders the `open-heatmap` action with accessible name `memoryHeatmap3d`; clicking it emits `open-heatmap`. The action is absent when `heatmap3dAvailable` is false or `renderer="columns"`.
 
 ## Visual
 
@@ -98,6 +101,7 @@ Board/frame greys stay from `v930-sim/memory-topology-fullscreen` (`#303F5E` boa
 
 ## Changelog
 
+- **2026-12-23** — Move the 3D heatmap entry into the panel header, gated by `heatmap3dAvailable` and hidden in columns renderer. Added PR-HEAT-018.
 - **2026-12-21** — Light theme (#395): panel / tab / caption chrome use `--pr-bg-panel` / `--pr-text` / `--pr-divider`; fullscreen ground is `--pr-topo-fs-bg`. Heat cell blues and the `#2C2C2C` mute veil stay.
 - **2026-12-16** — Improvement 4: coalesce 3D scene repaints with `requestAnimationFrame`, cache projected geometry across unchanged inputs, and AABB-prefilter face hit-tests. Added PR-HEAT-017.
 - **2026-12-16** — Improvement 5: Access Count is the sole 3D column metric (no intensity fallback); zero-access blocks draw explicit flat empty tiles and report Access Count `0` in the tooltip. Added PR-HEAT-016.

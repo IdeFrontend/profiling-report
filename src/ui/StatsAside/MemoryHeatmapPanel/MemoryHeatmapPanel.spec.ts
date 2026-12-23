@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import MemoryHeatmapPanel from './MemoryHeatmapPanel.vue';
+import { t } from '../../../i18n';
 import type { MemoryHeatmapModel, MemoryHeatmapView } from '../../../domain/types';
 
 /** Legend slide updates coalesce to one rAF — flush before asserting mute/chrome. */
@@ -906,6 +907,24 @@ describe('MemoryHeatmapPanel', () => {
     const gradient = wrapper.get('[data-testid="heat-legend-gradient"]');
     await gradient.trigger('pointermove', { clientX: pad + trackWidth / 2, clientY: 11 });
     expect(wrapper.get('[data-testid="heat-legend-brush"]').attributes('hidden')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('PR-HEAT-018: header renders open-heatmap only in 2D when host enables it', async () => {
+    const hidden = mountPanel({ locale: 'en' });
+    expect(hidden.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    hidden.unmount();
+
+    const columns = mountPanel({ renderer: 'columns', heatmap3dAvailable: true, locale: 'en' });
+    expect(columns.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    columns.unmount();
+
+    const wrapper = mountPanel({ heatmap3dAvailable: true, locale: 'zh-CN' });
+    const button = wrapper.get('[data-testid="open-heatmap"]');
+    expect(button.attributes('aria-label')).toBe(t('memoryHeatmap3d', 'zh-CN'));
+    expect(wrapper.get('[data-testid="heat-tabs"]').find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    await button.trigger('click');
+    expect(wrapper.emitted('open-heatmap')).toHaveLength(1);
     wrapper.unmount();
   });
 
