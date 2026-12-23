@@ -204,6 +204,45 @@ function materializeCores(cardId: string, cores: CoreBin): SwimThread[] {
     });
 }
 
+const CORE_FOLDER_NAME = /^Core[\d_]+$/;
+
+function collectSubtreeIds(node: SwimThread, ids: Set<string>): void {
+  ids.add(node.id);
+  for (const child of node.children ?? []) collectSubtreeIds(child, ids);
+}
+
+/**
+ * First core on each sibling group, plus every descendant. That subtree
+ * starts expanded; later cores on the same card stay collapsed.
+ */
+function firstCoreSubtreeIds(threads: readonly SwimThread[]): Set<string> {
+  const ids = new Set<string>();
+  const walk = (nodes: readonly SwimThread[]) => {
+    const cores = nodes.filter((n) => CORE_FOLDER_NAME.test(n.name) && isFolderNode(n));
+    const first = cores[0];
+    if (first) collectSubtreeIds(first, ids);
+    for (const n of nodes) {
+      if (n.children) walk(n.children);
+    }
+  };
+  walk(threads);
+  return ids;
+}
+
+/** Drop default-collapsed ids that sit on the first core or any of its descendants. */
+export function expandFirstCoreSubtree(model: SwimlaneModel): SwimlaneModel {
+  const prev = model.metadata?.defaultCollapsedIds;
+  if (!Array.isArray(prev) || prev.length === 0) return model;
+  const open = firstCoreSubtreeIds(model.processes.flatMap((p) => p.threads));
+  if (open.size === 0) return model;
+  const collapsed = prev.filter((id): id is string => typeof id === 'string' && !open.has(id));
+  if (collapsed.length === prev.length) return model;
+  const metadata = { ...model.metadata };
+  if (collapsed.length > 0) metadata.defaultCollapsedIds = collapsed;
+  else delete metadata.defaultCollapsedIds;
+  return { ...model, metadata };
+}
+
 /**
  * When a Card has 2+ Core folders, keep the first sorted core open
  * (`Core0`, `Core0_0`, …) and collapse the rest. A sole core stays open.
@@ -211,7 +250,7 @@ function materializeCores(cardId: string, cores: CoreBin): SwimThread[] {
 function collapsedCoreIds(threads: readonly SwimThread[]): string[] {
   const ids: string[] = [];
   const walk = (nodes: readonly SwimThread[]) => {
-    const cores = nodes.filter((n) => /^Core[\d_]+$/.test(n.name) && isFolderNode(n));
+    const cores = nodes.filter((n) => CORE_FOLDER_NAME.test(n.name) && isFolderNode(n));
     if (cores.length >= 2) {
       const keep = cores[0]?.name;
       for (const n of cores) {
@@ -430,14 +469,14 @@ export function nestCardTreeFromFlatCorePipes(model: SwimlaneModel): SwimlaneMod
   };
   const collapsed = mergeCollapsed(model, cards);
 
-  return {
+  return expandFirstCoreSubtree({
     ...model,
     processes: [root],
     metadata: {
       ...model.metadata,
       ...(collapsed ? { defaultCollapsedIds: collapsed } : {}),
     },
-  };
+  });
 }
 
 /** Map emulate process token/kind → pipe folder name (UI-71: always Unit→Pipe). */
@@ -583,14 +622,14 @@ export function nestEmulateHardwareTree(
     ]),
   ];
 
-  return {
+  return expandFirstCoreSubtree({
     ...model,
     processes: [root],
     metadata: {
       ...model.metadata,
       ...(collapsed.length > 0 ? { defaultCollapsedIds: collapsed } : {}),
     },
-  };
+  });
 }
 
 /** Depth-first collect events from leaf nodes only. */

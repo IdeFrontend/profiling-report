@@ -148,6 +148,11 @@ describe('unitUtilizationEmulate', () => {
     const core1 = findCore(adapted.swimlaneModel, 'Core1');
     expect(unitSeries(core0, 'AIC')?.points.map((p) => p.v)).toEqual([25, 50]);
     expect(unitSeries(core1, 'AIC')?.points.map((p) => p.v)).toEqual([100, 10]);
+    const collapsed = adapted.swimlaneModel?.metadata?.defaultCollapsedIds ?? [];
+    const core0Aic = core0?.children?.find((u) => u.name === 'AIC');
+    expect(collapsed).not.toContain(core0!.id);
+    expect(collapsed).not.toContain(core0Aic!.id);
+    expect(collapsed).toContain(core1!.id);
   });
 
   it('PR-ASIM-023: hide Sub-Core chrome without UnitUtilization (DATA-30)', () => {

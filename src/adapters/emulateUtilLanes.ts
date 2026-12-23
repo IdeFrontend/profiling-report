@@ -3,7 +3,7 @@
  * hardware tree (or a fallback Core → unit tree when nest is a no-op).
  */
 
-import { isFolderNode } from '../domain/swimTree';
+import { expandFirstCoreSubtree, isFolderNode } from '../domain/swimTree';
 import type { SwimlaneModel, SwimProcess, SwimThread } from '../domain/types';
 import {
   occupancyBarsFromSpans,
@@ -256,7 +256,7 @@ export function attachEmulateUtilizationLanes(
       minTime: bounds?.minTime ?? 0,
       maxTime: bounds?.maxTime ?? 1,
     };
-    return mergeCollapsed(extendTime(created, bounds), collapsed);
+    return expandFirstCoreSubtree(mergeCollapsed(extendTime(created, bounds), collapsed));
   }
 
   const cores = findCoreFolders(model);
@@ -322,5 +322,5 @@ export function attachEmulateUtilizationLanes(
   }
 
   next = extendTime(next, bounds);
-  return mergeCollapsed(next, collapseIds);
+  return expandFirstCoreSubtree(mergeCollapsed(next, collapseIds));
 }
