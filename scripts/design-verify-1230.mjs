@@ -4,19 +4,15 @@
 // Usage: node scripts/design-verify-1230.mjs [batchRoot]
 import { createHash } from 'node:crypto';
 import {
-  existsSync, readFileSync, readdirSync, statSync,
+  existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync,
 } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  decodeHtmlEntities, findExternalUrls as scanExternalUrls, isScreenDirName,
+} from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const argRoot = process.argv.slice(2).find((a) => !a.startsWith('--'));
-const batchRoot = argRoot ? resolve(process.cwd(), argRoot) : resolve(ROOT, 'docs/ui/source/1230');
-
-if (!existsSync(batchRoot) || !statSync(batchRoot).isDirectory()) {
-  console.error(`error: batch root not found: ${batchRoot}`);
-  process.exit(2);
-}
 
 const VOID_TAGS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
@@ -24,21 +20,12 @@ const VOID_TAGS = new Set([
 ]);
 const RAW_TAGS = new Set(['script', 'style']);
 const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json']);
+const URL_ATTRS = new Set([
+  'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction',
+]);
 
-function unescapeHtml(text) {
-  const named = { quot: '"', apos: "'", amp: '&', lt: '<', gt: '>' };
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, body) => {
-    if (body[0] === '#') {
-      const code = body[1].toLowerCase() === 'x'
-        ? parseInt(body.slice(2), 16)
-        : parseInt(body.slice(1), 10);
-      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : whole;
-    }
-    const v = named[body.toLowerCase()];
-    return v ?? whole;
-  });
+export function unescapeHtml(text) {
+  return decodeHtmlEntities(text);
 }
 
 function lineOf(text, index) {
@@ -48,7 +35,7 @@ function lineOf(text, index) {
 }
 
 // Balanced-tag check for the stock export HTML. Returns an error string or null.
-function checkHtmlWellFormed(html) {
+export function checkHtmlWellFormed(html) {
   const stack = [];
   let i = 0;
   while (i < html.length) {
@@ -125,81 +112,167 @@ function checkHtmlWellFormed(html) {
   return null;
 }
 
-function extractHtmlRefs(html) {
-  const refs = [];
-  const imgRe = /<img(?=[\s/>])/gi;
-  let m;
-  while ((m = imgRe.exec(html))) {
-    let i = m.index + m[0].length;
-    while (i < html.length) {
+function parseAttributes(html, start) {
+  const attrs = [];
+  let i = start;
+  while (i < html.length) {
+    while (i < html.length && /\s/.test(html[i])) i++;
+    if (i >= html.length || html[i] === '>') break;
+    if (html[i] === '/') {
+      i++;
+      continue;
+    }
+    const nameStart = i;
+    while (i < html.length && !/[\s=/>]/.test(html[i])) i++;
+    const name = html.slice(nameStart, i).toLowerCase();
+    while (i < html.length && /\s/.test(html[i])) i++;
+    let value = null;
+    if (html[i] === '=') {
+      i++;
       while (i < html.length && /\s/.test(html[i])) i++;
-      if (i >= html.length || html[i] === '>' || html[i] === '/') break;
-      const nameStart = i;
-      while (i < html.length && !/[\s=/>]/.test(html[i])) i++;
-      const name = html.slice(nameStart, i).toLowerCase();
-      while (i < html.length && /\s/.test(html[i])) i++;
-      let value = null;
-      if (html[i] === '=') {
-        i++;
-        while (i < html.length && /\s/.test(html[i])) i++;
-        if (html[i] === '"' || html[i] === "'") {
-          const q = html[i++];
-          const start = i;
-          while (i < html.length && html[i] !== q) i++;
-          value = html.slice(start, i);
-          if (html[i] === q) i++;
-        } else {
-          const start = i;
-          while (i < html.length && !/[\s>]/.test(html[i])) i++;
-          value = html.slice(start, i);
-        }
-      }
-      if (name === 'src' && value !== null) {
-        refs.push({ ref: unescapeHtml(value).trim(), kind: 'img src' });
+      if (html[i] === '"' || html[i] === "'") {
+        const q = html[i++];
+        const valueStart = i;
+        while (i < html.length && html[i] !== q) i++;
+        value = html.slice(valueStart, i);
+        if (html[i] === q) i++;
+      } else {
+        const valueStart = i;
+        while (i < html.length && !/[\s>]/.test(html[i])) i++;
+        value = html.slice(valueStart, i);
       }
     }
-    imgRe.lastIndex = i;
+    if (name) attrs.push({ name, value });
   }
-  const classRe = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-  for (const m of html.matchAll(classRe)) {
-    const value = unescapeHtml(m[1] ?? m[2] ?? '');
-    const bgRe = /background-image\s*:\s*url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi;
-    for (const u of value.matchAll(bgRe)) {
-      refs.push({ ref: (u[1] ?? u[2] ?? u[3] ?? '').trim(), kind: 'background-image url' });
+  return { attrs, end: i };
+}
+
+function extractCssRefs(css, kind, addRef) {
+  const urlRe = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi;
+  for (const m of String(css).matchAll(urlRe)) {
+    addRef(m[1] ?? m[2] ?? m[3] ?? '', kind);
+  }
+  const importRe = /@import\s+(?:"([^"]*)"|'([^']*)')/gi;
+  for (const m of String(css).matchAll(importRe)) {
+    addRef(m[1] ?? m[2] ?? '', kind);
+  }
+}
+
+export function extractHtmlRefs(html) {
+  const refs = [];
+  const addRef = (raw, kind) => {
+    refs.push({ ref: unescapeHtml(raw).trim(), kind });
+  };
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) break;
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (html.startsWith('<![CDATA[', lt)) {
+      const end = html.indexOf(']]>', lt + 9);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (html[lt + 1] === '!' || html[lt + 1] === '?' || html[lt + 1] === '/') {
+      const end = html.indexOf('>', lt + 2);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([A-Za-z][\w:.-]*)/.exec(html.slice(lt));
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    const tag = nameMatch[1].toLowerCase();
+    const { attrs, end } = parseAttributes(html, lt + nameMatch[0].length);
+    for (const { name, value } of attrs) {
+      if (value == null) continue;
+      if (name === 'srcset' || name === 'imagesrcset') {
+        for (const entry of value.split(',')) {
+          const token = entry.trim().split(/\s+/)[0];
+          if (token) addRef(token, `${tag} ${name}`);
+        }
+      } else if (URL_ATTRS.has(name)) {
+        addRef(value, `${tag} ${name}`);
+      }
+      if (name === 'style' || name === 'class') {
+        extractCssRefs(unescapeHtml(value), `${tag} ${name} url`, addRef);
+      }
+    }
+    let next = end;
+    if (next < html.length && html[next] === '>') next++;
+    const selfClosing = html[next - 2] === '/';
+    if (RAW_TAGS.has(tag) && !selfClosing) {
+      const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
+      const rest = html.slice(next);
+      const close = closeRe.exec(rest);
+      if (!close) break;
+      if (tag === 'style') {
+        extractCssRefs(rest.slice(0, close.index), 'style url', addRef);
+      }
+      i = next + close.index + close[0].length;
+    } else {
+      i = next;
     }
   }
   return refs;
 }
 
-function extractJsonSrcRefs(value, out = []) {
+export function extractJsonSrcRefs(value, out = []) {
   if (Array.isArray(value)) {
     for (const item of value) extractJsonSrcRefs(item, out);
-  } else if (value && typeof value === 'object') {
+    return out;
+  }
+  if (value && typeof value === 'object') {
     for (const [key, val] of Object.entries(value)) {
-      if (key === 'src' && typeof val === 'string') out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
-      else extractJsonSrcRefs(val, out);
+      if (key === 'src' && typeof val === 'string') {
+        out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
+      } else if (typeof val === 'string') {
+        extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
+          out.push({ ref: raw.trim(), kind });
+        });
+      } else {
+        extractJsonSrcRefs(val, out);
+      }
     }
   }
   return out;
 }
 
-function findExternalUrls(text) {
-  const cleaned = text
-    // XML namespace URIs, doctype identifiers and inline data URIs are not fetched resources.
-    .replace(/xmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/gi, ' ')
-    .replace(/<!DOCTYPE[^>]*>/gi, ' ')
-    .replace(/\bdata:[^"'\s)]*/gi, 'data:')
-    .replace(/\\\//g, '/');
+export function findExternalUrls(text) {
+  return scanExternalUrls(text);
+}
+
+function findExternalUrlsInJson(value) {
   const urls = new Set();
-  for (const m of cleaned.matchAll(/\bhttps?:\/\/[^\s"'<>)\\]*/gi)) urls.add(m[0]);
-  // A protocol-relative URL must start at a delimiter, not inside a path or base64 blob.
-  for (const m of cleaned.matchAll(/(?<![:\w./-])\/\/(?!\/)(?:\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"'<>)\\]*)?/gi)) {
-    urls.add(m[0]);
-  }
+  const walk = (node) => {
+    if (typeof node === 'string') {
+      for (const url of findExternalUrls(node)) urls.add(url);
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [key, val] of Object.entries(node)) {
+        for (const url of findExternalUrls(key)) urls.add(url);
+        walk(val);
+      }
+    }
+  };
+  walk(value);
   return [...urls];
 }
 
-function pngDimensions(buf) {
+export function pngDimensions(buf) {
   if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
     return null;
   }
@@ -220,192 +293,226 @@ function walkFiles(dir, out = []) {
   return out;
 }
 
-const screens = readdirSync(batchRoot, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
-  .map((d) => d.name)
-  .sort();
-if (!screens.length) {
-  console.error(`error: no screen folders under ${batchRoot}`);
-  process.exit(2);
-}
-
-const results = new Map();
-const globalErrors = [];
-
-for (const screen of screens) {
-  const dir = join(batchRoot, screen);
-  const r = {
-    screen,
-    refs: 0,
-    missing: 0,
-    external: 0,
-    errors: [],
-    elements: null,
-    shotDims: null,
-    browserRan: false,
-  };
-  results.set(screen, r);
-  const addError = (msg) => r.errors.push(msg);
-
-  for (const required of ['index.html', 'arkUIDSL.json', 'screenshot.png']) {
-    if (!existsSync(join(dir, required)) || !statSync(join(dir, required)).isFile()) {
-      addError(`missing required file ${required}`);
-    }
+function resolveLocalRef(batchRoot, dir, ref) {
+  const clean = ref.split(/[?#]/, 1)[0];
+  let decoded = clean;
+  try { decoded = decodeURIComponent(clean); } catch { /* keep raw path */ }
+  const target = resolve(dir, decoded);
+  if (!target.startsWith(batchRoot + sep)) {
+    return { error: 'escapes batch' };
   }
-
-  const htmlPath = join(dir, 'index.html');
-  const jsonPath = join(dir, 'arkUIDSL.json');
-  const shotPath = join(dir, 'screenshot.png');
-  let html = null;
-  let jsonText = null;
-  let refs = [];
-
-  if (existsSync(htmlPath) && statSync(htmlPath).isFile()) {
-    html = readFileSync(htmlPath, 'utf-8');
-    const parseError = checkHtmlWellFormed(html);
-    if (parseError) addError(`index.html not well formed: ${parseError}`);
-    refs.push(...extractHtmlRefs(html));
-    const ext = new Set([...findExternalUrls(html), ...findExternalUrls(unescapeHtml(html))]);
-    for (const url of ext) {
-      r.external++;
-      addError(`external URL in index.html: ${url}`);
-    }
-  }
-
-  if (existsSync(jsonPath) && statSync(jsonPath).isFile()) {
-    jsonText = readFileSync(jsonPath, 'utf-8');
+  const rel = relative(batchRoot, target);
+  let current = batchRoot;
+  for (const part of rel.split(sep)) {
+    current = join(current, part);
     try {
-      const parsed = JSON.parse(jsonText);
-      refs.push(...extractJsonSrcRefs(parsed));
-    } catch (e) {
-      addError(`arkUIDSL.json parse error: ${e.message}`);
-    }
-    for (const url of findExternalUrls(jsonText)) {
-      r.external++;
-      addError(`external URL in arkUIDSL.json: ${url}`);
+      if (lstatSync(current).isSymbolicLink()) {
+        return { error: 'escapes batch (symlink)' };
+      }
+    } catch {
+      break;
     }
   }
-
-  if (existsSync(shotPath) && statSync(shotPath).isFile()) {
-    const shot = pngDimensions(readFileSync(shotPath));
-    if (!shot) addError('screenshot.png is not a valid PNG');
-    else r.shotDims = `${shot.width}x${shot.height}`;
+  if (!existsSync(target) || !statSync(target).isFile()) {
+    return { error: 'missing file' };
   }
-
-  r.refs = refs.length;
-  const assetPaths = new Set();
-  for (const { ref, kind } of refs) {
-    if (!ref) {
-      r.missing++;
-      addError(`empty ${kind} reference`);
-      continue;
-    }
-    if (/^(?:https?:)?\/\//i.test(ref)) {
-      r.missing++;
-      addError(`${kind} points outside batch: ${ref}`);
-      continue;
-    }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-      r.missing++;
-      addError(`${kind} is not a local file: ${ref}`);
-      continue;
-    }
-    const clean = ref.split(/[?#]/, 1)[0];
-    let decoded = clean;
-    try { decoded = decodeURIComponent(clean); } catch { /* keep raw path */ }
-    const target = resolve(dir, decoded);
-    const inside = target.startsWith(batchRoot + sep);
-    if (!inside) {
-      r.missing++;
-      addError(`${kind} escapes batch: ${ref}`);
-      continue;
-    }
-    if (!existsSync(target) || !statSync(target).isFile()) {
-      r.missing++;
-      addError(`${kind} missing file: ${ref}`);
-      continue;
-    }
-    assetPaths.add(target);
-  }
-
-  for (const asset of [...assetPaths].sort()) {
-    if (!TEXT_ASSET_EXT.has(extname(asset).toLowerCase())) continue;
-    let text;
-    try { text = readFileSync(asset, 'utf-8'); } catch { continue; }
-    for (const url of findExternalUrls(text)) {
-      r.external++;
-      addError(`external URL in referenced asset ${relative(batchRoot, asset)}: ${url}`);
-    }
-  }
-}
-
-// Check 5: leftover temporary renders anywhere under the batch.
-const rebuiltFiles = walkFiles(batchRoot).filter((f) => basename(f) === '_rebuilt.html');
-for (const file of rebuiltFiles) {
-  const rel = relative(batchRoot, file);
-  const owner = rel.split(sep)[0];
-  const r = results.get(owner);
-  if (r) r.errors.push(`leftover _rebuilt.html: ${rel}`);
-  else globalErrors.push(`leftover _rebuilt.html: ${rel}`);
-}
-
-// Check 6: shared assets must be content-unique and named <sha1-12>.<ext>.
-const sharedDir = join(batchRoot, '_shared', 'assets');
-let sharedError = null;
-let sharedDupGroups = 0;
-let sharedHashMismatch = 0;
-if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
-  sharedError = 'shared assets directory missing: _shared/assets';
-  globalErrors.push(sharedError);
-} else {
-  const files = walkFiles(sharedDir).sort();
-  const byHash = new Map();
-  const mismatches = [];
-  for (const file of files) {
-    const hash = createHash('sha1').update(readFileSync(file)).digest('hex');
-    const rel = relative(sharedDir, file);
-    if (!byHash.has(hash)) byHash.set(hash, []);
-    byHash.get(hash).push(rel);
-    const ext = extname(rel);
-    const stem = basename(rel, ext);
-    if (ext.length <= 1 || !/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
-      sharedHashMismatch++;
-      mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
-    }
-  }
-  const dupGroups = [...byHash.values()].filter((names) => names.length > 1);
-  sharedDupGroups = dupGroups.length;
-  if (dupGroups.length) {
-    const sample = dupGroups.slice(0, 3).map((g) => g.slice(0, 4).join(' == ')).join('; ');
-    globalErrors.push(`shared assets have ${dupGroups.length} duplicate content groups (e.g. ${sample})`);
-  }
-  if (mismatches.length) {
-    globalErrors.push(`shared assets have ${mismatches.length} hash/name mismatches (e.g. ${mismatches.slice(0, 3).join('; ')})`);
-  }
-}
-
-// Check 7: offline browser smoke with the repository Playwright dependency.
-let browser = null;
-let browserError = null;
-let chromium = null;
-try {
-  ({ chromium } = await import('@playwright/test'));
-} catch (e) {
-  browserError = e?.message ?? String(e);
-}
-if (chromium) {
+  let realTarget;
   try {
-    browser = await chromium.launch({ headless: true });
-  } catch (e) {
-    browserError = e?.message ?? String(e);
+    realTarget = realpathSync(target);
+  } catch {
+    return { error: 'missing file' };
   }
+  if (!realTarget.startsWith(batchRoot + sep)) {
+    return { error: 'escapes batch (symlink)' };
+  }
+  return { target: realTarget };
 }
 
-function recordBrowserError(r, msg) {
-  r.errors.push(msg);
+export function verifyBatchStatic(requestedRoot) {
+  const rootAbs = resolve(requestedRoot);
+  if (!existsSync(rootAbs) || !statSync(rootAbs).isDirectory()) {
+    const err = new Error(`batch root not found: ${rootAbs}`);
+    err.code = 'ENOENT';
+    throw err;
+  }
+  const batchRoot = realpathSync(rootAbs);
+  const screens = readdirSync(batchRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && isScreenDirName(d.name))
+    .map((d) => d.name)
+    .sort();
+  if (!screens.length) {
+    const err = new Error(`no screen folders under ${batchRoot}`);
+    err.code = 'NO_SCREENS';
+    throw err;
+  }
+
+  const results = new Map();
+  const globalErrors = [];
+
+  for (const screen of screens) {
+    const dir = join(batchRoot, screen);
+    const r = {
+      screen,
+      refs: 0,
+      missing: 0,
+      external: 0,
+      errors: [],
+      elements: null,
+      shotDims: null,
+      browserRan: false,
+    };
+    results.set(screen, r);
+    const addError = (msg) => r.errors.push(msg);
+
+    for (const required of ['index.html', 'arkUIDSL.json', 'screenshot.png']) {
+      if (!existsSync(join(dir, required)) || !statSync(join(dir, required)).isFile()) {
+        addError(`missing required file ${required}`);
+      }
+    }
+
+    const htmlPath = join(dir, 'index.html');
+    const jsonPath = join(dir, 'arkUIDSL.json');
+    const shotPath = join(dir, 'screenshot.png');
+    let html = null;
+    let refs = [];
+
+    if (existsSync(htmlPath) && statSync(htmlPath).isFile()) {
+      html = readFileSync(htmlPath, 'utf-8');
+      const parseError = checkHtmlWellFormed(html);
+      if (parseError) addError(`index.html not well formed: ${parseError}`);
+      refs.push(...extractHtmlRefs(html));
+      for (const url of new Set(findExternalUrls(html))) {
+        r.external++;
+        addError(`external URL in index.html: ${url}`);
+      }
+    }
+
+    if (existsSync(jsonPath) && statSync(jsonPath).isFile()) {
+      const jsonText = readFileSync(jsonPath, 'utf-8');
+      let parsed = null;
+      try {
+        parsed = JSON.parse(jsonText);
+        refs.push(...extractJsonSrcRefs(parsed));
+      } catch (e) {
+        addError(`arkUIDSL.json parse error: ${e.message}`);
+      }
+      const jsonUrls = parsed != null ? findExternalUrlsInJson(parsed) : findExternalUrls(jsonText);
+      for (const url of new Set(jsonUrls)) {
+        r.external++;
+        addError(`external URL in arkUIDSL.json: ${url}`);
+      }
+    }
+
+    if (existsSync(shotPath) && statSync(shotPath).isFile()) {
+      const shot = pngDimensions(readFileSync(shotPath));
+      if (!shot) addError('screenshot.png is not a valid PNG');
+      else r.shotDims = `${shot.width}x${shot.height}`;
+    }
+
+    r.refs = refs.length;
+    const assetPaths = new Set();
+    for (const { ref, kind } of refs) {
+      if (!ref) {
+        r.missing++;
+        addError(`empty ${kind} reference`);
+        continue;
+      }
+      if (ref.startsWith('#') || /^data:/i.test(ref)) continue;
+      if (/^(?:https?:)?\/\//i.test(ref)) {
+        r.missing++;
+        addError(`${kind} points outside batch: ${ref}`);
+        continue;
+      }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+        r.missing++;
+        addError(`${kind} is not a local file: ${ref}`);
+        continue;
+      }
+      const resolved = resolveLocalRef(batchRoot, dir, ref);
+      if (resolved.error) {
+        r.missing++;
+        addError(`${kind} ${resolved.error}: ${ref}`);
+        continue;
+      }
+      assetPaths.add(resolved.target);
+    }
+
+    for (const asset of [...assetPaths].sort()) {
+      if (!TEXT_ASSET_EXT.has(extname(asset).toLowerCase())) continue;
+      let text;
+      try { text = readFileSync(asset, 'utf-8'); } catch { continue; }
+      for (const url of findExternalUrls(text)) {
+        r.external++;
+        addError(`external URL in referenced asset ${relative(batchRoot, asset)}: ${url}`);
+      }
+    }
+  }
+
+  // Check 5: leftover temporary renders anywhere under the batch.
+  const rebuiltFiles = walkFiles(batchRoot).filter((f) => basename(f) === '_rebuilt.html');
+  for (const file of rebuiltFiles) {
+    const rel = relative(batchRoot, file);
+    const owner = rel.split(sep)[0];
+    const r = results.get(owner);
+    if (r) r.errors.push(`leftover _rebuilt.html: ${rel}`);
+    else globalErrors.push(`leftover _rebuilt.html: ${rel}`);
+  }
+
+  // Check 6: shared assets must be content-unique and named <sha1-12>.<ext>.
+  const sharedDir = join(batchRoot, '_shared', 'assets');
+  let sharedDupGroups = 0;
+  let sharedHashMismatch = 0;
+  if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
+    globalErrors.push('shared assets directory missing: _shared/assets');
+  } else {
+    const files = walkFiles(sharedDir).sort();
+    const byHash = new Map();
+    const mismatches = [];
+    for (const file of files) {
+      const hash = createHash('sha1').update(readFileSync(file)).digest('hex');
+      const rel = relative(sharedDir, file);
+      if (!byHash.has(hash)) byHash.set(hash, []);
+      byHash.get(hash).push(rel);
+      const ext = extname(rel);
+      const stem = basename(rel, ext);
+      if (ext.length <= 1 || !/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
+        sharedHashMismatch++;
+        mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
+      }
+    }
+    const dupGroups = [...byHash.values()].filter((names) => names.length > 1);
+    sharedDupGroups = dupGroups.length;
+    if (dupGroups.length) {
+      const sample = dupGroups.slice(0, 3).map((g) => g.slice(0, 4).join(' == ')).join('; ');
+      globalErrors.push(`shared assets have ${dupGroups.length} duplicate content groups (e.g. ${sample})`);
+    }
+    if (mismatches.length) {
+      globalErrors.push(`shared assets have ${mismatches.length} hash/name mismatches (e.g. ${mismatches.slice(0, 3).join('; ')})`);
+    }
+  }
+
+  return {
+    batchRoot,
+    screens,
+    results,
+    globalErrors,
+    rebuiltFiles,
+    sharedDupGroups,
+    sharedHashMismatch,
+  };
 }
 
-if (browser) {
+async function runBrowserSmoke(staticResult, browser, browserError) {
+  const { batchRoot, screens, results } = staticResult;
+  const recordBrowserError = (r, msg) => {
+    r.errors.push(msg);
+  };
+
+  if (!browser) {
+    if (browserError) console.log(`browser error: ${browserError}`);
+    return;
+  }
+
   const queue = screens.filter((s) => {
     const r = results.get(s);
     return r.shotDims && existsSync(join(batchRoot, s, 'index.html'));
@@ -418,6 +525,7 @@ if (browser) {
       const consoleErrors = [];
       const pageErrors = [];
       const failedRequests = [];
+      const blockedRequests = [];
       const requestUrls = new Set();
       let context = null;
       try {
@@ -426,6 +534,15 @@ if (browser) {
         context = await browser.newContext({
           viewport: { width: shot.width, height: shot.height },
           deviceScaleFactor: 1,
+        });
+        await context.route('**/*', async (route) => {
+          const url = route.request().url();
+          if (url.startsWith('file:')) {
+            await route.continue();
+            return;
+          }
+          blockedRequests.push(url);
+          await route.abort('blockedbyclient').catch(() => {});
         });
         const page = await context.newPage();
         page.on('console', (msg) => {
@@ -459,6 +576,9 @@ if (browser) {
         if (elements < 20) {
           recordBrowserError(r, `rendered elements ${elements} < 20`);
         }
+        for (const url of blockedRequests) {
+          recordBrowserError(r, `blocked non-file request: ${url}`);
+        }
         for (const url of requestUrls) {
           if (!url.startsWith('file:')) recordBrowserError(r, `non-file request URL: ${url}`);
         }
@@ -487,41 +607,77 @@ if (browser) {
   });
   await Promise.all(lanes);
   await browser.close().catch(() => {});
-} else if (browserError) {
-  console.log(`browser error: ${browserError}`);
 }
 
-let passCount = 0;
-let failCount = 0;
-for (const screen of screens) {
-  const r = results.get(screen);
-  const ok = r.errors.length === 0;
-  if (ok) passCount++;
-  else failCount++;
-  const elements = r.elements == null ? '-' : r.elements;
-  const shot = r.shotDims ?? '-';
-  const browserState = r.browserRan ? `elements=${elements} shot=${shot}` : 'browser=skipped';
-  console.log(
-    `${ok ? 'PASS' : 'FAIL'} ${screen} refs=${r.refs} missing=${r.missing} external=${r.external} `
-    + `${browserState} errors=${r.errors.length}`,
-  );
-  for (const msg of r.errors.slice(0, 20)) console.log(`  [${screen}] ${msg}`);
-  if (r.errors.length > 20) console.log(`  [${screen}] ... ${r.errors.length - 20} more error(s)`);
+async function main() {
+  const argRoot = process.argv.slice(2).find((a) => !a.startsWith('--'));
+  const batchRoot = argRoot ? resolve(process.cwd(), argRoot) : resolve(ROOT, 'docs/ui/source/1230');
+
+  if (!existsSync(batchRoot) || !statSync(batchRoot).isDirectory()) {
+    console.error(`error: batch root not found: ${batchRoot}`);
+    process.exit(2);
+  }
+
+  const staticResult = verifyBatchStatic(batchRoot);
+  const {
+    results, screens, globalErrors, rebuiltFiles, sharedDupGroups, sharedHashMismatch,
+  } = staticResult;
+
+  // Check 7: offline browser smoke with the repository Playwright dependency.
+  let browser = null;
+  let browserError = null;
+  let chromium = null;
+  try {
+    ({ chromium } = await import('@playwright/test'));
+  } catch (e) {
+    browserError = e?.message ?? String(e);
+  }
+  if (chromium) {
+    try {
+      browser = await chromium.launch({ headless: true });
+    } catch (e) {
+      browserError = e?.message ?? String(e);
+    }
+  }
+
+  await runBrowserSmoke(staticResult, browser, browserError);
+
+  let passCount = 0;
+  let failCount = 0;
+  for (const screen of screens) {
+    const r = results.get(screen);
+    const ok = r.errors.length === 0;
+    if (ok) passCount++;
+    else failCount++;
+    const elements = r.elements == null ? '-' : r.elements;
+    const shot = r.shotDims ?? '-';
+    const browserState = r.browserRan ? `elements=${elements} shot=${shot}` : 'browser=skipped';
+    console.log(
+      `${ok ? 'PASS' : 'FAIL'} ${screen} refs=${r.refs} missing=${r.missing} external=${r.external} `
+      + `${browserState} errors=${r.errors.length}`,
+    );
+    for (const msg of r.errors.slice(0, 20)) console.log(`  [${screen}] ${msg}`);
+    if (r.errors.length > 20) console.log(`  [${screen}] ... ${r.errors.length - 20} more error(s)`);
+  }
+
+  for (const msg of globalErrors) console.log(`FAIL batch: ${msg}`);
+
+  const browserFailed = Boolean(browserError);
+  const failed = failCount > 0 || globalErrors.length > 0 || browserFailed;
+  const summaryParts = [
+    `screens=${screens.length}`,
+    `pass=${passCount}`,
+    `fail=${failCount}`,
+    `shared_duplicate_groups=${sharedDupGroups}`,
+    `shared_hash_mismatch=${sharedHashMismatch}`,
+    `rebuilt_html=${rebuiltFiles.length}`,
+    `browser=${browserFailed ? 'FAILED' : 'OK'}`,
+    `exit=${failed ? 1 : 0}`,
+  ];
+  console.log(`summary: ${summaryParts.join(' ')}`);
+  process.exitCode = failed ? 1 : 0;
 }
 
-for (const msg of globalErrors) console.log(`FAIL batch: ${msg}`);
-
-const browserFailed = Boolean(browserError);
-const failed = failCount > 0 || globalErrors.length > 0 || browserFailed;
-const summaryParts = [
-  `screens=${screens.length}`,
-  `pass=${passCount}`,
-  `fail=${failCount}`,
-  `shared_duplicate_groups=${sharedDupGroups}`,
-  `shared_hash_mismatch=${sharedHashMismatch}`,
-  `rebuilt_html=${rebuiltFiles.length}`,
-  `browser=${browserFailed ? 'FAILED' : 'OK'}`,
-  `exit=${failed ? 1 : 0}`,
-];
-console.log(`summary: ${summaryParts.join(' ')}`);
-process.exitCode = failed ? 1 : 0;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+}

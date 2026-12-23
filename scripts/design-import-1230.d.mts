@@ -5,29 +5,76 @@ export interface ExternalUrlChange {
   target?: string;
 }
 
+export interface HtmlFixChange {
+  url: string;
+  action: 'rewritten' | 'dropped';
+  target?: string;
+}
+
+export interface AssetCandidateInput {
+  data: Buffer | Uint8Array;
+  filename?: string;
+  priority?: number;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface AssetCandidate {
+  data: Buffer;
+  ext: string;
+  filename?: string;
+  priority: number;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ChosenAsset {
+  kind: 'svg' | 'png';
+  candidate: AssetCandidate;
+  pngDropped: boolean;
+  pngKept: boolean;
+}
+
+export type CleanedJson<T> = T extends (infer U)[]
+  ? CleanedJson<U>[]
+  : T extends object
+    ? { [K in keyof T]?: CleanedJson<T[K]> }
+    : T;
+
+export const ZIP_LIMITS: {
+  maxEntries: number;
+  maxEntryBytes: number;
+  maxTotalBytes: number;
+  maxCompressionRatio: number;
+};
+
 export function normalizeEntryPath(entry: string): string;
+export function decodeHtmlEntities(text: string): string;
 export function unescapeHtml(text: string): string;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
 export function neutralizeSvgExternalUrls(svg: string): string;
 export function minifyHtmlBetweenTags(html: string): string;
+export function findExternalUrls(text: string): string[];
+export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null): string;
+export function isScreenDirName(name: string): boolean;
 export function chooseAsset(options: {
   requestedExt?: string | null;
-  png?: unknown;
-  svg?: unknown;
-}): { kind: string; candidate: unknown; pngDropped: boolean; pngKept: boolean } | null;
+  png?: AssetCandidateInput | null;
+  svg?: AssetCandidateInput | null;
+}): ChosenAsset | null;
 export function findJsonExternalUrls(value: unknown, basePath?: string): { path: string; url: string }[];
 export function cleanJsonExternalUrls<T>(
   value: T,
   resolveLocal: (name: string, url: string) => string | null,
-): { value: T; changes: ExternalUrlChange[] };
+): { value: CleanedJson<T>; changes: ExternalUrlChange[] };
 export function applyHtmlFixes(html: string, options: {
   fonts: Map<string, Buffer>;
   missingFonts: Set<string>;
   sharedFonts: Map<string, Buffer>;
   resolveRemote?: (name: string, url: string) => string | null;
-  changes?: unknown[];
+  changes?: HtmlFixChange[];
 }): string;
 export function assertSafeRoots(options: {
   outRoot: string;

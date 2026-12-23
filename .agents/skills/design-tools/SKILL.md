@@ -34,32 +34,47 @@ npm run design:verify-1230
 What `scripts/design-import-1230.mjs` does:
 
 1. Extracts the zip to the temp root and normalizes backslash entry paths. The zip is never
-   deleted. Unsafe or overlapping output/temp roots are rejected.
+   deleted. Entry count, per-entry size, total uncompressed size, and compression ratio
+   limits apply; limit or unsafe-entry failures abort and clean the temp root. Output and
+   temp roots may not be `/`, system directories, ancestors of the repo/home/cwd/system temp,
+   or overlap; symlinked path components are rejected, and containment is rechecked before
+   replacing output.
 2. Builds into a staging folder, so a failed import leaves the previous output intact.
 3. Keeps only `octo-mcp-html-export` content per screen: `index.html`, `arkUIDSL.json`,
    `screenshot.png`. Drops `dsl.json`, `index.ets`, `D2C.md`, `wrong-default-html-export`,
-   screen `assets/` and `_rebuilt.html`.
+   screen `assets/` and `_rebuilt.html`. Screen folders starting with `_` or `.` are ignored.
 4. Fixes `index.html`: local tailwind (`../_shared/tailwind-play.js`), local fonts under
    `_shared/fonts/`, removes missing `@font-face` blocks and `m-[24px]`, compacts whitespace
-   between tags. Remote image URLs in HTML and JSON are rewritten when a local asset exists,
-   otherwise dropped and logged.
+   between tags. External `http`, `https`, and protocol-relative URLs, including HTML-entity,
+   CSS-, and JS-escaped spellings, are rewritten when a local asset exists; otherwise the
+   reference is dropped and logged. Inline `data:` URIs are left untouched. SVG assets keep
+   only known XML namespace URIs and strip all other external references. The import fails
+   if any external URL remains in generated HTML, JSON, or shared assets.
 5. Prefers SVG over PNG for every referenced basename (including cross-export SVG and
    PNGs whose bytes are actually SVG). PNG remains only when no SVG exists.
 6. Names shared assets by content: `_shared/assets/<sha1-12>.<ext>` using SHA-1 of the final
-   bytes; extension comes from the file signature. Output is deterministic and idempotent.
+   bytes; extension comes from the file signature. Only assets still referenced by final
+   output are written. Output is deterministic and idempotent.
 7. Prints one summary line plus per-gap lines (for example a missing font) and exits non-zero
    on structural errors.
 
 What `scripts/design-verify-1230.mjs` checks for every screen folder:
 
 1. Required files exist and parse; HTML tags balance; JSON parses.
-2. Every HTML and `arkUIDSL.json` reference resolves inside the batch.
-3. No external `http`, `https` or protocol-relative URLs remain (XML namespaces and data URIs
-   are ignored).
+2. Every local HTML and `arkUIDSL.json` reference resolves to an existing file inside the
+   batch. Checked references include `src`, `href`, `poster`, `data`, `srcset`, `style` and
+   `class` CSS `url()`, `<style>` `url()`/`@import`, and JSON `src`/CSS `url()` values.
+   References escaping the batch or traversing symlinks are rejected.
+3. No external `http`, `https`, or protocol-relative URLs remain in HTML, parsed JSON values,
+   or referenced text assets after decoding HTML entities and CSS/JS escapes. XML namespace
+   declarations and `data:` URIs are ignored; `//comment` in inline JS/CSS is not a URL.
+   Protocol-relative matches require a dotted host, `localhost`, an IPv6 literal, or a port.
 4. No `_rebuilt.html` remains; shared asset names match their SHA-1 content hash and no
    duplicate content exists.
-5. Playwright opens each screen through `file://`, checks console/page/request errors, rendered
-   element count (at least 20), file-only requests and screenshot dimensions (within 16 px).
+5. Playwright opens each screen through `file://` with request interception: every non-file
+   request is aborted and recorded as an error before navigation. Checks console/page/request
+   errors, rendered element count (at least 20), file-only requests, and screenshot dimensions
+   (within 16 px).
 6. Prints `PASS`/`FAIL` per screen and a summary line; exits non-zero on failure. A missing
    Playwright browser prints the error and keeps static checks running.
 

@@ -3,20 +3,26 @@
 // Usage: node scripts/design-import-1230.mjs [zip] [output-root] [temp-work-dir]
 // Layout: <screen>/{index.html,arkUIDSL.json,screenshot.png} + _shared/{assets,fonts,tailwind-play.js}.
 import {
-  existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync,
+  existsSync, lstatSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync,
   renameSync, cpSync, realpathSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rewriteAssetRefs } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
-const DEFAULT_ZIP = '/home/ll1r1k1337/Downloads/octo-1230-v207-all.zip';
+const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v207-all.zip');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+export const ZIP_LIMITS = {
+  maxEntries: 10000,
+  maxEntryBytes: 128 * 1024 * 1024,
+  maxTotalBytes: 512 * 1024 * 1024,
+  maxCompressionRatio: 100,
+};
 
 export function normalizeEntryPath(entry) {
   let p = String(entry).replace(/\\/g, '/');
@@ -27,15 +33,172 @@ export function normalizeEntryPath(entry) {
   return p;
 }
 
+const NAMED_HTML_ENTITIES = {
+  quot: '"', apos: "'", amp: '&', lt: '<', gt: '>', nbsp: '\u00a0',
+};
+
+function decodeEntityToken(body) {
+  if (body[0] === '#') {
+    const code = body[1].toLowerCase() === 'x'
+      ? parseInt(body.slice(2), 16)
+      : parseInt(body.slice(1), 10);
+    return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+      ? String.fromCodePoint(code)
+      : null;
+  }
+  const named = NAMED_HTML_ENTITIES[body.toLowerCase()];
+  return named ?? null;
+}
+
+export function decodeHtmlEntities(text) {
+  return String(text).replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (whole, body) => (
+    decodeEntityToken(body) ?? whole
+  ));
+}
+
 export function unescapeHtml(text) {
-  return String(text)
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&#34;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+  return decodeHtmlEntities(String(text));
+}
+
+// Decode HTML entities and CSS/JS escapes while mapping each decoded code unit
+// back to its raw span, so raw output can be rewritten without re-encoding.
+function decodeTextWithMap(raw) {
+  const s = String(raw);
+  let out = '';
+  const map = [];
+  const push = (str, start, end) => {
+    if (!str) return;
+    out += str;
+    for (let k = 0; k < str.length; k++) map.push({ start, end });
+  };
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '&') {
+      const m = /^&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/i.exec(s.slice(i, i + 40));
+      if (m) {
+        const token = decodeEntityToken(m[1]);
+        if (token != null) {
+          push(token, i, i + m[0].length);
+          i += m[0].length;
+          continue;
+        }
+      }
+    } else if (ch === '\\') {
+      let m = /^\\u\{([0-9a-f]{1,6})\}/i.exec(s.slice(i, i + 12));
+      if (!m) m = /^\\u([0-9a-f]{4})/i.exec(s.slice(i, i + 8));
+      if (!m) m = /^\\x([0-9a-f]{2})/i.exec(s.slice(i, i + 6));
+      if (m) {
+        const code = parseInt(m[1], 16);
+        if (Number.isFinite(code) && code <= 0x10ffff) {
+          push(String.fromCodePoint(code), i, i + m[0].length);
+          i += m[0].length;
+          continue;
+        }
+      }
+      if (s[i + 1] === '/') {
+        push('/', i, i + 2);
+        i += 2;
+        continue;
+      }
+      m = /^\\([0-9a-f]{1,6})(\r\n|[ \t\r\n\f])?/i.exec(s.slice(i, i + 16));
+      if (m) {
+        const code = parseInt(m[1], 16);
+        const decoded = Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : '';
+        push(decoded, i, i + m[0].length);
+        i += m[0].length;
+        continue;
+      }
+      if (i + 1 < s.length && s[i + 1] !== '\n' && s[i + 1] !== '\r') {
+        push(s[i + 1], i, i + 2);
+        i += 2;
+        continue;
+      }
+    }
+    push(ch, i, i + 1);
+    i++;
+  }
+  return { text: out, map };
+}
+
+function decodeTextAndMap(raw, passes = 2) {
+  let text = String(raw);
+  let map = [];
+  for (let i = 0; i < text.length; i++) map.push({ start: i, end: i + 1 });
+  for (let pass = 0; pass < passes; pass++) {
+    const next = decodeTextWithMap(text);
+    if (next.text === text) break;
+    const prev = map;
+    map = next.map.map(({ start, end }) => ({
+      start: prev[start]?.start ?? start,
+      end: prev[Math.max(0, end - 1)]?.end ?? end,
+    }));
+    text = next.text;
+  }
+  return { text, map };
+}
+
+function decodeForScan(value) {
+  return decodeTextAndMap(value, 2).text;
+}
+
+function maskIgnoredUrls(text) {
+  const blank = (m) => ' '.repeat(m.length);
+  return text
+    .replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/gi, blank)
+    .replace(/<!DOCTYPE[^>]*>/gi, blank)
+    .replace(/\bdata:[^"'\s)]*/gi, (m) => `data:${' '.repeat(Math.max(0, m.length - 5))}`);
+}
+
+const HTTP_URL_RE = /\bhttps?:\/\/[^\s"'<>)\\}]+/gi;
+const PROTOCOL_RELATIVE_RE = new RegExp(
+  '(?<![:\\w./-])//(?![/*])(?:'
+  + '\\[[0-9a-f:.]+\\]|localhost'
+  + '|[a-z0-9-]+(?:\\.[a-z0-9-]+)+'
+  + '|[a-z0-9-]+(?=:\\d+)'
+  + ')(?::\\d+)?(?:/[^\\s"\'<>)\\\\}]*)?',
+  'gi',
+);
+
+function collectUrlMatches(text) {
+  const matches = [];
+  const seen = new Set();
+  for (const re of [HTTP_URL_RE, PROTOCOL_RELATIVE_RE]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      const key = `${m.index}:${m[0].length}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      matches.push({ index: m.index, url: m[0] });
+    }
+  }
+  return matches.sort((a, b) => a.index - b.index);
+}
+
+export function findExternalUrls(text) {
+  const decoded = decodeForScan(text);
+  const matches = collectUrlMatches(maskIgnoredUrls(decoded));
+  return [...new Set(matches.map((m) => m.url))];
+}
+
+export function transformExternalUrls(text, replacer) {
+  const raw = String(text);
+  const { text: decoded, map } = decodeTextAndMap(raw, 2);
+  const matches = collectUrlMatches(maskIgnoredUrls(decoded));
+  if (!matches.length) return raw;
+  let out = raw;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const { index, url } = matches[i];
+    const first = map[index];
+    const last = map[index + url.length - 1];
+    if (!first || !last) continue;
+    const replacement = replacer(url, out.slice(first.start, last.end));
+    out = out.slice(0, first.start) + (replacement ?? '') + out.slice(last.end);
+  }
+  return out;
 }
 
 export function detectAssetExtension(data) {
@@ -91,10 +254,50 @@ export function sharedAssetName(data, ext) {
   return `${hash}.${ext}`;
 }
 
-// Encode the first scheme letter as an XML character reference so raw SVG text
-// has no http(s):// URL while XML parsers still resolve the same namespace URI.
+const KNOWN_XML_NAMESPACES = new Set([
+  'http://www.w3.org/2000/svg',
+  'http://www.w3.org/1999/xlink',
+  'https://www.w3.org/1999/xlink',
+  'http://www.w3.org/XML/1998/namespace',
+  'http://www.w3.org/1999/XSL/Transform',
+  'http://www.w3.org/1999/xhtml',
+]);
+
+function encodeScheme(url) {
+  return url.replace(/^https?/i, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
+}
+
+// Preserve only known XML namespace URIs (scheme-encoded so raw SVG text has no
+// http(s):// while XML parsers resolve the same URI). Strip every other external
+// reference in attributes, style text, and CSS url()/@import rules.
 export function neutralizeSvgExternalUrls(svg) {
-  return String(svg).replace(/https?:\/\//gi, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
+  let out = String(svg);
+  out = out.replace(
+    /(\s*)(\bxmlns(?::[\w-]+)?\s*=\s*)(["'])([\s\S]*?)\3/gi,
+    (full, ws, prefix, quote, rawValue) => {
+      const decoded = decodeForScan(rawValue).trim();
+      if (!KNOWN_XML_NAMESPACES.has(decoded)) return '';
+      return `${ws}${prefix}${quote}${encodeScheme(decoded)}${quote}`;
+    },
+  );
+  out = out.replace(
+    /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
+    (rule) => (findExternalUrls(rule).length ? '' : rule),
+  );
+  out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
+    const decoded = decodeForScan(dq ?? sq ?? raw ?? '').trim()
+      .replace(/^(['"])([\s\S]*)\1$/, '$2');
+    return findExternalUrls(decoded).length ? 'none' : full;
+  });
+  out = out.replace(/<[A-Za-z][^>]*>/g, (tag) => tag.replace(
+    /(\s+)([A-Za-z_:][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\3/g,
+    (full, ws, name, quote, rawValue) => {
+      if (/^xmlns(?::|$)/i.test(name)) return full;
+      return findExternalUrls(decodeForScan(rawValue)).length ? '' : full;
+    },
+  ));
+  out = transformExternalUrls(out, () => '');
+  return out;
 }
 
 export function minifyHtmlBetweenTags(html) {
@@ -155,6 +358,10 @@ function collectHtmlRefs(html) {
       if (isAssetRef(v)) refs.add(v);
     }
   }
+  for (const m of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
+    const v = (m[1] ?? m[2] ?? m[3] ?? '').trim();
+    if (isAssetRef(v)) refs.add(v);
+  }
   return refs;
 }
 
@@ -194,8 +401,6 @@ function rewriteJsonSrc(value, refMap) {
   return value;
 }
 
-const EXTERNAL_URL_RE = /https?:\/\/[^\s"'()<>]+/gi;
-
 export function findJsonExternalUrls(value, basePath = '') {
   const found = [];
   const walk = (node, path) => {
@@ -205,8 +410,8 @@ export function findJsonExternalUrls(value, basePath = '') {
       for (const [key, item] of Object.entries(node)) {
         const childPath = path ? `${path}.${key}` : key;
         if (typeof item === 'string') {
-          for (const match of item.matchAll(EXTERNAL_URL_RE)) {
-            found.push({ path: childPath, url: match[0] });
+          for (const url of findExternalUrls(item)) {
+            found.push({ path: childPath, url });
           }
         } else {
           walk(item, childPath);
@@ -218,34 +423,34 @@ export function findJsonExternalUrls(value, basePath = '') {
   return found;
 }
 
-// Rewrite or drop every external http(s) URL in JSON string values.
+// Rewrite or drop every external URL in JSON string values.
 // resolveLocal(basename, url) returns a local target or null.
 export function cleanJsonExternalUrls(value, resolveLocal) {
   const changes = [];
   const cleanString = (text, path) => {
-    const urls = [...new Set([...text.matchAll(EXTERNAL_URL_RE)].map((m) => m[0]))];
+    const urls = findExternalUrls(text);
     if (!urls.length) return { keep: true, value: text };
-    const replacements = [];
+    const targets = new Map();
     const unresolved = [];
     for (const url of urls) {
-      const pathname = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
-      const name = pathname.split('/').pop() || '';
+      const cleanUrl = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
+      const name = cleanUrl.split('/').pop() || '';
       const target = resolveLocal(name, url);
-      if (target) replacements.push([url, target]);
+      if (target) targets.set(url, target);
       else unresolved.push(url);
     }
     if (unresolved.length) {
-      for (const url of urls) {
+      for (const url of unresolved) {
         changes.push({ path, url: url.split(/[?#]/)[0].replace(/[.,;:]+$/, ''), action: 'dropped' });
       }
       return { keep: false };
     }
-    let out = text;
-    for (const [url, target] of replacements) out = out.split(url).join(target);
-    for (const [url, target] of replacements) {
+    const out = transformExternalUrls(text, (url) => {
       const cleanUrl = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
+      const target = targets.get(url);
       changes.push({ path, url: cleanUrl, action: 'rewritten', target });
-    }
+      return target;
+    });
     return { keep: true, value: out };
   };
   const walk = (node, path) => {
@@ -297,32 +502,92 @@ function sortedSubdirs(dir) {
     .sort();
 }
 
+export function isScreenDirName(name) {
+  return !String(name).startsWith('_') && !String(name).startsWith('.');
+}
+
+function listArchiveEntries(zipPath) {
+  const py = [
+    'import json, sys, zipfile',
+    'with zipfile.ZipFile(sys.argv[1]) as z:',
+    '    print(json.dumps([{"name": i.filename, "file_size": i.file_size, "compress_size": i.compress_size} for i in z.infolist()]))',
+  ].join('\n');
+  const raw = execFileSync('python3', ['-c', py, zipPath], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(raw);
+}
+
+function validateArchiveEntries(zipPath) {
+  const entries = listArchiveEntries(zipPath);
+  let fileCount = 0;
+  let totalBytes = 0;
+  for (const info of entries) {
+    const safe = normalizeEntryPath(info.name);
+    if (!safe || safe.endsWith('/')) continue;
+    fileCount++;
+    if (fileCount > ZIP_LIMITS.maxEntries) {
+      throw new Error(`archive has more than ${ZIP_LIMITS.maxEntries} entries`);
+    }
+    const size = Number(info.file_size) || 0;
+    const compressed = Number(info.compress_size) || 0;
+    if (size > ZIP_LIMITS.maxEntryBytes) {
+      throw new Error(`archive entry exceeds size limit: ${info.name}`);
+    }
+    totalBytes += size;
+    if (totalBytes > ZIP_LIMITS.maxTotalBytes) {
+      throw new Error('archive exceeds total uncompressed size limit');
+    }
+    if (size > 0 && size / Math.max(compressed, 1) > ZIP_LIMITS.maxCompressionRatio) {
+      throw new Error(`archive entry exceeds compression ratio limit: ${info.name}`);
+    }
+  }
+}
+
 function extractArchive(zipPath, tempDir) {
   const dest = join(tempDir, 'archive');
+  validateArchiveEntries(zipPath);
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   const py = [
     'import os, sys, zipfile',
     'src, dst = sys.argv[1], sys.argv[2]',
+    'max_entries, max_entry, max_total, max_ratio = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), float(sys.argv[6])',
     'def norm(name):',
     "    p = name.replace('\\\\', '/')",
     "    while p.startswith('./'): p = p[2:]",
     "    if p.startswith('/') or (len(p) > 1 and p[1] == ':') or '..' in p.split('/'):",
     "        raise SystemExit('unsafe archive entry: ' + name)",
     '    return p',
+    'count = 0',
+    'total = 0',
     'with zipfile.ZipFile(src) as z:',
     '    for info in sorted(z.infolist(), key=lambda i: i.filename):',
     '        p = norm(info.filename)',
     "        if not p or p.endswith('/'): continue",
+    '        count += 1',
+    "        if count > max_entries: raise SystemExit('archive entry count limit exceeded')",
+    "        if info.file_size > max_entry: raise SystemExit('archive entry size limit exceeded: ' + info.filename)",
+    "        if info.file_size > 0 and info.file_size / max(info.compress_size, 1) > max_ratio:",
+    "            raise SystemExit('archive compression ratio limit exceeded: ' + info.filename)",
     "        out = os.path.join(dst, *p.split('/'))",
     '        os.makedirs(os.path.dirname(out), exist_ok=True)',
+    '        written = 0',
     "        with z.open(info) as r, open(out, 'wb') as w:",
     '            while True:',
     '                b = r.read(1 << 20)',
     '                if not b: break',
+    '                written += len(b)',
+    '                total += len(b)',
+    "                if written > max_entry: raise SystemExit('archive entry size limit exceeded: ' + info.filename)",
+    "                if total > max_total: raise SystemExit('archive total size limit exceeded')",
     '                w.write(b)',
   ].join('\n');
-  execFileSync('python3', ['-c', py, zipPath, dest], { stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('python3', ['-c', py, zipPath, dest,
+    String(ZIP_LIMITS.maxEntries), String(ZIP_LIMITS.maxEntryBytes),
+    String(ZIP_LIMITS.maxTotalBytes), String(ZIP_LIMITS.maxCompressionRatio),
+  ], { stdio: ['ignore', 'ignore', 'inherit'] });
   return dest;
 }
 
@@ -343,29 +608,48 @@ function loadSharedSources(archiveDir) {
   return { fonts, tailwind: readFileSync(tailwindPath) };
 }
 
+function findTagAttr(tag, name) {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = re.exec(tag);
+  if (!m) return null;
+  return { raw: m[1] ?? m[2] ?? m[3] ?? '', match: m[0] };
+}
+
+function cleanCssUrlValue(rawInside) {
+  const decoded = decodeForScan(rawInside).trim();
+  const stripped = decoded.replace(/^(['"])([\s\S]*)\1$/, '$2');
+  const quote = /^['"]/.test(decoded) ? decoded[0] : '';
+  return { decoded: stripped, quote };
+}
+
 export function applyHtmlFixes(html, {
   fonts, missingFonts, sharedFonts, resolveRemote = () => null, changes = [],
 }) {
-  let out = html;
-  // Remote tailwind script -> local shared copy.
-  out = out.replace(
-    /(<script\b[^>]*\bsrc\s*=\s*)(["'])(https?:\/\/[^"']*tailwind[^"']*)\2/gi,
-    '$1"../_shared/tailwind-play.js"',
-  );
+  let out = String(html);
+  // Remote tailwind script -> local shared copy (including protocol-relative/encoded URLs).
+  out = out.replace(/<script\b[^>]*>/gi, (tag) => {
+    const attr = findTagAttr(tag, 'src');
+    if (!attr) return tag;
+    const decoded = decodeForScan(attr.raw).trim();
+    if (!findExternalUrls(decoded).length || !/tailwind/i.test(decoded)) return tag;
+    const fixedAttr = attr.match.replace(attr.raw, '../_shared/tailwind-play.js');
+    return tag.replace(attr.match, fixedAttr);
+  });
   // Remote font-face URLs -> local files that exist; drop blocks for missing fonts.
   out = out.replace(/@font-face\s*\{[\s\S]*?\}\s*/gi, (block) => {
     const urlMatch = block.match(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)'"]+))\s*\)/i);
     if (!urlMatch) return block;
-    const url = (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3]).trim();
-    if (!/^https?:\/\//i.test(url)) return block;
-    const name = basename(url.split(/[?#]/)[0]);
+    const rawUrl = (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3]).trim();
+    const decodedUrl = decodeForScan(rawUrl).trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
+    if (!findExternalUrls(decodedUrl).length) return block;
+    const name = basename(decodedUrl.split(/[?#]/)[0]);
     const data = fonts.get(name);
     if (!data) {
       missingFonts.add(name);
       return '';
     }
     sharedFonts.set(name, data);
-    return block.replace(url, `../_shared/fonts/${name}`);
+    return block.replace(rawUrl, `../_shared/fonts/${name}`);
   });
   // Remove the extra canvas margin class only (not mt-[24px] or similar).
   out = out.replace(/(^|[\s"'])m-\[24px\](?=[\s"'])/g, '$1');
@@ -374,40 +658,100 @@ export function applyHtmlFixes(html, {
     else changes.push({ url, action: 'dropped' });
     return target;
   };
+  // Drop external CSS @import rules before generic url() handling.
+  out = out.replace(
+    /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
+    (rule) => (findExternalUrls(rule).length ? '' : rule),
+  );
   // Remote <img> tags: rewrite to a local shared asset or drop the tag.
-  out = out.replace(/<img\b[^>]*?\bsrc\s*=\s*(["'])(https?:\/\/[^"']*)\1[^>]*>/gi, (tag, quote, url) => {
+  out = out.replace(/<img\b[^>]*>/gi, (tag) => {
+    const attr = findTagAttr(tag, 'src');
+    if (!attr) return tag;
+    const decoded = decodeForScan(attr.raw).trim();
+    const urls = findExternalUrls(decoded);
+    if (!urls.length) return tag;
+    const url = urls[0];
     const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
-    return target ? tag.split(url).join(target) : '';
+    return target ? tag.replace(attr.raw, target) : '';
   });
   // Remaining remote CSS url() references: rewrite or neutralize.
-  out = out.replace(/url\(\s*(["']?)(https?:\/\/[^)"'\s]+)\1\s*\)/gi, (full, quote, url) => {
+  out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
+    const { decoded, quote } = cleanCssUrlValue(dq ?? sq ?? raw ?? '');
+    const urls = findExternalUrls(decoded);
+    if (!urls.length) return full;
+    const url = urls[0];
     const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
     return target ? `url(${quote}${target}${quote})` : 'none';
   });
   // Strip any other external URL left in attributes, comments, or inline text.
-  out = out.replace(EXTERNAL_URL_RE, (url) => {
+  out = transformExternalUrls(out, (url) => {
     const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
     return target || '';
   });
   return out;
 }
 
-function canonicalPath(p) {
+function canonicalPath(p, label = 'root') {
   const abs = resolve(p);
-  try {
-    return realpathSync(abs);
-  } catch {
-    return abs;
+  const parts = abs.split(sep).filter(Boolean);
+  let current = sep;
+  for (const part of parts) {
+    const next = current === sep ? `${sep}${part}` : join(current, part);
+    let st = null;
+    try {
+      st = lstatSync(next);
+    } catch {
+      st = null;
+    }
+    if (!st) {
+      current = next;
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      throw new Error(`refusing symlink in ${label}: ${p}`);
+    }
+    if (st.isDirectory()) {
+      current = realpathSync(next);
+    } else {
+      current = next;
+    }
   }
+  return current;
 }
 
+const UNSAFE_SYSTEM_ROOTS = new Set([
+  '/usr', '/etc', '/bin', '/sbin', '/lib', '/lib64', '/var', '/opt', '/boot',
+  '/dev', '/proc', '/sys', '/run', '/home', '/root', '/media', '/mnt', '/srv',
+]);
+
 export function assertSafeRoots({ outRoot, tempRoot, root = ROOT, home = homedir() }) {
-  const rRoot = canonicalPath(root);
-  const rHome = canonicalPath(home);
-  const rOut = canonicalPath(outRoot);
-  const rTemp = canonicalPath(tempRoot);
+  const rRoot = canonicalPath(root, 'repo root');
+  const rHome = canonicalPath(home, 'home');
+  const rCwd = canonicalPath(process.cwd(), 'cwd');
+  let rOut;
+  let rTemp;
+  try {
+    rOut = canonicalPath(outRoot, 'output root');
+  } catch (err) {
+    throw new Error(`refusing unsafe output root: ${outRoot} (${err.message})`);
+  }
+  try {
+    rTemp = canonicalPath(tempRoot, 'temp root');
+  } catch (err) {
+    throw new Error(`refusing unsafe temp root: ${tempRoot} (${err.message})`);
+  }
+  const protectedPaths = [rRoot, rHome, rCwd, canonicalPath(tmpdir(), 'system temp')];
+  for (const extra of ['/tmp', '/var/tmp']) {
+    try {
+      protectedPaths.push(canonicalPath(extra, 'system temp'));
+    } catch {
+      // Ignore a missing system temp path.
+    }
+  }
   const contains = (parent, child) => child === parent || child.startsWith(parent === '/' ? '/' : `${parent}${sep}`);
-  const unsafe = (p) => p === '/' || p === rRoot || p === rHome || contains(p, rRoot);
+  const unsafe = (p) => p === '/'
+    || UNSAFE_SYSTEM_ROOTS.has(p)
+    || protectedPaths.some((protectedPath) => contains(p, protectedPath));
   if (unsafe(rOut)) throw new Error(`refusing unsafe output root: ${outRoot}`);
   if (unsafe(rTemp)) throw new Error(`refusing unsafe temp root: ${tempRoot}`);
   if (contains(rTemp, rOut) || contains(rOut, rTemp)) {
@@ -418,20 +762,22 @@ export function assertSafeRoots({ outRoot, tempRoot, root = ROOT, home = homedir
 
 function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
-  const { outRoot, tempRoot } = assertSafeRoots({
+  const requestedRoots = {
     outRoot: process.argv[3] || join(ROOT, 'docs/ui/source/1230'),
     tempRoot: process.argv[4] || '/tmp/opencode/design-import-1230-work',
-  });
+  };
+  const { outRoot, tempRoot } = assertSafeRoots(requestedRoots);
   if (!existsSync(zipPath)) throw new Error(`zip not found: ${zipPath}`);
   const stagingRoot = join(tempRoot, 'output');
 
+  assertSafeRoots(requestedRoots);
   rmSync(tempRoot, { recursive: true, force: true });
   mkdirSync(stagingRoot, { recursive: true });
   let archiveDir;
   try {
     archiveDir = extractArchive(zipPath, tempRoot);
     const sharedSources = loadSharedSources(archiveDir);
-    const screens = sortedSubdirs(archiveDir).filter((name) => !name.startsWith('_'));
+    const screens = sortedSubdirs(archiveDir).filter((name) => isScreenDirName(name));
 
     // Build into staging so a failed import never clears or partially overwrites the output root.
     mkdirSync(join(stagingRoot, '_shared/assets'), { recursive: true });
@@ -441,6 +787,7 @@ function main() {
     const missingFonts = new Set();
     const sharedFonts = new Map();
     const sharedAssets = new Map(); // name -> Buffer
+    const usedAssets = new Set(); // only assets still referenced by final output
     const prefixOwner = new Map(); // 12-hex prefix -> full sha1
     const stats = {
       screens: 0, pngDropped: 0, pngKept: 0, svg: 0, unreferenced: 0,
@@ -583,8 +930,13 @@ function main() {
       stats.remoteDropped += remoteCleanup.changes.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += remoteCleanup.changes.filter((c) => c.action === 'rewritten').length;
       const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
-      stats.remainingExternalUrls += findJsonExternalUrls(cleanedJson).length;
       const jsonOut = JSON.stringify(cleanedJson);
+      for (const textOut of [html, jsonOut]) {
+        stats.remainingExternalUrls += findExternalUrls(textOut).length;
+        for (const m of textOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
+          usedAssets.add(m[1]);
+        }
+      }
 
       const screenOut = join(stagingRoot, screen);
       mkdirSync(screenOut, { recursive: true });
@@ -596,8 +948,18 @@ function main() {
       stats.screens++;
     }
 
+    let writtenAssets = 0;
     for (const name of [...sharedAssets.keys()].sort()) {
-      writeFileSync(join(stagingRoot, '_shared/assets', name), sharedAssets.get(name));
+      if (!usedAssets.has(name)) continue;
+      const data = sharedAssets.get(name);
+      if (/\.(?:svg|html?|css|json|txt|xml)$/i.test(name)) {
+        const found = findExternalUrls(data.toString('utf8'));
+        if (found.length) {
+          throw new Error(`external URL remains in shared asset ${name}: ${found[0]}`);
+        }
+      }
+      writeFileSync(join(stagingRoot, '_shared/assets', name), data);
+      writtenAssets++;
     }
     for (const name of [...sharedFonts.keys()].sort()) {
       writeFileSync(join(stagingRoot, '_shared/fonts', name), sharedFonts.get(name));
@@ -605,10 +967,18 @@ function main() {
 
     const missing = [...missingFonts].sort();
     if (stats.remainingExternalUrls > 0) {
-      throw new Error(`${stats.remainingExternalUrls} external URLs remain in arkUIDSL.json output`);
+      throw new Error(`${stats.remainingExternalUrls} external URLs remain in generated HTML/JSON output`);
+    }
+    const rechecked = assertSafeRoots(requestedRoots);
+    if (rechecked.outRoot !== outRoot || rechecked.tempRoot !== tempRoot) {
+      throw new Error('output or temp root changed during import');
     }
     rmSync(outRoot, { recursive: true, force: true });
     mkdirSync(dirname(outRoot), { recursive: true });
+    const afterMkdir = assertSafeRoots(requestedRoots);
+    if (afterMkdir.outRoot !== outRoot || afterMkdir.tempRoot !== tempRoot) {
+      throw new Error('output root containment changed before rename');
+    }
     try {
       renameSync(stagingRoot, outRoot);
     } catch (err) {
@@ -617,7 +987,7 @@ function main() {
     }
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
-      + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${sharedAssets.size}, `
+      + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${writtenAssets}, `
       + `unreferenced assets dropped=${stats.unreferenced}, `
       + `dropped remote images=${stats.remoteDropped}, rewritten remote images=${stats.remoteRewritten}, `
       + `remaining external URLs=${stats.remainingExternalUrls}, `
@@ -627,6 +997,7 @@ function main() {
       for (const name of missing) console.log(`Gap: missing font ${name}; removed its @font-face block`);
     }
   } finally {
+    assertSafeRoots(requestedRoots);
     rmSync(tempRoot, { recursive: true, force: true });
   }
 }
