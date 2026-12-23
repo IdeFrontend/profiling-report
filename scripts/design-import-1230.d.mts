@@ -58,6 +58,19 @@ export function neutralizeSvgExternalUrls(svg: string): string;
 export function minifyHtmlBetweenTags(html: string): string;
 export function findExternalUrls(text: string): string[];
 export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null): string;
+export function parseSrcset(value: string): string[];
+export function parseTagAttributes(html: string, start: number): {
+  attrs: Array<{
+    name: string;
+    rawValue: string | null;
+    quote: string;
+    start: number;
+    valueStart: number;
+    valueEnd: number;
+    end: number;
+  }>;
+  end: number;
+};
 export function isScreenDirName(name: string): boolean;
 export function chooseAsset(options: {
   requestedExt?: string | null;
@@ -81,4 +94,6 @@ export function assertSafeRoots(options: {
   tempRoot: string;
   root?: string;
   home?: string;
+  batchBase?: string;
+  tempBase?: string;
 }): { outRoot: string; tempRoot: string };

@@ -234,10 +234,12 @@ Work with them via the design-tools skill (`.agents/skills/design-tools/SKILL.md
 `npm run design:diff -- <Screen> docs/ui/source/1230` to render and compare with the screenshot.
 The 1230 batch is rebuilt from `octo-1230-v207-all.zip` with
 `node scripts/design-import-1230.mjs <zip> docs/ui/source/1230 <temp>` (29 screens, 2228
-content-hash shared assets, SVG preferred over PNG; zip entry quotas, safe roots, and
-symlink checks apply). `npm run design:verify-1230` checks every screen (all local HTML/JSON
-refs, decoded external URLs with XML namespaces/data URIs ignored, unique hashes, and
-Playwright smoke that intercepts and aborts non-file requests).
+content-hash shared assets, SVG preferred over PNG; zip entry quotas, explicit batch/temp
+root bases, system-root rejection, and symlink checks apply; HTML is allow-listed and active
+content removed). `npm run design:verify-1230` checks every screen (symlink-free required
+files, all local HTML/JSON refs including srcset, full HTML5-entity decoded external URLs
+with XML namespaces/data URIs ignored, active content, unique hashes, and Playwright smoke
+limited to batch-local `file:` URLs; all other requests are aborted and logged).
 
 ### Screens
 

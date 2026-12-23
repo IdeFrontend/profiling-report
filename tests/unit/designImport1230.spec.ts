@@ -6,6 +6,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   applyHtmlFixes,
@@ -23,7 +24,9 @@ import {
 } from '../../scripts/design-import-1230.mjs';
 import {
   extractHtmlRefs,
+  findActiveHtmlContent,
   findExternalUrls as verifyFindExternalUrls,
+  isAllowedBrowserFileUrl,
   verifyBatchStatic,
 } from '../../scripts/design-verify-1230.mjs';
 
@@ -43,6 +46,14 @@ function verifyPng(width: number, height: number): Buffer {
   b.writeUInt32BE(width, 16);
   b.writeUInt32BE(height, 20);
   return b;
+}
+
+const BATCH_BASE = resolve(process.cwd(), 'docs/ui/source');
+const TEMP_BASE = join(tmpdir(), 'opencode');
+
+function makeTempDir(prefix: string, base: string): string {
+  mkdirSync(base, { recursive: true });
+  return mkdtempSync(join(base, prefix));
 }
 
 function writeZip(zipPath: string, entries: Array<{ name: string; data: Buffer | string }>): void {
@@ -173,19 +184,38 @@ describe('design-import-1230 helpers', () => {
   it('rejects unsafe output and temp roots and overlapping roots', () => {
     const root = '/repo/project';
     const home = '/home/user';
-    expect(() => assertSafeRoots({ outRoot: '/', tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
-    expect(() => assertSafeRoots({ outRoot: home, tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
-    expect(() => assertSafeRoots({ outRoot: root, tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
-    expect(() => assertSafeRoots({ outRoot: '/repo', tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: home, root, home })).toThrow(/unsafe temp root/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/out', root, home })).toThrow(/overlap/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/out/work', root, home })).toThrow(/overlap/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp', root, home })).toThrow(/unsafe temp root/);
-    expect(() => assertSafeRoots({ outRoot: '/usr', tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/usr', root, home })).toThrow(/unsafe temp root/);
-    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/home', root, home })).toThrow(/unsafe temp root/);
-    expect(assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/work', root, home }))
-      .toEqual({ outRoot: '/tmp/out', tempRoot: '/tmp/work' });
+    const out = '/repo/project/docs/ui/source/1230';
+    const temp = '/tmp/opencode/work';
+    expect(() => assertSafeRoots({ outRoot: '/', tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: home, tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: root, tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/repo', tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/usr', tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/usr/local', tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/etc/foo', tempRoot: temp, root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/home/user/out', tempRoot: temp, root, home }))
+      .toThrow(/outside batch base/);
+    expect(() => assertSafeRoots({ outRoot: '/repo/project/docs/ui/source', tempRoot: temp, root, home }))
+      .toThrow(/outside batch base/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/tmp/w', root, home }))
+      .toThrow(/outside dedicated temp base/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: home, root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/tmp', root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/usr', root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/usr/local', root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/home', root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: out, tempRoot: '/home/user/out', root, home }))
+      .toThrow(/outside dedicated temp base/);
+    expect(() => assertSafeRoots({
+      outRoot: '/tmp/opencode/out', tempRoot: '/tmp/opencode/out',
+      root, home, batchBase: '/tmp/opencode',
+    })).toThrow(/overlap/);
+    expect(() => assertSafeRoots({
+      outRoot: '/tmp/opencode/out', tempRoot: '/tmp/opencode/out/work',
+      root, home, batchBase: '/tmp/opencode',
+    })).toThrow(/overlap/);
+    expect(assertSafeRoots({ outRoot: out, tempRoot: temp, root, home }))
+      .toEqual({ outRoot: out, tempRoot: temp });
   });
 
   it('rejects existing and nonexistent roots under symlinked parents', () => {
@@ -212,7 +242,7 @@ describe('design-import-1230 helpers', () => {
 
   it('produces a deterministic, idempotent output tree with zero external URLs', () => {
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
-    const work = mkdtempSync(join(tmpdir(), 'design-import-1230-test-'));
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
       const src = join(work, 'src');
       const exportDir = join(src, 'Screen1', 'octo-mcp-html-export');
@@ -255,7 +285,7 @@ describe('design-import-1230 helpers', () => {
       ].join('\n'), src, zipPath]);
 
       const out = join(work, 'out');
-      const temp = join(work, 'temp');
+      const temp = makeTempDir('design-import-temp-', TEMP_BASE);
       const firstLog = execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
       const snapshot = (dir: string, base = dir, acc: Record<string, string> = {}) => {
         for (const name of readdirSync(dir).sort()) {
@@ -367,7 +397,41 @@ describe('design-import-1230 helpers', () => {
     expect(findExternalUrls('&#104;ttps://cdn.example/entity.png')).toEqual(['https://cdn.example/entity.png']);
     expect(findExternalUrls('url(\\2f \\2f cdn.example/bg.png)')).toEqual(['//cdn.example/bg.png']);
     expect(findExternalUrls('var u="\\u002f\\u002fcdn.example/a.png"')).toEqual(['//cdn.example/a.png']);
+    expect(findExternalUrls('<img src="&#104ttps://cdn.example/x.png">'))
+      .toEqual(['https://cdn.example/x.png']);
+    expect(findExternalUrls('https&colon;&sol;&sol;cdn.example/x.png'))
+      .toEqual(['https://cdn.example/x.png']);
+    expect(findExternalUrls('https&#58;//cdn.example/x.png'))
+      .toEqual(['https://cdn.example/x.png']);
     expect(verifyFindExternalUrls('url(//cdn.example/a.png)')).toEqual(['//cdn.example/a.png']);
+    expect(unescapeHtml('&NotEqualTilde;')).toBe('\u2242\u0338');
+    expect(unescapeHtml('&copy 2026')).toBe('\u00a9 2026');
+  });
+
+  it('strips active HTML content, remote script/link tags, and non-local URLs', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><head>
+<script src="https://cdn.example/tailwindcss/index.js"></script>
+<script src="https://cdn.example/app.js"></script>
+<script>alert(1)</script>
+<link rel="stylesheet" href="https://cdn.example/app.css">
+</head><body>
+<a href="javascript:alert(1)">js</a>
+<a href="file:///etc/hostname">file</a>
+<img src="assets/a.png" onerror="alert(1)">
+</body></html>`, {
+      fonts: new Map(),
+      missingFonts: new Set(),
+      sharedFonts: new Map(),
+    });
+    expect(out).toContain('<script src="../_shared/tailwind-play.js"></script>');
+    expect(out).not.toContain('cdn.example');
+    expect(out).not.toContain('alert(1)');
+    expect(out).not.toContain('onerror');
+    expect(out).not.toContain('javascript:');
+    expect(out).not.toContain('file:');
+    expect(out).not.toContain('<link');
+    expect(out).not.toContain('src=""');
+    expect(out).not.toContain('href=""');
   });
 
   it('rewrites or drops protocol-relative and entity-encoded HTML URLs without corrupting data URIs', () => {
@@ -390,7 +454,7 @@ describe('design-import-1230 helpers', () => {
   });
 
   it('drops mixed resolvable/unresolvable JSON properties without leaving unreferenced assets', () => {
-    const work = mkdtempSync(join(tmpdir(), 'design-import-mixed-'));
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
       const okPng = png(99, 99);
       const zipPath = join(work, 'fixture.zip');
@@ -417,7 +481,7 @@ describe('design-import-1230 helpers', () => {
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
-      const temp = join(work, 'temp');
+      const temp = makeTempDir('design-import-temp-', TEMP_BASE);
       const log = execFileSync(process.execPath, [resolve(process.cwd(), 'scripts/design-import-1230.mjs'),
         zipPath, out, temp], { encoding: 'utf8' });
       expect(log).toContain('Remote URL dropped: Screen1:ui.children[0].styles.backgroundImage https://cdn.example/pix/missing.png');
@@ -438,14 +502,82 @@ describe('design-import-1230 helpers', () => {
     }
   });
 
+  it('rewrites srcset and JSON CSS asset refs and emits verifier-clean HTML', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const pngA = png(32, 32);
+      const pngB = png(64, 64);
+      const pngC = png(96, 96);
+      const html = `<!DOCTYPE html><html><head>
+<script src="https://cdn.example/tailwindcss/index.js"></script>
+<script src="https://cdn.example/app.js"></script>
+<script>alert(1)</script>
+<link rel="stylesheet" href="https://cdn.example/app.css">
+</head><body>
+<a href="javascript:alert(1)">js</a>
+<a href="file:///etc/hostname">file</a>
+<img src="assets/a.png" srcset="assets/b.png 2x" onerror="alert(1)">
+<img src="file:///etc/hostname">
+</body></html>`;
+      const json = JSON.stringify({
+        ui: {
+          children: [
+            { styles: { backgroundImage: 'url("assets/a.png")' } },
+            { styles: { backgroundImage: '@import "assets/c.png"' } },
+          ],
+        },
+      });
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: html },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.png', data: pngA },
+        { name: 'Screen1/assets/b.png', data: pngB },
+        { name: 'Screen1/assets/c.png', data: pngC },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
+      expect(outHtml).toContain('../_shared/assets/');
+      expect(outHtml).toMatch(/srcset="\.\.\/_shared\/assets\/[0-9a-f]{12}\.png 2x"/);
+      expect(outHtml).not.toContain('assets/b.png');
+      expect(outHtml).not.toContain('cdn.example');
+      expect(outHtml).not.toContain('<link');
+      expect(outHtml).not.toContain('alert(1)');
+      expect(outHtml).not.toContain('onerror');
+      expect(outHtml).not.toContain('javascript:');
+      expect(outHtml).not.toContain('file:');
+      expect(outHtml).not.toContain('src=""');
+      expect(outHtml).not.toContain('href=""');
+      expect(outJson).toContain('../_shared/assets/');
+      expect(outJson).not.toContain('assets/a.png');
+      expect(outJson).not.toContain('assets/c.png');
+      const verify = verifyBatchStatic(out);
+      const screen = verify.results.get('Screen1')!;
+      expect(screen.errors).toEqual([]);
+      expect(screen.missing).toBe(0);
+      expect(screen.external).toBe(0);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('rejects traversal entries and quota bombs from archive extraction', () => {
-    const work = mkdtempSync(join(tmpdir(), 'design-import-badzip-'));
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
       const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
       const traversalZip = join(work, 'traversal.zip');
       writeZip(traversalZip, [{ name: '../escape.txt', data: 'x' }]);
       const out = join(work, 'out');
-      const temp = join(work, 'temp');
+      const temp = makeTempDir('design-import-temp-', TEMP_BASE);
       let traversalError = '';
       try {
         execFileSync(process.execPath, [script, traversalZip, out, temp], { stdio: 'pipe' });
@@ -604,5 +736,80 @@ foo();</script></head><body>
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  });
+
+  it('parses data-URI srcset entries without phantom local references', () => {
+    const refs = extractHtmlRefs(
+      '<img srcset="data:image/png;base64,AAAA 1x, ../_shared/assets/b.png 2x">',
+    );
+    expect(refs.map((r) => r.ref)).toEqual(['data:image/png;base64,AAAA', '../_shared/assets/b.png']);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><img srcset="data:image/png;base64,AAAA 1x"></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.missing).toBe(0);
+      expect(r.errors).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects active inline scripts, event handlers, and javascript: URLs', () => {
+    const html = `<script>alert(1)</script>
+<img src="../_shared/assets/a.png" onerror="alert(2)">
+<a href="javascript:alert(3)">x</a>`;
+    const active = findActiveHtmlContent(html).join('\n');
+    expect(active).toMatch(/inline script content/);
+    expect(active).toMatch(/event handler onerror/);
+    expect(active).toMatch(/active URL/);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body>${html}</body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/a.png': verifyPng(1, 1),
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.errors.join('\n')).toMatch(/active content/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects symlinked required screen files', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-verify-primary-symlink-'));
+    try {
+      const outside = join(work, 'outside');
+      mkdirSync(outside, { recursive: true });
+      writeFileSync(join(outside, 'index.html'), '<!DOCTYPE html><html><body></body></html>');
+      writeFileSync(join(outside, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(outside, 'screenshot.png'), verifyPng(10, 10));
+      const root = join(work, 'batch');
+      mkdirSync(join(root, 'Screen1'), { recursive: true });
+      mkdirSync(join(root, '_shared/assets'), { recursive: true });
+      for (const name of ['index.html', 'arkUIDSL.json', 'screenshot.png']) {
+        symlinkSync(join(outside, name), join(root, 'Screen1', name));
+      }
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.errors.join('\n')).toMatch(/symlink/);
+      expect(r.errors.length).toBeGreaterThanOrEqual(3);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('allows browser file requests only below the batch root', () => {
+    const root = '/tmp/opencode/batch';
+    const inside = pathToFileURL(join(root, 'Screen1/index.html')).href;
+    expect(isAllowedBrowserFileUrl(root, inside)).toBe(true);
+    expect(isAllowedBrowserFileUrl(root, pathToFileURL('/etc/hostname').href)).toBe(false);
+    expect(isAllowedBrowserFileUrl(root, pathToFileURL('/tmp/opencode/batch-other/x').href)).toBe(false);
+    expect(isAllowedBrowserFileUrl(root, 'https://cdn.example/x.png')).toBe(false);
   });
 });

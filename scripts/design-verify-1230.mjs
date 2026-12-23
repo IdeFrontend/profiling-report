@@ -9,7 +9,7 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  decodeHtmlEntities, findExternalUrls as scanExternalUrls, isScreenDirName,
+  decodeHtmlEntities, findExternalUrls as scanExternalUrls, isScreenDirName, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -195,8 +195,7 @@ export function extractHtmlRefs(html) {
     for (const { name, value } of attrs) {
       if (value == null) continue;
       if (name === 'srcset' || name === 'imagesrcset') {
-        for (const entry of value.split(',')) {
-          const token = entry.trim().split(/\s+/)[0];
+        for (const token of parseSrcset(value)) {
           if (token) addRef(token, `${tag} ${name}`);
         }
       } else if (URL_ATTRS.has(name)) {
@@ -246,6 +245,76 @@ export function extractJsonSrcRefs(value, out = []) {
   return out;
 }
 
+export function findActiveHtmlContent(html) {
+  const s = String(html);
+  const errors = [];
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    if (s.startsWith('<!--', lt)) {
+      const end = s.indexOf('-->', lt + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', lt)) {
+      const end = s.indexOf(']]>', lt + 9);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      const end = s.indexOf('>', lt + 2);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([A-Za-z][\w:.-]*)/.exec(s.slice(lt));
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    const tag = nameMatch[1].toLowerCase();
+    const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
+    for (const { name, value } of attrs) {
+      if (/^on/i.test(name)) {
+        errors.push(`event handler ${name} on <${tag}> at line ${lineOf(s, lt)}`);
+      }
+      if (value == null) continue;
+      const decoded = unescapeHtml(value).trim();
+      if (/^(?:javascript|vbscript):/i.test(decoded) || /^data:text\/html/i.test(decoded)) {
+        errors.push(`active URL in <${tag} ${name}> at line ${lineOf(s, lt)}`);
+      }
+    }
+    let next = end;
+    if (next < s.length && s[next] === '>') next++;
+    const selfClosing = s[next - 2] === '/';
+    if (tag === 'script' && !selfClosing) {
+      const closeRe = /<\/script\s*>/i;
+      const rest = s.slice(next);
+      const close = closeRe.exec(rest);
+      const content = close ? rest.slice(0, close.index) : rest;
+      const srcAttr = attrs.find((a) => a.name === 'src');
+      const src = srcAttr && srcAttr.value != null ? unescapeHtml(srcAttr.value).trim() : '';
+      if (content.trim()) errors.push(`inline script content at line ${lineOf(s, lt)}`);
+      if (!src) errors.push(`inline script without src at line ${lineOf(s, lt)}`);
+      else if (src !== '../_shared/tailwind-play.js') {
+        errors.push(`unexpected script src at line ${lineOf(s, lt)}: ${src}`);
+      }
+      i = close ? next + close.index + close[0].length : s.length;
+    } else if (tag === 'style' && !selfClosing) {
+      const closeRe = /<\/style\s*>/i;
+      const rest = s.slice(next);
+      const close = closeRe.exec(rest);
+      i = close ? next + close.index + close[0].length : s.length;
+    } else {
+      i = next;
+    }
+  }
+  return errors;
+}
+
 export function findExternalUrls(text) {
   return scanExternalUrls(text);
 }
@@ -291,6 +360,28 @@ function walkFiles(dir, out = []) {
     else if (entry.isFile()) out.push(full);
   }
   return out;
+}
+
+function inspectRequiredScreenFile(batchRoot, dir, name) {
+  const full = join(dir, name);
+  let st;
+  try {
+    st = lstatSync(full);
+  } catch {
+    return { error: `missing required file ${name}` };
+  }
+  if (st.isSymbolicLink()) return { error: `required file ${name} is a symlink` };
+  if (!st.isFile()) return { error: `missing required file ${name}` };
+  let real;
+  try {
+    real = realpathSync(full);
+  } catch {
+    return { error: `missing required file ${name}` };
+  }
+  if (!real.startsWith(batchRoot + sep)) {
+    return { error: `required file ${name} escapes batch` };
+  }
+  return { path: real };
 }
 
 function resolveLocalRef(batchRoot, dir, ref) {
@@ -364,22 +455,22 @@ export function verifyBatchStatic(requestedRoot) {
     results.set(screen, r);
     const addError = (msg) => r.errors.push(msg);
 
+    const files = {};
     for (const required of ['index.html', 'arkUIDSL.json', 'screenshot.png']) {
-      if (!existsSync(join(dir, required)) || !statSync(join(dir, required)).isFile()) {
-        addError(`missing required file ${required}`);
-      }
+      const info = inspectRequiredScreenFile(batchRoot, dir, required);
+      files[required] = info;
+      if (info.error) addError(info.error);
     }
-
-    const htmlPath = join(dir, 'index.html');
-    const jsonPath = join(dir, 'arkUIDSL.json');
-    const shotPath = join(dir, 'screenshot.png');
     let html = null;
     let refs = [];
 
-    if (existsSync(htmlPath) && statSync(htmlPath).isFile()) {
-      html = readFileSync(htmlPath, 'utf-8');
+    if (files['index.html'].path) {
+      html = readFileSync(files['index.html'].path, 'utf-8');
       const parseError = checkHtmlWellFormed(html);
       if (parseError) addError(`index.html not well formed: ${parseError}`);
+      for (const active of findActiveHtmlContent(html)) {
+        addError(`active content in index.html: ${active}`);
+      }
       refs.push(...extractHtmlRefs(html));
       for (const url of new Set(findExternalUrls(html))) {
         r.external++;
@@ -387,8 +478,8 @@ export function verifyBatchStatic(requestedRoot) {
       }
     }
 
-    if (existsSync(jsonPath) && statSync(jsonPath).isFile()) {
-      const jsonText = readFileSync(jsonPath, 'utf-8');
+    if (files['arkUIDSL.json'].path) {
+      const jsonText = readFileSync(files['arkUIDSL.json'].path, 'utf-8');
       let parsed = null;
       try {
         parsed = JSON.parse(jsonText);
@@ -403,8 +494,8 @@ export function verifyBatchStatic(requestedRoot) {
       }
     }
 
-    if (existsSync(shotPath) && statSync(shotPath).isFile()) {
-      const shot = pngDimensions(readFileSync(shotPath));
+    if (files['screenshot.png'].path) {
+      const shot = pngDimensions(readFileSync(files['screenshot.png'].path));
       if (!shot) addError('screenshot.png is not a valid PNG');
       else r.shotDims = `${shot.width}x${shot.height}`;
     }
@@ -502,6 +593,12 @@ export function verifyBatchStatic(requestedRoot) {
   };
 }
 
+export function isAllowedBrowserFileUrl(batchRoot, url) {
+  const rootUrl = pathToFileURL(batchRoot).href;
+  const prefix = rootUrl.endsWith('/') ? rootUrl : `${rootUrl}/`;
+  return typeof url === 'string' && url.startsWith(prefix);
+}
+
 async function runBrowserSmoke(staticResult, browser, browserError) {
   const { batchRoot, screens, results } = staticResult;
   const recordBrowserError = (r, msg) => {
@@ -515,7 +612,7 @@ async function runBrowserSmoke(staticResult, browser, browserError) {
 
   const queue = screens.filter((s) => {
     const r = results.get(s);
-    return r.shotDims && existsSync(join(batchRoot, s, 'index.html'));
+    return r.errors.length === 0 && r.shotDims && existsSync(join(batchRoot, s, 'index.html'));
   });
   const lanes = Array.from({ length: Math.min(1, queue.length) }, async () => {
     while (queue.length) {
@@ -537,7 +634,7 @@ async function runBrowserSmoke(staticResult, browser, browserError) {
         });
         await context.route('**/*', async (route) => {
           const url = route.request().url();
-          if (url.startsWith('file:')) {
+          if (isAllowedBrowserFileUrl(batchRoot, url)) {
             await route.continue();
             return;
           }
@@ -577,10 +674,12 @@ async function runBrowserSmoke(staticResult, browser, browserError) {
           recordBrowserError(r, `rendered elements ${elements} < 20`);
         }
         for (const url of blockedRequests) {
-          recordBrowserError(r, `blocked non-file request: ${url}`);
+          recordBrowserError(r, `blocked request outside batch: ${url}`);
         }
         for (const url of requestUrls) {
-          if (!url.startsWith('file:')) recordBrowserError(r, `non-file request URL: ${url}`);
+          if (!isAllowedBrowserFileUrl(batchRoot, url)) {
+            recordBrowserError(r, `request URL outside batch: ${url}`);
+          }
         }
         for (const err of consoleErrors) recordBrowserError(r, `console error: ${err}`);
         for (const err of pageErrors) recordBrowserError(r, `page error: ${err}`);
