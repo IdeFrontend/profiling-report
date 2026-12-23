@@ -1389,6 +1389,85 @@ describe('ScultaHeatmapScene', () => {
     wrapper.unmount();
   });
 
+  it('hides shared internal side faces between equal-height adjacent columns in both projections', async () => {
+    const wrapper = await mountFreshScene(
+      makeView(2, 1, [block(0, 100, 1), block(1, 100, 1)]),
+    );
+    const checkEqualColumns = () => {
+      const rightFaces = fillPolygons.filter((p) => p.fillStyle === 'rgb(48, 78, 135)');
+      const leftFaces = fillPolygons.filter((p) => p.fillStyle === 'rgb(37, 60, 104)');
+      const topFaces = fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(61, 100, 173)' && p.points.length === 4,
+      );
+      expect(topFaces).toHaveLength(2);
+      // Only the exterior right face of column 1 survives; the shared face collapses.
+      expect(rightFaces).toHaveLength(1);
+      expect(leftFaces).toHaveLength(2);
+      expect(fillPolygons.filter((p) => p.fillStyle === '#303f5e')).toHaveLength(1);
+    };
+    checkEqualColumns();
+    fillPolygons = [];
+    await wrapper.get('[data-testid="sculta-heatmap-projection"]').trigger('click');
+    flushFrame();
+    checkEqualColumns();
+    wrapper.unmount();
+  });
+
+  it('emits only the exposed upper band between unequal-height adjacent columns', async () => {
+    const wrapper = await mountFreshScene(
+      makeView(2, 1, [block(0, 100, 1), block(1, 25, 0.25)]),
+    );
+    const yExtent = (polygon: { points: [number, number][] }) => {
+      const ys = polygon.points.map(([, y]) => y);
+      return Math.max(...ys) - Math.min(...ys);
+    };
+    const checkUnequalColumns = () => {
+      const tallRight = fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(48, 78, 135)' && p.points.length === 4,
+      );
+      const tallLeft = fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(37, 60, 104)' && p.points.length === 4,
+      );
+      const shortRight = fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(115, 136, 183)' && p.points.length === 4,
+      );
+      expect(tallRight).toHaveLength(1);
+      expect(tallLeft).toHaveLength(1);
+      expect(shortRight).toHaveLength(1);
+      // The shared face is clipped to its exposed 3/4 band, below the full 6-unit side.
+      expect(yExtent(tallRight[0]!)).toBeLessThan(yExtent(tallLeft[0]!) * 0.9);
+    };
+    checkUnequalColumns();
+    fillPolygons = [];
+    await wrapper.get('[data-testid="sculta-heatmap-projection"]').trigger('click');
+    flushFrame();
+    checkUnequalColumns();
+    wrapper.unmount();
+  });
+
+  it('keeps full exterior and zero-neighbor side faces', async () => {
+    const interiorWrapper = await mountFreshScene(
+      makeView(2, 1, [block(0, 100, 1), block(1, 0, 0)]),
+    );
+    const rightFaces = () =>
+      fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(48, 78, 135)' && p.points.length === 4,
+      );
+    expect(rightFaces()).toHaveLength(1);
+    expect(fillPolygons.filter((p) => p.fillStyle === '#3b4a6b')).toHaveLength(1);
+    interiorWrapper.unmount();
+
+    fillPolygons = [];
+    const exteriorWrapper = await mountFreshScene(makeView(1, 1, [block(0, 100, 1)]));
+    expect(rightFaces()).toHaveLength(1);
+    expect(
+      fillPolygons.filter(
+        (p) => p.fillStyle === 'rgb(37, 60, 104)' && p.points.length === 4,
+      ),
+    ).toHaveLength(1);
+    exteriorWrapper.unmount();
+  });
+
   it('announces the grid label once on the canvas and not on the group host', async () => {
     const wrapper = await mountScene(makeView(1, 1, [block(0, 100, 1)]), 300, 200, 2);
     const host = wrapper.element as HTMLElement;

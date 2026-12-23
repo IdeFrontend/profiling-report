@@ -384,6 +384,18 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
 
   const boardPoints = projectPolygon(corners.slice(0, 4));
 
+  const heights = new Array<number>(cellCount).fill(0);
+  for (let i = 0; i < cellCount; i++) {
+    const block = view.blocks[i];
+    if (!block) continue;
+    const access = Number.isFinite(block.accessCount) ? Math.max(0, block.accessCount) : 0;
+    const norm = maxCount > 0 ? clamp01(access / maxCount) : 0;
+    if (norm > 0) heights[i] = Math.max(0.001, norm * maxHeight);
+  }
+  const neighborHeight = (col: number, row: number): number => {
+    if (col < 0 || col >= columns || row < 0 || row >= rows) return 0;
+    return heights[row * columns + col] ?? 0;
+  };
   const list: SceneColumn[] = [];
   for (let i = 0; i < cellCount; i++) {
     const block = view.blocks[i];
@@ -449,7 +461,16 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
       faces.push(makeFace(projected, fill));
     };
 
-    pushFace(
+    const pushSide = (verts: WorldPoint[], normal: WorldPoint, fill: string, nc: number, nr: number) => {
+      const nh = neighborHeight(nc, nr);
+      if (nh >= height) return;
+      pushFace(
+        verts.map(([x, y, z]) => [x, y, z === 0 ? nh : z] as WorldPoint),
+        normal,
+        fill,
+      );
+    };
+    pushSide(
       [
         [baseX1, baseY0, 0],
         [baseX1, baseY1, 0],
@@ -458,8 +479,10 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
       ],
       [1, 0, 0],
       rgbCss(rgb, SIDE_RIGHT_SHADE),
+      col + 1,
+      row,
     );
-    pushFace(
+    pushSide(
       [
         [baseX0, baseY0, 0],
         [baseX0, baseY1, 0],
@@ -468,8 +491,10 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
       ],
       [-1, 0, 0],
       rgbCss(rgb, SIDE_BACK_RIGHT_SHADE),
+      col - 1,
+      row,
     );
-    pushFace(
+    pushSide(
       [
         [baseX0, baseY1, 0],
         [baseX1, baseY1, 0],
@@ -478,8 +503,10 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
       ],
       [0, 1, 0],
       rgbCss(rgb, SIDE_LEFT_SHADE),
+      col,
+      row + 1,
     );
-    pushFace(
+    pushSide(
       [
         [baseX0, baseY0, 0],
         [baseX1, baseY0, 0],
@@ -488,6 +515,8 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
       ],
       [0, -1, 0],
       rgbCss(rgb, SIDE_BACK_LEFT_SHADE),
+      col,
+      row - 1,
     );
     pushFace(
       [
