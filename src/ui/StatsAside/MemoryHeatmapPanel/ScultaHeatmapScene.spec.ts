@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import ScultaHeatmapScene from './ScultaHeatmapScene.vue';
-import { NEAR_PLANE, clipPolygonNear } from './scultaProjection';
+import { NEAR_PLANE, clipPolygonNear, computeFitFocal } from './scultaProjection';
 import type {
   MemoryHeatmapBlock,
   MemoryHeatmapView,
@@ -400,6 +400,132 @@ describe('ScultaHeatmapScene', () => {
     expect(areas.every((a) => a > 0 && Number.isFinite(a))).toBe(true);
     expect(Math.max(...areas)).toBeGreaterThan(Math.min(...areas) * 1.15);
     wrapper.unmount();
+  });
+
+  it('toggles between orthographic and perspective projection and updates the label', async () => {
+    const blocks = Array.from({ length: 4 }, (_, i) => block(i, 100, 1));
+    const wrapper = await mountFreshScene(makeView(1, 4, blocks));
+    const button = wrapper.get('[data-testid="sculta-heatmap-projection"]');
+    expect(button.element.tagName).toBe('BUTTON');
+    expect(button.attributes('type')).toBe('button');
+    expect(button.attributes('aria-label')).toBe('Orthographic view');
+    const perspectiveSnapshot = fillPolygons.map(({ points: pts, fillStyle }) => ({
+      points: pts.map(([x, y]) => [x, y] as [number, number]),
+      fillStyle,
+    }));
+
+    fillPolygons = [];
+    await button.trigger('click');
+    flushFrame();
+    expect(button.attributes('aria-label')).toBe('Perspective view');
+    expect(button.text()).toBe('Perspective view');
+    const orthoSnapshot = fillPolygons.map(({ points: pts, fillStyle }) => ({
+      points: pts.map(([x, y]) => [x, y] as [number, number]),
+      fillStyle,
+    }));
+    expect(orthoSnapshot.length).toBeGreaterThan(0);
+    expect(orthoSnapshot).not.toEqual(perspectiveSnapshot);
+
+    fillPolygons = [];
+    await button.trigger('click');
+    flushFrame();
+    expect(button.attributes('aria-label')).toBe('Orthographic view');
+    const restored = fillPolygons.map(({ points: pts, fillStyle }) => ({
+      points: pts.map(([x, y]) => [x, y] as [number, number]),
+      fillStyle,
+    }));
+    expect(restored).toEqual(perspectiveSnapshot);
+    wrapper.unmount();
+  });
+
+  it('projects parallel equal-size faces with equal widths and areas in orthographic mode', async () => {
+    const blocks = Array.from({ length: 4 }, (_, i) => block(i, 100, 1));
+    const wrapper = await mountFreshScene(makeView(1, 4, blocks));
+    const button = wrapper.get('[data-testid="sculta-heatmap-projection"]');
+    fillPolygons = [];
+    await button.trigger('click');
+    flushFrame();
+    const tops = fillPolygons.filter(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    expect(tops).toHaveLength(4);
+    const area = (pts: [number, number][]) => {
+      let sum = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i]!;
+        const [x2, y2] = pts[(i + 1) % pts.length]!;
+        sum += x1 * y2 - x2 * y1;
+      }
+      return Math.abs(sum) / 2;
+    };
+    const width = (pts: [number, number][]) => {
+      const xs = pts.map(([x]) => x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    const areas = tops.map((polygon) => area(polygon.points));
+    const widths = tops.map((polygon) => width(polygon.points));
+    expect(areas.every((a) => a > 0 && Number.isFinite(a))).toBe(true);
+    const avgArea = areas.reduce((sum, a) => sum + a, 0) / areas.length;
+    const avgWidth = widths.reduce((sum, w) => sum + w, 0) / widths.length;
+    expect(areas.every((a) => Math.abs(a - avgArea) / avgArea < 1e-6)).toBe(true);
+    expect(widths.every((w) => Math.abs(w - avgWidth) / avgWidth < 1e-6)).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('keeps orthographic projection after reset and clears hover tooltip on toggle', async () => {
+    const wrapper = await mountFreshScene(makeView(2, 2, [block(0, 100, 1), block(3, 50, 0.5)]));
+    const host = wrapper.element as HTMLElement;
+    const button = wrapper.get('[data-testid="sculta-heatmap-projection"]');
+    const reset = wrapper.get('[data-testid="sculta-heatmap-reset"]');
+
+    await button.trigger('click');
+    flushFrame();
+    fillPolygons = [];
+    await reset.trigger('click');
+    flushFrame();
+    expect(button.attributes('aria-label')).toBe('Perspective view');
+    expect(fillPolygons.length).toBeGreaterThan(0);
+
+    const topFace = fillPolygons.find(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    expect(topFace).toBeDefined();
+    const [hx, hy] = topFace!.points.reduce(
+      ([sx, sy], [x, y]) => [sx + x / topFace!.points.length, sy + y / topFace!.points.length],
+      [0, 0],
+    );
+    host.dispatchEvent(pointer('pointermove', hx, hy));
+    flushFrame();
+    await nextTick();
+    expect(document.querySelector('[data-testid="sculta-heat-tooltip"]')).not.toBeNull();
+    fillPolygons = [];
+    await button.trigger('click');
+    flushFrame();
+    await nextTick();
+    expect(document.querySelector('[data-testid="sculta-heat-tooltip"]')).toBeNull();
+    expect(fillPolygons.length).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  it('computeFitFocal returns finite values for degenerate inputs and differs by projection mode', () => {
+    const degenerate = computeFitFocal(0, 0, 0, 0, 'perspective');
+    expect(Number.isFinite(degenerate)).toBe(true);
+    expect(degenerate).toBeGreaterThan(0);
+    const degenerateOrtho = computeFitFocal(NaN, -1, NaN, Infinity, 'orthographic');
+    expect(Number.isFinite(degenerateOrtho)).toBe(true);
+    expect(degenerateOrtho).toBeGreaterThan(0);
+
+    const radius = 2;
+    const distance = radius * 2.6;
+    const perspective = computeFitFocal(radius, distance, 268, 168, 'perspective');
+    const orthographic = computeFitFocal(radius, distance, 268, 168, 'orthographic');
+    expect(Number.isFinite(perspective)).toBe(true);
+    expect(Number.isFinite(orthographic)).toBe(true);
+    expect(orthographic).toBeGreaterThan(perspective);
+    expect(orthographic / perspective).toBeCloseTo(
+      distance / Math.sqrt(distance * distance - radius * radius),
+      10,
+    );
   });
 
   it('clips polygons against the near plane before projection', () => {
