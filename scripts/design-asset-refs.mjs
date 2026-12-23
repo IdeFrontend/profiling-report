@@ -2,38 +2,56 @@
 //
 // index.html keeps the stock export's quoting: single-quoted url() values are
 // entity-escaped (`url(&#39;assets/x.png&#39;)`), while arkUIDSL.json stores plain
-// JSON strings. A rewrite that only matches the raw spelling leaves the page
-// pointing at a file that was moved to _shared/assets, so every known spelling
-// is replaced here in one place.
-const ENTITY_QUOTES = ['&#39;', '&#x27;', '&quot;', '&#34;'];
+// JSON strings. The HTML parser accepts extra whitespace, mixed case, and
+// entity-encoded quotes, so match attribute syntax rather than literal spellings.
+import { decodeHTML } from 'entities';
+
+const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction';
+
+function stripQuotes(value) {
+  const m = /^(['"])([\s\S]*)\1$/.exec(value);
+  return m ? m[2] : value;
+}
 
 export function rewriteAssetRefs(text, name, target) {
-  const pairs = [
-    [`"src":"assets/${name}"`, `"src":"${target}"`],
-    [`"src": "assets/${name}"`, `"src": "${target}"`],
-    [`src="assets/${name}"`, `src="${target}"`],
-    [`src='assets/${name}'`, `src='${target}'`],
-  ];
-  for (const attr of ['href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction']) {
-    pairs.push(
-      [`${attr}="assets/${name}"`, `${attr}="${target}"`],
-      [`${attr}='assets/${name}'`, `${attr}='${target}'`],
-    );
-  }
-  pairs.push(
-    [`url(assets/${name})`, `url(${target})`],
-    [`url('assets/${name}')`, `url('${target}')`],
-    [`url("assets/${name}")`, `url("${target}")`],
+  const source = `assets/${name}`;
+  let out = String(text);
+
+  out = out.replace(/url\(\s*([\s\S]*?)\s*\)/gi, (full, inner) => {
+    const trimmed = inner.trim();
+    const decoded = stripQuotes(decodeHTML(trimmed).trim());
+    if (decoded !== source) return full;
+    const plainQuote = /^(["'])/.exec(trimmed);
+    if (plainQuote) return `url(${plainQuote[1]}${target}${plainQuote[1]})`;
+    const entityQuote = /^(&#39;|&#x27;|&quot;|&#34;)/i.exec(trimmed);
+    if (entityQuote) {
+      const close = trimmed.slice(-entityQuote[1].length);
+      if (close.toLowerCase() === entityQuote[1].toLowerCase()) {
+        return `url(${entityQuote[1]}${target}${close})`;
+      }
+    }
+    return `url(${target})`;
+  });
+
+  const attrPattern = new RegExp(
+    `(\\b(?:${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\4|([^\\s>]+))`,
+    'gi',
   );
-  for (const q of ENTITY_QUOTES) {
-    pairs.push(
-      [`url(${q}assets/${name}${q})`, `url(${q}${target}${q})`],
-      [`src=${q}assets/${name}${q}`, `src=${q}${target}${q}`],
-      [`href=${q}assets/${name}${q}`, `href=${q}${target}${q}`],
-    );
-  }
-  let out = text;
-  for (const [from, to] of pairs) out = out.split(from).join(to);
+  out = out.replace(attrPattern, (full, prefix, dq, sq, eq, eqValue, unquoted) => {
+    const raw = dq ?? sq ?? eqValue ?? unquoted ?? '';
+    const decoded = stripQuotes(decodeHTML(raw).trim());
+    if (decoded !== source) return full;
+    if (dq != null) return `${prefix}"${target}"`;
+    if (sq != null) return `${prefix}'${target}'`;
+    if (eq != null) return `${prefix}${eq}${target}${eq}`;
+    return `${prefix}${target}`;
+  });
+
+  out = out.replace(
+    /("(?:src|href|poster|data|xlink:href|background|action|formaction)"\s*:\s*)("([^"]*)")/gi,
+    (full, prefix, raw, value) => (decodeHTML(value).trim() === source ? `${prefix}"${target}"` : full),
+  );
+
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const tokenRe = new RegExp(`(^|[\\s,])assets/${escaped}(?=$|[\\s,])`, 'g');
   out = out.replace(/\b(srcset|imagesrcset)\s*=\s*(["'])([\s\S]*?)\2/gi,

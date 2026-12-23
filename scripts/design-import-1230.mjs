@@ -157,8 +157,38 @@ function decodeTextAndMap(raw, passes = 2) {
   return { text, map };
 }
 
-function decodeForScan(value) {
+export function decodeForScan(value) {
   return decodeTextAndMap(value, 2).text;
+}
+
+function trimC0Space(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start++;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
+  return value.slice(start, end);
+}
+
+function removeAsciiTabsNewlines(value) {
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 9 || code === 10 || code === 13) continue;
+    out += value[i];
+  }
+  return out;
+}
+
+// Normalize a decoded URL the way the HTML/WHATWG URL parser does: trim
+// leading and trailing C0 controls and spaces, then remove ASCII tab, LF, and CR.
+export function normalizeUrlForScan(value) {
+  return removeAsciiTabsNewlines(trimC0Space(decodeForScan(String(value))));
+}
+
+export function isActiveUrlValue(value) {
+  const v = normalizeUrlForScan(value);
+  return /^(?:javascript|vbscript):/i.test(v)
+    || /^data:(?:text\/html|application\/xhtml\+xml)/i.test(v);
 }
 
 function maskIgnoredUrls(text) {
@@ -241,10 +271,14 @@ export function parseSrcset(value) {
 export function detectAssetExtension(data) {
   const b = Buffer.isBuffer(data) ? data : Buffer.from(data);
   if (b.length >= 8 && b.subarray(0, 8).equals(PNG_SIGNATURE)) return 'png';
-  const text = b.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  let text = b.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '');
+  for (;;) {
+    text = text.replace(/^\s+/, '');
+    const prolog = /^(?:<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)/i.exec(text);
+    if (!prolog) break;
+    text = text.slice(prolog[0].length);
+  }
   if (/^<svg[\s>]/i.test(text)) return 'svg';
-  if (/^<\?xml[\s\S]*?<svg[\s>]/i.test(text)) return 'svg';
-  if (/^<!--[\s\S]*?<svg[\s>]/i.test(text)) return 'svg';
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
   if (b.length >= 6 && /^GIF8[79]a/.test(b.subarray(0, 6).toString('latin1'))) return 'gif';
   if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF'
@@ -305,10 +339,14 @@ function encodeScheme(url) {
 }
 
 // Preserve only known XML namespace URIs (scheme-encoded so raw SVG text has no
-// http(s):// while XML parsers resolve the same URI). Strip every other external
-// reference in attributes, style text, and CSS url()/@import rules.
+// http(s):// while XML parsers resolve the same URI). Strip scripts, event
+// handlers, active/non-local URL schemes, and every other external reference.
 export function neutralizeSvgExternalUrls(svg) {
   let out = String(svg);
+  out = out.replace(/<script\b[^>]*\/>/gi, '');
+  out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
+  out = out.replace(/<script\b[^>]*>[\s\S]*$/gi, '');
+  out = out.replace(/\son[a-z][\w:-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   out = out.replace(
     /(\s*)(\bxmlns(?::[\w-]+)?\s*=\s*)(["'])([\s\S]*?)\3/gi,
     (full, ws, prefix, quote, rawValue) => {
@@ -319,18 +357,33 @@ export function neutralizeSvgExternalUrls(svg) {
   );
   out = out.replace(
     /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
-    (rule) => (findExternalUrls(rule).length ? '' : rule),
+    (rule) => {
+      const value = rule.replace(/^@import\s+/i, '').replace(/^url\(|\)$/gi, '').replace(/^['"]|['"]$/g, '');
+      const decoded = normalizeUrlForScan(value);
+      return findExternalUrls(rule).length || isDisallowedUrlValue(decoded) ? '' : rule;
+    },
   );
   out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
-    const decoded = decodeForScan(dq ?? sq ?? raw ?? '').trim()
+    const decoded = normalizeUrlForScan(dq ?? sq ?? raw ?? '')
       .replace(/^(['"])([\s\S]*)\1$/, '$2');
-    return findExternalUrls(decoded).length ? 'none' : full;
+    return findExternalUrls(decoded).length || isDisallowedUrlValue(decoded) ? 'none' : full;
   });
   out = out.replace(/<[A-Za-z][^>]*>/g, (tag) => tag.replace(
     /(\s+)([A-Za-z_:][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\3/g,
     (full, ws, name, quote, rawValue) => {
       if (/^xmlns(?::|$)/i.test(name)) return full;
-      return findExternalUrls(decodeForScan(rawValue)).length ? '' : full;
+      if (/^on/i.test(name)) return '';
+      const decoded = decodeForScan(rawValue);
+      if (isActiveUrlValue(decoded)) return '';
+      if (HTML_URL_ATTRS.has(name.toLowerCase()) || /(?:href|src)$/i.test(name)) {
+        const normalized = normalizeUrlForScan(decoded);
+        if (!normalized || isDisallowedUrlValue(normalized)) return '';
+      }
+      if (/^style$/i.test(name)) {
+        const cleaned = sanitizeCssActive(rawValue);
+        if (cleaned !== rawValue) return `${ws}${name}=${quote}${cleaned}${quote}`;
+      }
+      return findExternalUrls(decoded).length ? '' : full;
     },
   ));
   out = transformExternalUrls(out, () => '');
@@ -479,9 +532,8 @@ function collectHtmlRefs(html) {
       }
     }
     let next = end < raw.length && raw[end] === '>' ? end + 1 : end;
-    const selfClosing = raw[next - 2] === '/';
-    if ((tag === 'style' || tag === 'script') && !selfClosing) {
-      const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
+    if (tag === 'style' || tag === 'script') {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = raw.slice(next);
       const close = closeRe.exec(rest);
       if (!close) break;
@@ -785,10 +837,11 @@ const HTML_ALLOWED_TAGS = new Set([
 ]);
 
 function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
-  const v = String(value).trim();
+  const raw = trimC0Space(String(value));
+  if (raw.startsWith('/') || raw.startsWith('\\')) return true;
+  const v = normalizeUrlForScan(value);
   if (!v || v.startsWith('#')) return false;
   if (allowDataImage && /^data:image\//i.test(v)) return false;
-  if (v.startsWith('//')) return true;
   return /^[a-z][a-z0-9+.-]*:/i.test(v);
 }
 
@@ -866,12 +919,12 @@ function sanitizeHtml(html) {
     const rawTagEnd = end < s.length && s[end] === '>' ? end + 1 : end;
     const rawTag = s.slice(lt, rawTagEnd);
     if (tag === 'script') {
-      const closeRe = /<\/script\s*>/i;
+      const closeRe = /<\/script(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       const srcAttr = attrs.find((a) => a.name === 'src');
       const src = srcAttr && srcAttr.rawValue != null
-        ? decodeForScan(srcAttr.rawValue).trim()
+        ? normalizeUrlForScan(srcAttr.rawValue)
         : '';
       if (src === ALLOWED_SCRIPT_SRC) {
         out += `<script src="${ALLOWED_SCRIPT_SRC}"></script>`;
@@ -884,7 +937,7 @@ function sanitizeHtml(html) {
       continue;
     }
     if (tag === 'style') {
-      const closeRe = /<\/style\s*>/i;
+      const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       const css = close ? rest.slice(0, close.index) : rest;
@@ -905,7 +958,8 @@ function sanitizeHtml(html) {
         if (!tokens.length || tokens.some((token) => isDisallowedUrlValue(token))) remove = true;
       } else if (HTML_URL_ATTRS.has(attr.name) && attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue).trim();
-        if (!decoded || isDisallowedUrlValue(decoded)) remove = true;
+        const rawHtml = unescapeHtml(attr.rawValue);
+        if (!decoded || isDisallowedUrlValue(rawHtml) || isDisallowedUrlValue(decoded)) remove = true;
       } else if ((attr.name === 'style' || attr.name === 'class') && attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
         const cleaned = sanitizeCssActive(decoded);
@@ -1087,11 +1141,39 @@ export function assertSafeRoots({
   return { outRoot: rOut, tempRoot: rTemp };
 }
 
+export function installOutput(stagingRoot, outRoot, ops = {}) {
+  const rename = ops.renameSync ?? renameSync;
+  const copy = ops.cpSync ?? cpSync;
+  const remove = ops.rmSync ?? rmSync;
+  const exists = ops.existsSync ?? existsSync;
+  const backupRoot = ops.backupRoot
+    ?? join(dirname(outRoot), `.${basename(outRoot)}.backup-${process.pid}-${Date.now()}`);
+  const hadExisting = exists(outRoot);
+  if (hadExisting) rename(outRoot, backupRoot);
+  try {
+    try {
+      rename(stagingRoot, outRoot);
+    } catch (err) {
+      if (!err || err.code !== 'EXDEV') throw err;
+      copy(stagingRoot, outRoot, { recursive: true });
+    }
+  } catch (err) {
+    try { remove(outRoot, { recursive: true, force: true }); } catch { /* best effort */ }
+    if (hadExisting) {
+      try { rename(backupRoot, outRoot); } catch { /* keep original error */ }
+    }
+    throw err;
+  }
+  if (hadExisting) {
+    try { remove(backupRoot, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+}
+
 function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
   const requestedRoots = {
     outRoot: process.argv[3] || join(ROOT, 'docs/ui/source/1230'),
-    tempRoot: process.argv[4] || '/tmp/opencode/design-import-1230-work',
+    tempRoot: process.argv[4] || join(tmpdir(), 'opencode', 'design-import-1230-work'),
   };
   const { outRoot, tempRoot } = assertSafeRoots(requestedRoots);
   if (!existsSync(zipPath)) throw new Error(`zip not found: ${zipPath}`);
@@ -1105,6 +1187,7 @@ function main() {
     archiveDir = extractArchive(zipPath, tempRoot);
     const sharedSources = loadSharedSources(archiveDir);
     const screens = sortedSubdirs(archiveDir).filter((name) => isScreenDirName(name));
+    if (!screens.length) throw new Error('archive has no screen directories');
 
     // Build into staging so a failed import never clears or partially overwrites the output root.
     mkdirSync(join(stagingRoot, '_shared/assets'), { recursive: true });
@@ -1300,18 +1383,12 @@ function main() {
     if (rechecked.outRoot !== outRoot || rechecked.tempRoot !== tempRoot) {
       throw new Error('output or temp root changed during import');
     }
-    rmSync(outRoot, { recursive: true, force: true });
     mkdirSync(dirname(outRoot), { recursive: true });
     const afterMkdir = assertSafeRoots(requestedRoots);
     if (afterMkdir.outRoot !== outRoot || afterMkdir.tempRoot !== tempRoot) {
       throw new Error('output root containment changed before rename');
     }
-    try {
-      renameSync(stagingRoot, outRoot);
-    } catch (err) {
-      if (err.code !== 'EXDEV') throw err;
-      cpSync(stagingRoot, outRoot, { recursive: true });
-    }
+    installOutput(stagingRoot, outRoot);
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
       + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${writtenAssets}, `

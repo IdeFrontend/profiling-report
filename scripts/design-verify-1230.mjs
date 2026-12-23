@@ -9,7 +9,8 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  decodeHtmlEntities, findExternalUrls as scanExternalUrls, isScreenDirName, parseSrcset,
+  decodeForScan, decodeHtmlEntities, findExternalUrls as scanExternalUrls,
+  isActiveUrlValue, isScreenDirName, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,6 +20,9 @@ const VOID_TAGS = new Set([
   'link', 'meta', 'param', 'source', 'track', 'wbr',
 ]);
 const RAW_TAGS = new Set(['script', 'style']);
+const ACTIVE_TAGS = new Set([
+  'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'portal',
+]);
 const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json']);
 const URL_ATTRS = new Set([
   'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction',
@@ -32,6 +36,14 @@ function lineOf(text, index) {
   let line = 1;
   for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
   return line;
+}
+
+function trimC0Space(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start++;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
+  return value.slice(start, end);
 }
 
 // Balanced-tag check for the stock export HTML. Returns an error string or null.
@@ -93,8 +105,8 @@ export function checkHtmlWellFormed(html) {
     if (j >= html.length) return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
     const selfClosing = html[j - 1] === '/';
     i = j + 1;
-    if (RAW_TAGS.has(tag) && !selfClosing) {
-      const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
+    if (RAW_TAGS.has(tag)) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(i);
       const close = closeRe.exec(rest);
       if (!close) return `unclosed <${tag}> at line ${lineOf(html, lt)}`;
@@ -207,9 +219,8 @@ export function extractHtmlRefs(html) {
     }
     let next = end;
     if (next < html.length && html[next] === '>') next++;
-    const selfClosing = html[next - 2] === '/';
-    if (RAW_TAGS.has(tag) && !selfClosing) {
-      const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
+    if (RAW_TAGS.has(tag)) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(next);
       const close = closeRe.exec(rest);
       if (!close) break;
@@ -245,6 +256,23 @@ export function extractJsonSrcRefs(value, out = []) {
   return out;
 }
 
+function activeCssErrors(css, atLine) {
+  const errors = [];
+  const decoded = decodeForScan(String(css));
+  const checkUrl = (raw) => {
+    const value = normalizeUrlForScan(raw ?? '').replace(/^(['"])([\s\S]*)\1$/, '$2');
+    if (isActiveUrlValue(value)) errors.push(`active URL in CSS at line ${atLine}`);
+  };
+  for (const m of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
+    checkUrl(m[1] ?? m[2] ?? m[3] ?? '');
+  }
+  for (const m of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+    checkUrl(m[1] ?? m[2] ?? '');
+  }
+  if (/expression\s*\(/i.test(decoded)) errors.push(`CSS expression() at line ${atLine}`);
+  return errors;
+}
+
 export function findActiveHtmlContent(html) {
   const s = String(html);
   const errors = [];
@@ -277,36 +305,51 @@ export function findActiveHtmlContent(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
+    const line = lineOf(s, lt);
+    if (ACTIVE_TAGS.has(tag)) {
+      errors.push(`disallowed active element <${tag}> at line ${line}`);
+    }
     for (const { name, value } of attrs) {
       if (/^on/i.test(name)) {
-        errors.push(`event handler ${name} on <${tag}> at line ${lineOf(s, lt)}`);
+        errors.push(`event handler ${name} on <${tag}> at line ${line}`);
+      }
+      if (name === 'srcdoc') {
+        errors.push(`disallowed srcdoc on <${tag}> at line ${line}`);
       }
       if (value == null) continue;
-      const decoded = unescapeHtml(value).trim();
-      if (/^(?:javascript|vbscript):/i.test(decoded) || /^data:text\/html/i.test(decoded)) {
-        errors.push(`active URL in <${tag} ${name}> at line ${lineOf(s, lt)}`);
+      const decoded = decodeForScan(value);
+      const normalized = normalizeUrlForScan(decoded);
+      if (isActiveUrlValue(normalized)) {
+        errors.push(`active URL in <${tag} ${name}> at line ${line}`);
+      }
+      if (tag === 'meta' && name === 'http-equiv' && /^\s*refresh\s*$/i.test(decoded)) {
+        errors.push(`disallowed meta refresh at line ${line}`);
+      }
+      if (name === 'style') {
+        for (const err of activeCssErrors(decoded, line)) errors.push(err);
       }
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
-    const selfClosing = s[next - 2] === '/';
-    if (tag === 'script' && !selfClosing) {
-      const closeRe = /<\/script\s*>/i;
+    if (tag === 'script') {
+      const closeRe = /<\/script(?=[\s/>])[^>]*>/i;
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
       const srcAttr = attrs.find((a) => a.name === 'src');
-      const src = srcAttr && srcAttr.value != null ? unescapeHtml(srcAttr.value).trim() : '';
-      if (content.trim()) errors.push(`inline script content at line ${lineOf(s, lt)}`);
-      if (!src) errors.push(`inline script without src at line ${lineOf(s, lt)}`);
+      const src = srcAttr && srcAttr.value != null ? normalizeUrlForScan(srcAttr.value) : '';
+      if (content.trim()) errors.push(`inline script content at line ${line}`);
+      if (!src) errors.push(`inline script without src at line ${line}`);
       else if (src !== '../_shared/tailwind-play.js') {
-        errors.push(`unexpected script src at line ${lineOf(s, lt)}: ${src}`);
+        errors.push(`unexpected script src at line ${line}: ${src}`);
       }
       i = close ? next + close.index + close[0].length : s.length;
-    } else if (tag === 'style' && !selfClosing) {
-      const closeRe = /<\/style\s*>/i;
+    } else if (tag === 'style') {
+      const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
+      const content = close ? rest.slice(0, close.index) : rest;
+      for (const err of activeCssErrors(content, line)) errors.push(err);
       i = close ? next + close.index + close[0].length : s.length;
     } else {
       i = next;
@@ -508,18 +551,30 @@ export function verifyBatchStatic(requestedRoot) {
         addError(`empty ${kind} reference`);
         continue;
       }
-      if (ref.startsWith('#') || /^data:/i.test(ref)) continue;
-      if (/^(?:https?:)?\/\//i.test(ref)) {
+      const rawRef = trimC0Space(ref);
+      if (rawRef.startsWith('/') || rawRef.startsWith('\\')) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
         continue;
       }
-      if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
+      const refNorm = normalizeUrlForScan(ref);
+      if (isActiveUrlValue(refNorm)) {
+        r.missing++;
+        addError(`${kind} is an active URL: ${ref}`);
+        continue;
+      }
+      if (refNorm.startsWith('#') || /^data:/i.test(refNorm)) continue;
+      if (/^(?:https?:)?\/\//i.test(refNorm)) {
+        r.missing++;
+        addError(`${kind} points outside batch: ${ref}`);
+        continue;
+      }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(refNorm)) {
         r.missing++;
         addError(`${kind} is not a local file: ${ref}`);
         continue;
       }
-      const resolved = resolveLocalRef(batchRoot, dir, ref);
+      const resolved = resolveLocalRef(batchRoot, dir, refNorm);
       if (resolved.error) {
         r.missing++;
         addError(`${kind} ${resolved.error}: ${ref}`);
@@ -529,12 +584,22 @@ export function verifyBatchStatic(requestedRoot) {
     }
 
     for (const asset of [...assetPaths].sort()) {
-      if (!TEXT_ASSET_EXT.has(extname(asset).toLowerCase())) continue;
+      const assetExt = extname(asset).toLowerCase();
+      if (!TEXT_ASSET_EXT.has(assetExt)) continue;
       let text;
       try { text = readFileSync(asset, 'utf-8'); } catch { continue; }
+      const relAsset = relative(batchRoot, asset);
       for (const url of findExternalUrls(text)) {
         r.external++;
-        addError(`external URL in referenced asset ${relative(batchRoot, asset)}: ${url}`);
+        addError(`external URL in referenced asset ${relAsset}: ${url}`);
+      }
+      if (assetExt === '.svg') {
+        for (const active of findActiveHtmlContent(text)) {
+          addError(`active content in referenced asset ${relAsset}: ${active}`);
+        }
+        if (/<script\b/i.test(text)) {
+          addError(`active content in referenced asset ${relAsset}: script element`);
+        }
       }
     }
   }

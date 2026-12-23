@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, mkdirSync, writeFileSync,
-  symlinkSync,
+  existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, mkdirSync,
+  writeFileSync, symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { rewriteAssetRefs } from '../../scripts/design-asset-refs.mjs';
 import {
   applyHtmlFixes,
   assertSafeRoots,
@@ -16,6 +17,7 @@ import {
   detectAssetExtension,
   findExternalUrls,
   findJsonExternalUrls,
+  installOutput,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
   normalizeEntryPath,
@@ -106,9 +108,111 @@ describe('design-import-1230 helpers', () => {
     expect(detectAssetExtension(png(10, 20))).toBe('png');
     expect(detectAssetExtension(Buffer.from('<svg viewBox="0 0 1 1"></svg>'))).toBe('svg');
     expect(detectAssetExtension(Buffer.from('<?xml version="1.0"?>\n<svg></svg>'))).toBe('svg');
+    expect(detectAssetExtension(Buffer.from('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"><svg></svg>'))).toBe('svg');
+    expect(detectAssetExtension(Buffer.from('<!-- c -->\n<!DOCTYPE svg>\n<svg></svg>'))).toBe('svg');
     // A .png file whose content is SVG XML is treated as SVG.
     expect(detectAssetExtension(Buffer.from('<svg viewBox="0 0 8.5 8.8"></svg>'))).toBe('svg');
     expect(detectAssetExtension(Buffer.from('not an image'))).toBeNull();
+  });
+
+  it('rewrites asset references with whitespace, case, entity quotes, and CSS url forms', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<img  src = "assets/a.png"><IMG SRC=assets/a.png><a HREF='assets/a.png'>x</a>
+<div style="background:url(  &#39;assets/a.png&#39;  )"></div>
+<div style="background:url("assets/a.png")"></div>
+<img srcset = "assets/a.png 2x, assets/a.png 1x">
+<img src=&quot;assets/a.png&quot;>`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).not.toContain('assets/a.png');
+    expect(out).toContain(`src = "${target}"`);
+    expect(out).toContain(`SRC=${target}`);
+    expect(out).toContain(`HREF='${target}'`);
+    expect(out).toContain(`url(&#39;${target}&#39;)`);
+    expect(out).toContain(`url("${target}")`);
+    expect(out).toContain(`srcset="${target} 2x, ${target} 1x"`);
+    expect(out).toContain(`&quot;${target}&quot;`);
+  });
+
+  it('rejects obfuscated active schemes and root-relative paths in HTML', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<a href="java&#10;script:alert(1)">nl</a>
+<a href="java&#x09;script:alert(2)">tab</a>
+<a href="java&#13;script:alert(3)">cr</a>
+<a href="&#1;javascript:alert(4)">ctl</a>
+<img src="h&#10;ttp://cdn.example/pix/x.png">
+<img src="/etc/passwd">
+<img src="\\server\\share\\x.png">
+<img src="java&#x0A;script:alert(5)">
+</body></html>`, {
+      fonts: new Map(),
+      missingFonts: new Set(),
+      sharedFonts: new Map(),
+    });
+    expect(out).not.toMatch(/java[\s\S]{0,4}script:/i);
+    expect(out).not.toContain('cdn.example');
+    expect(out).not.toContain('/etc/passwd');
+    expect(out).not.toContain('server');
+    expect(findExternalUrls(out)).toEqual([]);
+  });
+
+  it('closes raw style/script blocks on HTML end-tag delimiter forms', () => {
+    const out = applyHtmlFixes(
+      '<!DOCTYPE html><html><head><style>a{}</style/><script>alert(1)</script><style></style></head><body><span>x</span></body></html>',
+      { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() },
+    );
+    expect(out).not.toContain('alert(1)');
+    expect(out).not.toContain('<script>');
+    expect(out).toContain('<span>x</span>');
+  });
+
+  it('strips active content from SVG assets while preserving namespaces', () => {
+    const input = `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">
+<script>alert(2)</script><script href="https://cdn.example/s.js"/>
+<a href="javascript:alert(3)"><text>x</text></a>
+<image xlink:href="&#106;avascript:alert(4)" />
+<rect onclick='alert(5)' style="fill:url(javascript:alert(6))" width="1" height="1" />
+</svg>`;
+    const output = neutralizeSvgExternalUrls(input);
+    expect(output).not.toMatch(/alert\(/);
+    expect(output).not.toMatch(/javascript:/i);
+    expect(output).not.toContain('<script');
+    expect(output).not.toMatch(/\son[a-z]+=/i);
+    expect(output).toContain('xmlns="&#104;ttp://www.w3.org/2000/svg"');
+  });
+
+  it('keeps the old output when installing staged output fails', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-install-failure-'));
+    try {
+      const out = join(work, 'out');
+      const staging = join(work, 'staging');
+      mkdirSync(out, { recursive: true });
+      mkdirSync(staging, { recursive: true });
+      writeFileSync(join(out, 'old.txt'), 'old output');
+      writeFileSync(join(staging, 'new.txt'), 'new output');
+      const ops = {
+        existsSync,
+        rmSync,
+        backupRoot: join(work, 'backup'),
+        renameSync: ((from: string, to: string) => {
+          if (from === staging && to === out) {
+            const err = new Error('cross-device') as NodeJS.ErrnoException;
+            err.code = 'EXDEV';
+            throw err;
+          }
+          renameSync(from, to);
+        }) as typeof import('node:fs').renameSync,
+        cpSync: ((from: string, to: string) => {
+          mkdirSync(to, { recursive: true });
+          writeFileSync(join(to, 'partial.txt'), 'partial');
+          throw new Error('copy failed');
+        }) as typeof import('node:fs').cpSync,
+      };
+      expect(() => installOutput(staging, out, ops)).toThrow('copy failed');
+      expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old output');
+      expect(existsSync(join(out, 'partial.txt'))).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 
   it('names shared assets by a deterministic 12-hex SHA-1 prefix and extension', () => {
@@ -608,6 +712,60 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
       rmSync(work, { recursive: true, force: true });
     }
   });
+
+  it('rejects a zip with zero screen directories without replacing existing output', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'empty.zip');
+      writeZip(zipPath, [
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      mkdirSync(out, { recursive: true });
+      writeFileSync(join(out, 'keep.txt'), 'old output');
+      const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toContain('no screen directories');
+      expect(readFileSync(join(out, 'keep.txt'), 'utf8')).toBe('old output');
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('derives the default temp root from TMPDIR', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const customTmp = mkdtempSync(join(tmpdir(), 'design-tmpdir-override-'));
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><head><script src="https://cdn.example/tailwindcss/index.js"></script></head><body><div>x</div></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+      execFileSync(process.execPath, [script, zipPath, out], {
+        encoding: 'utf8',
+        env: { ...process.env, TMPDIR: customTmp },
+      });
+      expect(existsSync(join(out, 'Screen1/index.html'))).toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(customTmp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('design-verify-1230', () => {
@@ -776,6 +934,65 @@ foo();</script></head><body>
       const res = verifyBatchStatic(root);
       const r = res.results.get('Screen1')!;
       expect(r.errors.join('\n')).toMatch(/active content/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects entity/control-obfuscated active URLs even when a local file matches', () => {
+    const active = findActiveHtmlContent(`<a href="java&#x0A;script:alert(1)">a</a>
+<a href="java&#09;script:alert(2)">b</a>
+<a href="&#1;javascript:alert(3)">c</a>
+<a href="java&#13;script:alert(4)">d</a>`).join('\n');
+    expect(active).toMatch(/active URL/);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><a href="java&#10;script:alert(1)">x</a></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/placeholder': '',
+    });
+    try {
+      writeFileSync(join(root, 'Screen1', 'java\nscript:alert(1)'), '');
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/active URL/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects active containers, meta refresh, CSS schemes, and self-closing scripts', () => {
+    const active = findActiveHtmlContent(`<iframe srcdoc="<script>alert(1)</script>"></iframe>
+<object data="x"></object>
+<embed src="x">
+<meta http-equiv="refresh" content="0;url=data:text/html,x">
+<div onclick="alert(1)" style="background:url(java&#10;script:alert(2))"></div>
+<style>.x{background:url(javascript:alert(3));width:expression(alert(4))}</style>
+<script src="../_shared/assets/a.js"/>`).join('\n');
+    expect(active).toMatch(/disallowed active element <iframe>/);
+    expect(active).toMatch(/disallowed active element <object>/);
+    expect(active).toMatch(/disallowed active element <embed>/);
+    expect(active).toMatch(/disallowed meta refresh/);
+    expect(active).toMatch(/active URL in CSS/);
+    expect(active).toMatch(/CSS expression\(\)/);
+    expect(active).toMatch(/unexpected script src/);
+  });
+
+  it('rejects active content in referenced SVG assets and raw style end-tag variants', () => {
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect onload="alert(2)"/></svg>';
+    const hash = createHash('sha1').update(badSvg).digest('hex').slice(0, 12);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><head><style>a{}</style/></head><body>
+<img src="../_shared/assets/${hash}.svg"></body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      [`_shared/assets/${hash}.svg`]: badSvg,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/active content in referenced asset/);
+      const active = findActiveHtmlContent('<style>a{}</style/><script>alert(1)</script>').join('\n');
+      expect(active).toMatch(/inline script content/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

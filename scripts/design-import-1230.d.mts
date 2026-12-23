@@ -51,6 +51,9 @@ export const ZIP_LIMITS: {
 export function normalizeEntryPath(entry: string): string;
 export function decodeHtmlEntities(text: string): string;
 export function unescapeHtml(text: string): string;
+export function decodeForScan(value: string): string;
+export function normalizeUrlForScan(value: string): string;
+export function isActiveUrlValue(value: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
@@ -97,3 +100,10 @@ export function assertSafeRoots(options: {
   batchBase?: string;
   tempBase?: string;
 }): { outRoot: string; tempRoot: string };
+export function installOutput(stagingRoot: string, outRoot: string, ops?: {
+  renameSync?: typeof import('node:fs').renameSync;
+  cpSync?: typeof import('node:fs').cpSync;
+  rmSync?: typeof import('node:fs').rmSync;
+  existsSync?: typeof import('node:fs').existsSync;
+  backupRoot?: string;
+}): void;
