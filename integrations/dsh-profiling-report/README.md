@@ -104,13 +104,15 @@ cp -R integrations/dsh-profiling-report/skills/npu-rep-html .agents/skills/
 Checks in this package:
 
 ```sh
-pnpm test
+pnpm test                 # Node test runner tests/*.test.ts + Vitest tests/vitest/**
+pnpm run test:vitest      # Vitest client/viewer unit tests
+pnpm run test:coverage    # Vitest + v8 coverage thresholds
 pnpm run verify:skill
 node scripts/verify-skill-dropin.mjs --skill <dir>   # verify another skill directory
 pnpm run e2e:smoke
 ```
 
-CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. With `CI=true`, the smoke treats missing required artifacts and HTML conversion failures as fatal; local runs still warn and skip HTML conversion only on network errors. The optional `dsh` profile install check stays optional in local and CI runs. The smoke and test commands load TypeScript through `tsx`, which works on the minimum Node 20 runtime.
+`pnpm run check` runs typecheck, `pnpm test`, build, vendor drift, skill verification, and the e2e smoke. CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. With `CI=true`, the smoke treats missing required artifacts and HTML conversion failures as fatal; local runs still warn and skip HTML conversion only on network errors. The optional `dsh` profile install check stays optional in local and CI runs. Node test runner tests load TypeScript through `tsx`, which works on the minimum Node 20 runtime; Vitest tests run in happy-dom. Run `pnpm run test:coverage` to enforce the client/viewer coverage thresholds.
 
 ## Preview modes
 

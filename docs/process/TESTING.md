@@ -17,7 +17,7 @@ Automated verification for profiling-report. Complements [DEVELOPMENT.md](DEVELO
 | E2E | **Playwright** vs Vite **playground** | Load report, zoom/pan smoke, hover tooltip, select → detail |
 | Visual (future) | Playwright screenshots | Future screenshot baselines for swimlane frames; current Playwright records trace on first retry |
 | Lint / types | ESLint + `vue-tsc` | Static checks in CI before tests |
-| DSH integration | Node test runner (`node --import tsx --test`) | Plugin host, viewer bridge, HTML export, preview flows in `integrations/dsh-profiling-report` |
+| DSH integration | Node test runner + Vitest + happy-dom | Plugin host, viewer bridge, HTML export, preview flows; React/Vue client tests in `integrations/dsh-profiling-report` |
 
 Vitest uses `happy-dom` (`vitest.config.ts`) and includes `src/**/*.spec.ts`, `tests/unit/**/*.spec.ts`, and `tests/component/**/*.spec.ts`.
 
@@ -62,7 +62,7 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 | `tests/fixtures/` | Reserved directory; holds only `.gitkeep`. Real fixtures live under `data/` |
 | Synthetic tiny traces | Edge cases (empty events, NA-only AIC columns, single lane) |
 
-DSH integration tests live in `integrations/dsh-profiling-report/tests/` and use the Node test runner. Run `pnpm test` for the suite, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
+DSH integration tests live in `integrations/dsh-profiling-report/tests/` (Node test runner) and `tests/vitest/` (Vitest + happy-dom). Run `pnpm test` for both suites, `pnpm run test:vitest` for the Vitest client/viewer specs alone, `pnpm run test:coverage` for v8 coverage thresholds, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
 
 Rules:
 
@@ -130,7 +130,9 @@ npm run ci:tdd               # ci + feature e2e
 npm run playground           # vite playground for manual checks
 
 # In integrations/dsh-profiling-report
-pnpm test                    # Node test runner for tests/*.test.ts
+pnpm test                    # Node test runner for tests/*.test.ts + Vitest tests/vitest/**
+pnpm run test:vitest         # Vitest client/viewer tests only (happy-dom)
+pnpm run test:coverage       # Vitest + v8 coverage thresholds
 pnpm run check               # typecheck + test + build + vendor:check + verify:skill + e2e:smoke
 pnpm run verify:skill        # verify the packaged skill drop-in
 node scripts/verify-skill-dropin.mjs --skill <dir>  # verify another skill directory
