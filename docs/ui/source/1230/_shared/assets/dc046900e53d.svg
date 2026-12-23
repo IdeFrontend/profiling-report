@@ -1,0 +1,11 @@
+<svg viewBox="0 0 120 16" xmlns="&#104;ttp://www.w3.org/2000/svg" xmlns:xlink="&#104;ttp://www.w3.org/1999/xlink" width="120.000000" height="16.000000" fill="none" customFrame="#000000">
+	<defs>
+		<image id="image_818" width="112.000000" height="112.000000" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABwCAYAAADG4PRLAAAABHNCSVQICAgIfAhkiAAAAdRJREFUeJzt3cFRYzEURNEOhBwGgiKZSYhgiMExmB0UM5at/1moRZ1b1funOgEoSd6SXCf3N/v0lOQ98297XXPmoZ6TXPL9bnjZF28aEN7aRnhTgPDWdg/vISC8tT3CuwsIb20zeENAeGubxbsJCG9tR/AuCbymjuL9SeC1dAovgdfQabwE3up+hLdT8OBVBW8weEXBg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1fVb8f7vBfenniXBN7OeNcE3s541wTeTv2LNw0Ib3238KYA4a1vhPcQEN767uHdBYS3vkd4Q0B465vBuwkIb32zeP8BwlvfEbxv/0bAW99RvJcEXkun8BJ4DZ3G2yF48GqDl6/HPa8583TwAq8yePBqgxd4lcGDVxu8wKsMHrza4AVeZfDg1QYv8CqDB682eIFXGTx4tcELvMrgwasNXuBVBg9ebfACrzJ48GqDF3iVwYNXG7zAqwwevNrgBV5l8ODVBi/wKoO3MV4Cb2u8BN7WeAm8rfESeFvjfQDP8BuMgDFBuQAAAABJRU5ErkJggg==" />
+		<pattern id="pattern_818" width="0.056000" height="0.420000" image-fill-type="tile" patternContentUnits="objectBoundingBox">
+			<use transform="matrix(0.0005,0,0,0.00375,0,0)" xlink:href="#image_818" />
+		</pattern>
+	</defs>
+	<rect id="image" width="120.000000" height="16.000000" x="0.000000" y="0.000000" rx="4.000000" fill="rgb(255,255,255)" fill-opacity="0" />
+	<rect id="image" width="120.000000" height="16.000000" x="0.000000" y="0.000000" rx="4.000000" fill="url(#pattern_818)" fill-opacity="0.100000001" />
+	<rect id="image" width="119.000000" height="15.000000" x="0.500000" y="0.500000" rx="3.500000" stroke="rgb(0,0,0)" stroke-opacity="0.0500000007" stroke-width="1.000000" />
+</svg>

@@ -1,0 +1,11 @@
+<svg viewBox="0 0 373 16" xmlns="&#104;ttp://www.w3.org/2000/svg" xmlns:xlink="&#104;ttp://www.w3.org/1999/xlink" width="373.000000" height="16.000000" fill="none" customFrame="#000000">
+	<defs>
+		<image id="image_740" width="112.000000" height="112.000000" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABwCAYAAADG4PRLAAAABHNCSVQICAgIfAhkiAAAAdFJREFUeJzt0cFtW0EQRMEORDmICsrJKCEFoxioFOibDVtccv/3YXuNekDfZ1BJ8pHkNrn37NNLks/M//ZjzZmHuiS55s+74WVfvGlAeGsb4U0BwlvbI7yngPDW9gzvISC8tc3gDQHhrW0W7y4gvLUdwbsm8Jo6iveawGvpFF4Cr6HTeAm81f0T3k7Bg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1cVvMHgFQUPXlXwBoNXFDx4VcEbDF5R8OBVBW8weEXBg1cVvMHgFQUPXlX/O96ve+HtiXdN4O2Md0vg7Yx3S+Dt1N9404Dw1ncPbwoQ3vpGeE8B4a3vEd5DQHjre4Y3BIS3vhm8u4Dw1jeL9w0Q3vqO4H0l8Jo6iveWwGvpFF4Cr6HTeDsED15t8PIb77LmzNPBC7zK4MGrDV7gVQYPXm3wAq8yePBqgxd4lcGDVxu8wKsMHrza4AVeZfDg1QYv8CqDB682eIFXGTx4tcELvMrgwasNXuBVBg9ebfACrzJ48GqDF3iVwYNXG7zAqwzexngJvK3xEnhb4yXwtsZL4G2N9xPxkRu98ph33AAAAABJRU5ErkJggg==" />
+		<pattern id="pattern_740" width="0.024021" height="0.560000" image-fill-type="tile" patternContentUnits="objectBoundingBox">
+			<use transform="matrix(0.000214477,0,0,0.005,0,0)" xlink:href="#image_740" />
+		</pattern>
+	</defs>
+	<path id="矩形 75530" d="M2 0L371 0C372.105 0 373 0.89543 373 2L373 14C373 15.1046 372.105 16 371 16L2 16C0.89543 16 0 15.1046 0 14L0 2C0 0.89543 0.89543 0 2 0Z" fill="rgb(255,195,238)" fill-opacity="0.0799999982" fill-rule="evenodd" />
+	<path id="矩形 75530" d="M2 0L371 0C372.105 0 373 0.89543 373 2L373 14C373 15.1046 372.105 16 371 16L2 16C0.89543 16 0 15.1046 0 14L0 2C0 0.89543 0.89543 0 2 0Z" fill="url(#pattern_740)" fill-opacity="0.0799999982" fill-rule="evenodd" />
+	<path id="矩形 75530" d="M2 0L371 0C372.105 0 373 0.89543 373 2L373 14C373 15.1046 372.105 16 371 16L2 16C0.89543 16 0 15.1046 0 14L0 2C0 0.89543 0.89543 0 2 0ZM2 1C1.44772 1 1 1.44772 1 2L1 14C1 14.5523 1.44772 15 2 15L371 15C371.552 15 372 14.5523 372 14L372 2C372 1.44771 371.552 1 371 1L2 1Z" fill="rgb(255,195,238)" fill-opacity="0.300000012" fill-rule="evenodd" />
+</svg>

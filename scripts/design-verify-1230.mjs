@@ -184,13 +184,15 @@ function extractJsonSrcRefs(value, out = []) {
 
 function findExternalUrls(text) {
   const cleaned = text
-    // XML namespace URIs and doctype identifiers are not fetched resources.
+    // XML namespace URIs, doctype identifiers and inline data URIs are not fetched resources.
     .replace(/xmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/gi, ' ')
     .replace(/<!DOCTYPE[^>]*>/gi, ' ')
+    .replace(/\bdata:[^"'\s)]*/gi, 'data:')
     .replace(/\\\//g, '/');
   const urls = new Set();
   for (const m of cleaned.matchAll(/\bhttps?:\/\/[^\s"'<>)\\]*/gi)) urls.add(m[0]);
-  for (const m of cleaned.matchAll(/(?<![:/])\/\/(?!\/)(?:\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"'<>)\\]*)?/gi)) {
+  // A protocol-relative URL must start at a delimiter, not inside a path or base64 blob.
+  for (const m of cleaned.matchAll(/(?<![:\w./-])\/\/(?!\/)(?:\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"'<>)\\]*)?/gi)) {
     urls.add(m[0]);
   }
   return [...urls];
