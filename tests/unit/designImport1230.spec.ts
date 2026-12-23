@@ -1923,6 +1923,14 @@ foo();</script></head><body>
       target,
     );
     expect(withEntityComma).toBe(`<img srcset="${target} 1x&#44; ${target} 2x">`);
+    const withoutEntitySemicolons = rewriteAssetRefs(
+      '<img srcset="assets&#47;a.png 1x&#44 assets&#x2f;a.png 2x&#x2C assets/a.png 3x">',
+      'a.png',
+      target,
+    );
+    expect(withoutEntitySemicolons).toBe(
+      `<img srcset="${target} 1x&#44 ${target} 2x&#x2C ${target} 3x">`,
+    );
   });
 
   it('detects protocol-relative URLs after delimiters, masks mixed comments, and ignores JSON keys', () => {
@@ -2124,6 +2132,132 @@ foo();</script></head><body>
       expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/CSS expression\(\)/);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('handles multi-URL ping references across rewrite, extraction, and sanitization', () => {
+    const target = '../_shared/assets/111111111111.png';
+    expect(rewriteAssetRefs(
+      '<a ping="assets/a.png assets/b.png\tassets/a.png">x</a>',
+      'a.png',
+      target,
+    )).toBe(`<a ping="${target} assets/b.png\t${target}">x</a>`);
+    expect(rewriteAssetRefs(
+      '{"ping":"assets/a.png assets/b.png"}',
+      'a.png',
+      target,
+    )).toBe(`{"ping":"${target} assets/b.png"}`);
+    expect(extractHtmlRefs(
+      '<a ping="https://cdn.example/a https://cdn.example/b">x</a>',
+    )).toEqual([
+      { ref: 'https://cdn.example/a', kind: 'a ping' },
+      { ref: 'https://cdn.example/b', kind: 'a ping' },
+    ]);
+    const active = '<a href="#ok" ping="#ok javascript:alert(1)">x</a>';
+    expect(findActiveHtmlContent(active).join('\n')).toMatch(/active URL in <a ping>/);
+    const fixed = applyHtmlFixes(
+      `<!DOCTYPE html><html><body>${active}</body></html>`,
+      { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() },
+    );
+    expect(fixed).not.toContain('ping=');
+    expect(findActiveHtmlContent(fixed)).toEqual([]);
+    expect(findExternalUrls('<a ping="foo //intranet">x</a>')).toEqual(['//intranet']);
+    expect(findExternalUrls('<a ping="foo\t//Evil.com/x">x</a>')).toEqual(['//Evil.com/x']);
+    expect(verifyFindExternalUrls('<a ping="foo\t//Evil.com/x">x</a>')).toEqual(['//Evil.com/x']);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body>${active}</body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/active URL in <a ping>/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('masks only actual data URIs and preserves data-like label prefixes', () => {
+    for (const input of [
+      '--data:url(http://evil.example/x.png)',
+      '-data:url(http://evil.example/x.png)',
+      'x-data:url(http://evil.example/x.png)',
+    ]) {
+      expect(findExternalUrls(input)).toEqual(['http://evil.example/x.png']);
+      expect(verifyFindExternalUrls(input)).toEqual(['http://evil.example/x.png']);
+    }
+    expect(findExternalUrls('url(data:image/png;base64,aHR0cHM6Ly9leGFtcGxl)')).toEqual([]);
+    expect(verifyFindExternalUrls('url(data:image/png;base64,aHR0cHM6Ly9leGFtcGxl)')).toEqual([]);
+    const cleaned = cleanJsonExternalUrls(
+      { v: '--data:url(http://evil.example/x.png)' },
+      () => null,
+    );
+    expect(cleaned.value).toEqual({});
+    expect(cleaned.changes).toEqual([
+      { path: 'v', url: 'http://evil.example/x.png', action: 'dropped' },
+    ]);
+  });
+
+  it('detects protocol-relative URLs in CSS, ping, JSON, and IPv6 contexts', () => {
+    expect(findExternalUrls('url( //Evil.com/x )')).toEqual(['//Evil.com/x']);
+    expect(findExternalUrls('url( //intranet )')).toEqual(['//intranet']);
+    expect(findExternalUrls('url(//[2001:DB8::1]/x)')).toEqual(['//[2001:DB8::1]/x']);
+    expect(findExternalUrls('{"backgroundImage":"url( //Evil.com/a.png )"}'))
+      .toEqual(['//Evil.com/a.png']);
+    expect(verifyFindExternalUrls('url( //Evil.com/x )')).toEqual(['//Evil.com/x']);
+    expect(transformExternalUrls(
+      '{"backgroundImage":"url( //Evil.com/a.png )"}',
+      () => 'LOCAL',
+    )).toBe('{"backgroundImage":"url( LOCAL )"}');
+    expect(cleanJsonExternalUrls(
+      { backgroundImage: 'url( //Evil.com/a.png )' },
+      (name) => `../_shared/assets/${name}`,
+    ).value).toEqual({ backgroundImage: 'url( ../_shared/assets/a.png )' });
+    expect(findExternalUrls('var x=1; // single-label host comment\nfoo();')).toEqual([]);
+    expect(findExternalUrls('// intranet is a comment\nfoo();')).toEqual([]);
+  });
+
+  it('resolves remote PNGs through the SVG-preferred basename index', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const localSvg = neutralizeSvgExternalUrls(svg(12, 12).toString('utf8'));
+      const bothSvg = neutralizeSvgExternalUrls(svg(24, 24).toString('utf8'));
+      const bothPng = png(24, 24);
+      const html = `<!DOCTYPE html><html><body>
+<img src="https://cdn.example/pix/remote.png"><img src="https://cdn.example/pix/both.png">
+</body></html>`;
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: html },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/remote.svg', data: localSvg },
+        { name: 'Screen1/assets/both.png', data: bothPng },
+        { name: 'Screen1/assets/both.svg', data: bothSvg },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      const log = execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      expect(log).toContain('dropped remote images=0');
+      expect(log).toContain('unreferenced assets dropped=0');
+      expect(outHtml.match(/<img\b/g)).toHaveLength(2);
+      expect(outHtml).not.toContain('cdn.example');
+      expect(outHtml).toContain(`../_shared/assets/${sharedAssetName(localSvg, 'svg')}`);
+      expect(outHtml).toContain(`../_shared/assets/${sharedAssetName(bothSvg, 'svg')}`);
+      expect(readdirSync(join(out, '_shared/assets')).sort()).toEqual([
+        sharedAssetName(bothSvg, 'svg'),
+        sharedAssetName(localSvg, 'svg'),
+      ].sort());
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
     }
   });
 });

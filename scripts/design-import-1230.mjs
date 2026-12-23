@@ -421,8 +421,25 @@ function maskIgnoredUrls(text) {
   out = out
     .replace(/<!DOCTYPE[^>]*>/gi, blank)
     .replace(/\/\*[\s\S]*?\*\//g, blank)
-    .replace(/\bdata:[^"'\s)]*/gi, (m) => `data:${' '.repeat(Math.max(0, m.length - 5))}`);
+    .replace(/(?<![\w-])data:(?=[^"'\s()]*,)[^"'\s)]*/gi, (m) => `data:${' '.repeat(Math.max(0, m.length - 5))}`);
   return out;
+}
+
+function hasUrlContextBefore(input, index) {
+  const prefix = input.slice(Math.max(0, index - 500), index);
+  const lastOpen = prefix.lastIndexOf('(');
+  if (lastOpen >= 0 && !prefix.slice(lastOpen + 1).includes(')')
+    && /(?:^|[^\w-])(?:url|(?:-webkit-|-moz-)?image-set|image)\s*$/i.test(prefix.slice(0, lastOpen))) {
+    return true;
+  }
+  if (/\b(?:src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset)\s*=\s*(?:"[^"]*|'[^']*|[^\s>]*)$/i.test(prefix)) {
+    return true;
+  }
+  if (/(?:^|[\s;{])@import\s+(?:"[^"]*|'[^']*|[^\s;]*)$/i.test(prefix)) return true;
+  if (/"(?:src|href|poster|data|xlink:href|background|backgroundImage|action|formaction|ping|srcset|imagesrcset)"\s*:\s*"[^"\n]*$/i.test(prefix)) {
+    return true;
+  }
+  return false;
 }
 
 // Mask line comments while preserving newlines and URL delimiters such as
@@ -440,7 +457,7 @@ function maskLineComments(text) {
     const rest = input.slice(next);
     const userinfo = '(?:[^\\s"\'<>()/?#@\\\\]+@)?';
     const host = '(?:\\[[0-9a-f:.]+\\]|localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)*)';
-    const urlMatch = new RegExp(`^//(?![/*])${userinfo}${host}(?::\\d+)?([/?#][^\\s"'<>)\\}]*)?`).exec(rest);
+    const urlMatch = new RegExp(`^//(?![/*])${userinfo}${host}(?::\\d+)?([/?#][^\\s"'<>)\\}]*)?`, 'i').exec(rest);
     let looksLikeUrl = false;
     if (urlMatch) {
       const body = urlMatch[0].slice(2);
@@ -448,7 +465,8 @@ function maskLineComments(text) {
         || /^[^/]+\.[^/]+/i.test(body)
         || /^localhost(?=[^a-z0-9-]|$)/i.test(body)
         || /^\[/.test(body);
-      looksLikeUrl = hasStructure || !/[^\s]/.test(rest.slice(urlMatch[0].length));
+      looksLikeUrl = hasStructure || hasUrlContextBefore(input, next)
+        || !/[^\s]/.test(rest.slice(urlMatch[0].length));
     }
     const isCommentContext = !looksLikeUrl
       && (next === 0 || /[\s;{}]/.test(prev));
@@ -1019,6 +1037,10 @@ function extractCssAssetRefs(text, addRef) {
   }
 }
 
+function splitAsciiWhitespace(value) {
+  return String(value).split(/[\t\n\f\r ]+/).filter(Boolean);
+}
+
 function collectHtmlRefs(html) {
   const raw = String(html);
   const refs = new Set();
@@ -1054,6 +1076,8 @@ function collectHtmlRefs(html) {
       const value = unescapeHtml(attr.rawValue).trim();
       if (attr.name === 'srcset' || attr.name === 'imagesrcset') {
         for (const token of parseSrcset(value)) addRef(token);
+      } else if (attr.name === 'ping') {
+        for (const token of splitAsciiWhitespace(value)) addRef(token);
       } else if (HTML_URL_ATTRS.has(attr.name)) {
         addRef(value);
       }
@@ -1666,6 +1690,10 @@ function sanitizeHtml(html) {
       } else if ((attr.name === 'srcset' || attr.name === 'imagesrcset') && attr.rawValue != null) {
         const tokens = parseSrcset(unescapeHtml(attr.rawValue));
         if (!tokens.length || tokens.some((token) => isDisallowedUrlValue(token))) remove = true;
+      } else if (attr.name === 'ping' && attr.rawValue != null) {
+        const rawHtml = unescapeHtml(attr.rawValue);
+        const tokens = splitAsciiWhitespace(decodeForScan(rawHtml));
+        if (!tokens.length || tokens.some((token) => isDisallowedUrlValue(token))) remove = true;
       } else if (HTML_URL_ATTRS.has(attr.name) && attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue).trim();
         const rawHtml = unescapeHtml(attr.rawValue);
@@ -2031,20 +2059,30 @@ function main() {
         }
       }
 
-      // Drop unreferenced assets from both the screen assets and wrong-default assets.
-      for (const dir of [screenAssetsDir, wrongAssetsDir]) {
-        for (const name of sortedFilesRecursive(dir)) {
-          const ext = extname(name).toLowerCase();
-          if (ext !== '.png' && ext !== '.svg') continue;
-          if (!referencedBases.has(name.slice(0, -ext.length))) stats.unreferenced++;
-        }
-      }
-
       const resolveRemote = (name) => {
         if (!name || name !== basename(name) || name === '.' || name === '..') return null;
         const requestedExt = extname(name).slice(1).toLowerCase();
         const allowedExts = new Set(['png', 'svg', 'jpg', 'jpeg', 'gif', 'webp']);
         if (requestedExt && !allowedExts.has(requestedExt)) return null;
+        if (requestedExt === 'png' || requestedExt === 'svg') {
+          const reqExt = `.${requestedExt}`;
+          const base = name.slice(0, -reqExt.length);
+          const slots = index.get(base) || {};
+          const png = readCandidate(slots['.png']);
+          const svg = readCandidate(slots['.svg']);
+          const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+          if (chosen) {
+            referencedBases.add(base);
+            const sharedName = registerSharedAsset(chosen.candidate.data, chosen.kind);
+            stats.svg += chosen.kind === 'svg' ? 1 : 0;
+            if (reqExt === '.png') {
+              if (chosen.pngDropped) stats.pngDropped++;
+              if (chosen.pngKept) stats.pngKept++;
+            }
+            return `../_shared/assets/${sharedName}`;
+          }
+          return null;
+        }
         for (const dir of [screenAssetsDir, wrongAssetsDir]) {
           const candidate = join(dir, name);
           if (!existsSync(candidate) || !statSync(candidate).isFile()) continue;
@@ -2094,6 +2132,15 @@ function main() {
         stats.remainingExternalUrls += findExternalUrls(textOut).length;
         for (const m of textOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
           usedAssets.add(m[1]);
+        }
+      }
+
+      // Drop unreferenced assets from both the screen assets and wrong-default assets.
+      for (const dir of [screenAssetsDir, wrongAssetsDir]) {
+        for (const name of sortedFilesRecursive(dir)) {
+          const ext = extname(name).toLowerCase();
+          if (ext !== '.png' && ext !== '.svg') continue;
+          if (!referencedBases.has(name.slice(0, -ext.length))) stats.unreferenced++;
         }
       }
 

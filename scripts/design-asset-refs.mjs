@@ -6,7 +6,7 @@
 // entity-encoded quotes, so match attribute syntax rather than literal spellings.
 import { decodeHTML } from 'entities';
 
-const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction';
+const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping';
 
 function stripQuotes(value) {
   const m = /^(['"])([\s\S]*)\1$/.exec(value);
@@ -338,27 +338,39 @@ export function rewriteAssetRefs(text, name, target) {
 
   out = rewriteImportRefs(out, source, target);
 
+  const replaceUrlList = (raw) => raw.replace(
+    /[^\t\n\f\r ]+/g,
+    (token) => (refMatches(token, source) ? target : token),
+  );
   const attrPattern = new RegExp(
-    `(\\b(?:${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\4|([^\\s>]+))`,
+    `(\\b(${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\5|([^\\s>]+))`,
     'gi',
   );
-  out = out.replace(attrPattern, (full, prefix, dq, sq, eq, eqValue, unquoted) => {
+  out = out.replace(attrPattern, (full, prefix, attr, dq, sq, eq, eqValue, unquoted) => {
     const raw = dq ?? sq ?? eqValue ?? unquoted ?? '';
-    if (!refMatches(raw, source)) return full;
-    if (dq != null) return `${prefix}"${target}"`;
-    if (sq != null) return `${prefix}'${target}'`;
-    if (eq != null) return `${prefix}${eq}${target}${eq}`;
-    return `${prefix}${target}`;
+    const next = attr.toLowerCase() === 'ping'
+      ? replaceUrlList(raw)
+      : (refMatches(raw, source) ? target : raw);
+    if (next === raw) return full;
+    if (dq != null) return `${prefix}"${next}"`;
+    if (sq != null) return `${prefix}'${next}'`;
+    if (eq != null) return `${prefix}${eq}${next}${eq}`;
+    return `${prefix}${next}`;
   });
 
   out = out.replace(
-    /("(?:src|href|poster|data|xlink:href|background|action|formaction)"\s*:\s*)("([^"]*)")/gi,
-    (full, prefix, raw, value) => (refMatches(value, source) ? `${prefix}"${target}"` : full),
+    new RegExp(`("(?:${URL_ATTRS})"\\s*:\\s*)("([^"]*)")`, 'gi'),
+    (full, prefix, raw, value) => {
+      const next = /"ping"\s*:\s*$/i.test(prefix)
+        ? replaceUrlList(value)
+        : (refMatches(value, source) ? target : value);
+      return next === value ? full : `${prefix}"${next}"`;
+    },
   );
 
   out = out.replace(/\b(srcset|imagesrcset)\s*=\s*(["'])([\s\S]*?)\2/gi,
     (full, attr, quote, value) => {
-      const next = value.replace(/(^|,|&#(?:0*44|x0*2c);|&comma;)(\s*)([^\s,]+)/gi,
+      const next = value.replace(/(^|,|&#(?:0*44|x0*2c);?|&comma;)(\s*)([^\s,]+)/gi,
         (match, sep, space, token) => (
           refMatches(token, source) ? `${sep}${space}${target}` : match
         ));

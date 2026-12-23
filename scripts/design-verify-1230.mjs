@@ -304,6 +304,10 @@ export function extractHtmlRefs(html) {
         for (const token of parseSrcset(unescapeHtml(value))) {
           if (token) refs.push({ ref: token.trim(), kind: `${tag} ${name}` });
         }
+      } else if (name === 'ping') {
+        for (const token of unescapeHtml(value).split(/[\t\n\f\r ]+/).filter(Boolean)) {
+          refs.push({ ref: token.trim(), kind: `${tag} ping` });
+        }
       } else if (URL_ATTRS.has(name)) {
         addRef(value, `${tag} ${name}`);
       }
@@ -484,6 +488,15 @@ export function findActiveHtmlContent(html) {
       const normalized = normalizeUrlForScan(decoded);
       if (name === 'srcset' || name === 'imagesrcset') {
         for (const token of parseSrcset(decoded)) {
+          const tokenNorm = normalizeUrlForScan(token);
+          if (isActiveUrlValue(tokenNorm)) {
+            errors.push(`active URL in <${tag} ${name}> at line ${line}`);
+          } else if (isDisallowedUrlValue(tokenNorm)) {
+            errors.push(`disallowed URL in <${tag} ${name}> at line ${line}`);
+          }
+        }
+      } else if (name === 'ping') {
+        for (const token of decoded.split(/[\t\n\f\r ]+/).filter(Boolean)) {
           const tokenNorm = normalizeUrlForScan(token);
           if (isActiveUrlValue(tokenNorm)) {
             errors.push(`active URL in <${tag} ${name}> at line ${line}`);
