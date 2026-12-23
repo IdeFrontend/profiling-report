@@ -4,6 +4,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { LANE_GROUP_HEADER_HEIGHT, LANE_HEIGHT } from '../../src/swimlane/CanvasSwimlaneRenderer';
 import { DOCK_HEIGHT_COLLAPSED, DOCK_HEIGHT_EXPANDED, DOCK_HEIGHT_MARQUEE_PREVIEW } from '../../src/ui/panelResize';
 import { DEMO_RECENT_BASELINES } from '../../src/host/baselinesHost';
+import { DEFAULT_HTML_EXPORT_TEMPLATE_URL, HTML_EXPORT_B64_PLACEHOLDER } from '../../src/export/stitchHtmlReport';
 
 /** With fit = [minTime, maxTime], events fill the canvas; probe near the left first. */
 const EVENT_X_FRACTIONS = [0.02, 0.05, 0.1, 0.15, 0.2, 0.35, 0.5, 0.65, 0.8];
@@ -461,9 +462,44 @@ test.describe('PR-E2E feature paths', () => {
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible();
     await expect(page.getByTestId('pipe-occupancy')).toBeVisible();
+    await expect(page.getByTestId('stats-summary')).toBeVisible();
+    await expect(page.locator('.pr-pipe-row').first()).toBeVisible();
     // sample.lite.rep embeds Sampling.json (CUBE/VECTOR) → overview tracks (DATA-39).
     await expect(page.getByTestId('overview-charts')).toBeVisible();
     await expect(page.locator('[data-testid="overview-charts"] [data-series-id="CUBE"]')).toBeVisible();
+  });
+
+  test('PR-E2E-017: playground Export downloads a stitched HTML report', async ({ page }) => {
+    test.setTimeout(120_000);
+    const templateRes = await page.request.get(DEFAULT_HTML_EXPORT_TEMPLATE_URL);
+    expect(templateRes.ok(), `template HTTP ${templateRes.status()}`).toBe(true);
+    const template = await templateRes.text();
+    expect(template).toContain('<!-- __NPU_REP_EMBED_START__ -->');
+    expect(template).toContain(HTML_EXPORT_B64_PLACEHOLDER);
+
+    await page.goto('/?locale=en');
+    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    const exportBtn = page.getByTestId('export-html');
+    await expect(exportBtn).toBeVisible({ timeout: 30_000 });
+
+    const downloadPromise = page.waitForEvent('download', { timeout: 120_000 });
+    await exportBtn.click();
+    let download;
+    try {
+      download = await downloadPromise;
+    } catch (cause) {
+      const errText = await page.getByTestId('html-export-error').textContent().catch(() => null);
+      throw new Error(errText || (cause instanceof Error ? cause.message : String(cause)));
+    }
+    expect(download.suggestedFilename()).toMatch(/\.html$/);
+    const saved = await download.path();
+    expect(saved).toBeTruthy();
+    const html = readFileSync(saved!, 'utf8');
+    expect(html).toContain('id="app"');
+    expect(html).toMatch(/window\.__NPU_REP_B64__ = '[A-Za-z0-9+/]+=*'/);
+    expect(html).not.toContain(`window.__NPU_REP_B64__ = '${HTML_EXPORT_B64_PLACEHOLDER}'`);
+    expect(html).toContain("window.__NPU_REP_LOCALE__ = 'en'");
+    expect(html).toMatch(/\blang="en"/);
   });
 
   test('PR-E2E-011: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
@@ -483,10 +519,31 @@ test.describe('PR-E2E feature paths', () => {
     await expect(canvas).toBeVisible({ timeout: 15_000 });
     const box = await canvas.boundingBox();
     expect(box).toBeTruthy();
+    const tooltip = page.getByTestId('event-tooltip');
     expect(
-      await probeSwimlane(page, box!, { action: 'move', expectTestId: 'event-tooltip' }),
+      await probeSwimlane(page, box!, {
+        action: 'move',
+        expectTestId: 'event-tooltip',
+        predicate: async () => {
+          const name = tooltip.locator('.pr-tooltip__name');
+          if ((await name.count()) === 0) return false;
+          const text = (await name.textContent())?.trim() ?? '';
+          if (!text || /^\d+ tasks?$/.test(text)) return false;
+          const body = (await tooltip.textContent()) ?? '';
+          return /Start:/.test(body) && /Duration:/.test(body) && /End:/.test(body);
+        },
+      }),
     ).toBe(true);
-    await expect(page.getByTestId('event-tooltip')).toBeVisible();
+    await expect(tooltip).toBeVisible();
+    const name = tooltip.locator('.pr-tooltip__name');
+    await expect(name).toBeVisible();
+    await expect(name).toHaveText(/\S/);
+    await expect(name).not.toHaveText(/^\d+ tasks?$/);
+    await expect(tooltip).toContainText(/Start:\s*[\d]/);
+    await expect(tooltip).toContainText(/Duration:\s*[\d]/);
+    await expect(tooltip).toContainText(/End:\s*[\d]/);
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toHaveCount(0);
   });
 
   test('PR-E2E-003: click selects event (UX S3)', async ({ page }) => {
@@ -495,18 +552,118 @@ test.describe('PR-E2E feature paths', () => {
     await expect(canvas).toBeVisible({ timeout: 15_000 });
     const box = await canvas.boundingBox();
     expect(box).toBeTruthy();
+    const panel = page.getByTestId('detail-panel');
     expect(
-      await probeSwimlane(page, box!, { action: 'click', expectTestId: 'detail-panel' }),
+      await probeSwimlane(page, box!, {
+        action: 'click',
+        expectTestId: 'detail-panel',
+        predicate: async () => {
+          const name = panel.locator('.pr-detail-summary__name');
+          if ((await name.count()) === 0) return false;
+          const text = (await name.textContent())?.trim() ?? '';
+          if (!text || /^\d+ tasks?$/.test(text)) return false;
+          const labels = await panel.locator('.pr-detail-summary__label').allTextContents();
+          return labels.includes('Start') && labels.includes('Duration') && labels.includes('End');
+        },
+      }),
     ).toBe(true);
-    await expect(page.getByTestId('detail-panel')).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.pr-detail-summary__name')).toHaveText(/\S/);
+    await expect(panel.locator('.pr-detail-summary__name')).not.toHaveText(/^\d+ tasks?$/);
+    await expect(panel.locator('.pr-detail-summary__label')).toHaveText([
+      'Start',
+      'Duration',
+      'End',
+    ]);
+    const numbers = panel.locator('.pr-detail-summary__number');
+    await expect(numbers).toHaveCount(3);
+    for (let i = 0; i < 3; i++) await expect(numbers.nth(i)).toHaveText(/\d/);
+
+    // Let the dock finish resizing the canvas, then click a hit-tested empty point.
+    await expect
+      .poll(async () => (await page.getByTestId('dock').boundingBox())?.height ?? 0, {
+        timeout: 3000,
+      })
+      .toBe(DOCK_HEIGHT_COLLAPSED);
+    const empty = await canvas.evaluate((el) => {
+      const wrap = el.closest('[data-testid="swimlane"]') as HTMLElement & {
+        __prSwimlaneTestHooks?: { hitTestCss: (x: number, y: number) => string | null };
+      };
+      const hooks = wrap.__prSwimlaneTestHooks;
+      if (!hooks) throw new Error('swimlane test hooks missing');
+      const rect = el.getBoundingClientRect();
+      // A click within 10px of an event edge snaps to that edge (`EVENT_EDGE_MAGNET_PX`),
+      // so require a clear horizontal band around the point, not only a null hit-test.
+      for (let y = rect.height - 8; y > 8; y -= 8) {
+        for (let x = 16; x < rect.width - 12; x += 12) {
+          const cx = rect.left + x;
+          const cy = rect.top + y;
+          if (document.elementFromPoint(cx, cy) !== el) continue;
+          let clear = true;
+          for (let off = -12; off <= 12; off += 1) {
+            if (hooks.hitTestCss(x + off, y) != null) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) return { x: cx, y: cy };
+        }
+      }
+      return null;
+    });
+    expect(empty, 'need an empty spot on the timeline canvas').toBeTruthy();
+    await page.mouse.click(empty!.x, empty!.y);
+    await expect(panel).toHaveCount(0);
   });
 
-  test('PR-E2E-004: zoom-to-fit toolbar (UX S2)', async ({ page }) => {
+  test('PR-E2E-004: timeline zoom, pan and fit restore overview geometry (UX S2)', async ({
+    page,
+  }) => {
     await page.goto('/');
     await expect(page.getByTestId('report-toolbar')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('zoom-in').click();
-    await page.getByTestId('zoom-to-fit').click();
+    await expect(page.getByTestId('time-overview-window')).toBeVisible();
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible();
+
+    const windowBox = async () => {
+      const b = await page.getByTestId('time-overview-window').boundingBox();
+      expect(b).toBeTruthy();
+      return b!;
+    };
+
+    const fitted = await windowBox();
+    await page.getByTestId('zoom-in').click();
+    await expect.poll(async () => (await windowBox()).width).toBeLessThan(fitted.width - 4);
+
+    await page.getByTestId('zoom-to-fit').click();
+    await expect
+      .poll(
+        async () => {
+          const b = await windowBox();
+          return (
+            Math.abs(b.x - fitted.x) <= 1 &&
+            Math.abs(b.y - fitted.y) <= 1 &&
+            Math.abs(b.width - fitted.width) <= 1 &&
+            Math.abs(b.height - fitted.height) <= 1
+          );
+        },
+        { timeout: 5000 },
+      )
+      .toBe(true);
+
+    // Zoom back in, then pan the visible range with a horizontal wheel over the timeline.
+    await page.getByTestId('zoom-in').click();
+    await expect.poll(async () => (await windowBox()).width).toBeLessThan(fitted.width - 4);
+    const zoomedAgain = await windowBox();
+    const canvasBox = await page.getByTestId('swimlane-canvas').boundingBox();
+    expect(canvasBox).toBeTruthy();
+    await page.mouse.move(
+      canvasBox!.x + canvasBox!.width / 2,
+      canvasBox!.y + canvasBox!.height / 2,
+    );
+    await page.mouse.wheel(120, 0);
+    await expect
+      .poll(async () => (await windowBox()).x, { timeout: 3000 })
+      .toBeGreaterThan(zoomedAgain.x + 20);
   });
 
   test('PR-E2E-005: standalone Chrome Trace hides aside (PROC-3)', async ({ page }) => {
@@ -524,7 +681,27 @@ test.describe('PR-E2E feature paths', () => {
     await expect(page.getByTestId('time-overview')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('time-overview-window')).toBeVisible();
     await expect(page.getByTestId('time-overview-handle-left')).toBeVisible();
-    await expect(page.getByTestId('time-overview-handle-right')).toBeVisible();
+    const rightHandle = page.getByTestId('time-overview-handle-right');
+    await expect(rightHandle).toBeVisible();
+    const windowBeforeDrag = await page.getByTestId('time-overview-window').boundingBox();
+    const handleBox = await rightHandle.boundingBox();
+    expect(windowBeforeDrag).toBeTruthy();
+    expect(handleBox).toBeTruthy();
+    const handleX = handleBox!.x + handleBox!.width / 2 - 2;
+    const handleY = handleBox!.y + handleBox!.height / 2;
+    await page.mouse.move(handleX, handleY);
+    await page.mouse.down();
+    await page.mouse.move(handleX - 60, handleY, { steps: 6 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const b = await page.getByTestId('time-overview-window').boundingBox();
+        return b ? windowBeforeDrag!.width - b.width : 0;
+      })
+      .toBeGreaterThan(10);
+    const windowAfterDrag = await page.getByTestId('time-overview-window').boundingBox();
+    expect(windowAfterDrag).toBeTruthy();
+    expect(windowAfterDrag!.width).toBeLessThan(windowBeforeDrag!.width - 10);
     // No stale playhead before mouse move
     await expect(page.getByTestId('playhead')).toHaveCount(0);
     const canvas = page.getByTestId('swimlane-canvas');
