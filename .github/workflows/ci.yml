@@ -7,7 +7,7 @@ on:
     branches: [master]
 
 jobs:
-  verify:
+  static:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -22,9 +22,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
 
       - name: Lint
         run: npm run lint
@@ -44,14 +41,43 @@ jobs:
       - name: Check sample fixture
         run: npm run check:sample
 
+  unit-scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Scaffold unit/component tests (must pass)
         run: npm run test:scaffold
 
-      - name: Scaffold e2e (must pass)
-        run: npm run test:e2e:scaffold
+  unit-feature:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Check HTML report CLI
-        run: npm run check:html-report
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Feature unit/component tests
         run: npm run test:feature
@@ -60,8 +86,75 @@ jobs:
           # (runs 47131270499, 47132190451: JavaScript heap out of memory).
           NODE_OPTIONS: --max-old-space-size=4096
 
+  e2e-scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Scaffold e2e (must pass)
+        run: npm run test:e2e:scaffold
+
+  e2e-feature:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Feature e2e
-        run: npm run test:e2e:feature
+        run: npm run test:e2e:feature -- --shard=${{ matrix.shard }}/3
+
+  html-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build report shell
+        run: npm run build:report-shell
+
+      - name: Check HTML report CLI
+        run: npm run check:html-report
 
   dsh-profiling-report:
     runs-on: ubuntu-latest
@@ -100,3 +193,22 @@ jobs:
 
       - name: Vendor drift
         run: pnpm run vendor:check
+
+  # Keep the historical check name so branch protection that still requires
+  # `verify` continues to gate merges after the job split.
+  verify:
+    if: always()
+    needs: [static, unit-scaffold, unit-feature, e2e-scaffold, e2e-feature, html-report, dsh-profiling-report]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All CI jobs succeeded
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test '${{ needs.static.result }}' = success
+          test '${{ needs.unit-scaffold.result }}' = success
+          test '${{ needs.unit-feature.result }}' = success
+          test '${{ needs.e2e-scaffold.result }}' = success
+          test '${{ needs.e2e-feature.result }}' = success
+          test '${{ needs.html-report.result }}' = success
+          test '${{ needs.dsh-profiling-report.result }}' = success

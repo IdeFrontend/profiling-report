@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadReportSource } from '../../src/index';
 import { parseNpuRep160 } from '../../src/adapters/parseNpuRep160';
 import { hydrateSampleRep } from '../../playground/hydrateSampleRep';
@@ -9,6 +9,12 @@ import { loadOutRepBytes, loadResultNpuRepBytes } from '../helpers/fixtures';
 const SAMPLE_LITE = resolve(__dirname, '../../data/sample.lite.rep');
 
 describe('hydrateSampleRep', () => {
+  let hydratedLite: Uint8Array;
+
+  beforeAll(() => {
+    hydratedLite = hydrateSampleRep(new Uint8Array(readFileSync(SAMPLE_LITE)));
+  }, 30_000);
+
   it('passes cann-rep bytes through unchanged', () => {
     const out = loadOutRepBytes();
     expect(hydrateSampleRep(out)).toEqual(out);
@@ -25,9 +31,7 @@ describe('hydrateSampleRep', () => {
   });
 
   it('injects the demo SIMT ratio into every nested report (summary + block CSV)', { timeout: 30_000 }, () => {
-    const raw = new Uint8Array(readFileSync(SAMPLE_LITE));
-    const hydrated = hydrateSampleRep(raw);
-    const outer = parseNpuRep160(hydrated);
+    const outer = parseNpuRep160(hydratedLite);
     for (const f of outer.files) {
       const nested = parseNpuRep160(outer.payloads[f.name]);
       const summary = new TextDecoder().decode(nested.payloads['Summary.jsonl']);
@@ -38,7 +42,7 @@ describe('hydrateSampleRep', () => {
       expect(firstRow.split(',').length).toBe(header.split(',').length);
     }
     // The adapted report paints the SIMT plate (All snapshot + picked block).
-    const adapted = loadReportSource(hydrated);
+    const adapted = loadReportSource(hydratedLite);
     const plates = adapted.reportModel?.memoryTopology?.plates ?? [];
     expect(plates.find((p) => p.node === 'simt')?.value).toBe(21.5);
     const pipe = adapted.reportModel?.computeTables?.find(
@@ -49,9 +53,7 @@ describe('hydrateSampleRep', () => {
   });
 
   it('expands lite sample.lite.rep with op2 trace', { timeout: 30_000 }, () => {
-    const raw = new Uint8Array(readFileSync(SAMPLE_LITE));
-    const hydrated = hydrateSampleRep(raw);
     // Hydration injects the multi-MB op2 trace on top of the lite file.
-    expect(hydrated.byteLength).toBeGreaterThan(30_000_000);
+    expect(hydratedLite.byteLength).toBeGreaterThan(30_000_000);
   });
 });

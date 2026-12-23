@@ -89,11 +89,19 @@ Maintain a short checklist in the PR listing matrix feature → test id(s), and 
 
 ## CI gate
 
-On every PR:
+On every PR, `.github/workflows/ci.yml` runs split jobs in parallel:
 
-```text
-lint / typecheck → vitest (unit + component) → playwright (e2e)
-```
+| Job | Scope |
+|-----|-------|
+| `static` | `lint`, `typecheck`, `check:specs`, `check:design`, `check:questions`, `check:sample` |
+| `unit-scaffold` | `test:scaffold` |
+| `unit-feature` | `test:feature` (with Playwright Chromium installed) |
+| `e2e-scaffold` | `test:e2e:scaffold` |
+| `e2e-feature` | `test:e2e:feature` sharded across 3 matrix jobs |
+| `html-report` | `build:report-shell`, `check:html-report` |
+| `dsh-profiling-report` | `pnpm` typecheck, tests, build, and vendor drift check |
+
+The `verify` aggregator job needs every split job and fails unless each succeeds. Keep the job name `verify` so branch protection that requires it stays attached.
 
 Do not merge if tests for the touched matrix IDs are missing or red.
 
