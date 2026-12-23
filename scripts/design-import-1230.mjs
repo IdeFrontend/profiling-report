@@ -328,7 +328,7 @@ export function extractCssUrls(css) {
   for (const m of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
     refs.push(m[1] ?? m[2] ?? m[3] ?? '');
   }
-  for (const m of text.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const m of text.matchAll(/@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     refs.push(m[1] ?? m[2] ?? '');
   }
   let last = 0;
@@ -767,7 +767,19 @@ export function neutralizeSvgExternalUrls(svg) {
       i = end + 3;
       continue;
     }
-    if (s[lt + 1] === '!' || s[lt + 1] === '?') {
+    if (s[lt + 1] === '?') {
+      const end = findXmlTagEnd(s, lt);
+      if (end < 0) {
+        result += s.slice(lt);
+        break;
+      }
+      const pi = s.slice(lt, end + 1);
+      const target = /^<\?\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
+      if (target === 'xml') result += pi;
+      i = end + 1;
+      continue;
+    }
+    if (s[lt + 1] === '!') {
       const end = findXmlTagEnd(s, lt);
       if (end < 0) {
         result += s.slice(lt);
@@ -1043,7 +1055,9 @@ function collectHtmlRefs(html) {
       } else if (HTML_URL_ATTRS.has(attr.name)) {
         addRef(value);
       }
-      if (attr.name === 'style' || attr.name === 'class') {
+      const cssScan = normalizeCssForScan(value);
+      if (attr.name === 'style' || attr.name === 'class'
+        || /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(/i.test(cssScan)) {
         extractCssAssetRefs(value, addRef);
       }
     }
@@ -1109,7 +1123,7 @@ function rewriteJsonCssRefs(text, refMap) {
     if (target) addEdit(start, end + 1, target, false);
     urlRe.lastIndex = end + 1;
   }
-  for (const match of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const match of decoded.matchAll(/@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
     const target = refMap.get(normalizeAssetRef((match[1] ?? match[2] ?? '').trim()));
     if (target) addEdit(match.index, match.index + match[0].length, target, true);
   }
@@ -1475,7 +1489,7 @@ function sanitizeCssImports(css) {
   const s = String(css);
   let out = '';
   let last = 0;
-  const re = /@import\s+/gi;
+  const re = /@import\s*/gi;
   let m;
   while ((m = re.exec(s))) {
     const valueStart = m.index + m[0].length;
@@ -1723,7 +1737,7 @@ export function applyHtmlFixes(html, {
   };
   // Drop external CSS @import rules before generic url() handling.
   out = out.replace(
-    /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
+    /@import\s*(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
     (rule) => (findExternalUrls(rule).length ? '' : rule),
   );
   // Remote <img> tags: rewrite to a local shared asset or drop the tag.

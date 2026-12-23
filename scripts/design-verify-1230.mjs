@@ -297,7 +297,9 @@ export function extractHtmlRefs(html) {
       } else if (URL_ATTRS.has(name)) {
         addRef(value, `${tag} ${name}`);
       }
-      if (name === 'style' || name === 'class') {
+      const cssScan = normalizeCssForScan(unescapeHtml(value));
+      if (name === 'style' || name === 'class'
+        || /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(/i.test(cssScan)) {
         extractCssRefs(unescapeHtml(value), `${tag} ${name} url`, addRef);
       }
     }
@@ -422,6 +424,21 @@ export function findActiveHtmlContent(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      if (s[lt + 1] === '?') {
+        const end = s.indexOf('>', lt + 2);
+        if (end < 0) break;
+        const pi = s.slice(lt + 2, end);
+        const target = /^\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
+        const line = lineOf(s, lt);
+        if (target === 'xml-stylesheet') {
+          errors.push(`disallowed xml-stylesheet processing instruction at line ${line}`);
+        } else {
+          const active = findActiveUrlInText(pi);
+          if (active) errors.push(`active URL in processing instruction at line ${line}`);
+        }
+        i = end + 1;
+        continue;
+      }
       if (s[lt + 1] === '/') {
         const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
         if (closeName) popContext(stack, htmlLocalName(closeName[1]));
@@ -480,7 +497,9 @@ export function findActiveHtmlContent(html) {
     if (next < s.length && s[next] === '>') next++;
     const selfClosing = /\/\s*>$/.test(s.slice(lt, next));
     if (localTag === 'script') {
-      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const closeRe = parentNs === 'html'
+        ? new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i')
+        : new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
@@ -497,7 +516,9 @@ export function findActiveHtmlContent(html) {
         i = next;
         continue;
       }
-      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const closeRe = parentNs === 'html'
+        ? new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i')
+        : new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;

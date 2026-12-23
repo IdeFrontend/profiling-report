@@ -192,7 +192,7 @@ export function rewriteCssImageSetRefs(text, source, target) {
 function rewriteImportRefs(text, source, target) {
   let out = '';
   let last = 0;
-  const re = /@import\s+/gi;
+  const re = /@import\s*/gi;
   let m;
   while ((m = re.exec(text))) {
     const valueStart = m.index + m[0].length;

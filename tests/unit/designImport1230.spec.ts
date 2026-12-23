@@ -1863,4 +1863,118 @@ foo();</script></head><body>
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('handles quoted @import rules without whitespace in rewrite, import, and verifier paths', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const rewritten = rewriteAssetRefs(
+      '<style>@import"assets/a.png";@import\'assets/a.png\';</style>',
+      'a.png',
+      target,
+    );
+    expect(rewritten).not.toContain('assets/a.png');
+    expect(rewritten).toContain(`@import"${target}"`);
+    expect(rewritten).toContain(`@import'${target}'`);
+    const bad = `<!DOCTYPE html><html><head><style>@import"data:text/css,body{color:red}";@import'data:text/css,body{color:blue}';</style></head><body></body></html>`;
+    const out = applyHtmlFixes(bad, {
+      fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map(),
+    });
+    expect(out).not.toMatch(/data:text\/css/i);
+    expect(findActiveHtmlContent(out)).toEqual([]);
+    const root = buildBatch({
+      'Screen1/index.html': bad,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/active URL in CSS/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('removes and rejects xml-stylesheet processing instructions in SVG', () => {
+    const svgText = '<svg xmlns="http://www.w3.org/2000/svg"><?xml-stylesheet href="data:text/css,rect{fill:red}"?><rect width="1" height="1"/></svg>';
+    const out = neutralizeSvgExternalUrls(svgText);
+    expect(out).not.toMatch(/xml-stylesheet|data:text\/css/i);
+    expect(findActiveHtmlContent(out)).toEqual([]);
+    expect(neutralizeSvgExternalUrls('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>'))
+      .toContain('<?xml version="1.0"?>');
+    expect(findActiveHtmlContent(svgText).join('\n')).toMatch(/xml-stylesheet/);
+    const hash = createHash('sha1').update(svgText).digest('hex').slice(0, 12);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body><img src="../_shared/assets/${hash}.svg"></body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      [`_shared/assets/${hash}.svg`]: svgText,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.globalErrors.join('\n')).toMatch(/xml-stylesheet/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('imports assets referenced from generic SVG fill URL attributes', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const asset = '<svg width="10" height="10" xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1" fill="red"/></svg>';
+      const html = '<!DOCTYPE html><html><body><svg><rect width="10" height="10" fill="url(assets/a.svg)"/></svg></body></html>';
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: html },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.svg', data: asset },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      const log = execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      const assetName = sharedAssetName(neutralizeSvgExternalUrls(asset), 'svg');
+      expect(outHtml).not.toContain('assets/a.svg');
+      expect(outHtml).toContain(`url(../_shared/assets/${assetName})`);
+      expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
+      expect(log).not.toMatch(/unreferenced assets dropped=[1-9]/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('verifies local references in generic SVG URL attributes', () => {
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><svg><rect fill="url(../_shared/assets/missing.svg)"/></svg></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.missing).toBe(1);
+      expect(r.errors.join('\n')).toContain('../_shared/assets/missing.svg');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not end an HTML style block at a namespace-prefixed close tag', () => {
+    const badHtml = '<!DOCTYPE html><html><head><style>/*</foo:style>*/width:expression(alert(1))}</style></head><body></body></html>';
+    expect(findActiveHtmlContent(badHtml).join('\n')).toMatch(/CSS expression\(\)/);
+    const root = buildBatch({
+      'Screen1/index.html': badHtml,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/CSS expression\(\)/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
