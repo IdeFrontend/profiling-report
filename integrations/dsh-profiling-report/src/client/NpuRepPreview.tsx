@@ -342,7 +342,7 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
           await mountNative(filePath, abort.signal)
           return
         }
-        const result = await convert(filePath, sessionId, locale, abort.signal)
+        const result = await convert(filePath, sessionId, localeToFlag(locale), abort.signal)
         if (cancelled) return
         if (blobUrl.current) URL.revokeObjectURL(blobUrl.current)
         // Inject the embed origin + token before the shell bundle runs so the

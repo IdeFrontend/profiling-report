@@ -39,7 +39,30 @@ const SUDU_API_REL_PATH = [
 // shortcut: the cache-busted URL resolves against import.meta.url, so it retries only
 // where node_modules is served (dev); a built lib cannot refetch it, so publish the bundle
 // as a public asset to upgrade.
-const SUDU_API_BASE_URL = new URL(SUDU_API_REL_PATH, import.meta.url).href;
+function suduApiUrlFromBase(base: string | undefined): string | undefined {
+  if (!base) return undefined;
+  try {
+    return new URL(SUDU_API_REL_PATH, base).href;
+  } catch {
+    return undefined;
+  }
+}
+
+export function resolveSuduApiBaseUrl(
+  moduleUrl: string | undefined = import.meta.url,
+  baseURI?: string,
+): string {
+  const fromModule = suduApiUrlFromBase(moduleUrl);
+  if (fromModule) return fromModule;
+  // DSH injects the viewer as a blob script, so import.meta.url is a blob: URL.
+  // Blob HTML iframes also make document.baseURI a blob: URL, which cannot
+  // resolve a relative path. The first Sudu import is bundled, so module init
+  // must not throw when no hierarchical base exists.
+  const fallback = baseURI ?? globalThis.document?.baseURI;
+  return suduApiUrlFromBase(fallback) ?? fallback ?? moduleUrl ?? '';
+}
+
+const SUDU_API_BASE_URL = resolveSuduApiBaseUrl();
 
 export type SuduApiImporter = (url: string, attempt: number) => Promise<SuduApi>;
 
