@@ -2387,6 +2387,171 @@ describe('ProfilingReport scaffold', () => {
     wrapper.unmount();
   });
 
+  it('PR-ROOT-076: opens the 3D heatmap modal from the toolbar for a heatmap report without topology', async () => {
+    const { memoryTopology: _unused, ...base } = heatmapReport();
+    const wrapper = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d',
+        locale: 'en',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(base),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    const button = wrapper.get('[data-testid="open-heatmap"]');
+    expect(wrapper.find('[data-testid="topology-fullscreen"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+
+    await button.trigger('click');
+    const modal = wrapper.get('[data-testid="heatmap-3d-modal"]');
+    const panel = modal.get('[data-testid="memory-heatmap-panel"]');
+    expect(panel.find('[data-testid="heat-tab-ub"]').exists()).toBe(true);
+    expect(panel.find('[data-testid="sculta-heatmap-scene"]').exists()).toBe(true);
+    expect(panel.find('[data-testid="heat-grid"]').exists()).toBe(false);
+    expect(panel.find('[data-testid="heat-scene-mode"]').exists()).toBe(false);
+    expect(panel.findAll('[role="tab"]')).toHaveLength(5);
+    expect(panel.get('[data-testid="heat-tab-ub"]').attributes('aria-selected')).toBe('true');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+    wrapper.unmount();
+
+    const plain = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d-hidden',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(topologyReport()),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    expect(plain.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    expect(plain.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+    plain.unmount();
+
+    const noCapability = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d-no-capability',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(base),
+        capabilities: [],
+      },
+    });
+    expect(noCapability.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    noCapability.unmount();
+
+    const emptyUnits = mount(ProfilingReport, {
+      props: {
+        title: 'heatmap-3d-empty-units',
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw({ ...base, memoryHeatmap: { units: [] } }),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    expect(emptyUnits.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    emptyUnits.unmount();
+  });
+
+  it('PR-ROOT-077: export dialog blocks the 3D heatmap and keeps both toolbars inert', async () => {
+    const { flushPromises } = await import('@vue/test-utils');
+    const { loadNpuRepBuffer } = await import('../../../tests/helpers/fixtures');
+    const { memoryTopology: _unused, ...base } = heatmapReport();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise(() => {
+            // Keep the export dialog open while the test drives the toolbar.
+          }),
+      ),
+    );
+    const wrapper = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        title: 'heatmap-3d-export',
+        source: loadNpuRepBuffer(),
+        allowHtmlExport: true,
+        swimlaneModel: { processes: [], minTime: 0, maxTime: 1000 },
+        reportModel: markRaw(base),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    await wrapper.get('[data-testid="export-html"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="html-export-dialog"]').exists()).toBe(true);
+    const toolbar = wrapper.findComponent(ReportToolbar);
+    expect(toolbar.attributes('inert')).toBeDefined();
+
+    // Programmatic/toolbar emit while export is open must not open the 3D modal.
+    toolbar.vm.$emit('open-heatmap');
+    await nextTick();
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="html-export-dialog"]').get('[data-testid="html-export-cancel"]').trigger('click');
+    await flushPromises();
+    expect(toolbar.attributes('inert')).toBeUndefined();
+    await wrapper.get('[data-testid="open-heatmap"]').trigger('click');
+    expect(wrapper.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(true);
+    expect(wrapper.findComponent(ReportToolbar).attributes('inert')).toBeDefined();
+    wrapper.unmount();
+
+    // Fallback toolbar (no timeline/source/overview) is inert while the modal is open.
+    const fallback = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        title: 'heatmap-3d-fallback',
+        reportModel: markRaw(base),
+        capabilities: ['memoryHeatmap'],
+      },
+    });
+    expect(fallback.find('[data-testid="load-error"]').exists()).toBe(false);
+    expect(fallback.findAllComponents(ReportToolbar)).toHaveLength(1);
+    const fallbackToolbar = fallback.getComponent(ReportToolbar);
+    await fallback.get('[data-testid="open-heatmap"]').trigger('click');
+    expect(fallback.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(true);
+    expect(fallbackToolbar.attributes('inert')).toBeDefined();
+    await fallback.get('[data-testid="heatmap-3d-close"]').trigger('click');
+    await nextTick();
+    expect(fallback.find('[data-testid="heatmap-3d-modal"]').exists()).toBe(false);
+    expect(fallbackToolbar.attributes('inert')).toBeUndefined();
+    fallback.unmount();
+
+    // Load-error toolbar is inert while the export dialog is open.
+    const loadSpy = vi.spyOn(adapters, 'loadReportSource').mockImplementation(() => {
+      throw new Error('corrupt bytes');
+    });
+    try {
+      const failed = mount(ProfilingReport, {
+        attachTo: document.body,
+        props: {
+          title: 'heatmap-3d-load-error',
+          source: new Uint8Array([1, 2, 3]),
+          allowHtmlExport: true,
+          capabilities: ['memoryHeatmap'],
+        },
+      });
+      await flushPromises();
+      await nextTick();
+      expect(failed.find('[data-testid="load-error"]').exists()).toBe(true);
+      const failedToolbar = failed.getComponent(ReportToolbar);
+      expect(failedToolbar.attributes('inert')).toBeUndefined();
+      await failed.get('[data-testid="export-html"]').trigger('click');
+      await flushPromises();
+      expect(failed.find('[data-testid="html-export-dialog"]').exists()).toBe(true);
+      expect(failedToolbar.attributes('inert')).toBeDefined();
+      await failed
+        .get('[data-testid="html-export-dialog"]')
+        .get('[data-testid="html-export-cancel"]')
+        .trigger('click');
+      await flushPromises();
+      expect(failedToolbar.attributes('inert')).toBeUndefined();
+      failed.unmount();
+    } finally {
+      loadSpy.mockRestore();
+    }
+    vi.unstubAllGlobals();
+  });
+
   it('PR-ROOT-027: the heat column leaves the overlay’s diagram geometry alone', async () => {
     const src = (await import('./ProfilingReport.vue?raw')).default as string;
     // Overlay ground / zoom pill use `--pr-topo-fs-*` (#395 light flips via tokens.css).
@@ -2404,6 +2569,11 @@ describe('ProfilingReport scaffold', () => {
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)[\s\S]*?background:\s*var\(--pr-topo-fs-bar/s,
     );
+    // The 3D heatmap modal uses theme tokens, not hardcoded dark colors.
+    expect(src).toMatch(/\.pr-heatmap3d\s*\{[^}]*background:\s*var\(--pr-topo-fs-bg/s);
+    expect(src).toMatch(/\.pr-heatmap3d__head h3\s*\{[^}]*color:\s*var\(--pr-text/s);
+    expect(src).toMatch(/\.pr-heatmap3d__back\s*\{[^}]*color:\s*var\(--pr-tab-inactive/s);
+    expect(src).toMatch(/\.pr-heatmap3d__back:hover\s*\{[^}]*color:\s*var\(--pr-text/s);
     expect(src).toMatch(
       /\.pr-topo-fs__body\s+:deep\(\.pr-topo__bar\)\s*\{[^}]*box-shadow:\s*0\s+2px\s+4px/s,
     );

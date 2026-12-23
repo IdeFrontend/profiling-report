@@ -249,6 +249,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 39. **PR-TOOLBAR-042** — Picking a report emits `update:primaryBaselineId` with that baseline id; the root switches the right pane and resets the operator to the new baseline's default. Picking an operator emits `update:compareOperatorId` and swaps only the right pane. Long labels shrink with an ellipsis inside the left group before the right action group wraps, so no compare control overlaps or clips at 640–1920px. Both groups wrap their own controls when a group alone is narrower than its contents.
 40. **PR-TOOLBAR-043** — On the Source tab the compare entry is always rendered: `disabled` when `compareAvailable` is false and enabled otherwise. The disabled state is greyed (`opacity: 0.45`, `cursor: default`) and its hover does not change the background.
 41. **PR-TOOLBAR-044** — Zoom ± hover ink is `--pr-toolbar-zoom-hover-ink` (`#FFFFFF` dark / `#2D70E3` light); 打开CANNWork hover fill is `--pr-toolbar-cannwork-hover-fill` (`rgba(255,255,255,0.08)` dark / `#E8F0FE` light).
+42. **PR-TOOLBAR-045** — When `heatmapAvailable` is true, `open-heatmap` renders between `export-html` and `open-user-guide` and emits `open-heatmap` on click. When false, the control is absent.
 
 ## Edge Cases
 

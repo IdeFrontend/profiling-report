@@ -20,16 +20,19 @@ Sudu `SideDiff` views fed by one shared diff model.
   walks that pane's rows with `Navigate By` data, highest/lowest jump to its extreme
   values, sort asc/desc step that value order, and Enter walks text matches in that
   pane. Both panes paint that query on their own source text as it changes; an empty
-  query clears the marks. Search does not move the Navigate By cursor. Navigate By and
-  the vertical caret keys scroll both panes. A Navigate By jump and a metrics-row click
-  write the silent SideDiff caret when that side has a line, while a vertical caret
-  key or canvas click leaves the caret where the editor put it. Each of those paths
-  marks the same 1-based view row on both panes where each editor paints a line
-  (`pr-src-metrics__row--current` marks the row current only on a pane whose own
-  editor paints a line there);
-  search does not. A metrics-row click never scrolls either pane and keeps the focused
-  pane; a canvas click marks and keeps the scroll, unless the clicked row sits outside
-  the visible table area, where it scrolls to the nearest edge (PR-DIFF-223).
+  query clears the marks. Search does not move the Navigate By cursor. A Navigate By
+  jump reveals the target row in both panes: a pane scrolls only when the target row is
+  not fully visible in its viewport, revealing one row before and after it when the
+  file bounds allow (PR-DIFF-244). Vertical caret keys scroll the focused pane only at
+  the viewport edge (PR-DIFF-224). Search reveals its match row in the same way, while
+  metrics-row clicks never scroll either pane. A Navigate By jump and a metrics-row
+  click write the silent SideDiff caret when that side has a line, while a vertical
+  caret key or canvas click leaves the caret where the editor put it. Each of those
+  paths marks the same 1-based view row on both panes where each editor paints a line
+  (`pr-src-metrics__row--current` marks the row current only on a pane whose own editor
+  paints a line there); search does not. A metrics-row click keeps the focused pane; a
+  canvas click marks and keeps the scroll, unless the clicked row sits outside the
+  visible table area, where it scrolls to the nearest edge (PR-DIFF-223).
 - A file pick on either pane keeps the other pane on the same path. A new correlation
   object with the same file ids and paths keeps the current selection.
 - Escape exits compare mode even when focus never reached the view (the view takes

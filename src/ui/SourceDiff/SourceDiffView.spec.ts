@@ -1704,6 +1704,53 @@ describe('SourceDiffView', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-248: Navigate By and vertical caret keys keep a short pane target visible', async () => {
+    const columns: SourceMetricsColumn[] = [{ id: 'cycles', label: 'Cycles', kind: 'number' }];
+    const left = file('cur', Array.from({ length: 10 }, (_, i) => `l${i + 1}`).join('\n'), columns);
+    left.lines = [{ line: 6, values: { cycles: 9 } }];
+    const right = file('cur', left.text, columns);
+    right.lines = [{ line: 6, values: { cycles: 3 } }];
+    const wrapper = mount(SourceDiffView, {
+      props: {
+        current: correlation([left]),
+        baseline: correlation([right]),
+        locale: 'en-US',
+      },
+      attachTo: document.body,
+    });
+    try {
+      await settleGeometry();
+      const leftTable = wrapper
+        .get('[data-testid="source-diff-pane-left"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      const rightTable = wrapper
+        .get('[data-testid="source-diff-pane-right"] [data-testid="source-metrics-scroll"]')
+        .element as HTMLElement;
+      Object.defineProperty(leftTable, 'clientHeight', { configurable: true, value: 27 });
+      Object.defineProperty(rightTable, 'clientHeight', { configurable: true, value: 27 });
+
+      (wrapper.vm as unknown as { findNext: () => void }).findNext();
+      await nextTick();
+      // Row 6 is below the 1.5-row viewport: clamp at its top (90 CSS px), not 99.
+      expect(leftTable.scrollTop).toBe(90);
+      expect(rightTable.scrollTop).toBe(90);
+
+      const host = document.getElementById(String(sudu.args[0]!.containerId))!;
+      for (let i = 0; i < 4; i += 1) {
+        host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false }));
+      }
+      await Promise.resolve();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flushPromises();
+      await nextTick();
+      // The caret key path follows the edge rule: row 10 ends at 180, so the 27px viewport starts at 153.
+      expect(leftTable.scrollTop).toBe(153);
+      expect(rightTable.scrollTop).toBe(153);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('PR-DIFF-237: a left-pane caret move on a changed row leaves the right-pane range intact', async () => {
     // Row 2 is a changed hunk, so a left caret move leaves the right row unmarked.
     sudu.ranges.push(

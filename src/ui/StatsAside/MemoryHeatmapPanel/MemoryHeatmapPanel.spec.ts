@@ -873,6 +873,42 @@ describe('MemoryHeatmapPanel', () => {
     wrapper.unmount();
   });
 
+  it('PR-HEAT-015: columns renderer keeps tabs, legend, unit name and capacity labels', () => {
+    const wrapper = mountPanel({ renderer: 'columns', locale: 'en' });
+    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      'L1',
+      'UB',
+      'L0A',
+      'L0B',
+      'L0C',
+    ]);
+    expect(wrapper.get('[data-testid="heat-legend-title"]').text()).toBe('Access Count');
+    expect(wrapper.get('[data-testid="heat-unit-name"]').text()).toBe('Core 0 · AIV0 UB');
+    expect(wrapper.get('[data-testid="heat-metric"]').text()).toBe(
+      'Total: 256 KB / Used: 2.5 KB / Free: 253.5 KB',
+    );
+    expect(wrapper.find('[data-testid="heat-scene"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="sculta-heatmap-scene"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="heat-scene-mode"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="heat-grid"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-HEAT-015: columns renderer visibly disables and labels the inert legend', async () => {
+    const wrapper = mountPanel({ renderer: 'columns', locale: 'en' });
+    const legend = wrapper.get('[data-testid="heat-legend"]');
+    expect(legend.classes()).toContain('pr-heat__legend--inactive');
+    expect(legend.attributes('aria-disabled')).toBe('true');
+    expect(legend.get('[data-testid="heat-legend-inactive"]').text()).toBe(
+      'Legend brush is available in the 2D lattice view only',
+    );
+    const { trackWidth, pad } = stubLegendTrack(wrapper);
+    const gradient = wrapper.get('[data-testid="heat-legend-gradient"]');
+    await gradient.trigger('pointermove', { clientX: pad + trackWidth / 2, clientY: 11 });
+    expect(wrapper.get('[data-testid="heat-legend-brush"]').attributes('hidden')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('PR-HEAT-014: hover tile returns after the brush veil fades', async () => {
     const brushModel: MemoryHeatmapModel = {
       units: [
