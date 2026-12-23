@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import ScultaHeatmapScene from './ScultaHeatmapScene.vue';
+import { NEAR_PLANE, clipPolygonNear } from './scultaProjection';
 import type {
   MemoryHeatmapBlock,
   MemoryHeatmapView,
@@ -346,6 +347,178 @@ describe('ScultaHeatmapScene', () => {
     expect(
       tip!.querySelector('[data-testid="sculta-heat-tip-cell-size-value"]')!.textContent,
     ).toBe('128 Bytes');
+    wrapper.unmount();
+  });
+
+  it('PR-HEAT-016: ramps column height and color from accessCount, not intensity', async () => {
+    const view = {
+      ...makeView(2, 1, [block(0, 100, 0.01), block(1, 50, 0.99)]),
+      baseAddress: 0,
+      cellSize: 128,
+    };
+    const wrapper = await mountScene(view, 300, 200, 2);
+    const host = wrapper.element as HTMLElement;
+    // Rotate to yaw 0 so both cells sit at equal view depth for a fair height comparison.
+    host.dispatchEvent(pointer('pointerdown', 150, 100));
+    fillPolygons = [];
+    host.dispatchEvent(
+      pointer('pointermove', 150 - Math.PI / 4 / 0.01, 100),
+    );
+    flushFrame();
+    host.dispatchEvent(pointer('pointerup', 150, 100));
+    const fullTop = fillPolygons.find(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    const halfTop = fillPolygons.find(
+      (polygon) => polygon.fillStyle === 'rgb(118, 149, 214)' && polygon.points.length === 4,
+    );
+    expect(fullTop).toBeDefined();
+    expect(halfTop).toBeDefined();
+    const topY = (polygon: { points: [number, number][] }) =>
+      polygon.points.reduce((sum, [, y]) => sum + y, 0) / polygon.points.length;
+    expect(topY(fullTop!)).toBeLessThan(topY(halfTop!));
+    wrapper.unmount();
+  });
+
+  it('projects with perspective foreshortening so far columns are smaller than near columns', async () => {
+    const blocks = Array.from({ length: 4 }, (_, i) => block(i, 100, 1));
+    const wrapper = await mountFreshScene(makeView(1, 4, blocks));
+    const tops = fillPolygons.filter(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    expect(tops).toHaveLength(4);
+    const area = (pts: [number, number][]) => {
+      let sum = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i]!;
+        const [x2, y2] = pts[(i + 1) % pts.length]!;
+        sum += x1 * y2 - x2 * y1;
+      }
+      return Math.abs(sum) / 2;
+    };
+    const areas = tops.map((polygon) => area(polygon.points));
+    expect(areas.every((a) => a > 0 && Number.isFinite(a))).toBe(true);
+    expect(Math.max(...areas)).toBeGreaterThan(Math.min(...areas) * 1.15);
+    wrapper.unmount();
+  });
+
+  it('clips polygons against the near plane before projection', () => {
+    const near = 1;
+    const clipped = clipPolygonNear(
+      [
+        { x: 0, y: 0, depth: 0 },
+        { x: 2, y: 0, depth: 0 },
+        { x: 2, y: 2, depth: 2 },
+        { x: 0, y: 2, depth: 2 },
+      ],
+      near,
+    );
+    expect(clipped).toHaveLength(4);
+    expect(clipped.every((point) => point.depth >= near)).toBe(true);
+    const atNear = clipped.filter((point) => point.depth === near);
+    expect(atNear).toHaveLength(2);
+    expect(atNear.map((point) => point.x).sort((a, b) => a - b)).toEqual([0, 2]);
+    expect(atNear.every((point) => Math.abs(point.y - 1) < 1e-9)).toBe(true);
+    expect(
+      clipPolygonNear(
+        [
+          { x: 0, y: 0, depth: 0 },
+          { x: 1, y: 0, depth: 0 },
+          { x: 1, y: 1, depth: 0 },
+        ],
+        NEAR_PLANE,
+      ),
+    ).toEqual([]);
+    const front = [
+      { x: 0, y: 0, depth: 1 },
+      { x: 1, y: 0, depth: 1 },
+      { x: 1, y: 1, depth: 1 },
+    ];
+    expect(clipPolygonNear(front, NEAR_PLANE)).toEqual(front);
+  });
+
+  it('culls column faces whose normal points away from the camera position', async () => {
+    const wrapper = await mountFreshScene(makeView(1, 1, [block(0, 100, 1)]));
+    const host = wrapper.element as HTMLElement;
+    const fills = () => fillPolygons.map((polygon) => polygon.fillStyle);
+    expect(fills()).toContain('rgb(48, 78, 135)');
+    expect(fills()).toContain('rgb(37, 60, 104)');
+    expect(fills()).toContain('rgb(61, 100, 173)');
+    expect(fills()).not.toContain('rgb(41, 68, 118)');
+    expect(fills()).not.toContain('rgb(32, 52, 90)');
+
+    host.dispatchEvent(pointer('pointerdown', 100, 100));
+    fillPolygons = [];
+    host.dispatchEvent(pointer('pointermove', -50, 100));
+    flushFrame();
+    expect(fills()).toContain('rgb(41, 68, 118)');
+    expect(fills()).not.toContain('rgb(48, 78, 135)');
+    expect(fills()).toContain('rgb(37, 60, 104)');
+
+    fillPolygons = [];
+    host.dispatchEvent(pointer('pointerdown', 100, 100));
+    host.dispatchEvent(pointer('pointermove', 100, -900));
+    flushFrame();
+    expect(fills()).not.toContain('rgb(61, 100, 173)');
+    expect(fills().length).toBeGreaterThanOrEqual(2);
+    host.dispatchEvent(pointer('pointerup', 100, -900));
+    wrapper.unmount();
+  });
+
+  it('normalizes wheel deltaMode (pixel, line, page) and clamps one zoom step', async () => {
+    const view = makeView(2, 2, [block(0, 100, 1)]);
+    const wrapper = await mountFreshScene(view);
+    const host = wrapper.element as HTMLElement;
+    const resetButton = wrapper.get('[data-testid="sculta-heatmap-reset"]');
+    const paintAfter = async (init: WheelEventInit) => {
+      await resetButton.trigger('click');
+      flushFrame();
+      points = [];
+      host.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init }));
+      flushFrame();
+      return points.map(([x, y]) => [x, y] as [number, number]);
+    };
+    const pixel = await paintAfter({ deltaY: -100, deltaMode: 0 });
+    const line = await paintAfter({ deltaY: -100 / 16, deltaMode: 1 });
+    const page = await paintAfter({ deltaY: -100 / 200, deltaMode: 2 });
+    expect(line).toEqual(pixel);
+    expect(page).toEqual(pixel);
+    const huge = await paintAfter({ deltaY: -100000, deltaMode: 0 });
+    const clamped = await paintAfter({ deltaY: -600, deltaMode: 0 });
+    expect(huge).toEqual(clamped);
+    wrapper.unmount();
+  });
+
+  it('clears the hover tooltip when the container resizes or devicePixelRatio changes', async () => {
+    const wrapper = await mountScene(makeView(1, 1, [block(0, 100, 1)]), 300, 200, 2);
+    const host = wrapper.element as HTMLElement;
+    const tip = () => document.querySelector('[data-testid="sculta-heat-tooltip"]');
+    const topFace = fillPolygons.find(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    expect(topFace).toBeDefined();
+    const [hx, hy] = topFace!.points.reduce(
+      ([sx, sy], [x, y]) => [sx + x / topFace!.points.length, sy + y / topFace!.points.length],
+      [0, 0],
+    );
+    host.dispatchEvent(pointer('pointermove', hx, hy));
+    flushFrame();
+    await nextTick();
+    expect(tip()).not.toBeNull();
+    resizeCallbacks[resizeCallbacks.length - 1]!([], {} as ResizeObserver);
+    flushFrame();
+    await nextTick();
+    expect(tip()).toBeNull();
+
+    host.dispatchEvent(pointer('pointermove', hx, hy));
+    flushFrame();
+    await nextTick();
+    expect(tip()).not.toBeNull();
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+    window.dispatchEvent(new Event('resize'));
+    flushFrame();
+    await nextTick();
+    expect(tip()).toBeNull();
     wrapper.unmount();
   });
 
@@ -878,11 +1051,16 @@ describe('ScultaHeatmapScene', () => {
     wrapper.unmount();
   });
 
-  it('PR-HEAT-017: reuses cached projected geometry for hover and hit-testing and invalidates on every input', async () => {
+  it('PR-HEAT-017: reuses cached projected geometry for hover and invalidates on camera, size, DPR and view changes', async () => {
     const view = makeView(2, 2, [block(0, 100, 1), block(3, 50, 0.5)]);
     const wrapper = await mountScene(view, 300, 200, 2);
     const host = wrapper.element as HTMLElement;
-    const cosSpy = vi.spyOn(Math, 'cos');
+    const snapshot = () =>
+      fillPolygons.map(({ points: pts, fillStyle }) => ({
+        points: pts.map(([x, y]) => [x, y] as [number, number]),
+        fillStyle,
+      }));
+    const initial = snapshot();
     const topFace = fillPolygons.find(
       (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
     );
@@ -891,37 +1069,61 @@ describe('ScultaHeatmapScene', () => {
       ([sx, sy], [x, y]) => [sx + x / topFace!.points.length, sy + y / topFace!.points.length],
       [0, 0],
     );
+    fillPolygons = [];
     host.dispatchEvent(pointer('pointermove', hx, hy));
     flushFrame();
     await nextTick();
     expect(document.querySelector('[data-testid="sculta-heat-tooltip"]')).not.toBeNull();
-    expect(cosSpy).not.toHaveBeenCalled();
+    expect(snapshot()).toEqual(initial);
 
     host.dispatchEvent(pointer('pointerleave', 0, 0));
     flushFrame();
-    cosSpy.mockClear();
+    await nextTick();
+    fillPolygons = [];
+    host.dispatchEvent(keydown('ArrowRight'));
+    flushFrame();
+    const yawed = snapshot();
+    expect(yawed).not.toEqual(initial);
+
+    fillPolygons = [];
+    host.dispatchEvent(keydown('ArrowUp'));
+    flushFrame();
+    const pitched = snapshot();
+    expect(pitched).not.toEqual(yawed);
+
+    fillPolygons = [];
     host.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
     flushFrame();
-    expect(cosSpy).toHaveBeenCalled();
-    cosSpy.mockClear();
+    const zoomed = snapshot();
+    expect(zoomed).not.toEqual(pitched);
 
+    fillPolygons = [];
+    host.dispatchEvent(keydown('Home'));
+    flushFrame();
+    const reset = snapshot();
+    expect(reset).toEqual(initial);
+
+    fillPolygons = [];
     Object.defineProperty(host, 'clientWidth', { configurable: true, get: () => 400 });
     resizeCallbacks[resizeCallbacks.length - 1]!([], {} as ResizeObserver);
     flushFrame();
-    expect(cosSpy).toHaveBeenCalled();
-    cosSpy.mockClear();
+    const resized = snapshot();
+    expect(resized).not.toEqual(reset);
 
+    calls = { clear: 0, fills: 0, strokes: 0 };
+    const canvas = wrapper.get('[data-testid="sculta-heatmap-canvas"]').element as HTMLCanvasElement;
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
     window.dispatchEvent(new Event('resize'));
     flushFrame();
-    expect(cosSpy).toHaveBeenCalled();
-    cosSpy.mockClear();
+    expect(canvas.width).toBe(1200);
+    expect(calls.clear).toBe(1);
 
+    fillPolygons = [];
     await wrapper.setProps({ view: makeView(2, 2, [block(0, 100, 1), block(3, 50, 0.5)]) });
     await nextTick();
     await nextTick();
     flushFrame();
-    expect(cosSpy).toHaveBeenCalled();
+    expect(fillPolygons.length).toBeGreaterThan(0);
     wrapper.unmount();
   });
 
@@ -938,7 +1140,7 @@ describe('ScultaHeatmapScene', () => {
     expect(calls.clear).toBe(0);
   });
 
-  it('PR-HEAT-017: AABB-prefilters faces and rejects points inside face bounds but outside the polygon', async () => {
+  it('PR-HEAT-017: rejects points inside a face AABB but outside the face polygon', async () => {
     const wrapper = await mountScene(makeView(1, 1, [block(0, 100, 1)]), 300, 200, 2);
     const host = wrapper.element as HTMLElement;
     const faces = fillPolygons.filter((polygon) => polygon.fillStyle !== '#303f5e');

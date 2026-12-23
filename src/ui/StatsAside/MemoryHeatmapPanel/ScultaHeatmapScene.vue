@@ -6,9 +6,11 @@ import type {
   MemoryHeatmapView,
 } from '../../../domain/types';
 import { FIXED_TIP_OFFSET_PX, placeFixedTip } from '../../placeFixedTip';
+import { resolvePrRootPortal } from '../../chromeTheme';
+import { NEAR_PLANE, clipPolygonNear, type ViewPoint } from './scultaProjection';
 
 /**
- * Canvas 2D axonometric board + extruded columns for one memory heat view.
+ * Canvas 2D perspective board + extruded columns for one memory heat view.
  * Colors match MemoryHeatmapPanel's Free→Used Access Count legend.
  */
 const props = withDefaults(
@@ -50,9 +52,14 @@ const KEY_ROTATE_STEP = 0.12;
 const KEY_PITCH_STEP = 0.08;
 const KEY_ZOOM_FACTOR = 1.15;
 const WHEEL_ZOOM_SPEED = 0.0015;
-/** World height unit chosen so the default view matches the original axonometric height. */
-const HEIGHT_SCALE =
-  (MAX_HEIGHT_UNITS * 0.5) / (Math.SQRT2 * Math.cos(DEFAULT_PITCH));
+/** World height of a full-access column; the camera frames a box around it. */
+const HEIGHT_SCALE = MAX_HEIGHT_UNITS * 0.5;
+/** Camera distance as a multiple of the scene bounding-sphere radius. */
+const CAMERA_DISTANCE_FACTOR = 2.6;
+/** Pixel delta per wheel line (DOM_DELTA_LINE). */
+const WHEEL_DELTA_LINE_PX = 16;
+/** Cap one wheel event so a fast wheel tick cannot jump the whole zoom range. */
+const WHEEL_DELTA_MAX = 600;
 const TIP_EST_W = 220;
 const TIP_EST_H = 88;
 
@@ -64,6 +71,7 @@ const dragging = ref(false);
 let dragState: { pointerId: number; lastX: number; lastY: number } | null = null;
 
 type Point2D = [number, number];
+type WorldPoint = [number, number, number];
 
 type SceneFace = {
   points: Point2D[];
@@ -114,6 +122,8 @@ const tipContent = ref<{
 } | null>(null);
 const tipPointer = ref({ x: 0, y: 0 });
 const hoveredKey = ref<string | null>(null);
+/** Teleport target for the tooltip so light `--pr-*` tokens resolve inside `.pr-root`. */
+const portalTarget = ref<string | HTMLElement>('body');
 
 const gridLabel = computed(() =>
   t('memoryHeatGridLabel', props.locale)
@@ -273,39 +283,80 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
   const halfCols = columns / 2;
   const halfRows = rows / 2;
   const maxHeight = HEIGHT_SCALE;
-  const rotatedHalfW = halfCols * Math.abs(cosY) + halfRows * Math.abs(sinY);
-  const rotatedHalfH = halfCols * Math.abs(sinY) + halfRows * Math.abs(cosY);
-  const projW = rotatedHalfW * 2;
-  const projH = rotatedHalfH * 2 * sinP + maxHeight * cosP;
-  const baseScale = Math.min(availW / projW, availH / projH);
-  if (!(baseScale > 0) || !Number.isFinite(baseScale)) return null;
-  const floorCenterX = cssW / 2;
-  const floorCenterY = cssH / 2 + (maxHeight * cosP * baseScale) / 2;
-  const viewCenterX = cssW / 2;
-  const viewCenterY = cssH / 2;
+  const centerZ = maxHeight / 2;
+  const radius = Math.max(1e-6, Math.hypot(halfCols, halfRows, centerZ));
+  const cameraDistance = radius * CAMERA_DISTANCE_FACTOR;
 
-  const project = (x: number, y: number, z: number): Point2D => {
-    const x1 = x * cosY - y * sinY;
-    const y1 = x * sinY + y * cosY;
-    const px = floorCenterX + baseScale * x1;
-    const py = floorCenterY + baseScale * (y1 * sinP - z * cosP);
-    return [
-      viewCenterX + (px - viewCenterX) * cameraZoom,
-      viewCenterY + (py - viewCenterY) * cameraZoom,
-    ];
-  };
-
-  const board: Point2D[] = [
-    project(-halfCols, -halfRows, 0),
-    project(halfCols, -halfRows, 0),
-    project(halfCols, halfRows, 0),
-    project(-halfCols, halfRows, 0),
-  ];
-
-  // Camera points toward the viewer in world space; faces with positive dot are visible.
+  // Camera orbits the scene center at cameraDistance; view basis matches the old orbit angles.
   const camX = sinY * cosP;
   const camY = cosY * cosP;
   const camZ = sinP;
+  const cameraPos: WorldPoint = [
+    camX * cameraDistance,
+    camY * cameraDistance,
+    centerZ + camZ * cameraDistance,
+  ];
+  const rightX = cosY;
+  const rightY = -sinY;
+  const upX = -sinY * sinP;
+  const upY = -cosY * sinP;
+  const upZ = cosP;
+
+  const toView = (x: number, y: number, z: number): ViewPoint => {
+    const rz = z - centerZ;
+    return {
+      x: x * rightX + y * rightY,
+      y: x * upX + y * upY + rz * upZ,
+      depth: cameraDistance - (x * camX + y * camY + rz * camZ),
+    };
+  };
+
+  const corners: WorldPoint[] = [
+    [-halfCols, -halfRows, 0],
+    [halfCols, -halfRows, 0],
+    [halfCols, halfRows, 0],
+    [-halfCols, halfRows, 0],
+    [-halfCols, -halfRows, maxHeight],
+    [halfCols, -halfRows, maxHeight],
+    [halfCols, halfRows, maxHeight],
+    [-halfCols, halfRows, maxHeight],
+  ];
+  let maxNx = 0;
+  let maxNy = 0;
+  for (const [x, y, z] of corners) {
+    const vp = toView(x, y, z);
+    const depth = Math.max(NEAR_PLANE, vp.depth);
+    maxNx = Math.max(maxNx, Math.abs(vp.x / depth));
+    maxNy = Math.max(maxNy, Math.abs(vp.y / depth));
+  }
+  const baseFocal = Math.min(
+    maxNx > 0 ? availW / (2 * maxNx) : Infinity,
+    maxNy > 0 ? availH / (2 * maxNy) : Infinity,
+  );
+  if (!(baseFocal > 0) || !Number.isFinite(baseFocal)) return null;
+  const focal = baseFocal * cameraZoom;
+  const centerX = cssW / 2;
+  const centerY = cssH / 2;
+
+  const projectView = (vp: ViewPoint): Point2D => [
+    centerX + (vp.x / vp.depth) * focal,
+    centerY - (vp.y / vp.depth) * focal,
+  ];
+
+  const projectPolygon = (world: WorldPoint[]): Point2D[] | null => {
+    const viewPoints = world.map(([x, y, z]) => toView(x, y, z));
+    const clipped = clipPolygonNear(viewPoints, NEAR_PLANE);
+    if (clipped.length < 3) return null;
+    return clipped.map(projectView);
+  };
+
+  const isFaceVisible = (normal: WorldPoint, faceCenter: WorldPoint): boolean =>
+    normal[0] * (cameraPos[0] - faceCenter[0]) +
+      normal[1] * (cameraPos[1] - faceCenter[1]) +
+      normal[2] * (cameraPos[2] - faceCenter[2]) >
+    0;
+
+  const boardPoints = projectPolygon(corners.slice(0, 4));
 
   const list: SceneColumn[] = [];
   for (let i = 0; i < cellCount; i++) {
@@ -318,14 +369,20 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
     const row = Math.floor(i / columns);
     const cx = col - (columns - 1) / 2;
     const cy = row - (rows - 1) / 2;
-    const y1 = cx * sinY + cy * cosY;
-    const depth = y1 * cosP;
+    const depth = toView(cx, cy, 0).depth;
 
     if (norm <= 0) {
       const x0 = cx - EMPTY_TILE_HALF;
       const x1 = cx + EMPTY_TILE_HALF;
       const y0 = cy - EMPTY_TILE_HALF;
       const y1Cell = cy + EMPTY_TILE_HALF;
+      const tile = projectPolygon([
+        [x0, y0, 0],
+        [x1, y0, 0],
+        [x1, y1Cell, 0],
+        [x0, y1Cell, 0],
+      ]);
+      if (!tile) continue;
       list.push({
         hitKey: `single:${i}`,
         blockIndex: i,
@@ -333,23 +390,13 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
         row,
         norm: 0,
         depth,
-        faces: [
-          makeFace(
-            [
-              project(x0, y0, 0),
-              project(x1, y0, 0),
-              project(x1, y1Cell, 0),
-              project(x0, y1Cell, 0),
-            ],
-            EMPTY_CELL_FILL,
-          ),
-        ],
+        faces: [makeFace(tile, EMPTY_CELL_FILL)],
         view,
       });
       continue;
     }
 
-    const height = Math.max(0.001, norm * HEIGHT_SCALE);
+    const height = Math.max(0.001, norm * maxHeight);
     const baseX0 = cx - 0.5;
     const baseX1 = cx + 0.5;
     const baseY0 = cy - 0.5;
@@ -357,69 +404,75 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
     const rgb = heatRgb(norm);
     const faces: SceneFace[] = [];
 
-    if (camX > 0) {
-      faces.push(
-        makeFace(
-          [
-            project(baseX1, baseY0, 0),
-            project(baseX1, baseY1, 0),
-            project(baseX1, baseY1, height),
-            project(baseX1, baseY0, height),
-          ],
-          rgbCss(rgb, SIDE_RIGHT_SHADE),
-        ),
-      );
-    } else if (camX < 0) {
-      faces.push(
-        makeFace(
-          [
-            project(baseX0, baseY0, 0),
-            project(baseX0, baseY1, 0),
-            project(baseX0, baseY1, height),
-            project(baseX0, baseY0, height),
-          ],
-          rgbCss(rgb, SIDE_BACK_RIGHT_SHADE),
-        ),
-      );
-    }
-    if (camY > 0) {
-      faces.push(
-        makeFace(
-          [
-            project(baseX0, baseY1, 0),
-            project(baseX1, baseY1, 0),
-            project(baseX1, baseY1, height),
-            project(baseX0, baseY1, height),
-          ],
-          rgbCss(rgb, SIDE_LEFT_SHADE),
-        ),
-      );
-    } else if (camY < 0) {
-      faces.push(
-        makeFace(
-          [
-            project(baseX0, baseY0, 0),
-            project(baseX1, baseY0, 0),
-            project(baseX1, baseY0, height),
-            project(baseX0, baseY0, height),
-          ],
-          rgbCss(rgb, SIDE_BACK_LEFT_SHADE),
-        ),
-      );
-    }
-    if (camZ > 0) {
-      faces.push(
-        makeFace(
-          [
-            project(baseX0, baseY0, height),
-            project(baseX1, baseY0, height),
-            project(baseX1, baseY1, height),
-            project(baseX0, baseY1, height),
-          ],
-          rgbCss(rgb),
-        ),
-      );
-    }
+    const pushFace = (
+      verts: WorldPoint[],
+      normal: WorldPoint,
+      fill: string,
+    ) => {
+      let faceCenter: WorldPoint = [0, 0, 0];
+      for (const v of verts) {
+        faceCenter = [
+          faceCenter[0] + v[0] / verts.length,
+          faceCenter[1] + v[1] / verts.length,
+          faceCenter[2] + v[2] / verts.length,
+        ];
+      }
+      if (!isFaceVisible(normal, faceCenter)) return;
+      const projected = projectPolygon(verts);
+      if (!projected) return;
+      faces.push(makeFace(projected, fill));
+    };
+
+    pushFace(
+      [
+        [baseX1, baseY0, 0],
+        [baseX1, baseY1, 0],
+        [baseX1, baseY1, height],
+        [baseX1, baseY0, height],
+      ],
+      [1, 0, 0],
+      rgbCss(rgb, SIDE_RIGHT_SHADE),
+    );
+    pushFace(
+      [
+        [baseX0, baseY0, 0],
+        [baseX0, baseY1, 0],
+        [baseX0, baseY1, height],
+        [baseX0, baseY0, height],
+      ],
+      [-1, 0, 0],
+      rgbCss(rgb, SIDE_BACK_RIGHT_SHADE),
+    );
+    pushFace(
+      [
+        [baseX0, baseY1, 0],
+        [baseX1, baseY1, 0],
+        [baseX1, baseY1, height],
+        [baseX0, baseY1, height],
+      ],
+      [0, 1, 0],
+      rgbCss(rgb, SIDE_LEFT_SHADE),
+    );
+    pushFace(
+      [
+        [baseX0, baseY0, 0],
+        [baseX1, baseY0, 0],
+        [baseX1, baseY0, height],
+        [baseX0, baseY0, height],
+      ],
+      [0, -1, 0],
+      rgbCss(rgb, SIDE_BACK_LEFT_SHADE),
+    );
+    pushFace(
+      [
+        [baseX0, baseY0, height],
+        [baseX1, baseY0, height],
+        [baseX1, baseY1, height],
+        [baseX0, baseY1, height],
+      ],
+      [0, 0, 1],
+      rgbCss(rgb),
+    );
 
     list.push({
       hitKey: `single:${i}`,
@@ -433,8 +486,12 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
     });
   }
 
-  list.sort((a, b) => a.depth - b.depth || a.row - b.row || a.col - b.col);
-  return { columns: list, boards: [{ points: board, fill: BOARD_FILL }] };
+  // Painter order: far columns (larger view depth) first, nearest last.
+  list.sort((a, b) => b.depth - a.depth || a.row - b.row || a.col - b.col);
+  return {
+    columns: list,
+    boards: boardPoints ? [{ points: boardPoints, fill: BOARD_FILL }] : [],
+  };
 }
 
 function drawPolygon(ctx: CanvasRenderingContext2D, points: Point2D[]) {
@@ -662,9 +719,23 @@ function onPointerLeave() {
   clearTip();
 }
 
+function normalizedWheelDelta(e: WheelEvent): number {
+  let px = e.deltaY;
+  if (e.deltaMode === 1) {
+    px *= WHEEL_DELTA_LINE_PX;
+  } else if (e.deltaMode === 2) {
+    const pageH =
+      hostEl.value?.clientHeight ||
+      (typeof window !== 'undefined' ? window.innerHeight : 0) ||
+      1;
+    px *= pageH;
+  }
+  return clamp(px, -WHEEL_DELTA_MAX, WHEEL_DELTA_MAX);
+}
+
 function onWheel(e: WheelEvent) {
   e.preventDefault();
-  const factor = Math.exp(-e.deltaY * WHEEL_ZOOM_SPEED);
+  const factor = Math.exp(-normalizedWheelDelta(e) * WHEEL_ZOOM_SPEED);
   zoomCamera(factor);
   clearTip(false);
   schedulePaint();
@@ -684,7 +755,10 @@ function bindResizeObserver(el: HTMLElement | null) {
   resizeObserver?.disconnect();
   resizeObserver = null;
   if (!el || typeof ResizeObserver === 'undefined') return;
-  resizeObserver = new ResizeObserver(() => schedulePaint());
+  resizeObserver = new ResizeObserver(() => {
+    clearTip(false);
+    schedulePaint();
+  });
   resizeObserver.observe(el);
 }
 
@@ -692,12 +766,16 @@ function bindDprListener() {
   dprCleanup?.();
   dprCleanup = null;
   if (typeof window === 'undefined') return;
-  const onResize = () => schedulePaint();
+  const onResize = () => {
+    clearTip(false);
+    schedulePaint();
+  };
   const mql =
     typeof window.matchMedia === 'function'
       ? window.matchMedia(`(resolution: ${currentDpr()}dppx)`)
       : null;
   const onMediaChange = () => {
+    clearTip(false);
     schedulePaint();
     bindDprListener();
   };
@@ -721,10 +799,15 @@ function bindDprListener() {
   };
 }
 
-watch(hostEl, (el) => {
-  bindResizeObserver(el);
-  if (el) void nextTick(() => schedulePaint());
-});
+watch(
+  hostEl,
+  (el) => {
+    bindResizeObserver(el);
+    portalTarget.value = resolvePrRootPortal(el);
+    if (el) void nextTick(() => schedulePaint());
+  },
+  { flush: 'post' },
+);
 
 onMounted(() => {
   resetCamera();
@@ -789,7 +872,7 @@ onBeforeUnmount(() => {
     >
       {{ t('memoryHeatKeyboardHint', locale) }}
     </span>
-    <Teleport to="body">
+    <Teleport :to="portalTarget">
       <div
         v-if="tipContent"
         class="pr-tooltip pr-sculta-tip"
@@ -899,10 +982,10 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 8px 10px;
   background: var(--pr-surface-raised, #363636);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pr-tip-border, rgba(255, 255, 255, 0.05));
   border-radius: 12px;
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.2);
-  color: #b3b3b3;
+  color: var(--pr-text-muted, #b3b3b3);
   font-size: 12px;
   line-height: 1.45;
   min-width: 180px;
@@ -924,12 +1007,12 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 
 .pr-sculta-tip__value {
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: #e8e8e8;
+  color: var(--pr-text, #e8e8e8);
 }
 </style>
