@@ -3322,6 +3322,7 @@ describe('SourceView', () => {
     expect(banner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
       '隐藏',
     );
+    expect(banner.get('[data-testid="source-incomplete-close"]').attributes('title')).toBe('隐藏');
     const icons = banner.findAll('img');
     expect(icons).toHaveLength(2);
     for (const icon of icons) {
@@ -3360,7 +3361,10 @@ describe('SourceView', () => {
     );
     expect(enBanner.find('[data-testid="source-incomplete-dismiss"]').exists()).toBe(false);
     expect(enBanner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
-      t('sourceIncompleteDismiss', 'en'),
+      t('sourceIncompleteClose', 'en'),
+    );
+    expect(enBanner.get('[data-testid="source-incomplete-close"]').attributes('title')).toBe(
+      t('sourceIncompleteClose', 'en'),
     );
     english.unmount();
 
@@ -3471,6 +3475,11 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*height:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*margin:\s*0/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*width:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*height:\s*16px/);
+    expect(
+      banner.get('[data-testid="source-mismatch-dismiss"] svg').attributes('viewBox'),
+    ).toBe('0 0 16 16');
     expect(src).toMatch(/fill="#e7434a"/);
     expect(src).not.toMatch(/fill="#e02128"/);
     expect(src).toMatch(
