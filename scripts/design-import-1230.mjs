@@ -313,12 +313,12 @@ function maskCssCommentsInMarkup(text) {
     const rawTag = s.slice(lt, end + 1);
     out += rawTag;
     i = end + 1;
-    const localTag = nameMatch[1].toLowerCase().split(':').pop();
+    const localTag = nameMatch[1].toLowerCase();
     const isClosing = s[lt + 1] === '/';
     const isRawText = localTag === 'style' || localTag === 'script';
     const isRcdata = localTag === 'title' || localTag === 'textarea';
     if (!isClosing && !/\/\s*>$/.test(rawTag) && (isRawText || isRcdata)) {
-      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(i);
       const close = closeRe.exec(rest);
       const contentEnd = close ? close.index : rest.length;
@@ -620,8 +620,8 @@ function maskLineComments(text) {
 }
 
 const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
-const FILE_URL_RE = /\bfile:\/{1,2}[^\s"'<>)\\}]*[^\s"'<>)\\}.,;:]/gi;
-const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)(?:(?:ftp|wss?):\/{1,2}|[a-z][a-z0-9+.-]*:\/\/)[^\s"'<>)\\}]*[^\s"'<>)\\}.,;:]/gi;
+const FILE_URL_RE = /\bfile:[/\\]{0,2}[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
+const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)(?:(?:ftp|wss?):[/\\]{0,2}|[a-z][a-z0-9+.-]*:\/\/)[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
   '(?<![:\\w./-])//(?![/*])'
   + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
@@ -629,6 +629,13 @@ const PROTOCOL_RELATIVE_RE = new RegExp(
   + '(?::\\d+)?(?:[/?#][^\\s"\'<>)\\}]*)?',
   'gi',
 );
+
+function normalizeSpecialSchemeBackslashes(text) {
+  return String(text).replace(
+    /\b(?:file|ftp|wss?):[^\s"'<>)}]*/gi,
+    (url) => url.replace(/\\/g, '/'),
+  );
+}
 
 function collectUrlMatches(text) {
   const matches = [];
@@ -647,7 +654,7 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text, { cssComments = true } = {}) {
-  const decoded = decodeForScan(text);
+  const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(text));
   const prepared = maskCssCommentsForScan(decoded, cssComments);
   const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(maskLineComments(prepared))));
   return [...new Set(matches.map((m) => m.url))];
@@ -655,7 +662,7 @@ export function findExternalUrls(text, { cssComments = true } = {}) {
 
 export function transformExternalUrls(text, replacer, { cssComments = true } = {}) {
   const raw = String(text);
-  const decodedInfo = decodeTextAndMap(raw, 2);
+  const decodedInfo = decodeTextAndMap(normalizeSpecialSchemeBackslashes(raw), 2);
   const prepared = maskCssCommentsForScan(decodedInfo.text, cssComments);
   const commented = maskLineComments(prepared);
   const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
@@ -1468,7 +1475,7 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
     const unresolved = [];
     for (const url of urls) {
       const cleanUrl = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
-      const name = cleanUrl.split('/').pop() || '';
+      const name = cleanUrl.split(/[/\\]/).pop() || '';
       const target = resolveLocal(name, url);
       if (target) targets.set(url, target);
       else unresolved.push(url);
@@ -1675,7 +1682,7 @@ function findTagAttr(tag, name) {
 }
 
 function cleanCssUrlValue(rawInside) {
-  const decoded = decodeForScan(rawInside).trim();
+  const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(rawInside)).trim();
   const stripped = decoded.replace(/^(['"])([\s\S]*)\1$/, '$2');
   const quote = /^['"]/.test(decoded) ? decoded[0] : '';
   return { decoded: stripped, quote };
@@ -2008,6 +2015,10 @@ function sanitizeHtml(html) {
   return out;
 }
 
+function urlBasename(url) {
+  return String(url).split(/[?#]/)[0].split(/[/\\]/).pop() || '';
+}
+
 export function applyHtmlFixes(html, {
   fonts, missingFonts, sharedFonts, resolveRemote = () => null, changes = [],
 }) {
@@ -2016,7 +2027,7 @@ export function applyHtmlFixes(html, {
   out = out.replace(/<script\b[^>]*>/gi, (tag) => {
     const attr = findTagAttr(tag, 'src');
     if (!attr) return tag;
-    const decoded = decodeForScan(attr.raw).trim();
+    const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(attr.raw)).trim();
     if (!findExternalUrls(decoded).length || !/tailwind/i.test(decoded)) return tag;
     const fixedAttr = attr.match.replace(attr.raw, '../_shared/tailwind-play.js');
     return tag.replace(attr.match, fixedAttr);
@@ -2026,9 +2037,10 @@ export function applyHtmlFixes(html, {
     const urlMatch = block.match(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)'"]+))\s*\)/i);
     if (!urlMatch) return block;
     const rawUrl = (urlMatch[1] ?? urlMatch[2] ?? urlMatch[3]).trim();
-    const decodedUrl = decodeForScan(rawUrl).trim().replace(/^(['"])([\s\S]*)\1$/, '$2');
+    const decodedUrl = decodeForScan(normalizeSpecialSchemeBackslashes(rawUrl)).trim()
+      .replace(/^(['"])([\s\S]*)\1$/, '$2');
     if (!findExternalUrls(decodedUrl).length) return block;
-    const name = basename(decodedUrl.split(/[?#]/)[0]);
+    const name = urlBasename(decodedUrl);
     const data = fonts.get(name);
     if (!data) {
       missingFonts.add(name);
@@ -2053,11 +2065,11 @@ export function applyHtmlFixes(html, {
   out = out.replace(/<img\b[^>]*>/gi, (tag) => {
     const attr = findTagAttr(tag, 'src');
     if (!attr) return tag;
-    const decoded = decodeForScan(attr.raw).trim();
+    const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(attr.raw)).trim();
     const urls = findExternalUrls(decoded);
     if (!urls.length) return tag;
     const url = urls[0];
-    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    const target = record(url, resolveRemote(urlBasename(url), url));
     return target ? tag.replace(attr.raw, target) : '';
   });
   // Remote srcset candidates: replace or drop the whole candidate, including
@@ -2076,7 +2088,7 @@ export function applyHtmlFixes(html, {
         }
         changed = true;
         const url = urls[0];
-        const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+        const target = record(url, resolveRemote(urlBasename(url), url));
         if (target) kept.push({ url: target, descriptor: candidate.descriptor });
       }
       if (!changed) return full;
@@ -2093,12 +2105,12 @@ export function applyHtmlFixes(html, {
     const urls = findExternalUrls(decoded);
     if (!urls.length) return full;
     const url = urls[0];
-    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    const target = record(url, resolveRemote(urlBasename(url), url));
     return target ? `url(${quote}${target}${quote})` : 'none';
   });
   // Strip any other external URL left in attributes, comments, or inline text.
   out = transformExternalUrls(out, (url) => {
-    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    const target = record(url, resolveRemote(urlBasename(url), url));
     return target || '';
   });
   // Apply a strict tag/attribute allow-list and remove active content.

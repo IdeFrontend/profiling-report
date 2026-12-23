@@ -418,19 +418,20 @@ export function extractJsonSrcRefs(value, out = []) {
   if (value && typeof value === 'object') {
     for (const [key, val] of Object.entries(value)) {
       if (typeof val === 'string') {
-        if (key === 'src') {
+        const name = key.toLowerCase();
+        if (name === 'src') {
           out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
-        } else if (key === 'ping' || key === 'srcset' || key === 'imagesrcset') {
+        } else if (name === 'ping' || name === 'srcset' || name === 'imagesrcset') {
           const text = unescapeHtml(val);
-          const tokens = key === 'ping'
+          const tokens = name === 'ping'
             ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
             : parseSrcset(text);
           for (const token of tokens) {
-            const direct = localJsonAssetPath(token, key);
+            const direct = localJsonAssetPath(token, name);
             if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
           }
         } else {
-          const direct = localJsonAssetPath(val, key);
+          const direct = localJsonAssetPath(val, name);
           if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
         }
         extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
