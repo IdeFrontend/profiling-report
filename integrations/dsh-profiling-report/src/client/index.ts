@@ -13,6 +13,7 @@ import { createElement, useCallback, useEffect, useRef, useState, type ReactNode
 import { COMPARE_DESCRIPTOR_EXTENSION, parseCompareDescriptor, type CompareDescriptor } from '../shared/compareDescriptor.ts'
 import { durationSummaryText, type CompareDurationSummary } from './compareDuration.ts'
 import { fetchReportBytes } from './fetchReportBytes.ts'
+import { hostLocaleOf, subscribeHostLocale, type HostLocaleSource } from './hostLocale.ts'
 import { DICTS, formatMessage, NS, type Translate } from './i18n.ts'
 import { basename } from './pathBrowser.ts'
 import { NpuRepPreview } from './NpuRepPreview.tsx'
@@ -26,11 +27,9 @@ function mintRequestId(): string {
   return `dpr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-interface LocaleService {
+interface LocaleService extends HostLocaleSource {
   register(ns: string, dicts: Record<string, Record<string, string>>): () => void
   bind(ns: string): Translate
-  /** Active UI locale when the host exposes it (e.g. zh-CN / en). */
-  locale?: string | (() => string)
 }
 
 interface DocumentPreviewRegistration {
@@ -130,9 +129,10 @@ function filePathOf(props: SlotComponentProps, meta: FileResourceMeta | undefine
   return typeof absolute === 'string' && absolute.trim() ? absolute.trim() : undefined
 }
 
-function hostLocaleOf(locale: LocaleService): string | undefined {
-  const value = typeof locale.locale === 'function' ? locale.locale() : locale.locale
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+function useHostLocale(locale: LocaleService): string | undefined {
+  const [uiLocale, setUiLocale] = useState(() => hostLocaleOf(locale))
+  useEffect(() => subscribeHostLocale(locale, setUiLocale), [locale])
+  return uiLocale
 }
 
 function PreviewBody(props: SlotComponentProps & {
@@ -468,12 +468,15 @@ function OpenToolRow(props: CompareToolProps): ReactNode {
 }
 
 function registerSlot(ctx: ClientContext, t: Translate, sessionRemote: () => SessionRemoteBridge | undefined): void {
-  const uiLocale = hostLocaleOf(ctx.locale)
+  function PreviewSlot(props: SlotComponentProps) {
+    const uiLocale = useHostLocale(ctx.locale)
+    return createElement(PreviewBody, { ...props, t, sessionRemote: sessionRemote(), uiLocale })
+  }
 
   // Slot key must equal DocumentPreviewDefinition.id (stock previewers use `key`, not `id`).
   ctx.slots.inject(DOC_SLOT, () => ctx.slots.register(
     { name: DOC_SLOT, key: PREVIEW_ID, locale: NS },
-    (props) => createElement(PreviewBody, { ...props, t, sessionRemote: sessionRemote(), uiLocale }),
+    PreviewSlot,
   ))
 }
 
@@ -490,10 +493,14 @@ function registerMeta(ctx: ClientContext, documentPreviews: DocumentPreviewsServ
 }
 
 function registerCompareSlot(ctx: ClientContext, t: Translate, sessionRemote: () => SessionRemoteBridge | undefined): void {
-  const uiLocale = hostLocaleOf(ctx.locale)
+  function CompareSlot(props: SlotComponentProps) {
+    const uiLocale = useHostLocale(ctx.locale)
+    return createElement(ComparePreviewBody, { ...props, t, sessionRemote: sessionRemote(), uiLocale })
+  }
+
   ctx.slots.inject(DOC_SLOT, () => ctx.slots.register(
     { name: DOC_SLOT, key: COMPARE_PREVIEW_ID, locale: NS },
-    (props) => createElement(ComparePreviewBody, { ...props, t, sessionRemote: sessionRemote(), uiLocale }),
+    CompareSlot,
   ))
 }
 
