@@ -6,8 +6,6 @@ import {
   loadReportSource,
   ProfilingReport,
   type SourceCorrelationModel,
-  type SwimlaneModel,
-  type SwimThread,
 } from '../../src/index';
 import * as adapters from '../../src/adapters';
 import SourceView from '../../src/ui/SourceView/SourceView.vue';
@@ -52,23 +50,6 @@ function stubFetch(source: Uint8Array) {
   }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
-}
-
-function findSwimCard(
-  model: SwimlaneModel | null | undefined,
-  pred: (card: { id: string; name: string; threads: SwimThread[] }) => boolean,
-): { id: string; name: string; threads: SwimThread[] } | undefined {
-  if (!model) return undefined;
-  const top = model.processes.find((p) => pred(p));
-  if (top) return top;
-  if (model.processes.length !== 1) return undefined;
-  const root = model.processes[0]!;
-  for (const t of root.threads) {
-    if (!t.children?.length) continue;
-    const card = { id: t.id, name: t.name, threads: t.children };
-    if (pred(card)) return card;
-  }
-  return undefined;
 }
 
 const computeBytes = readSource(COMPUTE_REP);
@@ -213,12 +194,18 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     expect(adapted.timelineTraces).toEqual([
       { id: 'pipeTrace', embedName: 'core_0_tracing_report_0.json' },
     ]);
-    const aicore = findSwimCard(adapted.swimlaneModel, (card) => card.id === 'p-aicore-utilization');
-    expect(aicore?.name).toBe('AICore utilization');
-    expect(aicore?.threads.map((thread) => thread.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
-    const subCore = findSwimCard(adapted.swimlaneModel, (card) => card.id === 'p-subcore-util');
-    expect(subCore?.name).toBe('Sub-Core utilization');
-    expect(subCore?.threads.map((thread) => thread.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    // DATA-60 / DATA-63: occupancy bars sit on Core lanes; Sub-Core counters sit on unit folders.
+    expect(adapted.swimlaneModel!.processes[0]?.name).toBe('Simulator');
+    expect(
+      adapted.swimlaneModel!.processes.some(
+        (process) => process.name === 'AICore utilization' || process.name === 'Sub-Core utilization',
+      ),
+    ).toBe(false);
+    const card0 = adapted.swimlaneModel!.processes[0]!.threads.find((thread) => thread.name === 'Card0');
+    const core0 = card0?.children?.find((thread) => thread.name === 'Core0');
+    expect(core0?.occupancyBars?.map((bar) => bar.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
+    const aic = core0?.children?.find((thread) => thread.name === 'AIC');
+    expect(aic?.counterSeries?.[0]?.points.length).toBeGreaterThan(0);
   });
 
   it.skipIf(!computeBytes)(
