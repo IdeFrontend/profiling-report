@@ -646,11 +646,14 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(out).not.toContain('href=""');
   });
 
-  it('rewrites or drops protocol-relative and entity-encoded HTML URLs without corrupting data URIs', () => {
-    const dataUri = 'data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E';
+  it('rewrites or drops protocol-relative and entity-encoded HTML URLs while preserving only raster data URIs', () => {
+    const dataUri = 'data:image/png;base64,iVBORw0KGgo=';
+    const svgUri = 'data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E';
     const input = `<!DOCTYPE html><html><body>
 <img src="//cdn.example/pix/remote.png">
 <img src="&#104;ttps://cdn.example/pix/entity.png">
+<img src="${svgUri}">
+<a href="${svgUri}">bad</a>
 <style>.x{background-image:url(${dataUri})}</style>
 </body></html>`;
     const out = applyHtmlFixes(input, {
@@ -662,6 +665,7 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(out).toContain('../_shared/assets/111111111111.png');
     expect(out).not.toContain('cdn.example');
     expect(out).toContain(dataUri);
+    expect(out).not.toContain('data:image/svg+xml');
     expect(findExternalUrls(out)).toEqual([]);
   });
 
@@ -720,13 +724,17 @@ xmlns:s="http://www.w3.org/2000/svg">
 
   it('rewrites string-form @import rules through rewriteAssetRefs', () => {
     const rewritten = rewriteAssetRefs(
-      '<style>@import "assets/a.png"; @import \'assets/b.png\'; @import &quot;assets/a.png&quot;;</style>',
+      '<style>@import "assets/a.png"; @import \'assets/b.png\'; @import &quot;assets/a.png&quot;; @import &apos;assets/a.png&apos;; @import &#000039;assets/a.png&#000039;; background:url(&apos;assets/a.png&apos;)</style>',
       'a.png',
       '../_shared/assets/111111111111.png',
     );
     expect(rewritten).toContain('@import "../_shared/assets/111111111111.png"');
     expect(rewritten).toContain('@import \'assets/b.png\'');
     expect(rewritten).toContain('@import &quot;../_shared/assets/111111111111.png&quot;');
+    expect(rewritten).toContain('@import &apos;../_shared/assets/111111111111.png&apos;');
+    expect(rewritten).toContain('@import &#000039;../_shared/assets/111111111111.png&#000039;');
+    expect(rewritten).toContain('url(&apos;../_shared/assets/111111111111.png&apos;)');
+    expect(rewritten).not.toContain('assets/a.png');
   });
 
   it('drops whole unresolved remote srcset candidates without orphan descriptors', () => {
@@ -752,7 +760,8 @@ xmlns:s="http://www.w3.org/2000/svg">
       const zipPath = join(work, 'fixture.zip');
       const html = `<!DOCTYPE html><html><head></head><body>
 <img src="//cdn.example/pix/remote.png"><img src="&#104;ttps://cdn.example/pix/entity.png">
-<style>.x{background:url(data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E)}</style>
+<img src="data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E">
+<style>.x{background:url(data:image/png;base64,iVBORw0KGgo=)}</style>
 </body></html>`;
       const json = JSON.stringify({
         ui: {
@@ -785,7 +794,8 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(existsSync(join(out, '.hidden'))).toBe(false);
       const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
-      expect(outHtml).toContain('data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E');
+      expect(outHtml).toContain('data:image/png;base64,iVBORw0KGgo=');
+      expect(outHtml).not.toContain('data:image/svg+xml');
       expect(findExternalUrls(outHtml)).toEqual([]);
       expect(findExternalUrls(outJson)).toEqual([]);
       expect(outJson).not.toContain('ok.png');
@@ -904,6 +914,8 @@ xmlns:s="http://www.w3.org/2000/svg">
           children: [
             { styles: { backgroundImage: 'url(&quot;assets/a.png&quot;)' } },
             { styles: { backgroundImage: '@import &quot;assets/a.png&quot;' } },
+            { styles: { backgroundImage: '@import &apos;assets/a.png&apos;' } },
+            { styles: { backgroundImage: '@import &#000039;assets/a.png&#000039;' } },
           ],
         },
       });
@@ -1261,11 +1273,17 @@ foo();</script></head><body>
     }
   });
 
-  it('detects single-label protocol-relative URLs without flagging line comments', () => {
+  it('detects single-label and userinfo protocol-relative URLs without flagging line comments', () => {
     expect(findExternalUrls('<img src="//intranet/a.png">')).toEqual(['//intranet/a.png']);
-    expect(findExternalUrls('var x=1; // single-label host comment\nfoo();')).toEqual([]);
-    expect(findExternalUrls('// just a comment\nfoo();')).toEqual([]);
+    expect(findExternalUrls('//intranet')).toEqual(['//intranet']);
+    expect(findExternalUrls('url(//intranet)')).toEqual(['//intranet']);
+    expect(findExternalUrls('<img src="//user@cdn.example/x">')).toEqual(['//user@cdn.example/x']);
+    expect(findExternalUrls('<img src="//user@intranet">')).toEqual(['//user@intranet']);
     expect(findExternalUrls('const u = "//cdn.example/a.png";')).toEqual(['//cdn.example/a.png']);
+    expect(findExternalUrls('var x=1; // single-label host comment\nfoo();')).toEqual([]);
+    expect(findExternalUrls('var x=1;//comment\nfoo();')).toEqual([]);
+    expect(findExternalUrls('// just a comment\nfoo();')).toEqual([]);
+    expect(findExternalUrls('// intranet is a comment\nfoo();')).toEqual([]);
   });
 
   it('rejects active inline scripts, event handlers, and javascript: URLs', () => {
@@ -1442,5 +1460,115 @@ foo();</script></head><body>
     expect(isAllowedBrowserFileUrl(root, pathToFileURL('/etc/hostname').href)).toBe(false);
     expect(isAllowedBrowserFileUrl(root, pathToFileURL('/tmp/opencode/batch-other/x').href)).toBe(false);
     expect(isAllowedBrowserFileUrl(root, 'https://cdn.example/x.png')).toBe(false);
+  });
+
+  it('rejects browser file URLs that traverse symlinks outside the batch root', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-browser-route-'));
+    try {
+      const outside = join(work, 'outside-secret.txt');
+      writeFileSync(outside, 'secret');
+      const root = join(work, 'batch');
+      mkdirSync(join(root, 'Screen1'), { recursive: true });
+      writeFileSync(join(root, 'Screen1/index.html'), 'ok');
+      symlinkSync(outside, join(root, 'Screen1/secret.txt'));
+      symlinkSync(work, join(root, 'Screen1/dir-link'));
+      const allowed = pathToFileURL(join(root, 'Screen1/index.html')).href;
+      const symlinkFile = pathToFileURL(join(root, 'Screen1/secret.txt')).href;
+      const symlinkDir = pathToFileURL(join(root, 'Screen1/dir-link/outside-secret.txt')).href;
+      expect(isAllowedBrowserFileUrl(root, allowed)).toBe(true);
+      expect(isAllowedBrowserFileUrl(root, symlinkFile)).toBe(false);
+      expect(isAllowedBrowserFileUrl(root, symlinkDir)).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects active URLs in arbitrary JSON values and sanitized HTML srcset', () => {
+    const cleaned = cleanJsonExternalUrls({
+      label: 'javascript:alert(1)',
+      meta: 'data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;',
+      svg: 'data:image/svg+xml,&lt;svg onload=alert(1)&gt;',
+      safe: 'data:image/png;base64,iVBORw0KGgo=',
+    }, () => null);
+    expect(cleaned.value.label).toBeUndefined();
+    expect(cleaned.value.meta).toBeUndefined();
+    expect(cleaned.value.svg).toBeUndefined();
+    expect(cleaned.value.safe).toBe('data:image/png;base64,iVBORw0KGgo=');
+    expect(cleaned.changes.filter((c: { action: string }) => c.action === 'dropped')).toHaveLength(3);
+
+    const html = '<img srcset="../_shared/assets/a.png 1x, javascript:alert(1) 2x"><a href="data:image/svg+xml,%3Csvg%3Eonload%3Dalert(1)%3C/svg%3E">x</a>';
+    expect(findActiveHtmlContent(html).join('\n')).toMatch(/active URL in <img srcset>/);
+    expect(findActiveHtmlContent(html).join('\n')).toMatch(/active URL in <a href>/);
+    const out = applyHtmlFixes('<!DOCTYPE html><html><body><img srcset="assets/a.png 1x, javascript:alert(1) 2x"></body></html>', {
+      fonts: new Map(),
+      missingFonts: new Set(),
+      sharedFonts: new Map(),
+    });
+    expect(out).not.toContain('javascript:');
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><img src="../_shared/assets/a.png" srcset="../_shared/assets/a.png 1x, javascript:alert(1) 2x"></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        label: 'javascript:alert(1)',
+        meta: 'data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;',
+        svg: 'data:image/svg+xml,&lt;svg onload=alert(1)&gt;',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/a.png': verifyPng(1, 1),
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/active URL in <img srcset>/);
+      expect(errors).toMatch(/active URL in arkUIDSL\.json/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('recursively validates nested CSS/HTML asset refs and scans nested text assets', () => {
+    const badCss = '@import "nested/b.css"; .x{background:url(assets/a.png)}';
+    const nestedCss = '.y{width:expression(alert(1));background:url(/etc/passwd)}';
+    const badHtml = '<!DOCTYPE html><html><body><img srcset="assets/a.png 1x, javascript:alert(1) 2x"><img src="assets/a.png"></body></html>';
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><head>
+<link rel="stylesheet" href="../_shared/assets/a.css">
+</head><body><a href="../_shared/assets/b.html">doc</a></body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/a.png': verifyPng(1, 1),
+      '_shared/assets/a.css': badCss,
+      '_shared/assets/nested/b.css': nestedCss,
+      '_shared/assets/b.html': badHtml,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/nested _shared\/assets\/a\.css url missing file: assets\/a\.png/);
+      expect(errors).toMatch(/CSS expression\(\)/);
+      expect(errors).toMatch(/disallowed URL in CSS/);
+      expect(errors).toMatch(/active URL in <img srcset>/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects cyclic nested CSS imports without hanging or double-scanning', () => {
+    const cssA = '@import "b.css";';
+    const cssB = '@import "a.css"; .x{width:expression(alert(1))}';
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><head><link rel="stylesheet" href="../_shared/assets/a.css"></head><body></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/a.css': cssA,
+      '_shared/assets/b.css': cssB,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/CSS expression\(\)/);
+      expect(res.results.get('Screen1')!.missing).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

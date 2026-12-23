@@ -13,19 +13,59 @@ function stripQuotes(value) {
   return m ? m[2] : value;
 }
 
-const CSS_QUOTE_RE = /&(?:quot|#34|#39|#x27);|["']/gi;
+function quoteTokenAt(text, index) {
+  const m = /^(?:(["'])|&(quot|apos);|&#(?:[xX]0*(22|27)|0*(34|39));?)/i.exec(text.slice(index));
+  if (!m) return null;
+  const quote = m[1]
+    ?? ((/^quot$/i.test(m[2] ?? '') || m[3] === '22' || m[4] === '34') ? '"' : "'");
+  return { token: m[0], quote, length: m[0].length };
+}
+
+function findNextQuoteToken(text, start) {
+  for (let i = start; i < text.length; i++) {
+    if (text[i] !== '"' && text[i] !== "'" && text[i] !== '&') continue;
+    const token = quoteTokenAt(text, i);
+    if (token) return { ...token, index: i, end: i + token.length };
+  }
+  return null;
+}
+
+function findClosingQuoteToken(text, start, quote) {
+  let search = start;
+  while (search < text.length) {
+    const token = findNextQuoteToken(text, search);
+    if (!token) return null;
+    if (token.quote === quote) return token;
+    search = token.end;
+  }
+  return null;
+}
+
+function readQuotedValue(text, start) {
+  const open = quoteTokenAt(text, start);
+  if (!open) return null;
+  const close = findClosingQuoteToken(text, start + open.length, open.quote);
+  if (!close) return null;
+  const rawBody = text.slice(start + open.length, close.index);
+  return {
+    value: stripQuotes(decodeHTML(rawBody)).trim(),
+    openToken: open.token,
+    closeToken: close.token,
+    end: close.end,
+  };
+}
 
 function findCssFunctionEnd(css, open) {
   let depth = 1;
   for (let i = open + 1; i < css.length; i++) {
-    const quote = CSS_QUOTE_RE.exec(css.slice(i));
-    CSS_QUOTE_RE.lastIndex = 0;
-    if (quote && quote.index === 0) {
-      const token = quote[0];
-      const close = css.slice(i + token.length).toLowerCase().indexOf(token.toLowerCase());
-      if (close < 0) return -1;
-      i += token.length + close + token.length - 1;
-      continue;
+    if (css[i] === '"' || css[i] === "'" || css[i] === '&') {
+      const token = quoteTokenAt(css, i);
+      if (token) {
+        const close = findClosingQuoteToken(css, i + token.length, token.quote);
+        if (!close) return -1;
+        i = close.end - 1;
+        continue;
+      }
     }
     if (css[i] === '(') depth++;
     else if (css[i] === ')') {
@@ -52,29 +92,24 @@ export function rewriteCssImageSetRefs(text, source, target) {
     let bodyOut = '';
     let i = 0;
     while (i < body.length) {
-      const quoteRe = new RegExp(CSS_QUOTE_RE.source, 'gi');
-      quoteRe.lastIndex = i;
-      const q = quoteRe.exec(body);
+      const q = findNextQuoteToken(body, i);
       if (!q) {
         bodyOut += body.slice(i);
         break;
       }
       bodyOut += body.slice(i, q.index);
-      const token = q[0];
-      const afterOpen = q.index + token.length;
-      const close = body.slice(afterOpen).toLowerCase().indexOf(token.toLowerCase());
-      if (close < 0) {
+      const close = findClosingQuoteToken(body, q.end, q.quote);
+      if (!close) {
         bodyOut += body.slice(q.index);
         break;
       }
-      const inner = body.slice(afterOpen, afterOpen + close);
-      const closeToken = body.slice(afterOpen + close, afterOpen + close + token.length);
-      if (decodeHTML(inner).trim() === source) {
-        bodyOut += `${token}${target}${closeToken}`;
+      const inner = body.slice(q.end, close.index);
+      if (stripQuotes(decodeHTML(inner)).trim() === source) {
+        bodyOut += `${q.token}${target}${close.token}`;
       } else {
-        bodyOut += body.slice(q.index, afterOpen + close + closeToken.length);
+        bodyOut += body.slice(q.index, close.end);
       }
-      i = afterOpen + close + closeToken.length;
+      i = close.end;
     }
     out += s.slice(last, start) + s.slice(start, open + 1) + bodyOut + s.slice(end, end + 1);
     last = end + 1;
@@ -84,36 +119,40 @@ export function rewriteCssImageSetRefs(text, source, target) {
   return out;
 }
 
+function rewriteImportRefs(text, source, target) {
+  let out = '';
+  let last = 0;
+  const re = /@import\s+/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    const valueStart = m.index + m[0].length;
+    const quoted = readQuotedValue(text, valueStart);
+    if (!quoted || quoted.value !== source) continue;
+    out += text.slice(last, m.index) + m[0] + quoted.openToken + target + quoted.closeToken;
+    last = quoted.end;
+    re.lastIndex = quoted.end;
+  }
+  out += text.slice(last);
+  return out;
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
   let out = String(text);
 
   out = out.replace(/url\(\s*([\s\S]*?)\s*\)/gi, (full, inner) => {
     const trimmed = inner.trim();
+    const quoted = readQuotedValue(trimmed, 0);
+    if (quoted && quoted.end === trimmed.length) {
+      if (quoted.value !== source) return full;
+      return `url(${quoted.openToken}${target}${quoted.closeToken})`;
+    }
     const decoded = stripQuotes(decodeHTML(trimmed)).trim();
     if (decoded !== source) return full;
-    const plainQuote = /^(["'])/.exec(trimmed);
-    if (plainQuote) return `url(${plainQuote[1]}${target}${plainQuote[1]})`;
-    const entityQuote = /^(&#39;|&#x27;|&quot;|&#34;)/i.exec(trimmed);
-    if (entityQuote) {
-      const close = trimmed.slice(-entityQuote[1].length);
-      if (close.toLowerCase() === entityQuote[1].toLowerCase()) {
-        return `url(${entityQuote[1]}${target}${close})`;
-      }
-    }
     return `url(${target})`;
   });
 
-  out = out.replace(
-    /(@import\s+)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\s\S]*?)\4)/gi,
-    (full, prefix, dq, sq, eq, eqValue) => {
-      const raw = dq ?? sq ?? eqValue ?? '';
-      if (stripQuotes(decodeHTML(raw)).trim() !== source) return full;
-      if (dq != null) return `${prefix}"${target}"`;
-      if (sq != null) return `${prefix}'${target}'`;
-      return `${prefix}${eq}${target}${eq}`;
-    },
-  );
+  out = rewriteImportRefs(out, source, target);
 
   const attrPattern = new RegExp(
     `(\\b(?:${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\4|([^\\s>]+))`,

@@ -9,7 +9,7 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  decodeForScan, decodeHtmlEntities, extractCssUrls, findExternalUrls as scanExternalUrls,
+  decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
   findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isDisallowedUrlValue,
   isScreenDirName, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
@@ -316,7 +316,16 @@ export function findActiveHtmlContent(html) {
       if (value == null) continue;
       const decoded = decodeForScan(value);
       const normalized = normalizeUrlForScan(decoded);
-      if (isActiveUrlValue(normalized)) {
+      if (name === 'srcset' || name === 'imagesrcset') {
+        for (const token of parseSrcset(decoded)) {
+          const tokenNorm = normalizeUrlForScan(token);
+          if (isActiveUrlValue(tokenNorm)) {
+            errors.push(`active URL in <${tag} ${name}> at line ${line}`);
+          } else if (isDisallowedUrlValue(tokenNorm)) {
+            errors.push(`disallowed URL in <${tag} ${name}> at line ${line}`);
+          }
+        }
+      } else if (isActiveUrlValue(normalized)) {
         errors.push(`active URL in <${tag} ${name}> at line ${line}`);
       }
       if (tag === 'meta' && name === 'http-equiv' && /^\s*refresh\s*$/i.test(decoded)) {
@@ -379,6 +388,30 @@ function findExternalUrlsInJson(value) {
   };
   walk(value);
   return [...urls];
+}
+
+function findActiveJsonUrls(value) {
+  const hits = new Set();
+  const walk = (node) => {
+    if (typeof node === 'string') {
+      const hit = findActiveUrlInText(node);
+      if (hit) hits.add(hit);
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [key, val] of Object.entries(node)) {
+        const hit = findActiveUrlInText(key);
+        if (hit) hits.add(hit);
+        walk(val);
+      }
+    }
+  };
+  walk(value);
+  return [...hits];
 }
 
 export function pngDimensions(buf) {
@@ -532,6 +565,11 @@ export function verifyBatchStatic(requestedRoot) {
         r.external++;
         addError(`external URL in arkUIDSL.json: ${url}`);
       }
+      if (parsed != null) {
+        for (const active of findActiveJsonUrls(parsed)) {
+          addError(`active URL in arkUIDSL.json: ${active}`);
+        }
+      }
     }
 
     if (files['screenshot.png'].path) {
@@ -540,52 +578,69 @@ export function verifyBatchStatic(requestedRoot) {
       else r.shotDims = `${shot.width}x${shot.height}`;
     }
 
-    r.refs = refs.length;
-    const assetPaths = new Set();
-    for (const { ref, kind } of refs) {
+    const resolveAndCheckRef = (ref, kind, baseDir, countRef) => {
+      if (countRef) r.refs++;
       if (!ref) {
         r.missing++;
         addError(`empty ${kind} reference`);
-        continue;
+        return null;
       }
       const rawRef = trimC0Space(ref);
       if (rawRef.startsWith('/') || rawRef.startsWith('\\')) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
-        continue;
+        return null;
       }
       const refNorm = normalizeUrlForScan(ref);
       if (isActiveUrlValue(refNorm)) {
         r.missing++;
         addError(`${kind} is an active URL: ${ref}`);
-        continue;
+        return null;
       }
-      if (refNorm.startsWith('#') || /^data:/i.test(refNorm)) continue;
+      if (refNorm.startsWith('#')) return null;
+      if (/^data:/i.test(refNorm)) {
+        if (!isDisallowedUrlValue(refNorm)) return null;
+        r.missing++;
+        addError(`${kind} is a disallowed data URL: ${ref}`);
+        return null;
+      }
       if (/^(?:https?:)?\/\//i.test(refNorm)) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
-        continue;
+        return null;
       }
       if (/^[a-z][a-z0-9+.-]*:/i.test(refNorm)) {
         r.missing++;
         addError(`${kind} is not a local file: ${ref}`);
-        continue;
+        return null;
       }
       if (isDisallowedUrlValue(refNorm)) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
-        continue;
+        return null;
       }
-      const resolved = resolveLocalRef(batchRoot, dir, refNorm);
+      const resolved = resolveLocalRef(batchRoot, baseDir, refNorm);
       if (resolved.error) {
         r.missing++;
         addError(`${kind} ${resolved.error}: ${ref}`);
-        continue;
+        return null;
       }
-      assetPaths.add(resolved.target);
+      return resolved.target;
+    };
+
+    r.refs = refs.length;
+    const assetPaths = new Set();
+    for (const { ref, kind } of refs) {
+      const target = resolveAndCheckRef(ref, kind, dir, false);
+      if (target) assetPaths.add(target);
     }
 
-    for (const asset of [...assetPaths].sort()) {
+    const visitedAssets = new Set();
+    const pendingAssets = [...assetPaths].sort();
+    while (pendingAssets.length) {
+      const asset = pendingAssets.shift();
+      if (visitedAssets.has(asset)) continue;
+      visitedAssets.add(asset);
       const assetExt = extname(asset).toLowerCase();
       if (!TEXT_ASSET_EXT.has(assetExt)) continue;
       let text;
@@ -620,6 +675,21 @@ export function verifyBatchStatic(requestedRoot) {
         for (const active of activeCssErrors(text, 1)) {
           addError(`active content in referenced asset ${relAsset}: ${active}`);
         }
+      }
+      let nestedRefs = [];
+      if (assetExt === '.html' || assetExt === '.htm' || assetExt === '.svg') {
+        nestedRefs = extractHtmlRefs(text);
+      } else if (assetExt === '.css') {
+        extractCssRefs(text, 'url', (raw, kind) => nestedRefs.push({ ref: raw, kind }));
+      }
+      for (const { ref, kind } of nestedRefs) {
+        const target = resolveAndCheckRef(
+          ref,
+          `nested ${relAsset} ${kind}`,
+          dirname(asset),
+          true,
+        );
+        if (target && !visitedAssets.has(target)) pendingAssets.push(target);
       }
     }
   }
@@ -699,9 +769,39 @@ export function verifyBatchStatic(requestedRoot) {
 }
 
 export function isAllowedBrowserFileUrl(batchRoot, url) {
-  const rootUrl = pathToFileURL(batchRoot).href;
+  if (typeof url !== 'string') return false;
+  let parsed;
+  try { parsed = new URL(url); } catch { return false; }
+  if (parsed.protocol !== 'file:') return false;
+  const rootAbs = resolve(batchRoot);
+  const rootUrl = pathToFileURL(rootAbs).href;
   const prefix = rootUrl.endsWith('/') ? rootUrl : `${rootUrl}/`;
-  return typeof url === 'string' && url.startsWith(prefix);
+  if (!parsed.href.startsWith(prefix)) return false;
+  let filePath;
+  try { filePath = resolve(fileURLToPath(parsed)); } catch { return false; }
+  const rel = relative(rootAbs, filePath);
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith(sep)) return false;
+  let current = rootAbs;
+  let targetExists = false;
+  for (const part of rel.split(sep)) {
+    current = join(current, part);
+    let st;
+    try { st = lstatSync(current); } catch { break; }
+    if (st.isSymbolicLink()) return false;
+    if (current === filePath) targetExists = true;
+  }
+  if (targetExists) {
+    let rootReal;
+    let targetReal;
+    try {
+      rootReal = realpathSync(rootAbs);
+      targetReal = realpathSync(filePath);
+    } catch {
+      return false;
+    }
+    if (!targetReal.startsWith(rootReal + sep)) return false;
+  }
+  return true;
 }
 
 async function runBrowserSmoke(staticResult, browser, browserError) {

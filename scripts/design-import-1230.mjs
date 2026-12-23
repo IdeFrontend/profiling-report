@@ -303,10 +303,19 @@ export function normalizeUrlForScan(value) {
   return removeAsciiTabsNewlines(trimC0Space(decodeForScan(String(value))));
 }
 
+const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif)(?:;[^,]*)?,/i;
+
 export function isActiveUrlValue(value) {
   const v = normalizeUrlForScan(value);
   return /^(?:javascript|vbscript):/i.test(v)
-    || /^data:(?:text\/html|application\/xhtml\+xml)/i.test(v);
+    || /^data:(?:text\/html|application\/xhtml\+xml|image\/svg(?:\+xml)?)/i.test(v);
+}
+
+export function findActiveUrlInText(value) {
+  const v = normalizeUrlForScan(value);
+  const match = /(?:^|[\s"'(`=:,;])(?:(javascript|vbscript):|(data:(?:text\/html|application\/xhtml\+xml|image\/svg(?:\+xml)?)))/i.exec(v);
+  if (!match) return null;
+  return match[1] ? `${match[1]}:` : match[2];
 }
 
 function maskIgnoredUrls(text) {
@@ -377,8 +386,18 @@ function maskLineComments(text) {
     }
     const prev = next === 0 ? '' : input[next - 1];
     const rest = input.slice(next);
-    const looksLikeUrl = /^\/\/(?:\[[0-9a-f:.]+\]|localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[:/?#\s]|$)/i.test(rest)
-      || /^\/\/[a-z0-9-]+\/[^\s]/i.test(rest);
+    const userinfo = '(?:[^\\s"\'<>()/?#@\\\\]+@)?';
+    const host = '(?:\\[[0-9a-f:.]+\\]|localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)*)';
+    const urlMatch = new RegExp(`^//(?![/*])${userinfo}${host}(?::\\d+)?([/?#][^\\s"'<>)\\}]*)?`).exec(rest);
+    let looksLikeUrl = false;
+    if (urlMatch) {
+      const body = urlMatch[0].slice(2);
+      const hasStructure = /@|:\d+(?=$|[/?#\s"'<>)]|$)|\/|\?|#/.test(body)
+        || /^[^/]+\.[^/]+/i.test(body)
+        || /^localhost(?=[^a-z0-9-]|$)/i.test(body)
+        || /^\[/.test(body);
+      looksLikeUrl = hasStructure || !/[^\s]/.test(rest.slice(urlMatch[0].length));
+    }
     const isCommentContext = next === 0
       ? !looksLikeUrl
       : /[\s;{}]/.test(prev);
@@ -403,12 +422,10 @@ function maskLineComments(text) {
 const HTTP_URL_RE = /\bhttps?:\/\/[^\s"'<>)\\}]+/gi;
 const FILE_URL_RE = /\bfile:\/\/[^\s"'<>)\\}]+/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
-  '(?<![:\\w./-])//(?![/*])(?:'
-  + '\\[[0-9a-f:.]+\\]|localhost'
-  + '|[a-z0-9-]+(?:\\.[a-z0-9-]+)+'
-  + '|[a-z0-9-]+(?=:\\d+)'
-  + '|[a-z0-9-]+(?=\\/)'
-  + ')(?::\\d+)?(?:/[^\\s"\'<>)\\}]*)?',
+  '(?<![:\\w./-])//(?![/*])'
+  + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
+  + '(?:\\[[0-9a-f:.]+\\]|localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)*)'
+  + '(?::\\d+)?(?:[/?#][^\\s"\'<>)\\}]*)?',
   'gi',
 );
 
@@ -1030,30 +1047,25 @@ function rewriteJsonCssRefs(text, refMap) {
   const sourceText = String(text);
   const { text: decoded, map } = decodeHtmlEntitiesWithMap(sourceText);
   const edits = [];
-  const replaceMatch = (match, value, quoteMatch) => {
+  const replaceMatch = (match, value) => {
     const target = refMap.get(value.trim());
     if (!target) return;
     const rawStart = map[match.index]?.start;
     const rawEnd = map[match.index + match[0].length - 1]?.end;
     if (rawStart == null || rawEnd == null) return;
-    const rawFull = sourceText.slice(rawStart, rawEnd);
-    const quoteToken = quoteMatch.exec(rawFull)?.[1] ?? '';
-    edits.push({ start: rawStart, end: rawEnd, value: quoteToken, target });
+    edits.push({ start: rawStart, end: rawEnd, target });
   };
   for (const match of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '', /^\s*url\(\s*(&#39;|&#x27;|&quot;|&#34;|["'])?/i);
+    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '');
   }
   for (const match of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? '', /^\s*@import\s+(&#39;|&#x27;|&quot;|&#34;|["'])?/i);
+    replaceMatch(match, match[1] ?? match[2] ?? '');
   }
   let out = sourceText;
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
     const isImport = /^\s*@import/i.test(sourceText.slice(edit.start, Math.min(edit.end, edit.start + 16)));
     const prefix = isImport ? '@import ' : 'url(';
-    const quote = edit.value;
-    const replacement = quote
-      ? `${prefix}${quote}${edit.target}${quote}${isImport ? '' : ')'}`
-      : `${prefix}${edit.target}${isImport ? '' : ')'}`;
+    const replacement = `${prefix}"${edit.target}"${isImport ? '' : ')'}`;
     out = out.slice(0, edit.start) + replacement + out.slice(edit.end);
   }
   for (const [source, target] of refMap) {
@@ -1106,6 +1118,11 @@ export function findJsonExternalUrls(value, basePath = '') {
 export function cleanJsonExternalUrls(value, resolveLocal) {
   const changes = [];
   const cleanString = (text, path) => {
+    const active = findActiveUrlInText(text);
+    if (active) {
+      changes.push({ path, url: active, action: 'dropped' });
+      return { keep: false, value: text };
+    }
     const urls = findExternalUrls(text);
     if (!urls.length) return { keep: true, value: text };
     const targets = new Map();
@@ -1160,6 +1177,10 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
     }
     return node;
   };
+  if (typeof value === 'string') {
+    const result = cleanString(value, '');
+    return { value: result.keep ? result.value : '', changes };
+  }
   const cleaned = walk(value, '');
   return { value: cleaned, changes };
 }
@@ -1330,7 +1351,7 @@ export function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
   if (raw.startsWith('/') || raw.includes('\\')) return true;
   const v = normalizeUrlForScan(value);
   if (!v || v.startsWith('#')) return false;
-  if (allowDataImage && /^data:image\//i.test(v)) return false;
+  if (allowDataImage && RASTER_DATA_IMAGE_RE.test(v)) return false;
   if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return true;
   return hasDisallowedRelativePath(v);
 }
