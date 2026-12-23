@@ -1088,7 +1088,11 @@ function lanesWithBars(
         lane.children = mapThreads(t.children, counterFolder);
         if (counterFolder) {
           lane.counterFolder = true;
-          lane.color = counterTrackSeriesColor(processName, 0, theme);
+          if (t.counterOverlayPersistent) lane.counterFolderPersistent = true;
+          lane.color =
+            t.counterOverlayPersistent && t.counterSeries?.[0]?.colorHex
+              ? t.counterSeries[0].colorHex
+              : counterTrackSeriesColor(processName, 0, theme);
         }
       } else if (t.counter) {
         lane.counter = true;

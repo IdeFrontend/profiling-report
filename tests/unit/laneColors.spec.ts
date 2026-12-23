@@ -13,6 +13,8 @@ import {
   ICACHE_MISS_COLOR,
   isIcacheMissEvent,
   MEMORY_UTIL_COUNTER_COLOR,
+  occupancyBarColor,
+  SOL_FILL_HEX,
   overviewSeriesStroke,
   overviewStrokeHex,
   OVERVIEW_CUBE_STROKE,
@@ -269,6 +271,10 @@ describe('colorForCounterProcess', () => {
     expect(colorForCounterProcess('AIC_FIXP_ISSUE_QUEUE_UTILIZATION (fixp_post)')).toBe(
       LANE_COLOR_HEX.fixp,
     );
+    expect(MEMORY_UTIL_COUNTER_COLOR).toBe(SOL_FILL_HEX.memory);
+    expect(occupancyBarColor('AIC')).toBe(SOL_FILL_HEX.cube);
+    expect(occupancyBarColor('AIV0')).toBe(SOL_FILL_HEX.vector);
+    expect(occupancyBarColor('AIV1')).toBe(occupancyBarColor('AIV0'));
   });
 });
 

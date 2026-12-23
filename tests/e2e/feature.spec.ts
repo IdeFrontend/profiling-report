@@ -1086,6 +1086,14 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
     await expect(page.getByTestId('playground-ready')).toBeVisible();
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 30_000 });
+    // Unit folders default-collapse to Sub-Core charts; wait for that, then expand so pipe events fill the dock-cover band.
+    const aic = page.getByTestId('gutter-folder-card-emulate/Core0/AIC');
+    await expect(aic).toHaveAttribute('aria-expanded', 'false');
+    for (const unit of ['AIC', 'AIV0', 'AIV1'] as const) {
+      const folder = page.getByTestId(`gutter-folder-card-emulate/Core0/${unit}`);
+      await folder.click();
+      await expect(folder).toHaveAttribute('aria-expanded', 'true');
+    }
 
     const hit = await overlay.evaluate((canvas) => {
       const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {

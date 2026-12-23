@@ -158,6 +158,30 @@ export function isCounterSeriesFolder(thread: SwimThread): boolean {
 }
 
 /**
+ * Sub-Core unit folder: the utilization chart stays on the folder row while
+ * the folder is expanded. Memory multi-series folders do not set this.
+ */
+export function counterFolderKeepsChart(thread: SwimThread): boolean {
+  return isCounterSeriesFolder(thread) && thread.counterOverlayPersistent === true;
+}
+
+/** Folder band: persistent / rest-collapsed counter folders use the counter height. */
+export function folderRowHeight(thread: SwimThread): number {
+  if (isCollapsedCounterFolder(thread) || counterFolderKeepsChart(thread)) return COUNTER_LANE_HEIGHT;
+  return LANE_HEIGHT;
+}
+
+/**
+ * CTEF counter process name for theme recolor. Hardware-tree roots (`Simulator`,
+ * `Card0`) are not counter processes — nested memory charts must keep `colorHex`.
+ */
+export function counterThemeProcessName(processName: string): string | undefined {
+  if (!processName) return undefined;
+  if (/^(Simulator|Onboard|Card\d+)$/i.test(processName)) return undefined;
+  return processName;
+}
+
+/**
  * True when a CounterTrack folder is rest-collapsed for the filterCollapsedTree path
  * (`children: []`). Folds-based collapse keeps children on the thread — use
  * `promoteCollapsedCounterFolders` / `collapsedIds` there instead.
@@ -172,14 +196,14 @@ export function isCollapsedCounterFolder(thread: SwimThread): boolean {
  * this gap instead of closing the full child span).
  */
 export function counterFolderCollapseKeepExtra(thread: SwimThread | undefined): number {
-  return thread && isCounterSeriesFolder(thread) ? COUNTER_LANE_HEIGHT - LANE_HEIGHT : 0;
+  if (!thread || !isCounterSeriesFolder(thread) || counterFolderKeepsChart(thread)) return 0;
+  return COUNTER_LANE_HEIGHT - LANE_HEIGHT;
 }
 
 /** Model-thread band height before layout (counter vs folder vs multi-row leaf). */
 export function threadBandHeight(thread: SwimThread): number {
   if (thread.counter) return COUNTER_LANE_HEIGHT;
-  if (isCollapsedCounterFolder(thread)) return COUNTER_LANE_HEIGHT;
-  if (isFolderNode(thread)) return LANE_HEIGHT;
+  if (isFolderNode(thread)) return folderRowHeight(thread);
   return leafRowCount(thread) * LANE_HEIGHT;
 }
 
@@ -278,6 +302,28 @@ export const IDLE_COLLAPSE: CollapseTransform = {
 };
 
 /**
+ * True when a Core folder paints occupancy bars on its own row.
+ * Bars stay while the Core folder is expanded; children remain below.
+ */
+export function occupancyFolderPaintsBars(
+  thread: SwimThread,
+  _collapsedIds?: readonly string[] | null,
+  _collapse: CollapseTransform = IDLE_COLLAPSE,
+): boolean {
+  if ((thread.occupancyBars?.length ?? 0) === 0) return false;
+  return isFolderNode(thread);
+}
+
+export function occupancyBarsAtTime(
+  thread: SwimThread,
+  time: number,
+): NonNullable<SwimThread['occupancyBars']> {
+  return (thread.occupancyBars ?? []).filter(
+    (b) => time >= b.startTime && time <= b.startTime + b.duration,
+  );
+}
+
+/**
  * True when a multi-series folder paints the collapsed overlay on its own row.
  * False while that folder's expand tween still shows children (`fold.visible > 0`).
  * Folds-based collapse keeps `children`, so rest-collapsed is `collapsedIds`, not
@@ -289,6 +335,8 @@ export function counterFolderPaintsOverlay(
   collapse: CollapseTransform = IDLE_COLLAPSE,
 ): boolean {
   if (!isCounterSeriesFolder(thread)) return false;
+  // Sub-Core charts stay on the unit folder while it is expanded.
+  if (counterFolderKeepsChart(thread)) return true;
   const collapsed = collapsedIds?.includes(thread.id) ?? false;
   if (!isCollapsedCounterFolder(thread) && !collapsed) return false;
   if (!collapsed) return true;
@@ -475,7 +523,7 @@ function modelGeometry(model: SwimlaneModel): { rows: GeoRow[]; height: number }
       y += LANE_GROUP_HEADER_HEIGHT;
       continue;
     }
-    const h = row.kind === 'folder' ? LANE_HEIGHT : threadBandHeight(row.thread);
+    const h = row.kind === 'folder' ? folderRowHeight(row.thread) : threadBandHeight(row.thread);
     rows.push({ id: row.thread.id, y, h, kind: row.kind, depth: row.depth });
     y += h;
   }
@@ -638,6 +686,8 @@ export function collapseGhostSummaries(
   if (laneIndex < 0) return [];
   const lane = layout.lanes[laneIndex]!;
   if (!lane.folder) return [];
+  if ((lane.thread.occupancyBars?.length ?? 0) > 0) return [];
+  if (isCounterSeriesFolder(lane.thread)) return [];
 
   return [...summaries]
     .sort((a, b) => a.startTime - b.startTime)
@@ -698,6 +748,8 @@ export function restFolderSummaries(
     if (!lane.folder) continue;
     // Multi-series CounterTrack folders paint counterSeries overlay — no interval ghosts.
     if (isCounterSeriesFolder(lane.thread)) continue;
+    // Collapsed Core occupancy bars replace gray task-group summaries.
+    if ((lane.thread.occupancyBars?.length ?? 0) > 0) continue;
     let summaries = cache.get(id);
     if (!summaries) {
       summaries = buildFolderSummaryEvents(lane.thread);
@@ -863,11 +915,11 @@ function visibleLaneRowHeight(model: SwimlaneModel, collapsedIds: readonly strin
     for (const n of nodes) {
       // Historical: multi-row interval leaves still count as one LANE_HEIGHT here.
       // Collapsed multi-series CounterTrack folders use the taller counter band.
-      const counterFolderCollapsed =
+      const counterFolderTall =
         isFolderNode(n) &&
-        collapsed.has(n.id) &&
-        (n.counterSeries?.length ?? 0) > 0;
-      h += n.counter || counterFolderCollapsed ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
+        (n.counterSeries?.length ?? 0) > 0 &&
+        (collapsed.has(n.id) || n.counterOverlayPersistent === true);
+      h += n.counter || counterFolderTall ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
       if (isFolderNode(n) && !collapsed.has(n.id)) walk(n.children ?? []);
     }
   };
@@ -1106,7 +1158,7 @@ export function layoutHeaders(model: SwimlaneModel | null): GroupHeader[] {
       headers.push({ id: row.process.id, name: row.process.name, y });
       y += LANE_GROUP_HEADER_HEIGHT;
     } else if (row.kind === 'folder') {
-      y += LANE_HEIGHT;
+      y += folderRowHeight(row.thread);
     } else {
       y += threadBandHeight(row.thread);
     }
@@ -1163,20 +1215,25 @@ export function rebuildLayout(
         openCounterFolder = null;
       }
       const collapsedCounter = isCollapsedCounterFolder(thread);
+      const persistentChart = counterFolderKeepsChart(thread);
+      const tallCounterFolder = collapsedCounter || persistentChart;
+      const themeProcess = counterThemeProcessName(currentProcessName);
       const lane: FlatLane = {
         thread,
         y,
-        color: collapsedCounter
-          ? counterTrackSeriesColor(currentProcessName, 0, theme)
+        color: tallCounterFolder
+          ? (themeProcess
+              ? counterTrackSeriesColor(themeProcess, 0, theme)
+              : (thread.counterSeries![0]!.colorHex ?? color))
           : color,
         folder: true,
         depth: row.depth,
         rowCount: 1,
-        ...(collapsedCounter
+        ...(tallCounterFolder
           ? {
               counter: true,
               height: COUNTER_LANE_HEIGHT,
-              counterProcessName: currentProcessName || undefined,
+              ...(themeProcess ? { counterProcessName: themeProcess } : {}),
             }
           : {}),
       };
@@ -1185,7 +1242,8 @@ export function rebuildLayout(
       const laneEvents: LaidOutEvent[] = [];
       // Collapsed folders carry gray summary bars (disjoint union of descendants).
       // CounterTrack folders use counterSeries paint instead — skip interval summaries.
-      if (!collapsedCounter) {
+      // Occupancy Core folders paint thin bars instead of summaries.
+      if (!tallCounterFolder && (thread.occupancyBars?.length ?? 0) === 0) {
         const summaries = [...(thread.summaryEvents ?? [])].sort(
           (a, b) => a.startTime - b.startTime,
         );
@@ -1205,7 +1263,7 @@ export function rebuildLayout(
         }
       }
       eventsByLane.push(laneEvents);
-      y += collapsedCounter ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
+      y += tallCounterFolder ? COUNTER_LANE_HEIGHT : LANE_HEIGHT;
       continue;
     }
     if (thread.counter) {
@@ -1213,8 +1271,9 @@ export function rebuildLayout(
         openCounterFolder && row.depth > openCounterFolder.depth
           ? (openCounterFolder.thread.children?.indexOf(thread) ?? 0)
           : 0;
-      const counterColor = currentProcessName
-        ? counterTrackSeriesColor(currentProcessName, seriesIdx, theme)
+      const themeProcess = counterThemeProcessName(currentProcessName);
+      const counterColor = themeProcess
+        ? counterTrackSeriesColor(themeProcess, seriesIdx, theme)
         : (thread.counter.colorHex ?? color);
       const lane: FlatLane = {
         thread,
@@ -1224,7 +1283,7 @@ export function rebuildLayout(
         rowCount: 1,
         counter: true,
         height: COUNTER_LANE_HEIGHT,
-        ...(currentProcessName ? { counterProcessName: currentProcessName } : {}),
+        ...(themeProcess ? { counterProcessName: themeProcess } : {}),
       };
       lanes.push(lane);
       lanesByTid.set(thread.id, lane);

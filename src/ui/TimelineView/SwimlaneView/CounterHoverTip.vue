@@ -16,14 +16,21 @@ const props = withDefaults(
     stylePos: CSSProperties;
     /** Formatted sample time (relative to swim origin); shown as a Sample Time row above args. */
     sampleTimeLabel?: string | null;
+    /** CoreN / unit name for occupancy and Sub-Core tips. Other CounterTracks omit it. */
+    title?: string | null;
     /**
      * Arg-key label of the hovered series — that tip row gets OverviewCharts
      * `is-active` bold (swatches stay on every series row).
      */
     activeLabel?: string | null;
   }>(),
-  { sampleTimeLabel: null, activeLabel: null },
+  { sampleTimeLabel: null, title: null, activeLabel: null },
 );
+
+/** Tip label: Utilization (%) duplicates the % already on the value. */
+function tipLabel(label: string): string {
+  return label === 'Utilization (%)' ? 'Utilization' : label;
+}
 
 /** Multi-series chrome when any row carries a legend color (OverviewCharts parity). */
 const keyed = computed(() => props.rows.some((r) => !!r.color));
@@ -36,7 +43,13 @@ const keyed = computed(() => props.rows.some((r) => !!r.color));
     data-testid="counter-hover-tooltip"
     :style="stylePos"
   >
-    <!-- No title — lane/folder name duplicates the series row(s). -->
+    <div
+      v-if="title"
+      class="pr-counter-hover-tip__title"
+      data-testid="counter-hover-title"
+    >
+      {{ title }}
+    </div>
     <div
       v-if="sampleTimeLabel"
       class="pr-counter-hover-tip__time"
@@ -58,7 +71,7 @@ const keyed = computed(() => props.rows.some((r) => !!r.color));
         class="pr-counter-hover-tip__swatch"
         :style="{ background: row.color || '#fff' }"
       />
-      <span class="pr-counter-hover-tip__name">{{ row.label }}</span>
+      <span class="pr-counter-hover-tip__name">{{ tipLabel(row.label) }}</span>
       <span class="pr-counter-hover-tip__value">{{ row.value }}</span>
     </div>
   </div>
@@ -88,6 +101,11 @@ const keyed = computed(() => props.rows.some((r) => !!r.color));
   flex-direction: column;
   gap: 4px;
   animation: pr-counter-tip-in 120ms ease;
+}
+
+.pr-counter-hover-tip__title {
+  color: var(--pr-text, #e8e8e8);
+  font-weight: 700;
 }
 
 /** Sample Time — flush left (no swatch column indent); OverviewCharts parity. */

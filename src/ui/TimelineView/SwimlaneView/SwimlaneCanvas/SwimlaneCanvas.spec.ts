@@ -5,6 +5,7 @@ import { CanvasSwimlaneRenderer } from '../../../../swimlane/CanvasSwimlaneRende
 import { COUNTER_LANE_HEIGHT, LANE_HEIGHT } from '../../../../swimlane/layout';
 import { ALT_MEASURE_FIND_EVENT_KEY } from '../altMeasureShared';
 import type { SwimEvent } from '../../../../domain/types';
+import { occupancyBarColor } from '../../../../domain/laneColors';
 import SwimlaneCanvas from './SwimlaneCanvas.vue';
 
 /** ResizeObservers created during a test — call `fireAllDeviceRo()` after setting wrap client size. */
@@ -6600,6 +6601,369 @@ describe('SwimlaneCanvas', () => {
     });
     // True sample x is left of the track (not coerced to 0).
     expect(tip!.sampleClientX).toBeLessThan(0);
+    wrapper.unmount();
+  });
+
+  it('PR-CANVAS-131: collapsed Core occupancy hover lists present sub-cores without selecting bars', async () => {
+    const coreId = 'card-emulate/Core0';
+    const occupancyModel = {
+      processes: [
+        {
+          id: 'root-simulator',
+          name: 'Simulator',
+          threads: [
+            {
+              id: 'card-emulate',
+              name: 'Card0',
+              events: [],
+              children: [
+                {
+                  id: coreId,
+                  name: 'Core0',
+                  events: [],
+                  occupancyBars: [
+                    {
+                      name: 'AIV0',
+                      startTime: 0,
+                      duration: 10_000,
+                      colorHex: '#007464',
+                      utilization: 97.02,
+                    },
+                    {
+                      name: 'AIV1',
+                      startTime: 0,
+                      duration: 10_000,
+                      colorHex: '#00aaaa',
+                      utilization: 100,
+                    },
+                    {
+                      name: 'AIC',
+                      startTime: 15_000,
+                      duration: 4_000,
+                      colorHex: '#007084',
+                      utilization: 68.81,
+                    },
+                  ],
+                  children: [
+                    {
+                      id: `${coreId}/AIC`,
+                      name: 'AIC',
+                      events: [],
+                      counterOverlayPersistent: true,
+                      counterSeries: [
+                        {
+                          points: [
+                            { t: 0, v: 33.33, values: { 'Utilization (%)': 33.33 } },
+                            { t: 20_000, v: 40, values: { 'Utilization (%)': 40 } },
+                          ],
+                          yMax: 100,
+                          colorHex: '#3f64ae',
+                        },
+                      ],
+                      children: [
+                        {
+                          id: `${coreId}/AIC/pipe`,
+                          name: 'CUBE',
+                          events: [{ id: 'e-aic', name: 'op', startTime: 0, duration: 1000 }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  id: 'card-emulate/memory',
+                  name: 'memory_utilization',
+                  events: [],
+                  counter: {
+                    points: [
+                      { t: 0, v: 40, values: { 'Utilization (%)': 40 } },
+                      { t: 20_000, v: 47, values: { 'Utilization (%)': 47 } },
+                    ],
+                    yMax: 100,
+                    colorHex: '#7456a7',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      minTime: 0,
+      maxTime: 20_000,
+    };
+    const wrapper = mount(SwimlaneCanvas, {
+      props: {
+        ...nullProps,
+        model: occupancyModel,
+        view: { startTime: 0, endTime: 20_000, scrollY: 0 },
+        collapsedIds: [coreId],
+        preferRenderer: 'canvas' as const,
+      },
+      attachTo: document.body,
+    });
+    const wrap = wrapper.find('[data-testid="swimlane"]').element as HTMLElement;
+    Object.defineProperty(wrap, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(wrap, 'clientHeight', { value: 160, configurable: true });
+    Object.defineProperty(wrap, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 160, right: 400, bottom: 160 }),
+    });
+    const canvas = wrapper.find('[data-testid="swimlane-canvas"]');
+    Object.defineProperty(canvas.element, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 160, right: 400, bottom: 160 }),
+    });
+    await wrapper.setProps({ model: { ...occupancyModel }, collapsedIds: [coreId] });
+    await fireAllDeviceRo();
+
+    // Simulator header 40 + Card folder 22. Three 4px bars, 2px gap, stack top +3.
+    const coreTop = 40 + 22;
+    const aiv0Y = coreTop + 3 + 2;
+    // t=5000 is inside AIV0+AIV1 only.
+    await canvas.trigger('pointermove', { clientX: 100, clientY: aiv0Y, pointerId: 1 });
+    const tip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      rows: { label: string; value: string; color?: string }[];
+      hideMarkers?: boolean;
+      sampleTimeLabel?: string;
+      activeRowLabel?: string;
+      title?: string;
+    } | null;
+    expect(tip?.hideMarkers).toBe(true);
+    expect(tip?.sampleTimeLabel).toBeFalsy();
+    expect(tip?.activeRowLabel).toBe('AIV0');
+    expect(tip?.title).toBe('Core0');
+    expect(tip?.rows.map((r) => r.label)).toEqual(['AIV0', 'AIV1']);
+    expect(tip?.rows[0]?.color).toBe(occupancyBarColor('AIV0', 'dark'));
+    expect(tip?.rows[1]?.color).toBe(occupancyBarColor('AIV1', 'dark'));
+    expect(tip?.rows[0]?.color).toBe(tip?.rows[1]?.color);
+
+    await wrapper.setProps({ theme: 'light' });
+    await canvas.trigger('pointermove', { clientX: 101, clientY: aiv0Y, pointerId: 1 });
+    const lightTip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      rows: { label: string; color?: string }[];
+    } | null;
+    expect(lightTip?.rows[0]?.color).toBe(occupancyBarColor('AIV0', 'light'));
+    expect(lightTip?.rows[1]?.color).toBe(occupancyBarColor('AIV1', 'light'));
+
+    await canvas.trigger('pointerdown', { clientX: 100, clientY: aiv0Y, pointerId: 1, button: 0 });
+    await canvas.trigger('pointerup', { clientX: 100, clientY: aiv0Y, pointerId: 1, button: 0 });
+    const selected = wrapper.emitted('select')?.at(-1)?.[0] ?? null;
+    expect(selected).toBeNull();
+
+    const hoverSpy = vi.spyOn(CanvasSwimlaneRenderer.prototype, 'setOccupancyBarHover');
+    await canvas.trigger('pointermove', { clientX: 102, clientY: aiv0Y, pointerId: 1 });
+    expect(hoverSpy.mock.calls.at(-1)?.[0]).toMatchObject({ laneId: coreId, barName: 'AIV0' });
+    // Simulator 40 + Card 22 + collapsed Core 22 + mid of the memory CounterTrack.
+    const memoryY = 40 + 22 + LANE_HEIGHT + COUNTER_LANE_HEIGHT / 2;
+    await canvas.trigger('pointermove', { clientX: 102, clientY: memoryY, pointerId: 1 });
+    expect(hoverSpy.mock.calls.at(-1)?.[0]).toBeNull();
+    hoverSpy.mockRestore();
+
+    // Expanded Core keeps the occupancy bars and the same hover tip.
+    await wrapper.setProps({ collapsedIds: [] });
+    await canvas.trigger('pointermove', { clientX: 103, clientY: aiv0Y, pointerId: 1 });
+    const expandedTip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      title?: string;
+      activeRowLabel?: string;
+    } | null;
+    expect(expandedTip?.title).toBe('Core0');
+    expect(expandedTip?.activeRowLabel).toBe('AIV0');
+
+    // Expanded Core + AIC folder: Sub-Core chart tip is titled with the unit name.
+    const aicY = coreTop + LANE_HEIGHT + COUNTER_LANE_HEIGHT / 2;
+    await canvas.trigger('pointermove', { clientX: 103, clientY: aicY, pointerId: 1 });
+    const subcoreTip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      title?: string;
+      rows: { label: string; value: string }[];
+    } | null;
+    expect(subcoreTip?.title).toBe('AIC');
+    expect(subcoreTip?.rows[0]?.value).toMatch(/%$/);
+    wrapper.unmount();
+  });
+
+  it('PR-CANVAS-131: collapsed memory pipe chart tip is titled UB Memory', async () => {
+    const pipeId = 'card-emulate/Core0/AIV0/UB';
+    const pct = {
+      points: [
+        { t: 0, v: 40, values: { 'Utilization (%)': 40, 'Using Bytes (KB)': 8 } },
+        { t: 20_000, v: 47, values: { 'Utilization (%)': 47, 'Using Bytes (KB)': 9 } },
+      ],
+      yMax: 47,
+      colorHex: '#7456a7',
+    };
+    const kb = {
+      points: [
+        { t: 0, v: 8, values: { 'Utilization (%)': 40, 'Using Bytes (KB)': 8 } },
+        { t: 20_000, v: 9, values: { 'Utilization (%)': 47, 'Using Bytes (KB)': 9 } },
+      ],
+      yMax: 9,
+      colorHex: '#8d6fbf',
+    };
+    const model = {
+      minTime: 0,
+      maxTime: 20_000,
+      processes: [
+        {
+          id: 'root-simulator',
+          name: 'Simulator',
+          threads: [
+            {
+              id: pipeId,
+              name: 'UB',
+              events: [],
+              counterSeries: [pct, kb],
+              children: [
+                {
+                  id: `${pipeId}-pct`,
+                  name: 'Utilization (%)',
+                  events: [],
+                  counter: pct,
+                },
+                {
+                  id: `${pipeId}-kb`,
+                  name: 'Using Bytes (KB)',
+                  events: [],
+                  counter: kb,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SwimlaneCanvas, {
+      props: {
+        ...nullProps,
+        model,
+        view: { startTime: 0, endTime: 20_000, scrollY: 0 },
+        collapsedIds: [pipeId],
+        preferRenderer: 'canvas' as const,
+      },
+      attachTo: document.body,
+    });
+    const wrap = wrapper.find('[data-testid="swimlane"]').element as HTMLElement;
+    Object.defineProperty(wrap, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(wrap, 'clientHeight', { value: 120, configurable: true });
+    Object.defineProperty(wrap, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    const canvas = wrapper.find('[data-testid="swimlane-canvas"]');
+    Object.defineProperty(canvas.element, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    await wrapper.setProps({ model: { ...model }, collapsedIds: [pipeId] });
+    await fireAllDeviceRo();
+    const y = 40 + COUNTER_LANE_HEIGHT / 2;
+    await canvas.trigger('pointermove', { clientX: 180, clientY: y, pointerId: 1 });
+    const tip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      title?: string;
+      rows: { label: string }[];
+    } | null;
+    expect(tip?.title).toBe('UB Memory');
+    expect(tip?.rows.map((r) => r.label)).toEqual(['Utilization (%)', 'Using Bytes (KB)']);
+    wrapper.unmount();
+  });
+
+  it('PR-CANVAS-131: fallback Sub-Core CounterTrack leaf tip is titled with the unit name', async () => {
+    const model = {
+      minTime: 0,
+      maxTime: 20_000,
+      processes: [
+        {
+          id: 'root-simulator',
+          name: 'Simulator',
+          threads: [
+            {
+              id: 'util/Core0/AIC',
+              name: 'AIC',
+              events: [],
+              counter: {
+                points: [
+                  { t: 0, v: 50, values: { 'Utilization (%)': 50 } },
+                  { t: 20_000, v: 40, values: { 'Utilization (%)': 40 } },
+                ],
+                yMax: 100,
+                colorHex: '#3f64ae',
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SwimlaneCanvas, {
+      props: {
+        ...nullProps,
+        model,
+        view: { startTime: 0, endTime: 20_000, scrollY: 0 },
+        preferRenderer: 'canvas' as const,
+      },
+      attachTo: document.body,
+    });
+    const wrap = wrapper.find('[data-testid="swimlane"]').element as HTMLElement;
+    Object.defineProperty(wrap, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(wrap, 'clientHeight', { value: 120, configurable: true });
+    Object.defineProperty(wrap, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    const canvas = wrapper.find('[data-testid="swimlane-canvas"]');
+    Object.defineProperty(canvas.element, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    await wrapper.setProps({ model: { ...model } });
+    await fireAllDeviceRo();
+    const y = 40 + COUNTER_LANE_HEIGHT / 2;
+    await canvas.trigger('pointermove', { clientX: 180, clientY: y, pointerId: 1 });
+    const tip = wrapper.emitted('counter-hover')!.at(-1)![0] as { title?: string } | null;
+    expect(tip?.title).toBe('AIC');
+    wrapper.unmount();
+  });
+
+  it('PR-CANVAS-131: idle event hover does not repaint when no occupancy lift is active', async () => {
+    const model = {
+      minTime: 0,
+      maxTime: 20_000,
+      processes: [
+        {
+          id: 'p',
+          name: 'Pipe',
+          threads: [
+            {
+              id: 't-scalar',
+              name: 'SCALAR',
+              events: [{ id: 'e-scalar', name: 'op', startTime: 0, duration: 4_000 }],
+            },
+          ],
+        },
+      ],
+    };
+    const wrapper = mount(SwimlaneCanvas, {
+      props: {
+        ...nullProps,
+        model,
+        view: { startTime: 0, endTime: 20_000, scrollY: 0 },
+        preferRenderer: 'canvas' as const,
+      },
+      attachTo: document.body,
+    });
+    const wrap = wrapper.find('[data-testid="swimlane"]').element as HTMLElement;
+    Object.defineProperty(wrap, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(wrap, 'clientHeight', { value: 120, configurable: true });
+    Object.defineProperty(wrap, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    const canvas = wrapper.find('[data-testid="swimlane-canvas"]');
+    Object.defineProperty(canvas.element, 'getBoundingClientRect', {
+      value: () => ({ left: 0, top: 0, width: 400, height: 120, right: 400, bottom: 120 }),
+    });
+    await wrapper.setProps({ model: { ...model } });
+    await fireAllDeviceRo();
+    const y = 40 + LANE_HEIGHT / 2;
+    await canvas.trigger('pointermove', { clientX: 80, clientY: y, pointerId: 1 });
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const renderSpy = vi.spyOn(CanvasSwimlaneRenderer.prototype, 'render');
+    await canvas.trigger('pointermove', { clientX: 96, clientY: y, pointerId: 1 });
+    await canvas.trigger('pointermove', { clientX: 112, clientY: y, pointerId: 1 });
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(renderSpy).not.toHaveBeenCalled();
+    renderSpy.mockRestore();
     wrapper.unmount();
   });
 

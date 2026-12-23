@@ -29,7 +29,7 @@ counterUtilizationFraction(thread, minTime, maxTime): number | undefined
 
 **Counter utilization fraction.** `counterUtilizationFraction` returns a 0–1 fraction for gutter `barWidth` when the leaf has `counter` and a ratio key: time-weighted mean scaled to percent (`yMax ≤ 1` → treat as 0–1 fraction ×100; else already-percent), then `/100`, clamped 0–1. Absolute counters → `undefined` (no bar).
 
-**AICore coverage plateaus ([UI-66](../../docs/context/decisions/UI.md) / [DATA-60](../../docs/context/decisions/DATA.md)).** Emulate AICore utilization leaves reuse CounterTrack paint with a synthetic two-point plateau, but leaf names (`AIC` / `AIV0` / `AIV1`) are **not** ratio keys, so `counterUtilizationFraction` stays `undefined`. Do not treat that as missing paint — timeline bar height is the coverage SSOT. A time-weighted mean of the plateau over the full model span would dilute coverage % and is **not** the intended gutter number.
+**AICore occupancy bars ([UI-66](../../docs/context/decisions/UI.md) / [DATA-60](../../docs/context/decisions/DATA.md)).** Emulate AICore occupancy paints thin start/end bars on the `CoreN` lane, including while that Core folder is expanded. Bar height is not coverage %. Core folders are not ratio keys, so `counterUtilizationFraction` stays `undefined`. Do not invent a gutter coverage stamp from occupancy spans. The occupancy tip title is the Core name.
 
 ## Acceptance Criteria
 
