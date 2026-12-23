@@ -27,7 +27,7 @@ const ACTIVE_TAGS = new Set([
 const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json', '.js', '.mjs']);
 const PINNED_TAILWIND = join(ROOT, 'docs/ui/source/1230/_shared/tailwind-play.js');
 const URL_ATTRS = new Set([
-  'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction',
+  'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction', 'ping',
 ]);
 
 export function unescapeHtml(text) {
@@ -60,12 +60,18 @@ function namespaceForTag(parentNs, localTag) {
   return parentNs;
 }
 
+function isForeignNamespace(stack) {
+  const ns = parentNamespace(stack);
+  return ns === 'svg' || ns === 'math';
+}
+
 const HTML_BREAKOUT_TAGS = new Set([
   'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em',
-  'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing',
+  'embed', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing',
   'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike',
   'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var',
 ]);
+const HTML_FONT_BREAKOUT_ATTRS = new Set(['color', 'face', 'size']);
 
 function isHtmlIntegrationPoint(ns, localTag, attrs) {
   if (ns === 'svg') {
@@ -81,8 +87,12 @@ function isHtmlIntegrationPoint(ns, localTag, attrs) {
     || localTag === 'ms' || localTag === 'mtext';
 }
 
-function popForeignForHtmlBreakout(stack, localTag) {
-  if (!HTML_BREAKOUT_TAGS.has(localTag)) return;
+function popForeignForHtmlBreakout(stack, localTag, attrs = []) {
+  if (localTag === 'font') {
+    if (!attrs.some(({ name }) => HTML_FONT_BREAKOUT_ATTRS.has(name))) return;
+  } else if (!HTML_BREAKOUT_TAGS.has(localTag)) {
+    return;
+  }
   while (stack.length) {
     const top = stack[stack.length - 1];
     if (top.ns === 'html' || top.htmlChildren) break;
@@ -123,7 +133,7 @@ export function checkHtmlWellFormed(html) {
       i = end;
       continue;
     }
-    if (html.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
+    if (html.startsWith('<![CDATA[', lt) && isForeignNamespace(stack)) {
       const end = html.indexOf(']]>', lt + 9);
       if (end < 0) return `unterminated CDATA at line ${lineOf(html, lt)}`;
       i = end + 3;
@@ -154,9 +164,9 @@ export function checkHtmlWellFormed(html) {
     if (!nameMatch) return `malformed opening tag at line ${lineOf(html, lt)}`;
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(tag);
-    popForeignForHtmlBreakout(stack, localTag);
-    const parentNs = parentNamespace(stack);
     const { attrs } = parseAttributes(html, lt + nameMatch[0].length);
+    popForeignForHtmlBreakout(stack, localTag, attrs);
+    const parentNs = parentNamespace(stack);
     let j = lt + nameMatch[0].length;
     let quote = null;
     while (j < html.length) {
@@ -262,7 +272,7 @@ export function extractHtmlRefs(html) {
       i = end;
       continue;
     }
-    if (html.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
+    if (html.startsWith('<![CDATA[', lt) && isForeignNamespace(stack)) {
       const end = html.indexOf(']]>', lt + 9);
       if (end < 0) break;
       i = end + 3;
@@ -285,9 +295,9 @@ export function extractHtmlRefs(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(tag);
-    popForeignForHtmlBreakout(stack, localTag);
-    const parentNs = parentNamespace(stack);
     const { attrs, end } = parseAttributes(html, lt + nameMatch[0].length);
+    popForeignForHtmlBreakout(stack, localTag, attrs);
+    const parentNs = parentNamespace(stack);
     for (const { name, value } of attrs) {
       if (value == null) continue;
       if (name === 'srcset' || name === 'imagesrcset') {
@@ -417,7 +427,7 @@ export function findActiveHtmlContent(html) {
       i = end;
       continue;
     }
-    if (s.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
+    if (s.startsWith('<![CDATA[', lt) && isForeignNamespace(stack)) {
       const end = s.indexOf(']]>', lt + 9);
       if (end < 0) break;
       i = end + 3;
@@ -455,9 +465,9 @@ export function findActiveHtmlContent(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(nameMatch[1]);
-    popForeignForHtmlBreakout(stack, localTag);
-    const parentNs = parentNamespace(stack);
     const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
+    popForeignForHtmlBreakout(stack, localTag, attrs);
+    const parentNs = parentNamespace(stack);
     const line = lineOf(s, lt);
     if (ACTIVE_TAGS.has(localTag)) {
       errors.push(`disallowed active element <${tag}> at line ${line}`);

@@ -165,6 +165,26 @@ describe('design-import-1230 helpers', () => {
     expect(nested).toContain(`src="${target}"`);
   });
 
+  it('normalizes CSS-escaped function names in style attributes', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = String.raw`<div style="background:u\72 l(assets/a.png)"></div>
+<div style="background-image:\69 mage-set(&quot;assets/a.png&quot; 1x)"></div>
+<div style="background-image:ima\67 e(&quot;assets/a.png&quot;)"></div>`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).not.toContain('assets/a.png');
+    expect(out).toContain(`url(${target})`);
+    expect(out).toContain(`image-set(&quot;${target}&quot; 1x)`);
+    expect(out).toContain(`image(&quot;${target}&quot;)`);
+    const fixed = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<div style="background:u\\72 l(javascript:alert(1))"></div>
+<div style="background-image:\\69 mage-set(&quot;javascript:alert(2)&quot; 1x)"></div>
+</body></html>`, {
+      fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map(),
+    });
+    expect(fixed).not.toMatch(/javascript:/i);
+    expect(findActiveHtmlContent(fixed)).toEqual([]);
+  });
+
   it('rejects obfuscated active schemes and root-relative paths in HTML', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
 <a href="java&#10;script:alert(1)">nl</a>
@@ -1317,6 +1337,32 @@ foo();</script></head><body>
     }
   });
 
+  it('detects WHATWG special-scheme http forms and ping URL attributes', () => {
+    const urls = [
+      'http:127.0.0.1:8123/x',
+      'http:/127.0.0.1:8123/x',
+      'http:\\\\127.0.0.1:8123/x',
+    ];
+    for (const url of urls) {
+      expect(findExternalUrls(`<a href="${url}">x</a>`).length).toBe(1);
+      expect(verifyFindExternalUrls(`<a href="${url}">x</a>`).length).toBe(1);
+      expect(verifyFindExternalUrls(url).length).toBe(1);
+      const fixed = applyHtmlFixes(
+        `<!DOCTYPE html><html><body><a href="${url}" ping="${url}">x</a></body></html>`,
+        { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() },
+      );
+      expect(fixed).not.toContain('127.0.0.1');
+      expect(findExternalUrls(fixed)).toEqual([]);
+    }
+    const pingRefs = extractHtmlRefs('<a ping="https://cdn.example/ping">x</a>');
+    expect(pingRefs).toEqual([{ ref: 'https://cdn.example/ping', kind: 'a ping' }]);
+    const fixedPing = applyHtmlFixes(
+      '<!DOCTYPE html><html><body><a href="#x" ping="/etc/passwd">x</a></body></html>',
+      { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() },
+    );
+    expect(fixedPing).not.toContain('ping=');
+  });
+
   it('reports shared-asset hash mismatches and duplicate content', () => {
     const html = '<!DOCTYPE html><html><body></body></html>';
     const duplicate = Buffer.from('duplicate svg');
@@ -1610,6 +1656,19 @@ foo();</script></head><body>
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('treats SVG font breakout attributes as HTML namespace before CDATA scanning', () => {
+    for (const attr of ['face="x"', 'color="red"', 'size="4"']) {
+      const active = findActiveHtmlContent(
+        `<svg><font ${attr}><![CDATA[x><script>alert(1)</script>]]></font></svg>`,
+      ).join('\n');
+      expect(active).toMatch(/inline script content/);
+    }
+    const cssActive = findActiveHtmlContent(
+      '<svg><font face="x"><![CDATA[x><style>.x{background:url(javascript:alert(1))}</style>]]></font></svg>',
+    ).join('\n');
+    expect(cssActive).toMatch(/active URL in CSS/);
   });
 
   it('rejects active content in referenced SVG assets and raw style end-tag variants', () => {

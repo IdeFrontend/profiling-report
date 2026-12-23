@@ -58,6 +58,82 @@ function decodeCssEscapes(value) {
   return out;
 }
 
+const CSS_FUNCTION_NAMES = new Set([
+  'url', 'image', 'image-set', 'expression',
+  '-webkit-image', '-moz-image', '-webkit-image-set', '-moz-image-set',
+]);
+
+function isCssIdentChar(ch) {
+  return /[A-Za-z0-9_-]/.test(ch) || ch.charCodeAt(0) >= 0x80;
+}
+
+function readCssIdentEnd(s, start) {
+  let i = start;
+  while (i < s.length) {
+    if (isCssIdentChar(s[i])) {
+      i++;
+      continue;
+    }
+    if (s[i] === '\\' && i + 1 < s.length) {
+      const hex = /^[0-9a-f]{1,6}/i.exec(s.slice(i + 1, i + 7));
+      if (hex) {
+        i += 1 + hex[0].length;
+        if (s[i] === '\r' && s[i + 1] === '\n') i += 2;
+        else if (/[ \t\r\n\f]/.test(s[i] ?? '')) i++;
+        continue;
+      }
+      if (!/[\n\r\f]/.test(s[i + 1])) {
+        i += 2;
+        continue;
+      }
+    }
+    break;
+  }
+  return i;
+}
+
+export function normalizeCssFunctionNames(text) {
+  const s = String(text);
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === '@') {
+      const end = readCssIdentEnd(s, i + 1);
+      if (end > i + 1) {
+        const decoded = decodeCssEscapes(s.slice(i + 1, end));
+        if (decoded.toLowerCase() === 'import') {
+          out += `@${decoded}`;
+          i = end;
+          continue;
+        }
+      }
+      out += s[i++];
+      continue;
+    }
+    if (isCssIdentChar(s[i]) || s[i] === '\\') {
+      const end = readCssIdentEnd(s, i);
+      if (end > i) {
+        const raw = s.slice(i, end);
+        const decoded = decodeCssEscapes(raw);
+        if (CSS_FUNCTION_NAMES.has(decoded.toLowerCase())) {
+          let after = end;
+          while (after < s.length && /\s/.test(s[after])) after++;
+          if (s[after] === '(') {
+            out += decoded;
+            i = end;
+            continue;
+          }
+        }
+        out += raw;
+        i = end;
+        continue;
+      }
+    }
+    out += s[i++];
+  }
+  return out;
+}
+
 function decodeRefValue(value) {
   let text = String(value);
   for (let pass = 0; pass < 2; pass++) {
@@ -147,7 +223,7 @@ function findCssFunctionEnd(css, open) {
 }
 
 export function rewriteCssImageSetRefs(text, source, target) {
-  const s = String(text);
+  const s = normalizeCssFunctionNames(text);
   let out = '';
   let last = 0;
   const re = /(?:-webkit-|-moz-)?(?:image-set|image)\s*\(/gi;
@@ -208,24 +284,25 @@ function skipCssTrivia(text, start) {
 }
 
 function rewriteImportRefs(text, source, target) {
+  const s = normalizeCssFunctionNames(text);
   let out = '';
   let last = 0;
   const re = /@import\b/gi;
   let m;
-  while ((m = re.exec(text))) {
-    const valueStart = skipCssTrivia(text, m.index + m[0].length);
-    const quoted = readQuotedValue(text, valueStart);
+  while ((m = re.exec(s))) {
+    const valueStart = skipCssTrivia(s, m.index + m[0].length);
+    const quoted = readQuotedValue(s, valueStart);
     if (!quoted || !refMatches(quoted.value, source)) continue;
-    out += text.slice(last, valueStart) + quoted.openToken + target + quoted.closeToken;
+    out += s.slice(last, valueStart) + quoted.openToken + target + quoted.closeToken;
     last = quoted.end;
     re.lastIndex = quoted.end;
   }
-  out += text.slice(last);
+  out += s.slice(last);
   return out;
 }
 
 function rewriteCssUrlRefs(text, source, target) {
-  const s = String(text);
+  const s = normalizeCssFunctionNames(text);
   let out = '';
   let last = 0;
   const re = /url\s*\(/gi;

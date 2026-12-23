@@ -12,7 +12,9 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
-import { rewriteAssetRefs, rewriteCssImageSetRefs } from './design-asset-refs.mjs';
+import {
+  normalizeCssFunctionNames, rewriteAssetRefs, rewriteCssImageSetRefs,
+} from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
@@ -468,7 +470,7 @@ function maskLineComments(text) {
   return masked;
 }
 
-const HTTP_URL_RE = /\bhttps?:\/\/[^\s"'<>)\\}]+/gi;
+const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]+/gi;
 const FILE_URL_RE = /\bfile:\/\/[^\s"'<>)\\}]+/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
   '(?<![:\\w./-])//(?![/*])'
@@ -964,7 +966,7 @@ function normalizeAssetRef(value) {
 }
 
 const HTML_URL_ATTRS = new Set([
-  'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction',
+  'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction', 'ping',
 ]);
 
 export function parseTagAttributes(html, start) {
@@ -1545,6 +1547,7 @@ function sanitizeCssImports(css) {
 
 function sanitizeCssActive(css, { decode = true } = {}) {
   let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
+  out = normalizeCssFunctionNames(out);
   out = sanitizeCssImports(out);
   out = replaceCssUrlFunctions(out, (inner, full) => (
     isDisallowedUrlValue(cssValueForScan(inner)) ? 'none' : full
@@ -1669,10 +1672,10 @@ function sanitizeHtml(html) {
         if (!decoded || isDisallowedUrlValue(rawHtml) || isDisallowedUrlValue(decoded)) remove = true;
       } else if (attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
-        if (attr.name === 'style' || attr.name === 'class'
-          || /(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
+        const hasCssFunction = /(?:url|(?:-webkit-|-moz-)?image-set|image|expression)\s*\(/i.test(decoded);
+        if (attr.name === 'style' || attr.name === 'class' || hasCssFunction) {
           const cleaned = sanitizeCssActive(decoded, { decode: false });
-          if (cleaned !== decoded) replace = cleaned;
+          if (cleaned !== decoded || (attr.name === 'style' && hasCssFunction)) replace = cleaned;
         }
       }
       if (remove) removals.push({ start: attr.start, end: attr.end });
