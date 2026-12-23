@@ -71,13 +71,13 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
 
 1. Required files exist, are not symlinks, resolve inside the batch, and parse; HTML tags
    balance; JSON parses. Active HTML content (inline script content, unexpected script
-   sources, event handler attributes, `javascript:`/`vbscript:`/`data:text/html` URLs) is
-   rejected.
+   sources, event handler attributes, active processing instructions, and
+   `javascript:`/`vbscript:`/`data:text/html` URLs) is rejected.
 2. Every local HTML and `arkUIDSL.json` reference resolves to an existing file inside the
    batch. Checked references include `src`, `href`, `poster`, `data`, `srcset`/`imagesrcset`
-   (data-URI commas preserved), `style` and `class` CSS `url()`, `<style>` `url()`/`@import`,
-   and JSON `src`/CSS `url()` values. References escaping the batch or traversing symlinks
-   are rejected.
+   (data-URI commas preserved), CSS `url()`, `image-set()`, and `image()` in any attribute
+   (including `style` and `class`), `<style>` `url()`/`@import`, and JSON `src`/CSS `url()`
+   values. References escaping the batch or traversing symlinks are rejected.
 3. No external `http`, `https`, `file`, or protocol-relative URLs remain in HTML, parsed JSON
    values, or referenced text assets after decoding the full HTML5 entity table (including
    semicolonless numeric/legacy named references) and CSS/JS escapes. XML namespace

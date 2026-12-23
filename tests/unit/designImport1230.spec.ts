@@ -652,6 +652,17 @@ xmlns:s="http://www.w3.org/2000/svg">
       { path: 'ui.children[1].styles.backgroundImage', url: 'https://cdn.example/pix/missing' },
       { path: 'ui.children[2].styles.backgroundImage', url: 'https://cdn.example/pix/ok.svg' },
     ]);
+    expect(findJsonExternalUrls('https://evil.example/a.png')).toEqual([
+      { path: '', url: 'https://evil.example/a.png' },
+    ]);
+    expect(findJsonExternalUrls([{ styles: { backgroundImage: 'https://evil.example/b.png' } }], 'ui')).toEqual([
+      { path: 'ui[0].styles.backgroundImage', url: 'https://evil.example/b.png' },
+    ]);
+    const topLevel = cleanJsonExternalUrls('https://evil.example/a.png', () => null);
+    expect(topLevel.value).toBe('');
+    expect(topLevel.changes).toEqual([
+      { path: '', url: 'https://evil.example/a.png', action: 'dropped' },
+    ]);
     const result = cleanJsonExternalUrls(input, (name) => {
       if (name === 'abc.png') return '../_shared/assets/111111111111.png';
       if (name === 'ok.svg') return '../_shared/assets/222222222222.svg';
@@ -844,6 +855,25 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(rewritten).not.toContain('assets/a.png');
   });
 
+  it('rewrites and sanitizes comment-separated @import rules in HTML', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const rewritten = rewriteAssetRefs(
+      '<style>@import/**/"assets/a.png"; @import/* x */ \'assets/a.png\';</style>',
+      'a.png',
+      target,
+    );
+    expect(rewritten).toContain(`@import/**/"${target}"`);
+    expect(rewritten).toContain(`@import/* x */ '${target}'`);
+    expect(rewritten).not.toContain('assets/a.png');
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><head><style>@import/**/"https://cdn.example/x.css";@import/* y */ url('https://cdn.example/y.css');</style></head><body></body></html>`, {
+      fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map(),
+    });
+    expect(out).not.toMatch(/@import/);
+    expect(out).not.toContain('cdn.example');
+    expect(extractHtmlRefs(out).filter((ref) => ref.kind.includes('style'))).toEqual([]);
+    expect(findActiveHtmlContent(out)).toEqual([]);
+  });
+
   it('drops whole unresolved remote srcset candidates without orphan descriptors', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
 <img src="assets/a.png" srcset="https://cdn.example/x 1x, assets/b.png 2x">
@@ -1024,6 +1054,7 @@ xmlns:s="http://www.w3.org/2000/svg">
             { styles: { backgroundImage: '@import &apos;assets/a.png&apos;' } },
             { styles: { backgroundImage: '@import &#000039;assets/a.png&#000039;' } },
             { styles: { backgroundImage: '@im&#112;ort "assets/a.png"' } },
+            { styles: { backgroundImage: '@import/**/"assets/a.png"' } },
           ],
         },
       });
@@ -1043,9 +1074,12 @@ xmlns:s="http://www.w3.org/2000/svg">
       ], { encoding: 'utf8' });
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
       expect(outJson).not.toContain('assets/a.png');
+      expect(outJson).not.toContain('/**/');
       expect(outJson).toContain('../_shared/assets/');
       const parsedJson = JSON.parse(outJson);
       expect(parsedJson.ui.children[4].styles.backgroundImage)
+        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"$/);
+      expect(parsedJson.ui.children[5].styles.backgroundImage)
         .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"$/);
       const verify = verifyBatchStatic(out);
       const screen = verify.results.get('Screen1')!;
@@ -1327,6 +1361,36 @@ foo();</script></head><body>
     }
   });
 
+  it('rejects symlinked _shared directories during shared-asset checks', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-verify-shared-symlink-'));
+    try {
+      const outside = join(work, 'outside');
+      mkdirSync(join(outside, 'assets'), { recursive: true });
+      const payload = Buffer.from('outside shared svg');
+      const hash = createHash('sha1').update(payload).digest('hex').slice(0, 12);
+      writeFileSync(join(outside, 'assets', `${hash}.svg`), payload);
+      const files = {
+        'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+        'Screen1/arkUIDSL.json': '{}',
+        'Screen1/screenshot.png': verifyPng(10, 10),
+      };
+      const symlinkShared = buildBatch(files, { symlinks: { '_shared': outside } });
+      const symlinkAssets = buildBatch(files, {
+        dirs: ['_shared'],
+        symlinks: { '_shared/assets': join(outside, 'assets') },
+      });
+      try {
+        expect(verifyBatchStatic(symlinkShared).globalErrors.join('\n')).toMatch(/symlink/);
+        expect(verifyBatchStatic(symlinkAssets).globalErrors.join('\n')).toMatch(/symlink/);
+      } finally {
+        rmSync(symlinkShared, { recursive: true, force: true });
+        rmSync(symlinkAssets, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('parses data-URI srcset entries without phantom local references', () => {
     const refs = extractHtmlRefs(
       '<img srcset="data:image/png;base64,AAAA 1x, ../_shared/assets/b.png 2x">',
@@ -1517,6 +1581,32 @@ foo();</script></head><body>
     try {
       const res = verifyBatchStatic(root);
       expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/inside MathML <style>/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats <![CDATA[ in HTML namespace as a bogus comment ending at the first >', () => {
+    const html = '<!DOCTYPE html><html><body><![CDATA[x><script>alert(1)</script><style>.x{background:url(javascript:alert(2))}</style></body></html>';
+    expect(checkHtmlWellFormed(html)).toBeNull();
+    expect(extractHtmlRefs('<![CDATA[x><img src="../_shared/assets/a.png">').map((r) => r.ref))
+      .toEqual(['../_shared/assets/a.png']);
+    const active = findActiveHtmlContent(html).join('\n');
+    expect(active).toMatch(/inline script content/);
+    expect(active).toMatch(/active URL in CSS/);
+    const foreign = '<svg><![CDATA[<script>alert(3)</script>]]></svg>';
+    expect(findActiveHtmlContent(foreign)).toEqual([]);
+    expect(extractHtmlRefs('<svg><![CDATA[<img src="../_shared/assets/a.png">]]></svg>')).toEqual([]);
+    const root = buildBatch({
+      'Screen1/index.html': html,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/inline script content/);
+      expect(errors).toMatch(/active URL in CSS/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

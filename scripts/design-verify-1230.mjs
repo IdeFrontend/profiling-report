@@ -123,7 +123,7 @@ export function checkHtmlWellFormed(html) {
       i = end;
       continue;
     }
-    if (html.startsWith('<![CDATA[', lt)) {
+    if (html.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
       const end = html.indexOf(']]>', lt + 9);
       if (end < 0) return `unterminated CDATA at line ${lineOf(html, lt)}`;
       i = end + 3;
@@ -262,7 +262,7 @@ export function extractHtmlRefs(html) {
       i = end;
       continue;
     }
-    if (html.startsWith('<![CDATA[', lt)) {
+    if (html.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
       const end = html.indexOf(']]>', lt + 9);
       if (end < 0) break;
       i = end + 3;
@@ -417,7 +417,7 @@ export function findActiveHtmlContent(html) {
       i = end;
       continue;
     }
-    if (s.startsWith('<![CDATA[', lt)) {
+    if (s.startsWith('<![CDATA[', lt) && parentNamespace(stack) !== 'html') {
       const end = s.indexOf(']]>', lt + 9);
       if (end < 0) break;
       i = end + 3;
@@ -871,16 +871,44 @@ export function verifyBatchStatic(requestedRoot) {
   const sharedDir = join(batchRoot, '_shared', 'assets');
   let sharedDupGroups = 0;
   let sharedHashMismatch = 0;
-  if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
-    globalErrors.push('shared assets directory missing: _shared/assets');
+  let sharedPathError = null;
+  let sharedReal = null;
+  for (const [dir, label] of [[join(batchRoot, '_shared'), '_shared'], [sharedDir, '_shared/assets']]) {
+    let st = null;
+    try {
+      st = lstatSync(dir);
+    } catch {
+      // Missing path is reported below.
+    }
+    if (st?.isSymbolicLink()) {
+      sharedPathError = `shared assets path is a symlink: ${label}`;
+      break;
+    }
+    if (!st || !st.isDirectory()) {
+      sharedPathError = 'shared assets directory missing: _shared/assets';
+      break;
+    }
+  }
+  if (!sharedPathError) {
+    try {
+      sharedReal = realpathSync(sharedDir);
+      if (!sharedReal.startsWith(batchRoot + sep)) {
+        sharedPathError = 'shared assets path escapes batch root';
+      }
+    } catch {
+      sharedPathError = 'shared assets directory missing: _shared/assets';
+    }
+  }
+  if (sharedPathError) {
+    globalErrors.push(sharedPathError);
   } else {
-    const files = walkFiles(sharedDir).sort();
+    const files = walkFiles(sharedReal).sort();
     const byHash = new Map();
     const mismatches = [];
     for (const file of files) {
       const data = readFileSync(file);
       const hash = createHash('sha1').update(data).digest('hex');
-      const rel = relative(sharedDir, file);
+      const rel = relative(sharedReal, file);
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(rel);
       const ext = extname(rel).toLowerCase();

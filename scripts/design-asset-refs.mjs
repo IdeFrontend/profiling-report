@@ -189,16 +189,34 @@ export function rewriteCssImageSetRefs(text, source, target) {
   return out;
 }
 
+function skipCssTrivia(text, start) {
+  let i = start;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) {
+      i++;
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end < 0) return text.length;
+      i = end + 2;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
 function rewriteImportRefs(text, source, target) {
   let out = '';
   let last = 0;
-  const re = /@import\s*/gi;
+  const re = /@import\b/gi;
   let m;
   while ((m = re.exec(text))) {
-    const valueStart = m.index + m[0].length;
+    const valueStart = skipCssTrivia(text, m.index + m[0].length);
     const quoted = readQuotedValue(text, valueStart);
     if (!quoted || !refMatches(quoted.value, source)) continue;
-    out += text.slice(last, m.index) + m[0] + quoted.openToken + target + quoted.closeToken;
+    out += text.slice(last, valueStart) + quoted.openToken + target + quoted.closeToken;
     last = quoted.end;
     re.lastIndex = quoted.end;
   }

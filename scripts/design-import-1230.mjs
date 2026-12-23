@@ -1123,7 +1123,7 @@ function rewriteJsonCssRefs(text, refMap) {
     if (target) addEdit(start, end + 1, target, false);
     urlRe.lastIndex = end + 1;
   }
-  for (const match of decoded.matchAll(/@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+  for (const match of decoded.matchAll(/@import(?:\s|\/\*[\s\S]*?\*\/)*(?:"([^"]*)"|'([^']*)')/gi)) {
     const target = refMap.get(normalizeAssetRef((match[1] ?? match[2] ?? '').trim()));
     if (target) addEdit(match.index, match.index + match[0].length, target, true);
   }
@@ -1160,18 +1160,19 @@ function rewriteJsonSrc(value, refMap) {
 export function findJsonExternalUrls(value, basePath = '') {
   const found = [];
   const walk = (node, path) => {
+    if (typeof node === 'string') {
+      for (const url of findExternalUrls(node)) {
+        found.push({ path, url });
+      }
+      return;
+    }
     if (Array.isArray(node)) {
       node.forEach((item, index) => walk(item, `${path}[${index}]`));
-    } else if (node && typeof node === 'object') {
+      return;
+    }
+    if (node && typeof node === 'object') {
       for (const [key, item] of Object.entries(node)) {
-        const childPath = path ? `${path}.${key}` : key;
-        if (typeof item === 'string') {
-          for (const url of findExternalUrls(item)) {
-            found.push({ path: childPath, url });
-          }
-        } else {
-          walk(item, childPath);
-        }
+        walk(item, path ? `${path}.${key}` : key);
       }
     }
   };
@@ -1737,7 +1738,7 @@ export function applyHtmlFixes(html, {
   };
   // Drop external CSS @import rules before generic url() handling.
   out = out.replace(
-    /@import\s*(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
+    /@import(?:\s|\/\*[\s\S]*?\*\/)*(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
     (rule) => (findExternalUrls(rule).length ? '' : rule),
   );
   // Remote <img> tags: rewrite to a local shared asset or drop the tag.
