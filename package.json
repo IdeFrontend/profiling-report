@@ -40,7 +40,7 @@
     "typecheck": "vue-tsc -p tsconfig.lib.json --noEmit && vue-tsc -p tsconfig.app.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage tests/unit/counterHoverMarkers.spec.ts tests/unit/detailValue.spec.ts",
     "test:scaffold": "vitest run tests/unit/scaffold.spec.ts src/ui/ProfilingReport/ProfilingReport.spec.ts",
     "test:feature": "vitest run --exclude tests/unit/scaffold.spec.ts --exclude src/ui/ProfilingReport/ProfilingReport.spec.ts",
     "test:watch": "vitest",
