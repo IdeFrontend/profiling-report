@@ -28,6 +28,7 @@ import {
   unescapeHtml,
 } from '../../scripts/design-import-1230.mjs';
 import {
+  checkHtmlWellFormed,
   extractHtmlRefs,
   findActiveHtmlContent,
   findExternalUrls as verifyFindExternalUrls,
@@ -140,6 +141,16 @@ describe('design-import-1230 helpers', () => {
     expect(out).toContain(`&quot;${target}&quot;`);
   });
 
+  it('rewrites quoted CSS URLs whose filenames contain parentheses', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<div style='background:url("assets/a(1).png")'></div>
+<style>.x{background:url("assets/a(1).png")}</style>`;
+    const out = rewriteAssetRefs(html, 'a(1).png', target);
+    expect(out).not.toContain('assets/a(1).png');
+    expect(out).toContain(`url("${target}")`);
+    expect(out).toContain(`style='background:url("${target}")'`);
+  });
+
   it('rewrites CSS-escaped, dot-relative, and nested asset references', () => {
     const target = '../_shared/assets/111111111111.png';
     const out = rewriteAssetRefs(`<div style="background:url(assets\\2f a.png)"></div>
@@ -187,7 +198,7 @@ describe('design-import-1230 helpers', () => {
   });
 
   it('neutralizes entity-encoded and foreign-content style payloads', () => {
-    const fonts = { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() };
+    const fonts = { fonts: new Map(), missingFonts: new Set<string>(), sharedFonts: new Map() };
     const htmlOut = applyHtmlFixes(`<!DOCTYPE html><html><body>
 <style>&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;/style&gt;</style>
 <svg><style><script>alert(2)</script></style><style/><script>alert(3)</script></style></svg>
@@ -217,6 +228,18 @@ describe('design-import-1230 helpers', () => {
     expect(output).not.toContain('<script');
     expect(output).not.toMatch(/\son[a-z]+=/i);
     expect(output).toContain('xmlns="&#104;ttp://www.w3.org/2000/svg"');
+  });
+
+  it('sanitizes SVG CSS URLs in generic attributes and rejects them in the verifier', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<svg><rect fill="url(javascript:alert(1))" width="1" height="1"/></svg>
+</body></html>`, { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() });
+    expect(out).not.toMatch(/javascript:/i);
+    expect(findActiveHtmlContent(out)).toEqual([]);
+    expect(findActiveHtmlContent('<svg><rect fill="url(javascript:alert(1))"/></svg>').join('\n'))
+      .toMatch(/active URL in CSS/);
+    expect(findActiveHtmlContent('<svg><rect fill="url(&#106;avascript:alert(1))"/></svg>').join('\n'))
+      .toMatch(/active URL in CSS/);
   });
 
   it('escapes re-serialized style and class values and removes entity-quoted active CSS', () => {
@@ -744,6 +767,10 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(isDisallowedUrlValue('../outside.png')).toBe(true);
     expect(isDisallowedUrlValue('%2e%2e/%2e%2e/outside.png')).toBe(true);
     expect(isDisallowedUrlValue('..\\..\\outside.png')).toBe(true);
+    expect(isDisallowedUrlValue('%2f/evil.png')).toBe(true);
+    expect(isDisallowedUrlValue('&#x2f;/evil.png')).toBe(true);
+    expect(isDisallowedUrlValue('%3f/../../../etc/passwd')).toBe(true);
+    expect(isDisallowedUrlValue('%23/../../../etc/passwd')).toBe(true);
     expect(isDisallowedUrlValue('../_shared/assets/a.png')).toBe(false);
     expect(isDisallowedUrlValue('assets/a.png')).toBe(false);
 
@@ -760,6 +787,16 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(htmlOut).not.toContain('outside.html');
     expect(htmlOut).not.toContain('outside.png');
     expect(htmlOut).toContain('background:none');
+
+    const encodedOut = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<a href="%2f/evil.png">a</a>
+<img src="&#x2f;/evil.png">
+<a href="%3f/../../../etc/passwd">b</a>
+<a href="%23/../../../etc/passwd">c</a>
+</body></html>`, { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() });
+    expect(encodedOut).not.toContain('evil.png');
+    expect(encodedOut).not.toContain('/etc/passwd');
+    expect(encodedOut).not.toContain('passwd');
 
     const svgOut = neutralizeSvgExternalUrls(
       '<svg xmlns="http://www.w3.org/2000/svg"><image href="../../outside.png"/><rect style="fill:url(../../outside.png)"/></svg>',
@@ -1164,6 +1201,24 @@ describe('design-verify-1230', () => {
     expect(names).toContain('//cdn.example/x.png');
   });
 
+  it('reports missing direct asset paths in non-src JSON string properties', () => {
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        styles: { backgroundImage: 'assets/missing.png' },
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.missing).toBe(1);
+      expect(r.errors.join('\n')).toContain('missing.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('reports missing local CSS, font, script, and image references', () => {
     const root = buildBatch({
       'Screen1/index.html': `<!DOCTYPE html><html><head>
@@ -1435,6 +1490,33 @@ foo();</script></head><body>
     try {
       const res = verifyBatchStatic(root);
       expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/inline script|mismatched/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats self-closing HTML style as raw text and rejects MathML style breakout', () => {
+    expect(checkHtmlWellFormed('<style/>.x{}</style>')).toBeNull();
+    const active = findActiveHtmlContent(
+      '<style/>.x{background:url(javascript:alert(1))}</style><script>alert(2)</script>',
+    ).join('\n');
+    expect(active).toMatch(/active URL in CSS/);
+    expect(active).toMatch(/inline script content/);
+    const refs = extractHtmlRefs(
+      '<style/>.x{background:url("assets/a(1).png")}</style><img src="assets/b.png">',
+    );
+    expect(refs.map((r) => r.ref)).toEqual(['assets/a(1).png', 'assets/b.png']);
+    const math = `<math><style><img src="data:image/png;base64,iVBORw0KGgo=" onerror="document.title='pwn'"></style></math>`;
+    expect(findActiveHtmlContent(math).join('\n'))
+      .toMatch(/disallowed <img> with event handler inside MathML <style>/);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body>${math}</body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/inside MathML <style>/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

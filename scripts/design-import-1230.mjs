@@ -1405,21 +1405,26 @@ function decodePercentRepeated(value) {
 }
 
 function hasDisallowedRelativePath(value) {
-  const path = decodePercentRepeated(value).split(/[?#]/, 1)[0];
-  if (path.includes('\\')) return true;
+  const rawPath = String(value).split(/[?#]/, 1)[0];
+  const path = decodePercentRepeated(rawPath);
+  if (path.startsWith('/') || path.startsWith('\\') || path.includes('\\')) return true;
   const parts = path.split('/').filter((part) => part !== '.' && part !== '');
   if (parts.filter((part) => part === '..').length > 1) return true;
   return parts[0] === '..' && parts[1] !== '_shared';
 }
 
+function normalizeUrlEntityForScan(value) {
+  return removeAsciiTabsNewlines(trimC0Space(decodeHtmlEntities(String(value))));
+}
+
 export function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
-  const raw = trimC0Space(String(value));
-  if (raw.startsWith('/') || raw.includes('\\')) return true;
-  const v = normalizeUrlForScan(value);
+  const v = normalizeUrlEntityForScan(value);
   if (!v || v.startsWith('#')) return false;
+  if (hasDisallowedRelativePath(v)) return true;
   if (allowDataImage && RASTER_DATA_IMAGE_RE.test(v)) return false;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return true;
-  return hasDisallowedRelativePath(v);
+  const decoded = normalizeUrlForScan(decodePercentRepeated(v));
+  if (/^[a-z][a-z0-9+.-]*:/i.test(decoded)) return true;
+  return false;
 }
 
 function isDisallowedCssImageUrl(value) {
@@ -1647,10 +1652,13 @@ function sanitizeHtml(html) {
         const decoded = decodeForScan(attr.rawValue).trim();
         const rawHtml = unescapeHtml(attr.rawValue);
         if (!decoded || isDisallowedUrlValue(rawHtml) || isDisallowedUrlValue(decoded)) remove = true;
-      } else if ((attr.name === 'style' || attr.name === 'class') && attr.rawValue != null) {
+      } else if (attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
-        const cleaned = sanitizeCssActive(decoded, { decode: false });
-        if (cleaned !== decoded) replace = cleaned;
+        if (attr.name === 'style' || attr.name === 'class'
+          || /(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
+          const cleaned = sanitizeCssActive(decoded, { decode: false });
+          if (cleaned !== decoded) replace = cleaned;
+        }
       }
       if (remove) removals.push({ start: attr.start, end: attr.end });
       else if (replace != null) {

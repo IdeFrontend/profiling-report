@@ -48,6 +48,68 @@ function trimC0Space(value) {
   return value.slice(start, end);
 }
 
+function parentNamespace(stack) {
+  const top = stack[stack.length - 1];
+  if (!top) return 'html';
+  return top.htmlChildren ? 'html' : top.ns;
+}
+
+function namespaceForTag(parentNs, localTag) {
+  if (localTag === 'svg') return 'svg';
+  if (localTag === 'math') return 'math';
+  return parentNs;
+}
+
+const HTML_BREAKOUT_TAGS = new Set([
+  'b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em',
+  'embed', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing',
+  'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strong', 'strike',
+  'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var',
+]);
+
+function isHtmlIntegrationPoint(ns, localTag, attrs) {
+  if (ns === 'svg') {
+    return localTag === 'foreignobject' || localTag === 'desc' || localTag === 'title';
+  }
+  if (ns !== 'math') return false;
+  if (localTag === 'annotation-xml') {
+    const attr = attrs.find((item) => item.name === 'encoding');
+    const encoding = attr && attr.value != null ? decodeForScan(attr.value).trim().toLowerCase() : '';
+    return encoding === 'text/html' || encoding === 'application/xhtml+xml';
+  }
+  return localTag === 'mi' || localTag === 'mo' || localTag === 'mn'
+    || localTag === 'ms' || localTag === 'mtext';
+}
+
+function popForeignForHtmlBreakout(stack, localTag) {
+  if (!HTML_BREAKOUT_TAGS.has(localTag)) return;
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top.ns === 'html' || top.htmlChildren) break;
+    stack.pop();
+  }
+}
+
+function pushContext(stack, tag, localTag, attrs, selfClosing) {
+  if (selfClosing || VOID_TAGS.has(localTag)) return;
+  const parentNs = parentNamespace(stack);
+  const ns = namespaceForTag(parentNs, localTag);
+  stack.push({
+    tag,
+    ns,
+    htmlChildren: isHtmlIntegrationPoint(ns, localTag, attrs),
+  });
+}
+
+function popContext(stack, localTag) {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (htmlLocalName(stack[i].tag) === localTag) {
+      stack.length = i;
+      return;
+    }
+  }
+}
+
 // Balanced-tag check for the stock export HTML. Returns an error string or null.
 export function checkHtmlWellFormed(html) {
   const stack = [];
@@ -91,6 +153,10 @@ export function checkHtmlWellFormed(html) {
     const nameMatch = /^<([A-Za-z][\w:.-]*)/.exec(html.slice(lt));
     if (!nameMatch) return `malformed opening tag at line ${lineOf(html, lt)}`;
     const tag = nameMatch[1].toLowerCase();
+    const localTag = htmlLocalName(tag);
+    popForeignForHtmlBreakout(stack, localTag);
+    const parentNs = parentNamespace(stack);
+    const { attrs } = parseAttributes(html, lt + nameMatch[0].length);
     let j = lt + nameMatch[0].length;
     let quote = null;
     while (j < html.length) {
@@ -108,20 +174,30 @@ export function checkHtmlWellFormed(html) {
     const selfClosing = /\/\s*$/.test(html.slice(lt, j));
     i = j + 1;
     if (RAW_TAGS.has(tag)) {
-      if (tag === 'style' && selfClosing) continue;
+      if (tag === 'style' && selfClosing && parentNs !== 'html') continue;
       const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(i);
       const close = closeRe.exec(rest);
       if (!close) return `unclosed <${tag}> at line ${lineOf(html, lt)}`;
-      if (tag === 'style' && stack.some((item) => htmlLocalName(item.tag) === 'svg')) {
-        const err = svgStyleErrors(rest.slice(0, close.index), lineOf(html, lt))[0];
+      if (tag === 'style') {
+        const err = styleMarkupErrors(
+          rest.slice(0, close.index),
+          lineOf(html, lt),
+          parentNs === 'svg' ? 'svg' : parentNs === 'math' ? 'math' : 'html',
+        )[0];
         if (err) return err;
       }
       i += close.index + close[0].length;
       continue;
     }
-    if (!selfClosing && !VOID_TAGS.has(tag)) {
-      stack.push({ tag, line: lineOf(html, lt) });
+    if (!selfClosing && !VOID_TAGS.has(localTag)) {
+      const ns = namespaceForTag(parentNs, localTag);
+      stack.push({
+        tag,
+        line: lineOf(html, lt),
+        ns,
+        htmlChildren: isHtmlIntegrationPoint(ns, localTag, attrs),
+      });
     }
   }
   if (stack.length) {
@@ -172,6 +248,7 @@ function extractCssRefs(css, kind, addRef) {
 
 export function extractHtmlRefs(html) {
   const refs = [];
+  const stack = [];
   const addRef = (raw, kind) => {
     refs.push({ ref: unescapeHtml(raw).trim(), kind });
   };
@@ -192,6 +269,10 @@ export function extractHtmlRefs(html) {
       continue;
     }
     if (html[lt + 1] === '!' || html[lt + 1] === '?' || html[lt + 1] === '/') {
+      if (html[lt + 1] === '/') {
+        const closeName = /^<\/([^\s/>="']+)/.exec(html.slice(lt));
+        if (closeName) popContext(stack, htmlLocalName(closeName[1]));
+      }
       const end = html.indexOf('>', lt + 2);
       if (end < 0) break;
       i = end + 1;
@@ -203,6 +284,9 @@ export function extractHtmlRefs(html) {
       continue;
     }
     const tag = nameMatch[1].toLowerCase();
+    const localTag = htmlLocalName(tag);
+    popForeignForHtmlBreakout(stack, localTag);
+    const parentNs = parentNamespace(stack);
     const { attrs, end } = parseAttributes(html, lt + nameMatch[0].length);
     for (const { name, value } of attrs) {
       if (value == null) continue;
@@ -221,7 +305,7 @@ export function extractHtmlRefs(html) {
     if (next < html.length && html[next] === '>') next++;
     const selfClosing = /\/\s*>$/.test(html.slice(lt, next));
     if (RAW_TAGS.has(tag)) {
-      if (tag === 'style' && selfClosing) {
+      if (tag === 'style' && selfClosing && parentNs !== 'html') {
         i = next;
         continue;
       }
@@ -234,10 +318,29 @@ export function extractHtmlRefs(html) {
       }
       i = next + close.index + close[0].length;
     } else {
+      pushContext(stack, tag, localTag, attrs, selfClosing);
       i = next;
     }
   }
   return refs;
+}
+
+function directJsonAssetPath(value) {
+  if (typeof value !== 'string') return null;
+  let ref = decodeForScan(value).trim();
+  ref = ref.split(/[?#]/, 1)[0];
+  try {
+    ref = decodeURIComponent(ref);
+  } catch {
+    // Keep malformed percent sequences unchanged.
+  }
+  ref = ref.replace(/^(?:\.\/)+/, '');
+  if (!ref.startsWith('assets/')) return null;
+  const rest = ref.slice('assets/'.length);
+  if (!rest || rest.includes('\\')) return null;
+  const parts = rest.split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) return null;
+  return `assets/${parts.join('/')}`;
 }
 
 export function extractJsonSrcRefs(value, out = []) {
@@ -247,9 +350,13 @@ export function extractJsonSrcRefs(value, out = []) {
   }
   if (value && typeof value === 'object') {
     for (const [key, val] of Object.entries(value)) {
-      if (key === 'src' && typeof val === 'string') {
-        out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
-      } else if (typeof val === 'string') {
+      if (typeof val === 'string') {
+        if (key === 'src') {
+          out.push({ ref: val.trim(), kind: 'arkUIDSL src' });
+        } else {
+          const direct = directJsonAssetPath(val);
+          if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
+        }
         extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
           out.push({ ref: raw.trim(), kind });
         });
@@ -261,16 +368,17 @@ export function extractJsonSrcRefs(value, out = []) {
   return out;
 }
 
-function svgStyleErrors(css, atLine) {
+function styleMarkupErrors(css, atLine, context = 'html') {
   const s = String(css);
   const errors = [];
+  const where = context === 'svg' ? 'inside SVG <style>' : context === 'math' ? 'inside MathML <style>' : 'inside <style>';
   for (const match of s.matchAll(/<\/?([A-Za-z][\w:.-]*)(?=[\s/>])[^>]*>/g)) {
     const name = match[1].toLowerCase();
     const hasHandler = /\bon[a-z]+\s*=/i.test(match[0]);
-    errors.push(`${name === 'script' ? 'active ' : ''}disallowed <${name}>${hasHandler ? ' with event handler' : ''} inside SVG <style> at line ${atLine}`);
+    errors.push(`${name === 'script' ? 'active ' : ''}disallowed <${name}>${hasHandler ? ' with event handler' : ''} ${where} at line ${atLine}`);
   }
   if (!errors.length && /\bon[a-z]+\s*=/i.test(s)) {
-    errors.push(`disallowed event handler inside SVG <style> at line ${atLine}`);
+    errors.push(`disallowed event handler ${where} at line ${atLine}`);
   }
   return errors;
 }
@@ -296,7 +404,7 @@ function activeCssErrors(css, atLine) {
 export function findActiveHtmlContent(html) {
   const s = String(html);
   const errors = [];
-  let svgDepth = 0;
+  const stack = [];
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
@@ -316,7 +424,7 @@ export function findActiveHtmlContent(html) {
     if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
       if (s[lt + 1] === '/') {
         const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
-        if (closeName && htmlLocalName(closeName[1]) === 'svg' && svgDepth > 0) svgDepth--;
+        if (closeName) popContext(stack, htmlLocalName(closeName[1]));
       }
       const end = s.indexOf('>', lt + 2);
       if (end < 0) break;
@@ -330,6 +438,8 @@ export function findActiveHtmlContent(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(nameMatch[1]);
+    popForeignForHtmlBreakout(stack, localTag);
+    const parentNs = parentNamespace(stack);
     const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
     const line = lineOf(s, lt);
     if (ACTIVE_TAGS.has(localTag)) {
@@ -360,14 +470,15 @@ export function findActiveHtmlContent(html) {
       if (tag === 'meta' && name === 'http-equiv' && /^\s*refresh\s*$/i.test(decoded)) {
         errors.push(`disallowed meta refresh at line ${line}`);
       }
-      if (name === 'style') {
+      const isCss = name === 'style' || name === 'class'
+        || /(?:^|[^\w-])(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(|expression\s*\(/i.test(normalizeCssForScan(decoded));
+      if (isCss) {
         for (const err of activeCssErrors(decoded, line)) errors.push(err);
       }
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
     const selfClosing = /\/\s*>$/.test(s.slice(lt, next));
-    if (localTag === 'svg' && !selfClosing) svgDepth++;
     if (localTag === 'script') {
       const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
@@ -382,7 +493,7 @@ export function findActiveHtmlContent(html) {
       }
       i = close ? next + close.index + close[0].length : s.length;
     } else if (localTag === 'style') {
-      if (selfClosing) {
+      if (selfClosing && parentNs !== 'html') {
         i = next;
         continue;
       }
@@ -391,11 +502,11 @@ export function findActiveHtmlContent(html) {
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
       for (const err of activeCssErrors(content, line)) errors.push(err);
-      if (svgDepth > 0) {
-        for (const err of svgStyleErrors(content, line)) errors.push(err);
-      }
+      const context = parentNs === 'svg' ? 'svg' : parentNs === 'math' ? 'math' : 'html';
+      for (const err of styleMarkupErrors(content, line, context)) errors.push(err);
       i = close ? next + close.index + close[0].length : s.length;
     } else {
+      pushContext(stack, tag, localTag, attrs, selfClosing);
       i = next;
     }
   }

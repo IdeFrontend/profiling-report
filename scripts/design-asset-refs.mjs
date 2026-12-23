@@ -206,20 +206,40 @@ function rewriteImportRefs(text, source, target) {
   return out;
 }
 
+function rewriteCssUrlRefs(text, source, target) {
+  const s = String(text);
+  let out = '';
+  let last = 0;
+  const re = /url\s*\(/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    const start = m.index;
+    if (start > 0 && /[\w-]/.test(s[start - 1])) continue;
+    const open = start + m[0].length - 1;
+    const end = findCssFunctionEnd(s, open);
+    if (end < 0) break;
+    const trimmed = s.slice(open + 1, end).trim();
+    const quoted = readQuotedValue(trimmed, 0);
+    let replacement = s.slice(start, end + 1);
+    if (quoted && quoted.end === trimmed.length) {
+      if (refMatches(quoted.value, source)) {
+        replacement = `url(${quoted.openToken}${target}${quoted.closeToken})`;
+      }
+    } else if (refMatches(trimmed, source)) {
+      replacement = `url(${target})`;
+    }
+    out += s.slice(last, start) + replacement;
+    last = end + 1;
+    re.lastIndex = end + 1;
+  }
+  return out + s.slice(last);
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
   let out = String(text);
 
-  out = out.replace(/url\(\s*([\s\S]*?)\s*\)/gi, (full, inner) => {
-    const trimmed = inner.trim();
-    const quoted = readQuotedValue(trimmed, 0);
-    if (quoted && quoted.end === trimmed.length) {
-      if (!refMatches(quoted.value, source)) return full;
-      return `url(${quoted.openToken}${target}${quoted.closeToken})`;
-    }
-    if (!refMatches(trimmed, source)) return full;
-    return `url(${target})`;
-  });
+  out = rewriteCssUrlRefs(out, source, target);
 
   out = rewriteImportRefs(out, source, target);
 
