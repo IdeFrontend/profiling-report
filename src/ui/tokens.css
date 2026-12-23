@@ -162,6 +162,8 @@
   --pr-lane-fill: #1f1f1f;
   --pr-lane-hover: #363636;
   --pr-lane-divider: #3a3a3a;
+  /* OverviewCharts / CounterTrack hover sample outline, hold ring, stem. */
+  --pr-counter-marker: #ffffff;
   --pr-card-header-fill: #2a2a2a;
   --pr-card-header-hover: #323232;
   --pr-card-header-text: #e6e6e6;
@@ -325,6 +327,8 @@
   --pr-lane-fill: #f3f3f3;
   --pr-lane-hover: #ffffff;
   --pr-lane-divider: rgba(0, 0, 0, 0.04);
+  /* Dark ink: white marker chrome vanishes on F3 / white hover lanes. */
+  --pr-counter-marker: #191919;
   /* Card / PipeTrace strip — 1230 顶部 is white; hover uses F3. */
   --pr-card-header-fill: #ffffff;
   --pr-card-header-hover: #f3f3f3;
@@ -537,9 +541,9 @@
 
 /**
  * Dark chrome `<select>` pill — shared by the memory CSV / summary PIPE block
- * switchers and Source-tab view controls (`SourceView`) so native-arrow / radius
- * cannot drift. `appearance: none` + the inline chevron keep the OS arrow out.
- * Global because those components are `<style scoped>`.
+ * switchers so native-arrow / radius cannot drift. `appearance: none` + the
+ * inline chevron keep the OS arrow out. Source pills reuse the box and paint
+ * their own stroke chevron. Global because those components are `<style scoped>`.
  */
 .pr-block-pill {
   appearance: none;

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createViewState } from '../../src/domain/viewState';
@@ -204,6 +206,22 @@ describe('OverviewCharts', () => {
 
     wrap.unmount();
     cleanupTeleport();
+  });
+
+  it('PR-OV-006: light theme marker chrome uses dark contrast token', () => {
+    const tokens = readFileSync(join(process.cwd(), 'src/ui/tokens.css'), 'utf8');
+    const darkBlock = tokens.slice(0, tokens.indexOf(".pr-root[data-theme='light']"));
+    const lightBlock = tokens.slice(tokens.indexOf(".pr-root[data-theme='light']"));
+    expect(darkBlock).toMatch(/--pr-counter-marker:\s*#ffffff/i);
+    expect(lightBlock).toMatch(/--pr-counter-marker:\s*#191919/i);
+    const vue = readFileSync(
+      join(process.cwd(), 'src/ui/TimelineView/OverviewCharts/OverviewCharts.vue'),
+      'utf8',
+    );
+    expect(vue).toMatch(/border-color:\s*var\(--pr-counter-marker/);
+    expect(vue).toMatch(/border-top-color:\s*var\(--pr-counter-marker/);
+    expect(vue).toMatch(/box-shadow:\s*0 0 0 1px var\(--pr-counter-marker/);
+    expect(vue).not.toMatch(/box-shadow:\s*0 0 0 1px #fff/i);
   });
 
   it('PR-OV-006: value-dot at v=0 uses fixed paint coords (not clipped by overview)', async () => {

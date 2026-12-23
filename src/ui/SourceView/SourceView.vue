@@ -13,7 +13,6 @@ import ToolbarSearch from '../ReportToolbar/ToolbarSearch.vue';
 import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
 import asmEmptyImage from './assets/835_462.png';
 import sourceEmptyImage from './assets/835_370.png';
-import importIcon from './assets/835_5.svg';
 import incompleteIcon from './assets/840_358.svg';
 import incompleteCloseIcon from './assets/840_363.svg';
 import AsmTablePane from './AsmTablePane.vue';
@@ -1013,10 +1012,9 @@ onBeforeUnmount(() => {
             :title="t('sourceImport', locale)"
             @click="emit('pick-workspace')"
           >
-            <img
-              :src="importIcon"
-              alt=""
+            <span
               class="pr-source-view__workspace-icon"
+              aria-hidden="true"
             />
             <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
@@ -1203,10 +1201,9 @@ onBeforeUnmount(() => {
             :title="t('sourceImport', locale)"
             @click="emit('pick-workspace')"
           >
-            <img
-              :src="importIcon"
-              alt=""
+            <span
               class="pr-source-view__workspace-icon"
+              aria-hidden="true"
             />
             <span class="pr-source-view__workspace-pick-label">{{ t('sourceImport', locale) }}</span>
           </button>
@@ -1399,6 +1396,9 @@ onBeforeUnmount(() => {
   flex: 0 0 13px;
   width: 13px;
   height: 13px;
+  background-color: currentColor;
+  -webkit-mask: url('./assets/835_5.svg') center / contain no-repeat;
+  mask: url('./assets/835_5.svg') center / contain no-repeat;
 }
 
 .pr-source-view__workspace-pick-label {

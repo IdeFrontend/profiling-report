@@ -2,9 +2,9 @@
  * Shared CounterTrack / OverviewCharts hover marker geometry + chrome sizes.
  * Step-after sample stays at `pt.t`; hold follows the pointer at the same `v`.
  *
- * Sample = white empty outline (8px / 10px active, ring 1.5 / 2).
+ * Sample = `--pr-counter-marker` empty outline (8px / 10px active, ring 1.5 / 2).
  * Hold = opaque series-colored disc that fits the outline's inner hole (no ring).
- * Link = white stem between outer edges (not through centers).
+ * Link = `--pr-counter-marker` stem between outer edges (not through centers).
  *
  * Off-track samples keep their true x; callers clip with overflow:hidden so the
  * outline can render partially at the edge and the stem reaches the border.
@@ -16,14 +16,15 @@ import { stepPointAt, type StepPoint } from './TimelineView/OverviewCharts/stepP
 export const COUNTER_MARKER_PX = 8;
 /** Sample outline diameter when hovered / active series. */
 export const COUNTER_MARKER_ACTIVE_PX = 10;
-/** White ring thickness on the sample outline — normal. */
+/** Ring thickness on the sample outline — normal. */
 export const COUNTER_MARKER_RING_PX = 1.5;
-/** White ring thickness when hovered / active. */
+/** Ring thickness when hovered / active. */
 export const COUNTER_MARKER_RING_ACTIVE_PX = 2;
 /** Hide stem when the edge-to-edge gap is below this. */
 export const COUNTER_MARKER_LINK_GAP_PX = 2;
 
-export const COUNTER_MARKER_WHITE = '#fff';
+/** Theme chrome for sample outline, hold ring, and stem (`#fff` dark / `#191919` light). */
+export const COUNTER_MARKER_CHROME = 'var(--pr-counter-marker, #fff)';
 
 /** @deprecated Use COUNTER_MARKER_PX. */
 export const COUNTER_MARKER_SAMPLE_PX = COUNTER_MARKER_PX;
@@ -52,7 +53,7 @@ export function counterMarkerHoldRadiusPx(active: boolean): number {
 }
 
 /**
- * White stem between sample outer edge and hold outer edge.
+ * Theme-chrome stem between sample outer edge and hold outer edge.
  * Returns null when the gap is too small (markers overlapping / nested).
  */
 export function counterHoldLinkSegment(

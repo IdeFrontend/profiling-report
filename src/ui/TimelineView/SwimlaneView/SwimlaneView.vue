@@ -38,7 +38,7 @@ import {
   placeFixedTip,
 } from '../../placeFixedTip';
 import {
-  COUNTER_MARKER_WHITE,
+  COUNTER_MARKER_CHROME,
   counterHoldLinkSegment,
   counterMarkerClipBoxStyle,
   counterMarkerHoldPx,
@@ -539,7 +539,9 @@ function counterHoldLinkStyle(
     top: `${m.sampleClientY - clip.top}px`,
     width: `${seg.width}px`,
     height: '0px',
-    borderTop: `${counterMarkerRingPx(m.emphasized)}px solid ${COUNTER_MARKER_WHITE}`,
+    borderTopWidth: `${counterMarkerRingPx(m.emphasized)}px`,
+    borderTopStyle: 'solid' as const,
+    borderTopColor: COUNTER_MARKER_CHROME,
     transform: 'translateY(-50%)',
     pointerEvents: 'none' as const,
     boxSizing: 'border-box' as const,
@@ -559,9 +561,9 @@ function counterMarkerDotStyle(
     left: `${(isSample ? m.sampleClientX : m.holdClientX) - clip.left}px`,
     top: `${(isSample ? m.sampleClientY : m.holdClientY) - clip.top}px`,
     background: isSample ? 'transparent' : m.color,
-    border: isSample
-      ? `${counterMarkerRingPx(emphasized)}px solid ${COUNTER_MARKER_WHITE}`
-      : 'none',
+    borderWidth: isSample ? `${counterMarkerRingPx(emphasized)}px` : '0',
+    borderStyle: isSample ? ('solid' as const) : ('none' as const),
+    borderColor: isSample ? COUNTER_MARKER_CHROME : 'transparent',
     width: `${(isSample ? counterMarkerSizePx : counterMarkerHoldPx)(emphasized)}px`,
     height: `${(isSample ? counterMarkerSizePx : counterMarkerHoldPx)(emphasized)}px`,
     borderRadius: '50%',
@@ -1794,15 +1796,17 @@ defineExpose({
 -->
 <style>
 .pr-counter-hover-dot--sample {
+  border-color: var(--pr-counter-marker, #fff);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
 }
 
 .pr-counter-hover-dot--hold {
-  /* White 1px ring around the opaque series-colored hold disc. */
-  box-shadow: 0 0 0 1px #fff;
+  /* Theme 1px ring around the opaque series-colored hold disc. */
+  box-shadow: 0 0 0 1px var(--pr-counter-marker, #fff);
 }
 
 .pr-counter-hover-link {
   pointer-events: none;
+  border-top-color: var(--pr-counter-marker, #fff);
 }
 </style>

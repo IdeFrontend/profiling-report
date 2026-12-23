@@ -346,6 +346,15 @@ onBeforeUnmount(() => {
 
 <!-- Menu teleports to body. Tokens match CardMetricSelect (Utilization popup). -->
 <style>
+/*
+ * Light `.pr-block-pill` restates the filled native-select triangle with higher
+ * specificity than the scoped Source pill rule. Keep the stroke chevron.
+ */
+.pr-source-view__select.pr-block-pill,
+.pr-root[data-theme='light'] .pr-source-view__select.pr-block-pill {
+  background-image: none;
+}
+
 .pr-source-select__menu {
   z-index: 10000;
   box-sizing: border-box;
