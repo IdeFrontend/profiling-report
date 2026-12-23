@@ -204,8 +204,10 @@ describe('PR-PLAYGROUND #412 complete samples', () => {
     const card0 = adapted.swimlaneModel!.processes[0]!.threads.find((thread) => thread.name === 'Card0');
     const core0 = card0?.children?.find((thread) => thread.name === 'Core0');
     expect(core0?.occupancyBars?.map((bar) => bar.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
-    const aic = core0?.children?.find((thread) => thread.name === 'AIC');
-    expect(aic?.counterSeries?.[0]?.points.length).toBeGreaterThan(0);
+    for (const name of ['AIC', 'AIV0', 'AIV1']) {
+      const unit = core0?.children?.find((thread) => thread.name === name);
+      expect(unit?.counterSeries?.[0]?.points.length).toBeGreaterThan(0);
+    }
   });
 
   it.skipIf(!computeBytes)(
