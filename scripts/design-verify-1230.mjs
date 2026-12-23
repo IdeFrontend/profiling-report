@@ -9,8 +9,9 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  decodeForScan, decodeHtmlEntities, findExternalUrls as scanExternalUrls,
-  isActiveUrlValue, isScreenDirName, normalizeUrlForScan, parseSrcset,
+  decodeForScan, decodeHtmlEntities, extractCssUrls, findExternalUrls as scanExternalUrls,
+  findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isScreenDirName,
+  normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +24,8 @@ const RAW_TAGS = new Set(['script', 'style']);
 const ACTIVE_TAGS = new Set([
   'iframe', 'object', 'embed', 'applet', 'frame', 'frameset', 'base', 'portal',
 ]);
-const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json']);
+const TEXT_ASSET_EXT = new Set(['.svg', '.html', '.htm', '.css', '.txt', '.xml', '.json', '.js', '.mjs']);
+const PINNED_TAILWIND = join(ROOT, 'docs/ui/source/1230/_shared/tailwind-play.js');
 const URL_ATTRS = new Set([
   'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction',
 ]);
@@ -54,9 +56,9 @@ export function checkHtmlWellFormed(html) {
     const lt = html.indexOf('<', i);
     if (lt < 0) break;
     if (html.startsWith('<!--', lt)) {
-      const end = html.indexOf('-->', lt + 4);
+      const end = findHtmlCommentEnd(html, lt);
       if (end < 0) return `unterminated HTML comment at line ${lineOf(html, lt)}`;
-      i = end + 3;
+      i = end;
       continue;
     }
     if (html.startsWith('<![CDATA[', lt)) {
@@ -160,14 +162,7 @@ function parseAttributes(html, start) {
 }
 
 function extractCssRefs(css, kind, addRef) {
-  const urlRe = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi;
-  for (const m of String(css).matchAll(urlRe)) {
-    addRef(m[1] ?? m[2] ?? m[3] ?? '', kind);
-  }
-  const importRe = /@import\s+(?:"([^"]*)"|'([^']*)')/gi;
-  for (const m of String(css).matchAll(importRe)) {
-    addRef(m[1] ?? m[2] ?? '', kind);
-  }
+  for (const value of extractCssUrls(css)) addRef(value, kind);
 }
 
 export function extractHtmlRefs(html) {
@@ -180,9 +175,9 @@ export function extractHtmlRefs(html) {
     const lt = html.indexOf('<', i);
     if (lt < 0) break;
     if (html.startsWith('<!--', lt)) {
-      const end = html.indexOf('-->', lt + 4);
+      const end = findHtmlCommentEnd(html, lt);
       if (end < 0) break;
-      i = end + 3;
+      i = end;
       continue;
     }
     if (html.startsWith('<![CDATA[', lt)) {
@@ -261,14 +256,17 @@ function activeCssErrors(css, atLine) {
   const decoded = decodeForScan(String(css));
   const checkUrl = (raw) => {
     const value = normalizeUrlForScan(raw ?? '').replace(/^(['"])([\s\S]*)\1$/, '$2');
-    if (isActiveUrlValue(value)) errors.push(`active URL in CSS at line ${atLine}`);
+    if (isActiveUrlValue(value)) {
+      errors.push(`active URL in CSS at line ${atLine}`);
+      return;
+    }
+    const path = value.split(/[?#]/, 1)[0];
+    const upLevels = path.split('/').filter((part) => part === '..').length;
+    if (path.startsWith('/') || path.startsWith('\\') || upLevels > 1 || path.includes('\\')) {
+      errors.push(`disallowed URL in CSS at line ${atLine}`);
+    }
   };
-  for (const m of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
-    checkUrl(m[1] ?? m[2] ?? m[3] ?? '');
-  }
-  for (const m of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
-    checkUrl(m[1] ?? m[2] ?? '');
-  }
+  for (const value of extractCssUrls(decoded)) checkUrl(value);
   if (/expression\s*\(/i.test(decoded)) errors.push(`CSS expression() at line ${atLine}`);
   return errors;
 }
@@ -281,9 +279,9 @@ export function findActiveHtmlContent(html) {
     const lt = s.indexOf('<', i);
     if (lt < 0) break;
     if (s.startsWith('<!--', lt)) {
-      const end = s.indexOf('-->', lt + 4);
+      const end = findHtmlCommentEnd(s, lt);
       if (end < 0) break;
-      i = end + 3;
+      i = end;
       continue;
     }
     if (s.startsWith('<![CDATA[', lt)) {
@@ -304,9 +302,10 @@ export function findActiveHtmlContent(html) {
       continue;
     }
     const tag = nameMatch[1].toLowerCase();
+    const localTag = htmlLocalName(nameMatch[1]);
     const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
     const line = lineOf(s, lt);
-    if (ACTIVE_TAGS.has(tag)) {
+    if (ACTIVE_TAGS.has(localTag)) {
       errors.push(`disallowed active element <${tag}> at line ${line}`);
     }
     for (const { name, value } of attrs) {
@@ -331,8 +330,8 @@ export function findActiveHtmlContent(html) {
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
-    if (tag === 'script') {
-      const closeRe = /<\/script(?=[\s/>])[^>]*>/i;
+    if (localTag === 'script') {
+      const closeRe = new RegExp(`</(?:[\\w.-]+:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
@@ -344,8 +343,8 @@ export function findActiveHtmlContent(html) {
         errors.push(`unexpected script src at line ${line}: ${src}`);
       }
       i = close ? next + close.index + close[0].length : s.length;
-    } else if (tag === 'style') {
-      const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
+    } else if (localTag === 'style') {
+      const closeRe = new RegExp(`</(?:[\\w.-]+:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
@@ -589,15 +588,25 @@ export function verifyBatchStatic(requestedRoot) {
       let text;
       try { text = readFileSync(asset, 'utf-8'); } catch { continue; }
       const relAsset = relative(batchRoot, asset);
-      for (const url of findExternalUrls(text)) {
-        r.external++;
-        addError(`external URL in referenced asset ${relAsset}: ${url}`);
+      const isTailwind = assetExt === '.js' && basename(asset) === 'tailwind-play.js'
+        && dirname(asset) === join(batchRoot, '_shared');
+      let pinnedTailwind = false;
+      if (isTailwind) {
+        pinnedTailwind = existsSync(PINNED_TAILWIND)
+          && Buffer.compare(readFileSync(asset), readFileSync(PINNED_TAILWIND)) === 0;
+        if (!pinnedTailwind) addError(`tailwind-play.js differs from pinned repository copy: ${relAsset}`);
+      }
+      if (!pinnedTailwind) {
+        for (const url of findExternalUrls(text)) {
+          r.external++;
+          addError(`external URL in referenced asset ${relAsset}: ${url}`);
+        }
       }
       if (assetExt === '.svg') {
         for (const active of findActiveHtmlContent(text)) {
           addError(`active content in referenced asset ${relAsset}: ${active}`);
         }
-        if (/<script\b/i.test(text)) {
+        if (hasSvgScriptElement(text)) {
           addError(`active content in referenced asset ${relAsset}: script element`);
         }
       }

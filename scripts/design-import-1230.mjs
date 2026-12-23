@@ -12,7 +12,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
-import { rewriteAssetRefs } from './design-asset-refs.mjs';
+import { rewriteAssetRefs, rewriteCssImageSetRefs } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
@@ -78,6 +78,35 @@ export function decodeHtmlEntities(text) {
 
 export function unescapeHtml(text) {
   return decodeHtmlEntities(String(text));
+}
+
+// Return the index after an HTML5 comment that starts at `start` (`<!--`).
+// HTML5 also closes comments with `<!-->`, `<!--->`, and `--!>`.
+export function findHtmlCommentEnd(text, start) {
+  const s = String(text);
+  const after = start + 4;
+  if (s.startsWith('>', after)) return after + 1;
+  if (s.startsWith('->', after)) return after + 2;
+  for (let i = after; i < s.length; i++) {
+    if (s.startsWith('-->', i)) return i + 3;
+    if (s.startsWith('--!>', i)) return i + 4;
+  }
+  return -1;
+}
+
+export function escapeHtmlAttribute(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function htmlLocalName(name) {
+  const value = String(name).toLowerCase();
+  const idx = value.lastIndexOf(':');
+  return idx >= 0 ? value.slice(idx + 1) : value;
 }
 
 // Decode HTML entities and CSS/JS escapes while mapping each decoded code unit
@@ -179,6 +208,95 @@ function removeAsciiTabsNewlines(value) {
   return out;
 }
 
+function removeAsciiTabsNewlinesWithMap(text, map) {
+  let out = '';
+  const outMap = [];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 9 || code === 10 || code === 13) continue;
+    out += text[i];
+    outMap.push(map[i]);
+  }
+  return { text: out, map: outMap };
+}
+
+const CSS_IMAGE_FN_RE = /(?:-webkit-|-moz-)?(?:image-set|image)\s*\(/gi;
+
+function findCssFunctionEnd(css, open) {
+  let depth = 1;
+  let quote = null;
+  for (let i = open + 1; i < css.length; i++) {
+    const ch = css[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function extractCssQuotedStrings(body) {
+  const values = [];
+  const re = /"((?:\\"|[^"])*)"|'((?:\\'|[^'])*)'/g;
+  let m;
+  while ((m = re.exec(body))) values.push(m[1] ?? m[2] ?? '');
+  return values;
+}
+
+function rewriteCssImageFunctions(css, decide) {
+  const s = String(css);
+  let out = '';
+  let last = 0;
+  const re = new RegExp(CSS_IMAGE_FN_RE.source, 'gi');
+  let m;
+  while ((m = re.exec(s))) {
+    const start = m.index;
+    if (start > 0 && /[\w-]/.test(s[start - 1])) continue;
+    const open = start + m[0].length - 1;
+    const end = findCssFunctionEnd(s, open);
+    if (end < 0) break;
+    const body = s.slice(open + 1, end);
+    out += s.slice(last, start);
+    out += decide(body, extractCssQuotedStrings(body)) ? 'none' : s.slice(start, end + 1);
+    last = end + 1;
+    re.lastIndex = end + 1;
+  }
+  out += s.slice(last);
+  return out;
+}
+
+export function extractCssUrls(css) {
+  const text = String(css);
+  const refs = [];
+  for (const m of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
+    refs.push(m[1] ?? m[2] ?? m[3] ?? '');
+  }
+  for (const m of text.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+    refs.push(m[1] ?? m[2] ?? '');
+  }
+  let last = 0;
+  const re = new RegExp(CSS_IMAGE_FN_RE.source, 'gi');
+  let m;
+  while ((m = re.exec(text))) {
+    const start = m.index;
+    if (start > 0 && /[\w-]/.test(text[start - 1])) continue;
+    const open = start + m[0].length - 1;
+    const end = findCssFunctionEnd(text, open);
+    if (end < 0) break;
+    for (const value of extractCssQuotedStrings(text.slice(open + 1, end))) refs.push(value);
+    last = end + 1;
+    re.lastIndex = last;
+  }
+  return refs;
+}
+
 // Normalize a decoded URL the way the HTML/WHATWG URL parser does: trim
 // leading and trailing C0 controls and spaces, then remove ASCII tab, LF, and CR.
 export function normalizeUrlForScan(value) {
@@ -227,14 +345,15 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text) {
-  const decoded = decodeForScan(text);
+  const decoded = removeAsciiTabsNewlines(decodeForScan(text));
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   return [...new Set(matches.map((m) => m.url))];
 }
 
 export function transformExternalUrls(text, replacer) {
   const raw = String(text);
-  const { text: decoded, map } = decodeTextAndMap(raw, 2);
+  const decodedInfo = decodeTextAndMap(raw, 2);
+  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(decodedInfo.text, decodedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
   let out = raw;
@@ -338,56 +457,211 @@ function encodeScheme(url) {
   return url.replace(/^https?/i, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
 }
 
+function findXmlTagEnd(text, start) {
+  let quote = null;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Detect `<script>` elements in SVG/XML, including namespace-prefixed names.
+export function hasSvgScriptElement(svg) {
+  const s = String(svg);
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    if (s.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(s, lt);
+      if (end < 0) break;
+      i = end;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', lt)) {
+      const end = s.indexOf(']]>', lt + 9);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      const end = findXmlTagEnd(s, lt);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    if (htmlLocalName(nameMatch[1]) === 'script') return true;
+    const end = findXmlTagEnd(s, lt);
+    if (end < 0) break;
+    i = end + 1;
+  }
+  return false;
+}
+
 // Preserve only known XML namespace URIs (scheme-encoded so raw SVG text has no
 // http(s):// while XML parsers resolve the same URI). Strip scripts, event
 // handlers, active/non-local URL schemes, and every other external reference.
 export function neutralizeSvgExternalUrls(svg) {
-  let out = String(svg);
-  out = out.replace(/<script\b[^>]*\/>/gi, '');
-  out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
-  out = out.replace(/<script\b[^>]*>[\s\S]*$/gi, '');
-  out = out.replace(/\son[a-z][\w:-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  out = out.replace(
-    /(\s*)(\bxmlns(?::[\w-]+)?\s*=\s*)(["'])([\s\S]*?)\3/gi,
-    (full, ws, prefix, quote, rawValue) => {
-      const decoded = decodeForScan(rawValue).trim();
-      if (!KNOWN_XML_NAMESPACES.has(decoded)) return '';
-      return `${ws}${prefix}${quote}${encodeScheme(decoded)}${quote}`;
-    },
-  );
-  out = out.replace(
-    /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
-    (rule) => {
-      const value = rule.replace(/^@import\s+/i, '').replace(/^url\(|\)$/gi, '').replace(/^['"]|['"]$/g, '');
-      const decoded = normalizeUrlForScan(value);
-      return findExternalUrls(rule).length || isDisallowedUrlValue(decoded) ? '' : rule;
-    },
-  );
-  out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
-    const decoded = normalizeUrlForScan(dq ?? sq ?? raw ?? '')
-      .replace(/^(['"])([\s\S]*)\1$/, '$2');
-    return findExternalUrls(decoded).length || isDisallowedUrlValue(decoded) ? 'none' : full;
-  });
-  out = out.replace(/<[A-Za-z][^>]*>/g, (tag) => tag.replace(
-    /(\s+)([A-Za-z_:][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\3/g,
-    (full, ws, name, quote, rawValue) => {
-      if (/^xmlns(?::|$)/i.test(name)) return full;
-      if (/^on/i.test(name)) return '';
-      const decoded = decodeForScan(rawValue);
-      if (isActiveUrlValue(decoded)) return '';
-      if (HTML_URL_ATTRS.has(name.toLowerCase()) || /(?:href|src)$/i.test(name)) {
+  const s = sanitizeCssActive(String(svg));
+  let result = '';
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      result += s.slice(i);
+      break;
+    }
+    result += s.slice(i, lt);
+    if (s.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(s, lt);
+      if (end < 0) break;
+      result += s.slice(lt, end);
+      i = end;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', lt)) {
+      const end = s.indexOf(']]>', lt + 9);
+      if (end < 0) {
+        result += s.slice(lt);
+        break;
+      }
+      result += s.slice(lt, end + 3);
+      i = end + 3;
+      continue;
+    }
+    if (s[lt + 1] === '!' || s[lt + 1] === '?') {
+      const end = findXmlTagEnd(s, lt);
+      if (end < 0) {
+        result += s.slice(lt);
+        break;
+      }
+      result += s.slice(lt, end + 1);
+      i = end + 1;
+      continue;
+    }
+    if (s[lt + 1] === '/') {
+      const m = /^<\/([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+      if (!m) {
+        result += '<';
+        i = lt + 1;
+        continue;
+      }
+      const end = findXmlTagEnd(s, lt);
+      if (end < 0) break;
+      if (htmlLocalName(m[1]) !== 'script') result += s.slice(lt, end + 1);
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+    if (!nameMatch) {
+      result += '<';
+      i = lt + 1;
+      continue;
+    }
+    const local = htmlLocalName(nameMatch[1]);
+    const { attrs, end } = parseTagAttributes(s, lt + nameMatch[0].length);
+    const rawTagEnd = end < s.length && s[end] === '>' ? end + 1 : end;
+    const rawTag = s.slice(lt, rawTagEnd);
+    if (local === 'script') {
+      if (/\/\s*>$/.test(rawTag)) {
+        i = rawTagEnd;
+        continue;
+      }
+      const closeRe = /<\/(?:[A-Za-z_][\w.-]*:)?script(?=[\s/>])[^>]*>/i;
+      const rest = s.slice(rawTagEnd);
+      const close = closeRe.exec(rest);
+      i = close ? rawTagEnd + close.index + close[0].length : s.length;
+      continue;
+    }
+    const edits = [];
+    for (const attr of attrs) {
+      const attrName = attr.name.toLowerCase();
+      if (/^xmlns(?::|$)/.test(attrName)) {
+        if (attr.rawValue == null) {
+          edits.push({ start: attr.start, end: attr.end, value: '' });
+          continue;
+        }
+        const decoded = decodeForScan(attr.rawValue).trim();
+        if (!KNOWN_XML_NAMESPACES.has(decoded)) {
+          edits.push({ start: attr.start, end: attr.end, value: '' });
+        } else {
+          const encoded = encodeScheme(decoded);
+          if (encoded !== attr.rawValue) {
+            edits.push({ start: attr.valueStart, end: attr.valueEnd, value: encoded });
+          }
+        }
+        continue;
+      }
+      if (/^on/i.test(attrName)) {
+        edits.push({ start: attr.start, end: attr.end, value: '' });
+        continue;
+      }
+      if (attr.rawValue == null) continue;
+      const decoded = decodeForScan(attr.rawValue);
+      const urlAttr = HTML_URL_ATTRS.has(attrName) || /(?:href|src)$/i.test(attrName);
+      if (urlAttr) {
         const normalized = normalizeUrlForScan(decoded);
-        if (!normalized || isDisallowedUrlValue(normalized)) return '';
+        if (!normalized || isDisallowedUrlValue(normalized)) {
+          edits.push({ start: attr.start, end: attr.end, value: '' });
+          continue;
+        }
       }
-      if (/^style$/i.test(name)) {
-        const cleaned = sanitizeCssActive(rawValue);
-        if (cleaned !== rawValue) return `${ws}${name}=${quote}${cleaned}${quote}`;
+      if (isActiveUrlValue(decoded)) {
+        edits.push({ start: attr.start, end: attr.end, value: '' });
+        continue;
       }
-      return findExternalUrls(decoded).length ? '' : full;
-    },
-  ));
-  out = transformExternalUrls(out, () => '');
-  return out;
+      if (attrName === 'style') {
+        if (findExternalUrls(decoded).length) {
+          edits.push({ start: attr.start, end: attr.end, value: '' });
+          continue;
+        }
+        const cleaned = sanitizeCssActive(decoded);
+        if (cleaned !== decoded) {
+          edits.push({
+            start: attr.start,
+            end: attr.end,
+            value: `${attr.name}="${escapeHtmlAttribute(cleaned)}"`,
+          });
+        }
+        continue;
+      }
+      if (findExternalUrls(decoded).length) {
+        edits.push({ start: attr.start, end: attr.end, value: '' });
+      }
+    }
+    let tagOut = rawTag;
+    for (const edit of edits.sort((a, b) => b.start - a.start)) {
+      tagOut = tagOut.slice(0, edit.start - lt) + (edit.value ?? '') + tagOut.slice(edit.end - lt);
+    }
+    result += tagOut;
+    i = rawTagEnd;
+    if (local === 'style') {
+      const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
+      const rest = s.slice(rawTagEnd);
+      const close = closeRe.exec(rest);
+      if (!close) {
+        result += rest;
+        i = s.length;
+      } else {
+        result += rest.slice(0, close.index);
+        result += rest.slice(close.index, close.index + close[0].length);
+        i = rawTagEnd + close.index + close[0].length;
+      }
+    }
+  }
+  return transformExternalUrls(result, () => '');
 }
 
 export function minifyHtmlBetweenTags(html) {
@@ -482,12 +756,8 @@ export function parseTagAttributes(html, start) {
 
 function extractCssAssetRefs(text, addRef) {
   const decoded = unescapeHtml(String(text));
-  for (const m of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
-    const v = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-    if (isAssetRef(v)) addRef(v);
-  }
-  for (const m of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
-    const v = (m[1] ?? m[2] ?? '').trim();
+  for (const value of extractCssUrls(decoded)) {
+    const v = value.trim();
     if (isAssetRef(v)) addRef(v);
   }
 }
@@ -501,9 +771,9 @@ function collectHtmlRefs(html) {
     const lt = raw.indexOf('<', i);
     if (lt < 0) break;
     if (raw.startsWith('<!--', lt)) {
-      const end = raw.indexOf('-->', lt + 4);
+      const end = findHtmlCommentEnd(raw, lt);
       if (end < 0) break;
-      i = end + 3;
+      i = end;
       continue;
     }
     if (raw[lt + 1] === '!' || raw[lt + 1] === '?' || raw[lt + 1] === '/') {
@@ -584,6 +854,9 @@ function rewriteJsonCssRefs(text, refMap) {
     if (!target) return full;
     return dq != null ? `@import "${target}"` : `@import '${target}'`;
   });
+  for (const [source, target] of refMap) {
+    out = rewriteCssImageSetRefs(out, source, target);
+  }
   return out;
 }
 
@@ -802,12 +1075,8 @@ function loadSharedSources(archiveDir) {
       if (!fonts.has(name)) fonts.set(name, readFileSync(join(dir, name)));
     }
   }
-  const tailwindCandidates = [
-    join(archiveDir, '_shared/tailwind-play.js'),
-    join(REPO_SHARED, 'tailwind-play.js'),
-  ];
-  const tailwindPath = tailwindCandidates.find((p) => existsSync(p));
-  if (!tailwindPath) throw new Error('missing tailwind-play.js in archive _shared and repository 1230 _shared');
+  const tailwindPath = join(REPO_SHARED, 'tailwind-play.js');
+  if (!existsSync(tailwindPath)) throw new Error('missing repository 1230 _shared/tailwind-play.js');
   return { fonts, tailwind: readFileSync(tailwindPath) };
 }
 
@@ -845,6 +1114,14 @@ function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
   return /^[a-z][a-z0-9+.-]*:/i.test(v);
 }
 
+function isDisallowedCssImageUrl(value) {
+  const decoded = decodeForScan(value).trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+  if (isDisallowedUrlValue(decoded)) return true;
+  if (decoded.includes('\\')) return true;
+  const path = decoded.split(/[?#]/, 1)[0];
+  return path.split('/').filter((part) => part === '..').length > 1;
+}
+
 function sanitizeCssActive(css) {
   let out = String(css);
   out = out.replace(
@@ -863,6 +1140,11 @@ function sanitizeCssActive(css) {
       .trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
     return isDisallowedUrlValue(decoded) ? 'none' : full;
   });
+  out = rewriteCssImageFunctions(out, (body, strings) => {
+    if (strings.some((value) => isDisallowedCssImageUrl(value))) return true;
+    const bare = body.replace(/url\([^)]*\)/gi, '');
+    return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|(?:\.\.\/){2})/i.test(bare);
+  });
   return out.replace(/expression\s*\(/gi, '(');
 }
 
@@ -878,9 +1160,9 @@ function sanitizeHtml(html) {
     }
     out += s.slice(i, lt);
     if (s.startsWith('<!--', lt)) {
-      const end = s.indexOf('-->', lt + 4);
+      const end = findHtmlCommentEnd(s, lt);
       if (end < 0) break;
-      i = end + 3;
+      i = end;
       continue;
     }
     if (s.startsWith('<![CDATA[', lt)) {
@@ -967,7 +1249,11 @@ function sanitizeHtml(html) {
       }
       if (remove) removals.push({ start: attr.start, end: attr.end });
       else if (replace != null) {
-        replacements.push({ start: attr.valueStart, end: attr.valueEnd, value: replace });
+        replacements.push({
+          start: attr.start,
+          end: attr.end,
+          value: `${attr.name}="${escapeHtmlAttribute(replace)}"`,
+        });
       }
     }
     if (!removals.length && !replacements.length) {

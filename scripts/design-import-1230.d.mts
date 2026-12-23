@@ -51,9 +51,14 @@ export const ZIP_LIMITS: {
 export function normalizeEntryPath(entry: string): string;
 export function decodeHtmlEntities(text: string): string;
 export function unescapeHtml(text: string): string;
+export function findHtmlCommentEnd(text: string, start: number): number;
+export function escapeHtmlAttribute(value: string): string;
+export function htmlLocalName(name: string): string;
 export function decodeForScan(value: string): string;
+export function extractCssUrls(css: string): string[];
 export function normalizeUrlForScan(value: string): string;
 export function isActiveUrlValue(value: string): boolean;
+export function hasSvgScriptElement(svg: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;

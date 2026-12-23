@@ -48,7 +48,8 @@ What `scripts/design-import-1230.mjs` does:
    screen `assets/` and `_rebuilt.html`. Screen folders starting with `_` or `.` are ignored.
 4. Fixes and sanitizes `index.html`: local tailwind (`../_shared/tailwind-play.js`), local
    fonts under `_shared/fonts/`, removes missing `@font-face` blocks and `m-[24px]`, compacts
-   whitespace between tags, and applies an HTML tag/attribute allow-list. Inline scripts,
+   whitespace between tags, applies an HTML tag allow-list, and removes active attributes.
+   Inline scripts,
    event handler attributes, `javascript:`/other non-local schemes, and remote script or
    stylesheet tags are removed; only the generated local tailwind script remains. External
    `http`, `https`, `file`, and protocol-relative URLs, including full HTML5 entity, CSS-,
