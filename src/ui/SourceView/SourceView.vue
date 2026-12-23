@@ -1077,13 +1077,13 @@ onBeforeUnmount(() => {
               >
                 <svg
                   class="pr-source-view__mismatch-close-icon"
-                  viewBox="0 0 10.3844 10.3839"
+                  viewBox="0 0 16 16"
                   aria-hidden="true"
                 >
                   <path
                     fill="currentColor"
                     fill-rule="evenodd"
-                    d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
+                    d="M3.28431 2.58859L8 7.293L12.6464 2.64645C12.8417 2.45118 13.1583 2.45118 13.3536 2.64645C13.5271 2.82001 13.5464 3.08944 13.4114 3.28431L8.707 8L13.3536 12.6464C13.5488 12.8417 13.5488 13.1583 13.3536 13.3536C13.18 13.5271 12.9106 13.5464 12.7157 13.4114L8 8.707L3.35355 13.3536C3.15829 13.5488 2.84171 13.5488 2.64645 13.3536C2.47288 13.18 2.4536 12.9106 2.58859 12.7157L7.293 8L2.64645 3.35355C2.45118 3.15829 2.45118 2.84171 2.64645 2.64645C2.82001 2.47288 3.08944 2.4536 3.28431 2.58859Z"
                   />
                 </svg>
               </button>
@@ -1140,8 +1140,8 @@ onBeforeUnmount(() => {
             type="button"
             class="pr-source-view__incomplete-close"
             data-testid="source-incomplete-close"
-            :aria-label="t('sourceIncompleteDismiss', locale)"
-            :title="t('sourceIncompleteDismiss', locale)"
+            :aria-label="t('sourceIncompleteClose', locale)"
+            :title="t('sourceIncompleteClose', locale)"
             @click="dismissIncompleteSourceBanner"
           >
             <img
@@ -1539,8 +1539,8 @@ onBeforeUnmount(() => {
 
 .pr-source-view__mismatch-close-icon {
   display: block;
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
 }
 
 .pr-source-view__incomplete-banner {
