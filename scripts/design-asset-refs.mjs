@@ -173,11 +173,12 @@ export function rewriteAssetRefs(text, name, target) {
     (full, prefix, raw, value) => (decodeHTML(value).trim() === source ? `${prefix}"${target}"` : full),
   );
 
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tokenRe = new RegExp(`(^|[\\s,])assets/${escaped}(?=$|[\\s,])`, 'g');
   out = out.replace(/\b(srcset|imagesrcset)\s*=\s*(["'])([\s\S]*?)\2/gi,
     (full, attr, quote, value) => {
-      const next = value.replace(tokenRe, `$1${target}`);
+      const next = value.replace(/(^|,|&#(?:0*44|x0*2c);|&comma;)(\s*)([^\s,]+)/gi,
+        (match, sep, space, token) => (
+          decodeHTML(token).trim() === source ? `${sep}${space}${target}` : match
+        ));
       return next === value ? full : `${attr}=${quote}${next}${quote}`;
     });
   out = rewriteCssImageSetRefs(out, source, target);

@@ -24,6 +24,7 @@ import {
   neutralizeSvgExternalUrls,
   normalizeEntryPath,
   sharedAssetName,
+  transformExternalUrls,
   unescapeHtml,
 } from '../../scripts/design-import-1230.mjs';
 import {
@@ -916,6 +917,7 @@ xmlns:s="http://www.w3.org/2000/svg">
             { styles: { backgroundImage: '@import &quot;assets/a.png&quot;' } },
             { styles: { backgroundImage: '@import &apos;assets/a.png&apos;' } },
             { styles: { backgroundImage: '@import &#000039;assets/a.png&#000039;' } },
+            { styles: { backgroundImage: '@im&#112;ort "assets/a.png"' } },
           ],
         },
       });
@@ -936,6 +938,9 @@ xmlns:s="http://www.w3.org/2000/svg">
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
       expect(outJson).not.toContain('assets/a.png');
       expect(outJson).toContain('../_shared/assets/');
+      const parsedJson = JSON.parse(outJson);
+      expect(parsedJson.ui.children[4].styles.backgroundImage)
+        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"$/);
       const verify = verifyBatchStatic(out);
       const screen = verify.results.get('Screen1')!;
       expect(screen.errors).toEqual([]);
@@ -1567,6 +1572,123 @@ foo();</script></head><body>
       const errors = res.results.get('Screen1')!.errors.join('\n');
       expect(errors).toMatch(/CSS expression\(\)/);
       expect(res.results.get('Screen1')!.missing).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('sanitizes decoded CSS escapes and comment-obfuscated @import rules in style blocks and SVG', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><head><style>
+.x{background:u\\72l(javascript:alert(1));width:\\65 xpression(alert(2))}
+@import/**/"data:text/css,https://evil.example/a.css";
+</style></head><body></body></html>`, { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() });
+    expect(out).not.toMatch(/javascript:|expression\s*\(|data:text\/css|evil\.example/i);
+    expect(findActiveHtmlContent(out)).toEqual([]);
+    const svgOut = neutralizeSvgExternalUrls(`<svg xmlns="http://www.w3.org/2000/svg">
+<style>.x{width:\\65 xpression(alert(1))}</style></svg>`);
+    expect(svgOut).not.toMatch(/expression\s*\(/i);
+    expect(findActiveHtmlContent(svgOut)).toEqual([]);
+  });
+
+  it('rewrites entity-encoded srcset sources', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const out = rewriteAssetRefs(
+      '<img srcset="assets&#47;a.png 1x, assets&#x2f;a.png 2x">',
+      'a.png',
+      target,
+    );
+    expect(out).toBe(`<img srcset="${target} 1x, ${target} 2x">`);
+    const withEntityComma = rewriteAssetRefs(
+      '<img srcset="assets&#47;a.png 1x&#44; assets&#x2f;a.png 2x">',
+      'a.png',
+      target,
+    );
+    expect(withEntityComma).toBe(`<img srcset="${target} 1x&#44; ${target} 2x">`);
+  });
+
+  it('detects protocol-relative URLs after delimiters, masks mixed comments, and ignores JSON keys', () => {
+    for (const input of [
+      'x //cdn.example/a.png',
+      'x;//cdn.example/a.png',
+      'x\n//cdn.example/a.png',
+      'x\r\n//cdn.example/a.png',
+      'x\t//cdn.example/a.png',
+    ]) {
+      expect(findExternalUrls(input)).toEqual(['//cdn.example/a.png']);
+    }
+    expect(findExternalUrls('x // comment //cdn.example/a.png\nfoo();')).toEqual([]);
+    const seen: string[] = [];
+    const converted = transformExternalUrls(
+      'const u = "https://cdn.example/a.png"; // comment //cdn.example/b.png\nx',
+      (url) => {
+        seen.push(url);
+        return 'LOCAL';
+      },
+    );
+    expect(seen).toEqual(['https://cdn.example/a.png']);
+    expect(converted).toBe('const u = "LOCAL"; // comment //cdn.example/b.png\nx');
+    for (const input of ['x //cdn.example/a.png', 'x;//cdn.example/a.png', 'x\n//cdn.example/a.png']) {
+      const result = cleanJsonExternalUrls({ v: input }, (name) => `../_shared/assets/${name}`);
+      expect(JSON.stringify(result.value)).not.toContain('cdn.example');
+      expect(result.changes).toEqual([
+        { path: 'v', url: '//cdn.example/a.png', action: 'rewritten', target: '../_shared/assets/a.png' },
+      ]);
+    }
+    const withComment = cleanJsonExternalUrls(
+      { v: 'x //cdn.example/a.png //comment\nfoo();' },
+      (name) => `../_shared/assets/${name}`,
+    );
+    expect(withComment.value.v).toBe('x ../_shared/assets/a.png //comment\nfoo();');
+    const keyed = {
+      'https://cdn.example/key': 'safe',
+      nested: { 'javascript:alert(1)': 'safe' },
+    };
+    expect(findJsonExternalUrls(keyed)).toEqual([]);
+    expect(cleanJsonExternalUrls(keyed, () => null).value).toEqual(keyed);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body>x //cdn.example/ws.png \ny;//cdn.example/sc.png \nz\n//cdn.example/nl.png</body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        ws: 'x //cdn.example/json-ws.png ',
+        sc: 'x;//cdn.example/json-sc.png ',
+        nl: 'x\n//cdn.example/json-nl.png',
+        'https://cdn.example/key': 'safe',
+        'javascript:alert(1)': 'safe',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      for (const url of [
+        '//cdn.example/ws.png', '//cdn.example/sc.png', '//cdn.example/nl.png',
+        '//cdn.example/json-ws.png', '//cdn.example/json-sc.png', '//cdn.example/json-nl.png',
+      ]) {
+        expect(errors).toContain(url);
+      }
+      expect(errors).not.toContain('cdn.example/key');
+      expect(errors).not.toContain('javascript:alert(1)');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects comment-obfuscated active CSS imports and escaped expressions in static verification', () => {
+    const badHtml = '<!DOCTYPE html><html><head><style>@import/**/"data:text/css,body{color:red}";.x{width:\\65 xpression(alert(1))}</style></head><body></body></html>';
+    const badCss = '@import/**/"data:text/css,body{color:red}";.x{width:\\65 xpression(alert(1))}';
+    const hashCss = createHash('sha1').update(badCss).digest('hex').slice(0, 12);
+    const root = buildBatch({
+      'Screen1/index.html': badHtml,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/a.css': badCss,
+      [`_shared/assets/${hashCss}.css`]: badCss,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/active URL in CSS/);
+      expect(errors).toMatch(/CSS expression\(\)/);
+      expect(res.globalErrors.join('\n')).toMatch(/active URL in CSS/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

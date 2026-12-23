@@ -190,6 +190,47 @@ export function decodeForScan(value) {
   return decodeTextAndMap(value, 2).text;
 }
 
+// Strip CSS comments outside quoted strings, replacing each comment with a space.
+export function stripCssComments(css) {
+  const s = String(css);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < s.length;) {
+    const ch = s[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < s.length) {
+        out += s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      if (end < 0) break;
+      out += ' ';
+      i = end + 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+export function normalizeCssForScan(css) {
+  return stripCssComments(decodeForScan(String(css)));
+}
+
 function trimC0Space(value) {
   let start = 0;
   let end = value.length;
@@ -202,7 +243,10 @@ function removeAsciiTabsNewlines(value) {
   let out = '';
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
-    if (code === 9 || code === 10 || code === 13) continue;
+    if (code === 9 || code === 10 || code === 13) {
+      if (value[i + 1] === '/' && value[i + 2] === '/') out += ' ';
+      continue;
+    }
     out += value[i];
   }
   return out;
@@ -213,7 +257,13 @@ function removeAsciiTabsNewlinesWithMap(text, map) {
   const outMap = [];
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    if (code === 9 || code === 10 || code === 13) continue;
+    if (code === 9 || code === 10 || code === 13) {
+      if (text[i + 1] === '/' && text[i + 2] === '/') {
+        out += ' ';
+        outMap.push(map[i]);
+      }
+      continue;
+    }
     out += text[i];
     outMap.push(map[i]);
   }
@@ -273,7 +323,7 @@ function rewriteCssImageFunctions(css, decide) {
 }
 
 export function extractCssUrls(css) {
-  const text = String(css);
+  const text = normalizeCssForScan(css);
   const refs = [];
   for (const m of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
     refs.push(m[1] ?? m[2] ?? m[3] ?? '');
@@ -398,9 +448,8 @@ function maskLineComments(text) {
         || /^\[/.test(body);
       looksLikeUrl = hasStructure || !/[^\s]/.test(rest.slice(urlMatch[0].length));
     }
-    const isCommentContext = next === 0
-      ? !looksLikeUrl
-      : /[\s;{}]/.test(prev);
+    const isCommentContext = !looksLikeUrl
+      && (next === 0 || /[\s;{}]/.test(prev));
     if (!isCommentContext) {
       masked += input.slice(pos, next + 2);
       pos = next + 2;
@@ -454,7 +503,8 @@ export function findExternalUrls(text) {
 export function transformExternalUrls(text, replacer) {
   const raw = String(text);
   const decodedInfo = decodeTextAndMap(raw, 2);
-  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(decodedInfo.text, decodedInfo.map);
+  const commented = maskLineComments(decodedInfo.text);
+  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
   let out = raw;
@@ -690,7 +740,7 @@ function skipSvgElement(s, from, local, rawTag) {
 // http(s):// while XML parsers resolve the same URI). Strip scripts, active
 // containers, event handlers, unknown elements/attributes, and external URLs.
 export function neutralizeSvgExternalUrls(svg) {
-  const s = sanitizeCssActive(String(svg));
+  const s = String(svg);
   let result = '';
   let i = 0;
   while (i < s.length) {
@@ -796,7 +846,7 @@ export function neutralizeSvgExternalUrls(svg) {
           edits.push({ start: attr.start, end: attr.end, value: '' });
           continue;
         }
-        const cleaned = sanitizeCssActive(decoded);
+        const cleaned = sanitizeCssActive(decoded, { decode: false });
         if (cleaned !== decoded) {
           edits.push({
             start: attr.start,
@@ -811,7 +861,7 @@ export function neutralizeSvgExternalUrls(svg) {
         continue;
       }
       if (/(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
-        const cleaned = sanitizeCssActive(decoded);
+        const cleaned = sanitizeCssActive(decoded, { decode: false });
         if (cleaned !== decoded) {
           edits.push({
             start: attr.start,
@@ -832,10 +882,10 @@ export function neutralizeSvgExternalUrls(svg) {
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       if (!close) {
-        result += rest;
+        result += sanitizeCssActive(rest);
         i = s.length;
       } else {
-        result += rest.slice(0, close.index);
+        result += sanitizeCssActive(rest.slice(0, close.index));
         result += rest.slice(close.index, close.index + close[0].length);
         i = rawTagEnd + close.index + close[0].length;
       }
@@ -935,8 +985,7 @@ export function parseTagAttributes(html, start) {
 }
 
 function extractCssAssetRefs(text, addRef) {
-  const decoded = unescapeHtml(String(text));
-  for (const value of extractCssUrls(decoded)) {
+  for (const value of extractCssUrls(String(text))) {
     const v = value.trim();
     if (isAssetRef(v)) addRef(v);
   }
@@ -1047,25 +1096,24 @@ function rewriteJsonCssRefs(text, refMap) {
   const sourceText = String(text);
   const { text: decoded, map } = decodeHtmlEntitiesWithMap(sourceText);
   const edits = [];
-  const replaceMatch = (match, value) => {
+  const replaceMatch = (match, value, isImport) => {
     const target = refMap.get(value.trim());
     if (!target) return;
     const rawStart = map[match.index]?.start;
     const rawEnd = map[match.index + match[0].length - 1]?.end;
     if (rawStart == null || rawEnd == null) return;
-    edits.push({ start: rawStart, end: rawEnd, target });
+    edits.push({ start: rawStart, end: rawEnd, target, isImport });
   };
   for (const match of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '');
+    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '', false);
   }
   for (const match of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? '');
+    replaceMatch(match, match[1] ?? match[2] ?? '', true);
   }
   let out = sourceText;
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
-    const isImport = /^\s*@import/i.test(sourceText.slice(edit.start, Math.min(edit.end, edit.start + 16)));
-    const prefix = isImport ? '@import ' : 'url(';
-    const replacement = `${prefix}"${edit.target}"${isImport ? '' : ')'}`;
+    const prefix = edit.isImport ? '@import ' : 'url(';
+    const replacement = `${prefix}"${edit.target}"${edit.isImport ? '' : ')'}`;
     out = out.slice(0, edit.start) + replacement + out.slice(edit.end);
   }
   for (const [source, target] of refMap) {
@@ -1361,8 +1409,8 @@ function isDisallowedCssImageUrl(value) {
   return isDisallowedUrlValue(decoded);
 }
 
-function sanitizeCssActive(css) {
-  let out = String(css);
+function sanitizeCssActive(css, { decode = true } = {}) {
+  let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
   out = out.replace(
     /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
     (rule) => {
@@ -1462,7 +1510,8 @@ function sanitizeHtml(html) {
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       const css = close ? rest.slice(0, close.index) : rest;
-      out += `<style>${sanitizeCssActive(css)}</style>`;
+      const cleanedCss = sanitizeCssActive(decodeForScan(css), { decode: false });
+      out += `<style>${cleanedCss}</style>`;
       i = close ? rawTagEnd + close.index + close[0].length : s.length;
       continue;
     }
@@ -1483,7 +1532,7 @@ function sanitizeHtml(html) {
         if (!decoded || isDisallowedUrlValue(rawHtml) || isDisallowedUrlValue(decoded)) remove = true;
       } else if ((attr.name === 'style' || attr.name === 'class') && attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
-        const cleaned = sanitizeCssActive(decoded);
+        const cleaned = sanitizeCssActive(decoded, { decode: false });
         if (cleaned !== decoded) replace = cleaned;
       }
       if (remove) removals.push({ start: attr.start, end: attr.end });

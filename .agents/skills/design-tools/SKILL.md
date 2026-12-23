@@ -54,9 +54,11 @@ What `scripts/design-import-1230.mjs` does:
    stylesheet tags are removed; only the generated local tailwind script remains. External
    `http`, `https`, `file`, and protocol-relative URLs, including full HTML5 entity, CSS-,
    and JS-escaped spellings, are rewritten when a local asset exists; otherwise the
-   reference is dropped and logged. Inline `data:image` URIs are left untouched. SVG assets
-   keep only known XML namespace URIs and strip all other external references. The import
-   fails if any external URL remains in generated HTML, JSON, or shared assets.
+   reference is dropped and logged. Inline raster `data:image` URIs (`png`, `jpeg`, `gif`,
+   `webp`, `avif`) are left untouched; `data:image/svg+xml`, `data:application/xhtml+xml`,
+   and `data:text/html` URLs are active and rejected. SVG assets keep only known XML namespace
+   URIs and strip all other external references. The import fails if any external URL
+   remains in generated HTML, JSON, or shared assets.
 5. Prefers SVG over PNG for every referenced basename (including cross-export SVG and
    PNGs whose bytes are actually SVG). PNG remains only when no SVG exists.
 6. Names shared assets by content: `_shared/assets/<sha1-12>.<ext>` using SHA-1 of the final
@@ -80,7 +82,8 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
    values, or referenced text assets after decoding the full HTML5 entity table (including
    semicolonless numeric/legacy named references) and CSS/JS escapes. XML namespace
    declarations and `data:` URIs are ignored; `//comment` in inline JS/CSS is not a URL.
-   Protocol-relative matches require a dotted host, `localhost`, an IPv6 literal, or a port.
+   Protocol-relative matches accept a dotted host, `localhost`, an IPv6 literal, a port, a
+   bare single-label host, or userinfo.
 4. No `_rebuilt.html` remains; shared asset names match their SHA-1 content hash and no
    duplicate content exists.
 5. Playwright opens each screen that passed static checks through `file://` with request

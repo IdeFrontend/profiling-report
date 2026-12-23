@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
   findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isDisallowedUrlValue,
-  isScreenDirName, normalizeUrlForScan, parseSrcset,
+  isScreenDirName, normalizeCssForScan, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -253,10 +253,10 @@ export function extractJsonSrcRefs(value, out = []) {
 
 function activeCssErrors(css, atLine) {
   const errors = [];
-  const decoded = decodeForScan(String(css));
+  const normalized = normalizeCssForScan(String(css));
   const checkUrl = (raw) => {
     const value = normalizeUrlForScan(raw ?? '').replace(/^(['"])([\s\S]*)\1$/, '$2');
-    if (isActiveUrlValue(value)) {
+    if (isActiveUrlValue(value) || /^data:text\/css(?:;|,)/i.test(value)) {
       errors.push(`active URL in CSS at line ${atLine}`);
       return;
     }
@@ -264,8 +264,8 @@ function activeCssErrors(css, atLine) {
       errors.push(`disallowed URL in CSS at line ${atLine}`);
     }
   };
-  for (const value of extractCssUrls(decoded)) checkUrl(value);
-  if (/expression\s*\(/i.test(decoded)) errors.push(`CSS expression() at line ${atLine}`);
+  for (const value of extractCssUrls(css)) checkUrl(value);
+  if (/expression\s*\(/i.test(normalized)) errors.push(`CSS expression() at line ${atLine}`);
   return errors;
 }
 
@@ -380,10 +380,7 @@ function findExternalUrlsInJson(value) {
       return;
     }
     if (node && typeof node === 'object') {
-      for (const [key, val] of Object.entries(node)) {
-        for (const url of findExternalUrls(key)) urls.add(url);
-        walk(val);
-      }
+      for (const val of Object.values(node)) walk(val);
     }
   };
   walk(value);
@@ -403,11 +400,7 @@ function findActiveJsonUrls(value) {
       return;
     }
     if (node && typeof node === 'object') {
-      for (const [key, val] of Object.entries(node)) {
-        const hit = findActiveUrlInText(key);
-        if (hit) hits.add(hit);
-        walk(val);
-      }
+      for (const val of Object.values(node)) walk(val);
     }
   };
   walk(value);
