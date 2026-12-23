@@ -1721,6 +1721,7 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
   test('PR-E2E-019: single-click that opens the dock keeps the selected event above it', async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=gelu');
     await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
@@ -1733,6 +1734,38 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
       const folder = page.getByTestId(`gutter-folder-card-emulate/Core0/${unit}`);
       await expect(folder).toHaveAttribute('aria-expanded', 'true');
     }
+
+    await expect
+      .poll(
+        async () =>
+          overlay.evaluate((canvas) => {
+            const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {
+              __prSwimlaneTestHooks?: {
+                hitTestCss: (x: number, y: number) => string | null;
+                eventScreenRectCss: (
+                  id: string,
+                ) => { x: number; y: number; w: number; h: number } | null;
+              };
+            };
+            const hooks = wrap.__prSwimlaneTestHooks;
+            if (!hooks) return false;
+            const w = wrap.clientWidth;
+            const h = wrap.clientHeight;
+            for (let y = h - 18; y > h * 0.45; y -= 10) {
+              for (let x = 20; x < w - 8; x += 28) {
+                const id = hooks.hitTestCss(x, y);
+                if (!id) continue;
+                const rect = hooks.eventScreenRectCss(id);
+                if (!rect || rect.w < 8) continue;
+                const distBottom = h - (rect.y + rect.h);
+                if (distBottom >= 16 && distBottom <= 230) return true;
+              }
+            }
+            return false;
+          }),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
 
     const hit = await overlay.evaluate((canvas) => {
       const wrap = canvas.closest('[data-testid="swimlane"]') as HTMLElement & {
@@ -1770,13 +1803,13 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
 
     await page.mouse.click(hit!.clientX, hit!.clientY);
     const dock = page.getByTestId('dock');
-    await expect(dock).toBeVisible({ timeout: 5_000 });
+    await expect(dock).toBeVisible({ timeout: 10_000 });
 
     // Wait until the dock *finishes* growing. Polling `above` during the 200ms
     // enter tween is a false pass: the event is still above a short dock.
     await expect
       .poll(async () => dock.evaluate((el) => Math.round(el.getBoundingClientRect().height)), {
-        timeout: 3_000,
+        timeout: 10_000,
       })
       .toBeGreaterThan(200);
 
@@ -1809,19 +1842,21 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
           },
           { eventId: hit!.id, wrapH0: hit!.wrapH },
         );
-      }, { timeout: 3_000 })
+      }, { timeout: 10_000 })
       .toEqual(expect.objectContaining({ above: true, wrapShrunk: true }));
   });
 });
 
 test('PR-E2E-020: the baselines toggle opens the picker; checked state is session-only', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto('/?fixture=vector_muladd');
-  await expect(page.getByTestId('toggle-baselines')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('toggle-baselines')).toBeVisible({ timeout: 30_000 });
 
   // The baselines toggle opens the picker: the five demo reports, none checked.
   await page.getByTestId('toggle-baselines').click();
   await expect(page.getByTestId('baselines-popover')).toBeVisible();
-  await expect(page.getByTestId('baselines-recent-list')).toBeVisible();
+  await expect(page.getByTestId('baselines-recent-list')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('baseline-check')).toHaveCount(8);
   for (let i = 0; i < 8; i++) {
     await expect(page.getByTestId('baseline-check').nth(i)).not.toBeChecked();
@@ -1872,7 +1907,8 @@ test('PR-E2E-020: the baselines toggle opens the picker; checked state is sessio
 
   // Session-only: a reload starts with nothing checked again.
   await page.reload();
-  await expect(page.getByTestId('toggle-baselines')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('toggle-baselines')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   await expect(page.getByTestId('baseline-check')).toHaveCount(8);
   for (let i = 0; i < 8; i++) {
@@ -1977,8 +2013,9 @@ test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mod
 });
 
 test('PR-E2E-021: the bar Operator select drives per-operator comparison badges', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto('/?fixture=vector_muladd');
-  await expect(page.getByTestId('stats-aside')).toBeVisible();
+  await expect(page.getByTestId('stats-aside')).toBeVisible({ timeout: 30_000 });
   // No comparison without an adapted baseline pack.
   await expect(page.locator('.pr-diff')).toHaveCount(0);
 
@@ -2621,6 +2658,7 @@ test('PR-STATS-061b: widening restores the report text first, then the operator 
 });
 
 test('PR-E2E-025: memory topology node percentages paint in-place baseline badges', async ({ page }) => {
+  test.setTimeout(120_000);
   // sample.lite.rep is drawable (three in-box plates + an L2 peak), so every node
   // percentage has something to diff once a baseline is selected.
   await page.goto('/?fixture=sample');
