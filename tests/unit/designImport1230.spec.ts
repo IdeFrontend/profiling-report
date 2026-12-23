@@ -1,5 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import {
+  mkdtempSync, readFileSync, readdirSync, rmSync, statSync, mkdirSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  applyHtmlFixes,
+  assertSafeRoots,
   chooseAsset,
   cleanJsonExternalUrls,
   detectAssetExtension,
@@ -52,7 +60,7 @@ describe('design-import-1230 helpers', () => {
     expect(sharedAssetName(data, 'png')).toMatch(/^[0-9a-f]{12}\.png$/);
   });
 
-  it('prefers an SVG only when dimensions match within 1 px', () => {
+  it('always prefers a same-basename SVG over a PNG regardless of dimensions', () => {
     const matching = chooseAsset({
       requestedExt: '.png',
       png: { data: png(373, 16), priority: 0 },
@@ -66,14 +74,153 @@ describe('design-import-1230 helpers', () => {
       png: { data: png(304, 174), priority: 0 },
       svg: { data: svg(305.794, 175.803), priority: 1 },
     });
-    expect(mismatch?.kind).toBe('png');
-    expect(mismatch?.pngKept).toBe(true);
+    expect(mismatch?.kind).toBe('svg');
+    expect(mismatch?.pngDropped).toBe(true);
 
     const noSvg = chooseAsset({ requestedExt: '.png', png: { data: png(20, 20) }, svg: null });
     expect(noSvg?.kind).toBe('png');
 
     const disguised = chooseAsset({ requestedExt: '.png', png: { data: svg(8.5, 8.85) }, svg: null });
     expect(disguised?.kind).toBe('svg');
+  });
+
+  it('cleans remote HTML URLs, missing fonts, remote images, and the m-[24px] artifact', () => {
+    const fonts = new Map([['ok.woff2', Buffer.from('font')]]);
+    const missingFonts = new Set<string>();
+    const sharedFonts = new Map<string, Buffer>();
+    const changes: Array<{ url: string; action: string; target?: string }> = [];
+    const input = `<!DOCTYPE html>
+<html><head>
+<script src="https://cdn.example/tailwindcss/index.js"></script>
+<style>
+@font-face { font-family: "A"; src: url("http://cdn.example/fonts/ok.woff2") format("woff2"); }
+@font-face { font-family: "B"; src: url("https://cdn.example/fonts/missing.woff2") format("woff2"); }
+</style>
+</head><body>
+<div class="m-[24px] p-4"><img src="https://cdn.example/pix/keep.png"><img src="https://cdn.example/pix/drop.png"></div>
+</body></html>`;
+    const out = applyHtmlFixes(input, {
+      fonts,
+      missingFonts,
+      sharedFonts,
+      changes,
+      resolveRemote: (name: string) => (name === 'keep.png' ? '../_shared/assets/aaaaaaaaaaaa.png' : null),
+    });
+    expect(out).toContain('<script src="../_shared/tailwind-play.js"></script>');
+    expect(out).toContain('url("../_shared/fonts/ok.woff2")');
+    expect(out).not.toContain('missing.woff2');
+    expect([...missingFonts]).toEqual(['missing.woff2']);
+    expect(sharedFonts.has('ok.woff2')).toBe(true);
+    expect(out).not.toContain('m-[24px]');
+    expect(out).toContain('../_shared/assets/aaaaaaaaaaaa.png');
+    expect(out).not.toContain('drop.png');
+    expect(out).not.toMatch(/https?:\/\//i);
+    expect(changes).toEqual([
+      { url: 'https://cdn.example/pix/keep.png', action: 'rewritten', target: '../_shared/assets/aaaaaaaaaaaa.png' },
+      { url: 'https://cdn.example/pix/drop.png', action: 'dropped' },
+    ]);
+  });
+
+  it('rejects unsafe output and temp roots and overlapping roots', () => {
+    const root = '/repo/project';
+    const home = '/home/user';
+    expect(() => assertSafeRoots({ outRoot: '/', tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: home, tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: root, tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/repo', tempRoot: '/tmp/w', root, home })).toThrow(/unsafe output root/);
+    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: home, root, home })).toThrow(/unsafe temp root/);
+    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/out', root, home })).toThrow(/overlap/);
+    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp', root, home })).toThrow(/overlap/);
+    expect(() => assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/out/work', root, home })).toThrow(/overlap/);
+    expect(assertSafeRoots({ outRoot: '/tmp/out', tempRoot: '/tmp/work', root, home }))
+      .toEqual({ outRoot: '/tmp/out', tempRoot: '/tmp/work' });
+  });
+
+  it('produces a deterministic, idempotent output tree with zero external URLs', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = mkdtempSync(join(tmpdir(), 'design-import-1230-test-'));
+    try {
+      const src = join(work, 'src');
+      const exportDir = join(src, 'Screen1', 'octo-mcp-html-export');
+      const assetsDir = join(src, 'Screen1', 'assets');
+      mkdirSync(exportDir, { recursive: true });
+      mkdirSync(assetsDir, { recursive: true });
+      writeFileSync(join(exportDir, 'index.html'), `<!DOCTYPE html>
+<html><head>
+<script src="https://cdn.example/tailwindcss/index.js"></script>
+<style>
+@font-face { font-family: "HarmonyOS"; src: url("http://cdn.example/fonts/HarmonyOS_Sans_SC_Medium.woff2") format("woff2"); }
+@font-face { font-family: "Missing"; src: url("http://cdn.example/fonts/Missing.woff2") format("woff2"); }
+</style></head><body class="m-[24px]">
+<img src="assets/a.png"><img src="assets/img.png">
+</body></html>`);
+      writeFileSync(join(exportDir, 'arkUIDSL.json'), JSON.stringify({
+        ui: {
+          children: [
+            { componentName: 'Image', src: 'assets/a.png' },
+            { styles: { backgroundImage: 'url("https://cdn.example/pix/remote.png")' } },
+            { styles: { backgroundImage: 'url("https://cdn.example/pix/missing.png")', color: '#fff' } },
+          ],
+        },
+      }));
+      writeFileSync(join(src, 'Screen1', 'screenshot.png'), png(1, 1));
+      writeFileSync(join(assetsDir, 'a.png'), png(300, 300));
+      writeFileSync(join(assetsDir, 'a.svg'), svg(10, 10));
+      writeFileSync(join(assetsDir, 'img.png'), svg(8, 8));
+      writeFileSync(join(assetsDir, 'remote.png'), png(20, 20));
+
+      const zipPath = join(work, 'fixture.zip');
+      execFileSync('python3', ['-c', [
+        'import os, sys, zipfile',
+        'src, dst = sys.argv[1], sys.argv[2]',
+        'with zipfile.ZipFile(dst, "w") as z:',
+        '    for root, _, files in os.walk(src):',
+        '        for name in sorted(files):',
+        '            path = os.path.join(root, name)',
+        '            z.write(path, os.path.relpath(path, src))',
+      ].join('\n'), src, zipPath]);
+
+      const out = join(work, 'out');
+      const temp = join(work, 'temp');
+      const firstLog = execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      const snapshot = (dir: string, base = dir, acc: Record<string, string> = {}) => {
+        for (const name of readdirSync(dir).sort()) {
+          const full = join(dir, name);
+          if (statSync(full).isDirectory()) snapshot(full, base, acc);
+          else acc[full.slice(base.length + 1)] = readFileSync(full).toString('base64');
+        }
+        return acc;
+      };
+      const first = snapshot(out);
+      const secondLog = execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      expect(snapshot(out)).toEqual(first);
+      expect(secondLog).toBe(firstLog);
+
+      const files = Object.keys(first);
+      expect(files.filter((name) => name.includes('assets/') && name.endsWith('.png')))
+        .toEqual([expect.stringMatching(/_shared\/assets\/[0-9a-f]{12}\.png$/)]);
+      expect(files.some((name) => name.endsWith('_shared/assets/' + sharedAssetName(neutralizeSvgExternalUrls(svg(10, 10).toString('utf8')), 'svg')))).toBe(true);
+      expect(files.some((name) => name.includes('assets/') && name.includes('octo-mcp'))).toBe(false);
+
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      const json = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
+      expect(html).not.toMatch(/https?:\/\//i);
+      expect(json).not.toMatch(/https?:\/\//i);
+      expect(html).not.toContain('m-[24px]');
+      expect(html).not.toContain('assets/a.png');
+      expect(html).toContain('../_shared/fonts/HarmonyOS_Sans_SC_Medium.woff2');
+      expect(html).not.toContain('Missing.woff2');
+      expect(json).toContain('../_shared/assets/');
+      expect(json).toContain('#fff');
+      for (const name of files.filter((n) => n.endsWith('.svg'))) {
+        expect(readFileSync(join(out, name), 'utf8')).not.toMatch(/https?:\/\//i);
+      }
+      expect(firstLog).toContain('Remote URL dropped: Screen1:ui.children[2].styles.backgroundImage https://cdn.example/pix/missing.png');
+      expect(firstLog).toContain('missing fonts=Missing.woff2');
+      expect(firstLog).toContain('dropped remote images=1');
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 
   it('minifies newline whitespace between tags and keeps inline text spaces', () => {

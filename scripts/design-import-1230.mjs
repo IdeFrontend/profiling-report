@@ -4,10 +4,12 @@
 // Layout: <screen>/{index.html,arkUIDSL.json,screenshot.png} + _shared/{assets,fonts,tailwind-play.js}.
 import {
   existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync,
+  renameSync, cpSync, realpathSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, resolve, extname, basename } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rewriteAssetRefs } from './design-asset-refs.mjs';
 
@@ -100,11 +102,6 @@ export function minifyHtmlBetweenTags(html) {
   return String(html).replace(/>[ \t\r\n]*\n[ \t\r\n]*</g, '><');
 }
 
-function dimensionsMatch(a, b) {
-  if (!a || !b || a.width == null || a.height == null || b.width == null || b.height == null) return false;
-  return Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
-}
-
 export function chooseAsset({ requestedExt, png = null, svg = null } = {}) {
   const normalize = (candidate, fallbackExt) => {
     if (!candidate) return null;
@@ -134,14 +131,8 @@ export function chooseAsset({ requestedExt, png = null, svg = null } = {}) {
     if (effectivePng) return { kind: 'png', candidate: effectivePng, pngDropped: false, pngKept: false };
     return null;
   }
-  if (effectivePng && effectiveSvg) {
-    if (dimensionsMatch(effectivePng, effectiveSvg)) {
-      return { kind: 'svg', candidate: effectiveSvg, pngDropped: true, pngKept: false };
-    }
-    return { kind: 'png', candidate: effectivePng, pngDropped: false, pngKept: true };
-  }
-  if (effectivePng) return { kind: 'png', candidate: effectivePng, pngDropped: false, pngKept: true };
   if (effectiveSvg) return { kind: 'svg', candidate: effectiveSvg, pngDropped: true, pngKept: false };
+  if (effectivePng) return { kind: 'png', candidate: effectivePng, pngDropped: false, pngKept: true };
   return null;
 }
 
@@ -352,7 +343,9 @@ function loadSharedSources(archiveDir) {
   return { fonts, tailwind: readFileSync(tailwindPath) };
 }
 
-function applyHtmlFixes(html, { fonts, missingFonts, sharedFonts }) {
+export function applyHtmlFixes(html, {
+  fonts, missingFonts, sharedFonts, resolveRemote = () => null, changes = [],
+}) {
   let out = html;
   // Remote tailwind script -> local shared copy.
   out = out.replace(
@@ -376,29 +369,74 @@ function applyHtmlFixes(html, { fonts, missingFonts, sharedFonts }) {
   });
   // Remove the extra canvas margin class only (not mt-[24px] or similar).
   out = out.replace(/(^|[\s"'])m-\[24px\](?=[\s"'])/g, '$1');
+  const record = (url, target) => {
+    if (target) changes.push({ url, action: 'rewritten', target });
+    else changes.push({ url, action: 'dropped' });
+    return target;
+  };
+  // Remote <img> tags: rewrite to a local shared asset or drop the tag.
+  out = out.replace(/<img\b[^>]*?\bsrc\s*=\s*(["'])(https?:\/\/[^"']*)\1[^>]*>/gi, (tag, quote, url) => {
+    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    return target ? tag.split(url).join(target) : '';
+  });
+  // Remaining remote CSS url() references: rewrite or neutralize.
+  out = out.replace(/url\(\s*(["']?)(https?:\/\/[^)"'\s]+)\1\s*\)/gi, (full, quote, url) => {
+    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    return target ? `url(${quote}${target}${quote})` : 'none';
+  });
+  // Strip any other external URL left in attributes, comments, or inline text.
+  out = out.replace(EXTERNAL_URL_RE, (url) => {
+    const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+    return target || '';
+  });
   return out;
+}
+
+function canonicalPath(p) {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+export function assertSafeRoots({ outRoot, tempRoot, root = ROOT, home = homedir() }) {
+  const rRoot = canonicalPath(root);
+  const rHome = canonicalPath(home);
+  const rOut = canonicalPath(outRoot);
+  const rTemp = canonicalPath(tempRoot);
+  const contains = (parent, child) => child === parent || child.startsWith(parent === '/' ? '/' : `${parent}${sep}`);
+  const unsafe = (p) => p === '/' || p === rRoot || p === rHome || contains(p, rRoot);
+  if (unsafe(rOut)) throw new Error(`refusing unsafe output root: ${outRoot}`);
+  if (unsafe(rTemp)) throw new Error(`refusing unsafe temp root: ${tempRoot}`);
+  if (contains(rTemp, rOut) || contains(rOut, rTemp)) {
+    throw new Error(`output root and temp root overlap: ${outRoot} / ${tempRoot}`);
+  }
+  return { outRoot: rOut, tempRoot: rTemp };
 }
 
 function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
-  const outRoot = resolve(process.argv[3] || join(ROOT, 'docs/ui/source/1230'));
-  const tempRoot = resolve(process.argv[4] || '/tmp/opencode/design-import-1230-work');
-  if (outRoot === '/' || outRoot === ROOT) throw new Error(`refusing unsafe output root: ${outRoot}`);
+  const { outRoot, tempRoot } = assertSafeRoots({
+    outRoot: process.argv[3] || join(ROOT, 'docs/ui/source/1230'),
+    tempRoot: process.argv[4] || '/tmp/opencode/design-import-1230-work',
+  });
   if (!existsSync(zipPath)) throw new Error(`zip not found: ${zipPath}`);
+  const stagingRoot = join(tempRoot, 'output');
 
   rmSync(tempRoot, { recursive: true, force: true });
-  mkdirSync(tempRoot, { recursive: true });
+  mkdirSync(stagingRoot, { recursive: true });
   let archiveDir;
   try {
     archiveDir = extractArchive(zipPath, tempRoot);
     const sharedSources = loadSharedSources(archiveDir);
     const screens = sortedSubdirs(archiveDir).filter((name) => !name.startsWith('_'));
 
-    // Load _shared sources before clearing the output root (the real output root may be the source).
-    rmSync(outRoot, { recursive: true, force: true });
-    mkdirSync(join(outRoot, '_shared/assets'), { recursive: true });
-    mkdirSync(join(outRoot, '_shared/fonts'), { recursive: true });
-    writeFileSync(join(outRoot, '_shared/tailwind-play.js'), sharedSources.tailwind);
+    // Build into staging so a failed import never clears or partially overwrites the output root.
+    mkdirSync(join(stagingRoot, '_shared/assets'), { recursive: true });
+    mkdirSync(join(stagingRoot, '_shared/fonts'), { recursive: true });
+    writeFileSync(join(stagingRoot, '_shared/tailwind-play.js'), sharedSources.tailwind);
 
     const missingFonts = new Set();
     const sharedFonts = new Map();
@@ -501,20 +539,40 @@ function main() {
         }
       }
 
-      let html = applyHtmlFixes(htmlRaw, { fonts: sharedSources.fonts, missingFonts, sharedFonts });
+      const resolveRemote = (name) => {
+        if (!name || name !== basename(name) || name === '.' || name === '..') return null;
+        for (const dir of [screenAssetsDir, wrongAssetsDir]) {
+          const candidate = join(dir, name);
+          if (!existsSync(candidate) || !statSync(candidate).isFile()) continue;
+          const data = readFileSync(candidate);
+          const ext = detectAssetExtension(data) || extname(name).slice(1).toLowerCase();
+          const sharedName = registerSharedAsset(data, ext);
+          return `../_shared/assets/${sharedName}`;
+        }
+        return null;
+      };
+      const htmlRemoteChanges = [];
+      let html = applyHtmlFixes(htmlRaw, {
+        fonts: sharedSources.fonts,
+        missingFonts,
+        sharedFonts,
+        resolveRemote,
+        changes: htmlRemoteChanges,
+      });
+      for (const change of htmlRemoteChanges) {
+        if (change.action === 'rewritten') {
+          console.log(`Remote URL rewritten: ${screen}:index.html ${change.url} -> ${change.target}`);
+        } else {
+          console.log(`Remote URL dropped: ${screen}:index.html ${change.url}`);
+        }
+      }
+      stats.remoteDropped += htmlRemoteChanges.filter((c) => c.action === 'dropped').length;
+      stats.remoteRewritten += htmlRemoteChanges.filter((c) => c.action === 'rewritten').length;
       for (const [ref, target] of [...refMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
         html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
       }
       html = minifyHtmlBetweenTags(html);
-      const remoteCleanup = cleanJsonExternalUrls(json, (name) => {
-        if (!name || name !== basename(name) || name === '.' || name === '..') return null;
-        const candidate = join(screenAssetsDir, name);
-        if (!existsSync(candidate) || !statSync(candidate).isFile()) return null;
-        const data = readFileSync(candidate);
-        const ext = detectAssetExtension(data) || extname(name).slice(1).toLowerCase();
-        const sharedName = registerSharedAsset(data, ext);
-        return `../_shared/assets/${sharedName}`;
-      });
+      const remoteCleanup = cleanJsonExternalUrls(json, resolveRemote);
       for (const change of remoteCleanup.changes) {
         if (change.action === 'rewritten') {
           console.log(`Remote URL rewritten: ${screen}:${change.path} ${change.url} -> ${change.target}`);
@@ -528,7 +586,7 @@ function main() {
       stats.remainingExternalUrls += findJsonExternalUrls(cleanedJson).length;
       const jsonOut = JSON.stringify(cleanedJson);
 
-      const screenOut = join(outRoot, screen);
+      const screenOut = join(stagingRoot, screen);
       mkdirSync(screenOut, { recursive: true });
       writeFileSync(join(screenOut, 'index.html'), html);
       writeFileSync(join(screenOut, 'arkUIDSL.json'), jsonOut);
@@ -539,15 +597,23 @@ function main() {
     }
 
     for (const name of [...sharedAssets.keys()].sort()) {
-      writeFileSync(join(outRoot, '_shared/assets', name), sharedAssets.get(name));
+      writeFileSync(join(stagingRoot, '_shared/assets', name), sharedAssets.get(name));
     }
     for (const name of [...sharedFonts.keys()].sort()) {
-      writeFileSync(join(outRoot, '_shared/fonts', name), sharedFonts.get(name));
+      writeFileSync(join(stagingRoot, '_shared/fonts', name), sharedFonts.get(name));
     }
 
     const missing = [...missingFonts].sort();
     if (stats.remainingExternalUrls > 0) {
       throw new Error(`${stats.remainingExternalUrls} external URLs remain in arkUIDSL.json output`);
+    }
+    rmSync(outRoot, { recursive: true, force: true });
+    mkdirSync(dirname(outRoot), { recursive: true });
+    try {
+      renameSync(stagingRoot, outRoot);
+    } catch (err) {
+      if (err.code !== 'EXDEV') throw err;
+      cpSync(stagingRoot, outRoot, { recursive: true });
     }
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
