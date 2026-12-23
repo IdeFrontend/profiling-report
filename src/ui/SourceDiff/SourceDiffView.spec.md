@@ -23,7 +23,8 @@ Sudu `SideDiff` views fed by one shared diff model.
   query clears the marks. Search does not move the Navigate By cursor. Navigate By jumps
   reveal the target row in both panes: a pane scrolls only when the target row is not
   fully visible (including partially clipped) in its viewport, revealing one row before
-  and after it when the file bounds allow. Vertical caret keys use the edge reveal from
+  and after it when the file bounds allow; a short viewport keeps the requested row
+  visible (PR-DIFF-248). Vertical caret keys use the edge reveal from
   PR-DIFF-224. A Navigate By jump and a metrics-row click
   write the silent SideDiff caret when that side has a line, while a vertical caret
   key or canvas click leaves the caret where the editor put it. Each of those paths

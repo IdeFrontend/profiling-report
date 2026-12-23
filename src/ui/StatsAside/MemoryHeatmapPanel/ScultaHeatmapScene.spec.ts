@@ -563,6 +563,57 @@ describe('ScultaHeatmapScene', () => {
     wrapper.unmount();
   });
 
+  it('ignores a second pointer while a drag is active', async () => {
+    const wrapper = await mountScene(makeView(2, 1, [block(0, 100, 1), block(1, 50, 0.5)]), 300, 200, 2);
+    const host = wrapper.element as HTMLElement;
+    const setCapture = vi.fn();
+    const releaseCapture = vi.fn();
+    Object.defineProperty(host, 'setPointerCapture', { configurable: true, value: setCapture });
+    Object.defineProperty(host, 'releasePointerCapture', { configurable: true, value: releaseCapture });
+    Object.defineProperty(host, 'hasPointerCapture', { configurable: true, value: () => true });
+    const top = fillPolygons.find(
+      (polygon) => polygon.fillStyle === 'rgb(61, 100, 173)' && polygon.points.length === 4,
+    );
+    expect(top).toBeDefined();
+    const hx = top!.points.reduce((sum, [px]) => sum + px, 0) / top!.points.length;
+    const hy = top!.points.reduce((sum, [, py]) => sum + py, 0) / top!.points.length;
+
+    host.dispatchEvent(pointer('pointerdown', 100, 100));
+    expect(setCapture).toHaveBeenCalledTimes(1);
+    expect(setCapture).toHaveBeenLastCalledWith(1);
+
+    // A second pointer cannot replace the active drag or capture it.
+    host.dispatchEvent(pointer('pointerdown', 160, 100, { pointerId: 2 }));
+    expect(setCapture).toHaveBeenCalledTimes(1);
+    expect(setCapture).toHaveBeenLastCalledWith(1);
+
+    // A second pointer move over a column neither paints hover nor rotates the camera.
+    calls = { clear: 0, fills: 0, strokes: 0 };
+    points = [];
+    host.dispatchEvent(pointer('pointermove', hx, hy, { pointerId: 2 }));
+    flushFrame();
+    await nextTick();
+    expect(points).toEqual([]);
+    expect(calls.clear).toBe(0);
+    expect(document.querySelector('[data-testid="sculta-heat-tooltip"]')).toBeNull();
+
+    // A second pointer up does not end the first pointer's drag.
+    host.dispatchEvent(pointer('pointerup', hx, hy, { pointerId: 2 }));
+    await nextTick();
+    expect(releaseCapture).not.toHaveBeenCalled();
+    expect(host.classList.contains('pr-sculta-heat--dragging')).toBe(true);
+
+    host.dispatchEvent(pointer('pointermove', 140, 115));
+    flushFrame();
+    expect(calls.clear).toBe(1);
+    expect(points.length).toBeGreaterThan(0);
+    host.dispatchEvent(pointer('pointerup', 140, 115));
+    expect(releaseCapture).toHaveBeenCalledWith(1);
+    await nextTick();
+    expect(host.classList.contains('pr-sculta-heat--dragging')).toBe(false);
+    wrapper.unmount();
+  });
+
   it('zooms with wheel deltas and clamps the scale', async () => {
     const wrapper = await mountScene(makeView(2, 2, [block(0, 100, 1)]), 300, 200, 2);
     const host = wrapper.element as HTMLElement;
