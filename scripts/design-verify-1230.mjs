@@ -31,7 +31,9 @@ function unescapeHtml(text) {
       const code = body[1].toLowerCase() === 'x'
         ? parseInt(body.slice(2), 16)
         : parseInt(body.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : whole;
     }
     const v = named[body.toLowerCase()];
     return v ?? whole;
@@ -124,9 +126,38 @@ function checkHtmlWellFormed(html) {
 
 function extractHtmlRefs(html) {
   const refs = [];
-  const imgRe = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
-  for (const m of html.matchAll(imgRe)) {
-    refs.push({ ref: unescapeHtml(m[1] ?? m[2] ?? m[3] ?? '').trim(), kind: 'img src' });
+  const imgRe = /<img(?=[\s/>])/gi;
+  let m;
+  while ((m = imgRe.exec(html))) {
+    let i = m.index + m[0].length;
+    while (i < html.length) {
+      while (i < html.length && /\s/.test(html[i])) i++;
+      if (i >= html.length || html[i] === '>' || html[i] === '/') break;
+      const nameStart = i;
+      while (i < html.length && !/[\s=/>]/.test(html[i])) i++;
+      const name = html.slice(nameStart, i).toLowerCase();
+      while (i < html.length && /\s/.test(html[i])) i++;
+      let value = null;
+      if (html[i] === '=') {
+        i++;
+        while (i < html.length && /\s/.test(html[i])) i++;
+        if (html[i] === '"' || html[i] === "'") {
+          const q = html[i++];
+          const start = i;
+          while (i < html.length && html[i] !== q) i++;
+          value = html.slice(start, i);
+          if (html[i] === q) i++;
+        } else {
+          const start = i;
+          while (i < html.length && !/[\s>]/.test(html[i])) i++;
+          value = html.slice(start, i);
+        }
+      }
+      if (name === 'src' && value !== null) {
+        refs.push({ ref: unescapeHtml(value).trim(), kind: 'img src' });
+      }
+    }
+    imgRe.lastIndex = i;
   }
   const classRe = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
   for (const m of html.matchAll(classRe)) {
@@ -159,17 +190,21 @@ function findExternalUrls(text) {
     .replace(/\\\//g, '/');
   const urls = new Set();
   for (const m of cleaned.matchAll(/\bhttps?:\/\/[^\s"'<>)\\]*/gi)) urls.add(m[0]);
-  for (const m of cleaned.matchAll(/(?:^|[\s"'(=])(\/\/(?!\/)[a-z0-9-]+(?::\d+)?(?:\/[^\s"'<>)\\]*)?)/gim)) {
-    urls.add(m[1]);
+  for (const m of cleaned.matchAll(/(?<![:/])\/\/(?!\/)(?:\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?(?:\/[^\s"'<>)\\]*)?/gi)) {
+    urls.add(m[0]);
   }
   return [...urls];
 }
 
 function pngDimensions(buf) {
-  if (buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
+  if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
     return null;
   }
-  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  if (buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (width === 0 || height === 0) return null;
+  return { width, height };
 }
 
 function walkFiles(dir, out = []) {
@@ -328,8 +363,9 @@ if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
     const rel = relative(sharedDir, file);
     if (!byHash.has(hash)) byHash.set(hash, []);
     byHash.get(hash).push(rel);
-    const stem = basename(rel, extname(rel));
-    if (!/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
+    const ext = extname(rel);
+    const stem = basename(rel, ext);
+    if (ext.length <= 1 || !/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
       sharedHashMismatch++;
       mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
     }
@@ -376,25 +412,27 @@ if (browser) {
       const screen = queue.shift();
       const r = results.get(screen);
       const dir = join(batchRoot, screen);
-      const shot = pngDimensions(readFileSync(join(dir, 'screenshot.png')));
-      const context = await browser.newContext({
-        viewport: { width: shot.width, height: shot.height },
-        deviceScaleFactor: 1,
-      });
-      const page = await context.newPage();
       const consoleErrors = [];
       const pageErrors = [];
       const failedRequests = [];
       const requestUrls = new Set();
-      page.on('console', (msg) => {
-        if (msg.type() === 'error') consoleErrors.push(msg.text());
-      });
-      page.on('pageerror', (err) => pageErrors.push(err?.message ?? String(err)));
-      page.on('request', (req) => requestUrls.add(req.url()));
-      page.on('requestfailed', (req) => {
-        failedRequests.push(`${req.url()} (${req.failure()?.errorText ?? 'failed'})`);
-      });
+      let context = null;
       try {
+        const shot = pngDimensions(readFileSync(join(dir, 'screenshot.png')));
+        if (!shot) throw new Error('screenshot.png is not a valid PNG');
+        context = await browser.newContext({
+          viewport: { width: shot.width, height: shot.height },
+          deviceScaleFactor: 1,
+        });
+        const page = await context.newPage();
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') consoleErrors.push(msg.text());
+        });
+        page.on('pageerror', (err) => pageErrors.push(err?.message ?? String(err)));
+        page.on('request', (req) => requestUrls.add(req.url()));
+        page.on('requestfailed', (req) => {
+          failedRequests.push(`${req.url()} (${req.failure()?.errorText ?? 'failed'})`);
+        });
         await page.goto(pathToFileURL(join(dir, 'index.html')).href, {
           waitUntil: 'networkidle',
           timeout: 30000,
@@ -440,7 +478,7 @@ if (browser) {
         r.browserRan = true;
         recordBrowserError(r, `browser smoke error: ${e?.message ?? String(e)}`);
       } finally {
-        await context.close().catch(() => {});
+        if (context) await context.close().catch(() => {});
       }
     }
   });
