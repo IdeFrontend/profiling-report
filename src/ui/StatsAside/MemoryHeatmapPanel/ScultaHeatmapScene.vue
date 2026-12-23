@@ -7,7 +7,13 @@ import type {
 } from '../../../domain/types';
 import { FIXED_TIP_OFFSET_PX, placeFixedTip } from '../../placeFixedTip';
 import { resolvePrRootPortal } from '../../chromeTheme';
-import { NEAR_PLANE, clipPolygonNear, type ViewPoint } from './scultaProjection';
+import {
+  NEAR_PLANE,
+  clipPolygonNear,
+  computeFitFocal,
+  type ProjectionMode,
+  type ViewPoint,
+} from './scultaProjection';
 
 /**
  * Canvas 2D perspective board + extruded columns for one memory heat view.
@@ -66,6 +72,7 @@ const TIP_EST_H = 88;
 let cameraYaw = DEFAULT_YAW;
 let cameraPitch = DEFAULT_PITCH;
 let cameraZoom = 1;
+const projectionMode = ref<ProjectionMode>('perspective');
 const keyboardHintId = useId();
 const dragging = ref(false);
 let dragState: { pointerId: number; lastX: number; lastY: number } | null = null;
@@ -105,6 +112,7 @@ let sceneCache: {
   yaw: number;
   pitch: number;
   zoom: number;
+  projection: ProjectionMode;
   cssW: number;
   cssH: number;
   dpr: number;
@@ -124,6 +132,15 @@ const tipPointer = ref({ x: 0, y: 0 });
 const hoveredKey = ref<string | null>(null);
 /** Teleport target for the tooltip so light `--pr-*` tokens resolve inside `.pr-root`. */
 const portalTarget = ref<string | HTMLElement>('body');
+
+const projectionToggleLabel = computed(() =>
+  t(
+    projectionMode.value === 'perspective'
+      ? 'memoryHeatOrthographicView'
+      : 'memoryHeatPerspectiveView',
+    props.locale,
+  ),
+);
 
 const gridLabel = computed(() =>
   t('memoryHeatGridLabel', props.locale)
@@ -178,6 +195,13 @@ function zoomCamera(factor: number) {
 
 function onResetClick() {
   resetCamera();
+  clearTip(false);
+  schedulePaint();
+}
+
+function onProjectionToggle() {
+  projectionMode.value =
+    projectionMode.value === 'perspective' ? 'orthographic' : 'perspective';
   clearTip(false);
   schedulePaint();
 }
@@ -321,27 +345,29 @@ function buildScene(view: MemoryHeatmapView, cssW: number, cssH: number): SceneG
     [halfCols, halfRows, maxHeight],
     [-halfCols, halfRows, maxHeight],
   ];
-  let maxNx = 0;
-  let maxNy = 0;
-  for (const [x, y, z] of corners) {
-    const vp = toView(x, y, z);
-    const depth = Math.max(NEAR_PLANE, vp.depth);
-    maxNx = Math.max(maxNx, Math.abs(vp.x / depth));
-    maxNy = Math.max(maxNy, Math.abs(vp.y / depth));
-  }
-  const baseFocal = Math.min(
-    maxNx > 0 ? availW / (2 * maxNx) : Infinity,
-    maxNy > 0 ? availH / (2 * maxNy) : Infinity,
+  const mode = projectionMode.value;
+  const baseFocal = computeFitFocal(
+    radius,
+    cameraDistance,
+    availW,
+    availH,
+    mode,
   );
   if (!(baseFocal > 0) || !Number.isFinite(baseFocal)) return null;
   const focal = baseFocal * cameraZoom;
   const centerX = cssW / 2;
   const centerY = cssH / 2;
 
-  const projectView = (vp: ViewPoint): Point2D => [
-    centerX + (vp.x / vp.depth) * focal,
-    centerY - (vp.y / vp.depth) * focal,
-  ];
+  const projectView = (vp: ViewPoint): Point2D =>
+    mode === 'orthographic'
+      ? [
+          centerX + vp.x * (focal / cameraDistance),
+          centerY - vp.y * (focal / cameraDistance),
+        ]
+      : [
+          centerX + (vp.x / vp.depth) * focal,
+          centerY - (vp.y / vp.depth) * focal,
+        ];
 
   const projectPolygon = (world: WorldPoint[]): Point2D[] | null => {
     const viewPoints = world.map(([x, y, z]) => toView(x, y, z));
@@ -516,6 +542,7 @@ function ensureScene(
     sceneCache.yaw === cameraYaw &&
     sceneCache.pitch === cameraPitch &&
     sceneCache.zoom === cameraZoom &&
+    sceneCache.projection === projectionMode.value &&
     sceneCache.cssW === cssW &&
     sceneCache.cssH === cssH &&
     sceneCache.dpr === dpr
@@ -528,6 +555,7 @@ function ensureScene(
     yaw: cameraYaw,
     pitch: cameraPitch,
     zoom: cameraZoom,
+    projection: projectionMode.value,
     cssW,
     cssH,
     dpr,
@@ -855,18 +883,32 @@ onBeforeUnmount(() => {
       role="img"
       :aria-label="gridLabel"
     />
-    <button
-      type="button"
-      class="pr-sculta-heat__reset"
-      data-testid="sculta-heatmap-reset"
-      :aria-label="t('memoryHeatResetView', locale)"
-      :title="t('memoryHeatResetView', locale)"
-      @pointerdown.stop
-      @pointermove.stop="clearTip()"
-      @click.stop="onResetClick"
-    >
-      {{ t('memoryHeatResetView', locale) }}
-    </button>
+    <div class="pr-sculta-heat__controls">
+      <button
+        type="button"
+        class="pr-sculta-heat__reset"
+        data-testid="sculta-heatmap-reset"
+        :aria-label="t('memoryHeatResetView', locale)"
+        :title="t('memoryHeatResetView', locale)"
+        @pointerdown.stop
+        @pointermove.stop="clearTip()"
+        @click.stop="onResetClick"
+      >
+        {{ t('memoryHeatResetView', locale) }}
+      </button>
+      <button
+        type="button"
+        class="pr-sculta-heat__reset"
+        data-testid="sculta-heatmap-projection"
+        :aria-label="projectionToggleLabel"
+        :title="projectionToggleLabel"
+        @pointerdown.stop
+        @pointermove.stop="clearTip()"
+        @click.stop="onProjectionToggle"
+      >
+        {{ projectionToggleLabel }}
+      </button>
+    </div>
     <span
       :id="keyboardHintId"
       class="pr-sculta-heat__hint"
@@ -940,11 +982,16 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-.pr-sculta-heat__reset {
+.pr-sculta-heat__controls {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 1;
+  display: flex;
+  gap: 6px;
+}
+
+.pr-sculta-heat__reset {
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 6px;
