@@ -502,7 +502,7 @@ test.describe('PR-E2E feature paths', () => {
     expect(html).toMatch(/\blang="en"/);
   });
 
-  test('PR-E2E-011: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
+  test('PR-E2E-027: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
     await page.goto('/?fixture=npu160');
     await expect(page.getByTestId('playground-ready')).toBeVisible();
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
