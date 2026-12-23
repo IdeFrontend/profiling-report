@@ -397,10 +397,20 @@ export function rewriteSrcsetValue(raw, rewriteToken) {
       continue;
     }
     const start = i;
+    let prefix = '';
+    let probe = i;
+    while (probe < raw.length && prefix.length < 5) {
+      const nextEntity = entityDecodeAt(raw, probe);
+      const nextDecoded = nextEntity ? nextEntity.decoded : raw[probe];
+      if (isAsciiWhitespaceText(nextDecoded) || nextDecoded === ',') break;
+      prefix += nextDecoded;
+      probe += nextEntity ? nextEntity.raw.length : 1;
+    }
+    const isData = /^data:/i.test(prefix);
     while (i < raw.length) {
       const nextEntity = entityDecodeAt(raw, i);
       const nextDecoded = nextEntity ? nextEntity.decoded : raw[i];
-      if (isAsciiWhitespaceText(nextDecoded) || nextDecoded === ',') break;
+      if (isAsciiWhitespaceText(nextDecoded) || (!isData && nextDecoded === ',')) break;
       i += nextEntity ? nextEntity.raw.length : 1;
     }
     const token = raw.slice(start, i);

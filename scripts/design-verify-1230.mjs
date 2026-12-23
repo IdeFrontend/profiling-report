@@ -50,10 +50,18 @@ function trimC0Space(value) {
   return value.slice(start, end);
 }
 
-function parentNamespace(stack) {
+const MATHML_TEXT_INTEGRATION_POINTS = new Set(['mi', 'mo', 'mn', 'ms', 'mtext']);
+
+function parentNamespace(stack, childTag = '') {
   const top = stack[stack.length - 1];
   if (!top) return 'html';
-  return top.htmlChildren ? 'html' : top.ns;
+  if (!top.htmlChildren) return top.ns;
+  if (top.ns === 'math'
+    && MATHML_TEXT_INTEGRATION_POINTS.has(htmlLocalName(top.tag))
+    && (childTag === 'mglyph' || childTag === 'malignmark')) {
+    return 'math';
+  }
+  return 'html';
 }
 
 function namespaceForTag(parentNs, localTag) {
@@ -64,8 +72,8 @@ function namespaceForTag(parentNs, localTag) {
 }
 
 function isForeignNamespace(stack) {
-  const ns = parentNamespace(stack);
-  return ns === 'svg' || ns === 'math';
+  const top = stack[stack.length - 1];
+  return Boolean(top) && top.ns !== 'html';
 }
 
 const HTML_BREAKOUT_TAGS = new Set([
@@ -83,8 +91,8 @@ function isHtmlIntegrationPoint(ns, localTag, attrs) {
   if (ns !== 'math') return false;
   if (localTag === 'annotation-xml') {
     const attr = attrs.find((item) => item.name === 'encoding');
-    const encoding = attr && attr.value != null ? decodeForScan(attr.value).trim().toLowerCase() : '';
-    return encoding === 'text/html' || encoding === 'application/xhtml+xml';
+    const encoding = attr && attr.value != null ? unescapeHtml(attr.value) : '';
+    return /^(?:text\/html|application\/xhtml\+xml)$/i.test(encoding);
   }
   return localTag === 'mi' || localTag === 'mo' || localTag === 'mn'
     || localTag === 'ms' || localTag === 'mtext';
@@ -105,7 +113,7 @@ function popForeignForHtmlBreakout(stack, localTag, attrs = []) {
 
 function pushContext(stack, tag, localTag, attrs, selfClosing) {
   if (selfClosing || VOID_TAGS.has(localTag)) return;
-  const parentNs = parentNamespace(stack);
+  const parentNs = parentNamespace(stack, localTag);
   const ns = namespaceForTag(parentNs, localTag);
   stack.push({
     tag,
@@ -125,6 +133,9 @@ function popContext(stack, localTag) {
 
 // Balanced-tag check for the stock export HTML. Returns an error string or null.
 function findDeclarationEnd(html, start) {
+  if (/^<!doctype\b/i.test(html.slice(start, start + 10))) {
+    return html.indexOf('>', start + 2);
+  }
   if (html.startsWith('<![CDATA[', start)) return html.indexOf('>', start + 9);
   return findXmlDeclarationEnd(html, start);
 }
@@ -168,8 +179,7 @@ export function checkHtmlWellFormed(html) {
       continue;
     }
     if (html[lt + 1] === '!' || html[lt + 1] === '?') {
-      const foreign = isForeignNamespace(stack);
-      const isBogus = !foreign && (html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt));
+      const isBogus = html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt);
       if (isBogus) {
         const end = findHtmlBogusCommentEnd(html, lt);
         if (end < 0) return `unterminated declaration at line ${lineOf(html, lt)}`;
@@ -204,27 +214,15 @@ export function checkHtmlWellFormed(html) {
     if (!nameMatch) return `malformed opening tag at line ${lineOf(html, lt)}`;
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(tag);
-    const { attrs } = parseAttributes(html, lt + nameMatch[0].length);
-    popForeignForHtmlBreakout(stack, localTag, attrs);
-    const parentNs = parentNamespace(stack);
-    let j = lt + nameMatch[0].length;
-    let quote = null;
-    while (j < html.length) {
-      const ch = html[j];
-      if (quote) {
-        if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === '>') {
-        break;
-      }
-      j++;
+    const { attrs, end, selfClosing } = parseAttributes(html, lt + nameMatch[0].length);
+    if (end >= html.length || html[end] !== '>') {
+      return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
     }
-    if (j >= html.length) return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
-    const selfClosing = /\/$/.test(html.slice(lt, j));
-    i = j + 1;
-    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
-      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+    popForeignForHtmlBreakout(stack, localTag, attrs);
+    const parentNs = parentNamespace(stack, localTag);
+    i = end + 1;
+    if (parentNs === 'html' && RCDATA_TAGS.has(tag)) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(i);
       const close = closeRe.exec(rest);
       if (!close) return `unclosed <${tag}> at line ${lineOf(html, lt)}`;
@@ -267,11 +265,13 @@ export function checkHtmlWellFormed(html) {
 
 function parseAttributes(html, start) {
   const attrs = [];
+  let selfClosing = false;
   let i = start;
   while (i < html.length) {
     while (i < html.length && /\s/.test(html[i])) i++;
     if (i >= html.length || html[i] === '>') break;
     if (html[i] === '/') {
+      if (html[i + 1] === '>') selfClosing = true;
       i++;
       continue;
     }
@@ -297,7 +297,7 @@ function parseAttributes(html, start) {
     }
     if (name) attrs.push({ name, value });
   }
-  return { attrs, end: i };
+  return { attrs, end: i, selfClosing };
 }
 
 function extractCssRefs(css, kind, addRef) {
@@ -335,9 +335,7 @@ export function extractHtmlRefs(html) {
         i = end + 1;
         continue;
       }
-      const foreign = isForeignNamespace(stack);
-      const isBogus = !foreign
-        && (html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt));
+      const isBogus = html[lt + 1] === '?' || !isSpecialHtmlDeclaration(html, lt);
       const end = isBogus
         ? findHtmlBogusCommentEnd(html, lt)
         : html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
@@ -352,9 +350,9 @@ export function extractHtmlRefs(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(tag);
-    const { attrs, end } = parseAttributes(html, lt + nameMatch[0].length);
+    const { attrs, end, selfClosing } = parseAttributes(html, lt + nameMatch[0].length);
     popForeignForHtmlBreakout(stack, localTag, attrs);
-    const parentNs = parentNamespace(stack);
+    const parentNs = parentNamespace(stack, localTag);
     for (const { name, value } of attrs) {
       if (value == null) continue;
       if (name === 'srcset' || name === 'imagesrcset') {
@@ -376,9 +374,8 @@ export function extractHtmlRefs(html) {
     }
     let next = end;
     if (next < html.length && html[next] === '>') next++;
-    const selfClosing = /\/>$/.test(html.slice(lt, next));
-    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
-      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+    if (parentNs === 'html' && RCDATA_TAGS.has(tag)) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const close = closeRe.exec(html.slice(next));
       if (!close) break;
       i = next + close.index + close[0].length;
@@ -533,12 +530,21 @@ export function findActiveHtmlContent(html) {
         i = end + 1;
         continue;
       }
-      const foreign = isForeignNamespace(stack);
-      const isBogus = !foreign
-        && (s[lt + 1] === '?' || !isSpecialHtmlDeclaration(s, lt));
+      const isBogus = s[lt + 1] === '?' || !isSpecialHtmlDeclaration(s, lt);
       if (isBogus) {
         const end = findHtmlBogusCommentEnd(s, lt);
         if (end < 0) break;
+        if (s[lt + 1] === '?') {
+          const pi = s.slice(lt + 2, end);
+          const target = /^\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
+          const line = lineOf(s, lt);
+          if (target === 'xml-stylesheet') {
+            errors.push(`disallowed xml-stylesheet processing instruction at line ${line}`);
+          } else {
+            const active = findActiveUrlInText(pi);
+            if (active) errors.push(`active URL in processing instruction at line ${line}`);
+          }
+        }
         i = end + 1;
         continue;
       }
@@ -574,9 +580,9 @@ export function findActiveHtmlContent(html) {
     }
     const tag = nameMatch[1].toLowerCase();
     const localTag = htmlLocalName(nameMatch[1]);
-    const { attrs, end } = parseAttributes(s, lt + nameMatch[0].length);
+    const { attrs, end, selfClosing } = parseAttributes(s, lt + nameMatch[0].length);
     popForeignForHtmlBreakout(stack, localTag, attrs);
-    const parentNs = parentNamespace(stack);
+    const parentNs = parentNamespace(stack, localTag);
     const line = lineOf(s, lt);
     if (ACTIVE_TAGS.has(localTag)) {
       errors.push(`disallowed active element <${tag}> at line ${line}`);
@@ -632,9 +638,8 @@ export function findActiveHtmlContent(html) {
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
-    const selfClosing = /\/>$/.test(s.slice(lt, next));
-    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
-      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+    if (parentNs === 'html' && RCDATA_TAGS.has(tag)) {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       i = close ? next + close.index + close[0].length : s.length;

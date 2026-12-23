@@ -27,7 +27,7 @@ export interface VerifyStaticResult {
 export function unescapeHtml(text: string): string;
 export function checkHtmlWellFormed(html: string): string | null;
 export function extractHtmlRefs(html: string): HtmlRef[];
-export function extractJsonSrcRefs(value: unknown, out?: HtmlRef[]): HtmlRef[];
+export function extractJsonSrcRefs(value: unknown, out?: HtmlRef[], key?: string): HtmlRef[];
 export function findActiveHtmlContent(html: string): string[];
 export function findExternalUrls(text: string, options?: { cssComments?: boolean }): string[];
 export function isAllowedBrowserFileUrl(batchRoot: string, url: string): boolean;

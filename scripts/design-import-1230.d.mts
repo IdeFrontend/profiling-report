@@ -52,6 +52,9 @@ export function normalizeEntryPath(entry: string): string;
 export function decodeHtmlEntities(text: string): string;
 export function unescapeHtml(text: string): string;
 export function findHtmlCommentEnd(text: string, start: number): number;
+export function findXmlTagEnd(text: string, start: number): number;
+export function findXmlDeclarationEnd(text: string, start: number): number;
+export function isUnsafeXmlDeclaration(declaration: string): boolean;
 export function escapeHtmlAttribute(value: string): string;
 export function htmlLocalName(name: string): string;
 export function decodeForScan(value: string): string;
@@ -82,6 +85,7 @@ export function parseTagAttributes(html: string, start: number): {
     end: number;
   }>;
   end: number;
+  selfClosing: boolean;
 };
 export function isScreenDirName(name: string): boolean;
 export function chooseAsset(options: {

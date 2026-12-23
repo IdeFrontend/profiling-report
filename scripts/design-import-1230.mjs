@@ -1183,11 +1183,13 @@ const HTML_URL_ATTRS = new Set([
 
 export function parseTagAttributes(html, start) {
   const attrs = [];
+  let selfClosing = false;
   let i = start;
   while (i < html.length) {
     while (i < html.length && /\s/.test(html[i])) i++;
     if (i >= html.length || html[i] === '>') break;
     if (html[i] === '/') {
+      if (html[i + 1] === '>') selfClosing = true;
       i++;
       continue;
     }
@@ -1221,7 +1223,7 @@ export function parseTagAttributes(html, start) {
     }
     attrs.push({ name, rawValue, quote, start: attrStart, valueStart, valueEnd, end: i });
   }
-  return { attrs, end: i };
+  return { attrs, end: i, selfClosing };
 }
 
 function extractCssAssetRefs(text, addRef) {
@@ -1873,10 +1875,12 @@ function sanitizeHtml(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?') {
-      const end = findXmlDeclarationEnd(s, lt);
+      const isDoctype = /^<!doctype\b/i.test(s.slice(lt, lt + 10));
+      const end = isDoctype ? s.indexOf('>', lt + 2) : findXmlDeclarationEnd(s, lt);
       if (end < 0) break;
       const declaration = s.slice(lt, end + 1);
-      if (/^<!doctype\b/i.test(declaration) && !isUnsafeXmlDeclaration(declaration)) out += declaration;
+      if (isDoctype && /^<!doctype\s+html\s*>$/i.test(declaration)
+        && !isUnsafeXmlDeclaration(declaration)) out += declaration;
       i = end + 1;
       continue;
     }
@@ -1899,10 +1903,10 @@ function sanitizeHtml(html) {
       continue;
     }
     const tag = nameMatch[1].toLowerCase();
-    const { attrs, end } = parseTagAttributes(s, lt + nameMatch[0].length);
+    const { attrs, end, selfClosing } = parseTagAttributes(s, lt + nameMatch[0].length);
     const rawTagEnd = end < s.length && s[end] === '>' ? end + 1 : end;
     const rawTag = s.slice(lt, rawTagEnd);
-    if (tag === 'svg' && !/\/\s*>$/.test(rawTag)) svgDepth++;
+    if (tag === 'svg' && !selfClosing) svgDepth++;
     if (tag === 'script') {
       const closeRe = /<\/script(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
@@ -1929,7 +1933,7 @@ function sanitizeHtml(html) {
         i = close ? rawTagEnd + close.index + close[0].length : s.length;
         continue;
       }
-      if (/\/\s*>$/.test(rawTag)) {
+      if (selfClosing) {
         out += '<style></style>';
         i = rawTagEnd;
         continue;

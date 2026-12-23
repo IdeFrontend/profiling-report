@@ -18,10 +18,13 @@ import {
   findActiveUrlInText,
   findExternalUrls,
   findJsonExternalUrls,
+  findXmlDeclarationEnd,
+  findXmlTagEnd,
   hasSvgScriptElement,
   installOutput,
   isActiveUrlValue,
   isDisallowedUrlValue,
+  isUnsafeXmlDeclaration,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
   normalizeEntryPath,
@@ -3160,6 +3163,95 @@ foo();</script></head><body>
       expect(res.globalErrors).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps data URI srcset payload commas in HTML and JSON tokens', () => {
+    const target = '../_shared/assets/a.png';
+    const dataToken = 'data:image/svg+xml,assets/a.png';
+    const html = rewriteAssetRefs(
+      `<img srcset="${dataToken} 1x, assets/a.png 2x">`,
+      'a.png',
+      target,
+    );
+    expect(html).toBe(`<img srcset="${dataToken} 1x, ${target} 2x">`);
+    const jsonInput = JSON.stringify({ srcset: `${dataToken} 1x, assets/a.png 2x` });
+    const json = JSON.parse(rewriteAssetRefs(jsonInput, 'a.png', target));
+    expect(json.srcset).toBe(`${dataToken} 1x, ${target} 2x`);
+  });
+
+  it('exposes XML declaration helpers from the type declarations', () => {
+    expect(findXmlTagEnd('<a b="x>y">', 0)).toBe(10);
+    const declaration = '<!DOCTYPE svg [<!ENTITY x "y">]>';
+    expect(findXmlDeclarationEnd(declaration, 0)).toBe(declaration.length - 1);
+    expect(isUnsafeXmlDeclaration(declaration)).toBe(true);
+  });
+
+  it('accepts only a plain HTML DOCTYPE during import and verification', () => {
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const payload = '<!DOCTYPE html "><img src=x onerror="window.__x=11">">';
+    const fixed = applyHtmlFixes(`${payload}<html><body></body></html>`, opts);
+    expect(fixed).not.toMatch(/onerror|window\.__x/);
+    expect(findActiveHtmlContent(fixed)).not.toContainEqual(expect.stringMatching(/onerror/));
+    const html = `<!DOCTYPE html><html><body>${payload}</body></html>`;
+    expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+    const root = buildBatch({
+      'Screen1/index.html': html,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/event handler onerror/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats PIs and non-special declarations as bogus comments in foreign namespaces', () => {
+    for (const payload of [
+      '<svg><?foo "><img src=x onerror="window.__x=1">"></svg>',
+      '<svg><!foo "><img src=x onerror="window.__x=5">"></svg>',
+    ]) {
+      const html = `<!DOCTYPE html><html><body>${payload}</body></html>`;
+      expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+    }
+  });
+
+  it('does not treat a trailing slash in an unquoted attribute value as self-closing', () => {
+    const html = '<!DOCTYPE html><html><body>'
+      + '<svg x=y/><title><img src=x onerror="window.__x=2"></title></body></html>';
+    expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+  });
+
+  it('keeps mglyph and malignmark children of MathML text integration points in MathML', () => {
+    for (const child of ['mglyph', 'malignmark']) {
+      const html = '<!DOCTYPE html><html><body>'
+        + `<math><mtext><${child}><title><img src=x onerror="window.__x=4"></title></${child}></mtext></math>`
+        + '</body></html>';
+      expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+    }
+  });
+
+  it('applies RCDATA only to unprefixed title and textarea in HTML', () => {
+    for (const tag of ['foo:title', 'foo:textarea']) {
+      const html = '<!DOCTYPE html><html><body>'
+        + `<${tag}><img src=x onerror="window.__x=12"></${tag}>`
+        + '</body></html>';
+      expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+    }
+  });
+
+  it('requires an exact decoded annotation-xml encoding without trim or escape decoding', () => {
+    for (const encoding of ['text/html ', 'text\\/html']) {
+      const html = '<!DOCTYPE html><html><body>'
+        + `<math><annotation-xml encoding="${encoding}"><title><img src=x onerror="window.__x=3"></title></annotation-xml></math>`
+        + '</body></html>';
+      expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
     }
   });
 });
