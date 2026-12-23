@@ -229,7 +229,7 @@ describe('design-import-1230 helpers', () => {
   });
 
   it('finds and cleans remote URLs from JSON style values by basename', () => {
-    const input = {
+    const input: { ui: { children: { styles: Record<string, string> }[] } } = {
       ui: {
         children: [
           { styles: { backgroundImage: 'url("https://cdn.example/pix/abc.png")' } },

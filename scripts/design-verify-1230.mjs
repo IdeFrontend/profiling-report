@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+/* global document, getComputedStyle */
 // Verifier for the 1230 design batch: static structure checks plus offline browser smoke.
 // Usage: node scripts/design-verify-1230.mjs [batchRoot]
 import { createHash } from 'node:crypto';
 import {
-  existsSync, lstatSync, readFileSync, readdirSync, statSync,
+  existsSync, readFileSync, readdirSync, statSync,
 } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
