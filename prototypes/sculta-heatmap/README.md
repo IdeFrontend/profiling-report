@@ -10,7 +10,7 @@ Deterministic prototype of the Memory Utilization Heatmap (`gelu.npu-rep`, six v
 - Cell traffic: `ReadAddresses + WriteAddresses`, summed when a cell repeats.
 - `intensity = accessCount / viewMax`, where `viewMax` is the maximum in-grid cell traffic for that view.
 - Layout `Width=32` maps to `columns` along X; `Height=64` maps to `rows` along Y.
-- Row/column coordinates are centered on each board. Cells with `accessCount = 0` have no column (height 0).
+- Row/column coordinates are centered on each board. Cells with `accessCount = 0` are omitted (no column instance).
 - Column height: `accessCount / viewMax * 6.0` mm. Full 32x64 grid resolution is used; no aggregation.
 
 | Layer (bottom to top) | View | Nonzero cells / 2048 | viewMax | Activity bins (low/mid/high/peak) | Board color |
@@ -35,11 +35,14 @@ Each layer has a board plate (34 x 66 x 0.6 mm, 9 mm vertical spacing) and a 3D 
 
 ## Regenerate and export
 
+Requires Sculta `0.4.6` (validation below). Put the `sculta` binary on `PATH`, or set `SCULTA_BIN` to its path.
+
 Run from the `profiling-report` repository root:
 
 ```bash
+SCULTA="${SCULTA_BIN:-sculta}"
 node prototypes/sculta-heatmap/generate.mjs
-../../src/sculta/target/release/sculta eval --strict --scene \
+"$SCULTA" eval --strict --scene \
   --out prototypes/sculta-heatmap/heatmap.glb \
   --render prototypes/sculta-heatmap/heatmap.png --view iso --size 1024 \
   --draw prototypes/sculta-heatmap/heatmap.svg --json \

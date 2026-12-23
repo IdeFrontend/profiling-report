@@ -894,6 +894,21 @@ describe('MemoryHeatmapPanel', () => {
     wrapper.unmount();
   });
 
+  it('PR-HEAT-015: columns renderer visibly disables and labels the inert legend', async () => {
+    const wrapper = mountPanel({ renderer: 'columns', locale: 'en' });
+    const legend = wrapper.get('[data-testid="heat-legend"]');
+    expect(legend.classes()).toContain('pr-heat__legend--inactive');
+    expect(legend.attributes('aria-disabled')).toBe('true');
+    expect(legend.get('[data-testid="heat-legend-inactive"]').text()).toBe(
+      'Legend brush is available in the 2D lattice view only',
+    );
+    const { trackWidth, pad } = stubLegendTrack(wrapper);
+    const gradient = wrapper.get('[data-testid="heat-legend-gradient"]');
+    await gradient.trigger('pointermove', { clientX: pad + trackWidth / 2, clientY: 11 });
+    expect(wrapper.get('[data-testid="heat-legend-brush"]').attributes('hidden')).toBeDefined();
+    wrapper.unmount();
+  });
+
   it('PR-HEAT-014: hover tile returns after the brush veil fades', async () => {
     const brushModel: MemoryHeatmapModel = {
       units: [

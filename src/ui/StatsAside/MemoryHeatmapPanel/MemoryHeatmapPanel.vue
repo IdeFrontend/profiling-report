@@ -788,6 +788,8 @@ watch(gridEl, (el) => {
   if (el) void nextTick(() => redrawHeatCanvases());
 });
 
+const legendInactive = computed(() => props.renderer === 'columns');
+
 /** Occupancy bands stay mounted after leave so opacity can fade out. */
 const legendOccupancyBands = computed(() => {
   if (props.renderer === 'columns' || legendTrackWidthPx.value <= 0) return [];
@@ -891,7 +893,9 @@ watch(
 
     <div
       class="pr-heat__legend"
+      :class="{ 'pr-heat__legend--inactive': legendInactive }"
       data-testid="heat-legend"
+      :aria-disabled="legendInactive ? 'true' : undefined"
     >
       <!--
         Centred 180px strip: Access Count above; 0 / max at the bar’s left/right
@@ -969,6 +973,13 @@ watch(
             >{{ legendMaxLabel }}</span>
           </div>
         </div>
+        <p
+          v-if="legendInactive"
+          class="pr-heat__legend-inactive"
+          data-testid="heat-legend-inactive"
+        >
+          {{ t('memoryHeatLegendColumnsInactive', locale) }}
+        </p>
       </div>
     </div>
 
@@ -1234,6 +1245,20 @@ watch(
   padding-inline: 5%;
   overflow: visible;
   cursor: default;
+}
+
+.pr-heat__legend--inactive .pr-heat__legend-hit {
+  pointer-events: none;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pr-heat__legend-inactive {
+  margin: 4px 0 0;
+  color: var(--pr-text-muted, #b3b3b3);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .pr-heat__legend-track {
