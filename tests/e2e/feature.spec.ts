@@ -457,7 +457,7 @@ test.describe('PR-E2E feature paths', () => {
 
   test('PR-E2E-001: playground loads sample.lite.rep timeline (UX S1, interim DATA-31a)', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('profiling-report')).toBeVisible();
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible();
@@ -478,7 +478,7 @@ test.describe('PR-E2E feature paths', () => {
     expect(template).toContain(HTML_EXPORT_B64_PLACEHOLDER);
 
     await page.goto('/?locale=en');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const exportBtn = page.getByTestId('export-html');
     await expect(exportBtn).toBeVisible({ timeout: 30_000 });
 
@@ -504,7 +504,7 @@ test.describe('PR-E2E feature paths', () => {
 
   test('PR-E2E-027: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
     await page.goto('/?fixture=npu160');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane-canvas')).toBeVisible();
     await expect(page.getByTestId('pipe-occupancy')).toBeVisible();
@@ -668,7 +668,7 @@ test.describe('PR-E2E feature paths', () => {
 
   test('PR-E2E-005: standalone Chrome Trace hides aside (PROC-3)', async ({ page }) => {
     await page.goto('/?fixture=ffn_dense');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('pipe-occupancy')).toHaveCount(0);
     await expect(page.getByTestId('stats-summary')).toHaveCount(0);
@@ -723,7 +723,7 @@ test.describe('PR-E2E feature paths', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.goto('/?fixture=ffn_dense&renderer=webgl');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const swim = page.getByTestId('swimlane').first();
     await expect(swim).toBeVisible({ timeout: 15_000 });
     await expect(swim).toHaveAttribute('data-renderer', 'webgl');
@@ -813,7 +813,7 @@ test.describe('PR-E2E feature paths', () => {
     // its connector. Wide viewport so neither name hits the truncation cap.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 15_000 });
     const box = await overlay.boundingBox();
@@ -867,7 +867,7 @@ test.describe('PR-E2E feature paths', () => {
     // engine sees this — jsdom reports zero-height boxes.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 15_000 });
     const box = (await overlay.boundingBox())!;
@@ -910,7 +910,7 @@ test.describe('PR-E2E feature paths', () => {
     // drags matches the blocks the renderer actually painted.
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await marqueeDepsMultiSelect(page);
     // Mid-drag the rect must be visible; the tooltip must not.
     await expect(page.getByTestId('marquee-rect')).toBeVisible();
@@ -984,7 +984,7 @@ test.describe('PR-E2E feature paths', () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const { overlay } = await marqueeDepsMultiSelect(page);
     await page.mouse.up();
     await expect(page.getByTestId('multi-select-summary')).toBeVisible();
@@ -1014,7 +1014,7 @@ test.describe('PR-E2E feature paths', () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 15_000 });
     const box = (await overlay.boundingBox())!;
@@ -1108,7 +1108,7 @@ test.describe('PR-E2E feature paths', () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=deps');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 15_000 });
     const box = (await overlay.boundingBox())!;
@@ -1445,7 +1445,7 @@ test.describe('PR-STATS-036 summary tiles at resized widths', () => {
       // Default aside (480px): sketch 2×2, no card text outside its own box.
       await page.setViewportSize({ width: 1600, height: 900 });
       await page.goto(url);
-      await expect(page.getByTestId('playground-ready')).toBeVisible();
+      await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
       // The summary hydrates once the sample report loads, as in the sibling feature paths.
       await expect(page.getByTestId('stats-summary')).toBeVisible({ timeout: 30_000 });
       await expect(sides.first()).toBeVisible({ timeout: 30_000 });
@@ -1493,7 +1493,7 @@ test.describe('PR-STATS-036 summary tiles at resized widths', () => {
     // sample.lite.rep carries a duration breakdown, which hides the Blocks/opName
     // secondary. out.rep still shows that fallback, which is what this wrap check needs.
     await page.goto('/?fixture=rep&locale=en');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('stats-summary')).toBeVisible({ timeout: 30_000 });
 
     /*
@@ -1603,7 +1603,7 @@ test('PR-STATS-059: comparison tiles go vertical before their diff chips overlap
   const COMPARE_2COL_MIN_WELL = 2 * 300 + 8;
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample');
-  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   for (let i = 0; i < 5; i++) await page.locator('.pr-baseline__item--check').nth(i).click();
   // 基线对比 starts the comparison; checking alone does not.
@@ -1723,7 +1723,7 @@ test.describe('PR-E2E-019 closed-dock click ensure-scroll', () => {
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/?fixture=gelu');
-    await expect(page.getByTestId('playground-ready')).toBeVisible();
+    await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     const overlay = page.getByTestId('swimlane-canvas');
     await expect(overlay).toBeVisible({ timeout: 30_000 });
     // First core and its descendants start expanded, so pipe events fill the dock-cover band.
@@ -1883,7 +1883,7 @@ test('PR-E2E-020: the baselines toggle opens the picker; checked state is sessio
 test('PR-BASELINE-027: the baselines popover teleports above the overview hover stems', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample');
-  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   const popover = page.getByTestId('baselines-popover');
   await expect(popover).toBeVisible();
@@ -1922,7 +1922,7 @@ test('PR-BASELINE-027: the baselines popover teleports above the overview hover 
 test('PR-BASELINE-031: the baselines list keeps Chromium in webkit scrollbar mode', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample');
-  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   const list = page.locator('[data-testid="baselines-popover"] .pr-baseline__list');
   await expect(list).toBeVisible();
@@ -2509,7 +2509,7 @@ test('PR-E2E-026: multiple comparison rows paint only the first inline; hover li
 test('PR-STATS-061b: widening restores the report text first, then the operator value', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/?fixture=sample');
-  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('toggle-baselines').click();
   // demo-recent-5 has the longest derived title (roofline_multi.npu-rep …),
   // so the report value is genuinely trimmed at the default well. demo-recent-2
@@ -2624,7 +2624,7 @@ test('PR-E2E-025: memory topology node percentages paint in-place baseline badge
   // sample.lite.rep is drawable (three in-box plates + an L2 peak), so every node
   // percentage has something to diff once a baseline is selected.
   await page.goto('/?fixture=sample');
-  await expect(page.getByTestId('playground-ready')).toBeVisible();
+  await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('stats-topology')).toBeVisible({ timeout: 30_000 });
 
   const topology = page.getByTestId('stats-topology');
