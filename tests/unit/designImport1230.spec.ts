@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseAsset,
+  cleanJsonExternalUrls,
   detectAssetExtension,
+  findJsonExternalUrls,
   minifyHtmlBetweenTags,
+  neutralizeSvgExternalUrls,
   normalizeEntryPath,
   sharedAssetName,
   unescapeHtml,
@@ -76,5 +79,44 @@ describe('design-import-1230 helpers', () => {
   it('minifies newline whitespace between tags and keeps inline text spaces', () => {
     const input = '<div>\n  <span> </span>\n  <i>x</i>\n</div>';
     expect(minifyHtmlBetweenTags(input)).toBe('<div><span> </span><i>x</i></div>');
+  });
+
+  it('finds and cleans remote URLs from JSON style values by basename', () => {
+    const input = {
+      ui: {
+        children: [
+          { styles: { backgroundImage: 'url("https://cdn.example/pix/abc.png")' } },
+          { styles: { backgroundImage: 'url("https://cdn.example/pix/missing")', color: '#fff' } },
+          { styles: { backgroundImage: 'url("https://cdn.example/pix/ok.svg")' } },
+        ],
+      },
+    };
+    expect(findJsonExternalUrls(input)).toEqual([
+      { path: 'ui.children[0].styles.backgroundImage', url: 'https://cdn.example/pix/abc.png' },
+      { path: 'ui.children[1].styles.backgroundImage', url: 'https://cdn.example/pix/missing' },
+      { path: 'ui.children[2].styles.backgroundImage', url: 'https://cdn.example/pix/ok.svg' },
+    ]);
+    const result = cleanJsonExternalUrls(input, (name) => {
+      if (name === 'abc.png') return '../_shared/assets/111111111111.png';
+      if (name === 'ok.svg') return '../_shared/assets/222222222222.svg';
+      return null;
+    });
+    expect(result.value.ui.children[0].styles.backgroundImage).toBe('url("../_shared/assets/111111111111.png")');
+    expect('backgroundImage' in result.value.ui.children[1].styles).toBe(false);
+    expect(result.value.ui.children[1].styles.color).toBe('#fff');
+    expect(result.value.ui.children[2].styles.backgroundImage).toBe('url("../_shared/assets/222222222222.svg")');
+    expect(result.changes.map((c) => [c.path, c.action])).toEqual([
+      ['ui.children[0].styles.backgroundImage', 'rewritten'],
+      ['ui.children[1].styles.backgroundImage', 'dropped'],
+      ['ui.children[2].styles.backgroundImage', 'rewritten'],
+    ]);
+    expect(findJsonExternalUrls(result.value)).toEqual([]);
+  });
+
+  it('neutralizes raw SVG namespace URLs without changing the decoded URI', () => {
+    const input = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"></svg>';
+    const output = neutralizeSvgExternalUrls(input);
+    expect(output).toBe('<svg xmlns="&#104;ttp://www.w3.org/2000/svg" xmlns:xlink="&#104;ttps://www.w3.org/1999/xlink"></svg>');
+    expect(output).not.toMatch(/https?:\/\//i);
   });
 });

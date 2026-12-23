@@ -3,7 +3,7 @@
 // Usage: node scripts/design-import-1230.mjs [zip] [output-root] [temp-work-dir]
 // Layout: <screen>/{index.html,arkUIDSL.json,screenshot.png} + _shared/{assets,fonts,tailwind-play.js}.
 import {
-  existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync,
+  existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -87,6 +87,12 @@ export function sharedAssetName(data, ext) {
   const b = Buffer.isBuffer(data) ? data : Buffer.from(data);
   const hash = createHash('sha1').update(b).digest('hex').slice(0, 12);
   return `${hash}.${ext}`;
+}
+
+// Encode the first scheme letter as an XML character reference so raw SVG text
+// has no http(s):// URL while XML parsers still resolve the same namespace URI.
+export function neutralizeSvgExternalUrls(svg) {
+  return String(svg).replace(/https?:\/\//gi, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
 }
 
 export function minifyHtmlBetweenTags(html) {
@@ -195,6 +201,93 @@ function rewriteJsonSrc(value, refMap) {
     }
   }
   return value;
+}
+
+const EXTERNAL_URL_RE = /https?:\/\/[^\s"'()<>]+/gi;
+
+export function findJsonExternalUrls(value, basePath = '') {
+  const found = [];
+  const walk = (node, path) => {
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${path}[${index}]`));
+    } else if (node && typeof node === 'object') {
+      for (const [key, item] of Object.entries(node)) {
+        const childPath = path ? `${path}.${key}` : key;
+        if (typeof item === 'string') {
+          for (const match of item.matchAll(EXTERNAL_URL_RE)) {
+            found.push({ path: childPath, url: match[0] });
+          }
+        } else {
+          walk(item, childPath);
+        }
+      }
+    }
+  };
+  walk(value, basePath);
+  return found;
+}
+
+// Rewrite or drop every external http(s) URL in JSON string values.
+// resolveLocal(basename, url) returns a local target or null.
+export function cleanJsonExternalUrls(value, resolveLocal) {
+  const changes = [];
+  const cleanString = (text, path) => {
+    const urls = [...new Set([...text.matchAll(EXTERNAL_URL_RE)].map((m) => m[0]))];
+    if (!urls.length) return { keep: true, value: text };
+    const replacements = [];
+    const unresolved = [];
+    for (const url of urls) {
+      const pathname = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
+      const name = pathname.split('/').pop() || '';
+      const target = resolveLocal(name, url);
+      if (target) replacements.push([url, target]);
+      else unresolved.push(url);
+    }
+    if (unresolved.length) {
+      for (const url of urls) {
+        changes.push({ path, url: url.split(/[?#]/)[0].replace(/[.,;:]+$/, ''), action: 'dropped' });
+      }
+      return { keep: false };
+    }
+    let out = text;
+    for (const [url, target] of replacements) out = out.split(url).join(target);
+    for (const [url, target] of replacements) {
+      const cleanUrl = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
+      changes.push({ path, url: cleanUrl, action: 'rewritten', target });
+    }
+    return { keep: true, value: out };
+  };
+  const walk = (node, path) => {
+    if (Array.isArray(node)) {
+      const out = [];
+      node.forEach((item, index) => {
+        const childPath = `${path}[${index}]`;
+        if (typeof item === 'string') {
+          const result = cleanString(item, childPath);
+          if (result.keep) out.push(result.value);
+        } else {
+          out.push(walk(item, childPath));
+        }
+      });
+      return out;
+    }
+    if (node && typeof node === 'object') {
+      const out = {};
+      for (const [key, item] of Object.entries(node)) {
+        const childPath = path ? `${path}.${key}` : key;
+        if (typeof item === 'string') {
+          const result = cleanString(item, childPath);
+          if (result.keep) out[key] = result.value;
+        } else {
+          out[key] = walk(item, childPath);
+        }
+      }
+      return out;
+    }
+    return node;
+  };
+  const cleaned = walk(value, '');
+  return { value: cleaned, changes };
 }
 
 function sortedDir(dir) {
@@ -313,6 +406,25 @@ function main() {
     const prefixOwner = new Map(); // 12-hex prefix -> full sha1
     const stats = {
       screens: 0, pngDropped: 0, pngKept: 0, svg: 0, unreferenced: 0,
+      remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0,
+    };
+    const registerSharedAsset = (data, ext) => {
+      const output = ext === 'svg'
+        ? Buffer.from(neutralizeSvgExternalUrls(data.toString('utf8')), 'utf8')
+        : data;
+      const name = sharedAssetName(output, ext);
+      const fullHash = createHash('sha1').update(output).digest('hex');
+      const prefix = name.split('.')[0];
+      if (prefixOwner.has(prefix) && prefixOwner.get(prefix) !== fullHash) {
+        throw new Error(`12-hex asset hash collision: ${name}`);
+      }
+      prefixOwner.set(prefix, fullHash);
+      const existing = sharedAssets.get(name);
+      if (existing && !existing.equals(output)) {
+        throw new Error(`asset name collision with different content: ${name}`);
+      }
+      sharedAssets.set(name, output);
+      return name;
     };
 
     for (const screen of screens) {
@@ -370,19 +482,7 @@ function main() {
         const svg = readCandidate(slots['.svg']);
         const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
         if (!chosen) throw new Error(`missing referenced asset ${screen}/${ref}`);
-        const ext = chosen.kind;
-        const name = sharedAssetName(chosen.candidate.data, ext);
-        const fullHash = createHash('sha1').update(chosen.candidate.data).digest('hex');
-        const prefix = name.split('.')[0];
-        if (prefixOwner.has(prefix) && prefixOwner.get(prefix) !== fullHash) {
-          throw new Error(`12-hex asset hash collision: ${name}`);
-        }
-        prefixOwner.set(prefix, fullHash);
-        const existing = sharedAssets.get(name);
-        if (existing && !existing.equals(chosen.candidate.data)) {
-          throw new Error(`asset name collision with different content: ${name}`);
-        }
-        sharedAssets.set(name, chosen.candidate.data);
+        const name = registerSharedAsset(chosen.candidate.data, chosen.kind);
         refMap.set(ref, `../_shared/assets/${name}`);
 
         stats.svg += chosen.kind === 'svg' ? 1 : 0;
@@ -406,7 +506,27 @@ function main() {
         html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
       }
       html = minifyHtmlBetweenTags(html);
-      const jsonOut = JSON.stringify(rewriteJsonSrc(json, refMap));
+      const remoteCleanup = cleanJsonExternalUrls(json, (name) => {
+        if (!name || name !== basename(name) || name === '.' || name === '..') return null;
+        const candidate = join(screenAssetsDir, name);
+        if (!existsSync(candidate) || !statSync(candidate).isFile()) return null;
+        const data = readFileSync(candidate);
+        const ext = detectAssetExtension(data) || extname(name).slice(1).toLowerCase();
+        const sharedName = registerSharedAsset(data, ext);
+        return `../_shared/assets/${sharedName}`;
+      });
+      for (const change of remoteCleanup.changes) {
+        if (change.action === 'rewritten') {
+          console.log(`Remote URL rewritten: ${screen}:${change.path} ${change.url} -> ${change.target}`);
+        } else {
+          console.log(`Remote URL dropped: ${screen}:${change.path} ${change.url}`);
+        }
+      }
+      stats.remoteDropped += remoteCleanup.changes.filter((c) => c.action === 'dropped').length;
+      stats.remoteRewritten += remoteCleanup.changes.filter((c) => c.action === 'rewritten').length;
+      const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
+      stats.remainingExternalUrls += findJsonExternalUrls(cleanedJson).length;
+      const jsonOut = JSON.stringify(cleanedJson);
 
       const screenOut = join(outRoot, screen);
       mkdirSync(screenOut, { recursive: true });
@@ -426,10 +546,15 @@ function main() {
     }
 
     const missing = [...missingFonts].sort();
+    if (stats.remainingExternalUrls > 0) {
+      throw new Error(`${stats.remainingExternalUrls} external URLs remain in arkUIDSL.json output`);
+    }
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
       + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${sharedAssets.size}, `
       + `unreferenced assets dropped=${stats.unreferenced}, `
+      + `dropped remote images=${stats.remoteDropped}, rewritten remote images=${stats.remoteRewritten}, `
+      + `remaining external URLs=${stats.remainingExternalUrls}, `
       + `missing fonts=${missing.length ? missing.join(',') : 'none'}`,
     );
     if (missing.length) {
