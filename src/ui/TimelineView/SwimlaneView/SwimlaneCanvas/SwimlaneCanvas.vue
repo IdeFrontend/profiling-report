@@ -11,6 +11,12 @@ import {
   type SwimlaneModel,
   type SwimlaneViewWindow,
 } from '../../../../domain/types';
+import { occupancyBarColor } from '../../../../domain/laneColors';
+import { memoryPipeTipTitle } from '../../../../domain/swimTree';
+import {
+  occupancyBarAtPoint,
+  type OccupancyBarHover,
+} from '../../../../swimlane/occupancyBarPaint';
 import { normalizeMeasureRange, panBy, zoomAt } from '../../../../domain/viewState';
 import {
   formatDisplayTimeAuto,
@@ -32,6 +38,9 @@ import {
   IDLE_COLLAPSE,
   COUNTER_LANE_HEIGHT,
   counterFolderPaintsOverlay,
+  occupancyBarsAtTime,
+  occupancyFolderPaintsBars,
+  counterFolderKeepsChart,
   flatLaneHeight,
   LANE_HEIGHT,
   LANE_PAD_Y,
@@ -170,8 +179,10 @@ export type CounterHoverMarker = {
 
 /** CounterTrack lane hover tip payload (generic `ph:C` arg rows). */
 export type CounterHoverPayload = {
-  /** Lane / folder name (kept for tests / consumers; tip UI no longer shows a title). */
+  /** Lane / folder name. Occupancy and Sub-Core tips show this as the title. */
   name: string;
+  /** Tip title. Set for AICore occupancy (`CoreN`) and Sub-Core charts (`AIC` / `AIV*`). */
+  title?: string;
   /** Primary series value (Y at step-after hold). */
   value: number;
   /** Tip rows from numeric args on the sample (label = arg key; color on multi-series). */
@@ -202,6 +213,8 @@ export type CounterHoverPayload = {
   activeRowLabel?: string;
   /** All series markers (collapsed multi-series overlay only); omit for single leaf. */
   markers?: CounterHoverMarker[];
+  /** Occupancy presence tip — hide CounterTrack sample/hold markers. */
+  hideMarkers?: boolean;
 };
 
 const emit = defineEmits<{
@@ -266,15 +279,45 @@ function emitLaneHover(localY: number | null): void {
 
 /** Last counter-hover signature — skip identical emit spam on every pixel move. */
 let lastCounterHoverKey = '';
+/** Occupancy-bar lift currently painted; idle pointer moves must not repaint. */
+let occupancyHoverActive = false;
+
+function applyOccupancyBarHover(hover: OccupancyBarHover | null): void {
+  if (backend instanceof CanvasSwimlaneRenderer) backend.setOccupancyBarHover(hover);
+  if (useWebGl.value) overlay.setOccupancyBarHover(hover);
+  occupancyHoverActive = hover != null;
+}
+
+function clearOccupancyBarHover(): void {
+  if (!occupancyHoverActive) return;
+  applyOccupancyBarHover(null);
+  schedulePaint();
+}
 
 function clearCounterHover(): void {
+  clearOccupancyBarHover();
   if (lastCounterHoverKey === '') return;
   lastCounterHoverKey = '';
   emit('counter-hover', null);
 }
 
-/** Collapsed overlay only. A visible expand tween still shows the child charts. */
+/** Sub-Core tips use the unit name, including fallback CounterTrack leaves. */
+function subCoreTipTitle(thread: SwimThread): string | undefined {
+  if (thread.counterOverlayPersistent) return thread.name;
+  if (
+    /^(AIC|AIV\d+)$/i.test(thread.name) &&
+    (thread.counter != null || (thread.counterSeries?.length ?? 0) > 0)
+  ) {
+    return thread.name;
+  }
+  return undefined;
+}
+
+/** Collapsed overlay, or a Sub-Core folder that keeps its chart while expanded. */
 function counterHoverOverlay(thread: SwimThread): boolean {
+  if (counterFolderKeepsChart(thread)) {
+    return counterFolderPaintsOverlay(thread, props.collapsedIds, IDLE_COLLAPSE);
+  }
   const anim = props.collapseAnim;
   if (anim && anim.groupId === thread.id && anim.visible > 0) return false;
   return counterFolderPaintsOverlay(thread, props.collapsedIds, IDLE_COLLAPSE);
@@ -301,6 +344,67 @@ function emitCounterHover(
   // still carries `counterSeries` for its children; that row is chevron-only.
   if (!hit || !thread) {
     clearCounterHover();
+    return;
+  }
+  // Drop a previous occupancy-bar lift before any other lane tip takes over.
+  clearOccupancyBarHover();
+  if (occupancyFolderPaintsBars(thread, props.collapsedIds, IDLE_COLLAPSE)) {
+    const time = timeAtX(localX);
+    const w = syncTrackWidth();
+    const laneTop = hit.lane.y - view.scrollY;
+    const hitBar = occupancyBarAtPoint(
+      thread,
+      time,
+      localX,
+      localY,
+      laneTop,
+      flatLaneHeight(hit.lane),
+      view,
+      w,
+    );
+    const present = occupancyBarsAtTime(thread, time);
+    if (!hitBar || present.length === 0) {
+      clearCounterHover();
+      return;
+    }
+    const canvasEl = activeCanvas() ?? wrapRef.value;
+    const box = canvasEl?.getBoundingClientRect();
+    const clipRect = {
+      left: box?.left ?? 0,
+      top: box?.top ?? 0,
+      width: Math.max(1, box?.width ?? w),
+      height: Math.max(1, box?.height ?? 1),
+    };
+    const theme = resolveReportTheme();
+    const rows = present.map((b) => ({
+      label: b.name,
+      value: b.utilization != null ? `${b.utilization.toFixed(2).replace(/\.00$/, '')}%` : 'present',
+      color: occupancyBarColor(b.name, theme),
+    }));
+    const key = `occ|${thread.id}|${hitBar.name}|${time}|${rows.map((r) => r.label).join(',')}|${clientX}|${clientY}`;
+    applyOccupancyBarHover({ laneId: thread.id, barName: hitBar.name });
+    if (key === lastCounterHoverKey) return;
+    lastCounterHoverKey = key;
+    emit('counter-hover', {
+      name: thread.name,
+      title: thread.name,
+      value: 0,
+      rows,
+      clientX,
+      clientY,
+      dotClientX: clientX,
+      dotClientY: clientY,
+      sampleClientX: clientX,
+      sampleClientY: clientY,
+      linkVisible: false,
+      sampleVisible: false,
+      clipRect,
+      sampleTimeLabel: '',
+      color: occupancyBarColor(hitBar.name, theme),
+      activeRowLabel: hitBar.name,
+      hideMarkers: true,
+    });
+    schedulePaint();
     return;
   }
   /** Collapsed multi-series overlay, or a single expanded CounterTrack leaf. */
@@ -336,7 +440,10 @@ function emitCounterHover(
       const s = overlaySeries[i]!;
       seriesHits.push({
         id: `${thread.id}#${i}`,
-        label: thread.children?.[i]?.name ?? thread.name,
+        label:
+          overlaySeries.length === 1
+            ? thread.name
+            : (thread.children?.[i]?.name ?? thread.name),
         series: s,
         plotTop,
         plotH,
@@ -475,6 +582,11 @@ function emitCounterHover(
   const activeY = clientY - localY + active.localDotY;
   const payload: CounterHoverPayload = {
     name: tipName,
+    ...(subCoreTipTitle(thread)
+      ? { title: subCoreTipTitle(thread) }
+      : memoryPipeTipTitle(thread)
+        ? { title: memoryPipeTipTitle(thread) }
+        : {}),
     value: active.pt.v,
     rows,
     clientX,

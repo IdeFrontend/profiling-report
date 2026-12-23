@@ -71,7 +71,8 @@ function paintOneSeries(
  * Paint counter step-after charts for visible counter lanes into an already-scaled
  * device-pixel canvas context (`width`/`height` are device px).
  * Collapsed multi-series folders paint every entry in `thread.counterSeries`
- * (shared Y); expanded folders are chevron-only — children paint as leaves.
+ * (shared Y). Expanded memory folders are chevron-only — children paint as leaves.
+ * Sub-Core unit folders keep the overlay while expanded.
  * Skips fold-hidden lanes (`collapseAlpha === 0`).
  */
 function counterStrokeColor(

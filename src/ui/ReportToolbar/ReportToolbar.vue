@@ -199,9 +199,7 @@ function stepDepth(by: 1 | -1) {
 }
 
 function openUserGuide() {
-  const url = props.userGuideUrl;
-  emit('open-user-guide', url);
-  window.open(url, '_blank', 'noopener,noreferrer');
+  emit('open-user-guide', props.userGuideUrl);
 }
 
 const atDepthMax = computed(() => props.dependencyDepth >= MAX_DEPENDENCY_DEPTH);

@@ -20,8 +20,7 @@ import { emptyReportViewModel } from './adaptRep';
 import { topologyFromArchDiagramMetrics } from './emulateMemoryTopology';
 import { memoryHeatmapFromTexts } from './emulateMemoryHeatmap';
 import { mergeCounterTracksFromTrace } from './counterTracksEmulate';
-import { mergeAiCoreUtilizationCard } from './aicoreUtilizationEmulate';
-import { mergeSubCoreUtilization } from './unitUtilizationEmulate';
+import { attachEmulateUtilizationLanes } from './emulateUtilLanes';
 import { parseCsv } from './parseCsv';
 import {
   csvTableFromPipeUtilizationHist,
@@ -48,20 +47,15 @@ export {
   counterTipRows,
 } from './counterTracksEmulate';
 export {
-  mergeAiCoreUtilizationCard,
-  aiCoreUtilizationThreadsFromPayloads,
+  occupancySpansFromPayloads,
   parseCoveragePercent,
-  AICORE_UTIL_CARD_NAME,
-  AICORE_UTIL_Y_MAX,
 } from './aicoreUtilizationEmulate';
 export {
-  mergeSubCoreUtilization,
   samplesToUtilCounterPoints,
-  unitUtilizationThreadsFromPayloads,
-  SUBCORE_UTIL_CARD_ID,
-  SUBCORE_UTIL_CARD_NAME,
+  unitUtilizationSeriesFromPayloads,
   SUBCORE_UTIL_Y_MAX,
 } from './unitUtilizationEmulate';
+export { attachEmulateUtilizationLanes } from './emulateUtilLanes';
 
 /** Producer `manifest.json` only ([PROC-8]). */
 const MANIFEST_NAMES = ['manifest.json', 'Manifest.json'];
@@ -456,8 +450,8 @@ export function adaptEmulate(
     }
   }
 
-  // DATA-57 / #180 / #181: decorate every catalog swim model so CounterTracks, AICore Card,
-  // and Sub-Core bars survive `onTimelineTraceChange` (selected-only merge is not enough).
+  // DATA-57 / #180 / #181: decorate every catalog swim model so CounterTracks, Core occupancy
+  // bars, and Sub-Core unit charts survive `onTimelineTraceChange` (selected-only merge is not enough).
   if (swimlaneModel && counterTraceJson == null) {
     traceSource = findEmulateTracePayload(payloads);
     if (traceSource) {
@@ -473,8 +467,7 @@ export function adaptEmulate(
 
   // CounterTracks come from PipeTrace/native Trace bytes — attach only to the selected
   // catalog model (Communication / occupancy / warp must not inherit PipeTrace ph:C).
-  // AICore + Sub-Core are pack-level cards and must survive every timeline switch.
-  // After extras, fold parsed emulate names into Simulator → Card → Core → Unit → Pipe → Slot (UI-71).
+  // After nest, attach occupancy bars to Core folders and Sub-Core counters to unit folders.
   const decorateSwimExtras = (
     model: SwimlaneModel | null,
     withCounters: boolean,
@@ -486,17 +479,13 @@ export function adaptEmulate(
         laneColorTheme: laneColorTheme(),
       });
     }
-    // #180 / DATA-60: AICore coverage Card (JSON preferred, else Occupancy CSV).
-    if (m) m = mergeAiCoreUtilizationCard(m, payloads);
-    // #181: Sub-Core utilization CounterTrack Card (UnitUtilization.csv → step-after).
-    if (m) m = mergeSubCoreUtilization(m, payloads);
     if (m) {
       m = nestEmulateHardwareTree(m, {
         coreByPid: traceSource?.coreByPid,
         cardName: 'Card0',
       });
     }
-    return m;
+    return attachEmulateUtilizationLanes(m, payloads);
   };
 
   let timelineTraceModelsDecorated = catalog?.timelineTraceModels;

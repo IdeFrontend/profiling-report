@@ -25,6 +25,11 @@ export type GutterLane = {
    * `COUNTER_LANE_HEIGHT` (overlay chart); expanded folder stays `LANE_HEIGHT`.
    */
   counterFolder?: boolean;
+  /**
+   * Sub-Core unit folder: row stays `COUNTER_LANE_HEIGHT` while expanded so the
+   * chart band matches the canvas.
+   */
+  counterFolderPersistent?: boolean;
   /** Explicit band height in px (counters set this; else `rowCount × LANE_HEIGHT`). */
   height?: number;
 };

@@ -10,6 +10,7 @@
  * artifact has neither global and keeps the legacy `'*'` behavior.
  */
 import type { CannbotPayload, CannbotSessions } from '../src/domain/cannbot';
+import { safeExternalHttpUrl } from '../src/ui/userGuide';
 
 export const EMBED_OUT_SOURCE = 'npu-rep-html' as const;
 export const EMBED_IN_SOURCE = 'dsh-profiling-report' as const;
@@ -28,7 +29,8 @@ export type EmbedOutType =
   | 'cannbot-request'
   | 'open-cannbot-stop'
   | 'perform-optimization'
-  | 'open-cannwork';
+  | 'open-cannwork'
+  | 'open-user-guide';
 
 export type EmbedInType = 'cannbot-sessions' | 'set-report-meta';
 
@@ -139,4 +141,27 @@ export function postPerformOptimization(
 
 export function postOpenCannwork(win?: Window): boolean {
   return postToParent('open-cannwork', undefined, win);
+}
+
+export function postOpenUserGuide(url: string, win?: Window): boolean {
+  const safe = safeExternalHttpUrl(url);
+  if (!safe) return false;
+  return postToParent('open-user-guide', safe, win);
+}
+
+/**
+ * Open the guide once: post to the host when embedded, otherwise open the
+ * validated URL locally. Returns whether a valid http(s) URL was handled.
+ */
+export function openUserGuide(
+  url: string,
+  win: Window = window,
+  open: (url: string) => void = (safe) => {
+    try { win.open(safe, '_blank', 'noopener,noreferrer'); } catch { /* ignore */ }
+  },
+): boolean {
+  const safe = safeExternalHttpUrl(url);
+  if (!safe) return false;
+  if (!postOpenUserGuide(safe, win)) open(safe);
+  return true;
 }

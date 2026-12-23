@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildOutMessage,
@@ -7,7 +9,9 @@ import {
   embedTargetOrigin,
   embedToken,
   isEmbedded,
+  openUserGuide,
   parseInboundMessage,
+  postOpenUserGuide,
   postToParent,
 } from '../../report-shell/embedBridge';
 
@@ -67,6 +71,67 @@ describe('report-shell embedBridge', () => {
       },
       '*',
     );
+  });
+
+  it('posts open-user-guide with the guide URL only when embedded', () => {
+    const parent = { postMessage: vi.fn() };
+    const top = { parent } as unknown as Window;
+    const lone = {} as Window;
+    Object.defineProperty(lone, 'parent', { value: lone });
+
+    expect(postOpenUserGuide('https://example.test/guide', lone)).toBe(false);
+    expect(postOpenUserGuide('https://example.test/guide', top)).toBe(true);
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      {
+        source: EMBED_OUT_SOURCE,
+        v: 1,
+        type: 'open-user-guide',
+        payload: 'https://example.test/guide',
+      },
+      '*',
+    );
+    parent.postMessage.mockClear();
+    for (const unsafe of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi', '']) {
+      expect(postOpenUserGuide(unsafe, top)).toBe(false);
+    }
+    expect(parent.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('opens the guide once: embedded posts only, standalone calls window.open once', () => {
+    const parent = { postMessage: vi.fn() };
+    const embeddedOpen = vi.fn();
+    const embedded = {
+      parent,
+      open: embeddedOpen,
+    } as unknown as Window;
+    expect(openUserGuide('https://example.test/guide', embedded)).toBe(true);
+    expect(parent.postMessage).toHaveBeenCalledTimes(1);
+    expect(embeddedOpen).not.toHaveBeenCalled();
+
+    const winOpen = vi.fn();
+    const lone = { open: winOpen } as unknown as Window;
+    Object.defineProperty(lone, 'parent', { value: lone });
+    expect(openUserGuide('https://example.test/guide', lone)).toBe(true);
+    expect(winOpen).toHaveBeenCalledTimes(1);
+    expect(winOpen).toHaveBeenCalledWith(
+      'https://example.test/guide',
+      '_blank',
+      'noopener,noreferrer',
+    );
+
+    winOpen.mockClear();
+    parent.postMessage.mockClear();
+    for (const unsafe of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi']) {
+      expect(openUserGuide(unsafe, lone)).toBe(false);
+      expect(openUserGuide(unsafe, embedded)).toBe(false);
+    }
+    expect(winOpen).not.toHaveBeenCalled();
+    expect(parent.postMessage).not.toHaveBeenCalled();
+
+    // App.vue must keep the shared handler wired to the ProfilingReport event.
+    const appSource = readFileSync(resolve(process.cwd(), 'report-shell/App.vue'), 'utf8');
+    expect(appSource).toMatch(/@open-user-guide="onOpenUserGuide"/);
+    expect(appSource).toMatch(/function onOpenUserGuide\(url: string\): void \{\s*openUserGuide\(url\);/);
   });
 
   it('rejects inbound envelopes that are not from the host source', () => {

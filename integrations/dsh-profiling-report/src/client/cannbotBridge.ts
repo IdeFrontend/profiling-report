@@ -14,6 +14,7 @@ export type OutboundType =
   | 'open-cannbot-stop'
   | 'perform-optimization'
   | 'open-cannwork'
+  | 'open-user-guide'
 
 export interface OutboundMessage {
   source: typeof IFRAME_SOURCE
@@ -32,10 +33,42 @@ export function parseOutboundMessage(data: unknown): OutboundMessage | null {
     && type !== 'open-cannbot-stop'
     && type !== 'perform-optimization'
     && type !== 'open-cannwork'
+    && type !== 'open-user-guide'
   ) {
     return null
   }
   return msg as unknown as OutboundMessage
+}
+
+/** Accept only non-empty http(s) URLs for host-opened links. */
+export function safeExternalHttpUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (raw === '') return null
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+/** Open a validated http(s) guide URL through the host; returns whether a URL opened. */
+export function openUserGuideUrl(value: unknown, open: (url: string) => void): boolean {
+  const url = safeExternalHttpUrl(value)
+  if (!url) return false
+  open(url)
+  return true
+}
+
+/** Handle an outbound open-user-guide message; returns true for that message type. */
+export function handleOpenUserGuideMessage(
+  msg: OutboundMessage,
+  open: (url: string) => void,
+): boolean {
+  if (msg.type !== 'open-user-guide') return false
+  openUserGuideUrl(msg.payload, open)
+  return true
 }
 
 export function buildInboundSessions(sessions: CannbotSessions, token?: string): unknown {

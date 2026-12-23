@@ -5,6 +5,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
+import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
 import AsmTablePane from './AsmTablePane.vue';
 import SourceView from './SourceView.vue';
 import SuduCodePane from './SuduCodePane.vue';
@@ -439,6 +440,24 @@ describe('SourceView', () => {
     const src = (await import('./SourceView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__views-row\s*\{[^}]*flex:\s*0 1 auto/);
     expect(src).not.toMatch(/\.pr-source-view__views-row\s*\{[^}]*width:\s*100%/);
+  });
+
+  it('PR-SOURCE-050: source-page user-guide button emits open-user-guide once without calling window.open', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
+    await wrapper.find('[data-testid="source-user-guide"]').trigger('click');
+    expect(wrapper.emitted('open-user-guide')).toEqual([[DEFAULT_USER_GUIDE_URL]]);
+    expect(openSpy).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ userGuideUrl: 'https://example.test/guide/' });
+    await wrapper.find('[data-testid="source-user-guide"]').trigger('click');
+    expect(wrapper.emitted('open-user-guide')).toEqual([
+      [DEFAULT_USER_GUIDE_URL],
+      ['https://example.test/guide/'],
+    ]);
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+    wrapper.unmount();
   });
 
   it('PR-SOURCE-031: the workspace pick is the last control in the pane bar, at the right edge', async () => {
@@ -3270,9 +3289,9 @@ describe('SourceView', () => {
     const banner = wrapper.get('[data-testid="source-incomplete-banner"]');
     expect(banner.text()).toContain('当前源码文件不完整');
     expect(banner.get('[data-testid="source-incomplete-import"]').text()).toBe('导入源码');
-    expect(banner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe('不再提示');
+    expect(banner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe('隐藏');
     expect(banner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
-      '不再提示',
+      '隐藏',
     );
     const icons = banner.findAll('img');
     expect(icons).toHaveLength(2);

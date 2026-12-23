@@ -1,6 +1,6 @@
 # aicore_util — AICore utilization + gelu timeline smoke
 
-Emulate leaf for [#180](https://github.com/IdeFrontend/profiling-report/issues/180): gelu’s swimlane (pipe events + Memory utilization CounterTracks) **plus** the AICore coverage Card, so those lanes can be checked together.
+Emulate leaf for [#180](https://github.com/IdeFrontend/profiling-report/issues/180): gelu’s swimlane (pipe events + Memory utilization CounterTracks) **plus** Core occupancy bars, so those lanes can be checked together.
 
 | Embed | Role |
 |-------|------|

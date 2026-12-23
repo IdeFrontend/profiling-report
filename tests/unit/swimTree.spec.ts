@@ -267,6 +267,22 @@ describe('swimTree + nested layout', () => {
         },
       ],
     })).toBe(COUNTER_LANE_HEIGHT + LANE_HEIGHT);
+
+    const subcore: SwimThread = {
+      id: 'core0-aic',
+      name: 'AIC',
+      events: [],
+      counterOverlayPersistent: true,
+      counterSeries: [{ points: [{ t: 0, v: 40 }], yMax: 100, colorHex: '#3f64ae' }],
+      children: [{ id: 'pipe', name: 'PIPE', events: [] }],
+    };
+    expect(counterFolderPaintsOverlay(subcore, [], IDLE_COLLAPSE)).toBe(true);
+    expect(rebuildLayout({
+      minTime: 0,
+      maxTime: 1000,
+      skipCardHeaders: true,
+      processes: [{ id: 'sim', name: 'Simulator', threads: [subcore] }],
+    }).lanes[0]!.height).toBe(COUNTER_LANE_HEIGHT);
   });
 
   it('rebuildLayout carries no bands; folders still lay out as lanes', () => {
@@ -448,7 +464,24 @@ describe('swimTree + nested layout', () => {
               id: 'counter-44-memory_utilization',
               name: 'memory_utilization',
               events: [],
-              counter: { points: [{ t: 0, v: 1 }], yMax: 1 },
+              counterSeries: [
+                { points: [{ t: 0, v: 1 }], yMax: 1 },
+                { points: [{ t: 0, v: 2 }], yMax: 2 },
+              ],
+              children: [
+                {
+                  id: 'counter-44-memory_utilization-Utilization (%)',
+                  name: 'Utilization (%)',
+                  events: [],
+                  counter: { points: [{ t: 0, v: 1 }], yMax: 1 },
+                },
+                {
+                  id: 'counter-44-memory_utilization-Using Bytes (KB)',
+                  name: 'Using Bytes (KB)',
+                  events: [],
+                  counter: { points: [{ t: 0, v: 2 }], yMax: 2 },
+                },
+              ],
             },
           ],
         },
@@ -491,8 +524,13 @@ describe('swimTree + nested layout', () => {
     const core7 = card.children!.find((c) => c.name === 'Core7')!;
     const aiv = core7.children!.find((u) => u.name === 'AIV0')!;
     const ub = aiv.children!.find((p) => p.name === 'UB')!;
-    expect(ub.children![0]!.id).toBe('counter-44-memory_utilization');
-    expect(nested.metadata?.defaultCollapsedIds).toEqual(['card-emulate/Core7']);
+    expect(ub.counterSeries).toHaveLength(2);
+    expect(ub.children!.map((c) => c.name)).toEqual(['Utilization (%)', 'Using Bytes (KB)']);
+    expect(ub.children!.some((c) => c.name === 'memory_utilization')).toBe(false);
+    expect(nested.metadata?.defaultCollapsedIds).toEqual(
+      expect.arrayContaining(['card-emulate/Core7', ub.id]),
+    );
+    expect(nested.metadata?.defaultCollapsedIds).not.toContain('counter-44-memory_utilization');
     expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3']);
   });
 

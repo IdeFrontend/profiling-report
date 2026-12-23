@@ -91,6 +91,65 @@ function slotSort(a: SwimThread, b: SwimThread): number {
   return a.name.localeCompare(b.name);
 }
 
+/** Memory pipes whose only child is the Trace `memory_utilization` track. */
+const MEMORY_PIPE_NAME = /^(UB|L0A|L0B|L0C|L1)$/;
+
+/**
+ * A memory pipe that holds only `memory_utilization` paints that chart on the
+ * pipe row. Multi-series keeps Utilization (%) and Using Bytes (KB) as children.
+ */
+function hoistMemoryUtilOntoPipe(
+  pipe: SwimThread,
+  dropIds: Set<string>,
+  collapseIds: string[],
+): SwimThread {
+  const kids = pipe.children;
+  if (!kids || kids.length !== 1 || !MEMORY_PIPE_NAME.test(pipe.name)) return pipe;
+  const only = kids[0]!;
+  if (only.name !== 'memory_utilization') return pipe;
+  if ((only.counterSeries?.length ?? 0) > 0 && only.children) {
+    dropIds.add(only.id);
+    collapseIds.push(pipe.id);
+    return {
+      ...pipe,
+      children: only.children,
+      counterSeries: only.counterSeries,
+      ...(only.utilization != null ? { utilization: only.utilization } : {}),
+    };
+  }
+  if (only.counter) {
+    return {
+      id: pipe.id,
+      name: pipe.name,
+      events: [],
+      counter: only.counter,
+      ...(only.utilization != null ? { utilization: only.utilization } : {}),
+    };
+  }
+  return pipe;
+}
+
+function hoistMemoryUtilPipes(
+  nodes: SwimThread[],
+  dropIds: Set<string>,
+  collapseIds: string[],
+): SwimThread[] {
+  return nodes.map((n) => {
+    if (!n.children) return n;
+    const children = hoistMemoryUtilPipes(n.children, dropIds, collapseIds).map((child) =>
+      hoistMemoryUtilOntoPipe(child, dropIds, collapseIds),
+    );
+    return { ...n, children };
+  });
+}
+
+/** Tip title for a hoisted memory pipe chart (`UB Memory`, `L1 Memory`, …). */
+export function memoryPipeTipTitle(thread: SwimThread): string | undefined {
+  if (!MEMORY_PIPE_NAME.test(thread.name)) return undefined;
+  if (thread.counter || (thread.counterSeries?.length ?? 0) > 0) return `${thread.name} Memory`;
+  return undefined;
+}
+
 function materializePipe(id: string, pipe: string, bin: PipeBin): SwimThread {
   const kids = [...bin.children];
   if (bin.leaf) kids.unshift(bin.leaf);
@@ -365,10 +424,12 @@ function emulatePipe(rest: string, kind: string): string {
 /**
  * Emulate adapter nest: Simulator → Card → Core → Unit → Pipe → Slot.
  * Core index from `coreByPid` (filename `core_N` stamped at merge); otherwise Core0.
- * Parsed util kinds (incl. `memory_utilization` / `unit_utilization`) hang under
- * Unit→Pipe. Slot threads (`*_SLOTnn`) keep the pipe token in the display name for
- * lane colour. Unparsed Cards (AICore / Sub-Core / …) become sibling Card folders
- * under the same Simulator root. No-op when nothing matches. Leaf ids are preserved.
+ * Parsed util kinds hang under Unit→Pipe. A memory pipe whose only child is
+ * `memory_utilization` hoists that chart onto the pipe row (UB / L1 / L0*).
+ * Slot threads (`*_SLOTnn`) keep the pipe token in the display name for
+ * lane colour. Unparsed Cards become sibling Card folders under the same Simulator
+ * root. No-op when nothing matches. Leaf ids are preserved. Occupancy bars and
+ * Sub-Core counters attach after this nest.
  */
 export function nestEmulateHardwareTree(
   model: SwimlaneModel,
@@ -464,7 +525,13 @@ export function nestEmulateHardwareTree(
   if (!matched) return model;
 
   const cardId = 'card-emulate';
-  const hwChildren = [...materializeCores(cardId, cores), ...cardLoose];
+  const dropIds = new Set<string>();
+  const memoryCollapse: string[] = [];
+  const hwChildren = hoistMemoryUtilPipes(
+    [...materializeCores(cardId, cores), ...cardLoose],
+    dropIds,
+    memoryCollapse,
+  );
   const hwCard: SwimThread = {
     id: cardId,
     name: opts.cardName,
@@ -474,14 +541,19 @@ export function nestEmulateHardwareTree(
   };
   const threads = [hwCard, ...otherCards];
   const root: SwimProcess = { id: 'root-simulator', name: 'Simulator', threads };
-  const collapsed = mergeCollapsed(model, threads);
+  const collapsed = [
+    ...new Set([
+      ...(mergeCollapsed(model, threads) ?? []).filter((id) => !dropIds.has(id)),
+      ...memoryCollapse,
+    ]),
+  ];
 
   return {
     ...model,
     processes: [root],
     metadata: {
       ...model.metadata,
-      ...(collapsed ? { defaultCollapsedIds: collapsed } : {}),
+      ...(collapsed.length > 0 ? { defaultCollapsedIds: collapsed } : {}),
     },
   };
 }
@@ -655,11 +727,13 @@ export function filterCollapsedTree(
     nodes.map((n) => {
       if (!isFolderNode(n)) return n;
       if (collapsed.has(n.id)) {
+        const skipSummaries =
+          (n.counterSeries?.length ?? 0) > 0 || (n.occupancyBars?.length ?? 0) > 0;
         return {
           ...n,
           children: [],
           events: [],
-          summaryEvents: buildFolderSummaryEvents(n),
+          ...(skipSummaries ? {} : { summaryEvents: buildFolderSummaryEvents(n) }),
         };
       }
       return { ...n, children: filterThreads(n.children ?? []) };

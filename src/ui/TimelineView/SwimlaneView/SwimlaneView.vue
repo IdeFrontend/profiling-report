@@ -493,6 +493,7 @@ type CounterMarkerRender = {
 const counterMarkerRenders = computed((): CounterMarkerRender[] => {
   const p = counterHover.value;
   if (!p) return [];
+  if (p.hideMarkers) return [];
   if (p.markers && p.markers.length > 0) {
     return p.markers.map((m) => ({
       key: m.seriesId,
@@ -1448,6 +1449,7 @@ defineExpose({
       <CounterHoverTip
         v-if="counterHover"
         :rows="counterHover.rows"
+        :title="counterHover.title"
         :sample-time-label="counterHover.sampleTimeLabel"
         :active-label="counterHover.activeRowLabel"
         :style-pos="counterTipStyle"

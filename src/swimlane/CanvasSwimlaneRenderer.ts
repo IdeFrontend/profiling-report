@@ -70,6 +70,7 @@ import {
 } from './layout';
 import { EVENT_LABEL_FONT_CSS_PX, centeredTextBaseline, fitEventLabel } from './textAtlas';
 import { paintCounterLanes } from './counterLanePaint';
+import { paintOccupancyBars, type OccupancyBarHover } from './occupancyBarPaint';
 
 function drawEventLabel(
   ctx: CanvasRenderingContext2D,
@@ -221,6 +222,7 @@ export class SwimlaneOverlayPainter {
   private selectedId: string | null = null;
   private hoveredId: string | null = null;
   private hoveredLaneId: string | null = null;
+  private occupancyHover: OccupancyBarHover | null = null;
   private neighborIds = new Set<string>();
   private multiIds = new Set<string>();
   /** Last `setMultiSelection` array; same identity skips the membership walk. */
@@ -239,6 +241,7 @@ export class SwimlaneOverlayPainter {
   private summaryCache = new Map<string, SwimEvent[]>();
   private paintSummaries: readonly LaidOutEvent[] = [];
   private hasCounterLanes = false;
+  private hasOccupancyBars = false;
   /** True after a ClearType overlay painted nothing — skip further empty `clearRect`. */
   private overlayBlank = false;
   private chrome: ChromeTheme = CHROME_DARK;
@@ -277,6 +280,7 @@ export class SwimlaneOverlayPainter {
     if (layout === this.layout) return;
     this.layout = layout;
     this.hasCounterLanes = layout.lanes.some((l) => l.counter);
+    this.hasOccupancyBars = layout.lanes.some((l) => (l.thread.occupancyBars?.length ?? 0) > 0);
     this.summaryCache.clear();
     this.overlayBlank = false;
     this.refreshCollapse();
@@ -321,6 +325,11 @@ export class SwimlaneOverlayPainter {
   /** Same leaf-lane id the WebGL background pass uses for AC-07 row tint. */
   setHoveredLane(laneId: string | null): void {
     this.hoveredLaneId = laneId;
+  }
+
+  /** Hovered occupancy bar on a Core lane; null clears the lift. */
+  setOccupancyBarHover(hover: OccupancyBarHover | null): void {
+    this.occupancyHover = hover;
   }
 
   /** Renderer already walked the graph; overlay only mutes from these ids. */
@@ -476,7 +485,7 @@ export class SwimlaneOverlayPainter {
     if (this.drawEventLabels) return true;
     if (this.selectedId != null || this.hoveredId != null) return true;
     if (this.paintSummaries.length > 0) return true;
-    return this.hasCounterLanes;
+    return this.hasCounterLanes || this.hasOccupancyBars;
   }
 
   render(): void {
@@ -503,6 +512,18 @@ export class SwimlaneOverlayPainter {
       this.collapse,
       this.collapsedIds,
       this.laneTheme,
+    );
+    paintOccupancyBars(
+      ctx,
+      this.layout.lanes,
+      this.view,
+      this.width,
+      this.height,
+      dpr,
+      this.collapse,
+      this.collapsedIds,
+      this.laneTheme,
+      this.occupancyHover,
     );
     if (!this.drawEventLabels) {
       this.paintLiftedLeaves(ctx);
@@ -605,6 +626,7 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
   private selectedId: string | null = null;
   private hoveredId: string | null = null;
   private hoveredLaneId: string | null = null;
+  private occupancyHover: OccupancyBarHover | null = null;
   private neighborIds = new Set<string>();
   private multiIds = new Set<string>();
   /** Last `setMultiSelection` array; same identity skips the membership walk. */
@@ -738,6 +760,11 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
   /** Leaf lane under the pointer — tints that row's background only (AC-07). */
   setHoveredLane(laneId: string | null): void {
     this.hoveredLaneId = laneId;
+  }
+
+  /** Hovered occupancy bar on a Core lane; null clears the lift. */
+  setOccupancyBarHover(hover: OccupancyBarHover | null): void {
+    this.occupancyHover = hover;
   }
 
   setSearchQuery(query: string): void {
@@ -893,6 +920,18 @@ export class CanvasSwimlaneRenderer implements SwimlaneRenderer {
       this.collapse,
       this.collapsedIds,
       this.laneTheme,
+    );
+    paintOccupancyBars(
+      ctx,
+      this.layout.lanes,
+      this.view,
+      this.width,
+      this.height,
+      dpr,
+      this.collapse,
+      this.collapsedIds,
+      this.laneTheme,
+      this.occupancyHover,
     );
 
     const span = Math.max(1, this.view.endTime - this.view.startTime);
