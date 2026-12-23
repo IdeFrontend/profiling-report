@@ -41,9 +41,9 @@ Prefer unit tests for anything that does not need DOM or Canvas. Prefer componen
 
 **In scope (this repo)**
 
-- Playground mounts the library with `data/out.rep` (or fixture bytes)
+- Playground mounts the library with `data/sample.lite.rep` by default (or fixture bytes via `?fixture=`)
 - Timeline visible; zoom/pan smoke; hover tooltip; single select → detail strip (maps to [UX_SPEC](../ui/UX_SPEC.md) scenarios S1–S3)
-- Smoke that PIPE / summary panels render without crash (S1 / S4 bars; not S5 field list)
+- Smoke that PIPE / summary panels render (S1 / S4 bars); PR-E2E-024/025 also open the details overlay and assert `summary-category-list` and its delta badges (S5)
 
 **Out of scope (v1 CI)**
 
@@ -57,10 +57,13 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 
 | Source | Use |
 |--------|-----|
-| [`data/out.rep`](../../data/out.rep) | Primary golden container for MVP CI (**Interim [DATA-31a](../context/decisions/interim/DATA.md)** — not sketch pixel-parity) |
+| [`data/sample.lite.rep`](../../data/sample.lite.rep) | Playground default fixture for e2e (hydrated with sampling/overview data) |
+| [`data/out.rep`](../../data/out.rep) | Alternate report fixture (`?fixture=rep`) and integration fixture |
 | [`data/out.trace.json`](../../data/out.trace.json) | Real trace fixture |
+| [`data/ffn_dense.trace.json`](../../data/ffn_dense.trace.json) | Standalone Chrome Trace fixture (`?fixture=ffn_dense`) |
+| `data/*.npu-rep` | Pack fixtures selected by `?fixture=`: `gelu`, `gelu_workspace`, `vector_muladd` (`vector_muladd_plain.npu-rep`), `aicore_util`, `simd_bank_conflicts`, `gather_2d`, `roofline_multi`, `simt_roofline` (`simt_gather_1d_roofline.npu-rep`), `source-diff` (`source-diff/demo.npu-rep`), `npu160` (`example160.npu-rep`), `exp` (`exp-optimized.rep`) |
 | `tests/fixtures/` | Reserved directory; holds only `.gitkeep`. Real fixtures live under `data/` |
-| Synthetic tiny traces | Edge cases (empty events, NA-only AIC columns, single lane) |
+| Synthetic deps / stress | In-playground fixtures (`?fixture=deps`, `?fixture=stress&scale=...`) |
 
 DSH integration tests live in `integrations/dsh-profiling-report/tests/` (Node test runner) and `tests/vitest/` (Vitest + happy-dom). Run `pnpm test` for both suites, `pnpm run test:vitest` for the Vitest client/viewer specs alone, `pnpm run test:coverage` for v8 coverage thresholds, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
 
@@ -84,7 +87,7 @@ PR-VM-002    PipeUtilization → PIPE bar model
 PR-SWIM-001  trace.json → processes/threads/events
 PR-UI-001    ProfilingReport renders with fixture
 PR-UI-002    select event emits detail payload
-PR-E2E-001   playground loads out.rep          (UX S1)
+PR-E2E-001   playground loads sample.lite.rep (UX S1)
 PR-E2E-002   hover shows tooltip               (UX S3)
 PR-E2E-003   click selects event               (UX S3)
 ```
@@ -111,6 +114,9 @@ GitHub Actions sets `CI=true`, so the smoke fails on missing required artifacts 
 
 The `verify` aggregator job needs every split job and fails unless each succeeds. Keep the job name `verify` so branch protection that requires it stays attached.
 
+- `npm run ci` runs root lint, typecheck, doc/spec checks, scaffold tests, feature tests (`test:feature`), scaffold e2e, HTML report check, and DSH `npu-rep-html.mjs` vendor drift check. It does not run feature e2e.
+- `npm run ci:tdd` runs `npm run ci` then `npm run test:e2e:feature` (feature e2e).
+
 Do not merge if tests for the touched matrix IDs are missing or red.
 
 ## Local commands
@@ -122,10 +128,10 @@ npm test                     # vitest run (unit + component; includes co-located
 npm run test:scaffold        # scaffold unit/component tests
 npm run test:feature         # feature unit/component tests (all specs except scaffold)
 npm run test:e2e             # playwright test (all e2e)
-npm run test:e2e:scaffold    # playground.spec.ts
-npm run test:e2e:feature     # feature e2e specs
+npm run test:e2e:scaffold    # playground.spec.ts (PR-SCAFFOLD-004 only)
+npm run test:e2e:feature     # feature.spec.ts (incl. PR-E2E-017), hover-gap-measure.spec.ts, topology-zoom-geometry.spec.ts
 npm run check:specs          # spec ↔ test traceability
-npm run ci                   # root CI aggregate without feature tests
+npm run ci                   # root CI aggregate without feature e2e
 npm run ci:tdd               # ci + feature e2e
 npm run playground           # vite playground for manual checks
 

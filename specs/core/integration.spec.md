@@ -10,7 +10,7 @@ Outside-in tests verifying the full component tree and playground render correct
 
 **Integration (Vitest + Vue Test Utils).** Mounts ProfilingReport with `data/out.rep` source and exercises the full component tree through prop updates and DOM queries. Verifies that loading produces visible chrome, interactions propagate state, the aside renders when data is available and hides for standalone CTEF, zoom-to-fit expands to full timeline, search filters events, and the overview brush updates the viewport.
 
-**E2E (Playwright against playground).** Loads the playground with `data/out.rep` and verifies real browser rendering: timeline visible, hover shows tooltip, click selects event and shows detail strip, zoom-to-fit via toolbar, standalone JSON opens without aside, overview brush updates window and cursor. `?fixture=ffn_dense&renderer=webgl` compiles the WebGL curve shaders and paints selected dependency curves (jsdom never acquires `webgl2`).
+**E2E (Playwright against playground).** Loads the playground default `data/sample.lite.rep` and verifies real browser rendering: timeline visible, hover shows tooltip, click selects event and shows detail strip, zoom/pan and zoom-to-fit via toolbar, standalone JSON opens without aside, overview brush and cursor line. `?fixture=ffn_dense&renderer=webgl` compiles the WebGL curve shaders and paints selected dependency curves (jsdom never acquires `webgl2`).
 
 ## Acceptance Criteria
 
@@ -34,12 +34,12 @@ Outside-in tests verifying the full component tree and playground render correct
 1. **PR-UI-018**: Collapse clamps vertical scroll to `scrollHeight - clientHeight` (not `scrollHeight`), and defers that clamp until after the gutter layout tick, so a bottom-scrolled view stays aligned with the shrinking content.
 ### E2E (PR-E2E)
 
-1. **PR-E2E-001**: Playground loads `data/out.rep` and renders timeline.
-1. **PR-E2E-002**: Hover over swimlane event shows tooltip.
-1. **PR-E2E-003**: Click event selects it, detail strip shows name and times.
-1. **PR-E2E-004**: Zoom-to-fit via toolbar renders full timeline span.
+1. **PR-E2E-001**: Playground loads default `data/sample.lite.rep`; renders timeline canvas, PIPE occupancy, stats summary with first PIPE row, and overview charts with CUBE series.
+1. **PR-E2E-002**: Hover over swimlane event shows tooltip with real event name (not `N tasks`) and Start/Duration/End values; moving pointer away hides it.
+1. **PR-E2E-003**: Click event selects it; detail strip shows real event name, Start/Duration/End labels and numeric values; clicking empty canvas clears detail.
+1. **PR-E2E-004**: Zoom-in narrows overview window; zoom-to-fit restores fitted window geometry; horizontal wheel over timeline pans window right.
 1. **PR-E2E-005**: Standalone JSON opens without CSV aside.
-1. **PR-E2E-006**: Overview brush updates time window and cursor line.
+1. **PR-E2E-006**: Dragging right overview handle shrinks window; no stale playhead before hover; mouse over timeline shows cursor line and formatted unit label.
 1. **PR-E2E-007**: `?fixture=ffn_dense&renderer=webgl` attaches WebGL, paints selected dependency curves, and search does not rebuild the cached graph.
 1. **PR-E2E-008**: Active measure toggle has `aria-pressed="true"` and renders the `measure` design icon as a 16px `currentColor` mask, so toggling retints the one glyph instead of swapping artwork.
 1. **PR-E2E-009**: Relevent connector curves meet their chips flush, at any name length.
@@ -50,7 +50,7 @@ Outside-in tests verifying the full component tree and playground render correct
 1. **PR-E2E-014**: Opening the dock grows its layout height with the enter animation — the timeline must not shrink by a full dock height while the dock's layout height is still near zero (no black hole under a translateY-hidden full-height slot).
 1. **PR-E2E-015**: Wheel-scrolling a tall stress fixture keeps the lane gutter `scrollTop` and each card-header screen Y locked to the same scroll offset — the scroll offset is baked into the card-strip `top` (no container `translateY`) — with no chase between gutter / cards / canvas.
 1. **PR-E2E-016**: During a live marquee, holding the pointer in the bottom edge band increases gutter `scrollTop` while the marquee rect stays visible (edge autoscroll).
-1. **PR-E2E-017**: Playground toolbar Export with `?locale=en` fetches `/npu-rep-html-template.txt`, stitches the loaded report using the HTML `<script>` embed slot (not marker strings inside the inlined viewer bundle), and downloads `{name}.html` whose embed slot is filled with `en`.
+1. **PR-E2E-017**: Playground toolbar Export with `?locale=en` fetches template with embed marker and placeholder, downloads `.html` with `id="app"`, filled `window.__NPU_REP_B64__` (not placeholder), `window.__NPU_REP_LOCALE__ = 'en'`, and `lang="en"`.
 1. **PR-E2E-018**: Source tab is absent without source embeds and opens `source-view` (no mock badge) when they are present; returning to Timeline unmounts it (UI-37).
 1. **PR-E2E-019**: Single-click an event that a closed DetailPanel would cover; after the dock height tween the selected lane row stays visible above the dock (timeline ensure-scrolls).
 1. **PR-E2E-020**: The playground's **baselines** link opens the picker: the five demo reports unchecked; checking applies immediately and survives closing/reopening; 添加报告文件 / **Add report file** appends a picked file as a checked row immediately; 基线对比 / **Compare baselines** starts the comparison and closes the picker; a reload starts with nothing checked again (session-only).
@@ -67,6 +67,7 @@ Outside-in tests verifying the full component tree and playground render correct
 [UX_SPEC.md](../../docs/ui/UX_SPEC.md) (scenarios S1–S3), [INTERACTIONS.md](../../docs/ui/INTERACTIONS.md).
 
 ## Changelog
+- **2026-12-23** — E2E scenario matrix aligned with strengthened tests: PR-E2E-001/002/003/004/006 assertions and PR-E2E-017 moved to `feature.spec.ts`.
 - **2026-12-22** — PR-E2E-027: playground scaffold e2e opens the `compute` and `emulate` target samples.
 - **2026-11-27** — Baselines popup (PR #273 requirements): PR-E2E-020..026 restated for the immediate-selection flow — every toggle applies, Compare baselines starts and closes, Cancel replaces it while comparing, and the aside bar is gated by comparison rows (not the checked set).
 - **2026-11-23** — PR-E2E-022/023/024 restated for the multi-row comparison contract, and PR-E2E-026 added: rows add/remove with report + operator dropdowns, row 0 drives the aside, the others surface in the hover popup.
