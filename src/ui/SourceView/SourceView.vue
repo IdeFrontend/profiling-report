@@ -1052,7 +1052,7 @@ onBeforeUnmount(() => {
                     aria-hidden="true"
                   >
                     <path
-                      fill="#e02128"
+                      fill="#e7434a"
                       fill-rule="evenodd"
                       d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
                     />
@@ -1120,12 +1120,14 @@ onBeforeUnmount(() => {
           role="status"
         >
           <div class="pr-source-view__incomplete-lead">
-            <img
-              :src="incompleteIcon"
-              alt=""
-              class="pr-source-view__incomplete-icon"
-            />
-            <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
+            <span class="pr-source-view__incomplete-message">
+              <img
+                :src="incompleteIcon"
+                alt=""
+                class="pr-source-view__incomplete-icon"
+              />
+              <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
+            </span>
             <button
               v-if="workspacePickable"
               type="button"
@@ -1134,28 +1136,20 @@ onBeforeUnmount(() => {
               @click="emit('pick-workspace')"
             >{{ t('sourceImport', locale) }}</button>
           </div>
-          <div class="pr-source-view__incomplete-trail">
-            <button
-              type="button"
-              class="pr-source-view__incomplete-action"
-              data-testid="source-incomplete-dismiss"
-              @click="dismissIncompleteSourceBanner"
-            >{{ t('sourceIncompleteDismiss', locale) }}</button>
-            <button
-              type="button"
-              class="pr-source-view__incomplete-close"
-              data-testid="source-incomplete-close"
-              :aria-label="t('sourceIncompleteDismiss', locale)"
-              :title="t('sourceIncompleteDismiss', locale)"
-              @click="dismissIncompleteSourceBanner"
-            >
-              <img
-                :src="incompleteCloseIcon"
-                alt=""
-                class="pr-source-view__incomplete-icon"
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            class="pr-source-view__incomplete-close"
+            data-testid="source-incomplete-close"
+            :aria-label="t('sourceIncompleteDismiss', locale)"
+            :title="t('sourceIncompleteDismiss', locale)"
+            @click="dismissIncompleteSourceBanner"
+          >
+            <img
+              :src="incompleteCloseIcon"
+              alt=""
+              class="pr-source-view__incomplete-icon"
+            />
+          </button>
         </div>
       </div>
       <div
@@ -1480,16 +1474,14 @@ onBeforeUnmount(() => {
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   width: max-content;
-  min-width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: #472628;
+  background: #1f1f1f;
   color: #e6e6e6;
   font-size: 13px;
   line-height: 20px;
@@ -1514,9 +1506,9 @@ onBeforeUnmount(() => {
 .pr-source-view__mismatch-icon {
   display: block;
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0 1px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 
 .pr-source-view__mismatch-action,
@@ -1558,28 +1550,33 @@ onBeforeUnmount(() => {
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   width: max-content;
-  min-width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: var(--pr-src-bg-deep, #1f1f1f);
-  color: var(--pr-src-text, #e6e6e6);
+  background: #1f1f1f;
+  color: #e6e6e6;
   font-size: 13px;
   line-height: 20px;
   transform: translateX(-50%);
 }
 
 .pr-source-view__incomplete-lead,
-.pr-source-view__incomplete-trail {
+.pr-source-view__incomplete-message {
   display: flex;
   align-items: center;
-  gap: 12px;
   white-space: nowrap;
+}
+
+.pr-source-view__incomplete-lead {
+  gap: 12px;
+}
+
+.pr-source-view__incomplete-message {
+  gap: 4px;
 }
 
 .pr-source-view__incomplete-icon {
@@ -1601,7 +1598,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__incomplete-action {
-  color: var(--pr-src-accent, #317af7);
+  color: #668cf7;
   white-space: nowrap;
 }
 
