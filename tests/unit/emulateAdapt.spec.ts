@@ -362,8 +362,8 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     expect(ub?.counterSeries).toHaveLength(2);
     expect(ub?.children?.map((c) => c.name)).toEqual(['Utilization (%)', 'Using Bytes (KB)']);
     expect(adapted.swimlaneModel?.processes[0]?.name).toBe('Simulator');
-    expect(adapted.swimlaneModel?.metadata?.defaultCollapsedIds).toContain(ub!.id);
-    expect(adapted.swimlaneModel?.metadata?.defaultCollapsedIds).not.toContain(
+    expect(adapted.swimlaneModel?.metadata?.defaultCollapsedIds ?? []).not.toContain(ub!.id);
+    expect(adapted.swimlaneModel?.metadata?.defaultCollapsedIds ?? []).not.toContain(
       'counter-22-memory_utilization',
     );
   });
@@ -1383,9 +1383,8 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(geluCore?.occupancyBars?.map((b) => b.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(geluCore?.occupancyBars?.[0]?.utilization).toBeCloseTo(68.81, 1);
     expect(geluAic.counterSeries?.[0]?.yMax).toBe(100);
-    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds).toEqual(
-      expect.arrayContaining([geluAic!.id]),
-    );
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds ?? []).not.toContain(geluAic!.id);
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds ?? []).not.toContain(geluCore!.id);
     // Demo fixture aicore_util.npu-rep must stay wired to the same Core bars.
     const aicoreUtilPack = loadReportSource(
       new Uint8Array(readFileSync(resolve(__dirname, '../../data/aicore_util.npu-rep'))),
@@ -1587,6 +1586,13 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(ub0?.counter?.points[0]?.v).toBe(10);
     expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds).toEqual(
       expect.arrayContaining(['card-emulate/Core7']),
+    );
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds ?? []).not.toContain(ub0!.id);
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds ?? []).not.toContain(
+      'card-emulate/Core0',
+    );
+    expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds ?? []).not.toContain(
+      'card-emulate/Core0/AIV0',
     );
   });
 

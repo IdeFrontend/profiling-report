@@ -237,7 +237,7 @@ Format and statuses: [README.md](README.md).
 
 ## UI-66
 
-- **Resolved:** 2026-12-03 (updated 2026-12-23)
+- **Resolved:** 2026-12-03 (updated 2026-12-23, first-core expand)
 - **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row; guide §3 “UI not available yet”)
 - **Question:** What chrome does emulate AICore Utilization use when there is no dedicated mockup?
 - **Decision:**
@@ -246,7 +246,7 @@ Format and statuses: [README.md](README.md).
   3. **Expanded CoreN:** children remain the unit folders / pipes below the Core row. Occupancy bars stay on the Core row.
   4. **Tooltip:** hovering a `CoreN` lane lists the sub-cores present at the cursor time, each with a swatch matching its bar color. The tip title is the Core name (`CoreN`). The tip stays visible when the pointer misses every bar, as long as that tick has at least one occupancy bar; then no bar lifts and no tip row is bold. Hovering a painted bar lifts that bar and bolds the matching tip row (CounterTrack multi-series parity). Leaving the bar clears that lift. The tip hides only when the tick has no occupancy bar. Leaving the Core lane, including onto a CounterTrack lane, also clears the lift. The tip has **no** Sample Time row. JSON `args.utilization` (or CSV-derived coverage) may appear on those rows. Bars are not selected or magnetized.
   5. **Colors:** AIC = SOL Cube `#3f64ae`; AIV0 and AIV1 share SOL Vector `#007566`. Tooltip swatches match the bars.
-  6. **Default collapse:** keep Core0 open and collapse Core1+ (existing nest rule). A collapsed Core1+ lane shows that core’s occupancy bars.
+  6. **Default collapse:** expand the first core and all of its descendants. Collapse every later core on that card. A collapsed later core still shows that core’s occupancy bars.
   7. **Hide** occupancy chrome when data is absent ([DATA-30](./DATA.md)). If the hardware nest is a no-op, a fallback Core → unit tree still carries the bars. Sketch gap is acknowledged; this decision + [aicore-utilization](../../views/aicore-utilization.md) are the UI SSOT until a mockup lands.
 - **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [DATA-60](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [utilization](../../../specs/core/utilization.spec.md)
 - **Source:** Product 2026-12-03 — restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments (kirillp).
@@ -270,12 +270,12 @@ Format and statuses: [README.md](README.md).
 
 ## UI-68
 
-- **Resolved:** 2026-12-08 (revised 2026-12-09 — CounterTrack surface)
+- **Resolved:** 2026-12-08 (revised 2026-12-09 — CounterTrack surface; 2026-12-23 first-core expand)
 - **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
 - **Question:** How should Sub-Core Utilization look relative to PIPE occupancy and CounterTracks?
 - **Decision:**
   1. **Surface:** **AIC / AIV0 / AIV1** unit folders on the emulate hardware tree. No sibling **Sub-Core utilization** Card. Step-after CounterTrack paint, same path as Trace util CounterTracks ([UI-61](./UI.md)) — not variable-height interval bars, not the PIPE occupancy aside.
-  2. **Lanes:** one CounterTrack per `(CoreId, AIC|AIV0|AIV1)` when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts ([DATA-63](./DATA.md)). The chart stays on the unit folder row while that folder is expanded; pipe/slot children remain visible below. Default-collapse those unit folders so the charts are visible at rest.
+  2. **Lanes:** one CounterTrack per `(CoreId, AIC|AIV0|AIV1)` when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts ([DATA-63](./DATA.md)). The chart stays on the unit folder row while that folder is expanded; pipe/slot children remain visible below. Unit folders under the first core start expanded. Unit folders under a later core stay default-collapsed, so those charts are visible when that core is expanded.
   3. **Y scale:** Fixed **`yMax` 100**; sample `v` is util %. Color matches the occupancy bars: AIC = SOL Cube, AIV0 and AIV1 = SOL Vector ([UI-66](./UI.md)).
   4. **Tips / markers:** Shared CounterHoverTip + dual markers (UI-61). Tip title is the unit name (`AIC` / `AIV0` / `AIV1`). The util row label is `Utilization`; the value keeps `%`. Sample Time stays on this tip.
   5. **Not** Trace X → `SwimEvent.utilization` / variable-height instruction bars (that #359 path is withdrawn).

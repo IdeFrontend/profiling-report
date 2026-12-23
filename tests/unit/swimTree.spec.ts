@@ -531,6 +531,8 @@ describe('swimTree + nested layout', () => {
       expect.arrayContaining(['card-emulate/Core7', ub.id]),
     );
     expect(nested.metadata?.defaultCollapsedIds).not.toContain('counter-44-memory_utilization');
+    expect(nested.metadata?.defaultCollapsedIds ?? []).not.toContain('card-emulate/Core0');
+    expect(nested.metadata?.defaultCollapsedIds ?? []).not.toContain('card-emulate/Core0/AIV0');
     expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual(['e1', 'e2', 'e3']);
   });
 
