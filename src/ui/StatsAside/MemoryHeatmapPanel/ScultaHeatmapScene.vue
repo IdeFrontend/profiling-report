@@ -663,7 +663,7 @@ function applyHover(column: SceneColumn, clientX: number, clientY: number) {
 }
 
 function onPointerDown(e: PointerEvent) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || dragState) return;
   hostEl.value?.focus();
   dragState = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
   dragging.value = true;
@@ -686,6 +686,7 @@ function onPointerMove(e: PointerEvent) {
     }
     return;
   }
+  if (dragState) return;
   const host = hostEl.value;
   if (!host) return;
   const rect = host.getBoundingClientRect();

@@ -3193,7 +3193,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-237: navigation scrolls only off-screen rows and reveals one neighbor row on each side', async () => {
+  it('PR-DIFF-244: navigation scrolls only off-screen rows and reveals one neighbor row on each side', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
     );
@@ -3233,6 +3233,98 @@ describe('SourceDiffPane', () => {
     scrollToRow(0);
     expect(table.scrollTop).toBe(0);
     wrapper.unmount();
+  });
+
+  it('PR-DIFF-244: a short viewport keeps the requested row visible when revealing neighbors', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = await mountPane(rows, 'left');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 1.5 rows of 18 CSS px: neighbor rows cannot fit.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 27 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+
+    // Below-row target clamps to the row top so row 15 stays visible.
+    scrollToRow(15);
+    expect(table.scrollTop).toBe(270);
+    expect(table.scrollTop).toBeLessThanOrEqual(15 * 18);
+    expect(table.scrollTop + 27).toBeGreaterThanOrEqual(16 * 18);
+
+    // Above-row target shifts to row 2's bottom edge so row 2 stays visible.
+    table.scrollTop = 270;
+    scrollToRow(2);
+    expect(table.scrollTop).toBe(27);
+    expect(table.scrollTop).toBeLessThanOrEqual(2 * 18);
+    expect(table.scrollTop + 27).toBeGreaterThanOrEqual(3 * 18);
+
+    // A viewport shorter than one row still starts at the requested row.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 9 });
+    table.scrollTop = 0;
+    scrollToRow(15);
+    expect(table.scrollTop).toBe(270);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-246: a pre-boot second target equal to the current offset clears the stale seed', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = mount(SourceDiffPane, {
+      props: {
+        rows,
+        side: 'left',
+        metrics,
+        locale: 'en-US',
+        diffModel: sudu.diffModel,
+        workers: null,
+      },
+      attachTo: document.body,
+    });
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 180 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+    // First call defers a nonzero seed; second call targets the current offset 0.
+    expect(scrollToRow(10)).toBeNull();
+    expect(scrollToRow(0)).toBeNull();
+
+    await wrapper.setProps({ workers: sudu.pool });
+    await flushPromises();
+    await nextTick();
+    await nextFrames(2);
+    const view = sudu.views.at(-1)!;
+    expect(table.scrollTop).toBe(0);
+    expect(view.setVScrollPos.mock.calls.some(([pos]) => pos === 36)).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PR-DIFF-247: scrollToRow returns nonzero device px for a fully visible row at DPR > 1', async () => {
+    sudu.dpr = 2;
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+    try {
+      const rows = Array.from({ length: 30 }, (_, index) =>
+        row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+      );
+      const wrapper = await mountPane(rows, 'left', metrics);
+      const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+      // At DPR 2 the measured row height is 9 CSS px; 10 rows fill 90 CSS px.
+      Object.defineProperty(table, 'clientHeight', { configurable: true, value: 90 });
+      table.scrollTop = 45;
+      const result = (
+        wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+      ).scrollToRow(7);
+      // Row 7 (63..72 CSS px) is fully visible: the CSS offset stays at 45 and returns 90 device px.
+      expect(table.scrollTop).toBe(45);
+      expect(result).toBe(90);
+      wrapper.unmount();
+    } finally {
+      sudu.dpr = 1;
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true });
+    }
   });
 
   it('PR-DIFF-235: a pre-boot mirror does not echo back to the sibling', async () => {
@@ -4346,7 +4438,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-235: scrollToRow returns the offset the table adopted, not the request', async () => {
+  it('PR-DIFF-245: scrollToRow returns the offset the table adopted, not the request', async () => {
     const rows = Array.from({ length: 40 }, (_, i) =>
       row({ kind: 'same', leftLine: i + 1, rightLine: i + 1, leftText: 'x', rightText: 'x' }),
     );
@@ -4366,7 +4458,7 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
-  it('PR-DIFF-235: scrollToRow before the pane boots returns null so the caller keeps its shared offset', async () => {
+  it('PR-DIFF-245: scrollToRow before the pane boots returns null so the caller keeps its shared offset', async () => {
     const rows = [row({ kind: 'same', leftLine: 1, rightLine: 1, leftText: 'a', rightText: 'a' })];
     const wrapper = mount(SourceDiffPane, {
       props: {

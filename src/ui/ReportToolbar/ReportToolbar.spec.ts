@@ -782,8 +782,7 @@ describe('ReportToolbar', () => {
     expect(actions[actions.length - 2].attributes('data-testid')).toBe('open-heatmap');
     expect(actions[actions.length - 3].attributes('data-testid')).toBe('export-html');
     const heatmap = wrapper.get('[data-testid="open-heatmap"]');
-    expect(heatmap.attributes('aria-label')).toBeTruthy();
-    expect(heatmap.attributes('title')).toBeUndefined();
+    expect(heatmap.attributes('aria-label')).toBe(t('memoryHeatmap3d', 'zh-CN'));
     await heatmap.trigger('click');
     expect(wrapper.emitted('open-heatmap')).toHaveLength(1);
     wrapper.unmount();

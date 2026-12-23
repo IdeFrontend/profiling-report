@@ -3853,7 +3853,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   min-width: 0;
   min-height: 0;
   padding: 10px 12px;
-  background: #1a1a1a;
+  background: var(--pr-topo-fs-bg);
   overflow: hidden;
 }
 
@@ -3871,7 +3871,7 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #ffffff;
+  color: var(--pr-text);
   font-size: 16px;
   font-weight: 600;
   line-height: 22px;
@@ -3889,13 +3889,13 @@ defineExpose({ selectEventById, viewState, selectedOperatorId });
   padding: 0;
   border: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--pr-tab-inactive);
   line-height: 0;
   cursor: pointer;
 }
 
 .pr-heatmap3d__back:hover {
-  color: #ffffff;
+  color: var(--pr-text);
 }
 
 .pr-heatmap3d__body {

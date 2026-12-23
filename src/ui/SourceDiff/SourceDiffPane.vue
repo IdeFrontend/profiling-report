@@ -1392,13 +1392,16 @@ function scrollToRow(index: number): number | null {
     } else if (rowTop < viewTop) {
       target = Math.max(0, (index - 1) * rowH.value);
     } else {
-      const contentHeight = props.rows.length * rowH.value;
-      const maxScroll = Math.max(0, contentHeight - viewHeight);
+      const maxScroll = Math.max(0, props.rows.length * rowH.value - viewHeight);
       target = Math.min(maxScroll, Math.max(0, (index + 2) * rowH.value - viewHeight));
     }
+    // Short panes cannot fit both neighbor rows: keep the target row in view.
+    const maxScroll = Math.max(0, props.rows.length * rowH.value - viewHeight);
+    target = Math.min(maxScroll, Math.min(target, rowTop));
+    if (viewHeight >= rowH.value) target = Math.max(target, rowBottom - viewHeight);
   }
-  const current = getScrollCss();
-  const adopted = target !== current ? setScrollCss(target) : current;
+  // Always write: a pre-boot target equal to the current offset must clear a stale seed.
+  const adopted = setScrollCss(target);
   if (adopted == null || !measurement.value) return null;
   return deviceScrollFromCss(adopted, window.devicePixelRatio || 1);
 }
