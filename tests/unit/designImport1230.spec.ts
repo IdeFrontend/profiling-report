@@ -2817,4 +2817,135 @@ foo();</script></head><body>
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('tokenizes JSON ping and srcset lists when scanning and cleaning URLs', () => {
+    const input = {
+      ping: 'https://a/x, //intranet',
+      srcset: 'a.png 1x, //intranet',
+      imagesrcset: 'assets/a.png 1x, //intranet 2x',
+    };
+    expect(findJsonExternalUrls(input)).toEqual([
+      { path: 'ping', url: 'https://a/x' },
+      { path: 'ping', url: '//intranet' },
+      { path: 'srcset', url: '//intranet' },
+      { path: 'imagesrcset', url: '//intranet' },
+    ]);
+    const cleaned = cleanJsonExternalUrls(
+      {
+        ping: 'https://a/x, //intranet',
+        srcset: 'a.png 1x, //intranet 2x',
+        imagesrcset: 'assets/a.png 1x, //intranet',
+      },
+      (name) => `../_shared/assets/${name}`,
+    );
+    expect(cleaned.value).toEqual({
+      ping: '../_shared/assets/x, ../_shared/assets/intranet',
+      srcset: 'a.png 1x, ../_shared/assets/intranet 2x',
+      imagesrcset: 'assets/a.png 1x, ../_shared/assets/intranet',
+    });
+    expect(cleaned.changes).toEqual([
+      { path: 'ping', url: 'https://a/x', action: 'rewritten', target: '../_shared/assets/x' },
+      { path: 'ping', url: '//intranet', action: 'rewritten', target: '../_shared/assets/intranet' },
+      { path: 'srcset', url: '//intranet', action: 'rewritten', target: '../_shared/assets/intranet' },
+      { path: 'imagesrcset', url: '//intranet', action: 'rewritten', target: '../_shared/assets/intranet' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        ping: 'https://a/x, //intranet',
+        srcset: 'a.png 1x, //intranet',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/a.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('external URL in arkUIDSL.json: https://a/x');
+      expect(errors).toContain('external URL in arkUIDSL.json: //intranet');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps URL punctuation and srcset separators after JSON cleaning', () => {
+    expect(findExternalUrls('see https://cdn.example/x.png,')).toEqual(['https://cdn.example/x.png']);
+    const resolved = cleanJsonExternalUrls({
+      text: 'see https://cdn.example/x.png,',
+      srcset: 'https://cdn.example/x.png, https://cdn.example/y.png 2x',
+      ping: 'https://cdn.example/x.png;',
+    }, (name) => `../_shared/assets/${name}`);
+    expect(resolved.value).toEqual({
+      text: 'see ../_shared/assets/x.png,',
+      srcset: '../_shared/assets/x.png, ../_shared/assets/y.png 2x',
+      ping: '../_shared/assets/x.png;',
+    });
+    expect(resolved.changes.map((change: { url: string }) => change.url))
+      .toEqual(['https://cdn.example/x.png', 'https://cdn.example/x.png', 'https://cdn.example/y.png', 'https://cdn.example/x.png']);
+  });
+
+  it('scans single-slash file and special-scheme URLs', () => {
+    for (const url of ['file:/etc/passwd', 'file:///etc/passwd', 'ftp:/etc/passwd', 'ws:/host/x', 'wss:/host/x']) {
+      expect(findExternalUrls(`x ${url} y`)).toEqual([url]);
+      expect(verifyFindExternalUrls(`x ${url} y`)).toEqual([url]);
+      expect(findJsonExternalUrls({ nested: { text: url } }))
+        .toEqual([{ path: 'nested.text', url }]);
+    }
+    const cleaned = cleanJsonExternalUrls({ text: 'file:/etc/passwd' }, (name) => `../_shared/assets/${name}`);
+    expect(cleaned.value).toEqual({ text: '../_shared/assets/passwd' });
+    expect(cleaned.changes).toEqual([
+      { path: 'text', url: 'file:/etc/passwd', action: 'rewritten', target: '../_shared/assets/passwd' },
+    ]);
+    expect(cleanJsonExternalUrls({ text: 'file:/etc/passwd' }, () => null).value).toEqual({});
+  });
+
+  it('rejects existing regular files as output and temp roots', () => {
+    const work = makeTempDir('.tmp-design-roots-', BATCH_BASE);
+    const tempWork = makeTempDir('design-roots-temp-', TEMP_BASE);
+    try {
+      const out = join(work, 'out');
+      const temp = join(tempWork, 'temp');
+      const outFile = join(work, 'README.md');
+      const tempFile = join(tempWork, 'temp-file');
+      writeFileSync(outFile, 'keep');
+      writeFileSync(tempFile, 'keep-temp');
+      const baseOptions = {
+        root: process.cwd(),
+        home: '/home/user',
+        batchBase: work,
+        tempBase: tempWork,
+      };
+      expect(() => assertSafeRoots({
+        ...baseOptions, outRoot: outFile, tempRoot: temp,
+      })).toThrow(/not a directory/);
+      expect(readFileSync(outFile, 'utf8')).toBe('keep');
+      expect(() => assertSafeRoots({
+        ...baseOptions, outRoot: out, tempRoot: tempFile,
+      })).toThrow(/not a directory/);
+      expect(readFileSync(tempFile, 'utf8')).toBe('keep-temp');
+      const staging = join(work, 'staging');
+      mkdirSync(staging, { recursive: true });
+      expect(() => installOutput(staging, outFile)).toThrow(/not a directory/);
+      expect(readFileSync(outFile, 'utf8')).toBe('keep');
+      expect(assertSafeRoots({
+        ...baseOptions, outRoot: out, tempRoot: temp,
+      })).toEqual({ outRoot: out, tempRoot: temp });
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(tempWork, { recursive: true, force: true });
+    }
+  });
+
+  it('scans URLs after RCDATA text and inside fake style text', () => {
+    const probe = '<textarea><style></textarea>/*<img src="https://evil.example/a">*/';
+    expect(findExternalUrls(probe)).toEqual(['https://evil.example/a']);
+    expect(verifyFindExternalUrls(probe)).toEqual(['https://evil.example/a']);
+    const transformed = transformExternalUrls(probe, () => '/local.png');
+    expect(transformed).not.toContain('evil.example');
+    expect(transformed).toContain('/local.png');
+    const fakeStyle = '<textarea><style>/*<img src="https://evil.example/b">*/</style></textarea>';
+    expect(findExternalUrls(fakeStyle)).toEqual(['https://evil.example/b']);
+    const fakeTitle = '<title><style></title><img src="https://evil.example/d">';
+    expect(findExternalUrls(fakeTitle)).toEqual(['https://evil.example/d']);
+    expect(findExternalUrls('<style>/*<img src="https://evil.example/c">*/</style>')).toEqual([]);
+  });
 });

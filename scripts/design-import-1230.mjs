@@ -315,7 +315,9 @@ function maskCssCommentsInMarkup(text) {
     i = end + 1;
     const localTag = nameMatch[1].toLowerCase().split(':').pop();
     const isClosing = s[lt + 1] === '/';
-    if (!isClosing && !/\/\s*>$/.test(rawTag) && (localTag === 'style' || localTag === 'script')) {
+    const isRawText = localTag === 'style' || localTag === 'script';
+    const isRcdata = localTag === 'title' || localTag === 'textarea';
+    if (!isClosing && !/\/\s*>$/.test(rawTag) && (isRawText || isRcdata)) {
       const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(i);
       const close = closeRe.exec(rest);
@@ -617,9 +619,9 @@ function maskLineComments(text) {
   return masked;
 }
 
-const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]+/gi;
-const FILE_URL_RE = /\bfile:\/\/[^\s"'<>)\\}]+/gi;
-const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\\}]+/gi;
+const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
+const FILE_URL_RE = /\bfile:\/{1,2}[^\s"'<>)\\}]*[^\s"'<>)\\}.,;:]/gi;
+const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)(?:(?:ftp|wss?):\/{1,2}|[a-z][a-z0-9+.-]*:\/\/)[^\s"'<>)\\}]*[^\s"'<>)\\}.,;:]/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
   '(?<![:\\w./-])//(?![/*])'
   + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
@@ -1406,22 +1408,43 @@ function rewriteJsonSrc(value, refMap, key = '') {
   return value;
 }
 
+function jsonListKey(key) {
+  const name = String(key).toLowerCase();
+  return name === 'ping' || name === 'srcset' || name === 'imagesrcset' ? name : '';
+}
+
+export function findJsonStringExternalUrls(value, key = '', options = {}) {
+  const text = String(value);
+  const listKey = jsonListKey(key);
+  if (!listKey) return findExternalUrls(text, { cssComments: false, ...options });
+  const urls = new Set();
+  const visit = (token) => {
+    for (const url of findExternalUrls(token, { cssComments: false, ...options })) {
+      urls.add(url);
+    }
+    return token;
+  };
+  if (listKey === 'ping') rewriteWhitespaceList(text, visit);
+  else rewriteSrcsetValue(text, visit);
+  return [...urls];
+}
+
 export function findJsonExternalUrls(value, basePath = '') {
   const found = [];
-  const walk = (node, path) => {
+  const walk = (node, path, key = '') => {
     if (typeof node === 'string') {
-      for (const url of findExternalUrls(node, { cssComments: false })) {
+      for (const url of findJsonStringExternalUrls(node, key)) {
         found.push({ path, url });
       }
       return;
     }
     if (Array.isArray(node)) {
-      node.forEach((item, index) => walk(item, `${path}[${index}]`));
+      node.forEach((item, index) => walk(item, `${path}[${index}]`, key));
       return;
     }
     if (node && typeof node === 'object') {
-      for (const [key, item] of Object.entries(node)) {
-        walk(item, path ? `${path}.${key}` : key);
+      for (const [childKey, item] of Object.entries(node)) {
+        walk(item, path ? `${path}.${childKey}` : childKey, childKey);
       }
     }
   };
@@ -1433,13 +1456,13 @@ export function findJsonExternalUrls(value, basePath = '') {
 // resolveLocal(basename, url) returns a local target or null.
 export function cleanJsonExternalUrls(value, resolveLocal) {
   const changes = [];
-  const cleanString = (text, path) => {
+  const cleanString = (text, path, key = '') => {
     const active = findActiveUrlInText(text);
     if (active) {
       changes.push({ path, url: active, action: 'dropped' });
       return { keep: false, value: text };
     }
-    const urls = findExternalUrls(text, { cssComments: false });
+    const urls = findJsonStringExternalUrls(text, key);
     if (!urls.length) return { keep: true, value: text };
     const targets = new Map();
     const unresolved = [];
@@ -1456,37 +1479,48 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       }
       return { keep: false };
     }
-    const out = transformExternalUrls(text, (url) => {
+    const rewriteUrl = (url) => {
       const cleanUrl = url.split(/[?#]/)[0].replace(/[.,;:]+$/, '');
+      const suffix = /[.,;:]+$/.exec(url)?.[0] ?? '';
       const target = targets.get(url);
       changes.push({ path, url: cleanUrl, action: 'rewritten', target });
-      return target;
-    }, { cssComments: false });
+      return `${target}${suffix}`;
+    };
+    const rewriteToken = (token) => transformExternalUrls(
+      token,
+      rewriteUrl,
+      { cssComments: false },
+    );
+    const listKey = jsonListKey(key);
+    let out;
+    if (listKey === 'ping') out = rewriteWhitespaceList(text, rewriteToken);
+    else if (listKey) out = rewriteSrcsetValue(text, rewriteToken);
+    else out = transformExternalUrls(text, rewriteUrl, { cssComments: false });
     return { keep: true, value: out };
   };
-  const walk = (node, path) => {
+  const walk = (node, path, key = '') => {
     if (Array.isArray(node)) {
       const out = [];
       node.forEach((item, index) => {
         const childPath = `${path}[${index}]`;
         if (typeof item === 'string') {
-          const result = cleanString(item, childPath);
+          const result = cleanString(item, childPath, key);
           if (result.keep) out.push(result.value);
         } else {
-          out.push(walk(item, childPath));
+          out.push(walk(item, childPath, key));
         }
       });
       return out;
     }
     if (node && typeof node === 'object') {
       const out = {};
-      for (const [key, item] of Object.entries(node)) {
-        const childPath = path ? `${path}.${key}` : key;
+      for (const [childKey, item] of Object.entries(node)) {
+        const childPath = path ? `${path}.${childKey}` : childKey;
         if (typeof item === 'string') {
-          const result = cleanString(item, childPath);
-          if (result.keep) out[key] = result.value;
+          const result = cleanString(item, childPath, childKey);
+          if (result.keep) out[childKey] = result.value;
         } else {
-          out[key] = walk(item, childPath);
+          out[childKey] = walk(item, childPath, childKey);
         }
       }
       return out;
@@ -2099,6 +2133,14 @@ function canonicalPath(p, label = 'root') {
   return current;
 }
 
+function existingNonDirectory(p) {
+  try {
+    return !lstatSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 const UNSAFE_SYSTEM_ROOTS = new Set([
   '/usr', '/etc', '/bin', '/sbin', '/lib', '/lib64', '/var', '/opt', '/boot',
   '/dev', '/proc', '/sys', '/run', '/media', '/mnt', '/srv',
@@ -2153,6 +2195,12 @@ export function assertSafeRoots({
   if (contains(rTemp, rOut) || contains(rOut, rTemp)) {
     throw new Error(`output root and temp root overlap: ${outRoot} / ${tempRoot}`);
   }
+  if (existingNonDirectory(rOut)) {
+    throw new Error(`refusing unsafe output root: ${outRoot} (not a directory)`);
+  }
+  if (existingNonDirectory(rTemp)) {
+    throw new Error(`refusing unsafe temp root: ${tempRoot} (not a directory)`);
+  }
   return { outRoot: rOut, tempRoot: rTemp };
 }
 
@@ -2164,6 +2212,9 @@ export function installOutput(stagingRoot, outRoot, ops = {}) {
   const backupRoot = ops.backupRoot
     ?? join(dirname(outRoot), `.${basename(outRoot)}.backup-${process.pid}-${Date.now()}`);
   const hadExisting = exists(outRoot);
+  if (hadExisting && !lstatSync(outRoot).isDirectory()) {
+    throw new Error(`refusing unsafe output root: ${outRoot} (not a directory)`);
+  }
   if (hadExisting) rename(outRoot, backupRoot);
   try {
     try {

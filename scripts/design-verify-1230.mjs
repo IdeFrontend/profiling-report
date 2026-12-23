@@ -10,7 +10,7 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
-  findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, hasSvgScriptElement, htmlLocalName,
+  findJsonStringExternalUrls, findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, hasSvgScriptElement, htmlLocalName,
   isActiveUrlValue, isDisallowedUrlValue, isScreenDirName,
   normalizeCssForScan, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
@@ -639,17 +639,17 @@ export function findExternalUrls(text, options) {
 
 function findExternalUrlsInJson(value) {
   const urls = new Set();
-  const walk = (node) => {
+  const walk = (node, key = '') => {
     if (typeof node === 'string') {
-      for (const url of findExternalUrls(node, { cssComments: false })) urls.add(url);
+      for (const url of findJsonStringExternalUrls(node, key)) urls.add(url);
       return;
     }
     if (Array.isArray(node)) {
-      for (const item of node) walk(item);
+      for (const item of node) walk(item, key);
       return;
     }
     if (node && typeof node === 'object') {
-      for (const val of Object.values(node)) walk(val);
+      for (const [childKey, val] of Object.entries(node)) walk(val, childKey);
     }
   };
   walk(value);
