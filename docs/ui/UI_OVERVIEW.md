@@ -60,11 +60,17 @@ Onboard | Simulator           ← only group header (40px)
         └── Cube | AIV0       ← Unit folder
             └── SCALAR        ← Pipe leaf (or folder when slots/counters)
                 └── SCALAR_SLOT00   ← Slot leaf when producer emits *_SLOTnn
+        └── AIV0
+            └── SIMT          ← emulate SIMT warps (#467)
+                └── WARP00
+                    └── WARP00_SLOT00
+        └── AIC
+            └── BUBBLES       ← emulate bubble lane (#468)
 ```
 
 **Row chrome:** only the **Onboard / Simulator** root uses process group-header chrome. Card / Core / Unit / Pipe folders are **lane-style rows** (22px + chevron + util). Pipe/Slot leaves paint events. No Comm / Compute / HBM Storage category spacers. Emulate AICore occupancy paints thin bars on the `CoreN` row, including while that Core folder is expanded; Sub-Core utilization paints a CounterTrack on the AIC / AIV0 / AIV1 unit folder, including while that folder is expanded. Emulate UB / L1 / L0* pipes paint the memory utilization chart on the pipe row; expanding the pipe shows **Utilization (%)** and **Using Bytes (KB)**. The chart tip title is `UB Memory` / `L1 Memory` / `L0A Memory` and the same pattern for the other memory pipes.
 
-**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Compute nesting applies `nestCardTree` (`CoreN.Unit/PIPE`) and product pid `groupN.veccoreM` (one Card0 per device; `groupN` is not a Card); emulate nests in the adapter when names parse. Sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Onboard tree.
+**Lane names:** producer / synthetic model supplies explicit nodes ([DATA-35](../context/decisions/DATA.md)); viewer does not invent Card/Core hierarchy from flat `AIV0/PIPE_*` traces. Compute nesting applies `nestCardTree` (`CoreN.Unit/PIPE`) and product pid `groupN.veccoreM` (one Card0 per device; `groupN` is not a Card); emulate nests in the adapter when names parse, including unsuffixed `AIV{n}_SIMT_INSTR_WARP{nn}` and `AIC_BUBBLES` / `AIV{n}_BUBBLES`. Sample `out.rep` stays thin AIV pipes until a golden arrives. Playground stress presets emit the Onboard tree.
 
 Reference: `source/930/EntryPoint/screenshot.png`, `source/930/ReportStatisticsMoreHardwareInfo/screenshot.png` (expanded Core2.Cube).
 

@@ -5,7 +5,7 @@ Emulate leaf for [#180](https://github.com/IdeFrontend/profiling-report/issues/1
 | Embed | Role |
 |-------|------|
 | `manifest.json` | Emulate marker (from gelu) |
-| `core_0_tracing_report_0.json` | Gelu timeline + mem-util `ph:C` pipes |
+| `core_0_tracing_report_0.json` | Gelu timeline + mem-util `ph:C` pipes + demo SIMT warp and BUBBLES lanes |
 | `aicore_utilization.json` | AICore coverage bars (AIC / AIV0 / AIV1) |
 | `AiCoreOccupancy.csv` + `CoreTypes.csv` + `KernelInfo.csv` | CSV fallback (+ tick→µs) |
 | `PipeUtilizationHist.csv` / `PipesUtilization.csv` / `InstrQueueTypes.csv` | PIPE aside (gelu) |

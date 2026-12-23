@@ -29,7 +29,7 @@ import {
   NPU160_TYPE_JSON,
   packNpuRep160,
 } from '../../playground/packNpuRep160';
-import { findThreadById } from '../../src/domain/swimTree';
+import { findThreadById, isFolderNode } from '../../src/domain/swimTree';
 import type { SwimlaneModel, SwimThread } from '../../src/domain/types';
 
 const enc = new TextEncoder();
@@ -1356,6 +1356,18 @@ describe('npu-rep / loadReportSource profile routing', () => {
     // DATA-57 / UI-71: gelu Trace ph:C util pipes fold under Simulator → Card0 → Core → Unit → Pipe.
     expect(adapted.swimlaneModel!.processes[0]?.name).toBe('Simulator');
     expect(adapted.swimlaneModel!.processes[0]!.threads.some((t) => t.name === 'Card0')).toBe(true);
+    const geluRoot = adapted.swimlaneModel!.processes[0]!;
+    expect(geluRoot.threads.some((t) => /SIMT_INSTR|BUBBLES/.test(t.name))).toBe(false);
+    const geluCard = geluRoot.threads.find((t) => t.name === 'Card0')!;
+    const geluCore0 = geluCard.children!.find((c) => c.name === 'Core0')!;
+    const geluAiv0 = geluCore0.children!.find((u) => u.name === 'AIV0')!;
+    const geluSimt = geluAiv0.children!.find((p) => p.name === 'SIMT')!;
+    expect(geluSimt.children!.map((w) => w.name)).toEqual(['WARP00', 'WARP01']);
+    expect(geluSimt.children![0]!.children!.some((s) => s.name === 'WARP00_SLOT00')).toBe(true);
+    const geluAic = geluCore0.children!.find((u) => u.name === 'AIC')!;
+    expect(geluAic.children!.some((p) => p.name === 'BUBBLES' && p.events.some((e) => e.name === 'BUBBLE'))).toBe(
+      true,
+    );
     const hasCounterPoints = (nodes: import('../../src/domain/types').SwimThread[]): boolean => {
       for (const t of nodes) {
         if ((t.counter?.points.length ?? 0) > 0) return true;
@@ -1370,8 +1382,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     const geluCore = findCoreFolder(adapted.swimlaneModel, 'Core0');
     expect(geluCore?.occupancyBars?.map((b) => b.name)).toEqual(['AIC', 'AIV0', 'AIV1']);
     expect(geluCore?.occupancyBars?.[0]?.utilization).toBeCloseTo(68.81, 1);
-    const geluAic = geluCore?.children?.find((u) => u.name === 'AIC');
-    expect(geluAic?.counterSeries?.[0]?.yMax).toBe(100);
+    expect(geluAic.counterSeries?.[0]?.yMax).toBe(100);
     expect(adapted.swimlaneModel!.metadata?.defaultCollapsedIds).toEqual(
       expect.arrayContaining([geluAic!.id]),
     );
@@ -1662,6 +1673,72 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(adapted.swimlaneModel).not.toBeNull();
     expect(adapted.swimlaneModel!.processes.length).toBe(2);
     expect(adapted.swimlaneModel!.processes.map((p) => p.name)).toEqual(['AIC0', 'AIC1']);
+  });
+
+  it('PR-ASIM-026: SIMT warps and BUBBLES nest under the stamped core and unit', () => {
+    const core = (slotEvent: string) =>
+      JSON.stringify({
+        traceEvents: [
+          { ph: 'M', name: 'process_name', pid: 0, args: { name: 'AIV0_SCALAR (scalar_instr)' } },
+          { ph: 'M', name: 'thread_name', pid: 0, tid: 1, args: { name: 'SCALAR_SLOT00' } },
+          { ph: 'X', name: 'op', pid: 0, tid: 1, ts: 0, dur: 10 },
+          { ph: 'M', name: 'process_name', pid: 1, args: { name: 'AIV0_SIMT_INSTR_WARP00' } },
+          { ph: 'M', name: 'thread_name', pid: 1, tid: 0, args: { name: 'WARP00_SLOT00' } },
+          { ph: 'X', name: 'SIMT_S2R', pid: 1, tid: 0, ts: 1, dur: 2 },
+          { ph: 'M', name: 'process_name', pid: 2, args: { name: 'AIV1_SIMT_INSTR_WARP01' } },
+          { ph: 'M', name: 'thread_name', pid: 2, tid: 0, args: { name: 'WARP01_SLOT00' } },
+          { ph: 'X', name: slotEvent, pid: 2, tid: 0, ts: 2, dur: 2 },
+          { ph: 'M', name: 'process_name', pid: 3, args: { name: 'AIC_BUBBLES' } },
+          { ph: 'M', name: 'thread_name', pid: 3, tid: 0, args: { name: 'AIC_BUBBLES' } },
+          {
+            ph: 'X',
+            name: 'BUBBLE',
+            pid: 3,
+            tid: 0,
+            ts: 0,
+            dur: 4,
+            args: { main_pipeline: 'CUBE', category: 'data_stall' },
+          },
+          { ph: 'M', name: 'process_name', pid: 4, args: { name: 'AIV0_BUBBLES' } },
+          { ph: 'M', name: 'thread_name', pid: 4, tid: 0, args: { name: 'AIV0_BUBBLES' } },
+          { ph: 'X', name: 'BUBBLE', pid: 4, tid: 0, ts: 1, dur: 3 },
+          { ph: 'M', name: 'process_name', pid: 5, args: { name: 'AIV1_BUBBLES' } },
+          { ph: 'M', name: 'thread_name', pid: 5, tid: 0, args: { name: 'AIV1_BUBBLES' } },
+          { ph: 'X', name: 'BUBBLE', pid: 5, tid: 0, ts: 2, dur: 2 },
+        ],
+      });
+    const adapted = adaptEmulate({
+      'manifest.json': enc.encode(exportCatalogManifest()),
+      'core_16_tracing_report_0.json': enc.encode(core('SIMT_CORE16')),
+      'core_0_tracing_report_0.json': enc.encode(core('SIMT_CORE0')),
+    });
+    const root = adapted.swimlaneModel!.processes[0]!;
+    expect(root.name).toBe('Simulator');
+    expect(root.threads.map((t) => t.name)).toEqual(['Card0']);
+    const card = root.threads[0]!;
+    expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core16']);
+    const lane = (coreName: string, unit: string, pipe: string) => {
+      const coreNode = card.children!.find((c) => c.name === coreName)!;
+      const unitNode = coreNode.children!.find((u) => u.name === unit)!;
+      return unitNode.children!.find((p) => p.name === pipe)!;
+    };
+    const simt0 = lane('Core0', 'AIV0', 'SIMT');
+    expect(simt0.children!.map((w) => w.name)).toEqual(['WARP00']);
+    expect(simt0.children![0]!.children!.map((s) => s.name)).toEqual(['WARP00_SLOT00']);
+    const warp1 = lane('Core0', 'AIV1', 'SIMT').children![0]!;
+    expect(warp1.name).toBe('WARP01');
+    expect(warp1.children![0]!.events[0]!.name).toBe('SIMT_CORE0');
+    expect(lane('Core16', 'AIV1', 'SIMT').children![0]!.children![0]!.events[0]!.name).toBe(
+      'SIMT_CORE16',
+    );
+    for (const coreName of ['Core0', 'Core16']) {
+      for (const unit of ['AIC', 'AIV0', 'AIV1']) {
+        const bubble = lane(coreName, unit, 'BUBBLES');
+        expect(isFolderNode(bubble)).toBe(false);
+        expect(bubble.events.some((e) => e.name === 'BUBBLE')).toBe(true);
+      }
+    }
+    expect(lane('Core0', 'AIC', 'BUBBLES').id).not.toBe(lane('Core16', 'AIC', 'BUBBLES').id);
   });
 });
 describe('emulate pipe mappers', () => {

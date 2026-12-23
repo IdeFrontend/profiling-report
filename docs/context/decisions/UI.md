@@ -416,7 +416,7 @@ Format and statuses: [README.md](README.md).
 - **Question:** How should compute and emulate swimlanes share one hierarchy ([#354](https://github.com/IdeFrontend/profiling-report/issues/354))?
 - **Decision:**
   1. **One root header:** compute **Onboard**, emulate **Simulator** — the only `SwimProcess` group-header chrome for the nested tree.
-  2. **Folders under the root:** **Card → Core → Unit → Pipe → Slot** (Slot only when the producer emits `*_SLOTnn`). Card and Core folders are always shown, including single-card / single-core reports.
+  2. **Folders under the root:** **Card → Core → Unit → Pipe → Slot** (Slot only when the producer emits `*_SLOTnn`). Card and Core folders are always shown, including single-card / single-core reports. Emulate SIMT warp processes (`AIV{n}_SIMT_INSTR_WARP{nn}`) nest as **AIV{n} → SIMT → WARP{nn} → slot**. Emulate bubble processes (`AIC_BUBBLES` / `AIV{n}_BUBBLES`) nest as **Unit → BUBBLES**, one lane per core and unit.
   3. **No Comm / Compute / HBM Storage** category spacers.
   4. **Memory util** and other parsed Trace util kinds hang under Unit → Pipe in that tree. A UB / L1 / L0A / L0B / L0C pipe whose only child is `memory_utilization` paints that chart on the pipe row. Multi-series keeps **Utilization (%)** and **Using Bytes (KB)** as the pipe's children. The chart tip title is `{pipe} Memory` (`UB Memory`, `L1 Memory`, …). Other util kinds stay nested under the pipe (CounterTrack paint unchanged; [DATA-57](./DATA.md) / [UI-61](./UI.md)).
   5. **Non-pipe Cards** that the producer still emits as unmatched process folders stay sibling Card folders under the same Simulator/Onboard root. AICore occupancy and Sub-Core utilization no longer use that surface ([UI-66](./UI.md) / [UI-68](./UI.md)).
@@ -426,3 +426,4 @@ Format and statuses: [README.md](README.md).
 - **Amendment (2026-12-16):** product compute `PipeTrace.json` uses pid `group{N}.veccore{M}` / `group{N}.aicore{M}` and no `process_name`; those pids fold in the adapter (item 6) so each core is not its own process-group header.
 - **Amendment (2026-12-16, card count):** `groupN` is not a physical Card. One-device packs (`npu count: 1`) nest all such pids under **Card0**; cores are `Core{N}_{M}`.
 - **Amendment (2026-12-22):** emulate memory pipes contain only the `memory_utilization` track, so that extra folder is omitted and the chart paints on the pipe row.
+- **Amendment (2026-12-23):** unsuffixed NPUSim SIMT warp and bubble process names nest under the core stamped from the native tracing-report filename ([#467](https://github.com/IdeFrontend/profiling-report/issues/467) / [#468](https://github.com/IdeFrontend/profiling-report/issues/468)).

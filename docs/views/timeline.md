@@ -66,7 +66,7 @@ Hard error only if the source cannot be parsed. Empty events → empty lanes (st
 
 | UI region | Content |
 | --- | --- |
-| Left tree | Hierarchical **Onboard** (compute) / **Simulator** (emulate) → Card → Core → Unit → Pipe → Slot ([UI-71](../context/decisions/UI.md)) with utilization % bars. Only the root is a group header; nested folders are lane-style expandable rows. Emulate memory pipes paint the utilization chart on the UB / L1 / L0* row |
+| Left tree | Hierarchical **Onboard** (compute) / **Simulator** (emulate) → Card → Core → Unit → Pipe → Slot ([UI-71](../context/decisions/UI.md)) with utilization % bars. Emulate SIMT warps nest as **AIV → SIMT → WARPnn → slot**; bubble lanes nest as **AIC / AIV → BUBBLES**. Only the root is a group header; nested folders are lane-style expandable rows. Emulate memory pipes paint the utilization chart on the UB / L1 / L0* row |
 | Main pane | Gantt / swimlane blocks on a time or **时钟周期** axis |
 | Selection | Click block → bottom **详情** ([event-details](event-details.md) §11.2.8.1) |
 | Dependencies | Curved connectors between related blocks |

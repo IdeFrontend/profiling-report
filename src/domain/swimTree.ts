@@ -33,6 +33,12 @@ const GROUP_CORE_PID = /^group(\d+)\.(veccore|aicore)(\d+)$/i;
 /** Emulate `AIV0_SCALAR (scalar_instr)` → unit + rest + kind. */
 const EMULATE_PROC = /^(AIC|AIV\d+)_(.+)\s*\(([^)]+)\)\s*$/;
 
+/** NPUSim `AIV0_SIMT_INSTR_WARP00` — no `(kind)` suffix. */
+const SIMT_WARP_PROC = /^(AIV\d+)_SIMT_INSTR_(WARP\d+)$/;
+
+/** NPUSim `AIC_BUBBLES` / `AIV0_BUBBLES` — no `(kind)` suffix. */
+const BUBBLE_PROC = /^(AIC|AIV\d+)_BUBBLES$/;
+
 const SLOT_NAME = /^(.+)_SLOT(\d+)$/;
 
 type PipeBin = { leaf: SwimThread | null; children: SwimThread[] };
@@ -265,6 +271,31 @@ function cardFolderFromProcess(proc: SwimProcess, children: SwimThread[]): SwimT
   };
 }
 
+function coreForPid(
+  proc: SwimProcess,
+  coreByPid: ReadonlyMap<string, number> | undefined,
+): string {
+  const pid = processPid(proc.id);
+  return pid != null && coreByPid?.has(pid) ? `Core${coreByPid.get(pid)}` : 'Core0';
+}
+
+/** Warp folder under SIMT. Slot leaves keep producer names (`WARP00_SLOT00`). */
+function simtWarpFolder(proc: SwimProcess, warp: string): SwimThread {
+  const children = proc.threads
+    .map((t) => {
+      const slot = SLOT_NAME.exec(t.name);
+      return slot ? { ...t, name: `${slot[1]}_SLOT${slot[2]}` } : t;
+    })
+    .sort(slotSort);
+  return {
+    id: `${proc.id}/${warp}`,
+    name: warp,
+    events: [],
+    utilization: meanUtilization(children) ?? proc.utilization,
+    children,
+  };
+}
+
 function groupCorePid(proc: SwimProcess): { card: string; core: string; unit: string } | null {
   const pid = processPid(proc.id) ?? proc.name;
   const m = GROUP_CORE_PID.exec(pid);
@@ -427,9 +458,11 @@ function emulatePipe(rest: string, kind: string): string {
  * Parsed util kinds hang under Unit→Pipe. A memory pipe whose only child is
  * `memory_utilization` hoists that chart onto the pipe row (UB / L1 / L0*).
  * Slot threads (`*_SLOTnn`) keep the pipe token in the display name for
- * lane colour. Unparsed Cards become sibling Card folders under the same Simulator
- * root. No-op when nothing matches. Leaf ids are preserved. Occupancy bars and
- * Sub-Core counters attach after this nest.
+ * lane colour. Unsuffixed `AIV{n}_SIMT_INSTR_WARP{nn}` nest as Unit → SIMT → WARPnn
+ * → slot; `AIC_BUBBLES` / `AIV{n}_BUBBLES` nest as Unit → BUBBLES. Unparsed Cards
+ * become sibling Card folders under the same Simulator root. No-op when nothing
+ * matches. Leaf ids are preserved. Occupancy bars and Sub-Core counters attach
+ * after this nest.
  */
 export function nestEmulateHardwareTree(
   model: SwimlaneModel,
@@ -485,19 +518,21 @@ export function nestEmulateHardwareTree(
     }
 
     const parsed = EMULATE_PROC.exec(proc.name);
-    if (!parsed) {
+    const simt = parsed ? null : SIMT_WARP_PROC.exec(proc.name);
+    const bubble = parsed || simt ? null : BUBBLE_PROC.exec(proc.name);
+    if (!parsed && !simt && !bubble) {
       otherCards.push(cardFolderFromProcess(proc, proc.threads));
       continue;
     }
     matched = true;
-    const unit = parsed[1]!;
-    const token = parsed[2]!.trim();
-    const kind = parsed[3]!.trim();
-    const pipe = emulatePipe(token, kind);
-    const pid = processPid(proc.id);
-    const core =
-      pid != null && opts.coreByPid?.has(pid) ? `Core${opts.coreByPid.get(pid)}` : 'Core0';
+    const unit = (parsed?.[1] ?? simt?.[1] ?? bubble?.[1])!;
+    const core = coreForPid(proc, opts.coreByPid);
     const bin = unitBin(cores, core, unit);
+    if (simt) {
+      placeUnderPipe(bin, 'SIMT', simtWarpFolder(proc, simt[2]!));
+      continue;
+    }
+    const pipe = bubble ? 'BUBBLES' : emulatePipe(parsed![2]!.trim(), parsed![3]!.trim());
     const threads = proc.threads;
     const only = threads[0];
     const singleWork =

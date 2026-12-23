@@ -592,6 +592,130 @@ describe('swimTree + nested layout', () => {
     expect(other.children!.map((c) => c.id)).toEqual(['t-loose']);
   });
 
+  it('nestEmulateHardwareTree nests SIMT warps and BUBBLES under the stamped core', () => {
+    const flat: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 20,
+      processes: [
+        {
+          id: 'p-1',
+          name: 'AIV0_SCALAR (scalar_instr)',
+          threads: [
+            {
+              id: 't-1-0',
+              name: 'SCALAR_SLOT00',
+              events: [{ id: 'e1', name: 'op', startTime: 0, duration: 2 }],
+            },
+          ],
+        },
+        {
+          id: 'p-2',
+          name: 'AIV0_SIMT_INSTR_WARP00',
+          threads: [
+            {
+              id: 't-2-0',
+              name: 'WARP00_SLOT00',
+              events: [{ id: 'e2', name: 'SIMT_S2R', startTime: 1, duration: 1 }],
+            },
+            {
+              id: 't-2-1',
+              name: 'WARP00_SLOT01',
+              events: [{ id: 'e3', name: 'SIMT_S2R', startTime: 2, duration: 1 }],
+            },
+          ],
+        },
+        {
+          id: 'p-3',
+          name: 'AIV1_SIMT_INSTR_WARP01',
+          threads: [
+            {
+              id: 't-3-0',
+              name: 'WARP01_SLOT00',
+              events: [{ id: 'e4', name: 'SIMT_S2R', startTime: 3, duration: 1 }],
+            },
+          ],
+        },
+        {
+          id: 'p-4',
+          name: 'AIC_BUBBLES',
+          threads: [
+            {
+              id: 't-4-0',
+              name: 'AIC_BUBBLES',
+              events: [{ id: 'e5', name: 'BUBBLE', startTime: 0, duration: 4 }],
+            },
+          ],
+        },
+        {
+          id: 'p-12',
+          name: 'AIV0_SIMT_INSTR_WARP00',
+          threads: [
+            {
+              id: 't-12-0',
+              name: 'WARP00_SLOT00',
+              events: [{ id: 'e6', name: 'SIMT_S2R', startTime: 4, duration: 1 }],
+            },
+          ],
+        },
+        {
+          id: 'p-14',
+          name: 'AIC_BUBBLES',
+          threads: [
+            {
+              id: 't-14-0',
+              name: 'AIC_BUBBLES',
+              events: [{ id: 'e7', name: 'BUBBLE', startTime: 5, duration: 3 }],
+            },
+          ],
+        },
+      ],
+    };
+    const nested = nestEmulateHardwareTree(flat, {
+      cardName: 'Card0',
+      coreByPid: new Map([
+        ['1', 0],
+        ['2', 0],
+        ['3', 0],
+        ['4', 0],
+        ['12', 16],
+        ['14', 16],
+      ]),
+    });
+    const card = nested.processes[0]!.threads[0]!;
+    expect(nested.processes[0]!.threads.map((t) => t.name)).toEqual(['Card0']);
+    expect(card.children!.map((c) => c.name)).toEqual(['Core0', 'Core16']);
+    const core0 = card.children![0]!;
+    const aiv0 = core0.children!.find((u) => u.name === 'AIV0')!;
+    const simt = aiv0.children!.find((p) => p.name === 'SIMT')!;
+    expect(simt.children!.map((w) => w.name)).toEqual(['WARP00']);
+    expect(simt.children![0]!.children!.map((s) => ({ id: s.id, name: s.name }))).toEqual([
+      { id: 't-2-0', name: 'WARP00_SLOT00' },
+      { id: 't-2-1', name: 'WARP00_SLOT01' },
+    ]);
+    const aiv1 = core0.children!.find((u) => u.name === 'AIV1')!;
+    const warp1 = aiv1.children!.find((p) => p.name === 'SIMT')!.children![0]!;
+    expect(warp1.name).toBe('WARP01');
+    expect(warp1.children!.map((s) => s.name)).toEqual(['WARP01_SLOT00']);
+    const aic = core0.children!.find((u) => u.name === 'AIC')!;
+    const bubbles = aic.children!.find((p) => p.name === 'BUBBLES')!;
+    expect(isFolderNode(bubbles)).toBe(false);
+    expect(bubbles.id).toBe('t-4-0');
+    const core16 = card.children!.find((c) => c.name === 'Core16')!;
+    const simt16 = core16.children!.find((u) => u.name === 'AIV0')!.children!.find((p) => p.name === 'SIMT')!;
+    expect(simt16.children![0]!.children!.map((s) => s.id)).toEqual(['t-12-0']);
+    const bubble16 = core16.children!.find((u) => u.name === 'AIC')!.children!.find((p) => p.name === 'BUBBLES')!;
+    expect(bubble16.id).toBe('t-14-0');
+    expect(collectLeafEventsFromModel(nested).map((e) => e.id).sort()).toEqual([
+      'e1',
+      'e2',
+      'e3',
+      'e4',
+      'e5',
+      'e6',
+      'e7',
+    ]);
+  });
+
   it('nestEmulateHardwareTree keeps a sole non-Core0 core folder expanded', () => {
     const flat: SwimlaneModel = {
       minTime: 0,
