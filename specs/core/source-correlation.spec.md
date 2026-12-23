@@ -40,8 +40,9 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
   - Section **SourceCounter** may also write `source_counter` / `SourceCounter` in the same `summary.db` ([DATA-68](../../docs/context/decisions/DATA.md)): join on `address` (integer PC → hex `pcOffset`; also `Address` / `pc_offset`). Named columns fill Instructions Executed, Active Threads, Cache Line Count, Cache Line Utilization (`%` stored as 0–1), and UB Bank Conflict on Source | SASS. When both `PcSampling` and `SourceCounter` have rows, merge by PC (stalls from `PcSampling`, named metrics from SourceCounter). Unknown leftover numerics are ignored — they are not stall reasons. Instruction time / type / live register stay on objdump / SASS. Columns attach only when at least one row has a value (PR-SRC-022).
 - Optional PC→source sites from `symbolizer.json`; `Line <= 0` is treated as unmapped ([DATA-54](../../docs/context/questions/DATA.md)).
 - Source text from a payload whose basename matches the symbolizer `FileName` (e.g. `gather_2d.asc`). Each distinct basename is its own file, in first-seen order; that file's id is the basename used in `asmToSource` hits.
-- When that pack text is absent, adapt still emits the file with a `// missing source embed: …` placeholder sized to the grown metrics line count and keeps mapped stall / instr / occupancy rollups so a host `resolveSourceFile` can fill the editor later without dropping them ([#175](https://github.com/IdeFrontend/profiling-report/issues/175)).
-- `objdump.txt` source annotations (`file.ext:line` + the printed source line) fill `SourceFileModel.referenceLines` for mismatch detection ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)). They are detection input only, never rendered.
+- When that pack text is absent and `objdump.txt` has source annotations, adapt renders those snippets as sparse partial source text: the recorded lines become the file `text` (padded to the metrics line count), the file sets `sparse: true`, and the Source pane shows the incomplete-source banner. Mapped stall / instr / occupancy rollups are kept.
+- When that pack text is absent and `objdump.txt` has no snippets, adapt still emits the file with a `// missing source embed: …` placeholder sized to the grown metrics line count and keeps mapped stall / instr / occupancy rollups so a host `resolveSourceFile` can fill the editor later without dropping them ([#175](https://github.com/IdeFrontend/profiling-report/issues/175)).
+- `objdump.txt` source annotations (`file.ext:line` + the printed source line) fill `SourceFileModel.referenceLines` for mismatch detection ([#374](https://github.com/IdeFrontend/profiling-report/issues/374)). They also feed the sparse partial source fallback when pack text is absent; the placeholder remains only when no snippets exist.
 
 **Real path — emulate ELF CSVs.** When payloads include non-empty `SourceInstructions.csv` **or** `AsmMetrics.csv` with `PC` + instruction text, `adaptSourceCorrelation` builds a real model via `adaptEmulateSourceCorrelation` (`mock: false`, [DATA-53](../../docs/context/decisions/DATA.md)):
 
@@ -77,7 +78,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 7. **PR-SRC-007** — `parseObjdump` extracts instruction rows from the gather_2d listing.
 8. **PR-SRC-008** — `loadReportSource(gather_2d.npu-rep)` (leaf with `.asc` embed) yields `sourceCorrelation.mock === false` and non-empty maps.
 9. **PR-SRC-009** — Distinct symbolizer basenames become separate source files; `Line <= 0` stays unmapped.
-10. **PR-SRC-010** — Missing `.asc` embed keeps padded placeholder and mapped-line stall metrics.
+10. **PR-SRC-010** — Missing `.asc` embed with no objdump snippets keeps padded placeholder and mapped-line stall metrics; non-empty snippets render sparse partial source text.
 11. **PR-SRC-011** — Partial counters and invalid addresses degrade.
 12. **PR-SRC-012** — Emulate ELF CSVs yield `mock: false` with PC↔line maps and MVP metrics (NULL vs 0).
 13. **PR-SRC-013** — AsmMetrics-only (no SourceFiles) lights assembly-only model.
@@ -90,7 +91,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 20. **PR-SRC-020** — Cross-instruction bank conflicts column when present (DATA-61).
 21. **PR-SRC-021** — SIMD Stall Sampling stackBar when present (DATA-64).
 22. **PR-SRC-022** — SourceCounter named columns (DATA-68) attach as own Source | SASS metrics (cache-line count / utilization, UB bank conflict, active threads) and roll up to mapped source lines (mean for counts-per-PC and utilization; sum for UB bank conflict). Leftover unknown numerics do not enter Sampling Stall. Merge onto `PcSampling` by PC when both tables have rows.
-23. **PR-SRC-023** — `objdump.txt` source annotations fill `referenceLines`.
+23. **PR-SRC-023** — `objdump.txt` source annotations fill `referenceLines` and render as sparse partial source text when pack text is absent (incomplete-source banner shown).
 24. **PR-SRC-024** — Mismatch detection reports differing / missing lines.
 25. **PR-SRC-025** — A filled file's mismatch lands in `sourceMismatches`.
 
@@ -100,6 +101,7 @@ readPcSamplingDb(bytes: Uint8Array): Promise<PcSamplingRow[]>
 
 ## Changelog
 
+- **2026-12-22** — Missing pack source with objdump snippets renders as sparse partial source text (`sparse: true`, incomplete-source banner); placeholder remains only when no snippets exist (#414).
 - **2026-12-16** — SourceCounter named columns ship as own Source | SASS metrics (PR-SRC-022 / DATA-68); leftover numerics no longer dump into Sampling Stall. Schema lock from the same day: producer `CREATE TABLE`; registry id is not DATA-65 (Speed Of Light).
 - **2026-12-11** — Detect local source drift against pack snippets (#374): `SourceFileModel.referenceLines` from objdump annotations, `SourceCorrelationModel.sourceMismatches` after a fill (`PR-SRC-023`…`025`).
 - **2026-12-09** — PR-SRC-021 locks DATA-64 precedence: non-empty `StallsJson` overrides the stats aggregate, `AsmMetrics.SIMDStallsJson` fills remaining PCs, and `SIMDStallsByLine` wins over `SourceLineMetrics.SIMDStallsJson`.

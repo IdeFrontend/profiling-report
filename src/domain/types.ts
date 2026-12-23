@@ -644,8 +644,9 @@ export interface SourceFileModel {
   sparse?: boolean;
   /**
    * Pack-authoritative source snippets, keyed by 1-based line. Compute fills it
-   * from `objdump.txt` source annotations. Detection input only — the view
-   * renders `text`.
+   * from `objdump.txt` source annotations. Feeds mismatch detection and, when
+   * pack text is absent and snippets exist, becomes sparse partial source text
+   * (`text` padded, `sparse: true`, incomplete-source banner).
    */
   referenceLines?: ReadonlyMap<number, string>;
   /**
