@@ -129,8 +129,12 @@ function findDeclarationEnd(html, start) {
 }
 
 function unsafeXmlDeclarationKind(declaration) {
-  if (/^<!DOCTYPE\b/i.test(declaration.trim()) && declaration.includes('[')) {
-    return 'DOCTYPE internal subset';
+  const trimmed = declaration.trim();
+  if (/^<!DOCTYPE\b/i.test(trimmed)) {
+    if (trimmed.includes('[')) return 'DOCTYPE internal subset';
+    if (/\b(?:SYSTEM|PUBLIC)\b/i.test(trimmed) || /\b[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+      return 'DOCTYPE external identifier';
+    }
   }
   return /<!ENTITY\b/i.test(declaration) ? 'ENTITY' : null;
 }
@@ -629,15 +633,15 @@ export function findActiveHtmlContent(html) {
   return errors;
 }
 
-export function findExternalUrls(text) {
-  return scanExternalUrls(text);
+export function findExternalUrls(text, options) {
+  return scanExternalUrls(text, options);
 }
 
 function findExternalUrlsInJson(value) {
   const urls = new Set();
   const walk = (node) => {
     if (typeof node === 'string') {
-      for (const url of findExternalUrls(node)) urls.add(url);
+      for (const url of findExternalUrls(node, { cssComments: false })) urls.add(url);
       return;
     }
     if (Array.isArray(node)) {
@@ -818,7 +822,7 @@ export function verifyBatchStatic(requestedRoot) {
       } catch (e) {
         addError(`arkUIDSL.json parse error: ${e.message}`);
       }
-      const jsonUrls = parsed != null ? findExternalUrlsInJson(parsed) : findExternalUrls(jsonText);
+      const jsonUrls = parsed != null ? findExternalUrlsInJson(parsed) : findExternalUrls(jsonText, { cssComments: false });
       for (const url of new Set(jsonUrls)) {
         r.external++;
         addError(`external URL in arkUIDSL.json: ${url}`);
@@ -916,7 +920,8 @@ export function verifyBatchStatic(requestedRoot) {
         addError(`unpinned JavaScript asset: ${relAsset}`);
       }
       if (!pinnedTailwind) {
-        for (const url of findExternalUrls(text)) {
+        const cssComments = ['.css', '.html', '.htm', '.svg', '.xml'].includes(assetExt);
+        for (const url of findExternalUrls(text, { cssComments })) {
           r.external++;
           addError(`external URL in referenced asset ${relAsset}: ${url}`);
         }

@@ -230,6 +230,115 @@ export function stripCssComments(css) {
   return out;
 }
 
+// Mask CSS comments outside quoted strings without changing input length.
+function maskCssComments(css) {
+  const s = String(css);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < s.length;) {
+    const ch = s[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < s.length) {
+        out += s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      const stop = end < 0 ? s.length : end + 2;
+      out += s.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+// Strip CSS comments only inside raw <style> blocks of markup.
+function maskCssCommentsInMarkup(text) {
+  const s = String(text);
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+    if (s.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(s, lt);
+      if (end < 0) {
+        out += s.slice(lt);
+        break;
+      }
+      out += s.slice(lt, end);
+      i = end;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', lt)) {
+      const end = s.indexOf(']]>', lt + 9);
+      if (end < 0) {
+        out += s.slice(lt);
+        break;
+      }
+      out += s.slice(lt, end + 3);
+      i = end + 3;
+      continue;
+    }
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
+    const end = /^<[!?]/.test(s.slice(lt)) ? findXmlDeclarationEnd(s, lt) : findXmlTagEnd(s, lt);
+    if (end < 0) {
+      out += s.slice(lt);
+      break;
+    }
+    if (!nameMatch) {
+      out += s.slice(lt, end + 1);
+      i = end + 1;
+      continue;
+    }
+    const rawTag = s.slice(lt, end + 1);
+    out += rawTag;
+    i = end + 1;
+    const localTag = nameMatch[1].toLowerCase().split(':').pop();
+    const isClosing = s[lt + 1] === '/';
+    if (!isClosing && !/\/\s*>$/.test(rawTag) && (localTag === 'style' || localTag === 'script')) {
+      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const rest = s.slice(i);
+      const close = closeRe.exec(rest);
+      const contentEnd = close ? close.index : rest.length;
+      const content = rest.slice(0, contentEnd);
+      out += localTag === 'style' ? maskCssComments(content) : content;
+      if (close) {
+        out += close[0];
+        i += close.index + close[0].length;
+      } else {
+        i = s.length;
+      }
+    }
+  }
+  return out;
+}
+
+function maskCssCommentsForScan(text, enabled) {
+  if (!enabled) return text;
+  if (/<\/?[A-Za-z!?][^>]*>/.test(text)) return maskCssCommentsInMarkup(text);
+  return maskCssComments(text);
+}
+
 export function normalizeCssForScan(css) {
   return stripCssComments(decodeForScan(String(css)));
 }
@@ -358,21 +467,34 @@ export function normalizeUrlForScan(value) {
 
 const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif)(?:;[^,]*)?,/i;
 
+function activeDataUrlPrefix(value) {
+  const s = normalizeUrlForScan(value);
+  if (!/^data:/i.test(s)) return null;
+  const media = s.slice(5).split(/[,;]/, 1)[0].replace(/[\t\n\v\f\r ]+/g, '').toLowerCase();
+  if (media === 'text/html' || media === 'application/xhtml+xml' || media === 'image/svg' || media === 'image/svg+xml') {
+    return `data:${media}`;
+  }
+  return null;
+}
+
 export function isActiveUrlValue(value) {
   const v = normalizeUrlForScan(value);
-  return /^(?:javascript|vbscript):/i.test(v)
-    || /^data:(?:text\/html|application\/xhtml\+xml|image\/svg(?:\+xml)?)/i.test(v);
+  return /^(?:javascript|vbscript):/i.test(v) || activeDataUrlPrefix(v) !== null;
 }
 
 export function findActiveUrlInText(value) {
   const v = normalizeUrlForScan(value);
-  const match = /(?:^|[\s"'(`=:,;])(?:(javascript|vbscript):|(data:(?:text\/html|application\/xhtml\+xml|image\/svg(?:\+xml)?)))/i.exec(v);
-  if (!match) return null;
-  return match[1] ? `${match[1]}:` : match[2];
+  const re = /(?:^|[\s"'(`=:,;])(?:(javascript|vbscript):|data:)/gi;
+  let match;
+  while ((match = re.exec(v))) {
+    if (match[1]) return `${match[1]}:`;
+    const active = activeDataUrlPrefix(v.slice(match.index + match[0].length - 5));
+    if (active) return active;
+  }
+  return null;
 }
 
 function maskIgnoredUrls(text) {
-  const blank = (m) => ' '.repeat(m.length);
   let out = '';
   let i = 0;
   // Mask XML namespace declarations structurally, attribute by attribute. A
@@ -420,8 +542,6 @@ function maskIgnoredUrls(text) {
     i = end + 1;
   }
   out = out
-    .replace(/<!DOCTYPE[^>]*>/gi, blank)
-    .replace(/\/\*[\s\S]*?\*\//g, blank)
     .replace(/(?<![\w-])data:(?=[^"'\s()]*,)[^"'\s)]*/gi, (m) => `data:${' '.repeat(Math.max(0, m.length - 5))}`);
   return out;
 }
@@ -446,7 +566,7 @@ function hasUrlContextBefore(input, index) {
 // Mask line comments while preserving newlines and URL delimiters such as
 // url(//host/x). Runs before whitespace-newline removal in URL scanners.
 function maskLineComments(text) {
-  const input = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+  const input = String(text);
   let masked = '';
   for (let pos = 0; pos < input.length;) {
     const next = input.indexOf('//', pos);
@@ -471,13 +591,14 @@ function maskLineComments(text) {
       const looksLikeSrcsetDescriptor = /^\d+(?:\.\d+)?[wx]$/i.test(trailingToken);
       const looksLikeUrlToken = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\.\.?\/|\/|#|\?)/i.test(trailingToken)
         || /[/.?#:]/.test(trailingToken);
-      const looksLikeListSeparator = /^[ \t]*,/.test(trailing);
+      const looksLikeDelimiter = /^[ \t]*[,;.:)\]}]/.test(trailing);
+      const hasTrailing = /[^\s]/.test(trailing);
       looksLikeUrl = hasStructure || hasUrlContextBefore(input, next)
-        || !/[^\s]/.test(trailing)
-        || looksLikeSrcsetDescriptor || looksLikeUrlToken || looksLikeListSeparator;
+        || (hasTrailing && (looksLikeSrcsetDescriptor || looksLikeUrlToken || looksLikeDelimiter))
+        || (next === 0 && !hasTrailing);
     }
     const isCommentContext = !looksLikeUrl
-      && (next === 0 || /[\s;{}]/.test(prev));
+      && (next === 0 || /[\s;{}()\u005b\]]/.test(prev));
     if (!isCommentContext) {
       masked += input.slice(pos, next + 2);
       pos = next + 2;
@@ -523,16 +644,18 @@ function collectUrlMatches(text) {
   return matches.sort((a, b) => a.index - b.index);
 }
 
-export function findExternalUrls(text) {
+export function findExternalUrls(text, { cssComments = true } = {}) {
   const decoded = decodeForScan(text);
-  const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(maskLineComments(decoded))));
+  const prepared = maskCssCommentsForScan(decoded, cssComments);
+  const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(maskLineComments(prepared))));
   return [...new Set(matches.map((m) => m.url))];
 }
 
-export function transformExternalUrls(text, replacer) {
+export function transformExternalUrls(text, replacer, { cssComments = true } = {}) {
   const raw = String(text);
   const decodedInfo = decodeTextAndMap(raw, 2);
-  const commented = maskLineComments(decodedInfo.text);
+  const prepared = maskCssCommentsForScan(decodedInfo.text, cssComments);
+  const commented = maskLineComments(prepared);
   const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
@@ -693,7 +816,11 @@ export function findXmlDeclarationEnd(text, start) {
 export function isUnsafeXmlDeclaration(declaration) {
   const value = String(declaration);
   if (/<!ENTITY\b/i.test(value)) return true;
-  return /^<!DOCTYPE\b/i.test(value.trim()) && value.includes('[');
+  const trimmed = value.trim();
+  if (!/^<!DOCTYPE\b/i.test(trimmed)) return false;
+  return trimmed.includes('[')
+    || /\b(?:SYSTEM|PUBLIC)\b/i.test(trimmed)
+    || /\b[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
 }
 
 // Detect `<script>` elements in SVG/XML, including namespace-prefixed names.
@@ -1283,7 +1410,7 @@ export function findJsonExternalUrls(value, basePath = '') {
   const found = [];
   const walk = (node, path) => {
     if (typeof node === 'string') {
-      for (const url of findExternalUrls(node)) {
+      for (const url of findExternalUrls(node, { cssComments: false })) {
         found.push({ path, url });
       }
       return;
@@ -1312,7 +1439,7 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       changes.push({ path, url: active, action: 'dropped' });
       return { keep: false, value: text };
     }
-    const urls = findExternalUrls(text);
+    const urls = findExternalUrls(text, { cssComments: false });
     if (!urls.length) return { keep: true, value: text };
     const targets = new Map();
     const unresolved = [];
@@ -1334,7 +1461,7 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       const target = targets.get(url);
       changes.push({ path, url: cleanUrl, action: 'rewritten', target });
       return target;
-    });
+    }, { cssComments: false });
     return { keep: true, value: out };
   };
   const walk = (node, path) => {
@@ -2244,8 +2371,8 @@ function main() {
       stats.remoteRewritten += remoteCleanup.changes.filter((c) => c.action === 'rewritten').length;
       const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
       const jsonOut = JSON.stringify(cleanedJson);
-      for (const textOut of [html, jsonOut]) {
-        stats.remainingExternalUrls += findExternalUrls(textOut).length;
+      for (const [textOut, cssComments] of [[html, true], [jsonOut, false]]) {
+        stats.remainingExternalUrls += findExternalUrls(textOut, { cssComments }).length;
         for (const m of textOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
           usedAssets.add(m[1]);
         }
@@ -2275,7 +2402,8 @@ function main() {
       if (!usedAssets.has(name)) continue;
       const data = sharedAssets.get(name);
       if (/\.(?:svg|html?|css|json|txt|xml)$/i.test(name)) {
-        const found = findExternalUrls(data.toString('utf8'));
+        const cssComments = /\.(?:svg|html?|css|xml)$/i.test(name);
+        const found = findExternalUrls(data.toString('utf8'), { cssComments });
         if (found.length) {
           throw new Error(`external URL remains in shared asset ${name}: ${found[0]}`);
         }

@@ -15,10 +15,12 @@ import {
   chooseAsset,
   cleanJsonExternalUrls,
   detectAssetExtension,
+  findActiveUrlInText,
   findExternalUrls,
   findJsonExternalUrls,
   hasSvgScriptElement,
   installOutput,
+  isActiveUrlValue,
   isDisallowedUrlValue,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
@@ -2699,6 +2701,118 @@ foo();</script></head><body>
       expect(verifyFindExternalUrls('<a href="sftp://example/a.png">x</a>'))
         .toEqual(['sftp://example/a.png']);
       expect(cleanJsonExternalUrls({ a: 'sftp://example/a.png' }, () => null).value).toEqual({});
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('detects protocol-relative hosts before punctuation without misreading code comments', () => {
+    for (const input of ['//intranet;', '//intranet.', '//intranet,']) {
+      expect(findExternalUrls(input)).toEqual(['//intranet']);
+      expect(verifyFindExternalUrls(input)).toEqual(['//intranet']);
+    }
+    expect(findJsonExternalUrls({ text: '//intranet;', srcset: '//intranet.' }))
+      .toEqual([
+        { path: 'text', url: '//intranet' },
+        { path: 'srcset', url: '//intranet' },
+      ]);
+    const dropped = cleanJsonExternalUrls({ text: '//intranet;', srcset: '//intranet.' }, () => null);
+    expect(dropped.value).toEqual({});
+    expect(dropped.changes.map((c: { url: string }) => c.url)).toEqual(['//intranet', '//intranet']);
+    expect(findExternalUrls('foo()//comment')).toEqual([]);
+    expect(findExternalUrls('let a=[]//comment')).toEqual([]);
+    expect(findExternalUrls('foo()//intranet')).toEqual([]);
+    expect(verifyFindExternalUrls('let a=[]//comment')).toEqual([]);
+    expect(findExternalUrls('//intranet')).toEqual(['//intranet']);
+  });
+
+  it('rejects DOCTYPE external identifiers and exposes URLs in declarations', () => {
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const html = '<!DOCTYPE html SYSTEM "https://evil.example/a.dtd">'
+      + '<html><body><p>x</p></body></html>';
+    expect(findExternalUrls(html)).toContain('https://evil.example/a.dtd');
+    const fixed = applyHtmlFixes(html, opts);
+    expect(fixed).not.toMatch(/DOCTYPE|SYSTEM|evil\.example/i);
+    expect(checkHtmlWellFormed(fixed)).toBeNull();
+    expect(findActiveHtmlContent(fixed)).toEqual([]);
+    const systemSvg = '<!DOCTYPE svg SYSTEM "https://evil.example/a.dtd">'
+      + '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    expect(neutralizeSvgExternalUrls(systemSvg)).not.toMatch(/DOCTYPE|SYSTEM|evil\.example/i);
+    const publicSvg = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
+      + '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg></svg>';
+    expect(neutralizeSvgExternalUrls(publicSvg)).not.toMatch(/DOCTYPE|PUBLIC/i);
+    expect(applyHtmlFixes(publicSvg, opts)).not.toMatch(/DOCTYPE|PUBLIC/i);
+    const root = buildBatch({
+      'Screen1/index.html': html,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('disallowed DOCTYPE external identifier declaration');
+      expect(errors).toContain('external URL in index.html: https://evil.example/a.dtd');
+      expect(res.globalErrors).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps URLs visible across comment-like markup, SVG text, and JSON strings', () => {
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const html = '<!DOCTYPE html><html><body>'
+      + '<div title="/* https://evil.example/a */">x</div></body></html>';
+    expect(findExternalUrls(html)).toContain('https://evil.example/a');
+    expect(applyHtmlFixes(html, opts)).not.toContain('evil.example');
+    expect(findExternalUrls('/* https://evil.example/ignored */ .a {}')).toEqual([]);
+    expect(findExternalUrls('<style>/* https://evil.example/ignored */ .a {}</style>')).toEqual([]);
+    expect(findExternalUrls('<svg><text>/* https://evil.example/svg */</text></svg>'))
+      .toContain('https://evil.example/svg');
+    expect(findJsonExternalUrls({ note: '/* https://evil.example/json */' }))
+      .toEqual([{ path: 'note', url: 'https://evil.example/json' }]);
+    expect(cleanJsonExternalUrls({ note: '/* https://evil.example/json */' }, () => null).value)
+      .toEqual({});
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ note: '/* https://evil.example/json */' }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n'))
+        .toContain('external URL in arkUIDSL.json: https://evil.example/json');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('treats whitespace-obfuscated active data URLs as active', () => {
+    const active = 'data: text/html,<script>alert(1)</script>';
+    expect(isActiveUrlValue(active)).toBe(true);
+    expect(findActiveUrlInText(`x ${active}`)).toBe('data:text/html');
+    expect(isActiveUrlValue('data:\timage/svg+xml,<svg/>')).toBe(true);
+    expect(isActiveUrlValue('data:image/png;base64,AAA')).toBe(false);
+    expect(isActiveUrlValue('data:text/plain,hello')).toBe(false);
+    const cleaned = cleanJsonExternalUrls({ note: active }, () => null);
+    expect(cleaned.value).toEqual({});
+    expect(cleaned.changes).toEqual([{ path: 'note', url: 'data:text/html', action: 'dropped' }]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ note: active }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n'))
+        .toContain('active URL in arkUIDSL.json: data:text/html');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

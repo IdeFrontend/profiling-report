@@ -68,8 +68,8 @@ export function imageDimensions(data: Buffer | Uint8Array): [number, number] | n
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
 export function neutralizeSvgExternalUrls(svg: string): string;
 export function minifyHtmlBetweenTags(html: string): string;
-export function findExternalUrls(text: string): string[];
-export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null): string;
+export function findExternalUrls(text: string, options?: { cssComments?: boolean }): string[];
+export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null, options?: { cssComments?: boolean }): string;
 export function parseSrcset(value: string): string[];
 export function parseTagAttributes(html: string, start: number): {
   attrs: Array<{
