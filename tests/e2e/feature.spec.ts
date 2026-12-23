@@ -1020,9 +1020,8 @@ test.describe('PR-STATS-036 summary tiles at resized widths', () => {
   });
 });
 
-/** PR-STATS-012b: first thin step hides 20/80; second hides 40/60. */
-const PIPE_SCALE_MID_MAX_AXIS = 300;
-const PIPE_SCALE_ENDS_MAX_AXIS = 180;
+/** PR-STATS-012b: a 300px axis or narrower thins to even 0/50/100. */
+const PIPE_SCALE_THIN_MAX_AXIS = 300;
 
 async function probePipeScale(page: Page) {
   return page.evaluate(() => {
@@ -1065,31 +1064,28 @@ test.describe('PR-STATS-012b PIPE scale ticks at resized widths', () => {
     await expect(page.getByTestId('pipe-scale')).toBeVisible({ timeout: 30_000 });
 
     const wide = await probePipeScale(page);
-    expect(wide.axis, 'default aside keeps a wide PIPE axis').toBeGreaterThan(PIPE_SCALE_MID_MAX_AXIS);
+    expect(wide.axis, 'default aside keeps a wide PIPE axis').toBeGreaterThan(PIPE_SCALE_THIN_MAX_AXIS);
     expect(wide.visible).toEqual(['0', '20', '40', '60', '80', '100']);
     expect(wide.overlaps, 'wide PIPE ticks must not overlap').toEqual([]);
 
-    // Mid host: six NN% labels no longer fit, but 0/40/60/100 still do.
+    // Mid host: six NN% labels no longer fit; remaining ticks stay evenly spaced.
     await page.setViewportSize({ width: 980, height: 900 });
     await expect
       .poll(async () => (await probePipeScale(page)).axis, { timeout: 10_000 })
-      .toBeLessThanOrEqual(PIPE_SCALE_MID_MAX_AXIS);
+      .toBeLessThanOrEqual(PIPE_SCALE_THIN_MAX_AXIS);
 
     const mid = await probePipeScale(page);
-    expect(mid.axis, 'mid host must stay above the 0/100-only step').toBeGreaterThan(
-      PIPE_SCALE_ENDS_MAX_AXIS,
-    );
-    expect(mid.visible).toEqual(['0', '40', '60', '100']);
+    expect(mid.visible).toEqual(['0', '50', '100']);
     expect(mid.overlaps, 'mid PIPE ticks must not overlap').toEqual([]);
 
-    // Aside at its 280px minimum: even 0/40/60/100 cannot sit on the axis.
+    // Aside at its 280px minimum still keeps the even 0/50/100 labels.
     await page.setViewportSize({ width: 820, height: 900 });
     await expect
       .poll(async () => (await probePipeScale(page)).axis, { timeout: 10_000 })
-      .toBeLessThanOrEqual(PIPE_SCALE_ENDS_MAX_AXIS);
+      .toBeLessThanOrEqual(PIPE_SCALE_THIN_MAX_AXIS);
 
     const narrow = await probePipeScale(page);
-    expect(narrow.visible).toEqual(['0', '100']);
+    expect(narrow.visible).toEqual(['0', '50', '100']);
     expect(narrow.overlaps, 'narrow PIPE ticks must not overlap').toEqual([]);
     await expect(page.locator('.pr-pipe-row__grid').first()).toBeVisible();
   });

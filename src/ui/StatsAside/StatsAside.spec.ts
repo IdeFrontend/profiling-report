@@ -791,7 +791,7 @@ describe('StatsAside', () => {
     expect(naCard.text()).not.toContain('10');
     // PIPE re-reads the block's own row (0.8, not the All 0.5) …
     expect(wrapper.get('.pr-pipe-row__pct').text()).toBe('80.00%');
-    expect(wrapper.text()).not.toContain('50%');
+    expect(wrapper.get('.pr-pipe-row__pct').text()).not.toBe('50.00%');
     // … and the selector stays reachable so All can be restored.
     expect(wrapper.find('[data-testid="pipe-block-switcher"]').exists()).toBe(true);
     await pickPipeBlock(wrapper, '');
@@ -2159,6 +2159,7 @@ describe('StatsAside', () => {
     expect(scale).toContain('0%');
     expect(scale).toContain('20%');
     expect(scale).toContain('40%');
+    expect(scale).toContain('50%');
     expect(scale).toContain('60%');
     expect(scale).toContain('80%');
     expect(scale).toContain('100%');
@@ -2168,19 +2169,19 @@ describe('StatsAside', () => {
     expect(wrapper.get('.pr-pipe-row__track').find('.pr-pipe-row__pct').exists()).toBe(true);
   });
 
-  it('PR-STATS-012b: narrow PIPE axis hides 20/80 then 40/60', async () => {
+  it('PR-STATS-012b: narrow PIPE axis thins to even 0/50/100', async () => {
     const src = (await import('./StatsAside.vue?raw')).default as string;
     expect(src).toMatch(/container:\s*pipe-scale\s*\/\s*inline-size/);
-    const mid = src.split('@container pipe-scale (max-width: 300px)')[1]?.split('@container')[0] ?? '';
-    expect(mid).toMatch(/data-tick='20'/);
-    expect(mid).toMatch(/data-tick='80'/);
-    expect(mid).toMatch(/visibility:\s*hidden/);
-    expect(mid).not.toMatch(/data-tick='40'/);
-    expect(mid).not.toMatch(/data-tick='60'/);
-    const ends = src.split('@container pipe-scale (max-width: 180px)')[1]?.split('@container')[0] ?? '';
-    expect(ends).toMatch(/data-tick='40'/);
-    expect(ends).toMatch(/data-tick='60'/);
-    expect(ends).toMatch(/visibility:\s*hidden/);
+    expect(src).toMatch(/data-tick='50'\]\s*\{[^}]*visibility:\s*hidden/s);
+    const thin = src.split('@container pipe-scale (max-width: 300px)')[1]?.split('@container')[0] ?? '';
+    expect(thin).toMatch(/data-tick='20'/);
+    expect(thin).toMatch(/data-tick='40'/);
+    expect(thin).toMatch(/data-tick='60'/);
+    expect(thin).toMatch(/data-tick='80'/);
+    expect(thin).toMatch(/visibility:\s*hidden/);
+    expect(thin).toMatch(/data-tick='50'/);
+    expect(thin).toMatch(/visibility:\s*visible/);
+    expect(src).not.toMatch(/@container pipe-scale \(max-width: 180px\)/);
     const wrapper = mount(StatsAside, {
       props: {
         report: report({
@@ -2195,6 +2196,7 @@ describe('StatsAside', () => {
       '0',
       '20',
       '40',
+      '50',
       '60',
       '80',
       '100',

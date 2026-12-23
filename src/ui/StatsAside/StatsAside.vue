@@ -1731,7 +1731,7 @@ function bandwidthUtilFromCards(
   return out;
 }
 
-const PIPE_SCALE = [0, 20, 40, 60, 80, 100] as const;
+const PIPE_SCALE = [0, 20, 40, 50, 60, 80, 100] as const;
 
 const reportTitle = computed(() => t('summary', props.locale));
 
@@ -3729,7 +3729,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 .pr-pipe-scale__axis {
   position: relative;
   height: 16px;
-  /* Query the axis itself: thin before 80/100 collide (~231px) and 40/60 collide (~127px), with slack for wider UI fonts. */
+  /* Query the axis itself: thin before 80/100 collide (~231px), with slack for wider UI fonts. */
   container: pipe-scale / inline-size;
 }
 
@@ -3740,45 +3740,48 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   font-variant-numeric: tabular-nums;
 }
 
-.pr-pipe-scale__tick:nth-child(1) {
+.pr-pipe-scale__tick[data-tick='0'] {
   left: 0%;
   transform: none;
 }
 
-.pr-pipe-scale__tick:nth-child(2) {
+.pr-pipe-scale__tick[data-tick='20'] {
   left: 20%;
 }
 
-.pr-pipe-scale__tick:nth-child(3) {
+.pr-pipe-scale__tick[data-tick='40'] {
   left: 40%;
 }
 
-.pr-pipe-scale__tick:nth-child(4) {
+.pr-pipe-scale__tick[data-tick='50'] {
+  left: 50%;
+  visibility: hidden;
+}
+
+.pr-pipe-scale__tick[data-tick='60'] {
   left: 60%;
 }
 
-.pr-pipe-scale__tick:nth-child(5) {
+.pr-pipe-scale__tick[data-tick='80'] {
   left: 80%;
 }
 
-.pr-pipe-scale__tick:nth-child(6) {
+.pr-pipe-scale__tick[data-tick='100'] {
   left: 100%;
   transform: translateX(-100%);
 }
 
-/* Hide 20/80 before 80/100 collide; 300px leaves slack for wider UI fonts. */
+/* Thin to even 0/50/100 before 80/100 collide; 300px leaves slack for wider UI fonts. */
 @container pipe-scale (max-width: 300px) {
   .pr-pipe-scale__tick[data-tick='20'],
+  .pr-pipe-scale__tick[data-tick='40'],
+  .pr-pipe-scale__tick[data-tick='60'],
   .pr-pipe-scale__tick[data-tick='80'] {
     visibility: hidden;
   }
-}
 
-/* Hide 40/60 before they collide; 180px leaves slack for wider UI fonts. */
-@container pipe-scale (max-width: 180px) {
-  .pr-pipe-scale__tick[data-tick='40'],
-  .pr-pipe-scale__tick[data-tick='60'] {
-    visibility: hidden;
+  .pr-pipe-scale__tick[data-tick='50'] {
+    visibility: visible;
   }
 }
 
