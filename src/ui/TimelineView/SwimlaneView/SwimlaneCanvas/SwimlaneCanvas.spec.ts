@@ -6767,6 +6767,25 @@ describe('SwimlaneCanvas', () => {
     expect(expandedTip?.title).toBe('Core0');
     expect(expandedTip?.activeRowLabel).toBe('AIV0');
 
+    // Lane padding above the bar stack, still inside a tick that has bars.
+    // Spy before the miss so a clear of the AIV0 lift is an actual renderer call.
+    const missSpy = vi.spyOn(CanvasSwimlaneRenderer.prototype, 'setOccupancyBarHover');
+    await canvas.trigger('pointermove', { clientX: 103, clientY: coreTop + 1, pointerId: 1 });
+    const laneTip = wrapper.emitted('counter-hover')!.at(-1)![0] as {
+      title?: string;
+      activeRowLabel?: string;
+      rows: { label: string }[];
+    } | null;
+    expect(laneTip?.title).toBe('Core0');
+    expect(laneTip?.activeRowLabel).toBeUndefined();
+    expect(laneTip?.rows.map((r) => r.label)).toEqual(['AIV0', 'AIV1']);
+    expect(missSpy).toHaveBeenCalledWith(null);
+    missSpy.mockRestore();
+
+    // t=12000 sits in the gap after AIV0/AIV1 and before AIC: no bars, no tip.
+    await canvas.trigger('pointermove', { clientX: 240, clientY: coreTop + 1, pointerId: 1 });
+    expect(wrapper.emitted('counter-hover')!.at(-1)![0]).toBeNull();
+
     // Expanded Core + AIC folder: Sub-Core chart tip is titled with the unit name.
     const aicY = coreTop + LANE_HEIGHT + COUNTER_LANE_HEIGHT / 2;
     await canvas.trigger('pointermove', { clientX: 103, clientY: aicY, pointerId: 1 });

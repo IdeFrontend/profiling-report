@@ -237,14 +237,14 @@ Format and statuses: [README.md](README.md).
 
 ## UI-66
 
-- **Resolved:** 2026-12-03
+- **Resolved:** 2026-12-03 (updated 2026-12-23)
 - **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row; guide §3 “UI not available yet”)
 - **Question:** What chrome does emulate AICore Utilization use when there is no dedicated mockup?
 - **Decision:**
   1. **Surface:** the existing emulate hardware tree (**Simulator → Card0 → CoreN**). No sibling **AICore utilization** Card. Not the aside / OverviewCharts.
   2. **CoreN lane:** one lane, up to three thin colored horizontal bars — one per present sub-core **AIC** / **AIV0** / **AIV1**. Each bar marks that core’s occupancy `TickStart`→`TickEnd` (or JSON `ts`/`dur`). Bar height is **not** coverage %. Skip a bar when that `(CoreId, CoreType)` has no usable rows. The bars stay on the Core row while the folder is expanded.
   3. **Expanded CoreN:** children remain the unit folders / pipes below the Core row. Occupancy bars stay on the Core row.
-  4. **Tooltip:** hovering a painted occupancy bar lists the sub-cores present at the cursor time, each with a swatch matching its bar color. The tip title is the Core name (`CoreN`). The hovered bar lifts and the matching tip row is bold (CounterTrack multi-series parity). Leaving the bar, including onto a CounterTrack lane, clears that lift. The tip has **no** Sample Time row. JSON `args.utilization` (or CSV-derived coverage) may appear on those rows. Bars are not selected or magnetized.
+  4. **Tooltip:** hovering a `CoreN` lane lists the sub-cores present at the cursor time, each with a swatch matching its bar color. The tip title is the Core name (`CoreN`). The tip stays visible when the pointer misses every bar, as long as that tick has at least one occupancy bar; then no bar lifts and no tip row is bold. Hovering a painted bar lifts that bar and bolds the matching tip row (CounterTrack multi-series parity). Leaving the bar clears that lift. The tip hides only when the tick has no occupancy bar. Leaving the Core lane, including onto a CounterTrack lane, also clears the lift. The tip has **no** Sample Time row. JSON `args.utilization` (or CSV-derived coverage) may appear on those rows. Bars are not selected or magnetized.
   5. **Colors:** AIC = SOL Cube `#3f64ae`; AIV0 and AIV1 share SOL Vector `#007566`. Tooltip swatches match the bars.
   6. **Default collapse:** keep Core0 open and collapse Core1+ (existing nest rule). A collapsed Core1+ lane shows that core’s occupancy bars.
   7. **Hide** occupancy chrome when data is absent ([DATA-30](./DATA.md)). If the hardware nest is a no-op, a fallback Core → unit tree still carries the bars. Sketch gap is acknowledged; this decision + [aicore-utilization](../../views/aicore-utilization.md) are the UI SSOT until a mockup lands.

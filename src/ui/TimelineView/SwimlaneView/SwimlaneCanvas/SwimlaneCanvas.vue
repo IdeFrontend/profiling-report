@@ -363,7 +363,9 @@ function emitCounterHover(
       w,
     );
     const present = occupancyBarsAtTime(thread, time);
-    if (!hitBar || present.length === 0) {
+    // Hide the tip only when this tick has no occupancy bar. A miss beside a
+    // painted bar still lists the units present at that time, with no row bold.
+    if (present.length === 0) {
       clearCounterHover();
       return;
     }
@@ -381,8 +383,9 @@ function emitCounterHover(
       value: b.utilization != null ? `${b.utilization.toFixed(2).replace(/\.00$/, '')}%` : 'present',
       color: occupancyBarColor(b.name, theme),
     }));
-    const key = `occ|${thread.id}|${hitBar.name}|${time}|${rows.map((r) => r.label).join(',')}|${clientX}|${clientY}`;
-    applyOccupancyBarHover({ laneId: thread.id, barName: hitBar.name });
+    const key = `occ|${thread.id}|${hitBar?.name ?? ''}|${time}|${rows.map((r) => r.label).join(',')}|${clientX}|${clientY}`;
+    if (hitBar) applyOccupancyBarHover({ laneId: thread.id, barName: hitBar.name });
+    else clearOccupancyBarHover();
     if (key === lastCounterHoverKey) return;
     lastCounterHoverKey = key;
     emit('counter-hover', {
@@ -400,8 +403,8 @@ function emitCounterHover(
       sampleVisible: false,
       clipRect,
       sampleTimeLabel: '',
-      color: occupancyBarColor(hitBar.name, theme),
-      activeRowLabel: hitBar.name,
+      color: occupancyBarColor(hitBar?.name ?? present[0]!.name, theme),
+      ...(hitBar ? { activeRowLabel: hitBar.name } : {}),
       hideMarkers: true,
     });
     schedulePaint();
