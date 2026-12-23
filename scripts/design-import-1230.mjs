@@ -311,10 +311,93 @@ export function isActiveUrlValue(value) {
 
 function maskIgnoredUrls(text) {
   const blank = (m) => ' '.repeat(m.length);
-  return text
-    .replace(/\bxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/gi, blank)
+  let out = '';
+  let i = 0;
+  // Mask XML namespace declarations structurally, attribute by attribute. A
+  // regex over decoded text can span quote-smear attacks across attributes.
+  while (i < text.length) {
+    const lt = text.indexOf('<', i);
+    if (lt < 0) {
+      out += text.slice(i);
+      break;
+    }
+    out += text.slice(i, lt);
+    if (text.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(text, lt);
+      if (end < 0) {
+        out += text.slice(lt);
+        break;
+      }
+      out += text.slice(lt, end);
+      i = end;
+      continue;
+    }
+    const end = findXmlTagEnd(text, lt);
+    if (end < 0) {
+      out += text.slice(lt);
+      break;
+    }
+    const tag = text.slice(lt, end + 1);
+    const nameMatch = /^<[^\s/>="']+/.exec(tag);
+    if (!nameMatch) {
+      out += tag;
+    } else {
+      const { attrs } = parseTagAttributes(tag, nameMatch[0].length);
+      const edits = [];
+      for (const attr of attrs) {
+        if (/^xmlns(?::|$)/i.test(attr.name) && attr.rawValue != null) {
+          edits.push({ start: attr.start, end: attr.end, value: ' '.repeat(attr.end - attr.start) });
+        }
+      }
+      let tagOut = tag;
+      for (const edit of edits.sort((a, b) => b.start - a.start)) {
+        tagOut = tagOut.slice(0, edit.start) + edit.value + tagOut.slice(edit.end);
+      }
+      out += tagOut;
+    }
+    i = end + 1;
+  }
+  out = out
     .replace(/<!DOCTYPE[^>]*>/gi, blank)
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
     .replace(/\bdata:[^"'\s)]*/gi, (m) => `data:${' '.repeat(Math.max(0, m.length - 5))}`);
+  return out;
+}
+
+// Mask line comments while preserving newlines and URL delimiters such as
+// url(//host/x). Runs before whitespace-newline removal in URL scanners.
+function maskLineComments(text) {
+  const input = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+  let masked = '';
+  for (let pos = 0; pos < input.length;) {
+    const next = input.indexOf('//', pos);
+    if (next < 0) {
+      masked += input.slice(pos);
+      break;
+    }
+    const prev = next === 0 ? '' : input[next - 1];
+    const rest = input.slice(next);
+    const looksLikeUrl = /^\/\/(?:\[[0-9a-f:.]+\]|localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=[:/?#\s]|$)/i.test(rest)
+      || /^\/\/[a-z0-9-]+\/[^\s]/i.test(rest);
+    const isCommentContext = next === 0
+      ? !looksLikeUrl
+      : /[\s;{}]/.test(prev);
+    if (!isCommentContext) {
+      masked += input.slice(pos, next + 2);
+      pos = next + 2;
+      continue;
+    }
+    masked += input.slice(pos, next);
+    let lineEnd = input.indexOf('\n', next + 2);
+    if (lineEnd < 0) lineEnd = input.length;
+    masked += ' '.repeat(lineEnd - next);
+    if (lineEnd < input.length) {
+      masked += '\n';
+      lineEnd++;
+    }
+    pos = lineEnd;
+  }
+  return masked;
 }
 
 const HTTP_URL_RE = /\bhttps?:\/\/[^\s"'<>)\\}]+/gi;
@@ -324,7 +407,8 @@ const PROTOCOL_RELATIVE_RE = new RegExp(
   + '\\[[0-9a-f:.]+\\]|localhost'
   + '|[a-z0-9-]+(?:\\.[a-z0-9-]+)+'
   + '|[a-z0-9-]+(?=:\\d+)'
-  + ')(?::\\d+)?(?:/[^\\s"\'<>)\\\\}]*)?',
+  + '|[a-z0-9-]+(?=\\/)'
+  + ')(?::\\d+)?(?:/[^\\s"\'<>)\\}]*)?',
   'gi',
 );
 
@@ -345,8 +429,8 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text) {
-  const decoded = removeAsciiTabsNewlines(decodeForScan(text));
-  const matches = collectUrlMatches(maskIgnoredUrls(decoded));
+  const decoded = decodeForScan(text);
+  const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(maskLineComments(decoded))));
   return [...new Set(matches.map((m) => m.url))];
 }
 
@@ -368,10 +452,10 @@ export function transformExternalUrls(text, replacer) {
   return out;
 }
 
-// Parse srcset candidate URLs without splitting data: URIs on their payload commas.
-export function parseSrcset(value) {
+// Parse srcset candidates without splitting data: URIs on their payload commas.
+function parseSrcsetCandidates(value) {
   const s = String(value);
-  const urls = [];
+  const candidates = [];
   let i = 0;
   while (i < s.length) {
     while (i < s.length && /[\s,]/.test(s[i])) i++;
@@ -380,11 +464,17 @@ export function parseSrcset(value) {
     const isData = /^data:/i.test(s.slice(i));
     while (i < s.length && !/\s/.test(s[i]) && (isData || s[i] !== ',')) i++;
     const url = s.slice(start, i);
-    if (url) urls.push(url);
+    const descStart = i;
     while (i < s.length && s[i] !== ',') i++;
+    const descriptor = s.slice(descStart, i).trim();
+    if (url) candidates.push({ url, descriptor });
     if (s[i] === ',') i++;
   }
-  return urls;
+  return candidates;
+}
+
+export function parseSrcset(value) {
+  return parseSrcsetCandidates(value).map((candidate) => candidate.url);
 }
 
 export function detectAssetExtension(data) {
@@ -497,7 +587,7 @@ export function hasSvgScriptElement(svg) {
       i = end + 1;
       continue;
     }
-    const nameMatch = /^<([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
     if (!nameMatch) {
       i = lt + 1;
       continue;
@@ -510,9 +600,78 @@ export function hasSvgScriptElement(svg) {
   return false;
 }
 
+const SVG_ALLOWED_TAGS = new Set([
+  'svg', 'g', 'defs', 'desc', 'title', 'symbol', 'use', 'switch', 'a', 'view',
+  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'textpath', 'tref', 'image', 'style', 'clipPath', 'mask',
+  'pattern', 'lineargradient', 'radialgradient', 'stop', 'marker', 'mpath',
+  'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite',
+  'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap', 'fedistantlight',
+  'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr',
+  'fegaussianblur', 'feimage', 'femerge', 'femergenode', 'femorphology',
+  'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile',
+  'feturbulence',
+].map((name) => name.toLowerCase()));
+
+const SVG_ALLOWED_ATTRS = new Set([
+  'id', 'class', 'style', 'lang', 'tabindex', 'role', 'focusable', 'pointer-events', 'title', 'desc',
+  'cursor', 'display', 'visibility', 'overflow', 'opacity', 'color',
+  'xml:space', 'xml:lang', 'xmlns', 'xlink:href', 'href', 'version',
+  'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+  'fx', 'fy', 'dx', 'dy', 'd', 'points', 'pathlength', 'transform', 'viewbox',
+  'preserveaspectratio', 'fill', 'fill-opacity', 'fill-rule', 'stroke',
+  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+  'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'clip-path', 'clip-rule',
+  'mask', 'maskunits', 'filter', 'filterunits', 'clippathunits', 'gradientunits',
+  'gradienttransform', 'spreadmethod', 'patternunits', 'patterncontentunits',
+  'patterntransform', 'marker-start', 'marker-mid', 'marker-end', 'markerwidth',
+  'markerheight', 'refx', 'refy', 'orient', 'stop-color', 'stop-opacity', 'offset',
+  'flood-color', 'flood-opacity', 'lighting-color', 'color-interpolation-filters',
+  'color-interpolation', 'color-rendering', 'shape-rendering', 'text-rendering',
+  'image-rendering', 'font-family', 'font-size', 'font-style', 'font-weight',
+  'font-variant', 'text-anchor', 'dominant-baseline', 'alignment-baseline',
+  'baseline-shift', 'letter-spacing', 'word-spacing', 'text-decoration',
+  'writing-mode', 'direction', 'unicode-bidi', 'textlength', 'lengthadjust',
+  'startoffset', 'method', 'spacing', 'side', 'in', 'in2', 'result', 'mode',
+  'type', 'values', 'operator', 'k1', 'k2', 'k3', 'k4', 'tablevalues', 'slope',
+  'intercept', 'amplitude', 'exponent', 'stddeviation', 'edgemode', 'kernelmatrix',
+  'kernelunitlength', 'order', 'divisor', 'bias', 'targetx', 'targety', 'radius',
+  'surfacescale', 'diffuseconstant', 'specularconstant', 'specularexponent',
+  'limitingconeangle', 'pointsatx', 'pointsaty', 'pointsatz', 'preservealpha',
+  'xchannelselector', 'ychannelselector', 'scale', 'stitchtiles', 'basefrequency',
+  'numoctaves', 'seed', 'tile', 'azimuth', 'elevation', 'z', 'saturation',
+  'enable-background', 'vector-effect', 'paint-order', 'mix-blend-mode', 'isolation',
+  'customeffect', 'customframe', 'effecttype', 'image-fill-type',
+]);
+
+function isAllowedSvgTag(name) {
+  const value = String(name);
+  if (value.includes(':')) return false;
+  return SVG_ALLOWED_TAGS.has(value.toLowerCase());
+}
+
+function isAllowedSvgAttr(name) {
+  const value = String(name).toLowerCase();
+  if (/^data-/.test(value) || /^aria-/.test(value)) return true;
+  if (/^xmlns(?::|$)/.test(value)) return true;
+  if (/^on/.test(value) || value === 'srcdoc') return false;
+  return SVG_ALLOWED_ATTRS.has(value);
+}
+
+function escapeRegexText(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function skipSvgElement(s, from, local, rawTag) {
+  if (/\/\s*>$/.test(rawTag)) return from;
+  const re = new RegExp(`</(?:[^\\s/>="']*:)?${escapeRegexText(local)}(?=[\\s/>])[^>]*>`, 'i');
+  const match = re.exec(s.slice(from));
+  return match ? from + match.index + match[0].length : s.length;
+}
+
 // Preserve only known XML namespace URIs (scheme-encoded so raw SVG text has no
-// http(s):// while XML parsers resolve the same URI). Strip scripts, event
-// handlers, active/non-local URL schemes, and every other external reference.
+// http(s):// while XML parsers resolve the same URI). Strip scripts, active
+// containers, event handlers, unknown elements/attributes, and external URLs.
 export function neutralizeSvgExternalUrls(svg) {
   const s = sanitizeCssActive(String(svg));
   let result = '';
@@ -552,7 +711,7 @@ export function neutralizeSvgExternalUrls(svg) {
       continue;
     }
     if (s[lt + 1] === '/') {
-      const m = /^<\/([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+      const m = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
       if (!m) {
         result += '<';
         i = lt + 1;
@@ -560,11 +719,11 @@ export function neutralizeSvgExternalUrls(svg) {
       }
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
-      if (htmlLocalName(m[1]) !== 'script') result += s.slice(lt, end + 1);
+      if (isAllowedSvgTag(m[1])) result += s.slice(lt, end + 1);
       i = end + 1;
       continue;
     }
-    const nameMatch = /^<([A-Za-z_][\w:.-]*)/.exec(s.slice(lt));
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
     if (!nameMatch) {
       result += '<';
       i = lt + 1;
@@ -574,20 +733,17 @@ export function neutralizeSvgExternalUrls(svg) {
     const { attrs, end } = parseTagAttributes(s, lt + nameMatch[0].length);
     const rawTagEnd = end < s.length && s[end] === '>' ? end + 1 : end;
     const rawTag = s.slice(lt, rawTagEnd);
-    if (local === 'script') {
-      if (/\/\s*>$/.test(rawTag)) {
-        i = rawTagEnd;
-        continue;
-      }
-      const closeRe = /<\/(?:[A-Za-z_][\w.-]*:)?script(?=[\s/>])[^>]*>/i;
-      const rest = s.slice(rawTagEnd);
-      const close = closeRe.exec(rest);
-      i = close ? rawTagEnd + close.index + close[0].length : s.length;
+    if (!isAllowedSvgTag(nameMatch[1])) {
+      i = skipSvgElement(s, rawTagEnd, local, rawTag);
       continue;
     }
     const edits = [];
     for (const attr of attrs) {
       const attrName = attr.name.toLowerCase();
+      if (!isAllowedSvgAttr(attrName)) {
+        edits.push({ start: attr.start, end: attr.end, value: '' });
+        continue;
+      }
       if (/^xmlns(?::|$)/.test(attrName)) {
         if (attr.rawValue == null) {
           edits.push({ start: attr.start, end: attr.end, value: '' });
@@ -602,10 +758,6 @@ export function neutralizeSvgExternalUrls(svg) {
             edits.push({ start: attr.valueStart, end: attr.valueEnd, value: encoded });
           }
         }
-        continue;
-      }
-      if (/^on/i.test(attrName)) {
-        edits.push({ start: attr.start, end: attr.end, value: '' });
         continue;
       }
       if (attr.rawValue == null) continue;
@@ -639,6 +791,17 @@ export function neutralizeSvgExternalUrls(svg) {
       }
       if (findExternalUrls(decoded).length) {
         edits.push({ start: attr.start, end: attr.end, value: '' });
+        continue;
+      }
+      if (/(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
+        const cleaned = sanitizeCssActive(decoded);
+        if (cleaned !== decoded) {
+          edits.push({
+            start: attr.start,
+            end: attr.end,
+            value: `${attr.name}="${escapeHtmlAttribute(cleaned)}"`,
+          });
+        }
       }
     }
     let tagOut = rawTag;
@@ -648,7 +811,7 @@ export function neutralizeSvgExternalUrls(svg) {
     result += tagOut;
     i = rawTagEnd;
     if (local === 'style') {
-      const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
+      const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       if (!close) {
@@ -839,21 +1002,60 @@ function collectJsonRefs(json) {
   return refs;
 }
 
+function decodeHtmlEntitiesWithMap(raw) {
+  const s = String(raw);
+  let text = '';
+  const map = [];
+  const push = (value, start, end) => {
+    text += value;
+    for (let k = 0; k < value.length; k++) map.push({ start, end });
+  };
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === '&') {
+      const entity = matchEntityAt(s, i);
+      if (entity) {
+        push(entity.decoded, i, i + entity.length);
+        i += entity.length;
+        continue;
+      }
+    }
+    push(s[i], i, i + 1);
+    i++;
+  }
+  return { text, map };
+}
+
 function rewriteJsonCssRefs(text, refMap) {
-  let out = text.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi,
-    (full, dq, sq, raw) => {
-      const v = (dq ?? sq ?? raw ?? '').trim();
-      const target = refMap.get(v);
-      if (!target) return full;
-      const quote = dq != null ? '"' : (sq != null ? "'" : '');
-      return `url(${quote}${target}${quote})`;
-    });
-  out = out.replace(/@import\s+(?:"([^"]*)"|'([^']*)')/gi, (full, dq, sq) => {
-    const v = (dq ?? sq ?? '').trim();
-    const target = refMap.get(v);
-    if (!target) return full;
-    return dq != null ? `@import "${target}"` : `@import '${target}'`;
-  });
+  const sourceText = String(text);
+  const { text: decoded, map } = decodeHtmlEntitiesWithMap(sourceText);
+  const edits = [];
+  const replaceMatch = (match, value, quoteMatch) => {
+    const target = refMap.get(value.trim());
+    if (!target) return;
+    const rawStart = map[match.index]?.start;
+    const rawEnd = map[match.index + match[0].length - 1]?.end;
+    if (rawStart == null || rawEnd == null) return;
+    const rawFull = sourceText.slice(rawStart, rawEnd);
+    const quoteToken = quoteMatch.exec(rawFull)?.[1] ?? '';
+    edits.push({ start: rawStart, end: rawEnd, value: quoteToken, target });
+  };
+  for (const match of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
+    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '', /^\s*url\(\s*(&#39;|&#x27;|&quot;|&#34;|["'])?/i);
+  }
+  for (const match of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
+    replaceMatch(match, match[1] ?? match[2] ?? '', /^\s*@import\s+(&#39;|&#x27;|&quot;|&#34;|["'])?/i);
+  }
+  let out = sourceText;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    const isImport = /^\s*@import/i.test(sourceText.slice(edit.start, Math.min(edit.end, edit.start + 16)));
+    const prefix = isImport ? '@import ' : 'url(';
+    const quote = edit.value;
+    const replacement = quote
+      ? `${prefix}${quote}${edit.target}${quote}${isImport ? '' : ')'}`
+      : `${prefix}${edit.target}${isImport ? '' : ')'}`;
+    out = out.slice(0, edit.start) + replacement + out.slice(edit.end);
+  }
   for (const [source, target] of refMap) {
     out = rewriteCssImageSetRefs(out, source, target);
   }
@@ -997,15 +1199,15 @@ function listArchiveEntries(zipPath) {
 
 function validateArchiveEntries(zipPath) {
   const entries = listArchiveEntries(zipPath);
-  let fileCount = 0;
+  let entryCount = 0;
   let totalBytes = 0;
   for (const info of entries) {
-    const safe = normalizeEntryPath(info.name);
-    if (!safe || safe.endsWith('/')) continue;
-    fileCount++;
-    if (fileCount > ZIP_LIMITS.maxEntries) {
+    entryCount++;
+    if (entryCount > ZIP_LIMITS.maxEntries) {
       throw new Error(`archive has more than ${ZIP_LIMITS.maxEntries} entries`);
     }
+    const safe = normalizeEntryPath(info.name);
+    if (!safe || safe.endsWith('/')) continue;
     const size = Number(info.file_size) || 0;
     const compressed = Number(info.compress_size) || 0;
     if (size > ZIP_LIMITS.maxEntryBytes) {
@@ -1041,9 +1243,9 @@ function extractArchive(zipPath, tempDir) {
     'with zipfile.ZipFile(src) as z:',
     '    for info in sorted(z.infolist(), key=lambda i: i.filename):',
     '        p = norm(info.filename)',
-    "        if not p or p.endswith('/'): continue",
     '        count += 1',
     "        if count > max_entries: raise SystemExit('archive entry count limit exceeded')",
+    "        if not p or p.endswith('/'): continue",
     "        if info.file_size > max_entry: raise SystemExit('archive entry size limit exceeded: ' + info.filename)",
     "        if info.file_size > 0 and info.file_size / max(info.compress_size, 1) > max_ratio:",
     "            raise SystemExit('archive compression ratio limit exceeded: ' + info.filename)",
@@ -1105,21 +1307,37 @@ const HTML_ALLOWED_TAGS = new Set([
   'polyline', 'polygon', 'text', 'tspan', 'defs', 'symbol', 'use',
 ]);
 
-function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
+function decodePercentRepeated(value) {
+  let out = String(value);
+  for (let i = 0; i < 3; i++) {
+    const next = out.replace(/%([0-9a-f]{2})/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+function hasDisallowedRelativePath(value) {
+  const path = decodePercentRepeated(value).split(/[?#]/, 1)[0];
+  if (path.includes('\\')) return true;
+  const parts = path.split('/').filter((part) => part !== '.' && part !== '');
+  if (parts.filter((part) => part === '..').length > 1) return true;
+  return parts[0] === '..' && parts[1] !== '_shared';
+}
+
+export function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
   const raw = trimC0Space(String(value));
-  if (raw.startsWith('/') || raw.startsWith('\\')) return true;
+  if (raw.startsWith('/') || raw.includes('\\')) return true;
   const v = normalizeUrlForScan(value);
   if (!v || v.startsWith('#')) return false;
   if (allowDataImage && /^data:image\//i.test(v)) return false;
-  return /^[a-z][a-z0-9+.-]*:/i.test(v);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return true;
+  return hasDisallowedRelativePath(v);
 }
 
 function isDisallowedCssImageUrl(value) {
   const decoded = decodeForScan(value).trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
-  if (isDisallowedUrlValue(decoded)) return true;
-  if (decoded.includes('\\')) return true;
-  const path = decoded.split(/[?#]/, 1)[0];
-  return path.split('/').filter((part) => part === '..').length > 1;
+  return isDisallowedUrlValue(decoded);
 }
 
 function sanitizeCssActive(css) {
@@ -1143,7 +1361,7 @@ function sanitizeCssActive(css) {
   out = rewriteCssImageFunctions(out, (body, strings) => {
     if (strings.some((value) => isDisallowedCssImageUrl(value))) return true;
     const bare = body.replace(/url\([^)]*\)/gi, '');
-    return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|(?:\.\.\/){2})/i.test(bare);
+    return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|\.\.[/\\](?!\.\.\/_shared\/))/i.test(bare);
   });
   return out.replace(/expression\s*\(/gi, '(');
 }
@@ -1324,6 +1542,33 @@ export function applyHtmlFixes(html, {
     const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
     return target ? tag.replace(attr.raw, target) : '';
   });
+  // Remote srcset candidates: replace or drop the whole candidate, including
+  // its descriptor, so no orphan descriptor survives in the attribute.
+  out = out.replace(/(\b(?:srcset|imagesrcset)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (full, prefix, dq, sq, unq) => {
+      const rawValue = dq ?? sq ?? unq ?? '';
+      const candidates = parseSrcsetCandidates(unescapeHtml(rawValue));
+      const kept = [];
+      let changed = false;
+      for (const candidate of candidates) {
+        const urls = findExternalUrls(candidate.url);
+        if (!urls.length) {
+          kept.push(candidate);
+          continue;
+        }
+        changed = true;
+        const url = urls[0];
+        const target = record(url, resolveRemote(basename(url.split(/[?#]/)[0]), url));
+        if (target) kept.push({ url: target, descriptor: candidate.descriptor });
+      }
+      if (!changed) return full;
+      if (!kept.length) return '';
+      const value = kept.map((candidate) => (
+        candidate.descriptor ? `${candidate.url} ${candidate.descriptor}` : candidate.url
+      )).join(', ');
+      const quote = dq != null ? '"' : (sq != null ? "'" : '"');
+      return `${prefix}${quote}${value}${quote}`;
+    });
   // Remaining remote CSS url() references: rewrite or neutralize.
   out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
     const { decoded, quote } = cleanCssUrlValue(dq ?? sq ?? raw ?? '');
@@ -1584,12 +1829,17 @@ function main() {
 
       const resolveRemote = (name) => {
         if (!name || name !== basename(name) || name === '.' || name === '..') return null;
+        const requestedExt = extname(name).slice(1).toLowerCase();
+        const allowedExts = new Set(['png', 'svg', 'jpg', 'jpeg', 'gif', 'webp']);
+        if (requestedExt && !allowedExts.has(requestedExt)) return null;
         for (const dir of [screenAssetsDir, wrongAssetsDir]) {
           const candidate = join(dir, name);
           if (!existsSync(candidate) || !statSync(candidate).isFile()) continue;
           const data = readFileSync(candidate);
-          const ext = detectAssetExtension(data) || extname(name).slice(1).toLowerCase();
-          const sharedName = registerSharedAsset(data, ext);
+          const ext = detectAssetExtension(data);
+          if (!ext || !allowedExts.has(ext)) continue;
+          if (requestedExt && requestedExt !== ext && !(requestedExt === 'jpeg' && ext === 'jpg')) continue;
+          const sharedName = registerSharedAsset(data, ext === 'jpeg' ? 'jpg' : ext);
           return `../_shared/assets/${sharedName}`;
         }
         return null;

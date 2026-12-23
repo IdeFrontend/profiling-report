@@ -58,6 +58,7 @@ export function decodeForScan(value: string): string;
 export function extractCssUrls(css: string): string[];
 export function normalizeUrlForScan(value: string): string;
 export function isActiveUrlValue(value: string): boolean;
+export function isDisallowedUrlValue(value: string, options?: { allowDataImage?: boolean }): boolean;
 export function hasSvgScriptElement(svg: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;

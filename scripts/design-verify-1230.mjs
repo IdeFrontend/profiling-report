@@ -10,8 +10,8 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findExternalUrls as scanExternalUrls,
-  findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isScreenDirName,
-  normalizeUrlForScan, parseSrcset,
+  findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isDisallowedUrlValue,
+  isScreenDirName, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -192,7 +192,7 @@ export function extractHtmlRefs(html) {
       i = end + 1;
       continue;
     }
-    const nameMatch = /^<([A-Za-z][\w:.-]*)/.exec(html.slice(lt));
+    const nameMatch = /^<([^\s/>="']+)/.exec(html.slice(lt));
     if (!nameMatch) {
       i = lt + 1;
       continue;
@@ -202,8 +202,8 @@ export function extractHtmlRefs(html) {
     for (const { name, value } of attrs) {
       if (value == null) continue;
       if (name === 'srcset' || name === 'imagesrcset') {
-        for (const token of parseSrcset(value)) {
-          if (token) addRef(token, `${tag} ${name}`);
+        for (const token of parseSrcset(unescapeHtml(value))) {
+          if (token) refs.push({ ref: token.trim(), kind: `${tag} ${name}` });
         }
       } else if (URL_ATTRS.has(name)) {
         addRef(value, `${tag} ${name}`);
@@ -260,9 +260,7 @@ function activeCssErrors(css, atLine) {
       errors.push(`active URL in CSS at line ${atLine}`);
       return;
     }
-    const path = value.split(/[?#]/, 1)[0];
-    const upLevels = path.split('/').filter((part) => part === '..').length;
-    if (path.startsWith('/') || path.startsWith('\\') || upLevels > 1 || path.includes('\\')) {
+    if (isDisallowedUrlValue(value)) {
       errors.push(`disallowed URL in CSS at line ${atLine}`);
     }
   };
@@ -296,7 +294,7 @@ export function findActiveHtmlContent(html) {
       i = end + 1;
       continue;
     }
-    const nameMatch = /^<([A-Za-z][\w:.-]*)/.exec(s.slice(lt));
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
     if (!nameMatch) {
       i = lt + 1;
       continue;
@@ -331,7 +329,7 @@ export function findActiveHtmlContent(html) {
     let next = end;
     if (next < s.length && s[next] === '>') next++;
     if (localTag === 'script') {
-      const closeRe = new RegExp(`</(?:[\\w.-]+:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
@@ -344,7 +342,7 @@ export function findActiveHtmlContent(html) {
       }
       i = close ? next + close.index + close[0].length : s.length;
     } else if (localTag === 'style') {
-      const closeRe = new RegExp(`</(?:[\\w.-]+:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
@@ -573,6 +571,11 @@ export function verifyBatchStatic(requestedRoot) {
         addError(`${kind} is not a local file: ${ref}`);
         continue;
       }
+      if (isDisallowedUrlValue(refNorm)) {
+        r.missing++;
+        addError(`${kind} points outside batch: ${ref}`);
+        continue;
+      }
       const resolved = resolveLocalRef(batchRoot, dir, refNorm);
       if (resolved.error) {
         r.missing++;
@@ -596,18 +599,26 @@ export function verifyBatchStatic(requestedRoot) {
           && Buffer.compare(readFileSync(asset), readFileSync(PINNED_TAILWIND)) === 0;
         if (!pinnedTailwind) addError(`tailwind-play.js differs from pinned repository copy: ${relAsset}`);
       }
+      if ((assetExt === '.js' || assetExt === '.mjs') && !pinnedTailwind) {
+        addError(`unpinned JavaScript asset: ${relAsset}`);
+      }
       if (!pinnedTailwind) {
         for (const url of findExternalUrls(text)) {
           r.external++;
           addError(`external URL in referenced asset ${relAsset}: ${url}`);
         }
       }
-      if (assetExt === '.svg') {
+      if (assetExt === '.svg' || assetExt === '.html' || assetExt === '.htm') {
         for (const active of findActiveHtmlContent(text)) {
           addError(`active content in referenced asset ${relAsset}: ${active}`);
         }
-        if (hasSvgScriptElement(text)) {
+        if (assetExt === '.svg' && hasSvgScriptElement(text)) {
           addError(`active content in referenced asset ${relAsset}: script element`);
+        }
+      }
+      if (assetExt === '.css') {
+        for (const active of activeCssErrors(text, 1)) {
+          addError(`active content in referenced asset ${relAsset}: ${active}`);
         }
       }
     }
@@ -634,15 +645,35 @@ export function verifyBatchStatic(requestedRoot) {
     const byHash = new Map();
     const mismatches = [];
     for (const file of files) {
-      const hash = createHash('sha1').update(readFileSync(file)).digest('hex');
+      const data = readFileSync(file);
+      const hash = createHash('sha1').update(data).digest('hex');
       const rel = relative(sharedDir, file);
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(rel);
-      const ext = extname(rel);
-      const stem = basename(rel, ext);
+      const ext = extname(rel).toLowerCase();
+      const stem = basename(rel, extname(rel));
       if (ext.length <= 1 || !/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
         sharedHashMismatch++;
         mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
+      }
+      if (TEXT_ASSET_EXT.has(ext)) {
+        const text = data.toString('utf8');
+        if (ext === '.svg' || ext === '.html' || ext === '.htm') {
+          for (const active of findActiveHtmlContent(text)) {
+            globalErrors.push(`active content in shared asset ${rel}: ${active}`);
+          }
+          if (ext === '.svg' && hasSvgScriptElement(text)) {
+            globalErrors.push(`active content in shared asset ${rel}: script element`);
+          }
+        }
+        if (ext === '.css') {
+          for (const active of activeCssErrors(text, 1)) {
+            globalErrors.push(`active content in shared asset ${rel}: ${active}`);
+          }
+        }
+        if (ext === '.js' || ext === '.mjs') {
+          globalErrors.push(`unpinned JavaScript asset: _shared/assets/${rel}`);
+        }
       }
     }
     const dupGroups = [...byHash.values()].filter((names) => names.length > 1);

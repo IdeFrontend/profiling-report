@@ -104,6 +104,17 @@ export function rewriteAssetRefs(text, name, target) {
     return `url(${target})`;
   });
 
+  out = out.replace(
+    /(@import\s+)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\s\S]*?)\4)/gi,
+    (full, prefix, dq, sq, eq, eqValue) => {
+      const raw = dq ?? sq ?? eqValue ?? '';
+      if (stripQuotes(decodeHTML(raw)).trim() !== source) return full;
+      if (dq != null) return `${prefix}"${target}"`;
+      if (sq != null) return `${prefix}'${target}'`;
+      return `${prefix}${eq}${target}${eq}`;
+    },
+  );
+
   const attrPattern = new RegExp(
     `(\\b(?:${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\4|([^\\s>]+))`,
     'gi',
