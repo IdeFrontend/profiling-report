@@ -786,7 +786,7 @@ export function neutralizeSvgExternalUrls(svg) {
       }
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
-      if (isAllowedSvgTag(m[1])) result += s.slice(lt, end + 1);
+      if (isAllowedSvgTag(m[1]) && htmlLocalName(m[1]) !== 'style') result += s.slice(lt, end + 1);
       i = end + 1;
       continue;
     }
@@ -877,15 +877,15 @@ export function neutralizeSvgExternalUrls(svg) {
     }
     result += tagOut;
     i = rawTagEnd;
-    if (local === 'style') {
+    if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
       const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       if (!close) {
-        result += sanitizeCssActive(rest);
+        result += sanitizeSvgStyleCss(rest);
         i = s.length;
       } else {
-        result += sanitizeCssActive(rest.slice(0, close.index));
+        result += sanitizeSvgStyleCss(rest.slice(0, close.index));
         result += rest.slice(close.index, close.index + close[0].length);
         i = rawTagEnd + close.index + close[0].length;
       }
@@ -933,8 +933,22 @@ export function chooseAsset({ requestedExt, png = null, svg = null } = {}) {
   return null;
 }
 
-function isAssetRef(value) {
-  return typeof value === 'string' && /^assets\/[^/]+$/.test(value);
+function normalizeAssetRef(value) {
+  if (typeof value !== 'string') return null;
+  let ref = decodeForScan(value).trim();
+  ref = ref.split(/[?#]/, 1)[0];
+  try {
+    ref = decodeURIComponent(ref);
+  } catch {
+    // Keep malformed percent sequences unchanged.
+  }
+  ref = ref.replace(/^(?:\.\/)+/, '');
+  if (!ref.startsWith('assets/')) return null;
+  const rest = ref.slice('assets/'.length);
+  if (!rest || rest.includes('\\')) return null;
+  const parts = rest.split('/');
+  if (parts.some((part) => !part || part === '.' || part === '..')) return null;
+  return `assets/${parts.join('/')}`;
 }
 
 const HTML_URL_ATTRS = new Set([
@@ -986,15 +1000,18 @@ export function parseTagAttributes(html, start) {
 
 function extractCssAssetRefs(text, addRef) {
   for (const value of extractCssUrls(String(text))) {
-    const v = value.trim();
-    if (isAssetRef(v)) addRef(v);
+    const ref = normalizeAssetRef(value.trim());
+    if (ref) addRef(ref);
   }
 }
 
 function collectHtmlRefs(html) {
   const raw = String(html);
   const refs = new Set();
-  const addRef = (v) => { if (isAssetRef(v)) refs.add(v); };
+  const addRef = (value) => {
+    const ref = normalizeAssetRef(value);
+    if (ref) refs.add(ref);
+  };
   let i = 0;
   while (i < raw.length) {
     const lt = raw.indexOf('<', i);
@@ -1062,53 +1079,39 @@ function walkJsonStrings(value, onString) {
 function collectJsonRefs(json) {
   const refs = new Set();
   walkJsonStrings(json, (text) => {
-    if (isAssetRef(text)) refs.add(text);
-    extractCssAssetRefs(text, (v) => { if (isAssetRef(v)) refs.add(v); });
+    const direct = normalizeAssetRef(text);
+    if (direct) refs.add(direct);
+    extractCssAssetRefs(text, (ref) => refs.add(ref));
   });
   return refs;
 }
 
-function decodeHtmlEntitiesWithMap(raw) {
-  const s = String(raw);
-  let text = '';
-  const map = [];
-  const push = (value, start, end) => {
-    text += value;
-    for (let k = 0; k < value.length; k++) map.push({ start, end });
-  };
-  let i = 0;
-  while (i < s.length) {
-    if (s[i] === '&') {
-      const entity = matchEntityAt(s, i);
-      if (entity) {
-        push(entity.decoded, i, i + entity.length);
-        i += entity.length;
-        continue;
-      }
-    }
-    push(s[i], i, i + 1);
-    i++;
-  }
-  return { text, map };
-}
-
 function rewriteJsonCssRefs(text, refMap) {
   const sourceText = String(text);
-  const { text: decoded, map } = decodeHtmlEntitiesWithMap(sourceText);
+  const { text: decoded, map } = decodeTextAndMap(sourceText, 2);
   const edits = [];
-  const replaceMatch = (match, value, isImport) => {
-    const target = refMap.get(value.trim());
-    if (!target) return;
-    const rawStart = map[match.index]?.start;
-    const rawEnd = map[match.index + match[0].length - 1]?.end;
+  const unquote = (value) => String(value).trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+  const addEdit = (start, end, target, isImport) => {
+    const rawStart = map[start]?.start;
+    const rawEnd = map[end - 1]?.end;
     if (rawStart == null || rawEnd == null) return;
     edits.push({ start: rawStart, end: rawEnd, target, isImport });
   };
-  for (const match of decoded.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? match[3] ?? '', false);
+  const urlRe = /(?:^|[^\w-])url\s*\(/gi;
+  let urlMatch;
+  while ((urlMatch = urlRe.exec(decoded))) {
+    const prefix = /^[^\w-]/.test(urlMatch[0]) ? urlMatch[0][0] : '';
+    const start = urlMatch.index + prefix.length;
+    const open = urlMatch.index + urlMatch[0].length - 1;
+    const end = findCssFunctionEnd(decoded, open);
+    if (end < 0) break;
+    const target = refMap.get(normalizeAssetRef(unquote(decoded.slice(open + 1, end))));
+    if (target) addEdit(start, end + 1, target, false);
+    urlRe.lastIndex = end + 1;
   }
   for (const match of decoded.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) {
-    replaceMatch(match, match[1] ?? match[2] ?? '', true);
+    const target = refMap.get(normalizeAssetRef((match[1] ?? match[2] ?? '').trim()));
+    if (target) addEdit(match.index, match.index + match[0].length, target, true);
   }
   let out = sourceText;
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
@@ -1124,7 +1127,8 @@ function rewriteJsonCssRefs(text, refMap) {
 
 function rewriteJsonSrc(value, refMap) {
   if (typeof value === 'string') {
-    if (refMap.has(value)) return refMap.get(value);
+    const ref = normalizeAssetRef(value);
+    if (ref && refMap.has(ref)) return refMap.get(ref);
     return rewriteJsonCssRefs(value, refMap);
   }
   if (Array.isArray(value)) {
@@ -1239,6 +1243,20 @@ function sortedDir(dir) {
     .filter((e) => e.isFile())
     .map((e) => e.name)
     .sort();
+}
+
+function sortedFilesRecursive(dir, prefix = '') {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  const entries = readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...sortedFilesRecursive(join(dir, entry.name), rel));
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
 }
 
 function sortedSubdirs(dir) {
@@ -1409,27 +1427,111 @@ function isDisallowedCssImageUrl(value) {
   return isDisallowedUrlValue(decoded);
 }
 
+function escapeStyleCss(css) {
+  return String(css).replace(/</g, '\\3c ').replace(/>/g, '\\3e ');
+}
+
+function sanitizeSvgStyleCss(css, options) {
+  const cleaned = sanitizeCssActive(css, options);
+  const decoded = decodeForScan(cleaned);
+  if (/<\s*\/?\s*[A-Za-z!]/.test(decoded) || /\bon[a-z]+\s*=/i.test(decoded)) return '';
+  return escapeStyleCss(cleaned);
+}
+
+function cssValueForScan(value) {
+  return decodeForScan(value).trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+}
+
+function replaceCssUrlFunctions(css, replacer) {
+  const s = String(css);
+  let out = '';
+  let last = 0;
+  const re = /(?:^|[^\w-])url\s*\(/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    const prefix = /^[^\w-]/.test(m[0]) ? m[0][0] : '';
+    const start = m.index + prefix.length;
+    const open = m.index + m[0].length - 1;
+    const end = findCssFunctionEnd(s, open);
+    if (end < 0) {
+      out += s.slice(last, start) + replacer(s.slice(open + 1), s.slice(start));
+      last = s.length;
+      break;
+    }
+    const inner = s.slice(open + 1, end);
+    out += s.slice(last, start) + replacer(inner, s.slice(start, end + 1));
+    last = end + 1;
+    re.lastIndex = end + 1;
+  }
+  return out + s.slice(last);
+}
+
+function sanitizeCssImports(css) {
+  const s = String(css);
+  let out = '';
+  let last = 0;
+  const re = /@import\s+/gi;
+  let m;
+  while ((m = re.exec(s))) {
+    const valueStart = m.index + m[0].length;
+    let value = '';
+    let ruleEnd = -1;
+    const urlMatch = /^url\s*\(/i.exec(s.slice(valueStart));
+    if (urlMatch) {
+      const open = valueStart + urlMatch[0].length - 1;
+      const end = findCssFunctionEnd(s, open);
+      if (end < 0) {
+        value = s.slice(open + 1);
+        ruleEnd = s.length;
+      } else {
+        value = s.slice(open + 1, end);
+        const semi = s.indexOf(';', end + 1);
+        ruleEnd = semi >= 0 ? semi + 1 : s.length;
+      }
+    } else if (s[valueStart] === '"' || s[valueStart] === "'") {
+      const quote = s[valueStart];
+      let j = valueStart + 1;
+      let closed = false;
+      while (j < s.length) {
+        if (s[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (s[j] === quote) {
+          j++;
+          closed = true;
+          break;
+        }
+        j++;
+      }
+      if (closed || j >= s.length) {
+        value = s.slice(valueStart, j);
+        const semi = s.indexOf(';', j);
+        ruleEnd = closed && semi >= 0 ? semi + 1 : s.length;
+      }
+    }
+    if (ruleEnd < 0) {
+      re.lastIndex = valueStart;
+      continue;
+    }
+    if (isDisallowedUrlValue(cssValueForScan(value))) {
+      out += s.slice(last, m.index);
+      last = ruleEnd;
+    }
+    re.lastIndex = ruleEnd;
+  }
+  return out + s.slice(last);
+}
+
 function sanitizeCssActive(css, { decode = true } = {}) {
   let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
-  out = out.replace(
-    /@import\s+(?:url\([^)]*\)|"[^"]*"|'[^']*')[^;]*;?/gi,
-    (rule) => {
-      const urlMatch = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/i.exec(rule);
-      const quoteMatch = /@import\s+(?:"([^"]*)"|'([^']*)')/i.exec(rule);
-      const value = (urlMatch?.[1] ?? urlMatch?.[2] ?? urlMatch?.[3]
-        ?? quoteMatch?.[1] ?? quoteMatch?.[2] ?? '').trim();
-      const decoded = decodeForScan(value).replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
-      return isDisallowedUrlValue(decoded) ? '' : rule;
-    },
-  );
-  out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi, (full, dq, sq, raw) => {
-    const decoded = decodeForScan(dq ?? sq ?? raw ?? '')
-      .trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
-    return isDisallowedUrlValue(decoded) ? 'none' : full;
-  });
+  out = sanitizeCssImports(out);
+  out = replaceCssUrlFunctions(out, (inner, full) => (
+    isDisallowedUrlValue(cssValueForScan(inner)) ? 'none' : full
+  ));
   out = rewriteCssImageFunctions(out, (body, strings) => {
     if (strings.some((value) => isDisallowedCssImageUrl(value))) return true;
-    const bare = body.replace(/url\([^)]*\)/gi, '');
+    const bare = replaceCssUrlFunctions(body, () => '');
     return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|\.\.[/\\](?!\.\.\/_shared\/))/i.test(bare);
   });
   return out.replace(/expression\s*\(/gi, '(');
@@ -1438,6 +1540,7 @@ function sanitizeCssActive(css, { decode = true } = {}) {
 function sanitizeHtml(html) {
   const s = String(html);
   let out = '';
+  let svgDepth = 0;
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
@@ -1473,7 +1576,8 @@ function sanitizeHtml(html) {
         continue;
       }
       const tag = m[1].toLowerCase();
-      if (HTML_ALLOWED_TAGS.has(tag) && tag !== 'script') out += m[0];
+      if (tag === 'svg' && svgDepth > 0) svgDepth--;
+      if (HTML_ALLOWED_TAGS.has(tag) && tag !== 'script' && tag !== 'style') out += m[0];
       i = lt + m[0].length;
       continue;
     }
@@ -1487,6 +1591,7 @@ function sanitizeHtml(html) {
     const { attrs, end } = parseTagAttributes(s, lt + nameMatch[0].length);
     const rawTagEnd = end < s.length && s[end] === '>' ? end + 1 : end;
     const rawTag = s.slice(lt, rawTagEnd);
+    if (tag === 'svg' && !/\/\s*>$/.test(rawTag)) svgDepth++;
     if (tag === 'script') {
       const closeRe = /<\/script(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
@@ -1506,11 +1611,23 @@ function sanitizeHtml(html) {
       continue;
     }
     if (tag === 'style') {
+      if (svgDepth > 0) {
+        const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
+        const rest = s.slice(rawTagEnd);
+        const close = closeRe.exec(rest);
+        i = close ? rawTagEnd + close.index + close[0].length : s.length;
+        continue;
+      }
+      if (/\/\s*>$/.test(rawTag)) {
+        out += '<style></style>';
+        i = rawTagEnd;
+        continue;
+      }
       const closeRe = /<\/style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
       const close = closeRe.exec(rest);
       const css = close ? rest.slice(0, close.index) : rest;
-      const cleanedCss = sanitizeCssActive(decodeForScan(css), { decode: false });
+      const cleanedCss = escapeStyleCss(sanitizeCssActive(decodeForScan(css), { decode: false }));
       out += `<style>${cleanedCss}</style>`;
       i = close ? rawTagEnd + close.index + close[0].length : s.length;
       continue;
@@ -1843,13 +1960,13 @@ function main() {
       for (const dir of [screenAssetsDir, wrongAssetsDir]) {
         if (!existsSync(dir)) continue;
         const priority = dir === screenAssetsDir ? 0 : 1;
-        for (const name of sortedDir(dir)) {
+        for (const name of sortedFilesRecursive(dir)) {
           const ext = extname(name).toLowerCase();
           if (ext !== '.png' && ext !== '.svg') continue;
-          const base = basename(name, ext);
+          const base = name.slice(0, -ext.length);
           if (!index.has(base)) index.set(base, {});
           const slot = index.get(base);
-          if (!slot[ext]) slot[ext] = { path: join(dir, name), priority };
+          if (!slot[ext]) slot[ext] = { path: join(dir, ...name.split('/')), priority };
         }
       }
 
@@ -1871,7 +1988,7 @@ function main() {
       for (const ref of [...refs].sort()) {
         const filename = ref.slice('assets/'.length);
         const reqExt = extname(filename).toLowerCase();
-        const base = basename(filename, reqExt);
+        const base = reqExt ? filename.slice(0, -reqExt.length) : filename;
         referencedBases.add(base);
         const slots = index.get(base) || {};
         const png = readCandidate(slots['.png']);
@@ -1890,10 +2007,10 @@ function main() {
 
       // Drop unreferenced assets from both the screen assets and wrong-default assets.
       for (const dir of [screenAssetsDir, wrongAssetsDir]) {
-        for (const name of sortedDir(dir)) {
+        for (const name of sortedFilesRecursive(dir)) {
           const ext = extname(name).toLowerCase();
           if (ext !== '.png' && ext !== '.svg') continue;
-          if (!referencedBases.has(basename(name, ext))) stats.unreferenced++;
+          if (!referencedBases.has(name.slice(0, -ext.length))) stats.unreferenced++;
         }
       }
 

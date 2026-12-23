@@ -140,6 +140,20 @@ describe('design-import-1230 helpers', () => {
     expect(out).toContain(`&quot;${target}&quot;`);
   });
 
+  it('rewrites CSS-escaped, dot-relative, and nested asset references', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const out = rewriteAssetRefs(`<div style="background:url(assets\\2f a.png)"></div>
+<div style="background-image:image-set('assets\\2f a.png' 1x)"></div>
+<img src="./assets/a.png">`, 'a.png', target);
+    expect(out).not.toContain('assets\\2f');
+    expect(out).not.toContain('./assets/a.png');
+    expect(out).toContain(`url(${target})`);
+    expect(out).toContain(`image-set('${target}' 1x)`);
+    expect(out).toContain(`src="${target}"`);
+    const nested = rewriteAssetRefs('<img src="./assets/sub/a.png">', 'sub/a.png', target);
+    expect(nested).toContain(`src="${target}"`);
+  });
+
   it('rejects obfuscated active schemes and root-relative paths in HTML', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
 <a href="java&#10;script:alert(1)">nl</a>
@@ -170,6 +184,24 @@ describe('design-import-1230 helpers', () => {
     expect(out).not.toContain('alert(1)');
     expect(out).not.toContain('<script>');
     expect(out).toContain('<span>x</span>');
+  });
+
+  it('neutralizes entity-encoded and foreign-content style payloads', () => {
+    const fonts = { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() };
+    const htmlOut = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<style>&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;/style&gt;</style>
+<svg><style><script>alert(2)</script></style><style/><script>alert(3)</script></style></svg>
+</body></html>`, fonts);
+    expect(htmlOut).not.toMatch(/<script/i);
+    expect(findActiveHtmlContent(htmlOut)).toEqual([]);
+    const svgOut = neutralizeSvgExternalUrls(`<svg xmlns="http://www.w3.org/2000/svg">
+<style>&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;</style>
+<style/><script>alert(2)</script>
+<style><img src="x" onerror="alert(3)"></style>
+</svg>`);
+    expect(svgOut).not.toMatch(/<script/i);
+    expect(svgOut).not.toContain('<img');
+    expect(findActiveHtmlContent(svgOut)).toEqual([]);
   });
 
   it('strips active content from SVG assets while preserving namespaces', () => {
@@ -537,6 +569,43 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(firstLog).toContain('dropped remote images=1');
     } finally {
       rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('collects and rewrites CSS-escaped and nested local asset references during import', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: `<!DOCTYPE html><html><head><style>.a{background:url(assets\\2f a.png)}</style></head><body><img src="./assets/sub/b.png"></body></html>`,
+        },
+        {
+          name: 'Screen1/octo-mcp-html-export/arkUIDSL.json',
+          data: JSON.stringify({
+            styles: { backgroundImage: 'image-set("assets\\2f a.png" 1x)' },
+          }),
+        },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.png', data: verifyPng(20, 20) },
+        { name: 'Screen1/assets/sub/b.png', data: verifyPng(20, 20) },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      const json = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
+      expect(html).not.toContain('assets\\2f');
+      expect(html).not.toContain('./assets');
+      expect(json).not.toContain('assets\\2f');
+      expect(json).not.toContain('image-set("assets/');
+      expect(html).toContain('../_shared/assets/');
+      expect(json).toContain('../_shared/assets/');
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
     }
   });
 
@@ -1350,6 +1419,25 @@ foo();</script></head><body>
     expect(active).toMatch(/active URL in CSS/);
     expect(active).toMatch(/CSS expression\(\)/);
     expect(active).toMatch(/unexpected script src/);
+  });
+
+  it('rejects self-closing style SVG payloads and foreign-content style markup', () => {
+    const selfClosing = findActiveHtmlContent('<svg><style/><script>alert(1)</script></style></svg>').join('\n');
+    expect(selfClosing).toMatch(/inline script content/);
+    const foreign = findActiveHtmlContent('<svg><style><img src=x onerror=alert(1)></style></svg>').join('\n');
+    expect(foreign).toMatch(/disallowed <img> with event handler inside SVG <style>/);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><svg><style/><script>alert(1)</script></style></svg></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/placeholder': '',
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/inline script|mismatched/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('rejects active content in referenced SVG assets and raw style end-tag variants', () => {

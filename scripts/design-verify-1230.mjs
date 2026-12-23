@@ -105,13 +105,18 @@ export function checkHtmlWellFormed(html) {
       j++;
     }
     if (j >= html.length) return `unterminated <${tag}> at line ${lineOf(html, lt)}`;
-    const selfClosing = html[j - 1] === '/';
+    const selfClosing = /\/\s*$/.test(html.slice(lt, j));
     i = j + 1;
     if (RAW_TAGS.has(tag)) {
+      if (tag === 'style' && selfClosing) continue;
       const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(i);
       const close = closeRe.exec(rest);
       if (!close) return `unclosed <${tag}> at line ${lineOf(html, lt)}`;
+      if (tag === 'style' && stack.some((item) => htmlLocalName(item.tag) === 'svg')) {
+        const err = svgStyleErrors(rest.slice(0, close.index), lineOf(html, lt))[0];
+        if (err) return err;
+      }
       i += close.index + close[0].length;
       continue;
     }
@@ -214,7 +219,12 @@ export function extractHtmlRefs(html) {
     }
     let next = end;
     if (next < html.length && html[next] === '>') next++;
+    const selfClosing = /\/\s*>$/.test(html.slice(lt, next));
     if (RAW_TAGS.has(tag)) {
+      if (tag === 'style' && selfClosing) {
+        i = next;
+        continue;
+      }
       const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = html.slice(next);
       const close = closeRe.exec(rest);
@@ -251,6 +261,20 @@ export function extractJsonSrcRefs(value, out = []) {
   return out;
 }
 
+function svgStyleErrors(css, atLine) {
+  const s = String(css);
+  const errors = [];
+  for (const match of s.matchAll(/<\/?([A-Za-z][\w:.-]*)(?=[\s/>])[^>]*>/g)) {
+    const name = match[1].toLowerCase();
+    const hasHandler = /\bon[a-z]+\s*=/i.test(match[0]);
+    errors.push(`${name === 'script' ? 'active ' : ''}disallowed <${name}>${hasHandler ? ' with event handler' : ''} inside SVG <style> at line ${atLine}`);
+  }
+  if (!errors.length && /\bon[a-z]+\s*=/i.test(s)) {
+    errors.push(`disallowed event handler inside SVG <style> at line ${atLine}`);
+  }
+  return errors;
+}
+
 function activeCssErrors(css, atLine) {
   const errors = [];
   const normalized = normalizeCssForScan(String(css));
@@ -272,6 +296,7 @@ function activeCssErrors(css, atLine) {
 export function findActiveHtmlContent(html) {
   const s = String(html);
   const errors = [];
+  let svgDepth = 0;
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
@@ -289,6 +314,10 @@ export function findActiveHtmlContent(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      if (s[lt + 1] === '/') {
+        const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
+        if (closeName && htmlLocalName(closeName[1]) === 'svg' && svgDepth > 0) svgDepth--;
+      }
       const end = s.indexOf('>', lt + 2);
       if (end < 0) break;
       i = end + 1;
@@ -337,6 +366,8 @@ export function findActiveHtmlContent(html) {
     }
     let next = end;
     if (next < s.length && s[next] === '>') next++;
+    const selfClosing = /\/\s*>$/.test(s.slice(lt, next));
+    if (localTag === 'svg' && !selfClosing) svgDepth++;
     if (localTag === 'script') {
       const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
@@ -351,11 +382,18 @@ export function findActiveHtmlContent(html) {
       }
       i = close ? next + close.index + close[0].length : s.length;
     } else if (localTag === 'style') {
+      if (selfClosing) {
+        i = next;
+        continue;
+      }
       const closeRe = new RegExp(`</(?:[^\\s/>="']*:)?${localTag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = s.slice(next);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
       for (const err of activeCssErrors(content, line)) errors.push(err);
+      if (svgDepth > 0) {
+        for (const err of svgStyleErrors(content, line)) errors.push(err);
+      }
       i = close ? next + close.index + close[0].length : s.length;
     } else {
       i = next;

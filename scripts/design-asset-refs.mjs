@@ -13,6 +13,76 @@ function stripQuotes(value) {
   return m ? m[2] : value;
 }
 
+function decodeCssEscapes(value) {
+  const s = String(value);
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '\\') {
+      out += s[i];
+      continue;
+    }
+    if (i + 1 >= s.length) {
+      out += '\\';
+      break;
+    }
+    const next = s[i + 1];
+    if (next === '\n' || next === '\f') {
+      i++;
+      continue;
+    }
+    if (next === '\r') {
+      i++;
+      if (s[i + 1] === '\n') i++;
+      continue;
+    }
+    if (/[0-9a-f]/i.test(next)) {
+      let hex = '';
+      let j = i + 1;
+      while (j < s.length && hex.length < 6 && /[0-9a-f]/i.test(s[j])) {
+        hex += s[j];
+        j++;
+      }
+      if (j < s.length && /[ \t\r\n\f]/.test(s[j])) {
+        if (s[j] === '\r' && s[j + 1] === '\n') j += 2;
+        else j++;
+      }
+      const code = parseInt(hex, 16);
+      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) out += '\uFFFD';
+      else out += String.fromCodePoint(code);
+      i = j - 1;
+      continue;
+    }
+    out += next;
+    i++;
+  }
+  return out;
+}
+
+function decodeRefValue(value) {
+  let text = String(value);
+  for (let pass = 0; pass < 2; pass++) {
+    const next = decodeCssEscapes(decodeHTML(text));
+    if (next === text) break;
+    text = next;
+  }
+  return text.trim();
+}
+
+function normalizeRefValue(value) {
+  let text = stripQuotes(decodeRefValue(value)).trim();
+  text = text.split(/[?#]/, 1)[0];
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    // Keep malformed percent sequences as-is for comparison.
+  }
+  return text.replace(/^(?:\.\/)+/, '');
+}
+
+function refMatches(value, source) {
+  return normalizeRefValue(value) === normalizeRefValue(source);
+}
+
 function quoteTokenAt(text, index) {
   const m = /^(?:(["'])|&(quot|apos);|&#(?:[xX]0*(22|27)|0*(34|39));?)/i.exec(text.slice(index));
   if (!m) return null;
@@ -48,7 +118,7 @@ function readQuotedValue(text, start) {
   if (!close) return null;
   const rawBody = text.slice(start + open.length, close.index);
   return {
-    value: stripQuotes(decodeHTML(rawBody)).trim(),
+    value: decodeRefValue(rawBody),
     openToken: open.token,
     closeToken: close.token,
     end: close.end,
@@ -104,7 +174,7 @@ export function rewriteCssImageSetRefs(text, source, target) {
         break;
       }
       const inner = body.slice(q.end, close.index);
-      if (stripQuotes(decodeHTML(inner)).trim() === source) {
+      if (refMatches(inner, source)) {
         bodyOut += `${q.token}${target}${close.token}`;
       } else {
         bodyOut += body.slice(q.index, close.end);
@@ -127,7 +197,7 @@ function rewriteImportRefs(text, source, target) {
   while ((m = re.exec(text))) {
     const valueStart = m.index + m[0].length;
     const quoted = readQuotedValue(text, valueStart);
-    if (!quoted || quoted.value !== source) continue;
+    if (!quoted || !refMatches(quoted.value, source)) continue;
     out += text.slice(last, m.index) + m[0] + quoted.openToken + target + quoted.closeToken;
     last = quoted.end;
     re.lastIndex = quoted.end;
@@ -144,11 +214,10 @@ export function rewriteAssetRefs(text, name, target) {
     const trimmed = inner.trim();
     const quoted = readQuotedValue(trimmed, 0);
     if (quoted && quoted.end === trimmed.length) {
-      if (quoted.value !== source) return full;
+      if (!refMatches(quoted.value, source)) return full;
       return `url(${quoted.openToken}${target}${quoted.closeToken})`;
     }
-    const decoded = stripQuotes(decodeHTML(trimmed)).trim();
-    if (decoded !== source) return full;
+    if (!refMatches(trimmed, source)) return full;
     return `url(${target})`;
   });
 
@@ -160,8 +229,7 @@ export function rewriteAssetRefs(text, name, target) {
   );
   out = out.replace(attrPattern, (full, prefix, dq, sq, eq, eqValue, unquoted) => {
     const raw = dq ?? sq ?? eqValue ?? unquoted ?? '';
-    const decoded = stripQuotes(decodeHTML(raw)).trim();
-    if (decoded !== source) return full;
+    if (!refMatches(raw, source)) return full;
     if (dq != null) return `${prefix}"${target}"`;
     if (sq != null) return `${prefix}'${target}'`;
     if (eq != null) return `${prefix}${eq}${target}${eq}`;
@@ -170,14 +238,14 @@ export function rewriteAssetRefs(text, name, target) {
 
   out = out.replace(
     /("(?:src|href|poster|data|xlink:href|background|action|formaction)"\s*:\s*)("([^"]*)")/gi,
-    (full, prefix, raw, value) => (decodeHTML(value).trim() === source ? `${prefix}"${target}"` : full),
+    (full, prefix, raw, value) => (refMatches(value, source) ? `${prefix}"${target}"` : full),
   );
 
   out = out.replace(/\b(srcset|imagesrcset)\s*=\s*(["'])([\s\S]*?)\2/gi,
     (full, attr, quote, value) => {
       const next = value.replace(/(^|,|&#(?:0*44|x0*2c);|&comma;)(\s*)([^\s,]+)/gi,
         (match, sep, space, token) => (
-          decodeHTML(token).trim() === source ? `${sep}${space}${target}` : match
+          refMatches(token, source) ? `${sep}${space}${target}` : match
         ));
       return next === value ? full : `${attr}=${quote}${next}${quote}`;
     });
