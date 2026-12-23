@@ -2427,4 +2427,213 @@ foo();</script></head><body>
     );
     expect(attrHtml).toContain('title="a&lt;b&gt;c"');
   });
+
+  it('detects single-label protocol-relative URLs before trailing srcset commas', () => {
+    expect(findExternalUrls('//intranet 1x, assets/b.png 2x')).toEqual(['//intranet']);
+    expect(findExternalUrls('//intranet 1x,')).toEqual(['//intranet']);
+    expect(findExternalUrls('//intranet 1x, //cdn.example/c.png 2x'))
+      .toEqual(['//intranet', '//cdn.example/c.png']);
+    expect(findJsonExternalUrls({ srcset: '//intranet 1x, assets/b.png 2x' }))
+      .toEqual([{ path: 'srcset', url: '//intranet' }]);
+    const cleaned = cleanJsonExternalUrls(
+      { srcset: '//intranet 1x, assets/b.png 2x' },
+      () => null,
+    );
+    expect(cleaned.value).toEqual({});
+    expect(cleaned.changes).toEqual([
+      { path: 'srcset', url: '//intranet', action: 'dropped' },
+    ]);
+  });
+
+  it('verifies missing and escaping local refs in non-src JSON values and list entries', () => {
+    expect(extractJsonSrcRefs({
+      backgroundImage: '../_shared/assets/missing-bg.png',
+      ping: '../_shared/assets/missing-ping.png assets/local.png',
+      srcset: '../_shared/assets/missing-1x.png 1x, ../_shared/assets/missing-2x.png 2x',
+    })).toEqual([
+      { ref: '../_shared/assets/missing-bg.png', kind: 'arkUIDSL asset' },
+      { ref: '../_shared/assets/missing-ping.png', kind: 'arkUIDSL asset' },
+      { ref: 'assets/local.png', kind: 'arkUIDSL asset' },
+      { ref: '../_shared/assets/missing-1x.png', kind: 'arkUIDSL asset' },
+      { ref: '../_shared/assets/missing-2x.png', kind: 'arkUIDSL asset' },
+    ]);
+    expect(extractJsonSrcRefs({ icon: 'assets/../../secret.png' })).toEqual([
+      { ref: 'assets/../../secret.png', kind: 'arkUIDSL asset' },
+    ]);
+    const missingRoot = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        backgroundImage: '../_shared/assets/missing-bg.png',
+        ping: '../_shared/assets/missing-ping.png assets/local.png',
+        srcset: '../_shared/assets/missing-1x.png 1x, ../_shared/assets/missing-2x.png 2x',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/local.png': verifyPng(1, 1),
+    }, { dirs: ['_shared/assets'] });
+    const escapeRoot = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        backgroundImage: '../_shared/assets/../../secret.png',
+        icon: 'assets/../../secret.png',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const missingResult = verifyBatchStatic(missingRoot).results.get('Screen1')!;
+      const missingErrors = missingResult.errors.join('\n');
+      expect(missingResult.missing).toBe(4);
+      for (const name of ['missing-bg.png', 'missing-ping.png', 'missing-1x.png', 'missing-2x.png']) {
+        expect(missingErrors).toContain(`missing file: ../_shared/assets/${name}`);
+      }
+      const escapeResult = verifyBatchStatic(escapeRoot).results.get('Screen1')!;
+      expect(escapeResult.missing).toBe(2);
+      expect(escapeResult.errors.join('\n')).toContain(
+        'arkUIDSL asset points outside batch: ../_shared/assets/../../secret.png',
+      );
+      expect(escapeResult.errors.join('\n')).toContain(
+        'arkUIDSL asset points outside batch: assets/../../secret.png',
+      );
+    } finally {
+      rmSync(missingRoot, { recursive: true, force: true });
+      rmSync(escapeRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores markup-like text inside RCDATA in verifier and importer ref extraction', () => {
+    expect(extractHtmlRefs(
+      '<title><img src="assets/phantom-title.png"></title>'
+      + '<textarea><img src="assets/phantom-area.png"></textarea>'
+      + '<img src="assets/real.png">',
+    ).map((r) => r.ref)).toEqual(['assets/real.png']);
+    const work = makeTempDir('.tmp-design-rdata-', BATCH_BASE);
+    const temp = makeTempDir('design-import-rdata-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><head><title><img src="assets/phantom-title.png"></title></head>'
+            + '<body><textarea><img src="assets/phantom-area.png"></textarea></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('imports JSON ping and srcset lists with entity-encoded separators', () => {
+    const work = makeTempDir('.tmp-design-json-entity-', BATCH_BASE);
+    const temp = makeTempDir('design-import-json-entity-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const aPng = png(10, 10);
+      const bPng = png(12, 12);
+      const json = {
+        local: {
+          ping: 'assets/a.png&#32;assets/b.png',
+          srcset: 'assets/a.png&#32;1x, assets/b.png&#32;2x',
+        },
+      };
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: JSON.stringify(json) },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.png', data: aPng },
+        { name: 'Screen1/assets/b.png', data: bPng },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
+      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(data, 'png')}`;
+      expect(outJson.local.ping).toBe(`${target(aPng)}&#32;${target(bPng)}`);
+      expect(outJson.local.srcset).toBe(`${target(aPng)}&#32;1x, ${target(bPng)}&#32;2x`);
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('drops SVG DOCTYPE internal subsets and ENTITY declarations', () => {
+    const entitySvg = '<!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]>'
+      + '<svg xmlns="http://www.w3.org/2000/svg"><text>&x;</text></svg>';
+    expect(hasSvgScriptElement(entitySvg)).toBe(true);
+    const out = neutralizeSvgExternalUrls(entitySvg);
+    expect(out).not.toMatch(/DOCTYPE|ENTITY|<script/i);
+    expect(out).toContain('<svg');
+    expect(findActiveHtmlContent(out)).toEqual([]);
+    expect(neutralizeSvgExternalUrls('<!ENTITY x "foo"><svg xmlns="http://www.w3.org/2000/svg"></svg>'))
+      .not.toMatch(/ENTITY/i);
+  });
+
+  it('rejects SVG DOCTYPE entity payloads in static verification', () => {
+    const payload = '<!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]>'
+      + '<svg xmlns="http://www.w3.org/2000/svg"><text>&x;</text></svg>';
+    expect(checkHtmlWellFormed(payload)).toContain('disallowed DOCTYPE internal subset declaration');
+    expect(findActiveHtmlContent(payload).join('\n'))
+      .toContain('disallowed DOCTYPE internal subset declaration');
+    expect(findActiveHtmlContent('<!ENTITY x "<script>alert(1)</script>">').join('\n'))
+      .toContain('disallowed ENTITY declaration');
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><img src="assets/evil.svg"></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/evil.svg': payload,
+    });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('disallowed DOCTYPE internal subset declaration');
+      expect(errors).toContain('active content in referenced asset Screen1/assets/evil.svg: script element');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('cleans and verifies ftp, ws, and wss external URLs', () => {
+    const urls = ['ftp://example/a.png', 'ws://example/b.png', 'wss://example/c.png'];
+    expect(findExternalUrls(`x ${urls.join(' ')}`)).toEqual(urls);
+    expect(findJsonExternalUrls({
+      ftp: urls[0], ws: urls[1], wss: urls[2],
+    })).toEqual([
+      { path: 'ftp', url: urls[0] },
+      { path: 'ws', url: urls[1] },
+      { path: 'wss', url: urls[2] },
+    ]);
+    const cleaned = cleanJsonExternalUrls({
+      ftp: urls[0], ws: urls[1], wss: urls[2], keep: '#fff',
+    }, () => null);
+    expect(cleaned.value).toEqual({ keep: '#fff' });
+    expect(cleaned.changes.map((c: { url: string }) => c.url)).toEqual(urls);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        ftp: urls[0], ws: urls[1], wss: urls[2],
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      for (const url of urls) {
+        expect(errors).toContain(`external URL in arkUIDSL.json: ${url}`);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

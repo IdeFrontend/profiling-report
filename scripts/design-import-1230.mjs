@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
 import {
   normalizeCssFunctionNames, rewriteAssetRefs, rewriteCssImageSetRefs,
+  rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -466,7 +467,7 @@ function maskLineComments(text) {
         || /^localhost(?=[^a-z0-9-]|$)/i.test(body)
         || /^\[/.test(body);
       const trailing = rest.slice(urlMatch[0].length);
-      const trailingToken = /^[ \t]+(\S+)/.exec(trailing)?.[1] ?? '';
+      const trailingToken = (/^[ \t]+(\S+)/.exec(trailing)?.[1] ?? '').replace(/,+$/, '');
       const looksLikeSrcsetDescriptor = /^\d+(?:\.\d+)?[wx]$/i.test(trailingToken);
       const looksLikeUrlToken = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\.\.?\/|\/|#|\?)/i.test(trailingToken)
         || /[/.?#:]/.test(trailingToken);
@@ -496,6 +497,7 @@ function maskLineComments(text) {
 
 const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]+/gi;
 const FILE_URL_RE = /\bfile:\/\/[^\s"'<>)\\}]+/gi;
+const OTHER_SCHEME_URL_RE = /\b(?:ftp|wss?):\/\/[^\s"'<>)\\}]+/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
   '(?<![:\\w./-])//(?![/*])'
   + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
@@ -507,7 +509,7 @@ const PROTOCOL_RELATIVE_RE = new RegExp(
 function collectUrlMatches(text) {
   const matches = [];
   const seen = new Set();
-  for (const re of [HTTP_URL_RE, FILE_URL_RE, PROTOCOL_RELATIVE_RE]) {
+  for (const re of [HTTP_URL_RE, FILE_URL_RE, OTHER_SCHEME_URL_RE, PROTOCOL_RELATIVE_RE]) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(text))) {
@@ -640,7 +642,7 @@ function encodeScheme(url) {
   return url.replace(/^https?/i, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
 }
 
-function findXmlTagEnd(text, start) {
+export function findXmlTagEnd(text, start) {
   let quote = null;
   for (let i = start + 1; i < text.length; i++) {
     const ch = text[i];
@@ -653,6 +655,44 @@ function findXmlTagEnd(text, start) {
     }
   }
   return -1;
+}
+
+export function findXmlDeclarationEnd(text, start) {
+  let quote = null;
+  let bracketDepth = 0;
+  for (let i = start + 2; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (text.startsWith('<!--', i)) {
+      const end = findHtmlCommentEnd(text, i);
+      if (end < 0) return -1;
+      i = end - 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '[') {
+      bracketDepth++;
+      continue;
+    }
+    if (ch === ']' && bracketDepth > 0) {
+      bracketDepth--;
+      continue;
+    }
+    if (ch === '>' && bracketDepth === 0) return i;
+  }
+  return -1;
+}
+
+export function isUnsafeXmlDeclaration(declaration) {
+  const value = String(declaration);
+  if (/<!ENTITY\b/i.test(value)) return true;
+  return /^<!DOCTYPE\b/i.test(value.trim()) && value.includes('[');
 }
 
 // Detect `<script>` elements in SVG/XML, including namespace-prefixed names.
@@ -674,7 +714,17 @@ export function hasSvgScriptElement(svg) {
       i = end + 3;
       continue;
     }
-    if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+    if (s[lt + 1] === '!') {
+      const end = findXmlDeclarationEnd(s, lt);
+      if (end < 0) {
+        if (isUnsafeXmlDeclaration(s.slice(lt))) return true;
+        break;
+      }
+      if (isUnsafeXmlDeclaration(s.slice(lt, end + 1))) return true;
+      i = end + 1;
+      continue;
+    }
+    if (s[lt + 1] === '?' || s[lt + 1] === '/') {
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
       i = end + 1;
@@ -806,12 +856,13 @@ export function neutralizeSvgExternalUrls(svg) {
       continue;
     }
     if (s[lt + 1] === '!') {
-      const end = findXmlTagEnd(s, lt);
+      const end = findXmlDeclarationEnd(s, lt);
       if (end < 0) {
-        result += s.slice(lt);
+        if (!isUnsafeXmlDeclaration(s.slice(lt))) result += s.slice(lt);
         break;
       }
-      result += s.slice(lt, end + 1);
+      const declaration = s.slice(lt, end + 1);
+      if (!isUnsafeXmlDeclaration(declaration)) result += declaration;
       i = end + 1;
       continue;
     }
@@ -1065,7 +1116,7 @@ function collectHtmlRefs(html) {
       continue;
     }
     if (raw[lt + 1] === '!' || raw[lt + 1] === '?' || raw[lt + 1] === '/') {
-      const end = raw.indexOf('>', lt + 2);
+      const end = raw[lt + 1] === '!' ? findXmlDeclarationEnd(raw, lt) : findXmlTagEnd(raw, lt);
       if (end < 0) break;
       i = end + 1;
       continue;
@@ -1094,7 +1145,12 @@ function collectHtmlRefs(html) {
       }
     }
     let next = end < raw.length && raw[end] === '>' ? end + 1 : end;
-    if (tag === 'style' || tag === 'script') {
+    if (tag === 'title' || tag === 'textarea') {
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
+      const close = closeRe.exec(raw.slice(next));
+      if (!close) break;
+      i = next + close.index + close[0].length;
+    } else if (tag === 'style' || tag === 'script') {
       const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
       const rest = raw.slice(next);
       const close = closeRe.exec(rest);
@@ -1126,8 +1182,9 @@ function walkJsonStrings(value, onString, key = '') {
 
 function splitJsonListTokens(key, text) {
   const name = String(key).toLowerCase();
-  if (name === 'ping') return splitAsciiWhitespace(text);
-  if (name === 'srcset' || name === 'imagesrcset') return parseSrcset(text);
+  const decoded = unescapeHtml(text);
+  if (name === 'ping') return splitAsciiWhitespace(decoded);
+  if (name === 'srcset' || name === 'imagesrcset') return parseSrcset(decoded);
   return null;
 }
 
@@ -1194,23 +1251,8 @@ function rewriteJsonListValue(value, key, refMap) {
     const ref = normalizeAssetRef(token);
     return ref && refMap.has(ref) ? refMap.get(ref) : token;
   };
-  if (name === 'ping') {
-    return value.replace(/[^\t\n\f\r ]+/g, rewriteToken);
-  }
-  if (name === 'srcset' || name === 'imagesrcset') {
-    let out = '';
-    let i = 0;
-    while (i < value.length) {
-      while (i < value.length && /[\s,]/.test(value[i])) out += value[i++];
-      if (i >= value.length) break;
-      const start = i;
-      const isData = /^data:/i.test(value.slice(i));
-      while (i < value.length && !/\s/.test(value[i]) && (isData || value[i] !== ',')) i++;
-      out += rewriteToken(value.slice(start, i));
-      while (i < value.length && value[i] !== ',') out += value[i++];
-    }
-    return out;
-  }
+  if (name === 'ping') return rewriteWhitespaceList(value, rewriteToken);
+  if (name === 'srcset' || name === 'imagesrcset') return rewriteSrcsetValue(value, rewriteToken);
   return value;
 }
 

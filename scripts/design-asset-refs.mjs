@@ -341,7 +341,7 @@ function isAsciiWhitespaceText(text) {
   return /^[\t\n\f\r ]+$/.test(text);
 }
 
-function rewriteWhitespaceList(raw, rewriteToken) {
+export function rewriteWhitespaceList(raw, rewriteToken) {
   let out = '';
   let i = 0;
   let tokenStart = -1;
@@ -372,7 +372,7 @@ function rewriteWhitespaceList(raw, rewriteToken) {
   return out;
 }
 
-function rewriteSrcsetValue(raw, rewriteToken) {
+export function rewriteSrcsetValue(raw, rewriteToken) {
   let out = '';
   let i = 0;
   let expectUrl = true;

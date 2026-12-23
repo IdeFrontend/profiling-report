@@ -10,8 +10,9 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
-  findHtmlCommentEnd, hasSvgScriptElement, htmlLocalName, isActiveUrlValue, isDisallowedUrlValue,
-  isScreenDirName, normalizeCssForScan, normalizeUrlForScan, parseSrcset,
+  findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, hasSvgScriptElement, htmlLocalName,
+  isActiveUrlValue, isDisallowedUrlValue, isScreenDirName,
+  normalizeCssForScan, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -122,6 +123,18 @@ function popContext(stack, localTag) {
 }
 
 // Balanced-tag check for the stock export HTML. Returns an error string or null.
+function findDeclarationEnd(html, start) {
+  if (html.startsWith('<![CDATA[', start)) return html.indexOf('>', start + 9);
+  return findXmlDeclarationEnd(html, start);
+}
+
+function unsafeXmlDeclarationKind(declaration) {
+  if (/^<!DOCTYPE\b/i.test(declaration.trim()) && declaration.includes('[')) {
+    return 'DOCTYPE internal subset';
+  }
+  return /<!ENTITY\b/i.test(declaration) ? 'ENTITY' : null;
+}
+
 export function checkHtmlWellFormed(html) {
   const stack = [];
   let i = 0;
@@ -141,8 +154,12 @@ export function checkHtmlWellFormed(html) {
       continue;
     }
     if (html[lt + 1] === '!' || html[lt + 1] === '?') {
-      const end = html.indexOf('>', lt + 2);
+      const end = html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
       if (end < 0) return `unterminated declaration at line ${lineOf(html, lt)}`;
+      if (html[lt + 1] === '!') {
+        const kind = unsafeXmlDeclarationKind(html.slice(lt, end + 1));
+        if (kind) return `disallowed ${kind} declaration at line ${lineOf(html, lt)}`;
+      }
       i = end + 1;
       continue;
     }
@@ -292,7 +309,7 @@ export function extractHtmlRefs(html) {
         const closeName = /^<\/([^\s/>="']+)/.exec(html.slice(lt));
         if (closeName) popContext(stack, htmlLocalName(closeName[1]));
       }
-      const end = html.indexOf('>', lt + 2);
+      const end = html[lt + 1] === '!' ? findDeclarationEnd(html, lt) : findXmlTagEnd(html, lt);
       if (end < 0) break;
       i = end + 1;
       continue;
@@ -329,7 +346,12 @@ export function extractHtmlRefs(html) {
     let next = end;
     if (next < html.length && html[next] === '>') next++;
     const selfClosing = /\/\s*>$/.test(html.slice(lt, next));
-    if (RAW_TAGS.has(tag)) {
+    if (parentNs === 'html' && RCDATA_TAGS.has(localTag)) {
+      const closeRe = new RegExp(`</${localTag}(?=[\\s/>])[^>]*>`, 'i');
+      const close = closeRe.exec(html.slice(next));
+      if (!close) break;
+      i = next + close.index + close[0].length;
+    } else if (RAW_TAGS.has(tag)) {
       if (tag === 'style' && selfClosing && parentNs !== 'html') {
         i = next;
         continue;
@@ -350,9 +372,12 @@ export function extractHtmlRefs(html) {
   return refs;
 }
 
-function directJsonAssetPath(value) {
+function localJsonAssetPath(value) {
   if (typeof value !== 'string') return null;
   let ref = decodeForScan(value).trim();
+  if (!ref || ref.startsWith('#') || ref.startsWith('/') || ref.startsWith('\\') || ref.includes('\\')) {
+    return null;
+  }
   ref = ref.split(/[?#]/, 1)[0];
   try {
     ref = decodeURIComponent(ref);
@@ -360,12 +385,20 @@ function directJsonAssetPath(value) {
     // Keep malformed percent sequences unchanged.
   }
   ref = ref.replace(/^(?:\.\/)+/, '');
-  if (!ref.startsWith('assets/')) return null;
-  const rest = ref.slice('assets/'.length);
-  if (!rest || rest.includes('\\')) return null;
-  const parts = rest.split('/');
-  if (parts.some((part) => !part || part === '.' || part === '..')) return null;
-  return `assets/${parts.join('/')}`;
+  if (!ref || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
+  if (ref.startsWith('assets/')) {
+    const rest = ref.slice('assets/'.length);
+    if (!rest || rest.includes('\\')) return null;
+    const parts = rest.split('/');
+    if (parts.includes('..')) return ref;
+    if (parts.some((part) => !part || part === '.')) return null;
+    return `assets/${parts.join('/')}`;
+  }
+  const lastSegment = ref.split('/').pop() || '';
+  if (ref.startsWith('../') || (ref.includes('/') && /\.[A-Za-z0-9]{1,8}$/.test(lastSegment))) {
+    return ref;
+  }
+  return null;
 }
 
 export function extractJsonSrcRefs(value, out = []) {
@@ -384,11 +417,11 @@ export function extractJsonSrcRefs(value, out = []) {
             ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
             : parseSrcset(text);
           for (const token of tokens) {
-            const direct = directJsonAssetPath(token);
+            const direct = localJsonAssetPath(token);
             if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
           }
         } else {
-          const direct = directJsonAssetPath(val);
+          const direct = localJsonAssetPath(val);
           if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
         }
         extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
@@ -456,8 +489,19 @@ export function findActiveHtmlContent(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?' || s[lt + 1] === '/') {
+      if (s[lt + 1] === '!') {
+        const end = findDeclarationEnd(s, lt);
+        if (end < 0) break;
+        const declaration = s.slice(lt, end + 1);
+        const kind = unsafeXmlDeclarationKind(declaration);
+        if (kind) {
+          errors.push(`disallowed ${kind} declaration at line ${lineOf(s, lt)}`);
+        }
+        i = end + 1;
+        continue;
+      }
       if (s[lt + 1] === '?') {
-        const end = s.indexOf('>', lt + 2);
+        const end = findXmlTagEnd(s, lt);
         if (end < 0) break;
         const pi = s.slice(lt + 2, end);
         const target = /^\s*([^\s?>]+)/.exec(pi)?.[1]?.toLowerCase() || '';
@@ -475,7 +519,7 @@ export function findActiveHtmlContent(html) {
         const closeName = /^<\/([^\s/>="']+)/.exec(s.slice(lt));
         if (closeName) popContext(stack, htmlLocalName(closeName[1]));
       }
-      const end = s.indexOf('>', lt + 2);
+      const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
       i = end + 1;
       continue;
