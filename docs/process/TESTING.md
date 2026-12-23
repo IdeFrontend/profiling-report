@@ -95,7 +95,7 @@ On every PR, `.github/workflows/ci.yml` runs split jobs in parallel:
 |-----|-------|
 | `static` | `lint`, `typecheck`, `check:specs`, `check:design`, `check:questions`, `check:sample` |
 | `unit-scaffold` | `test:scaffold` |
-| `unit-feature` | `test:feature` (with Playwright Chromium installed) |
+| `unit-feature` | `test:feature` |
 | `e2e-scaffold` | `test:e2e:scaffold` |
 | `e2e-feature` | `test:e2e:feature` sharded across 3 matrix jobs |
 | `html-report` | `build:report-shell`, `check:html-report` |

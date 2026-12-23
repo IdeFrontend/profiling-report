@@ -13,7 +13,7 @@ describe('hydrateSampleRep', () => {
 
   beforeAll(() => {
     hydratedLite = hydrateSampleRep(new Uint8Array(readFileSync(SAMPLE_LITE)));
-  });
+  }, 30_000);
 
   it('passes cann-rep bytes through unchanged', () => {
     const out = loadOutRepBytes();

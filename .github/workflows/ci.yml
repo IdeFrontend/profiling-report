@@ -76,9 +76,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
       - name: Feature unit/component tests
         run: npm run test:feature
         env:
@@ -198,7 +195,7 @@ jobs:
   # `verify` continues to gate merges after the job split.
   verify:
     if: always()
-    needs: [static, unit-scaffold, unit-feature, e2e-scaffold, e2e-feature, html-report]
+    needs: [static, unit-scaffold, unit-feature, e2e-scaffold, e2e-feature, html-report, dsh-profiling-report]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -211,3 +208,4 @@ jobs:
           test '${{ needs.e2e-scaffold.result }}' = success
           test '${{ needs.e2e-feature.result }}' = success
           test '${{ needs.html-report.result }}' = success
+          test '${{ needs.dsh-profiling-report.result }}' = success

@@ -1,6 +1,6 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1'
 
@@ -35,7 +35,10 @@ export function copyIfChanged(from, to) {
   return true
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+const isMain =
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))
 if (isMain) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const destDir = join(root, 'playground/public/data')
@@ -101,10 +104,14 @@ mkdirSync(sqljsDir, { recursive: true })
 const sqlWasm = join(root, 'node_modules/sql.js/dist/sql-wasm.wasm')
 if (!existsSync(sqlWasm)) {
   console.warn('[sync:demo-fixtures] sql.js wasm not copied (npm install sql.js)')
-} else if (copyIfChanged(sqlWasm, join(sqljsDir, 'sql-wasm.wasm'))) {
-  console.log('synced sql-wasm.wasm -> playground/public/sqljs/sql-wasm.wasm')
 } else {
-  // Already current.
+  try {
+    if (copyIfChanged(sqlWasm, join(sqljsDir, 'sql-wasm.wasm'))) {
+      console.log('synced sql-wasm.wasm -> playground/public/sqljs/sql-wasm.wasm')
+    }
+  } catch (e) {
+    console.warn('[sync:demo-fixtures] sql.js wasm not copied:', e instanceof Error ? e.message : e)
+  }
 }
 
 const shellTemplate = join(root, 'dist/report-shell/template.html')

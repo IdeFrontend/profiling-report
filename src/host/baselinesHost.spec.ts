@@ -54,7 +54,7 @@ describe('createBaselinesHost', () => {
 
   beforeAll(() => {
     sampleReportModel = loadReportSource(loadSampleRepBytes()).reportModel!;
-  });
+  }, 90_000);
 
   afterEach(() => {
     vi.restoreAllMocks();

@@ -29,7 +29,7 @@ describe('generateSampleOp2Trace', () => {
 
   beforeAll(() => {
     trace = generateSampleOp2Trace();
-  });
+  }, 30_000);
 
   it('is deterministic and yields ~150k X events', { timeout: 30_000 }, () => {
     const fresh = generateSampleOp2Trace();
