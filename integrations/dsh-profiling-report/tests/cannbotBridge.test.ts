@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   buildCannbotInjectText,
@@ -6,10 +7,13 @@ import {
   buildInboundSessions,
   buildOptimizeInjectText,
   flattenSessions,
+  handleOpenUserGuideMessage,
   HOST_SOURCE,
   IFRAME_SOURCE,
+  openUserGuideUrl,
   parseOutboundMessage,
   recordSessionStatus,
+  safeExternalHttpUrl,
   sessionKey,
 } from '../src/client/cannbotBridge.ts'
 
@@ -38,6 +42,68 @@ test('parseOutboundMessage accepts npu-rep-html envelopes only', () => {
   })
   assert.equal(msg?.type, 'cannbot-request')
   assert.deepEqual(msg?.payload, { scope: 'compute' })
+  const guide = parseOutboundMessage({
+    source: IFRAME_SOURCE,
+    v: 1,
+    type: 'open-user-guide',
+    payload: 'https://example.test/guide',
+  })
+  assert.equal(guide?.type, 'open-user-guide')
+  assert.equal(guide?.payload, 'https://example.test/guide')
+})
+
+test('safeExternalHttpUrl accepts only non-empty http(s) URLs', () => {
+  assert.equal(safeExternalHttpUrl('https://example.test/guide'), 'https://example.test/guide')
+  assert.equal(safeExternalHttpUrl(' http://example.test/guide '), 'http://example.test/guide')
+  assert.equal(safeExternalHttpUrl(''), null)
+  assert.equal(safeExternalHttpUrl('   '), null)
+  assert.equal(safeExternalHttpUrl(null), null)
+  assert.equal(safeExternalHttpUrl(42), null)
+  assert.equal(safeExternalHttpUrl('javascript:alert(1)'), null)
+  assert.equal(safeExternalHttpUrl('file:///etc/passwd'), null)
+  assert.equal(safeExternalHttpUrl('data:text/html,hi'), null)
+  assert.equal(safeExternalHttpUrl('/relative/path'), null)
+})
+
+test('openUserGuideUrl opens one http(s) guide tab and rejects unsafe URLs', () => {
+  const opened: string[] = []
+  const open = (url: string): void => { opened.push(url) }
+
+  assert.equal(openUserGuideUrl('https://example.test/guide', open), true)
+  assert.deepEqual(opened, ['https://example.test/guide'])
+  for (const unsafe of [
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,hi',
+    '',
+    'relative/path',
+    null,
+  ]) {
+    assert.equal(openUserGuideUrl(unsafe, open), false)
+  }
+  assert.deepEqual(opened, ['https://example.test/guide'])
+})
+
+test('preview open-user-guide handler opens one valid tab and no unsafe tab', () => {
+  const opened: string[] = []
+  const open = (url: string): void => { opened.push(url) }
+  const message = (payload: unknown) => parseOutboundMessage({
+    source: IFRAME_SOURCE,
+    v: 1,
+    type: 'open-user-guide',
+    payload,
+  })!
+
+  assert.equal(handleOpenUserGuideMessage(message('https://example.test/guide'), open), true)
+  assert.deepEqual(opened, ['https://example.test/guide'])
+  for (const unsafe of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi']) {
+    assert.equal(handleOpenUserGuideMessage(message(unsafe), open), true)
+  }
+  assert.deepEqual(opened, ['https://example.test/guide'])
+
+  // Handler wiring must remain in NpuRepPreview.handleOutbound.
+  const source = readFileSync(new URL('../src/client/NpuRepPreview.tsx', import.meta.url), 'utf8')
+  assert.match(source, /handleOpenUserGuideMessage\(msg, openInNewTab\)/u)
 })
 
 test('inbound helpers use dsh-profiling-report source', () => {

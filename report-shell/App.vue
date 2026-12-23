@@ -24,6 +24,7 @@ import {
   postCannbotRequest,
   postCannbotStop,
   postOpenCannwork,
+  openUserGuide,
   postPerformOptimization,
 } from './embedBridge';
 
@@ -128,6 +129,10 @@ function onOpenCannwork(): void {
   postOpenCannwork();
 }
 
+function onOpenUserGuide(url: string): void {
+  openUserGuide(url);
+}
+
 onMounted(() => {
   window.addEventListener('message', onHostMessage);
   document.documentElement.lang = locale.value;
@@ -177,6 +182,7 @@ onUnmounted(() => {
       @open-cannbot-stop="onCannbotStop"
       @perform-optimization="onPerformOptimization"
       @open-cannwork="onOpenCannwork"
+      @open-user-guide="onOpenUserGuide"
     />
     <p
       v-else
