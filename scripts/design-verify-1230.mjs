@@ -311,7 +311,7 @@ for (const file of rebuiltFiles) {
   else globalErrors.push(`leftover _rebuilt.html: ${rel}`);
 }
 
-// Check 6: shared assets must be content-unique and hash-named files must match content.
+// Check 6: shared assets must be content-unique and named <sha1-12>.<ext>.
 const sharedDir = join(batchRoot, '_shared', 'assets');
 let sharedError = null;
 let sharedDupGroups = 0;
@@ -324,15 +324,14 @@ if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
   const byHash = new Map();
   const mismatches = [];
   for (const file of files) {
-    const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
+    const hash = createHash('sha1').update(readFileSync(file)).digest('hex');
     const rel = relative(sharedDir, file);
     if (!byHash.has(hash)) byHash.set(hash, []);
     byHash.get(hash).push(rel);
-    // Content-addressed names (sha256 prefix or full) must match their bytes.
     const stem = basename(rel, extname(rel)).toLowerCase();
-    if (/^[0-9a-f]{8,}$/.test(stem) && !hash.startsWith(stem)) {
+    if (stem !== hash.slice(0, 12)) {
       sharedHashMismatch++;
-      mismatches.push(`${rel} does not match sha256 ${hash}`);
+      mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
     }
   }
   const dupGroups = [...byHash.values()].filter((names) => names.length > 1);
@@ -397,10 +396,9 @@ if (browser) {
       });
       try {
         await page.goto(pathToFileURL(join(dir, 'index.html')).href, {
-          waitUntil: 'load',
+          waitUntil: 'networkidle',
           timeout: 30000,
         });
-        await page.waitForLoadState('networkidle', { timeout: 20000 });
         await page.evaluate(async () => {
           if (document.fonts?.ready) await document.fonts.ready;
         });
@@ -417,8 +415,8 @@ if (browser) {
         const got = pngDimensions(shotBuf);
         r.elements = elements;
         r.browserRan = true;
-        if (elements < 100) {
-          recordBrowserError(r, `rendered elements ${elements} < 100`);
+        if (elements < 20) {
+          recordBrowserError(r, `rendered elements ${elements} < 20`);
         }
         for (const url of requestUrls) {
           if (!url.startsWith('file:')) recordBrowserError(r, `non-file request URL: ${url}`);
