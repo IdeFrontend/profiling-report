@@ -52,9 +52,9 @@ What `scripts/design-import-1230.mjs` does:
    Inline scripts,
    event handler attributes, `javascript:`/other non-local schemes, and remote script or
    stylesheet tags are removed; only the generated local tailwind script remains. External
-   `http`, `https`, `file`, and protocol-relative URLs, including full HTML5 entity, CSS-,
-   and JS-escaped spellings, are rewritten when a local asset exists; otherwise the
-   reference is dropped and logged. Inline raster `data:image` URIs (`png`, `jpeg`, `gif`,
+   `http`, `https`, `file`, `ftp`, `ws`, `wss`, other `scheme://` URLs, and protocol-relative
+   URLs, including full HTML5 entity, CSS-, and JS-escaped spellings, are rewritten when a
+   local asset exists; otherwise the reference is dropped and logged. Inline raster `data:image` URIs (`png`, `jpeg`, `gif`,
    `webp`, `avif`) are left untouched; `data:image/svg+xml`, `data:application/xhtml+xml`,
    and `data:text/html` URLs are active and rejected. SVG assets keep only known XML namespace
    URIs and strip all other external references. The import fails if any external URL
@@ -80,13 +80,13 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
    and `class`), `<style>` `url()`/`@import`, and JSON `src`/`ping`/`srcset`/`imagesrcset`
    lists and CSS `url()` values. References escaping the batch or traversing symlinks are
    rejected.
-3. No external `http`, `https`, `file`, or protocol-relative URLs remain in HTML, parsed JSON
-   values, or referenced text assets after decoding the full HTML5 entity table (including
-   semicolonless numeric/legacy named references) and CSS/JS escapes. XML namespace
-   declarations and `data:` URIs are ignored; `//comment` in inline JS/CSS is not a URL.
-   Protocol-relative matches accept a dotted host, `localhost`, an IPv6 literal, a port, a
-   bare single-label host followed by a URL or srcset descriptor token (for example
-   `//intranet 1x`), or userinfo. JSON `ping` and `srcset` list values are scanned token by
+3. No external `http`, `https`, `file`, `ftp`, `ws`, `wss`, other `scheme://` URLs, or
+   protocol-relative URLs remain in HTML, parsed JSON values, or referenced text assets after
+   decoding the full HTML5 entity table (including semicolonless numeric/legacy named
+   references) and CSS/JS escapes. XML namespace declarations and `data:` URIs are ignored;
+   `//comment` in inline JS/CSS is not a URL. Protocol-relative matches accept a dotted host,
+   `localhost`, an IPv6 literal, a port, a bare single-label host followed by a URL, srcset
+   descriptor token, or comma (for example `//intranet 1x` or `//intranet,`), or userinfo. JSON `ping` and `srcset` list values are scanned token by
    token, so the line-comment heuristic does not hide their URLs.
 4. No `_rebuilt.html` remains; shared asset names match their SHA-1 content hash and no
    duplicate content exists.

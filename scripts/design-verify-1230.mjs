@@ -372,11 +372,14 @@ export function extractHtmlRefs(html) {
   return refs;
 }
 
-function localJsonAssetPath(value) {
+function localJsonAssetPath(value, key = '') {
   if (typeof value !== 'string') return null;
+  const raw = value.trim();
   let ref = decodeForScan(value).trim();
-  if (!ref || ref.startsWith('#') || ref.startsWith('/') || ref.startsWith('\\') || ref.includes('\\')) {
-    return null;
+  if (!ref || ref.startsWith('#')) return null;
+  if (raw.startsWith('/') || ref.startsWith('/') || raw.includes('\\')
+    || decodeHtmlEntities(raw).includes('\\')) {
+    return key === 'content' ? null : raw;
   }
   ref = ref.split(/[?#]/, 1)[0];
   try {
@@ -385,7 +388,9 @@ function localJsonAssetPath(value) {
     // Keep malformed percent sequences unchanged.
   }
   ref = ref.replace(/^(?:\.\/)+/, '');
-  if (!ref || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
+  if (!ref || /^[a-z][a-z0-9+.-]*:(?!\s)/i.test(ref)) {
+    return !ref || key === 'content' ? null : ref;
+  }
   if (ref.startsWith('assets/')) {
     const rest = ref.slice('assets/'.length);
     if (!rest || rest.includes('\\')) return null;
@@ -417,11 +422,11 @@ export function extractJsonSrcRefs(value, out = []) {
             ? text.split(/[\t\n\f\r ]+/).filter(Boolean)
             : parseSrcset(text);
           for (const token of tokens) {
-            const direct = localJsonAssetPath(token);
+            const direct = localJsonAssetPath(token, key);
             if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
           }
         } else {
-          const direct = localJsonAssetPath(val);
+          const direct = localJsonAssetPath(val, key);
           if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
         }
         extractCssRefs(unescapeHtml(val), 'arkUIDSL url', (raw, kind) => {
@@ -839,7 +844,7 @@ export function verifyBatchStatic(requestedRoot) {
         return null;
       }
       const rawRef = trimC0Space(ref);
-      if (rawRef.startsWith('/') || rawRef.startsWith('\\')) {
+      if (rawRef.startsWith('/') || rawRef.includes('\\')) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
         return null;

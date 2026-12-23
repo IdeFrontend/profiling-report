@@ -2636,4 +2636,71 @@ foo();</script></head><body>
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('detects protocol-relative URLs immediately before or followed by a comma', () => {
+    for (const input of [
+      '//intranet, assets/b.png 2x',
+      '//intranet,',
+      '<img srcset="//intranet, assets/b.png 2x">',
+    ]) {
+      expect(findExternalUrls(input)).toEqual(['//intranet']);
+      expect(verifyFindExternalUrls(input)).toEqual(['//intranet']);
+    }
+    expect(findJsonExternalUrls({ srcset: '//intranet, assets/b.png 2x' }))
+      .toEqual([{ path: 'srcset', url: '//intranet' }]);
+    expect(findJsonExternalUrls({ text: '//intranet,' }))
+      .toEqual([{ path: 'text', url: '//intranet' }]);
+    expect(cleanJsonExternalUrls({ srcset: '//intranet, assets/b.png 2x' }, () => null)
+      .changes.map((c: { url: string }) => c.url)).toEqual(['//intranet']);
+  });
+
+  it('drops HTML DOCTYPE internal subsets and ENTITY declarations', () => {
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const internal = '<!DOCTYPE html [<!ENTITY x "<script>alert(1)</script>">]>'
+      + '<html><body><p>&x;</p></body></html>';
+    const fixed = applyHtmlFixes(internal, opts);
+    expect(fixed).not.toMatch(/DOCTYPE|ENTITY|<!\[/i);
+    expect(fixed).toContain('<html');
+    expect(checkHtmlWellFormed(fixed)).toBeNull();
+    expect(findActiveHtmlContent(fixed)).toEqual([]);
+    const entity = '<!ENTITY x "foo"><html><body></body></html>';
+    expect(applyHtmlFixes(entity, opts)).not.toMatch(/ENTITY/i);
+    expect(applyHtmlFixes('<!DOCTYPE html><html><body></body></html>', opts)).toContain('<!DOCTYPE html>');
+  });
+
+  it('rejects unsafe non-src JSON values and scans other schemes', () => {
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        absolute: '/etc/passwd',
+        backslash: '..\\..\\secret.png',
+        remote: 'sftp://example/asset.png',
+        content: '/usr/local/bin/impl',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('points outside batch: /etc/passwd');
+      expect(errors).toContain('points outside batch: ..\\..\\secret.png');
+      expect(errors).toContain('is not a local file: sftp://example/asset.png');
+      expect(errors).toContain('external URL in arkUIDSL.json: sftp://example/asset.png');
+      expect(errors).not.toContain('/usr/local/bin/impl');
+      expect(res.globalErrors).toEqual([]);
+      expect(extractJsonSrcRefs({ absolute: '/etc/passwd' }).map((r) => r.ref))
+        .toEqual(['/etc/passwd']);
+      expect(findExternalUrls('x sftp://example/a.png git+ssh://example/b.png'))
+        .toEqual(['sftp://example/a.png', 'git+ssh://example/b.png']);
+      expect(verifyFindExternalUrls('<a href="sftp://example/a.png">x</a>'))
+        .toEqual(['sftp://example/a.png']);
+      expect(cleanJsonExternalUrls({ a: 'sftp://example/a.png' }, () => null).value).toEqual({});
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

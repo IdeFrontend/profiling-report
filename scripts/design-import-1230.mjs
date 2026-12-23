@@ -471,9 +471,10 @@ function maskLineComments(text) {
       const looksLikeSrcsetDescriptor = /^\d+(?:\.\d+)?[wx]$/i.test(trailingToken);
       const looksLikeUrlToken = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\.\.?\/|\/|#|\?)/i.test(trailingToken)
         || /[/.?#:]/.test(trailingToken);
+      const looksLikeListSeparator = /^[ \t]*,/.test(trailing);
       looksLikeUrl = hasStructure || hasUrlContextBefore(input, next)
         || !/[^\s]/.test(trailing)
-        || looksLikeSrcsetDescriptor || looksLikeUrlToken;
+        || looksLikeSrcsetDescriptor || looksLikeUrlToken || looksLikeListSeparator;
     }
     const isCommentContext = !looksLikeUrl
       && (next === 0 || /[\s;{}]/.test(prev));
@@ -497,7 +498,7 @@ function maskLineComments(text) {
 
 const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]+/gi;
 const FILE_URL_RE = /\bfile:\/\/[^\s"'<>)\\}]+/gi;
-const OTHER_SCHEME_URL_RE = /\b(?:ftp|wss?):\/\/[^\s"'<>)\\}]+/gi;
+const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\\}]+/gi;
 const PROTOCOL_RELATIVE_RE = new RegExp(
   '(?<![:\\w./-])//(?![/*])'
   + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
@@ -1704,10 +1705,10 @@ function sanitizeHtml(html) {
       continue;
     }
     if (s[lt + 1] === '!' || s[lt + 1] === '?') {
-      const end = s.indexOf('>', lt + 2);
+      const end = findXmlDeclarationEnd(s, lt);
       if (end < 0) break;
       const declaration = s.slice(lt, end + 1);
-      if (/^<!doctype\b/i.test(declaration)) out += declaration;
+      if (/^<!doctype\b/i.test(declaration) && !isUnsafeXmlDeclaration(declaration)) out += declaration;
       i = end + 1;
       continue;
     }
