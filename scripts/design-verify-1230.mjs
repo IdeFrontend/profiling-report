@@ -159,7 +159,7 @@ function findExternalUrls(text) {
     .replace(/\\\//g, '/');
   const urls = new Set();
   for (const m of cleaned.matchAll(/\bhttps?:\/\/[^\s"'<>)\\]*/gi)) urls.add(m[0]);
-  for (const m of cleaned.matchAll(/(?:^|[\s"'(=])(\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:\/[^\s"'<>)\\]*)?)/gim)) {
+  for (const m of cleaned.matchAll(/(?:^|[\s"'(=])(\/\/(?!\/)[a-z0-9-]+(?::\d+)?(?:\/[^\s"'<>)\\]*)?)/gim)) {
     urls.add(m[1]);
   }
   return [...urls];
@@ -222,7 +222,7 @@ for (const screen of screens) {
   let jsonText = null;
   let refs = [];
 
-  if (existsSync(htmlPath)) {
+  if (existsSync(htmlPath) && statSync(htmlPath).isFile()) {
     html = readFileSync(htmlPath, 'utf-8');
     const parseError = checkHtmlWellFormed(html);
     if (parseError) addError(`index.html not well formed: ${parseError}`);
@@ -234,7 +234,7 @@ for (const screen of screens) {
     }
   }
 
-  if (existsSync(jsonPath)) {
+  if (existsSync(jsonPath) && statSync(jsonPath).isFile()) {
     jsonText = readFileSync(jsonPath, 'utf-8');
     try {
       const parsed = JSON.parse(jsonText);
@@ -248,7 +248,7 @@ for (const screen of screens) {
     }
   }
 
-  if (existsSync(shotPath)) {
+  if (existsSync(shotPath) && statSync(shotPath).isFile()) {
     const shot = pngDimensions(readFileSync(shotPath));
     if (!shot) addError('screenshot.png is not a valid PNG');
     else r.shotDims = `${shot.width}x${shot.height}`;
@@ -328,8 +328,8 @@ if (!existsSync(sharedDir) || !statSync(sharedDir).isDirectory()) {
     const rel = relative(sharedDir, file);
     if (!byHash.has(hash)) byHash.set(hash, []);
     byHash.get(hash).push(rel);
-    const stem = basename(rel, extname(rel)).toLowerCase();
-    if (stem !== hash.slice(0, 12)) {
+    const stem = basename(rel, extname(rel));
+    if (!/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
       sharedHashMismatch++;
       mismatches.push(`${rel} does not match sha1-12 ${hash.slice(0, 12)}`);
     }
