@@ -3391,7 +3391,7 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*40px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*height:\s*26px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*padding:\s*3px 4px/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#1f1f1f/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#4a3824/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).not.toMatch(
       /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*space-between/,
@@ -3403,6 +3403,7 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*height:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#668cf7/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-close\s*\{[^}]*color:\s*#f4840c/);
   });
 
   it('PR-SOURCE-048: current-file mismatch shows border and banner with import and dismiss', async () => {
@@ -3461,7 +3462,7 @@ describe('SourceView', () => {
     plain.unmount();
 
     const src = (await import('./SourceView.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#1f1f1f/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#472628/);
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).toMatch(/\.pr-source-view__mismatch-action\s*\{[^}]*color:\s*#668cf7/);
     expect(src).not.toMatch(
@@ -3477,6 +3478,7 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*margin:\s*0/);
     expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*height:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close\s*\{[^}]*color:\s*#e7434a/);
     expect(
       banner.get('[data-testid="source-mismatch-dismiss"] svg').attributes('viewBox'),
     ).toBe('0 0 16 16');

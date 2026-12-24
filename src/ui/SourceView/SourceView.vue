@@ -1481,7 +1481,7 @@ onBeforeUnmount(() => {
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: #1f1f1f;
+  background: #472628;
   color: #e6e6e6;
   font-size: 13px;
   line-height: 20px;
@@ -1557,7 +1557,7 @@ onBeforeUnmount(() => {
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: #1f1f1f;
+  background: #4a3824;
   color: #e6e6e6;
   font-size: 13px;
   line-height: 20px;
@@ -1606,6 +1606,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: #f4840c;
 }
 
 .pr-source-view__pane-body {
