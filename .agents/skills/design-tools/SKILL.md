@@ -60,7 +60,9 @@ What `scripts/design-import-1230.mjs` does:
    URIs and strip all other external references. The import fails if any external URL
    remains in generated HTML, JSON, or shared assets.
 5. Prefers SVG over PNG for every referenced basename (including cross-export SVG and
-   PNGs whose bytes are actually SVG). PNG remains only when no SVG exists.
+   PNGs whose bytes are actually SVG). For numeric PNGs without an SVG, synthesis or tracing
+   supplies the SVG; a PNG is kept only when its content hash is one of the two explicit
+   exceptions `972499a83523` or `cad730025d4a`. Other unvectorizable PNGs fail the import.
 6. Names shared assets by content: `_shared/assets/<sha1-12>.<ext>` using SHA-1 of the final
    bytes; extension comes from the detected PNG, SVG, JPEG, GIF, or WebP signature, and falls
    back to the requested extension for unknown bytes. Only assets still referenced by final
@@ -95,8 +97,9 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
 5. Playwright opens each screen that passed static checks through `file://` with request
    interception: only `file:` URLs below the batch root continue; all other requests,
    including out-of-batch `file:` URLs, are aborted and recorded as errors before navigation.
-   Checks console/page/request errors, rendered element count (at least 20), batch-local
-   requests, and screenshot dimensions (within 16 px).
+   Checks console/page/request errors, rendered element count (at least 20; 11 for
+   `DesignSpec_ReportHeaderBackground`), batch-local requests, and screenshot dimensions
+   (within 16 px).
 6. Prints `PASS`/`FAIL` per screen and a summary line; exits non-zero on failure. A missing
    Playwright browser prints the error and keeps static checks running.
 
