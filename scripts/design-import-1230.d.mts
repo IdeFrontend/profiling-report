@@ -93,6 +93,9 @@ export function chooseAsset(options: {
   png?: AssetCandidateInput | null;
   svg?: AssetCandidateInput | null;
 }): ChosenAsset | null;
+export function isCssValueKey(key: string): boolean;
+export function isJsonResourceKey(key: string): boolean;
+export function isJsonTextKey(key: string): boolean;
 export function findJsonStringExternalUrls(value: string, key?: string, options?: { cssComments?: boolean }): string[];
 export function findJsonExternalUrls(value: unknown, basePath?: string): { path: string; url: string }[];
 export function cleanJsonExternalUrls<T>(

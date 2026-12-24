@@ -8,11 +8,26 @@ import { decodeHTML } from 'entities';
 
 const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset';
 const URL_ATTR_SET = new Set(URL_ATTRS.split('|'));
-const CSS_VALUE_ATTR_SET = new Set([
-  'style', 'fill', 'stroke', 'filter', 'clip-path', 'mask', 'marker-start', 'marker-mid',
-  'marker-end', 'cursor', 'background', 'background-image', 'list-style-image',
-  'border-image', 'mask-image', 'shape-outside',
+const CSS_VALUE_KEY_SET = new Set([
+  'style', 'css', 'fill', 'stroke', 'filter', 'clippath', 'mask', 'markerstart', 'markermid',
+  'markerend', 'cursor', 'background', 'backgroundimage', 'liststyleimage',
+  'borderimage', 'borderimagesource', 'maskimage', 'shapeoutside',
 ]);
+const JSON_RESOURCE_KEY_RE = /(?:src|href|url|uri|poster|background|image|icon|avatar|logo|thumbnail|cover|asset|ping|srcset)/i;
+const JSON_EXTRA_RESOURCE_KEYS = new Set(['data', 'action', 'formaction', 'ping', 'srcset', 'imagesrcset']);
+
+export function isCssValueKey(key) {
+  const name = String(key).toLowerCase().replace(/[-_]/g, '');
+  return CSS_VALUE_KEY_SET.has(name);
+}
+
+export function isJsonResourceKey(key) {
+  const name = String(key);
+  if (!name) return true;
+  return JSON_EXTRA_RESOURCE_KEYS.has(name.toLowerCase())
+    || isCssValueKey(name)
+    || JSON_RESOURCE_KEY_RE.test(name);
+}
 
 function stripQuotes(value) {
   const m = /^(['"])([\s\S]*)\1$/.exec(value);
@@ -693,24 +708,16 @@ function styleAttrRanges(tag) {
       if (s[i] === '"' || s[i] === "'") {
         const quote = s[i++];
         valueStart = i;
-        let candidate = i;
-        while (candidate < s.length) {
-          if (s[candidate] === quote) {
-            const nextCh = s[candidate + 1] ?? '';
-            if (candidate === s.length - 1 || nextCh === '>' || nextCh === '/'
-              || /\s/.test(nextCh)) break;
-          }
-          candidate++;
-        }
-        valueEnd = candidate;
-        i = candidate < s.length && s[candidate] === quote ? candidate + 1 : candidate;
+        while (i < s.length && s[i] !== quote) i++;
+        valueEnd = i;
+        if (s[i] === quote) i++;
       } else {
         valueStart = i;
         while (i < s.length && !/[\s>]/.test(s[i])) i++;
         valueEnd = i;
       }
     }
-    if (CSS_VALUE_ATTR_SET.has(attrName) && valueStart >= 0) ranges.push({ valueStart, valueEnd });
+    if (isCssValueKey(attrName) && valueStart >= 0) ranges.push({ valueStart, valueEnd });
   }
   return ranges;
 }
@@ -869,6 +876,131 @@ function rewriteHtmlTags(text, attrPattern, replacer) {
   return out;
 }
 
+function rewriteJsonAssetRefs(input, source, target) {
+  const rewriteToken = (token) => (refMatches(token, source) ? target : token);
+  const rewriteString = (value, key) => {
+    const name = String(key).toLowerCase();
+    if (!isJsonResourceKey(key)) return value;
+    if (name === 'ping') return rewriteWhitespaceList(value, rewriteToken);
+    if (name === 'srcset' || name === 'imagesrcset') return rewriteSrcsetValue(value, rewriteToken);
+    let next = value;
+    if (isCssValueKey(key)) {
+      next = rewriteCssUrlRefs(next, source, target);
+      next = rewriteImportRefs(next, source, target);
+      next = rewriteCssImageSetRefs(next, source, target);
+    }
+    return next === value && refMatches(next, source) ? target : next;
+  };
+  let i = 0;
+  const skipWs = () => {
+    while (i < input.length && /\s/.test(input[i])) i++;
+  };
+  const parseString = () => {
+    const start = i;
+    i++;
+    while (i < input.length) {
+      if (input[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (input[i] === '"') {
+        i++;
+        break;
+      }
+      i++;
+    }
+    const raw = input.slice(start, i);
+    return { raw, value: JSON.parse(raw) };
+  };
+  const parseValue = (key = '') => {
+    skipWs();
+    if (input[i] === '"') {
+      const token = parseString();
+      const next = rewriteString(token.value, key);
+      return next === token.value ? token.raw : JSON.stringify(next);
+    }
+    if (input[i] === '[') {
+      i++;
+      let out = '[';
+      let last = i;
+      skipWs();
+      if (input[i] === ']') {
+        i++;
+        return `${out}${input.slice(last, i)}`;
+      }
+      while (i < input.length) {
+        out += input.slice(last, i);
+        out += parseValue(key);
+        last = i;
+        skipWs();
+        if (input[i] === ',') {
+          i++;
+          out += input.slice(last, i);
+          last = i;
+          skipWs();
+          continue;
+        }
+        if (input[i] === ']') {
+          i++;
+          out += input.slice(last, i);
+          return out;
+        }
+        return out + input.slice(last);
+      }
+      return out + input.slice(last);
+    }
+    if (input[i] === '{') {
+      i++;
+      let out = '{';
+      let last = i;
+      skipWs();
+      if (input[i] === '}') {
+        i++;
+        return `${out}${input.slice(last, i)}`;
+      }
+      while (i < input.length) {
+        out += input.slice(last, i);
+        skipWs();
+        const keyToken = parseString();
+        out += keyToken.raw;
+        last = i;
+        skipWs();
+        if (input[i] === ':') {
+          i++;
+          out += input.slice(last, i);
+          last = i;
+        }
+        skipWs();
+        out += input.slice(last, i);
+        out += parseValue(keyToken.value);
+        last = i;
+        skipWs();
+        if (input[i] === ',') {
+          i++;
+          out += input.slice(last, i);
+          last = i;
+          skipWs();
+          continue;
+        }
+        if (input[i] === '}') {
+          i++;
+          out += input.slice(last, i);
+          return out;
+        }
+        return out + input.slice(last);
+      }
+      return out + input.slice(last);
+    }
+    const start = i;
+    while (i < input.length && !/[\s,\]}]/.test(input[i])) i++;
+    return input.slice(start, i);
+  };
+  skipWs();
+  const start = i;
+  const rewritten = parseValue('');
+  return `${input.slice(0, start)}${rewritten}${input.slice(i)}`;
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
   const input = String(text);
@@ -876,28 +1008,6 @@ export function rewriteAssetRefs(text, name, target) {
   const rewriteToken = (token) => (refMatches(token, source) ? target : token);
   const replaceUrlList = (raw) => rewriteWhitespaceList(raw, rewriteToken);
   const replaceSrcset = (raw) => rewriteSrcsetValue(raw, rewriteToken);
-  let out;
-  let protectedMarkup;
-  if (isJsonInput) {
-    protectedMarkup = maskProtectedMarkup(input);
-    out = protectedMarkup.text;
-    out = rewriteCssUrlRefs(out, source, target);
-    out = rewriteImportRefs(out, source, target);
-    out = rewriteCssImageSetRefs(out, source, target);
-  } else {
-    const cssContexts = maskCssHtmlContexts(input);
-    out = cssContexts.text;
-    out = rewriteCssUrlRefs(out, source, target);
-    out = rewriteImportRefs(out, source, target);
-    out = rewriteCssImageSetRefs(out, source, target);
-    out = cssContexts.restore(out);
-    protectedMarkup = maskProtectedMarkup(out);
-    out = protectedMarkup.text;
-  }
-
-  const protectedStyle = maskProtectedMarkup(out, { protectStyle: true });
-  out = protectedStyle.text;
-
   const attrPattern = new RegExp(
     `(\\b(${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\5|([^\\s>]+))`,
     'gi',
@@ -918,20 +1028,32 @@ export function rewriteAssetRefs(text, name, target) {
     if (eq != null) return `${isSrcset ? `${attr}=` : prefix}${eq}${next}${eq}`;
     return `${isSrcset ? `${attr}=` : prefix}${next}`;
   };
-
-  if (isJsonInput) {
-    out = out.replace(
-      new RegExp(`("(?:${URL_ATTRS})"\\s*:\\s*)("([^"]*)")`, 'gi'),
-      (full, prefix, raw, value) => {
-        const key = /"([^"]+)"\s*:\s*$/.exec(prefix)?.[1] ?? '';
-        const next = rewriteAttrValue(key, value);
-        return next === value ? full : `${prefix}"${next}"`;
-      },
-    );
-  } else {
-    out = rewriteHtmlTags(out, attrPattern, attrReplacer);
+  if (isJsonInput) return rewriteJsonAssetRefs(input, source, target);
+  if (/^\s*"(?:\\.|[^"])*"\s*:\s*"(?:\\.|[^"])*"\s*$/.test(input)) {
+    const wrapped = rewriteJsonAssetRefs(`{${input}}`, source, target);
+    return wrapped.slice(1, -1);
   }
-
+  if (!input.includes('<') && /\b(?:src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset)\s*=/i.test(input)) {
+    return input.replace(attrPattern, attrReplacer);
+  }
+  if (!input.includes('<')) {
+    let out = input;
+    out = rewriteCssUrlRefs(out, source, target);
+    out = rewriteImportRefs(out, source, target);
+    out = rewriteCssImageSetRefs(out, source, target);
+    return out;
+  }
+  const cssContexts = maskCssHtmlContexts(input);
+  let out = cssContexts.text;
+  out = rewriteCssUrlRefs(out, source, target);
+  out = rewriteImportRefs(out, source, target);
+  out = rewriteCssImageSetRefs(out, source, target);
+  out = cssContexts.restore(out);
+  const protectedMarkup = maskProtectedMarkup(out);
+  out = protectedMarkup.text;
+  const protectedStyle = maskProtectedMarkup(out, { protectStyle: true });
+  out = protectedStyle.text;
+  out = rewriteHtmlTags(out, attrPattern, attrReplacer);
   out = protectedStyle.restore(out);
   return protectedMarkup.restore(out);
 }

@@ -13,9 +13,11 @@ import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
 import {
-  normalizeCssFunctionNames, rewriteAssetRefs, rewriteCssImageSetRefs,
-  rewriteSrcsetValue, rewriteWhitespaceList,
+  isCssValueKey, isJsonResourceKey, normalizeCssFunctionNames, rewriteAssetRefs,
+  rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
+
+export { isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
@@ -1184,7 +1186,7 @@ export function neutralizeSvgExternalUrls(svg) {
         edits.push({ start: attr.start, end: attr.end, value: '' });
         continue;
       }
-      if (/(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
+      if (isCssValueKey(attrName) && /(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
         const cleaned = sanitizeCssActive(decoded, { decode: false });
         if (cleaned !== decoded) {
           edits.push({
@@ -1390,9 +1392,7 @@ function collectHtmlRefs(html) {
       } else if (HTML_URL_ATTRS.has(attr.name)) {
         addRef(value);
       }
-      const cssScan = normalizeCssForScan(value);
-      if (attr.name === 'style' || attr.name === 'class'
-        || /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(/i.test(cssScan)) {
+      if (isCssValueKey(attr.name)) {
         extractCssAssetRefs(value, addRef);
       }
     }
@@ -1440,6 +1440,15 @@ function splitJsonListTokens(key, text) {
   return null;
 }
 
+const JSON_TEXT_KEYS = new Set([
+  'content', 'name', 'title', 'text', 'description', 'desc', 'label', 'note', 'notes',
+  'tooltip', 'placeholder', 'alt', 'caption', 'message', 'meta', 'metadata',
+]);
+
+export function isJsonTextKey(key) {
+  return JSON_TEXT_KEYS.has(String(key).toLowerCase());
+}
+
 function collectJsonRefs(json) {
   const refs = new Set();
   walkJsonStrings(json, (text, key) => {
@@ -1451,9 +1460,10 @@ function collectJsonRefs(json) {
       }
       return;
     }
+    if (isJsonTextKey(key)) return;
     const direct = normalizeAssetRef(text);
     if (direct) refs.add(direct);
-    extractCssAssetRefs(text, (ref) => refs.add(ref));
+    if (isCssValueKey(key)) extractCssAssetRefs(text, (ref) => refs.add(ref));
   });
   return refs;
 }
@@ -1514,9 +1524,11 @@ function rewriteJsonSrc(value, refMap, key = '') {
     if (listKey === 'ping' || listKey === 'srcset' || listKey === 'imagesrcset') {
       return rewriteJsonCssRefs(rewriteJsonListValue(value, key, refMap), refMap);
     }
+    if (isJsonTextKey(key)) return value;
     const ref = normalizeAssetRef(value);
     if (ref && refMap.has(ref)) return refMap.get(ref);
-    return rewriteJsonCssRefs(value, refMap);
+    if (isCssValueKey(key)) return rewriteJsonCssRefs(value, refMap);
+    return value;
   }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) value[i] = rewriteJsonSrc(value[i], refMap, key);
@@ -1537,6 +1549,7 @@ function jsonListKey(key) {
 
 export function findJsonStringExternalUrls(value, key = '', options = {}) {
   const text = String(value);
+  if (key && !isJsonResourceKey(key)) return [];
   const listKey = jsonListKey(key);
   const scanOptions = { ...options, cssComments: false, lineComments: false };
   if (!listKey) return findExternalUrls(text, scanOptions);
@@ -1585,6 +1598,7 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       changes.push({ path, url: active, action: 'dropped' });
       return { keep: false, value: text };
     }
+    if (key && !isJsonResourceKey(key)) return { keep: true, value: text };
     const urls = findJsonStringExternalUrls(text, key);
     if (!urls.length) return { keep: true, value: text };
     const targets = new Map();
@@ -2087,9 +2101,11 @@ function sanitizeHtml(html) {
       } else if (attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
         const hasCssFunction = /(?:url|(?:-webkit-|-moz-)?image-set|image|expression)\s*\(/i.test(decoded);
-        if (attr.name === 'style' || attr.name === 'class' || hasCssFunction) {
+        if (isCssValueKey(attr.name)) {
           const cleaned = sanitizeCssActive(decoded, { decode: false });
-          if (cleaned !== decoded || (attr.name === 'style' && hasCssFunction)) replace = cleaned;
+          if (cleaned !== decoded || (attr.name.toLowerCase() === 'style' && hasCssFunction)) {
+            replace = cleaned;
+          }
         }
       }
       if (remove) removals.push({ start: attr.start, end: attr.end });
@@ -2562,11 +2578,13 @@ function main() {
       stats.remoteRewritten += remoteCleanup.changes.filter((c) => c.action === 'rewritten').length;
       const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
       const jsonOut = JSON.stringify(cleanedJson);
-      for (const [textOut, cssComments] of [[html, true], [jsonOut, false]]) {
-        stats.remainingExternalUrls += findExternalUrls(textOut, { cssComments, lineComments: cssComments }).length;
-        for (const m of textOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
-          usedAssets.add(m[1]);
-        }
+      stats.remainingExternalUrls += findExternalUrls(html, { cssComments: true, lineComments: true }).length;
+      stats.remainingExternalUrls += new Set(findJsonExternalUrls(cleanedJson).map(({ url }) => url)).size;
+      for (const m of jsonOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
+        usedAssets.add(m[1]);
+      }
+      for (const m of html.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
+        usedAssets.add(m[1]);
       }
 
       // Drop unreferenced assets from both the screen assets and wrong-default assets.

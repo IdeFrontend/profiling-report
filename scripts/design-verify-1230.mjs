@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
   findJsonStringExternalUrls, findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, hasSvgScriptElement, htmlLocalName,
-  isActiveUrlValue, isDisallowedUrlValue, isScreenDirName,
+  isActiveUrlValue, isCssValueKey, isDisallowedUrlValue, isJsonTextKey, isScreenDirName,
   normalizeCssForScan, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
@@ -366,9 +366,7 @@ export function extractHtmlRefs(html) {
       } else if (URL_ATTRS.has(name)) {
         addRef(value, `${tag} ${name}`);
       }
-      const cssScan = normalizeCssForScan(unescapeHtml(value));
-      if (name === 'style' || name === 'class'
-        || /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(/i.test(cssScan)) {
+      if (isCssValueKey(name)) {
         extractCssRefs(unescapeHtml(value), `${tag} ${name} url`, addRef);
       }
     }
@@ -465,13 +463,15 @@ export function extractJsonSrcRefs(value, out = [], key = '') {
       const direct = localJsonAssetPath(token, name);
       if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
     }
-  } else {
+  } else if (!isJsonTextKey(key)) {
     const direct = localJsonAssetPath(value, name);
     if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
   }
-  extractCssRefs(unescapeHtml(value), 'arkUIDSL url', (raw, kind) => {
-    out.push({ ref: raw.trim(), kind });
-  });
+  if (isCssValueKey(key)) {
+    extractCssRefs(unescapeHtml(value), 'arkUIDSL url', (raw, kind) => {
+      out.push({ ref: raw.trim(), kind });
+    });
+  }
   return out;
 }
 
@@ -681,9 +681,7 @@ export function findActiveHtmlContent(html) {
       if (tag === 'meta' && name === 'http-equiv' && /^\s*refresh\s*$/i.test(decoded)) {
         errors.push(`disallowed meta refresh at line ${line}`);
       }
-      const isCss = name === 'style' || name === 'class'
-        || /(?:^|[^\w-])(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(|expression\s*\(/i.test(normalizeCssForScan(decoded));
-      if (isCss) {
+      if (isCssValueKey(name)) {
         for (const err of activeCssErrors(decoded, line)) errors.push(err);
       }
     }

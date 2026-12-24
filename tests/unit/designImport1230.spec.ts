@@ -150,7 +150,7 @@ describe('design-import-1230 helpers', () => {
     const target = '../_shared/assets/111111111111.png';
     const html = `<img  src = "assets/a.png"><IMG SRC=assets/a.png><a HREF='assets/a.png'>x</a>
 <div style="background:url(  &#39;assets/a.png&#39;  )"></div>
-<div style="background:url("assets/a.png")"></div>
+<div style='background:url("assets/a.png")'></div>
 <div style="background-image:image-set(&quot;assets/a.png&quot; 1x)"></div>
 <style>a{background:image-set("assets/a.png" 1x)}</style>
 <img srcset = "assets/a.png 2x, assets/a.png 1x">
@@ -1376,7 +1376,7 @@ foo();</script></head><body>
       'Screen1/arkUIDSL.json': JSON.stringify({
         styles: {
           backgroundImage: 'url(//cdn.example/json-bg.png)',
-          other: 'url(\\u002f\\u002fcdn.example/json2.png)',
+          maskImage: 'url(\\u002f\\u002fcdn.example/json2.png)',
           data: 'url(data:image/png;base64,aHR0cHM6Ly9leGFtcGxl)',
         },
       }),
@@ -2022,17 +2022,17 @@ foo();</script></head><body>
     expect(seen).toEqual(['https://cdn.example/a.png']);
     expect(converted).toBe('const u = "LOCAL"; // comment //cdn.example/b.png\nx');
     for (const input of ['x //cdn.example/a.png', 'x;//cdn.example/a.png', 'x\n//cdn.example/a.png']) {
-      const result = cleanJsonExternalUrls({ v: input }, (name) => `../_shared/assets/${name}`);
+      const result = cleanJsonExternalUrls({ src: input }, (name) => `../_shared/assets/${name}`);
       expect(JSON.stringify(result.value)).not.toContain('cdn.example');
       expect(result.changes).toEqual([
-        { path: 'v', url: '//cdn.example/a.png', action: 'rewritten', target: '../_shared/assets/a.png' },
+        { path: 'src', url: '//cdn.example/a.png', action: 'rewritten', target: '../_shared/assets/a.png' },
       ]);
     }
     const withComment = cleanJsonExternalUrls(
-      { v: 'x //cdn.example/a.png //comment\nfoo();' },
+      { src: 'x //cdn.example/a.png //comment\nfoo();' },
       (name) => `../_shared/assets/${name}`,
     );
-    expect(withComment.value.v).toBe('x ../_shared/assets/a.png //comment\nfoo();');
+    expect(withComment.value.src).toBe('x ../_shared/assets/a.png //comment\nfoo();');
     const keyed = {
       'https://cdn.example/key': 'safe',
       nested: { 'javascript:alert(1)': 'safe' },
@@ -2042,9 +2042,9 @@ foo();</script></head><body>
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body>x //cdn.example/ws.png \ny;//cdn.example/sc.png \nz\n//cdn.example/nl.png</body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        ws: 'x //cdn.example/json-ws.png ',
-        sc: 'x;//cdn.example/json-sc.png ',
-        nl: 'x\n//cdn.example/json-nl.png',
+        wsSrc: 'x //cdn.example/json-ws.png ',
+        scSrc: 'x;//cdn.example/json-sc.png ',
+        nlSrc: 'x\n//cdn.example/json-nl.png',
         'https://cdn.example/key': 'safe',
         'javascript:alert(1)': 'safe',
       }),
@@ -2256,12 +2256,12 @@ foo();</script></head><body>
     expect(findExternalUrls('url(data:image/png;base64,aHR0cHM6Ly9leGFtcGxl)')).toEqual([]);
     expect(verifyFindExternalUrls('url(data:image/png;base64,aHR0cHM6Ly9leGFtcGxl)')).toEqual([]);
     const cleaned = cleanJsonExternalUrls(
-      { v: '--data:url(http://evil.example/x.png)' },
+      { src: '--data:url(http://evil.example/x.png)' },
       () => null,
     );
     expect(cleaned.value).toEqual({});
     expect(cleaned.changes).toEqual([
-      { path: 'v', url: 'http://evil.example/x.png', action: 'dropped' },
+      { path: 'src', url: 'http://evil.example/x.png', action: 'dropped' },
     ]);
   });
 
@@ -2760,21 +2760,21 @@ foo();</script></head><body>
     const urls = ['ftp://example/a.png', 'ws://example/b.png', 'wss://example/c.png'];
     expect(findExternalUrls(`x ${urls.join(' ')}`)).toEqual(urls);
     expect(findJsonExternalUrls({
-      ftp: urls[0], ws: urls[1], wss: urls[2],
+      ftpSrc: urls[0], wsSrc: urls[1], wssSrc: urls[2],
     })).toEqual([
-      { path: 'ftp', url: urls[0] },
-      { path: 'ws', url: urls[1] },
-      { path: 'wss', url: urls[2] },
+      { path: 'ftpSrc', url: urls[0] },
+      { path: 'wsSrc', url: urls[1] },
+      { path: 'wssSrc', url: urls[2] },
     ]);
     const cleaned = cleanJsonExternalUrls({
-      ftp: urls[0], ws: urls[1], wss: urls[2], keep: '#fff',
+      ftpSrc: urls[0], wsSrc: urls[1], wssSrc: urls[2], keep: '#fff',
     }, () => null);
     expect(cleaned.value).toEqual({ keep: '#fff' });
     expect(cleaned.changes.map((c: { url: string }) => c.url)).toEqual(urls);
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        ftp: urls[0], ws: urls[1], wss: urls[2],
+        ftpSrc: urls[0], wsSrc: urls[1], wssSrc: urls[2],
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
     });
@@ -2799,8 +2799,7 @@ foo();</script></head><body>
     }
     expect(findJsonExternalUrls({ srcset: '//intranet, assets/b.png 2x' }))
       .toEqual([{ path: 'srcset', url: '//intranet' }]);
-    expect(findJsonExternalUrls({ text: '//intranet,' }))
-      .toEqual([{ path: 'text', url: '//intranet' }]);
+    expect(findJsonExternalUrls({ text: '//intranet,' })).toEqual([]);
     expect(cleanJsonExternalUrls({ srcset: '//intranet, assets/b.png 2x' }, () => null)
       .changes.map((c: { url: string }) => c.url)).toEqual(['//intranet']);
   });
@@ -2829,7 +2828,7 @@ foo();</script></head><body>
       'Screen1/arkUIDSL.json': JSON.stringify({
         icon: '/etc/passwd',
         backslash: '..\\..\\secret.png',
-        remote: 'sftp://example/asset.png',
+        remoteSrc: 'sftp://example/asset.png',
         content: '/usr/local/bin/impl',
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
@@ -2849,7 +2848,9 @@ foo();</script></head><body>
         .toEqual(['sftp://example/a.png', 'git+ssh://example/b.png']);
       expect(verifyFindExternalUrls('<a href="sftp://example/a.png">x</a>'))
         .toEqual(['sftp://example/a.png']);
-      expect(cleanJsonExternalUrls({ a: 'sftp://example/a.png' }, () => null).value).toEqual({});
+      expect(cleanJsonExternalUrls({ src: 'sftp://example/a.png' }, () => null).value).toEqual({});
+      expect(cleanJsonExternalUrls({ a: 'sftp://example/a.png' }, () => null).value)
+        .toEqual({ a: 'sftp://example/a.png' });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -2861,13 +2862,10 @@ foo();</script></head><body>
       expect(verifyFindExternalUrls(input)).toEqual(['//intranet']);
     }
     expect(findJsonExternalUrls({ text: '//intranet;', srcset: '//intranet.' }))
-      .toEqual([
-        { path: 'text', url: '//intranet' },
-        { path: 'srcset', url: '//intranet' },
-      ]);
+      .toEqual([{ path: 'srcset', url: '//intranet' }]);
     const dropped = cleanJsonExternalUrls({ text: '//intranet;', srcset: '//intranet.' }, () => null);
-    expect(dropped.value).toEqual({});
-    expect(dropped.changes.map((c: { url: string }) => c.url)).toEqual(['//intranet', '//intranet']);
+    expect(dropped.value).toEqual({ text: '//intranet;' });
+    expect(dropped.changes.map((c: { url: string }) => c.url)).toEqual(['//intranet']);
     expect(findExternalUrls('foo()//comment')).toEqual([]);
     expect(findExternalUrls('let a=[]//comment')).toEqual([]);
     expect(findExternalUrls('foo()//intranet')).toEqual([]);
@@ -2925,10 +2923,9 @@ foo();</script></head><body>
     expect(findExternalUrls('<style>/* https://evil.example/ignored */ .a {}</style>')).toEqual([]);
     expect(findExternalUrls('<svg><text>/* https://evil.example/svg */</text></svg>'))
       .toContain('https://evil.example/svg');
-    expect(findJsonExternalUrls({ note: '/* https://evil.example/json */' }))
-      .toEqual([{ path: 'note', url: 'https://evil.example/json' }]);
+    expect(findJsonExternalUrls({ note: '/* https://evil.example/json */' })).toEqual([]);
     expect(cleanJsonExternalUrls({ note: '/* https://evil.example/json */' }, () => null).value)
-      .toEqual({});
+      .toEqual({ note: '/* https://evil.example/json */' });
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({ note: '/* https://evil.example/json */' }),
@@ -2937,7 +2934,7 @@ foo();</script></head><body>
     try {
       const res = verifyBatchStatic(root);
       expect(res.results.get('Screen1')!.errors.join('\n'))
-        .toContain('external URL in arkUIDSL.json: https://evil.example/json');
+        .not.toContain('external URL in arkUIDSL.json: https://evil.example/json');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -3024,27 +3021,27 @@ foo();</script></head><body>
       ping: 'https://cdn.example/x.png;',
     }, (name) => `../_shared/assets/${name}`);
     expect(resolved.value).toEqual({
-      text: 'see ../_shared/assets/x.png,',
+      text: 'see https://cdn.example/x.png,',
       srcset: '../_shared/assets/x.png, ../_shared/assets/y.png 2x',
       ping: '../_shared/assets/x.png;',
     });
     expect(resolved.changes.map((change: { url: string }) => change.url))
-      .toEqual(['https://cdn.example/x.png', 'https://cdn.example/x.png', 'https://cdn.example/y.png', 'https://cdn.example/x.png']);
+      .toEqual(['https://cdn.example/x.png', 'https://cdn.example/y.png', 'https://cdn.example/x.png']);
   });
 
   it('scans single-slash file and special-scheme URLs', () => {
     for (const url of ['file:/etc/passwd', 'file:///etc/passwd', 'ftp:/etc/passwd', 'ws:/host/x', 'wss:/host/x']) {
       expect(findExternalUrls(`x ${url} y`)).toEqual([url]);
       expect(verifyFindExternalUrls(`x ${url} y`)).toEqual([url]);
-      expect(findJsonExternalUrls({ nested: { text: url } }))
-        .toEqual([{ path: 'nested.text', url }]);
+      expect(findJsonExternalUrls({ nested: { src: url } }))
+        .toEqual([{ path: 'nested.src', url }]);
     }
-    const cleaned = cleanJsonExternalUrls({ text: 'file:/etc/passwd' }, (name) => `../_shared/assets/${name}`);
-    expect(cleaned.value).toEqual({ text: '../_shared/assets/passwd' });
+    const cleaned = cleanJsonExternalUrls({ src: 'file:/etc/passwd' }, (name) => `../_shared/assets/${name}`);
+    expect(cleaned.value).toEqual({ src: '../_shared/assets/passwd' });
     expect(cleaned.changes).toEqual([
-      { path: 'text', url: 'file:/etc/passwd', action: 'rewritten', target: '../_shared/assets/passwd' },
+      { path: 'src', url: 'file:/etc/passwd', action: 'rewritten', target: '../_shared/assets/passwd' },
     ]);
-    expect(cleanJsonExternalUrls({ text: 'file:/etc/passwd' }, () => null).value).toEqual({});
+    expect(cleanJsonExternalUrls({ src: 'file:/etc/passwd' }, () => null).value).toEqual({});
   });
 
   it('scans zero-slash and backslash file and special-scheme URLs', () => {
@@ -3058,19 +3055,19 @@ foo();</script></head><body>
     for (const [url, normalized] of urls) {
       expect(findExternalUrls(`x ${url} y`)).toEqual([normalized]);
       expect(verifyFindExternalUrls(`x ${url} y`)).toEqual([normalized]);
-      expect(findJsonExternalUrls({ nested: { text: url } }))
-        .toEqual([{ path: 'nested.text', url: normalized }]);
+      expect(findJsonExternalUrls({ nested: { src: url } }))
+        .toEqual([{ path: 'nested.src', url: normalized }]);
     }
     const cleaned = cleanJsonExternalUrls(
-      { text: 'file:\\etc\\passwd', ping: 'ftp:\\host\\pic.png assets/a.png' },
+      { src: 'file:\\etc\\passwd', ping: 'ftp:\\host\\pic.png assets/a.png' },
       (name) => `../_shared/assets/${name}`,
     );
     expect(cleaned.value).toEqual({
-      text: '../_shared/assets/passwd',
+      src: '../_shared/assets/passwd',
       ping: '../_shared/assets/pic.png assets/a.png',
     });
     expect(cleaned.changes).toEqual([
-      { path: 'text', url: 'file:/etc/passwd', action: 'rewritten', target: '../_shared/assets/passwd' },
+      { path: 'src', url: 'file:/etc/passwd', action: 'rewritten', target: '../_shared/assets/passwd' },
       {
         path: 'ping',
         url: 'ftp:/host/pic.png',
@@ -3447,17 +3444,17 @@ foo();</script></head><body>
     expect(findExternalUrls(value)).toEqual(['https://evil.example/a.png']);
     expect(findExternalUrls('a // x y https://evil.example/a.png\nconst x = 1;'))
       .toEqual(['https://evil.example/a.png']);
-    expect(findJsonExternalUrls({ v: value })).toEqual([
-      { path: 'v', url: 'https://evil.example/a.png' },
+    expect(findJsonExternalUrls({ src: value })).toEqual([
+      { path: 'src', url: 'https://evil.example/a.png' },
     ]);
-    const cleaned = cleanJsonExternalUrls({ v: value }, () => null);
+    const cleaned = cleanJsonExternalUrls({ src: value }, () => null);
     expect(cleaned.value).toEqual({});
     expect(cleaned.changes).toEqual([
-      { path: 'v', url: 'https://evil.example/a.png', action: 'dropped' },
+      { path: 'src', url: 'https://evil.example/a.png', action: 'dropped' },
     ]);
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
-      'Screen1/arkUIDSL.json': JSON.stringify({ v: value }),
+      'Screen1/arkUIDSL.json': JSON.stringify({ src: value }),
       'Screen1/screenshot.png': verifyPng(10, 10),
     }, { dirs: ['_shared/assets'] });
     try {
@@ -3596,7 +3593,8 @@ foo();</script></head><body>
     expect(parsed.attrs.map((attr) => attr.rawValue)).toEqual(['a.png', 'b', null]);
     expect(parsed.attrs.map((attr) => attr.quote)).toEqual(['"', "'", '']);
     expect(parsed.selfClosing).toBe(true);
-    expect(findJsonStringExternalUrls('x https://a.example/x.png y', 'note'))
+    expect(findJsonStringExternalUrls('x https://a.example/x.png y', 'note')).toEqual([]);
+    expect(findJsonStringExternalUrls('x https://a.example/x.png y', 'backgroundImage'))
       .toEqual(['https://a.example/x.png']);
     expect(findJsonStringExternalUrls(
       'assets/a.png 1x, https://b.example/b.png 2x',
@@ -3648,6 +3646,110 @@ foo();</script></head><body>
       expect(errors).toMatch(/disallowed URL in CSS/);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+
+  it('keeps JSON text and metadata free of CSS and external URL rewrites', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const textValue = 'url(assets/a.png) @import "assets/a.png" image-set("assets/a.png" 1x)';
+    const input = {
+      content: textValue,
+      name: 'https://example.com/docs',
+      meta: { note: 'url(assets/missing.png)' },
+      backgroundImage: 'image-set("assets/a.png" 1x)',
+      style: '@import "assets/a.png";background:url(assets/a.png)',
+    };
+    expect(extractJsonSrcRefs(input)).toEqual([
+      { ref: 'assets/a.png', kind: 'arkUIDSL url' },
+      { ref: 'assets/a.png', kind: 'arkUIDSL url' },
+      { ref: 'assets/a.png', kind: 'arkUIDSL url' },
+    ]);
+    expect(findJsonExternalUrls({
+      content: 'https://example.com/docs',
+      name: 'https://example.com/page',
+      backgroundImage: 'https://cdn.example/bg.png',
+    })).toEqual([{ path: 'backgroundImage', url: 'https://cdn.example/bg.png' }]);
+    const cleaned = cleanJsonExternalUrls({
+      content: 'see https://example.com/docs',
+      name: 'https://example.com/name',
+      backgroundImage: 'https://cdn.example/bg.png',
+    }, (name) => `../_shared/assets/${name}`);
+    expect(cleaned.value).toEqual({
+      content: 'see https://example.com/docs',
+      name: 'https://example.com/name',
+      backgroundImage: '../_shared/assets/bg.png',
+    });
+    expect(cleaned.changes).toEqual([
+      { path: 'backgroundImage', url: 'https://cdn.example/bg.png', action: 'rewritten', target: '../_shared/assets/bg.png' },
+    ]);
+    const rawJson = JSON.stringify(input);
+    expect(rawJson).toContain('\\"');
+    const output = rewriteAssetRefs(rawJson, 'a.png', target);
+    const parsed = JSON.parse(output);
+    expect(parsed.content).toBe(textValue);
+    expect(parsed.name).toBe('https://example.com/docs');
+    expect(parsed.meta.note).toBe('url(assets/missing.png)');
+    expect(parsed.backgroundImage).toBe(`image-set("${target}" 1x)`);
+    expect(parsed.style).toBe(`@import "${target}";background:url(${target})`);
+  });
+
+  it('limits HTML CSS reference extraction to CSS value attributes', () => {
+    const html = '<div title="url(assets/missing.png) image-set(assets/missing2.png 1x)" '
+      + 'data-note="@import assets/missing3.png" style="background:url(assets/a.png)"></div>';
+    expect(extractHtmlRefs(html)).toEqual([
+      { ref: 'assets/a.png', kind: 'div style url' },
+    ]);
+    expect(extractHtmlRefs('<img title="url(assets/missing.png)" src="assets/a.png">'))
+      .toEqual([{ ref: 'assets/a.png', kind: 'img src' }]);
+    expect(findActiveHtmlContent('<div title="url(javascript:alert(1))"></div>')).toEqual([]);
+  });
+
+  it('closes quoted style attributes at the first matching quote', () => {
+    const target = '../_shared/assets/111111111111.png';
+    expect(rewriteAssetRefs(
+      '<div style="background:url(assets/a.png)"title="assets/a.png"></div>',
+      'a.png',
+      target,
+    )).toBe(`<div style="background:url(${target})"title="assets/a.png"></div>`);
+    expect(rewriteAssetRefs(
+      "<div style='background:url(assets/a.png)'title='assets/a.png'></div>",
+      'a.png',
+      target,
+    )).toBe(`<div style='background:url(${target})'title='assets/a.png'></div>`);
+  });
+
+  it('preserves JSON text URLs while importing and verifying', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const json = JSON.stringify({
+        content: 'url(assets/missing.png) @import "assets/missing.png" image-set("assets/missing.png" 1x)',
+        name: 'https://example.com/docs',
+        styles: { backgroundImage: 'url(assets/a.png)' },
+      });
+      writeZip(zipPath, [
+        { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/a.png', data: png(4, 4) },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
+      expect(outJson.content).toBe('url(assets/missing.png) @import "assets/missing.png" image-set("assets/missing.png" 1x)');
+      expect(outJson.name).toBe('https://example.com/docs');
+      expect(outJson.styles.backgroundImage).toMatch(/url\("\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"\)/);
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
     }
   });
 });
