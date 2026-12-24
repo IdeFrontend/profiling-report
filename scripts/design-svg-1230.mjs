@@ -712,8 +712,26 @@ function hasInvalidXmlAmpersands(value) {
   return false;
 }
 
+function hasInvalidXmlComment(text, index) {
+  if (!text.startsWith('<!--', index)) return false;
+  const end = text.indexOf('-->', index + 4);
+  if (end < 0) return true;
+  const body = text.slice(index + 4, end);
+  return body.includes('--') || body.endsWith('-');
+}
+
+function hasInvalidXmlChars(value) {
+  for (const ch of String(value)) {
+    const code = ch.codePointAt(0);
+    if (code === 0x9 || code === 0xa || code === 0xd) continue;
+    if (code < 0x20 || (code >= 0xd800 && code <= 0xdfff)
+      || code === 0xfffe || code === 0xffff) return true;
+  }
+  return false;
+}
+
 function hasInvalidXmlText(value) {
-  return value.includes(']]>') || hasInvalidXmlAmpersands(value);
+  return value.includes(']]>') || hasInvalidXmlChars(value) || hasInvalidXmlAmpersands(value);
 }
 
 function parseSvgTagAttributes(rawTag, start) {
@@ -740,15 +758,17 @@ function parseSvgTagAttributes(rawTag, start) {
     const end = rawTag.indexOf(quote, i + 1);
     if (end < 0) return null;
     const value = rawTag.slice(i + 1, end);
-    if (value.includes('<') || hasInvalidXmlAmpersands(value)) return null;
+    if (value.includes('<') || hasInvalidXmlChars(value) || hasInvalidXmlAmpersands(value)) return null;
     i = end + 1;
     attrs.push({ name, value });
   }
+  if (!/^\s*\/?\s*>$/.test(rawTag.slice(i))) return null;
   return attrs;
 }
 
 function hasForbiddenChildSvgMarkup(svg) {
   const s = String(svg);
+  if (hasInvalidXmlChars(s)) return true;
   const stack = [];
   let i = 0;
   while (i < s.length) {
@@ -758,6 +778,7 @@ function hasForbiddenChildSvgMarkup(svg) {
       break;
     }
     if (hasInvalidXmlText(s.slice(i, lt))) return true;
+    if (hasInvalidXmlComment(s, lt)) return true;
     const skipped = skipXmlCommentOrCdata(s, lt);
     if (skipped !== lt) {
       if (skipped < 0) return true;
@@ -767,7 +788,7 @@ function hasForbiddenChildSvgMarkup(svg) {
     if (s[lt + 1] === '?') {
       const end = findXmlTagEndIn(s, lt);
       if (end < 0) return true;
-      if (!/^<\?\s*xml(?:\s|\?>)/i.test(s.slice(lt, end + 1))) return true;
+      if (lt !== 0 || !/^<\?\s*xml(?:\s|\?>)/i.test(s.slice(lt, end + 1))) return true;
       i = end + 1;
       continue;
     }
@@ -1101,7 +1122,16 @@ function namespaceChildSvg(text, prefix) {
     }
     const end = findXmlTagEndIn(s, lt);
     if (end < 0) return null;
-    if (s[lt + 1] === '?' || s[lt + 1] === '/') {
+    if (s[lt + 1] === '?') {
+      if (lt === 0) {
+        i = end + 1;
+        continue;
+      }
+      out += s.slice(lt, end + 1);
+      i = end + 1;
+      continue;
+    }
+    if (s[lt + 1] === '/') {
       out += s.slice(lt, end + 1);
       i = end + 1;
       continue;
@@ -1613,7 +1643,7 @@ export async function synthesizeSvg({
         fail.error = `invalid child svg: ${image.path}`;
         return '';
       }
-      const rootAttrs = parseSvgTagAttributes(open[1], 0);
+      const rootAttrs = parseSvgTagAttributes(`${open[1]}>`, 0);
       if (!rootAttrs) {
         fail.error = `raster or active child svg: ${image.path}`;
         return '';

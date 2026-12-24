@@ -418,6 +418,32 @@ describe('design-svg-1230 synthesizer', () => {
     expect(safe.svg).toContain('<text>a &amp; b</text>');
   });
 
+  it('rejects invalid child SVG comments, nested declarations, characters, and tag tails', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/markup.svg"); background-size: cover; }';
+    const badChildren = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!-- a -- b --><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!-- a ---><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><text>ok</text><?xml version="1.0"?></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><text>a\u0001b</text></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect id="a\u0001b" width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/ foo></svg>',
+    ];
+    for (const child of badChildren) {
+      const result = await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/markup.svg' ? child : null),
+      });
+      expect(result).toEqual({ svg: null, reason: 'raster or active child svg: assets/markup.svg' });
+    }
+    const safeChild = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><?xml version="1.0"?><text>a &amp; b</text><!-- ok --><rect width="4" height="4"/></svg>';
+    const safe = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/markup.svg' ? safeChild : null),
+    });
+    expect(safe.reason).toBeNull();
+    expect(safe.svg).toContain('<text>a &amp; b</text><!-- ok -->');
+    expect(safe.svg).not.toContain('<?xml');
+  });
+
   it('rejects child SVGs without viewBox and missing or zero dimensions', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/dims.svg"); background-size: cover; }';
