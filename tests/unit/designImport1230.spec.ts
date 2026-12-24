@@ -3131,6 +3131,31 @@ content-hash shared assets)
     expect(findActiveHtmlContent(svgOut)).toEqual([]);
   });
 
+  it('neutralizes CSS backslash-newline continuations in HTML, attributes, and SVG styles', () => {
+    for (const nl of ['\n', '\r\n']) {
+      const splitUrl = `u\\${nl}rl(ht\\${nl}tps:/\\${nl}/evil.example/x.png)`;
+      const splitImport = `@\\${nl}import "ht\\${nl}tps://evil.example/y.css"; @\\${nl}import u\\${nl}rl(ht\\${nl}tps:/\\${nl}/evil.example/z.css);`;
+      expect(findExternalUrls(splitUrl)).toEqual(['https://evil.example/x.png']);
+      expect(normalizeCssForScan(`.x{background:${splitUrl}}`)).toContain('url(https://evil.example/x.png)');
+      expect(extractCssUrls(`.x{background:${splitUrl}}`)).toEqual(['https://evil.example/x.png']);
+      const html = `<!DOCTYPE html><html><head><style>.x{background:${splitUrl}} ${splitImport}</style></head><body><div style="background:${splitUrl}"></div></body></html>`;
+      const out = applyHtmlFixes(html, { fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map() });
+      expect(out).not.toContain('evil.example');
+      expect(out).not.toMatch(/@import/i);
+      expect(out).not.toMatch(/\\\r?\n/);
+      expect(findExternalUrls(out)).toEqual([]);
+      expect(findActiveHtmlContent(out)).toEqual([]);
+      const svgOut = neutralizeSvgExternalUrls(`<svg xmlns="http://www.w3.org/2000/svg">
+<style>.x{background:${splitUrl}} ${splitImport}</style>
+<rect style="background:${splitUrl}" width="1" height="1"/></svg>`);
+      expect(svgOut).not.toContain('evil.example');
+      expect(svgOut).not.toMatch(/@import/i);
+      expect(svgOut).not.toMatch(/\\\r?\n/);
+      expect(findExternalUrls(svgOut)).toEqual([]);
+      expect(findActiveHtmlContent(svgOut)).toEqual([]);
+    }
+  });
+
   it('rewrites entity-encoded srcset sources', () => {
     const target = '../_shared/assets/111111111111.png';
     const out = rewriteAssetRefs(

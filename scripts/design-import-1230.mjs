@@ -204,9 +204,32 @@ export function decodeForScan(value) {
   return decodeTextAndMap(value, 2).text;
 }
 
+function stripCssLineContinuations(css) {
+  return String(css).replace(/\\(?:\r\n|[\n\r\f])/g, '');
+}
+
+function stripCssLineContinuationsWithMap(text, map) {
+  let out = '';
+  const outMap = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') {
+      let skip = 0;
+      if (text[i + 1] === '\r' && text[i + 2] === '\n') skip = 3;
+      else if (text[i + 1] === '\n' || text[i + 1] === '\r' || text[i + 1] === '\f') skip = 2;
+      if (skip) {
+        i += skip - 1;
+        continue;
+      }
+    }
+    out += text[i];
+    outMap.push(map[i]);
+  }
+  return { text: out, map: outMap };
+}
+
 // Strip CSS comments outside quoted strings, replacing each comment with a space.
 export function stripCssComments(css) {
-  const s = String(css);
+  const s = stripCssLineContinuations(css);
   let out = '';
   let quote = null;
   for (let i = 0; i < s.length;) {
@@ -828,7 +851,8 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text, { cssComments = true, lineComments = true } = {}) {
-  const decoded = normalizeDecodedUrlBackslashes(text).text;
+  const normalized = normalizeDecodedUrlBackslashes(text).text;
+  const decoded = stripCssLineContinuations(normalized);
   const prepared = maskCssCommentsForScan(decoded, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
   const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(commented)));
@@ -838,9 +862,10 @@ export function findExternalUrls(text, { cssComments = true, lineComments = true
 export function transformExternalUrls(text, replacer, { cssComments = true, lineComments = true } = {}) {
   const raw = String(text);
   const normalizedInfo = normalizeDecodedUrlBackslashes(raw);
-  const prepared = maskCssCommentsForScan(normalizedInfo.text, cssComments);
+  const strippedInfo = stripCssLineContinuationsWithMap(normalizedInfo.text, normalizedInfo.map);
+  const prepared = maskCssCommentsForScan(strippedInfo.text, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
-  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, normalizedInfo.map);
+  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, strippedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
   let out = raw;
@@ -2223,7 +2248,7 @@ function escapeStyleCss(css) {
 }
 
 function sanitizeSvgStyleCss(css, options) {
-  const cleaned = sanitizeCssActive(css, options);
+  const cleaned = sanitizeCssActive(stripCssLineContinuations(css), options);
   const decoded = decodeForScan(cleaned);
   if (/<\s*\/?\s*[A-Za-z!]/.test(decoded) || /\bon[a-z]+\s*=/i.test(decoded)) return '';
   return escapeStyleCss(cleaned);
@@ -2259,11 +2284,12 @@ function replaceCssUrlFunctions(css, replacer) {
 
 function sanitizeCssImports(css) {
   const s = String(css);
+  const scan = maskCssStringsForScan(s);
   let out = '';
   let last = 0;
   const re = /@import\s*/gi;
   let m;
-  while ((m = re.exec(s))) {
+  while ((m = re.exec(scan))) {
     const valueStart = m.index + m[0].length;
     let value = '';
     let ruleEnd = -1;
@@ -2302,10 +2328,15 @@ function sanitizeCssImports(css) {
       }
     }
     if (ruleEnd < 0) {
-      re.lastIndex = valueStart;
+      const semi = s.indexOf(';', valueStart);
+      const invalidEnd = semi >= 0 ? semi + 1 : s.length;
+      out += s.slice(last, m.index);
+      last = invalidEnd;
+      re.lastIndex = invalidEnd;
       continue;
     }
-    if (isDisallowedUrlValue(cssValueForScan(value))) {
+    const importValue = cssValueForScan(value);
+    if (!importValue || isDisallowedUrlValue(importValue)) {
       out += s.slice(last, m.index);
       last = ruleEnd;
     }
@@ -2330,11 +2361,13 @@ function sanitizeCssValue(value, key) {
 
 function sanitizeCssActive(css, { decode = true } = {}) {
   let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
+  out = stripCssLineContinuations(out);
   out = normalizeCssFunctionNames(out);
   out = sanitizeCssImports(out);
-  out = replaceCssUrlFunctions(out, (inner, full) => (
-    isDisallowedUrlValue(cssValueForScan(inner)) ? 'none' : full
-  ));
+  out = replaceCssUrlFunctions(out, (inner, full) => {
+    const value = cssValueForScan(inner);
+    return !value || isDisallowedUrlValue(value) ? 'none' : full;
+  });
   out = rewriteCssImageFunctions(out, (body, strings) => {
     if (strings.some((value) => isDisallowedCssImageUrl(value))) return true;
     const bare = replaceCssUrlFunctions(body, () => '');
@@ -2461,9 +2494,10 @@ function sanitizeHtml(html) {
         if (!decoded || isDisallowedUrlValue(rawHtml) || isDisallowedUrlValue(decoded)) remove = true;
       } else if (attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
-        const hasCssFunction = /(?:url|(?:-webkit-|-moz-)?image-set|image|expression)\s*\(/i.test(decoded);
-        if (getCssValueRanges(attr.name, decoded).length) {
-          const cleaned = sanitizeCssValue(decoded, attr.name);
+        const cssDecoded = stripCssLineContinuations(decoded);
+        const hasCssFunction = /(?:url|(?:-webkit-|-moz-)?image-set|image|expression)\s*\(/i.test(cssDecoded);
+        if (getCssValueRanges(attr.name, cssDecoded).length) {
+          const cleaned = sanitizeCssValue(cssDecoded, attr.name);
           if (cleaned !== decoded || (attr.name.toLowerCase() === 'style' && hasCssFunction)) {
             replace = cleaned;
           }
