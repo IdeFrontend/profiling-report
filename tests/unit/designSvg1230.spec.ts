@@ -61,6 +61,13 @@ describe('design-svg-1230 synthesizer', () => {
     expect(svg).toContain('opacity="0.5"');
   });
 
+  it('rejects dashed non-uniform borders instead of drawing filled bars', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; border-top: 2px dashed rgba(255, 0, 0, 1); border-bottom: 2px solid rgba(0, 0, 255, 1); }';
+    const result = await synthesizeSvg({ html, css, nodeId: '1_2' });
+    expect(result).toEqual({ svg: null, reason: 'unsupported dashed non-uniform borders' });
+  });
+
   it('normalizes rotated root boxes to the PNG layout dimensions', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 160px; height: 1.142857px; transform: rotate(90deg); border-top: 1px solid rgba(51, 51, 51, 1); border-right: 1px solid rgba(51, 51, 51, 1); border-bottom: 1px solid rgba(51, 51, 51, 1); border-left: 1px solid rgba(51, 51, 51, 1); }';
@@ -431,6 +438,8 @@ describe('design-svg-1230 synthesizer', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "a & b"; }</style><rect width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "a]]>b"; }</style><rect width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "<"; }</style><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "&lt;rect/>"; }</style><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "&#60;rect/>"; }</style><rect width="4" height="4"/></svg>',
     ];
     for (const child of badChildren) {
       const result = await synthesizeSvg({
@@ -445,6 +454,20 @@ describe('design-svg-1230 synthesizer', () => {
     expect(safe.reason).toBeNull();
     expect(safe.svg).toContain('<text>a &amp; b</text><!-- ok -->');
     expect(safe.svg).not.toContain('<?xml');
+  });
+
+  it('decodes child SVG style entities once and preserves literal entity text', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/entities.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "&amp;quot;"; } .y { content: "&amp;lt;"; } #tile { fill: #fff; }</style><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient></defs><rect id="tile" width="4" height="4"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/entities.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('.x { content: "&amp;quot;"; }');
+    expect(result.svg).toContain('.y { content: "&amp;lt;"; }');
+    expect(result.svg).toContain('#c1-tile { fill: #fff; }');
+    expect(result.svg).not.toContain('content: """;');
   });
 
   it('rejects child SVGs without viewBox and missing or zero dimensions', async () => {

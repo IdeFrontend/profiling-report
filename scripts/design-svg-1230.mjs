@@ -629,9 +629,9 @@ const SVG_ENTITY_SCAN = {
   tab: '\t', newline: '\n',
 };
 
-function decodeSvgForScan(raw) {
+function decodeSvgForScan(raw, passes = 3) {
   let value = String(raw);
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < passes; pass++) {
     const next = value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity) => {
       if (entity[0] === '#') {
         const code = entity[1].toLowerCase() === 'x'
@@ -823,7 +823,9 @@ function hasForbiddenChildSvgMarkup(svg) {
       const closeStart = s.lastIndexOf('<', close - 1);
       if (closeStart < i) return true;
       const body = s.slice(i, closeStart);
-      if (body.includes('<') || hasInvalidXmlText(body) || hasActiveSvgCss(body)) return true;
+      if (body.includes('<') || hasInvalidXmlText(body)) return true;
+      const decodedBody = decodeSvgForScan(body, 1);
+      if (decodedBody.includes('<') || hasActiveSvgCss(decodedBody)) return true;
       i = close;
       continue;
     }
@@ -1157,10 +1159,8 @@ function namespaceChildSvg(text, prefix) {
       const closeStart = s.lastIndexOf('<', close - 1);
       if (closeStart < i) return null;
       const rawCss = s.slice(i, closeStart);
-      const decodedCss = decodeSvgForScan(rawCss);
-      out += decodedCss === rawCss
-        ? rewriteStyleCss(rawCss, prefix, knownIds)
-        : xmlEscapeText(rewriteStyleCss(decodedCss, prefix, knownIds));
+      const decodedCss = decodeSvgForScan(rawCss, 1);
+      out += xmlEscapeText(rewriteStyleCss(decodedCss, prefix, knownIds));
       out += s.slice(closeStart, close);
       i = close;
     }
@@ -1720,10 +1720,13 @@ export async function synthesizeSvg({
           : '';
         borderLocal.push(`<path d="${shape(inset, inset, Math.max(0, w - bw), Math.max(0, h - bw), innerR)}" fill="none"${colorAttr(side[0].color, 'stroke')} stroke-width="${fmt(bw)}"${dash}/>`);
       } else {
+        if (side.some((b) => b.style === 'dashed')) {
+          fail.error = 'unsupported dashed non-uniform borders';
+          return '';
+        }
         const [bt, br, bb, bl] = side;
-        const dashOf = (b) => (b.style === 'dashed' ? ` stroke-dasharray="${fmt(Math.max(1, b.width * 3))} ${fmt(Math.max(1, b.width * 3))}"` : '');
         if (bt.width > 0 && bt.color?.a > 0) {
-          borderLocal.push(`<rect x="0" y="0" width="${fmt(w)}" height="${fmt(bt.width)}"${colorAttr(bt.color, 'fill')}${dashOf(bt)}/>`);
+          borderLocal.push(`<rect x="0" y="0" width="${fmt(w)}" height="${fmt(bt.width)}"${colorAttr(bt.color, 'fill')}/>`);
         }
         if (bb.width > 0 && bb.color?.a > 0) {
           borderLocal.push(`<rect x="0" y="${fmt(h - bb.width)}" width="${fmt(w)}" height="${fmt(bb.width)}"${colorAttr(bb.color, 'fill')}/>`);
