@@ -5,7 +5,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { mockSourceCorrelation } from '../../adapters/sourceCorrelation/mockSourceCorrelation';
 import type { SourceCorrelationModel, SourceFileModel } from '../../domain/types';
 import { t } from '../../i18n';
-import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import { DEFAULT_USER_GUIDE_URL, DEFAULT_USER_GUIDE_URL_EN } from '../userGuide';
 import AsmTablePane from './AsmTablePane.vue';
 import SourceView from './SourceView.vue';
 import SuduCodePane from './SuduCodePane.vue';
@@ -455,6 +455,11 @@ describe('SourceView', () => {
       [DEFAULT_USER_GUIDE_URL],
       ['https://example.test/guide/'],
     ]);
+    expect(openSpy).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ locale: 'en', userGuideUrl: undefined });
+    await wrapper.find('[data-testid="source-user-guide"]').trigger('click');
+    expect(wrapper.emitted('open-user-guide')?.at(-1)).toEqual([DEFAULT_USER_GUIDE_URL_EN]);
     expect(openSpy).not.toHaveBeenCalled();
     openSpy.mockRestore();
     wrapper.unmount();

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import ReportToolbar from './ReportToolbar.vue';
 import { MAX_DEPENDENCY_DEPTH, MIN_DEPENDENCY_DEPTH } from '../../domain/types';
 import { t } from '../../i18n';
-import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import { DEFAULT_USER_GUIDE_URL, DEFAULT_USER_GUIDE_URL_EN } from '../userGuide';
 
 describe('ReportToolbar', () => {
   const defaultProps = {
@@ -748,6 +748,11 @@ describe('ReportToolbar', () => {
     await wrapper.setProps({ userGuideUrl: 'https://example.test/guide/' });
     await wrapper.find('[data-testid="open-user-guide"]').trigger('click');
     expect(wrapper.emitted('open-user-guide')?.at(-1)).toEqual(['https://example.test/guide/']);
+    expect(openSpy).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ locale: 'en', userGuideUrl: undefined });
+    await wrapper.find('[data-testid="open-user-guide"]').trigger('click');
+    expect(wrapper.emitted('open-user-guide')?.at(-1)).toEqual([DEFAULT_USER_GUIDE_URL_EN]);
     expect(openSpy).not.toHaveBeenCalled();
     openSpy.mockRestore();
   });
