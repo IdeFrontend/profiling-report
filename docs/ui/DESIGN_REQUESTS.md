@@ -23,7 +23,7 @@ Already labeled `design needed` on GitHub: [#217](https://github.com/IdeFrontend
 | # | Request | Issue(s) | Existing mockups | Deliverables |
 |---|---------|----------|------------------|--------------|
 | 1 | **Speed of Light view** | [#328](https://github.com/IdeFrontend/profiling-report/issues/328) | Reference screenshot in issue comment only — no Octo screen | Ascend-styled full panel: layout, metric bars/gauges, empty + loading, placement in report chrome (aside vs tab) |
-| 2 | **VF Top-down Breakdown view** | [#340](https://github.com/IdeFrontend/profiling-report/issues/340) | None. Product marks VF IPC / call stacks **out-of-scope** ([`product-sections.md`](../views/product-sections.md)) | Product placement + tree/table breakdown frames (idle / populated) before engineering |
+| 2 | **VF Top-down** | [#340](https://github.com/IdeFrontend/profiling-report/issues/340), [#343](https://github.com/IdeFrontend/profiling-report/issues/343) | [`1230/VFCall_SourceCode`](./source/1230/VFCall_SourceCode) — **VFCALL** column on the source metrics table. Product: no separate view ([#343](https://github.com/IdeFrontend/profiling-report/issues/343#issuecomment-7585359674)). VF IPC / call stacks stay **out-of-scope** | Shipped as the source column ([UI-73](../context/decisions/UI.md)), not an aside |
 
 ---
 

@@ -16,6 +16,8 @@ export const SIMD_STALL_HOVER_COLORS: Readonly<Record<string, string>> = {
   '#7D6300': '#EEC060',
   '#A44B32': '#FFB5A0',
   '#6D58AB': '#CEBDFF',
+  // VFCall fourth segment (1230 VFCall_SourceCode).
+  '#006CA4': '#93CCFF',
 };
 
 /** Extra reasons beyond the triad — indexed by sorted name among non-semantic reasons. */
@@ -49,4 +51,15 @@ export function colorForStallReason(metric: string, sortedReasons: readonly stri
   const i = others.indexOf(metric);
   const idx = i >= 0 ? i : 0;
   return SIMD_STALL_FALLBACK_COLORS[idx % SIMD_STALL_FALLBACK_COLORS.length]!;
+}
+
+/** 1230 VFCall_SourceCode stack, descending-value order, then the stall palette. */
+export const VF_CALL_SEGMENT_COLORS = ['#7D6300', '#A44B32', '#6D58AB', '#006CA4'] as const;
+
+export function colorForVfCallSegment(
+  index: number,
+  metric: string,
+  sortedReasons: readonly string[],
+): string {
+  return VF_CALL_SEGMENT_COLORS[index] ?? colorForStallReason(metric, sortedReasons);
 }

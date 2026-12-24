@@ -5,10 +5,10 @@ Primary committed emulate fixture and playground sample (sibling [`gelu_workspac
 | Item | Value |
 |------|--------|
 | Packed | [`gelu.npu-rep`](gelu.npu-rep) (~7.6 MiB, Git LFS; the Vercel install runs [`scripts/checkout-lfs.sh`](../scripts/checkout-lfs.sh) to pull it) |
-| SHA-256 | `7492a039fe2115f2f2e8b447b2ce7fd392f7dccc1d9daa6768e282410a431b0c` |
-| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md); Speed Of Light `SpeedOfLightData.csv` + passing `speed_of_light` AnalysisState injected 2026-12-16 for [DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384); SIMT warp and BUBBLES timeline lanes injected 2026-12-23 for [#467](https://github.com/IdeFrontend/profiling-report/issues/467) / [#468](https://github.com/IdeFrontend/profiling-report/issues/468)) |
-| Contract DB objects | 125 (102 tables + 23 views), 162379 rows total |
-| Leaf embeds | `manifest.json` + **62** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
+| SHA-256 | `afb33a8b3812b0c642370c7b400d2367b98d04520af1878c42189604a29928d4` |
+| Exported | `2026-09-21T12:05:51.821657+00:00` (Source AsmMetrics / UbBankConflictsCross demo embeds injected 2026-12-07 for [#184](https://github.com/IdeFrontend/profiling-report/issues/184); SourceFiles/Lines/LineMetrics added 2026-12-11 for the same issue / [DATA-61](../docs/context/decisions/DATA.md); SIMD Stall Sampling StallsJson + reason types refreshed 2026-12-08 for [#183](https://github.com/IdeFrontend/profiling-report/issues/183) / [DATA-64](../docs/context/decisions/DATA.md); Speed Of Light `SpeedOfLightData.csv` + passing `speed_of_light` AnalysisState injected 2026-12-16 for [DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384); VF Top-down `VfPMUSynthViewPerSubcore.csv` injected 2026-12-16 for [UI-73](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343); SIMT warp and BUBBLES timeline lanes injected 2026-12-23 for [#467](https://github.com/IdeFrontend/profiling-report/issues/467) / [#468](https://github.com/IdeFrontend/profiling-report/issues/468)) |
+| Contract DB objects | 125 (102 tables + 23 views), 162390 rows total |
+| Leaf embeds | `manifest.json` + **63** CSVs + `core_0_tracing_report_0.json` + `aicore_utilization.json` |
 
 ## Unpack (local only — not committed)
 
@@ -33,10 +33,11 @@ Detected as **emulate** via export-catalog `manifest.json` ([PROC-8](../docs/con
 | `UbRwAccesses.csv` | Packed; **not** a heat source (no Layout/Cells → omit `memoryHeatmap`) |
 | `HintMessages.csv` / `HintTypes.csv` / `InstructionHints.csv` / `KernelHints.csv` / `SourceLineHints.csv` | Performance hints (packed CSVs; manifest `row_count` is 0 except `HintTypes`) |
 | `SpeedOfLightData.csv` | Speed Of Light card (Cube / Vector / Memory) — [DATA-65](../docs/context/decisions/DATA.md); gated by a passing `speed_of_light` row in `AnalysisState.csv` |
+| `VfPMUSynthViewPerSubcore.csv` | Source **VFCALL** stack from per-line `SourceLineMetrics` counts, including scalar call-site lines — [UI-73](../docs/context/decisions/UI.md) / [DATA-72](../docs/context/decisions/DATA.md); not on `gelu_workspace.npu-rep` |
 
-## Packed embeds (65)
+## Packed embeds (66)
 
-62 CSVs + `manifest.json`, plus:
+63 CSVs + `manifest.json`, plus:
 
 - `core_0_tracing_report_0.json` (Chrome Trace — timeline)
 - `aicore_utilization.json`
@@ -56,3 +57,5 @@ SIMD Stall Sampling demo embeds refreshed 2026-12-08: `SIMDStallsByAddr.csv` fil
 Speed Of Light demo embeds injected 2026-12-16: `SpeedOfLightData.csv` (CUBE 22.0 / VECTOR 74.5 / MEMORY 38.25) plus a passing `speed_of_light` row in `AnalysisState.csv`, so playground `?fixture=gelu` mounts the standalone SOL card ([DATA-65](../docs/context/decisions/DATA.md) / [#384](https://github.com/IdeFrontend/profiling-report/issues/384)). The same inject is on `gelu_workspace.npu-rep`.
 
 SIMT and bubble demo lanes injected 2026-12-23 into `core_0_tracing_report_0.json`: `AIV0` / `AIV1` `SIMT_INSTR_WARP00` and `WARP01` (slots `WARPnn_SLOT00` / `SLOT01`) plus `AIC_BUBBLES` / `AIV0_BUBBLES` / `AIV1_BUBBLES` with `BUBBLE` events, so playground Timeline shows `Core0 → AIV → SIMT → WARPnn` and `Core0 → AIC|AIV → BUBBLES` ([#467](https://github.com/IdeFrontend/profiling-report/issues/467) / [#468](https://github.com/IdeFrontend/profiling-report/issues/468)). The same trace inject is on `gelu_workspace.npu-rep` and [`aicore_util.npu-rep`](aicore_util.npu-rep). `TraceBubbles.csv` stays empty; the timeline reads the trace processes.
+
+VF Top-down demo embed injected 2026-12-16: `VfPMUSynthViewPerSubcore.csv` (11 rows). Vector L1 nodes on core types AIV0 and AIV1 average to retired 60, frontend_bound 40, backend_vec_bound 20, backend_asu_bound 8 (total **128**). A level-2 `vec_issue` child and an AIC `retired` row are packed and are not segments. That average is the fallback only. Each source line with exported counts sets its own `VfCallRetired`, `VfCallFrontendBound`, `VfCallBackendVecBound`, and `VfCallBackendAsuBound` on `SourceLineMetrics`, including scalar call-site lines ([DATA-72](../docs/context/decisions/DATA.md)), and no two of those lines share a segment shape (line 20 is 45 / 11 / 7 / 3, line 21 is 39 / 58 / 18 / 10). Line 22 stays empty ([UI-73](../docs/context/decisions/UI.md) / [#343](https://github.com/IdeFrontend/profiling-report/issues/343)). `gelu_workspace.npu-rep` does not carry this view.

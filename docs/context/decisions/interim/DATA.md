@@ -306,3 +306,63 @@ Reuse compute edge `from`/`to` node ids from `memoryTopology.ts`. Set capability
 6. **Capability.** `adaptEmulate` sets `reportModel.roofline` and pushes `'roofline'` when points exist. Do not re-derive from ExecutedInstructions / VectorUtilizations (DATA-45).
 **Implement / test as:** `rooflineFromEmulatePayloads` in [`rooflineEmulate.ts`](../../../../src/adapters/rooflineEmulate.ts); PR-ASIM-016; [roofline](../../../views/roofline.md)
 **Superseded when:** Product stamps as final in [DATA.md](../DATA.md) (or withdraws)
+
+<a id="data-69a"></a>
+
+### DATA-69a — Per-line VFCALL columns own the line
+
+**Status:** `interim`
+**Question:** [DATA-69](../DATA.md)
+**Interim:** ~~When `SourceLineMetrics` carries the four `VfCall*` columns, a source line shows only that row's own positive values and `NULL` stays blank.~~ **Superseded 2026-12-24** by [DATA-69](../DATA.md).
+**Implement / test as:** `adaptEmulateSourceCorrelation`; PR-SRC-026
+**Superseded when:** — done ([DATA-69](../DATA.md)).
+
+<a id="data-70a"></a>
+
+### DATA-70a — Show exported VFCALL counts as raw numbers
+
+**Status:** `interim`
+**Question:** [DATA-70](../DATA.md)
+**Interim:** ~~Show the exported `VfCall*` numbers as raw counts and do not rescale them.~~ **Superseded 2026-12-24** by [DATA-70](../DATA.md).
+**Implement / test as:** `formatVfCallCount`; PR-SOURCE-051
+**Superseded when:** — done ([DATA-70](../DATA.md)).
+
+<a id="data-71a"></a>
+
+### DATA-71a — SIMT-only lines stay blank when VFCALL counts are NULL
+
+**Status:** `interim`
+**Question:** [DATA-71](../DATA.md)
+**Interim:** ~~When the four `VfCall*` columns are present, a `NULL` line stays blank even on a SIMT-class line.~~ **Superseded 2026-12-24** by [DATA-71](../DATA.md).
+**Implement / test as:** `adaptEmulateSourceCorrelation`; PR-SRC-026
+**Superseded when:** — done ([DATA-71](../DATA.md)).
+
+<a id="data-72a"></a>
+
+### DATA-72a — Trust exported per-line VFCALL counts
+
+**Status:** `interim`
+**Question:** [DATA-72](../DATA.md)
+**Interim:** ~~Show the exported per-line `VfCall*` values and do not drop a line by instruction name.~~ **Superseded 2026-12-24** by [DATA-72](../DATA.md).
+**Implement / test as:** `readVfCallBySourceLine`; PR-SRC-026
+**Superseded when:** — done ([DATA-72](../DATA.md)).
+
+<a id="data-73a"></a>
+
+### DATA-73a — Display exported VFCALL integers unchanged
+
+**Status:** `interim`
+**Question:** [DATA-73](../DATA.md)
+**Interim:** ~~Display the exported integers as stored. A missing row or a zero total stays blank.~~ **Superseded 2026-12-24** by [DATA-73](../DATA.md).
+**Implement / test as:** `readVfCallBySourceLine` and `formatVfCallCount`; PR-SRC-026 / PR-SOURCE-051
+**Superseded when:** — done ([DATA-73](../DATA.md)).
+
+<a id="data-74a"></a>
+
+### DATA-74a — Use exported per-line VFCALL sums
+
+**Status:** `interim`
+**Question:** [DATA-74](../DATA.md)
+**Interim:** ~~Use the exported per-line `VfCall*` numbers as the line values. Do not average or rescale them.~~ **Superseded 2026-12-24** by [DATA-74](../DATA.md).
+**Implement / test as:** `readVfCallBySourceLine`; PR-SRC-026
+**Superseded when:** — done ([DATA-74](../DATA.md)).

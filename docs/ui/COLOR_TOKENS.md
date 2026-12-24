@@ -93,8 +93,8 @@ Duration / overview-cube / bandwidth fills stay theme-invariant (`--pr-color-dur
 | `--pr-toolbar-field-fill` | `#404040` | `#F3F3F3` | Display-control inputs |
 | `--pr-aside-step-fill` | `#222121` | `#F3F3F3` | Baseline comparison `+` / `−` step buttons |
 | Zoom track unfilled | `--pr-zoom-track` | `--pr-zoom-track` | Right of thumb |
-| `--pr-src-bar-fill` | `#3F64AE` | `#BBD6FF` | Source metrics countBar / bar fill (1230 LightTheme_SourceCode) |
-| SIMD Stall Sampling segments | fixed hues | fixed hues | `SIMD_STALL_SEGMENT_COLORS` / [UI-69](../context/decisions/UI.md) |
+| `--pr-src-bar-fill` | `#3F64AE` | `#BBD6FF` | Source metrics countBar / bar fill (1230 LightTheme_SourceCode). Hover lifts the fill to `#93CCFF` ([`1130/SourceCodeCompareFromTab`](./source/1130/SourceCodeCompareFromTab/screenshot.png), 1230 `VFCall_SourceCode`). When that lift covers the count, the dark label switches to `#1A1A1A`. A partial cover keeps the resting label with a dark halo. The label has no hover background. |
+| SIMD Stall Sampling segments | fixed hues | fixed hues | `SIMD_STALL_SEGMENT_COLORS` / [UI-69](../context/decisions/UI.md). Hover lifts `#EEC060` / `#FFB5A0` / `#CEBDFF`. Tip % bars stay `#3F64AE`. |
 
 Lane event-sequence fill matches `--pr-bg-deep` / `--pr-lane-fill`. Lane / Card-spacer top and bottom edges use `--pr-lane-divider` (light `1px solid rgba(0,0,0,0.04)`), not the opaque panel `--pr-divider`. Adjacent rows stack those edges into a 2px seam. The timeline↔aside seam uses `--pr-aside-seam` (light `rgba(0,0,0,0.12)` from 1230 报告统计), stronger than the lane row edges.
 

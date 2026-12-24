@@ -24,6 +24,7 @@ describe('simdStallColors', () => {
     expect(hoverColorForStall('#7D6300')).toBe('#EEC060');
     expect(hoverColorForStall('#A44B32')).toBe('#FFB5A0');
     expect(hoverColorForStall('#6D58AB')).toBe('#CEBDFF');
+    expect(hoverColorForStall('#006CA4')).toBe('#93CCFF');
     expect(hoverColorForStall('#C4A035')).toBe('#C4A035');
   });
 });

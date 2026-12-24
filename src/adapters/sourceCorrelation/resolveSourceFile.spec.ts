@@ -30,6 +30,7 @@ function placeholderFile(overrides: Partial<SourceFileModel> = {}): SourceFileMo
         line: 39,
         values: { instructionsExecuted: 0, samplingStall: 12, warpOccupancy: 0 },
         stallBreakdown: [{ metric: 'IBuf empty', value: 12, percent: 100 }],
+        vfCallBreakdown: [{ metric: 'retired', value: 4, percent: 100 }],
       },
     ],
     ...overrides,
@@ -112,6 +113,7 @@ describe('resolveSourceFile helpers', () => {
     expect(next.sparse).toBe(false);
     expect(next.lines[38]!.values.samplingStall).toBe(12);
     expect(next.lines[38]!.stallBreakdown?.[0]?.metric).toBe('IBuf empty');
+    expect(next.lines[38]!.vfCallBreakdown?.[0]?.metric).toBe('retired');
     expect(next.lines[0]!.values.samplingStall).toBe(0);
   });
 
