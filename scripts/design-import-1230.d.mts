@@ -41,6 +41,8 @@ export type CleanedJson<T> = T extends (infer U)[]
     ? { [K in keyof T]?: CleanedJson<T[K]> }
     : T;
 
+export const DEFAULT_ZIP: string;
+
 export const ZIP_LIMITS: {
   maxArchiveBytes: number;
   maxEntries: number;

@@ -2897,6 +2897,12 @@ async function main() {
           height: png?.height ?? null,
         } : null);
         const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+        if (chosen?.kind === 'png') {
+          const hash = createHash('sha1').update(chosen.candidate.data).digest('hex').slice(0, 12);
+          if (!PNG_EXCEPTION_HASHES.has(hash)) {
+            throw new Error(`cannot vectorize PNG asset ${screen}/${base}.png: not an explicit full-UI PNG exception`);
+          }
+        }
         if (chosen?.kind === 'svg' && prepared?.traced && prepared.pngHash) {
           stats.tracedPngHashes.add(prepared.pngHash);
         }

@@ -27,6 +27,12 @@ export const ARCHIVE_PNG_SVG_ALIASES: Record<string, {
   layoutHeight: number;
 }>;
 
+export const KNOWN_XML_NAMESPACES: Set<string>;
+export const SVG_ALLOWED_TAGS: Set<string>;
+export const SVG_ALLOWED_ATTRS: Set<string>;
+export function isAllowedSvgTag(name: string): boolean;
+export function isAllowedSvgAttr(name: string): boolean;
+
 export const PNG_EXCEPTION_HASHES: Set<string>;
 export const TRACE_FALLBACK_PNG_HASHES: Set<string>;
 

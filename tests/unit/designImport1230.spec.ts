@@ -730,7 +730,7 @@ xmlns:s="http://www.w3.org/2000/svg">
         ui: {
           children: [
             { componentName: 'Image', src: 'assets/a.png' },
-            { styles: { backgroundImage: 'url("https://cdn.example/pix/remote.png")' } },
+            { styles: { backgroundImage: 'url("https://cdn.example/pix/remote.svg")' } },
             { styles: { backgroundImage: 'url("https://cdn.example/pix/missing.png")', color: '#fff' } },
           ],
         },
@@ -739,7 +739,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       writeFileSync(join(assetsDir, 'a.png'), png(300, 300));
       writeFileSync(join(assetsDir, 'a.svg'), svg(10, 10));
       writeFileSync(join(assetsDir, 'img.png'), svg(8, 8));
-      writeFileSync(join(assetsDir, 'remote.png'), png(20, 20));
+      writeFileSync(join(assetsDir, 'remote.svg'), svg(20, 20));
 
       const zipPath = join(work, 'fixture.zip');
       execFileSync('python3', ['-c', [
@@ -770,7 +770,7 @@ xmlns:s="http://www.w3.org/2000/svg">
 
       const files = Object.keys(first);
       expect(files.filter((name) => name.includes('assets/') && name.endsWith('.png')))
-        .toEqual([expect.stringMatching(/_shared\/assets\/[0-9a-f]{12}\.png$/)]);
+        .toEqual([]);
       expect(files.some((name) => name.endsWith('_shared/assets/' + sharedAssetName(neutralizeSvgExternalUrls(svg(10, 10).toString('utf8')), 'svg')))).toBe(true);
       expect(files.some((name) => name.includes('assets/') && name.includes('octo-mcp'))).toBe(false);
 
@@ -789,7 +789,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       }
       expect(firstLog).toContain('Remote URL dropped: Screen1:ui.children[2].styles.backgroundImage https://cdn.example/pix/missing.png');
       expect(firstLog).toContain('missing fonts=Missing.woff2');
-      expect(firstLog).toContain('png kept=1');
+      expect(firstLog).toContain('png kept=0');
       expect(firstLog).toContain('traced PNG hashes=0');
       expect(firstLog).toContain('dropped remote images=1');
       for (const name of files.filter((n) => n.endsWith('.svg'))) {
@@ -846,17 +846,17 @@ xmlns:s="http://www.w3.org/2000/svg">
       writeZip(zipPath, [
         {
           name: 'Screen1/octo-mcp-html-export/index.html',
-          data: `<!DOCTYPE html><html><head><style>.a{background:url(assets\\2f a.png)}</style></head><body><img src="./assets/sub/b.png"></body></html>`,
+          data: `<!DOCTYPE html><html><head><style>.a{background:url(assets\\2f a.svg)}</style></head><body><img src="./assets/sub/b.svg"></body></html>`,
         },
         {
           name: 'Screen1/octo-mcp-html-export/arkUIDSL.json',
           data: JSON.stringify({
-            styles: { backgroundImage: 'image-set("assets\\2f a.png" 1x)' },
+            styles: { backgroundImage: 'image-set("assets\\2f a.svg" 1x)' },
           }),
         },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: verifyPng(20, 20) },
-        { name: 'Screen1/assets/sub/b.png', data: verifyPng(20, 20) },
+        { name: 'Screen1/assets/a.svg', data: svg(20, 20) },
+        { name: 'Screen1/assets/sub/b.svg', data: svg(20, 20) },
       ]);
       const out = join(work, 'out');
       execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
@@ -879,16 +879,16 @@ xmlns:s="http://www.w3.org/2000/svg">
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const asset = verifyPng(24, 24);
-      const assetName = sharedAssetName(asset, 'png');
+      const asset = svg(24, 24);
+      const assetName = sharedAssetName(neutralizeSvgExternalUrls(asset.toString('utf8')), 'svg');
       writeZip(zipPath, [
         {
           name: 'Screen1/octo-mcp-html-export/index.html',
-          data: `<!DOCTYPE html><html><body><div class="p-4 [background-image:url('assets/class.png')] [background-image:image-set('assets/class.png' 1x)]"></div></body></html>`,
+          data: `<!DOCTYPE html><html><body><div class="p-4 [background-image:url('assets/class.svg')] [background-image:image-set('assets/class.svg' 1x)]"></div></body></html>`,
         },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/class.png', data: asset },
+        { name: 'Screen1/assets/class.svg', data: asset },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -898,7 +898,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
       expect(html).toContain(`[background-image:url('../_shared/assets/${assetName}')]`);
       expect(html).toContain(`[background-image:image-set('../_shared/assets/${assetName}' 1x)]`);
-      expect(html).not.toContain('assets/class.png');
+      expect(html).not.toContain('assets/class.svg');
       expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
     } finally {
       rmSync(work, { recursive: true, force: true });
@@ -911,16 +911,16 @@ xmlns:s="http://www.w3.org/2000/svg">
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const asset = verifyPng(24, 24);
-      const assetName = sharedAssetName(asset, 'png');
+      const asset = svg(24, 24);
+      const assetName = sharedAssetName(neutralizeSvgExternalUrls(asset.toString('utf8')), 'svg');
       writeZip(zipPath, [
         {
           name: 'Screen1/octo-mcp-html-export/index.html',
-          data: `<!DOCTYPE html><html><body><div class="&#91;background-image:url(&#39;assets/encoded.png&#39;)&#93;"></div></body></html>`,
+          data: `<!DOCTYPE html><html><body><div class="&#91;background-image:url(&#39;assets/encoded.svg&#39;)&#93;"></div></body></html>`,
         },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/encoded.png', data: asset },
+        { name: 'Screen1/assets/encoded.svg', data: asset },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -928,7 +928,7 @@ xmlns:s="http://www.w3.org/2000/svg">
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
-      expect(html).not.toContain('assets/encoded.png');
+      expect(html).not.toContain('assets/encoded.svg');
       expect(html).toContain(assetName);
       expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
       const checked = verifyBatchStatic(out).results.get('Screen1')!;
@@ -992,16 +992,16 @@ xmlns:s="http://www.w3.org/2000/svg">
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const asset = verifyPng(24, 24);
-      const assetName = sharedAssetName(asset, 'png');
+      const asset = svg(24, 24);
+      const assetName = sharedAssetName(neutralizeSvgExternalUrls(asset.toString('utf8')), 'svg');
       writeZip(zipPath, [
         {
           name: 'Screen1/octo-mcp-html-export/index.html',
-          data: '<!DOCTYPE html><html><body><img src=&quot;assets/entity.png&quot;></body></html>',
+          data: '<!DOCTYPE html><html><body><img src=&quot;assets/entity.svg&quot;></body></html>',
         },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/entity.png', data: asset },
+        { name: 'Screen1/assets/entity.svg', data: asset },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -1009,7 +1009,7 @@ xmlns:s="http://www.w3.org/2000/svg">
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
-      expect(html).not.toContain('assets/entity.png');
+      expect(html).not.toContain('assets/entity.svg');
       expect(html).toContain(assetName);
       expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
       const checked = verifyBatchStatic(out).results.get('Screen1')!;
@@ -1287,6 +1287,37 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('rejects a non-exception non-numeric PNG during import', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/logo.png"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/logo.png', data: png(20, 20) },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/cannot vectorize PNG asset Screen1\/logo\.png: not an explicit full-UI PNG exception/);
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('strips active HTML content, remote script/link tags, and non-local URLs', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><head>
 <script src="https://cdn.example/tailwindcss/index.js"></script>
@@ -1471,18 +1502,18 @@ xmlns:s="http://www.w3.org/2000/svg">
   it('drops mixed resolvable/unresolvable JSON properties without leaving unreferenced assets', () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
-      const okPng = png(99, 99);
+      const okSvg = svg(99, 99);
       const zipPath = join(work, 'fixture.zip');
       const html = `<!DOCTYPE html><html><head></head><body>
-<img src="//cdn.example/pix/remote.png"><img src="&#104;ttps://cdn.example/pix/entity.png">
+<img src="//cdn.example/pix/remote.svg"><img src="&#104;ttps://cdn.example/pix/entity.svg">
 <img src="data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E">
 <style>.x{background:url(data:image/png;base64,iVBORw0KGgo=)}</style>
 </body></html>`;
       const json = JSON.stringify({
         ui: {
           children: [
-            { styles: { backgroundImage: 'url("https://cdn.example/pix/ok.png") url("https://cdn.example/pix/missing.png")' } },
-            { styles: { backgroundImage: 'url(//cdn.example/pix/remote.png)' } },
+            { styles: { backgroundImage: 'url("https://cdn.example/pix/ok.svg") url("https://cdn.example/pix/missing.png")' } },
+            { styles: { backgroundImage: 'url(//cdn.example/pix/remote.svg)' } },
           ],
         },
       });
@@ -1490,9 +1521,9 @@ xmlns:s="http://www.w3.org/2000/svg">
         { name: 'Screen1/octo-mcp-html-export/index.html', data: html },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/ok.png', data: okPng },
-        { name: 'Screen1/assets/remote.png', data: png(20, 20) },
-        { name: 'Screen1/assets/entity.png', data: png(30, 30) },
+        { name: 'Screen1/assets/ok.svg', data: okSvg },
+        { name: 'Screen1/assets/remote.svg', data: svg(20, 20) },
+        { name: 'Screen1/assets/entity.svg', data: svg(30, 30) },
         { name: '.hidden/junk.txt', data: 'ignored' },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
@@ -1504,8 +1535,8 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(log).not.toContain('ok.png');
       const files = readdirSync(join(out, '_shared/assets')).sort();
       expect(files).toHaveLength(2);
-      expect(files.some((name) => name.endsWith('.svg'))).toBe(false);
-      expect(existsSync(join(out, '_shared/assets', sharedAssetName(okPng, 'png')))).toBe(false);
+      expect(files.some((name) => name.endsWith('.png'))).toBe(false);
+      expect(existsSync(join(out, '_shared/assets', sharedAssetName(okSvg, 'svg')))).toBe(false);
       expect(existsSync(join(out, '.hidden'))).toBe(false);
       const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
@@ -1513,7 +1544,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(outHtml).not.toContain('data:image/svg+xml');
       expect(findExternalUrls(outHtml)).toEqual([]);
       expect(findExternalUrls(outJson)).toEqual([]);
-      expect(outJson).not.toContain('ok.png');
+      expect(outJson).not.toContain('ok.svg');
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -1524,9 +1555,9 @@ xmlns:s="http://www.w3.org/2000/svg">
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const pngA = png(32, 32);
-      const pngB = png(64, 64);
-      const pngC = png(96, 96);
+      const svgA = svg(32, 32);
+      const svgB = svg(64, 64);
+      const svgC = svg(96, 96);
       const html = `<!DOCTYPE html><html><head>
 <script src="https://cdn.example/tailwindcss/index.js"></script>
 <script src="https://cdn.example/app.js"></script>
@@ -1535,15 +1566,15 @@ xmlns:s="http://www.w3.org/2000/svg">
 </head><body>
 <a href="javascript:alert(1)">js</a>
 <a href="file:///etc/hostname">file</a>
-<img src="assets/a.png" srcset="assets/b.png 2x" onerror="alert(1)">
+<img src="assets/a.svg" srcset="assets/b.svg 2x" onerror="alert(1)">
 <img src="file:///etc/hostname">
 </body></html>`;
       const json = JSON.stringify({
         ui: {
           children: [
-            { styles: { backgroundImage: 'url("assets/a.png")' } },
-            { styles: { backgroundImage: '@import "assets/c.png"' } },
-            { styles: { backgroundImage: 'image-set("assets/c.png" 1x)' } },
+            { styles: { backgroundImage: 'url("assets/a.svg")' } },
+            { styles: { backgroundImage: '@import "assets/c.svg"' } },
+            { styles: { backgroundImage: 'image-set("assets/c.svg" 1x)' } },
           ],
         },
       });
@@ -1551,9 +1582,9 @@ xmlns:s="http://www.w3.org/2000/svg">
         { name: 'Screen1/octo-mcp-html-export/index.html', data: html },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: pngA },
-        { name: 'Screen1/assets/b.png', data: pngB },
-        { name: 'Screen1/assets/c.png', data: pngC },
+        { name: 'Screen1/assets/a.svg', data: svgA },
+        { name: 'Screen1/assets/b.svg', data: svgB },
+        { name: 'Screen1/assets/c.svg', data: svgC },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -1563,8 +1594,8 @@ xmlns:s="http://www.w3.org/2000/svg">
       const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
       expect(outHtml).toContain('../_shared/assets/');
-      expect(outHtml).toMatch(/srcset="\.\.\/_shared\/assets\/[0-9a-f]{12}\.png 2x"/);
-      expect(outHtml).not.toContain('assets/b.png');
+      expect(outHtml).toMatch(/srcset="\.\.\/_shared\/assets\/[0-9a-f]{12}\.svg 2x"/);
+      expect(outHtml).not.toContain('assets/b.svg');
       expect(outHtml).not.toContain('cdn.example');
       expect(outHtml).not.toContain('<link');
       expect(outHtml).not.toContain('alert(1)');
@@ -1575,8 +1606,8 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(outHtml).not.toContain('href=""');
       expect(outJson).toContain('../_shared/assets/');
       expect(outJson).toContain('image-set(\\"../_shared/assets/');
-      expect(outJson).not.toContain('assets/a.png');
-      expect(outJson).not.toContain('assets/c.png');
+      expect(outJson).not.toContain('assets/a.svg');
+      expect(outJson).not.toContain('assets/c.svg');
       const verify = verifyBatchStatic(out);
       const screen = verify.results.get('Screen1')!;
       expect(screen.errors).toEqual([]);
@@ -1627,12 +1658,12 @@ xmlns:s="http://www.w3.org/2000/svg">
       const json = JSON.stringify({
         ui: {
           children: [
-            { styles: { backgroundImage: 'url(&quot;assets/a.png&quot;)' } },
-            { styles: { backgroundImage: '@import &quot;assets/a.png&quot;' } },
-            { styles: { backgroundImage: '@import &apos;assets/a.png&apos;' } },
-            { styles: { backgroundImage: '@import &#000039;assets/a.png&#000039;' } },
-            { styles: { backgroundImage: '@im&#112;ort "assets/a.png"' } },
-            { styles: { backgroundImage: '@import/**/"assets/a.png"' } },
+            { styles: { backgroundImage: 'url(&quot;assets/a.svg&quot;)' } },
+            { styles: { backgroundImage: '@import &quot;assets/a.svg&quot;' } },
+            { styles: { backgroundImage: '@import &apos;assets/a.svg&apos;' } },
+            { styles: { backgroundImage: '@import &#000039;assets/a.svg&#000039;' } },
+            { styles: { backgroundImage: '@im&#112;ort "assets/a.svg"' } },
+            { styles: { backgroundImage: '@import/**/"assets/a.svg"' } },
           ],
         },
       });
@@ -1643,7 +1674,7 @@ xmlns:s="http://www.w3.org/2000/svg">
         },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: png(16, 16) },
+        { name: 'Screen1/assets/a.svg', data: svg(16, 16) },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -1651,14 +1682,14 @@ xmlns:s="http://www.w3.org/2000/svg">
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
-      expect(outJson).not.toContain('assets/a.png');
+      expect(outJson).not.toContain('assets/a.svg');
       expect(outJson).not.toContain('/**/');
       expect(outJson).toContain('../_shared/assets/');
       const parsedJson = JSON.parse(outJson);
       expect(parsedJson.ui.children[4].styles.backgroundImage)
-        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"$/);
+        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.svg"$/);
       expect(parsedJson.ui.children[5].styles.backgroundImage)
-        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"$/);
+        .toMatch(/^@import "\.\.\/_shared\/assets\/[0-9a-f]{12}\.svg"$/);
       const verify = verifyBatchStatic(out);
       const screen = verify.results.get('Screen1')!;
       expect(screen.errors).toEqual([]);
@@ -3535,28 +3566,28 @@ content-hash shared assets)
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const aPng = png(10, 10);
-      const bPng = png(12, 12);
-      const raPng = png(14, 14);
-      const rbPng = png(16, 16);
+      const aSvg = svg(10, 10);
+      const bSvg = svg(12, 12);
+      const raSvg = svg(14, 14);
+      const rbSvg = svg(16, 16);
       const json = {
         local: {
-          ping: 'assets/a.png assets/b.png',
-          srcset: 'assets/a.png 1x, assets/b.png 2x',
+          ping: 'assets/a.svg assets/b.svg',
+          srcset: 'assets/a.svg 1x, assets/b.svg 2x',
         },
         remote: {
-          ping: 'https://cdn.example/pix/remote-a.png https://cdn.example/pix/remote-b.png',
-          srcset: 'https://cdn.example/pix/remote-a.png 1x, https://cdn.example/pix/remote-b.png 2x',
+          ping: 'https://cdn.example/pix/remote-a.svg https://cdn.example/pix/remote-b.svg',
+          srcset: 'https://cdn.example/pix/remote-a.svg 1x, https://cdn.example/pix/remote-b.svg 2x',
         },
       };
       writeZip(zipPath, [
         { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: JSON.stringify(json) },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: aPng },
-        { name: 'Screen1/assets/b.png', data: bPng },
-        { name: 'Screen1/assets/remote-a.png', data: raPng },
-        { name: 'Screen1/assets/remote-b.png', data: rbPng },
+        { name: 'Screen1/assets/a.svg', data: aSvg },
+        { name: 'Screen1/assets/b.svg', data: bSvg },
+        { name: 'Screen1/assets/remote-a.svg', data: raSvg },
+        { name: 'Screen1/assets/remote-b.svg', data: rbSvg },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -3564,11 +3595,11 @@ content-hash shared assets)
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
-      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(data, 'png')}`;
-      expect(outJson.local.ping).toBe(`${target(aPng)} ${target(bPng)}`);
-      expect(outJson.local.srcset).toBe(`${target(aPng)} 1x, ${target(bPng)} 2x`);
-      expect(outJson.remote.ping).toBe(`${target(raPng)} ${target(rbPng)}`);
-      expect(outJson.remote.srcset).toBe(`${target(raPng)} 1x, ${target(rbPng)} 2x`);
+      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(neutralizeSvgExternalUrls(data.toString('utf8')), 'svg')}`;
+      expect(outJson.local.ping).toBe(`${target(aSvg)} ${target(bSvg)}`);
+      expect(outJson.local.srcset).toBe(`${target(aSvg)} 1x, ${target(bSvg)} 2x`);
+      expect(outJson.remote.ping).toBe(`${target(raSvg)} ${target(rbSvg)}`);
+      expect(outJson.remote.srcset).toBe(`${target(raSvg)} 1x, ${target(rbSvg)} 2x`);
       expect(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8')).not.toContain('cdn.example');
       const verify = verifyBatchStatic(out);
       expect(verify.results.get('Screen1')!.errors).toEqual([]);
@@ -3770,20 +3801,20 @@ content-hash shared assets)
     const temp = makeTempDir('design-import-json-entity-', TEMP_BASE);
     try {
       const zipPath = join(work, 'fixture.zip');
-      const aPng = png(10, 10);
-      const bPng = png(12, 12);
+      const aSvg = svg(10, 10);
+      const bSvg = svg(12, 12);
       const json = {
         local: {
-          ping: 'assets/a.png&#32;assets/b.png',
-          srcset: 'assets/a.png&#32;1x, assets/b.png&#32;2x',
+          ping: 'assets/a.svg&#32;assets/b.svg',
+          srcset: 'assets/a.svg&#32;1x, assets/b.svg&#32;2x',
         },
       };
       writeZip(zipPath, [
         { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: JSON.stringify(json) },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: aPng },
-        { name: 'Screen1/assets/b.png', data: bPng },
+        { name: 'Screen1/assets/a.svg', data: aSvg },
+        { name: 'Screen1/assets/b.svg', data: bSvg },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -3791,9 +3822,9 @@ content-hash shared assets)
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
-      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(data, 'png')}`;
-      expect(outJson.local.ping).toBe(`${target(aPng)}&#32;${target(bPng)}`);
-      expect(outJson.local.srcset).toBe(`${target(aPng)}&#32;1x, ${target(bPng)}&#32;2x`);
+      const target = (data: Buffer) => `../_shared/assets/${sharedAssetName(neutralizeSvgExternalUrls(data.toString('utf8')), 'svg')}`;
+      expect(outJson.local.ping).toBe(`${target(aSvg)}&#32;${target(bSvg)}`);
+      expect(outJson.local.srcset).toBe(`${target(aSvg)}&#32;1x, ${target(bSvg)}&#32;2x`);
       const verify = verifyBatchStatic(out);
       expect(verify.results.get('Screen1')!.errors).toEqual([]);
       expect(verify.globalErrors).toEqual([]);
@@ -4809,13 +4840,13 @@ content-hash shared assets)
       const json = JSON.stringify({
         content: 'url(assets/missing.png) @import "assets/missing.png" image-set("assets/missing.png" 1x)',
         name: 'https://example.com/docs',
-        styles: { backgroundImage: 'url(assets/a.png)' },
+        styles: { backgroundImage: 'url(assets/a.svg)' },
       });
       writeZip(zipPath, [
         { name: 'Screen1/octo-mcp-html-export/index.html', data: '<!DOCTYPE html><html><body></body></html>' },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: json },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
-        { name: 'Screen1/assets/a.png', data: png(4, 4) },
+        { name: 'Screen1/assets/a.svg', data: svg(4, 4) },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -4825,7 +4856,7 @@ content-hash shared assets)
       const outJson = JSON.parse(readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8'));
       expect(outJson.content).toBe('url(assets/missing.png) @import "assets/missing.png" image-set("assets/missing.png" 1x)');
       expect(outJson.name).toBe('https://example.com/docs');
-      expect(outJson.styles.backgroundImage).toMatch(/url\("\.\.\/_shared\/assets\/[0-9a-f]{12}\.png"\)/);
+      expect(outJson.styles.backgroundImage).toMatch(/url\("\.\.\/_shared\/assets\/[0-9a-f]{12}\.svg"\)/);
       const verify = verifyBatchStatic(out);
       expect(verify.results.get('Screen1')!.errors).toEqual([]);
       expect(verify.globalErrors).toEqual([]);
