@@ -223,6 +223,7 @@ export function applyResolvedSourceText(
         line,
         values: { ...prev.values },
         ...(prev.stallBreakdown ? { stallBreakdown: [...prev.stallBreakdown] } : {}),
+        ...(prev.vfCallBreakdown ? { vfCallBreakdown: [...prev.vfCallBreakdown] } : {}),
       };
     }
     return { line, values: zeroValues() };

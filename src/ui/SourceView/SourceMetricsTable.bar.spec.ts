@@ -172,6 +172,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(hot.find('.pr-src-metrics__bar-label').text()).toBe('72');
     const segs = hot.findAll('.pr-src-metrics__bar-seg');
     expect(segs).toHaveLength(2);
+    expect(segs[0]!.attributes('title')).toBeTruthy();
     // Yangqi triad: Memory → #A44B32 (semantic, not sorted-index).
     expect(segs[1]!.attributes('style')).toContain('--seg-color: #A44B32');
     expect(segs[0]!.attributes('style')).toContain('--seg-hover: #EEC060');
@@ -218,6 +219,170 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     wrapper.unmount();
   });
 
+  it('PR-SOURCE-051: VFCALL stack uses sketch hues and an instructions-count tip', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+          lines: [
+            {
+              line: 1,
+              values: { vfCall: 100 },
+              vfCallBreakdown: [
+                { metric: 'retired', value: 40, percent: 40 },
+                { metric: 'frontend_bound', value: 30, percent: 30 },
+                { metric: 'backend_vec_bound', value: 20, percent: 20 },
+                { metric: 'backend_asu_bound', value: 10, percent: 10 },
+              ],
+            },
+            { line: 2, values: { vfCall: 0 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    expect(wrapper.text()).toContain('VFCALL');
+    const cell = wrapper.find('tr[data-line="1"] td[data-col="vfCall"]');
+    expect(cell.find('.pr-src-metrics__bar-label').text()).toBe('100');
+    const segs = cell.findAll('.pr-src-metrics__bar-seg');
+    expect(segs).toHaveLength(4);
+    expect(segs.every((seg) => seg.attributes('title') == null)).toBe(true);
+    expect(segs[0]!.attributes('style')).toContain('--seg-color: #7D6300');
+    expect(segs[0]!.attributes('style')).toContain('--seg-hover: #EEC060');
+    expect(segs[1]!.attributes('style')).toContain('--seg-color: #A44B32');
+    expect(segs[1]!.attributes('style')).toContain('--seg-hover: #FFB5A0');
+    expect(segs[2]!.attributes('style')).toContain('--seg-color: #6D58AB');
+    expect(segs[2]!.attributes('style')).toContain('--seg-hover: #CEBDFF');
+    expect(segs[3]!.attributes('style')).toContain('--seg-color: #006CA4');
+    expect(segs[3]!.attributes('style')).toContain('--seg-hover: #93CCFF');
+    expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-stack-bar"]').exists()).toBe(
+      false,
+    );
+
+    await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+    const tip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(tip?.getAttribute('data-tip-variant')).toBe('vf');
+    expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      'Total Instructions Count: 100',
+    );
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('Category');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    const swatches = tip?.querySelectorAll('.pr-src-metrics__tip-swatch') ?? [];
+    expect(swatches).toHaveLength(4);
+    expect((swatches[0] as HTMLElement).getAttribute('style') ?? '').toMatch(/#7D6300/i);
+    expect((swatches[3] as HTMLElement).getAttribute('style') ?? '').toMatch(/#006CA4/i);
+    const tipFills = tip?.querySelectorAll('.pr-src-metrics__bar-fill') ?? [];
+    expect(tipFills).toHaveLength(4);
+    expect(tipFills[0]!.getAttribute('style') ?? '').not.toMatch(/background:/);
+    await cell.trigger('mouseleave');
+    expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  it('PR-SOURCE-051: a positive VFCALL total below 0.005 stays visible', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+          lines: [
+            {
+              line: 1,
+              values: { vfCall: 0.0007786645902277594 },
+              vfCallBreakdown: [
+                { metric: 'retired', value: 0.00030593451656082753, percent: 39.3 },
+                { metric: 'backend_vec_bound', value: 0.00024868524600403193, percent: 31.9 },
+                { metric: 'frontend_bound', value: 0.00022404482766289992, percent: 28.8 },
+              ],
+            },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const cell = wrapper.find('tr[data-line="1"] td[data-col="vfCall"]');
+    expect(cell.find('.pr-src-metrics__bar-label').text()).toBe('0.00078');
+    expect(cell.find('[data-testid="source-metric-stack-bar"]').exists()).toBe(true);
+
+    await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+    const tip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      'Total Instructions Count: 0.00078',
+    );
+    const counts = [...(tip?.querySelectorAll('.pr-src-metrics__tip-value') ?? [])].map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(counts).toEqual(['0.00031', '0.00025', '0.00022']);
+    expect(tip?.textContent).not.toContain('0.00030593451656082753');
+    await cell.trigger('mouseleave');
+
+    wrapper.unmount();
+  });
+
+  it('darkens the count only when the hovered fill covers it', async () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'warpOccupancy', label: 'Warp Occupancy', kind: 'bar' }],
+          lines: [{ line: 1, values: { warpOccupancy: 1 } }],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const cell = wrapper.find('tr[data-line="1"] td[data-col="warpOccupancy"]');
+    const label = cell.find('.pr-src-metrics__bar-label').element as HTMLElement;
+    const fill = cell.find('.pr-src-metrics__bar-fill').element as HTMLElement;
+    const rect = (left: number, right: number): DOMRect =>
+      ({
+        left,
+        right,
+        top: 0,
+        bottom: 16,
+        width: right - left,
+        height: 16,
+        x: left,
+        y: 0,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+    label.getBoundingClientRect = () => rect(80, 110);
+
+    fill.getBoundingClientRect = () => rect(0, 120);
+    await cell.trigger('mouseenter');
+    expect(label.classList.contains('pr-src-metrics__bar-label--ink')).toBe(true);
+    expect(label.classList.contains('pr-src-metrics__bar-label--halo')).toBe(false);
+    await cell.trigger('mouseleave');
+    expect(label.classList.contains('pr-src-metrics__bar-label--ink')).toBe(false);
+
+    fill.getBoundingClientRect = () => rect(0, 40);
+    await cell.trigger('mouseenter');
+    expect(label.classList.contains('pr-src-metrics__bar-label--ink')).toBe(false);
+    expect(label.classList.contains('pr-src-metrics__bar-label--halo')).toBe(false);
+
+    fill.getBoundingClientRect = () => rect(0, 95);
+    await cell.trigger('mouseenter');
+    expect(label.classList.contains('pr-src-metrics__bar-label--halo')).toBe(true);
+    expect(label.classList.contains('pr-src-metrics__bar-label--ink')).toBe(false);
+
+    wrapper.unmount();
+  });
+
   it('clamps out-of-contract bar values so the label cannot exceed 100%', () => {
     const wrapper = mount(SourceMetricsTable, {
       props: {
@@ -238,6 +403,35 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(hot.find('td[data-col="relTime"] .pr-src-metrics__bar-fill').attributes('style')).toContain(
       'width: 100%',
     );
+
+    wrapper.unmount();
+  });
+
+  it('paints Vector Utilization as a 0..1 bar with a percent label', () => {
+    const wrapper = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [
+            { id: 'vectorUtilization', label: 'Vector Utilization', kind: 'bar' },
+          ],
+          lines: [
+            { line: 1, values: { vectorUtilization: 1 } },
+            { line: 2, values: { vectorUtilization: 0 } },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: false,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+
+    const hot = wrapper.find('tr[data-line="1"] td[data-col="vectorUtilization"]');
+    expect(hot.classes()).toContain('pr-src-metrics__bar-cell');
+    expect(hot.find('.pr-src-metrics__bar-label').text()).toBe('100%');
+    expect(hot.find('.pr-src-metrics__bar-fill').attributes('style')).toContain('width: 100%');
+    expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-bar"]').exists()).toBe(false);
 
     wrapper.unmount();
   });

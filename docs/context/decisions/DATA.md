@@ -395,12 +395,12 @@ Format and statuses: [README.md](README.md).
   1. **Gate:** Light `'sourceTab'` when non-empty `SourceInstructions.csv` **or** non-empty `AsmMetrics.csv` with `PC` + instruction text. Do **not** light from `IPCAsmMetrics`, hint CSVs, or empty ELF tables alone. Packs without those embeds stay tab-absent ([UI-37](UI.md)). *(Fixture note: committed `gelu.npu-rep` later gained demo AsmMetrics under [DATA-61](./DATA.md#data-61) / #184, so gelu now lights the tab with Source + SASS demo text — the gate rule is unchanged.)*
   2. **Assembly-only OK (shared with compute):** `SourceFiles` / `SourceLines` are optional. Missing source text uses the same missing-embed placeholder path as compute; empty `files[]` is allowed when no file identity exists. Usable SASS pane remains.
   3. **Maps:** Build from `SourceInstructions` ⟕ `DebugInfo` ⟕ `SourceFiles` ⟕ `SourceLines`; when `DebugInfo` is absent, fall back to `SourceLineMetrics.DebugInfoId` and `AsmMetrics` `(FileId, LineNum)`. `asmToSource` uses the first valid `(FileId, LineNum)` with `LineNum > 0`; `sourceToAsm` is 1:N. Unmapped clears correlation; never invent line 1. Report/launch-relative PCs only (no `object_entry_pc` conversion for UI joins).
-  4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (percent — producer 0–100 stored as 0–1 for UI percent kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall. Optional Cross-Instruction Bank Conflicts column: [DATA-61](./DATA.md#data-61).
+  4. **Metrics MVP (both panes):** `ExecutionCount` (countBar), `TickCount` (countBar, raw ticks), `RelTime` (bar, producer 0–1), `WarpOccupancy` (bar, producer fraction 0–1), `VectorUtilization` (bar — producer 0–100 stored as 0–1 for UI bar kind) from `AsmMetrics` / `SourceLineMetrics`. Preserve NULL as unavailable; numeric 0 stays 0. Do **not** invent compute Sampling Stall. Optional Cross-Instruction Bank Conflicts column: [DATA-61](./DATA.md#data-61).
   5. **Source text:** Current packs carry the complete file text in `SourceLines` (`SourceFileId,SourceLineNum,SourceLineId,SourceLine`) and render the full document with sparse metric rows; legacy 2-column packs keep the sparse mapped document. No automatic host read of absolute producer paths; optional `resolveMissingSourceFiles` may fill placeholders later ([DATA-53d](interim/DATA.md#data-53d)).
   6. **Adapter:** `adaptSourceCorrelation` → `adaptEmulateSourceCorrelation` after the compute-pack check. Attach only when `mock: false`.
   7. **Deferred (interim):** `IPCAsmMetrics` ([DATA-53b](interim/DATA.md#data-53b)), remaining richer metrics / function-BB / call stacks / charts ([DATA-53c](interim/DATA.md#data-53c)), tick→ns ([DATA-53e](interim/DATA.md#data-53e)), SASS chrome label ([UI-53a](interim/UI.md#ui-53a)). Stall sampling shipped as [DATA-64](./DATA.md#data-64) ([DATA-53a](interim/DATA.md#data-53a) superseded).
 - **Specs:** [source](../../views/source.md), [source-correlation](../../../specs/core/source-correlation.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [emulate/FORMAT](../../formats/emulate/FORMAT.md), [ADAPTERS](../../formats/ADAPTERS.md), [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md)
-- **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement). Follow-up on [#301](https://github.com/IdeFrontend/profiling-report/pull/301) (2026-12-01): count columns render as `countBar`, not `number`.
+- **Source:** npu-simulator `source_assembly_data_format.md` (feature/roofline-data); Product lock 2026-11-17 (assembly-only + MVP metrics + design+implement). Follow-up on [#301](https://github.com/IdeFrontend/profiling-report/pull/301) (2026-12-01): count columns render as `countBar`, not `number`. Follow-up (2026-12-24): `VectorUtilization` renders as `bar`, the same 0–1 percent bar as `WarpOccupancy`, so the column draws the row line.
 
 ## DATA-56
 
@@ -680,3 +680,57 @@ Format and statuses: [README.md](README.md).
   5. **Parser** overlays communication / overlap onto the existing 整体耗时 bar (`readAppCommunicationSummary` / PR-VM-026b). Jsonl `Compute Duration(us)` is the fusion-track envelope and is **not** the 计算 segment — 计算 stays the remainder of the displayed task duration so the three bar parts sum to the card total. Distinct from per-op `OpInfoSummary` `communication_time` / overlap in [`summary.jsonl`](../../formats/compute/summary.jsonl.md). Reports have no Device Id: prefer the All Devices row unless it is all-zero while a Device row has a collected duration; else the first Device row.
 - **Specs:** [`app_communication_summary.jsonl.md`](../../formats/compute/app_communication_summary.jsonl.md), [report-summary](../../views/report-summary.md), [COLLECTION_SECTIONS](../../formats/compute/COLLECTION_SECTIONS.md), [view-models](../../../specs/core/view-models.spec.md), [UI-32](./UI.md)
 - **Source:** [#365](https://github.com/IdeFrontend/profiling-report/issues/365#issuecomment-7616655180) (wk8123, 2026-12-11) producer `app_communication_summary.md`; duration-bar screenshot on the same issue; npu-compute Communication artifact tests.
+
+## DATA-69
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-69
+- **Question:** When `SourceLineMetrics` carries `VfCallRetired`, `VfCallFrontendBound`, `VfCallBackendVecBound`, and `VfCallBackendAsuBound`, does `NULL` mean the line stays blank?
+- **Decision:** When those four columns are present, `NULL` means no per-line raw VF-call counts are available for that line. It is not a numerical zero and is not filled from `VfPMUSynthViewPerSubcore`. The producer writes a `VfPMUSourceLineMetrics` row only for a line with at least one positive raw count; every other line, including SIMD body lines and SIMT lines, is `NULL`. The shared `syn_c_*` values are normalized per-subcore fractions, so they are not mixed with the raw integer counts. The viewer shows only that line's own positive values and leaves `NULL` blank. The shared mix stays the source only for a pack that omits the four columns ([UI-73](./UI.md)).
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [source](../../views/source.md), [SourceLineMetrics.csv](../../formats/emulate/SourceLineMetrics.csv.md)
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); user confirmation to store them as final decisions.
+
+## DATA-70
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-70
+- **Question:** Are the integer `VfCall*` values Vector L1 slot counts, and may a consumer rescale them before display?
+- **Decision:** `VfCallRetired`, `VfCallFrontendBound`, `VfCallBackendVecBound`, and `VfCallBackendAsuBound` are raw integer Vector L1 issue-slot counts (cycles × `IDU_WIDTH`, where `IDU_WIDTH = 6`). They are computed from raw per-VF PMU deltas, with no rounding step. They are additive raw slot counts, not percentages or normalized fractions. A consumer may rescale them for display, for example as percentages of the four-value sum on a line. This viewer shows the exported numbers as raw counts and does not rescale them. An integer prints as an integer. The hover title stays `Total Instructions Count` ([UI-73](./UI.md)).
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) PR-SOURCE-051, [SourceLineMetrics.csv](../../formats/emulate/SourceLineMetrics.csv.md)
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); user confirmation to store them as final decisions.
+
+## DATA-71
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-71
+- **Question:** Should a SIMT-only source line with `NULL` `VfCall*` stay blank?
+- **Decision:** Yes. Current PMU data maps only SIMD `VF`/`VFI` calls. `VF_SIMT` is not linked in `VfPMUExecInstructions` and has no per-line PMU values. The producer does not attribute PMU counts to body instructions, so a SIMT-only line stays `NULL` even when its executed instructions have a non-zero VF or SIMT class. When the four columns are present, the viewer leaves that line blank.
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [source](../../views/source.md)
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); user confirmation to store them as final decisions.
+
+## DATA-72
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-72
+- **Question:** Which VF-class instructions receive VFCALL counts?
+- **Decision:** No VF-class body, setup, or epilogue instruction receives VFCALL counts. The producer attaches the four raw counts only to the source line of the executed `VF`/`VFI` call instruction, through `VfPMUExecInstructions.ExecInstrId` → `ExecutedInstructions.SourceInstrAddr` → `SourceInstructions.DebugInfoId` → `DebugInfo.(SourceFileId, DebugInfoLineNum)`. A call with no debug location contributes no row. The earlier `kernel.asc:46` `RV_SMOVI` attribution came from the previous tick-weight body split and is no longer produced. The viewer shows each exported positive `VfCall*` row on its line. It does not drop a row by instruction name and does not require the line to contain a VF-class body instruction. The call-site line is usually scalar code.
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [SourceLineMetrics.csv](../../formats/emulate/SourceLineMetrics.csv.md)
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); sample `prof-ui-testing-sample_2026-12-24.npu-rep` places the only populated row on `kernel_operator_vec_binary_scalar_impl.h` line 51; user confirmation to store them as final decisions.
+
+## DATA-73
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-73
+- **Question:** Must the per-line VFCALL integers reconstruct the call totals, and is an all-zero line omitted or stored as zeros?
+- **Decision:** There is no tick-weight split and no per-line rounding. Each `VfCall*` value is the exact sum of integer raw per-VF counts for the mapped `VF`/`VFI` calls on that line. Summing the per-line values reconstructs the raw counts of every mapped call that has a debug location. A line is written only when at least one of the four values is positive. A line whose four values would all be zero is omitted and is therefore `NULL`, never stored as four zeros. The viewer displays the exported integers, does not re-round or redistribute them, and keeps a missing or zero total blank.
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) PR-SOURCE-051
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); user confirmation to store them as final decisions.
+
+## DATA-74
+
+- **Resolved:** 2026-12-24
+- **Was:** [docs/context/questions/DATA.md](../questions/DATA.md) DATA-74
+- **Question:** Are the four `SourceLineMetrics` `VfCall*` integers sums over cores and calls for that `(FileId, LineNum)`?
+- **Decision:** Yes. Each `(FileId, LineNum)` value is the sum over all cores and subcores and over all mapped `VF`/`VFI` executions whose call instruction maps to that source line. The values are not averaged, normalized, or divided by core count. `SourceLineMetrics` has no per-core dimension. A per-core split has to come from separate per-execution or per-core tables. The viewer uses the exported per-line numbers as the line values and does not average or rescale them.
+- **Specs:** [source-correlation](../../../specs/core/source-correlation.spec.md) PR-SRC-026, [SourceLineMetrics.csv](../../formats/emulate/SourceLineMetrics.csv.md)
+- **Source:** Producer answers on [asc-vscode-draft#16](https://github.com/IdeFrontend/asc-vscode-draft/issues/16) (npu-simulator PR #167, `bd8d0e9`, 2026-12-24); user confirmation to store them as final decisions.

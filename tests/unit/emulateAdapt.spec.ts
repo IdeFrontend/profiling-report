@@ -1456,6 +1456,35 @@ describe('npu-rep / loadReportSource profile routing', () => {
       (l) => (l.values.simdStallSampling as number) > 0,
     );
     expect(stallHot?.stallBreakdown?.length).toBeGreaterThan(1);
+    // UI-73: each VF-class source line carries its own L1 counts. Line 22 stays empty.
+    const sourceFile = adapted.reportModel.sourceCorrelation?.files[0];
+    expect(sourceFile?.metricsColumns.at(-1)).toMatchObject({
+      id: 'vfCall',
+      label: 'VFCALL',
+      kind: 'stackBar',
+    });
+    expect(
+      adapted.reportModel.sourceCorrelation?.assembly.metricsColumns.some((c) => c.id === 'vfCall'),
+    ).toBe(false);
+    expect(adapted.reportModel.sourceCorrelation?.navigateBy).toContain('vfCall');
+    const vfRows = sourceFile?.lines.filter((l) => typeof l.values.vfCall === 'number') ?? [];
+    expect(vfRows.length).toBe(35);
+    const shapes = vfRows.map((l) =>
+      (l.vfCallBreakdown ?? []).map((r) => `${r.metric}:${r.percent.toFixed(1)}`).join(','),
+    );
+    expect(new Set(shapes).size).toBe(vfRows.length);
+    const line20 = sourceFile?.lines.find((l) => l.line === 20);
+    expect(line20?.values.vfCall).toBe(66);
+    expect(line20?.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['retired', 45],
+      ['frontend_bound', 11],
+      ['backend_vec_bound', 7],
+      ['backend_asu_bound', 3],
+    ]);
+    const line21 = sourceFile?.lines.find((l) => l.line === 21);
+    expect(line21?.values.vfCall).toBe(125);
+    expect(line21?.vfCallBreakdown?.[0]?.metric).toBe('frontend_bound');
+    expect(sourceFile?.lines.find((l) => l.line === 22)?.values.vfCall).toBeUndefined();
 
     // M4 performance-hints join: 25 instruction + 20 source-line + 8 kernel.
     expect(adapted.reportModel.performanceHints).toBeDefined();

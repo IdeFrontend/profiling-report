@@ -112,7 +112,7 @@ describe('adaptEmulateSourceCorrelation', () => {
       ['tickCount', 'countBar'],
       ['relTime', 'bar'],
       ['warpOccupancy', 'bar'],
-      ['vectorUtilization', 'percent'],
+      ['vectorUtilization', 'bar'],
     ]);
   });
 
@@ -661,5 +661,248 @@ describe('adaptEmulateSourceCorrelation', () => {
     const line5 = model.files[0]!.lines.find((l) => l.line === 5)!;
     expect(line5.values.simdStallSampling).toBe(2);
     expect(line5.stallBreakdown?.[0]).toMatchObject({ metric: 'Sync', value: 2 });
+  });
+
+  const synthView = [
+    'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue',
+    '1,2,1,retired,,,1,40',
+    '1,2,2,frontend_bound,,,1,30',
+    '1,2,3,backend_vec_bound,,,1,20',
+    '1,2,4,backend_asu_bound,,,1,10',
+    '1,2,5,child,2,frontend_bound,2,5',
+    '1,1,9,retired,,,1,999',
+    '2,2,1,retired,,,1,60',
+  ].join('\n');
+
+  it('PR-SRC-026: VFCALL column on VF-class source lines only', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(synthView);
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,0,3',
+        '2,4,0,0',
+      ].join('\n'),
+    );
+    const model = adaptEmulateSourceCorrelation(payloads)!;
+    const file = model.files[0]!;
+    expect(file.metricsColumns.at(-1)).toMatchObject({
+      id: 'vfCall',
+      label: 'VFCALL',
+      kind: 'stackBar',
+    });
+    expect(model.assembly.metricsColumns.some((c) => c.id === 'vfCall')).toBe(false);
+    expect(model.navigateBy).toContain('vfCall');
+    // Two AIV cores average retired 40 and 60 → 50; L1 sum 50+30+20+10 = 110.
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(110);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['retired', 50],
+      ['frontend_bound', 30],
+      ['backend_vec_bound', 20],
+      ['backend_asu_bound', 10],
+    ]);
+    expect(line3.stallBreakdown).toBeUndefined();
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBeUndefined();
+    expect(line5.vfCallBreakdown).toBeUndefined();
+  });
+
+  it('PR-SRC-026: per-line VFCALL counts replace the shared mix', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(synthView);
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,1,0',
+        '2,4,2,0',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,VfCallRetired,VfCallFrontendBound,VfCallBackendVecBound,VfCallBackendAsuBound',
+        '7,3,10,100,0.5,0.25,80,9,40,6,2',
+        '7,5,0,,,0,,,,,',
+      ].join('\n'),
+    );
+    const file = adaptEmulateSourceCorrelation(payloads)!.files[0]!;
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(57);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['frontend_bound', 40],
+      ['retired', 9],
+      ['backend_vec_bound', 6],
+      ['backend_asu_bound', 2],
+    ]);
+    // Columns are present, so a VF-class line with empty VfCall cells stays blank (DATA-69).
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBeUndefined();
+    expect(line5.vfCallBreakdown).toBeUndefined();
+  });
+
+  it('PR-SRC-026: omits VFCALL without synth rows or without a VF-class instruction', () => {
+    const classOnly = fullElfPayloads();
+    classOnly['ExecutedInstructions.csv'] = enc(
+      'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass\n1,0,2,0\n',
+    );
+    expect(
+      adaptEmulateSourceCorrelation(classOnly)!.files[0]!.metricsColumns.some((c) => c.id === 'vfCall'),
+    ).toBe(false);
+
+    const synthOnly = fullElfPayloads();
+    synthOnly['VfPMUSynthViewPerSubcore.csv'] = enc(synthView);
+    synthOnly['ExecutedInstructions.csv'] = enc(
+      'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass\n1,0,0,0\n',
+    );
+    expect(
+      adaptEmulateSourceCorrelation(synthOnly)!.files[0]!.metricsColumns.some((c) => c.id === 'vfCall'),
+    ).toBe(false);
+  });
+
+  it('PR-SRC-026: non-Vector view falls through to Types + Values', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
+      [
+        'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthLevel,SynthValue',
+        '1,1,1,retired,,1,999',
+      ].join('\n'),
+    );
+    payloads['VfPMUSynthTypes.csv'] = enc(
+      ['SynthId,SynthName,SynthParentId,SynthLevel', '1,retired,,1', '2,frontend_bound,,1'].join('\n'),
+    );
+    payloads['VfPMUSynthValuesPerSubcore.csv'] = enc(
+      ['CoreId,CoreTypeId,SynthId,SynthValue', '1,3,1,70', '1,3,2,30'].join('\n'),
+    );
+    payloads['ExecutedInstructions.csv'] = enc(
+      'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass\n1,0,1,0\n',
+    );
+    const line3 = adaptEmulateSourceCorrelation(payloads)!.files[0]!.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(100);
+    expect(line3.vfCallBreakdown?.map((r) => r.metric)).toEqual(['retired', 'frontend_bound']);
+  });
+
+  it('PR-SRC-026: producer syn_c L1 names map to the short labels', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
+      [
+        'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue',
+        '1,2,1,syn_c_retired,,,1,0.4',
+        '1,2,2,syn_c_frontend_bound,,,1,0.3',
+        '1,2,3,syn_c_backend_vec_bound,,,1,0.2',
+        '1,2,4,syn_c_backend_asu_bound,,,1,0.1',
+        '1,2,5,syn_c_backend_vec_bound_pct,,,0,40',
+        '2,2,1,syn_c_retired,,,1,0.6',
+      ].join('\n'),
+    );
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,1,0',
+        '2,4,2,0',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,VfCallRetired,VfCallFrontendBound,VfCallBackendVecBound,VfCallBackendAsuBound',
+        '7,3,10,100,0.5,0.25,80,0.0003,0.0002,0.00025,0',
+        '7,5,0,,,0,,,,,',
+      ].join('\n'),
+    );
+    const file = adaptEmulateSourceCorrelation(payloads)!.files[0]!;
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBeCloseTo(0.00075);
+    expect(line3.vfCallBreakdown?.map((r) => r.metric)).toEqual([
+      'retired',
+      'backend_vec_bound',
+      'frontend_bound',
+    ]);
+    expect(line3.vfCallBreakdown?.map((r) => r.value)).toEqual([0.0003, 0.00025, 0.0002]);
+    // Columns are present, so the VF-class line with empty cells stays blank (DATA-69).
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBeUndefined();
+    expect(line5.vfCallBreakdown).toBeUndefined();
+  });
+
+  it('PR-SRC-026: integer VfCall columns leave NULL SIMT lines blank (DATA-71)', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
+      [
+        'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue',
+        '1,2,1,syn_c_retired,,,1,0.46',
+        '1,2,2,syn_c_frontend_bound,,,1,0.34',
+        '1,2,3,syn_c_backend_vec_bound,,,1,0.19',
+        '1,2,4,syn_c_backend_asu_bound,,,1,0',
+      ].join('\n'),
+    );
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,2,2',
+        '2,4,1,4',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,VfCallRetired,VfCallFrontendBound,VfCallBackendVecBound,VfCallBackendAsuBound',
+        '7,3,10,100,0.5,0.25,80,,,,',
+        '7,5,4,40,0.2,0.25,80,1,0,0,0',
+      ].join('\n'),
+    );
+    const file = adaptEmulateSourceCorrelation(payloads)!.files[0]!;
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBeUndefined();
+    expect(line3.vfCallBreakdown).toBeUndefined();
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBe(1);
+    expect(line5.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([['retired', 1]]);
+  });
+
+  it('PR-SRC-026: exported VFCALL counts stay on the call line (DATA-72 / DATA-73)', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(synthView);
+    payloads['ExecutedInstructions.csv'] = enc(
+      [
+        'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass',
+        '1,0,0,0',
+        '2,4,1,0',
+      ].join('\n'),
+    );
+    payloads['SourceLineMetrics.csv'] = enc(
+      [
+        'FileId,LineNum,ExecutionCount,TickCount,RelTime,WarpOccupancy,VectorUtilization,VfCallRetired,VfCallFrontendBound,VfCallBackendVecBound,VfCallBackendAsuBound',
+        '7,3,10,100,0.5,0.25,80,2068,1538,864,0',
+        '7,5,0,,,0,0,0,0,0',
+      ].join('\n'),
+    );
+    const file = adaptEmulateSourceCorrelation(payloads)!.files[0]!;
+    const line3 = file.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(4470);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([
+      ['retired', 2068],
+      ['frontend_bound', 1538],
+      ['backend_vec_bound', 864],
+    ]);
+    const line5 = file.lines.find((l) => l.line === 5)!;
+    expect(line5.values.vfCall).toBeUndefined();
+    expect(line5.vfCallBreakdown).toBeUndefined();
+  });
+
+  it('PR-SRC-026: a level-2 child is not a VFCALL segment', () => {
+    const payloads = fullElfPayloads();
+    payloads['VfPMUSynthViewPerSubcore.csv'] = enc(
+      [
+        'CoreId,CoreTypeId,SynthId,SynthName,SynthParentId,SynthParentName,SynthLevel,SynthValue',
+        '1,2,1,retired,,,1,40',
+        '1,2,2,retired,99,missing,2,999',
+        '1,2,3,frontend_bound,4,backend,2,70',
+        '1,2,4,backend_vec_bound,3,frontend,2,80',
+      ].join('\n'),
+    );
+    payloads['ExecutedInstructions.csv'] = enc(
+      'ExecInstrId,SourceInstrAddr,ExecInstrVfClass,ExecInstrVfSimtClass\n1,0,1,0\n',
+    );
+    const line3 = adaptEmulateSourceCorrelation(payloads)!.files[0]!.lines.find((l) => l.line === 3)!;
+    expect(line3.values.vfCall).toBe(40);
+    expect(line3.vfCallBreakdown?.map((r) => [r.metric, r.value])).toEqual([['retired', 40]]);
   });
 });

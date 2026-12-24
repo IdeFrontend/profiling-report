@@ -40,6 +40,12 @@ describe('SourceMetricsTable 1130 metric bars', () => {
     expect(fill).toContain('background: var(--pr-src-bar-fill, #3f64ae)');
     expect(fill).not.toContain('gradient');
     expect(fill).toContain('border-radius: 4px 0 0 4px');
+    expect(ruleBody('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-fill')).toContain(
+      'background: #93ccff',
+    );
+    expect(src).not.toContain('.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-label');
+    expect(ruleBody('.pr-src-metrics__bar-label--ink')).toContain('color: #1a1a1a');
+    expect(ruleBody('.pr-src-metrics__bar-label--halo')).toContain('text-shadow:');
 
     const bar = ruleBody('.pr-src-metrics__bar');
     expect(bar).not.toContain('gap:');

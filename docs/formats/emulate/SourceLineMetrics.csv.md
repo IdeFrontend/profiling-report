@@ -47,3 +47,7 @@
 | `InstrFetchStall` | `(unspecified)` | Stall cycles or stall-related counter. *inferred* |
 | `PipeActive` | `(unspecified)` | Queue or pipe related field. *inferred* |
 | `SIMDStallsJson` | `TEXT` | Stall cycles or stall-related counter. *inferred* |
+| `VfCallRetired` | `INTEGER` or `REAL` | Optional per-line Vector L1 value for the source VFCALL `retired` segment. Current producer exports are raw integer issue-slot counts on the `VF`/`VFI` call line; older drafts may be fractional. When these columns are present, a positive value is the line count and `NULL` stays blank ([DATA-69](../../context/decisions/DATA.md), [DATA-70](../../context/decisions/DATA.md), [DATA-72](../../context/decisions/DATA.md)). |
+| `VfCallFrontendBound` | `INTEGER` or `REAL` | Optional per-line Vector L1 value for `frontend_bound`. Same rule as `VfCallRetired`. |
+| `VfCallBackendVecBound` | `INTEGER` or `REAL` | Optional per-line Vector L1 value for `backend_vec_bound`. Same rule as `VfCallRetired`. |
+| `VfCallBackendAsuBound` | `INTEGER` or `REAL` | Optional per-line Vector L1 value for `backend_asu_bound`. Same rule as `VfCallRetired`. |

@@ -571,7 +571,8 @@ export interface SourceMetricsColumn {
   /**
    * `countBar`: absolute count with max-relative fill.
    * `stackBar`: absolute count with max-relative stacked fills (one color per
-   *   `stallBreakdown` reason — emulate SIMD Stall Sampling).
+   *   `stallBreakdown` reason — emulate SIMD Stall Sampling — or per
+   *   `vfCallBreakdown` L1 node — source VFCALL).
    * `bar`: 0..1 fraction shown as % (e.g. RelTime, Warp Occupancy).
    */
   kind: 'number' | 'percent' | 'bar' | 'countBar' | 'stackBar' | 'text';
@@ -588,6 +589,13 @@ export interface SourceLineMetrics {
   line: number;
   values: Record<string, number | string | null>;
   stallBreakdown?: SourceStallBreakdown[];
+  /**
+   * Per-line VF Top-down L1 mix. When `SourceLineMetrics` carries `VfCall*`
+   * columns, only that row's positive values are used (DATA-69). Packs
+   * without those columns use the shared `VfPMUSynthViewPerSubcore` mix.
+   * Not stall reasons.
+   */
+  vfCallBreakdown?: SourceStallBreakdown[];
 }
 
 /** One pack-recorded source line that disagrees with the local file text. */

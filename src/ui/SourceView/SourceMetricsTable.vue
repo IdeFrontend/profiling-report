@@ -16,7 +16,7 @@ import {
   SOURCE_COL_WIDTH_MIN,
   startSourceColBoundaryResize,
 } from './sourceColumnResize';
-import { colorForStallReason, hoverColorForStall } from './simdStallColors';
+import { colorForStallReason, colorForVfCallSegment, hoverColorForStall } from './simdStallColors';
 
 /** Above this, mount only the viewport window (large emulate asm / sparse source). */
 const VIRTUALIZE_AFTER = 300;
@@ -108,8 +108,10 @@ const tip = ref<{
   x: number;
   y: number;
   title: string;
-  /** SIMD gets 1230 tip chrome; compute Sampling Stall keeps the pre-#379 card. */
-  variant: 'simd' | 'compute';
+  /** SIMD and VFCALL share the 1230 tip card; compute Sampling Stall keeps the pre-#379 card. */
+  variant: 'simd' | 'compute' | 'vf';
+  /** VFCALL title splits the dim label and the count (`Total Instructions Count:` / `100`). */
+  titleValue?: string;
   /** Metric swatch only (1230 SIMD); tip % bars stay the shared blue fill. */
   rows: (SourceStallBreakdown & { swatchColor?: string })[];
 } | null>(null);
@@ -385,6 +387,35 @@ const stallReasonPalette = computed(() => {
   return [...set].sort((a, b) => a.localeCompare(b));
 });
 
+/** Sorted VFCALL segment names, used only past the four sketch hues. */
+const vfReasonPalette = computed(() => {
+  const set = new Set<string>();
+  for (const row of props.file.lines) {
+    for (const r of row.vfCallBreakdown ?? []) set.add(r.metric);
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+});
+
+function breakdownFor(row: SourceLineMetrics | null, colId: string): SourceStallBreakdown[] {
+  if (!row) return [];
+  if (colId === 'vfCall') return row.vfCallBreakdown ?? [];
+  return row.stallBreakdown ?? [];
+}
+
+function formatCount(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
+/** VFCALL keeps the 2-decimal form unless that would hide a positive fraction. */
+function formatVfCallCount(n: number): string {
+  if (Number.isInteger(n)) return String(n);
+  const rounded = Math.round(n * 100) / 100;
+  if (rounded !== 0) return String(rounded);
+  if (n === 0) return '0';
+  const digits = Math.max(2, Math.ceil(-Math.log10(Math.abs(n))) + 1);
+  return String(Number(n.toFixed(digits)));
+}
+
 function isBarKind(kind: string): boolean {
   return kind === 'bar' || kind === 'countBar' || kind === 'stackBar';
 }
@@ -549,7 +580,7 @@ function cellText(row: SourceLineMetrics | null, colId: string): string {
     if (col?.kind === 'percent' || col?.kind === 'bar') {
       return `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%`;
     }
-    return String(Math.round(v * 100) / 100);
+    return colId === 'vfCall' ? formatVfCallCount(v) : String(Math.round(v * 100) / 100);
   }
   return String(v);
 }
@@ -588,14 +619,19 @@ function stackSegments(
   row: SourceLineMetrics | null,
   colId: string,
 ): { metric: string; widthPct: number; color: string; hoverColor: string }[] {
-  if (!row?.stallBreakdown?.length) return [];
+  const parts = breakdownFor(row, colId);
+  if (!parts.length) return [];
   const totalWidth = barWidth(row, colId);
   if (totalWidth <= 0) return [];
-  const sum = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
+  const sum = parts.reduce((s, r) => s + r.value, 0);
   if (sum <= 0) return [];
   const reasons = stallReasonPalette.value;
-  return row.stallBreakdown.map((r) => {
-    const color = colorForStallReason(r.metric, reasons);
+  const vfReasons = vfReasonPalette.value;
+  return parts.map((r, i) => {
+    const color =
+      colId === 'vfCall'
+        ? colorForVfCallSegment(i, r.metric, vfReasons)
+        : colorForStallReason(r.metric, reasons);
     return {
       metric: r.metric,
       widthPct: (r.value / sum) * totalWidth,
@@ -606,32 +642,91 @@ function stackSegments(
 }
 
 function showsStallTip(colId: string, row: SourceLineMetrics | null): boolean {
+  if (colId === 'vfCall') return breakdownFor(row, colId).length > 0;
   return !!row?.stallBreakdown?.length && (colId === 'samplingStall' || colId === 'simdStallSampling');
 }
 
 function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: string) {
-  if (!row?.stallBreakdown?.length) return;
-  const total = row.stallBreakdown.reduce((s, r) => s + r.value, 0);
+  const parts = colId === 'vfCall' ? breakdownFor(row, colId) : (row?.stallBreakdown ?? []);
+  if (!parts.length) return;
+  const total = parts.reduce((s, r) => s + r.value, 0);
   const el = e.currentTarget instanceof HTMLElement ? e.currentTarget : null;
   const box = el?.getBoundingClientRect();
-  // 1230: SIMD tip shows reason swatches + Count; compute keeps Value / old card chrome.
-  const isSimd = colId === 'simdStallSampling';
+  // 1230: SIMD and VFCALL tips show swatches + Count + blue % bars.
+  // Compute Sampling Stall keeps Value and the pre-#379 card.
+  const variant = colId === 'vfCall' ? 'vf' : colId === 'simdStallSampling' ? 'simd' : 'compute';
   const palette = stallReasonPalette.value;
+  const vfReasons = vfReasonPalette.value;
+  const shown = row?.values[colId];
+  const titleTotal = typeof shown === 'number' ? shown : total;
+  const titleValue = colId === 'vfCall' ? formatVfCallCount(titleTotal) : formatCount(titleTotal);
   // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
-    title: `Total Sample Count: ${total}`,
-    variant: isSimd ? 'simd' : 'compute',
-    rows: row.stallBreakdown.map((r) => ({
+    title:
+      variant === 'vf'
+        ? `Total Instructions Count: ${titleValue}`
+        : `Total Sample Count: ${total}`,
+    ...(variant === 'vf' ? { titleValue } : {}),
+    variant,
+    rows: parts.map((r, i) => ({
       ...r,
-      ...(isSimd ? { swatchColor: colorForStallReason(r.metric, palette) } : {}),
+      ...(variant === 'simd'
+        ? { swatchColor: colorForStallReason(r.metric, palette) }
+        : variant === 'vf'
+          ? { swatchColor: colorForVfCallSegment(i, r.metric, vfReasons) }
+          : {}),
     })),
   };
 }
 
 function onStallLeave() {
   tip.value = null;
+}
+
+/** Hovered bar whose fill meets the count. `ink` = fill covers the label; `halo` = partial. */
+const hoverLabel = ref<{ key: string; mode: 'ink' | 'halo' } | null>(null);
+
+function barLabelKey(line: number | null, colId: string): string {
+  return `${line ?? ''}:${colId}`;
+}
+
+function onMetricCellEnter(
+  e: MouseEvent,
+  line: number | null,
+  metrics: SourceLineMetrics | null,
+  colId: string,
+) {
+  hoverLabel.value = null;
+  const cell = e.currentTarget;
+  if (cell instanceof HTMLElement) {
+    const label = cell.querySelector('.pr-src-metrics__bar-label');
+    const fills = cell.querySelectorAll('.pr-src-metrics__bar-fill, .pr-src-metrics__bar-seg');
+    if (label instanceof HTMLElement && fills.length > 0) {
+      let right = -Infinity;
+      fills.forEach((el) => {
+        right = Math.max(right, el.getBoundingClientRect().right);
+      });
+      const box = label.getBoundingClientRect();
+      if (right > box.left) {
+        hoverLabel.value = {
+          key: barLabelKey(line, colId),
+          mode: right >= box.right ? 'ink' : 'halo',
+        };
+      }
+    }
+  }
+  if (showsStallTip(colId, metrics)) onStallEnter(e, metrics, colId);
+}
+
+function onMetricCellLeave(metrics: SourceLineMetrics | null, colId: string) {
+  hoverLabel.value = null;
+  if (showsStallTip(colId, metrics)) onStallLeave();
+}
+
+function labelHoverClass(line: number | null, colId: string, mode: 'ink' | 'halo'): boolean {
+  return hoverLabel.value?.key === barLabelKey(line, colId) && hoverLabel.value.mode === mode;
 }
 
 const styleVars = computed(() => {
@@ -797,8 +892,8 @@ const styleVars = computed(() => {
                 },
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
               ]"
-              @mouseenter="showsStallTip(col.id, row.metrics) ? onStallEnter($event, row.metrics, col.id) : undefined"
-              @mouseleave="showsStallTip(col.id, row.metrics) ? onStallLeave() : undefined"
+              @mouseenter="onMetricCellEnter($event, row.line, row.metrics, col.id)"
+              @mouseleave="onMetricCellLeave(row.metrics, col.id)"
             >
               <template v-if="row.line == null" />
               <template v-else-if="col.kind === 'stackBar'">
@@ -813,7 +908,7 @@ const styleVars = computed(() => {
                       v-for="seg in stackSegments(row.metrics, col.id)"
                       :key="seg.metric"
                       class="pr-src-metrics__bar-seg"
-                      :title="seg.metric"
+                      :title="col.id === 'vfCall' ? undefined : seg.metric"
                       :style="{
                         width: `${seg.widthPct}%`,
                         '--seg-color': seg.color,
@@ -821,7 +916,13 @@ const styleVars = computed(() => {
                       }"
                     />
                   </span>
-                  <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
+                  <span
+                    class="pr-src-metrics__bar-label"
+                    :class="{
+                      'pr-src-metrics__bar-label--ink': labelHoverClass(row.line, col.id, 'ink'),
+                      'pr-src-metrics__bar-label--halo': labelHoverClass(row.line, col.id, 'halo'),
+                    }"
+                  >{{ cellText(row.metrics, col.id) }}</span>
                 </span>
               </template>
               <template v-else-if="isBarKind(col.kind)">
@@ -837,7 +938,13 @@ const styleVars = computed(() => {
                       :style="{ width: `${barWidth(row.metrics, col.id)}%` }"
                     />
                   </span>
-                  <span class="pr-src-metrics__bar-label">{{ cellText(row.metrics, col.id) }}</span>
+                  <span
+                    class="pr-src-metrics__bar-label"
+                    :class="{
+                      'pr-src-metrics__bar-label--ink': labelHoverClass(row.line, col.id, 'ink'),
+                      'pr-src-metrics__bar-label--halo': labelHoverClass(row.line, col.id, 'halo'),
+                    }"
+                  >{{ cellText(row.metrics, col.id) }}</span>
                 </span>
               </template>
               <template v-else-if="col.id === 'assembly'">
@@ -878,23 +985,29 @@ const styleVars = computed(() => {
       <div
         v-if="tip"
         class="pr-src-metrics__tip"
-        :class="{ 'pr-src-metrics__tip--simd': tip.variant === 'simd' }"
+        :class="{ 'pr-src-metrics__tip--simd': tip.variant === 'simd' || tip.variant === 'vf' }"
         data-testid="stall-tooltip"
         :data-tip-variant="tip.variant"
         role="tooltip"
         :style="tipStyle"
       >
         <div class="pr-src-metrics__tip-title">
-          {{ tip.title }}
+          <template v-if="tip.variant === 'vf'">
+            <span class="pr-src-metrics__tip-title-label">Total Instructions Count:</span>
+            <span>{{ ' ' }}{{ tip.titleValue }}</span>
+          </template>
+          <template v-else>
+            {{ tip.title }}
+          </template>
         </div>
         <table class="pr-src-metrics__tip-table">
           <thead>
             <tr>
               <th class="pr-src-metrics__tip-th-metric">
-                Metric
+                {{ tip.variant === 'vf' ? 'Category' : 'Metric' }}
               </th>
               <th class="pr-src-metrics__tip-th-value">
-                {{ tip.variant === 'simd' ? 'Count' : 'Value' }}
+                {{ tip.variant === 'compute' ? 'Value' : 'Count' }}
               </th>
               <th class="pr-src-metrics__tip-th-pct">
                 Percentage
@@ -916,7 +1029,7 @@ const styleVars = computed(() => {
                 {{ r.metric }}
               </td>
               <td class="pr-src-metrics__tip-value">
-                {{ r.value }}
+                {{ tip.variant === 'vf' ? formatVfCallCount(r.value) : r.value }}
               </td>
               <td class="pr-src-metrics__tip-pct">
                 <!-- 1230: tip % bars stay shared blue; reason hue is the metric swatch. -->
@@ -1194,6 +1307,12 @@ const styleVars = computed(() => {
   flex: 0 0 auto;
 }
 
+/* Same cell hover as the VFCALL stack: the blue metric bars lift to the sketch's light blue.
+   Tip % bars reuse this fill but sit outside a bar cell, so they stay #3f64ae. */
+.pr-src-metrics__bar-cell:hover .pr-src-metrics__bar-fill {
+  background: #93ccff;
+}
+
 .pr-src-metrics__bar-seg {
   display: block;
   height: 100%;
@@ -1214,6 +1333,18 @@ const styleVars = computed(() => {
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+/* A fill that covers the count needs dark ink. A fill that only clips it keeps
+   the light ink and a dark halo, so the uncovered half stays readable. */
+.pr-src-metrics__bar-label--ink {
+  color: #1a1a1a;
+}
+
+.pr-src-metrics__bar-label--halo {
+  text-shadow:
+    0 0 2px #111,
+    0 0 3px #111;
 }
 
 .pr-src-metrics__row--current td {
@@ -1439,6 +1570,10 @@ tr:hover td {
 .pr-src-metrics__tip--simd .pr-src-metrics__tip-title {
   font-weight: 400;
   color: var(--pr-text, #e6e6e6);
+}
+
+.pr-src-metrics__tip-title-label {
+  color: #b3b3b3;
 }
 
 .pr-src-metrics__tip-table {
