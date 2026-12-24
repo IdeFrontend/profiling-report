@@ -3316,6 +3316,7 @@ describe('SourceView', () => {
     });
     await flushPromises();
     const banner = wrapper.get('[data-testid="source-incomplete-banner"]');
+    expect(banner.element.closest('.pr-sudu-pane')).not.toBeNull();
     expect(banner.text()).toContain('当前源码文件不完整');
     expect(banner.get('[data-testid="source-incomplete-import"]').text()).toBe('导入源码');
     expect(banner.find('[data-testid="source-incomplete-dismiss"]').exists()).toBe(false);
@@ -3393,7 +3394,7 @@ describe('SourceView', () => {
     const src = (await import('./SourceView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*position:\s*absolute/);
     expect(src).toMatch(
-      /\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 9px\)/,
     );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*height:\s*26px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*padding:\s*3px 4px/);
@@ -3490,7 +3491,7 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*gap:\s*12px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-message\s*\{[^}]*gap:\s*4px/);
     expect(src).toMatch(
-      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 9px\)/,
     );
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*height:\s*16px/);

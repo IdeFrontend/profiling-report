@@ -1091,6 +1091,44 @@ onBeforeUnmount(() => {
                 </svg>
               </button>
             </div>
+            <div
+              v-if="showIncompleteSourceBanner"
+              class="pr-source-view__incomplete-banner"
+              data-testid="source-incomplete-banner"
+              role="status"
+            >
+              <div class="pr-source-view__incomplete-lead">
+                <span class="pr-source-view__incomplete-message">
+                  <img
+                    :src="incompleteIcon"
+                    alt=""
+                    class="pr-source-view__incomplete-icon"
+                  />
+                  <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
+                </span>
+                <button
+                  v-if="workspacePickable"
+                  type="button"
+                  class="pr-source-view__incomplete-action"
+                  data-testid="source-incomplete-import"
+                  @click="emit('pick-workspace')"
+                >{{ t('sourceImport', locale) }}</button>
+              </div>
+              <button
+                type="button"
+                class="pr-source-view__incomplete-close"
+                data-testid="source-incomplete-close"
+                :aria-label="t('sourceIncompleteClose', locale)"
+                :title="t('sourceIncompleteClose', locale)"
+                @click="dismissIncompleteSourceBanner"
+              >
+                <img
+                  :src="incompleteCloseIcon"
+                  alt=""
+                  class="pr-source-view__incomplete-icon"
+                />
+              </button>
+            </div>
           </template>
         </SuduCodePane>
         <div
@@ -1115,44 +1153,6 @@ onBeforeUnmount(() => {
             :aria-label="t('sourceWorkspacePick', locale)"
             @click="emit('pick-workspace')"
           >{{ t('sourceImport', locale) }}</button>{{ t('sourceImportHintAfter', locale) }}</span>
-        </div>
-        <div
-          v-if="showIncompleteSourceBanner"
-          class="pr-source-view__incomplete-banner"
-          data-testid="source-incomplete-banner"
-          role="status"
-        >
-          <div class="pr-source-view__incomplete-lead">
-            <span class="pr-source-view__incomplete-message">
-              <img
-                :src="incompleteIcon"
-                alt=""
-                class="pr-source-view__incomplete-icon"
-              />
-              <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
-            </span>
-            <button
-              v-if="workspacePickable"
-              type="button"
-              class="pr-source-view__incomplete-action"
-              data-testid="source-incomplete-import"
-              @click="emit('pick-workspace')"
-            >{{ t('sourceImport', locale) }}</button>
-          </div>
-          <button
-            type="button"
-            class="pr-source-view__incomplete-close"
-            data-testid="source-incomplete-close"
-            :aria-label="t('sourceIncompleteClose', locale)"
-            :title="t('sourceIncompleteClose', locale)"
-            @click="dismissIncompleteSourceBanner"
-          >
-            <img
-              :src="incompleteCloseIcon"
-              alt=""
-              class="pr-source-view__incomplete-icon"
-            />
-          </button>
         </div>
       </div>
       <div
@@ -1472,7 +1472,7 @@ onBeforeUnmount(() => {
 
 .pr-source-view__mismatch-banner {
   position: absolute;
-  top: calc(var(--pr-src-row-h, 20px) + 8px);
+  top: calc(var(--pr-src-row-h, 20px) + 9px);
   left: 50%;
   z-index: 4;
   display: flex;
@@ -1549,7 +1549,7 @@ onBeforeUnmount(() => {
 
 .pr-source-view__incomplete-banner {
   position: absolute;
-  top: calc(var(--pr-src-row-h, 20px) + 8px);
+  top: calc(var(--pr-src-row-h, 20px) + 9px);
   left: 50%;
   z-index: 4;
   display: flex;
