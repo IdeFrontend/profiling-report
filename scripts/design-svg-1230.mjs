@@ -59,7 +59,11 @@ const px = (value) => {
 function xmlEscape(value) {
   return String(value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+function xmlEscapeText(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\]\]>/g, ']]&gt;');
 }
 
 export function parseColor(raw) {
@@ -689,8 +693,11 @@ function hasUnsafeSvgAttrValue(name, rawValue) {
   return hasNonFragmentSvgUrl(decoded);
 }
 
+const XML_QNAME_RE = /^[\p{L}_][\p{L}\p{N}\p{M}_.\u00b7-]*(?::[\p{L}_][\p{L}\p{N}\p{M}_.\u00b7-]*)?$/u;
+
 function parseSvgTagAttributes(rawTag, start) {
   const attrs = [];
+  const seenNames = new Set();
   let i = start;
   while (i < rawTag.length) {
     while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
@@ -699,6 +706,10 @@ function parseSvgTagAttributes(rawTag, start) {
     while (i < rawTag.length && !/[\s=/>]/.test(rawTag[i])) i++;
     if (i === nameStart) return null;
     const name = rawTag.slice(nameStart, i);
+    if (!XML_QNAME_RE.test(name)) return null;
+    const nameKey = name.toLowerCase();
+    if (seenNames.has(nameKey)) return null;
+    seenNames.add(nameKey);
     while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
     let value = null;
     if (rawTag[i] === '=') {
@@ -709,6 +720,7 @@ function parseSvgTagAttributes(rawTag, start) {
       const end = rawTag.indexOf(quote, i + 1);
       if (end < 0) return null;
       value = rawTag.slice(i + 1, end);
+      if (value.includes('<')) return null;
       i = end + 1;
     }
     attrs.push({ name, value });
@@ -803,7 +815,7 @@ function collectChildSvgIds(svg) {
     const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
     if (attrs) {
       for (const attr of attrs) {
-        if (attr.name.toLowerCase() === 'id' && attr.value) ids.add(attr.value);
+        if (attr.name.toLowerCase() === 'id' && attr.value) ids.add(decodeSvgForScan(attr.value));
       }
     }
     const selfClosing = /\/\s*>$/.test(rawTag);
@@ -818,7 +830,7 @@ function collectChildSvgIds(svg) {
 }
 
 function rewriteSvgAttrValue(name, value, prefix) {
-  let out = String(value);
+  let out = decodeSvgForScan(value);
   if (name.toLowerCase() === 'href' || name.toLowerCase() === 'xlink:href') {
     if (out.startsWith('#') && out.length > 1) out = `#${prefix}${out.slice(1)}`;
   }
@@ -868,9 +880,10 @@ function rewriteSvgStartTag(rawTag, nameLength, prefix) {
       continue;
     }
     if (value == null) continue;
-    const nextValue = lower === 'id' ? `${prefix}${value}` : rewriteSvgAttrValue(name, value, prefix);
-    if (nextValue !== value) {
-      out += rawTag.slice(last, valueStart) + nextValue;
+    const decodedValue = decodeSvgForScan(value);
+    const nextValue = lower === 'id' ? `${prefix}${decodedValue}` : rewriteSvgAttrValue(name, decodedValue, prefix);
+    if (nextValue !== decodedValue) {
+      out += rawTag.slice(last, valueStart) + xmlEscape(nextValue);
       last = valueEnd;
     }
   }
@@ -1086,7 +1099,11 @@ function namespaceChildSvg(text, prefix) {
       if (close < 0) return null;
       const closeStart = s.lastIndexOf('<', close - 1);
       if (closeStart < i) return null;
-      out += rewriteStyleCss(s.slice(i, closeStart), prefix, knownIds);
+      const rawCss = s.slice(i, closeStart);
+      const decodedCss = decodeSvgForScan(rawCss);
+      out += decodedCss === rawCss
+        ? rewriteStyleCss(rawCss, prefix, knownIds)
+        : xmlEscapeText(rewriteStyleCss(decodedCss, prefix, knownIds));
       out += s.slice(closeStart, close);
       i = close;
     }
@@ -1572,24 +1589,47 @@ export async function synthesizeSvg({
         fail.error = `invalid child svg: ${image.path}`;
         return '';
       }
-      const attrs = open[1];
-      const viewBoxMatch = /\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
-      const widthMatch = /\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
-      const heightMatch = /\bheight\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
-      const fillMatch = /\bfill\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
-      const fillValue = fillMatch ? (fillMatch[1] ?? fillMatch[2]) : null;
-      if (fillValue != null && hasUnsafeSvgAttrValue('fill', fillValue)) {
+      const rootAttrs = parseSvgTagAttributes(open[1], 0);
+      if (!rootAttrs) {
         fail.error = `raster or active child svg: ${image.path}`;
         return '';
       }
-      const vb = viewBoxMatch ? (viewBoxMatch[1] ?? viewBoxMatch[2]) : `${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0} ${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0}`;
-      const inner = namespaceChildSvg(open[2], `c${++childCounter}-`);
+      const rootAttrValues = new Map();
+      for (const attr of rootAttrs) {
+        const lower = attr.name.toLowerCase();
+        if (!rootAttrValues.has(lower)) rootAttrValues.set(lower, attr.value == null ? null : decodeSvgForScan(attr.value));
+      }
+      const viewBoxValue = rootAttrValues.get('viewbox') ?? null;
+      const widthValue = rootAttrValues.get('width') ?? null;
+      const heightValue = rootAttrValues.get('height') ?? null;
+      const vb = viewBoxValue ?? `${widthValue ?? 0} ${heightValue ?? 0} ${widthValue ?? 0} ${heightValue ?? 0}`;
+      const prefix = `c${++childCounter}-`;
+      const wrapperAttrs = [];
+      let preserveAspectRatio = 'xMidYMid slice';
+      for (const attr of rootAttrs) {
+        const lower = attr.name.toLowerCase();
+        if (attr.value == null
+          || !isAllowedSvgAttr(attr.name)
+          || hasUnsafeSvgAttrValue(attr.name, attr.value)) {
+          fail.error = `raster or active child svg: ${image.path}`;
+          return '';
+        }
+        if (lower === 'width' || lower === 'height' || lower === 'viewbox' || lower === 'x' || lower === 'y') continue;
+        if (lower === 'xmlns' || lower.startsWith('xmlns:')) continue;
+        const decoded = decodeSvgForScan(attr.value);
+        const nextValue = lower === 'id' ? `${prefix}${decoded}` : rewriteSvgAttrValue(attr.name, decoded, prefix);
+        if (lower === 'preserveaspectratio') {
+          preserveAspectRatio = nextValue;
+          continue;
+        }
+        wrapperAttrs.push(` ${attr.name}="${xmlEscape(nextValue)}"`);
+      }
+      const inner = namespaceChildSvg(open[2], prefix);
       if (inner == null) {
         fail.error = `raster or active child svg: ${image.path}`;
         return '';
       }
-      const fillAttr = fillValue != null ? ` fill="${xmlEscape(fillValue)}"` : '';
-      local.push(`<svg x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" viewBox="${xmlEscape(vb)}" preserveAspectRatio="xMidYMid slice"${fillAttr}>${inner}</svg>`);
+      local.push(`<svg x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" viewBox="${xmlEscape(vb)}" preserveAspectRatio="${xmlEscape(preserveAspectRatio)}"${wrapperAttrs.join('')}>${inner}</svg>`);
       hasPaint = true;
     }
 

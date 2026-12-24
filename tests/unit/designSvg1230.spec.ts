@@ -314,6 +314,55 @@ describe('design-svg-1230 synthesizer', () => {
     }
   });
 
+  it('rejects malformed or duplicate child SVG attribute names and literal angle brackets in values', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/evil.svg"); background-size: cover; }';
+    const badChildren = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect data-a<b="1" width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="1" width="2" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect 1bad="1" width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect a:b:c="1" width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect data-x="a<b" width="4" height="4"/></svg>',
+    ];
+    for (const child of badChildren) {
+      const result = await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/evil.svg' ? child : null),
+      });
+      expect(result).toEqual({ svg: null, reason: 'raster or active child svg: assets/evil.svg' });
+    }
+  });
+
+  it('preserves safe child SVG root presentation attributes and rewrites root fragment references', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/root.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4" fill="url(#g)" clip-path="url(#clip)" style="opacity:0.75" opacity="0.8" transform="translate(1 2)" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient><clipPath id="clip"><rect width="4" height="4"/></clipPath></defs><rect width="4" height="4" fill="url(#g)"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/root.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(result.svg).toContain('fill="url(#c1-g)"');
+    expect(result.svg).toContain('clip-path="url(#c1-clip)"');
+    expect(result.svg).toContain('style="opacity:0.75"');
+    expect(result.svg).toContain('opacity="0.8"');
+    expect(result.svg).toContain('transform="translate(1 2)"');
+    expect(result.svg).not.toContain('preserveAspectRatio="xMidYMid slice"');
+  });
+
+  it('rewrites XML character-reference encoded fragment references in child SVG href, style, and url values', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/entity.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>&#x23;tile { fill: url(&#x23;g); } .x { stroke: url(&#35;g); }</style><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient><rect id="tile" width="4" height="4"/></defs><use href="&#x23;tile"/><rect class="x" width="4" height="4" href="&#35;tile" fill="url(&#x23;g)"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/entity.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('#c1-tile { fill: url(#c1-g); } .x { stroke: url(#c1-g); }');
+    expect(result.svg).toContain('href="#c1-tile"');
+    expect(result.svg).toContain('fill="url(#c1-g)"');
+    expect(result.svg).not.toContain('&#x23;');
+  });
+
   it('rewrites nested selectors, at-rule selector preludes, and uppercase URL attributes in child SVGs', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/styled.svg"); background-size: cover; }';
