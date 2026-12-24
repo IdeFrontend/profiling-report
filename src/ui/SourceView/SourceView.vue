@@ -10,7 +10,7 @@ import type {
 import { t } from '../../i18n';
 import PrIcon from '../PrIcon.vue';
 import ToolbarSearch from '../ReportToolbar/ToolbarSearch.vue';
-import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import { defaultUserGuideUrl } from '../userGuide';
 import asmEmptyImage from './assets/835_462.png';
 import sourceEmptyImage from './assets/835_370.png';
 import incompleteIcon from './assets/840_358.svg';
@@ -64,7 +64,7 @@ const props = withDefaults(
     focus: null,
     locale: undefined,
     suduWorkerUrl: '/sudu/worker.js',
-    userGuideUrl: DEFAULT_USER_GUIDE_URL,
+    userGuideUrl: undefined,
     workspaceAvailable: false,
   },
 );
@@ -621,7 +621,7 @@ function goToExtreme(desc: boolean) {
 }
 
 function openUserGuide() {
-  emit('open-user-guide', props.userGuideUrl);
+  emit('open-user-guide', props.userGuideUrl ?? defaultUserGuideUrl(props.locale));
 }
 
 const sourceViewOptions: { id: SourceViewMode; label: string }[] = [

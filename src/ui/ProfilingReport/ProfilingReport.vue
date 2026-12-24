@@ -135,7 +135,6 @@ import {
   type GutterMetric,
 } from '../../domain/gutterMetrics';
 import { resolveEnvironmentBehavior } from '../environments';
-import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
 import {
   DEFAULT_HTML_EXPORT_TEMPLATE_URL,
   htmlExportFileName,
@@ -246,7 +245,7 @@ const props = withDefaults(defineProps<{
   timeDisplayMode: undefined,
   dependencyMode: 'all',
   dependencyDepth: DEFAULT_DEPENDENCY_DEPTH,
-  userGuideUrl: DEFAULT_USER_GUIDE_URL,
+  userGuideUrl: undefined,
   allowHtmlExport: false,
   htmlExportTemplateUrl: DEFAULT_HTML_EXPORT_TEMPLATE_URL,
   compareOnly: false,

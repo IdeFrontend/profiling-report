@@ -38,7 +38,7 @@ English documentation for the reusable Vue profiling-report library. Formal beha
 32. **[architecture/DSH_INTEGRATION.md](architecture/DSH_INTEGRATION.md)** — DeepSeek Harness Cordis plugin: native `.npu-rep` preview, install, desktop/web verification
 33. **[archive/research/SWIMLANE_IMPLEMENTATIONS.md](archive/research/SWIMLANE_IMPLEMENTATIONS.md)** — PyPTO Canvas vs Sudu WebGL vs hybrid
 
-End-user guide: [https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南](https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南).
+End-user guide: [Chinese](https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.md) / [English](https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.en.md).
 
 ## Process
 
