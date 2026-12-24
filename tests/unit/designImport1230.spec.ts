@@ -8,27 +8,47 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { rewriteAssetRefs } from '../../scripts/design-asset-refs.mjs';
+import {
+  normalizeCssFunctionNames,
+  rewriteAssetRefs,
+  rewriteCssImageSetRefs,
+  rewriteSrcsetValue,
+  rewriteWhitespaceList,
+} from '../../scripts/design-asset-refs.mjs';
 import {
   applyHtmlFixes,
   assertSafeRoots,
   chooseAsset,
   cleanJsonExternalUrls,
+  decodeForScan,
+  decodeHtmlEntities,
   detectAssetExtension,
+  escapeHtmlAttribute,
+  extractCssUrls,
   findActiveUrlInText,
   findExternalUrls,
+  findHtmlCommentEnd,
   findJsonExternalUrls,
+  findJsonStringExternalUrls,
   findXmlDeclarationEnd,
   findXmlTagEnd,
   hasSvgScriptElement,
+  htmlLocalName,
+  imageDimensions,
   installOutput,
   isActiveUrlValue,
   isDisallowedUrlValue,
+  isScreenDirName,
   isUnsafeXmlDeclaration,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
+  normalizeCssForScan,
   normalizeEntryPath,
+  normalizeUrlForScan,
+  parseSrcset,
+  parseTagAttributes,
   sharedAssetName,
+  stripCssComments,
   transformExternalUrls,
   unescapeHtml,
 } from '../../scripts/design-import-1230.mjs';
@@ -39,6 +59,7 @@ import {
   findActiveHtmlContent,
   findExternalUrls as verifyFindExternalUrls,
   isAllowedBrowserFileUrl,
+  pngDimensions,
   verifyBatchStatic,
 } from '../../scripts/design-verify-1230.mjs';
 
@@ -3488,6 +3509,97 @@ foo();</script></head><body>
     expect(out).toContain(`background:url(${target})`);
     expect(out).toContain(`style='content:"url(assets/a.png)";background:url(${target})'`);
     expect(out).toContain(`<img src="${target}">`);
+  });
+
+  it('ignores CSS URL syntax inside quoted CSS strings', () => {
+    expect(extractCssUrls('.x::after{content:"url(assets/a.png)"}')).toEqual([]);
+    expect(extractCssUrls('.x{background:url("assets/a.png")}')).toEqual(['assets/a.png']);
+    expect(extractCssUrls('.x{content:"@import \'assets/a.png\'";background:url(assets/b.png)}'))
+      .toEqual(['assets/b.png']);
+    expect(extractCssUrls('.x{content:"image-set(\'assets/a.png\' 1x)"}')).toEqual([]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><head><style>.x::after{content:"url(assets/missing.png)"}</style></head><body></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const result = verifyBatchStatic(root).results.get('Screen1')!;
+      expect(result.missing).toBe(0);
+      expect(result.errors).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('does not rewrite text nodes, escaped markup, or nested quoted syntax', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<p>src="assets/a.png"</p>
+<p>&lt;img src="assets/a.png"&gt;</p>
+<div title='src="assets/a.png"'></div>
+<div title="x" data-x="src=&quot;assets/a.png&quot;"></div>
+<img src="assets/a.png">`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).toContain('<p>src="assets/a.png"</p>');
+    expect(out).toContain('<p>&lt;img src="assets/a.png"&gt;</p>');
+    expect(out).toContain(`<div title='src="assets/a.png"'></div>`);
+    expect(out).toContain('<div title="x" data-x="src=&quot;assets/a.png&quot;"></div>');
+    expect(out).toContain(`<img src="${target}">`);
+  });
+
+  it('provides direct helper coverage for CSS, URL, and image utilities', () => {
+    expect(decodeHtmlEntities('&lt;a&gt;&#x2f;&amp;')).toBe('<a>/&');
+    expect(findHtmlCommentEnd('<!-->x', 0)).toBe(5);
+    expect(findHtmlCommentEnd('<!--->x', 0)).toBe(6);
+    expect(findHtmlCommentEnd('<!-- a -->x', 0)).toBe(10);
+    expect(findHtmlCommentEnd('<!-- x --!>y', 0)).toBe(11);
+    expect(findHtmlCommentEnd('<!-- x', 0)).toBe(-1);
+    expect(escapeHtmlAttribute('a&<>"\'')).toBe('a&amp;&lt;&gt;&quot;&#39;');
+    expect(htmlLocalName('SVG:LinearGradient')).toBe('lineargradient');
+    expect(htmlLocalName('DIV')).toBe('div');
+    expect(decodeForScan('&#104;ttp://x &amp; \\u002f')).toBe('http://x & /');
+    expect(stripCssComments('.a{/*x*/content:"/*y*/"}')).toBe('.a{ content:"/*y*/"}');
+    expect(normalizeCssForScan('.a{/*x*/content:"\\2f"}')).toBe('.a{ content:"/"}');
+    expect(normalizeUrlForScan(' \thttps://example.com/\nx \r')).toBe('https://example.com/x');
+    expect(imageDimensions(png(12, 34))).toEqual([12, 34]);
+    expect(imageDimensions(svg(8, 9))).toEqual([8, 9]);
+    expect(imageDimensions(Buffer.from('bad'))).toBeNull();
+    expect(parseSrcset('assets/a.png 1x, assets/b.png 2x')).toEqual(['assets/a.png', 'assets/b.png']);
+    expect(isScreenDirName('_shared')).toBe(false);
+    expect(isScreenDirName('.hidden')).toBe(false);
+    expect(isScreenDirName('Screen1')).toBe(true);
+    expect(pngDimensions(verifyPng(10, 20))).toEqual({ width: 10, height: 20 });
+    expect(pngDimensions(Buffer.alloc(33))).toBeNull();
+  });
+
+  it('provides direct helper coverage for tag, JSON, and CSS rewrite utilities', () => {
+    const parsed = parseTagAttributes('<img src = "a.png" data-x=\'b\' disabled/>', 4);
+    expect(parsed.attrs.map((attr) => attr.name)).toEqual(['src', 'data-x', 'disabled']);
+    expect(parsed.attrs.map((attr) => attr.rawValue)).toEqual(['a.png', 'b', null]);
+    expect(parsed.attrs.map((attr) => attr.quote)).toEqual(['"', "'", '']);
+    expect(parsed.selfClosing).toBe(true);
+    expect(findJsonStringExternalUrls('x https://a.example/x.png y', 'note'))
+      .toEqual(['https://a.example/x.png']);
+    expect(findJsonStringExternalUrls(
+      'assets/a.png 1x, https://b.example/b.png 2x',
+      'srcset',
+    )).toEqual(['https://b.example/b.png']);
+    expect(normalizeCssFunctionNames('.a{background:u\\72 l(assets/a.png)}'))
+      .toBe('.a{background:url(assets/a.png)}');
+    expect(normalizeCssFunctionNames('.a{content:"u\\72 l(x)"}'))
+      .toBe('.a{content:"u\\72 l(x)"}');
+    expect(rewriteCssImageSetRefs(
+      'background:image-set("assets/a.png" 1x)',
+      'assets/a.png',
+      '../_shared/assets/x.png',
+    )).toBe('background:image-set("../_shared/assets/x.png" 1x)');
+    const rewriteToken = (token: string) => (token === 'a' ? 'X' : token);
+    expect(rewriteWhitespaceList('a b&amp;c\t a', rewriteToken)).toBe('X b&amp;c\t X');
+    expect(rewriteWhitespaceList('a&#32;b', rewriteToken)).toBe('X&#32;b');
+    const rewriteSrc = (token: string) => (token === 'assets/a.png' ? 'X' : token);
+    expect(rewriteSrcsetValue('assets/a.png 1x, assets/b.png 2x', rewriteSrc))
+      .toBe('X 1x, assets/b.png 2x');
+    expect(rewriteSrcsetValue('data:image/png;base64,abc 1x, assets/a.png 2x', rewriteSrc))
+      .toBe('data:image/png;base64,abc 1x, X 2x');
   });
 
   it('detects custom-property string URLs hidden by quoted line-comment syntax', () => {

@@ -436,27 +436,87 @@ function rewriteCssImageFunctions(css, decide) {
   return out;
 }
 
+function maskCssStringsForScan(css) {
+  const s = String(css);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < s.length;) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < s.length) {
+        out += s[i + 1] === '\n' ? ' \n' : '  ';
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+        out += ' ';
+      } else {
+        out += ch === '\n' ? '\n' : ' ';
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ' ';
+      i++;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 export function extractCssUrls(css) {
   const text = normalizeCssForScan(css);
+  const scan = maskCssStringsForScan(text);
   const refs = [];
-  for (const m of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\)/gi)) {
-    refs.push(m[1] ?? m[2] ?? m[3] ?? '');
-  }
-  for (const m of text.matchAll(/@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-    refs.push(m[1] ?? m[2] ?? '');
-  }
-  let last = 0;
-  const re = new RegExp(CSS_IMAGE_FN_RE.source, 'gi');
+  const urlRe = /url\s*\(/gi;
   let m;
-  while ((m = re.exec(text))) {
+  while ((m = urlRe.exec(scan))) {
     const start = m.index;
-    if (start > 0 && /[\w-]/.test(text[start - 1])) continue;
+    if (start > 0 && /[\w-]/.test(scan[start - 1])) continue;
+    const open = start + m[0].length - 1;
+    const end = findCssFunctionEnd(text, open);
+    if (end < 0) continue;
+    const arg = text.slice(open + 1, end).trim();
+    const unquoted = (arg.startsWith('"') && arg.endsWith('"'))
+      || (arg.startsWith("'") && arg.endsWith("'"))
+      ? arg.slice(1, -1)
+      : arg;
+    refs.push(unquoted);
+    urlRe.lastIndex = end + 1;
+  }
+  const importRe = /@import\b/gi;
+  while ((m = importRe.exec(scan))) {
+    let i = m.index + m[0].length;
+    while (/\s/.test(text[i] ?? '')) i++;
+    const quote = text[i];
+    if (quote !== '"' && quote !== "'") continue;
+    let value = '';
+    let j = i + 1;
+    while (j < text.length) {
+      if (text[j] === '\\' && j + 1 < text.length) {
+        value += text[j] + text[j + 1];
+        j += 2;
+        continue;
+      }
+      if (text[j] === quote) break;
+      value += text[j++];
+    }
+    if (text[j] === quote) refs.push(value);
+  }
+  const re = new RegExp(CSS_IMAGE_FN_RE.source, 'gi');
+  while ((m = re.exec(scan))) {
+    const start = m.index;
+    if (start > 0 && /[\w-]/.test(scan[start - 1])) continue;
     const open = start + m[0].length - 1;
     const end = findCssFunctionEnd(text, open);
     if (end < 0) break;
     for (const value of extractCssQuotedStrings(text.slice(open + 1, end))) refs.push(value);
-    last = end + 1;
-    re.lastIndex = last;
+    re.lastIndex = end + 1;
   }
   return refs;
 }

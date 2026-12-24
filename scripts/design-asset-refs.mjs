@@ -7,6 +7,7 @@
 import { decodeHTML } from 'entities';
 
 const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset';
+const URL_ATTR_SET = new Set(URL_ATTRS.split('|'));
 
 function stripQuotes(value) {
   const m = /^(['"])([\s\S]*)\1$/.exec(value);
@@ -667,9 +668,71 @@ function maskProtectedMarkup(text, { protectStyle = false } = {}) {
   };
 }
 
+function rewriteTagAttributes(tag, attrPattern, replacer) {
+  const s = String(tag);
+  let out = '';
+  let i = 1;
+  while (i < s.length && !/[\s/>]/.test(s[i])) i++;
+  out += s.slice(0, i);
+  while (i < s.length) {
+    const spaceStart = i;
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length || s[i] === '>' || s[i] === '/') break;
+    const attrStart = i;
+    while (i < s.length && !/[\s=/>]/.test(s[i])) i++;
+    const attrName = s.slice(attrStart, i).toLowerCase();
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (s[i] === '=') {
+      i++;
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === '"' || s[i] === "'") {
+        const quote = s[i++];
+        while (i < s.length && s[i] !== quote) i++;
+        if (s[i] === quote) i++;
+      } else {
+        while (i < s.length && !/[\s>]/.test(s[i])) i++;
+      }
+    }
+    const attrSlice = s.slice(attrStart, i);
+    out += s.slice(spaceStart, attrStart)
+      + (URL_ATTR_SET.has(attrName) ? attrSlice.replace(attrPattern, replacer) : attrSlice);
+  }
+  out += s.slice(i);
+  return out;
+}
+
+function rewriteHtmlTags(text, attrPattern, replacer) {
+  const s = String(text);
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+    if (!/^<[A-Za-z!/?]/.test(s.slice(lt, lt + 2))) {
+      out += '<';
+      i = lt + 1;
+      continue;
+    }
+    const end = findHtmlTagEnd(s, lt);
+    if (end < 0) {
+      out += s.slice(lt);
+      break;
+    }
+    out += rewriteTagAttributes(s.slice(lt, end + 1), attrPattern, replacer);
+    i = end + 1;
+  }
+  return out;
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
-  const protectedMarkup = maskProtectedMarkup(text);
+  const input = String(text);
+  const isJsonInput = /^\s*[{[]/.test(input);
+  const protectedMarkup = maskProtectedMarkup(input);
   let out = protectedMarkup.text;
   const rewriteToken = (token) => (refMatches(token, source) ? target : token);
   const replaceUrlList = (raw) => rewriteWhitespaceList(raw, rewriteToken);
@@ -689,12 +752,12 @@ export function rewriteAssetRefs(text, name, target) {
     'gi',
   );
   const rewriteAttrValue = (attr, raw) => {
-    const name = attr.toLowerCase();
-    if (name === 'ping') return replaceUrlList(raw);
-    if (name === 'srcset' || name === 'imagesrcset') return replaceSrcset(raw);
+    const attrName = attr.toLowerCase();
+    if (attrName === 'ping') return replaceUrlList(raw);
+    if (attrName === 'srcset' || attrName === 'imagesrcset') return replaceSrcset(raw);
     return refMatches(raw, source) ? target : raw;
   };
-  out = out.replace(attrPattern, (full, prefix, attr, dq, sq, eq, eqValue, unquoted) => {
+  const attrReplacer = (full, prefix, attr, dq, sq, eq, eqValue, unquoted) => {
     const raw = dq ?? sq ?? eqValue ?? unquoted ?? '';
     const next = rewriteAttrValue(attr, raw);
     if (next === raw) return full;
@@ -703,16 +766,20 @@ export function rewriteAssetRefs(text, name, target) {
     if (sq != null) return `${isSrcset ? `${attr}=` : prefix}'${next}'`;
     if (eq != null) return `${isSrcset ? `${attr}=` : prefix}${eq}${next}${eq}`;
     return `${isSrcset ? `${attr}=` : prefix}${next}`;
-  });
+  };
 
-  out = out.replace(
-    new RegExp(`("(?:${URL_ATTRS})"\\s*:\\s*)("([^"]*)")`, 'gi'),
-    (full, prefix, raw, value) => {
-      const key = /"([^"]+)"\s*:\s*$/.exec(prefix)?.[1] ?? '';
-      const next = rewriteAttrValue(key, value);
-      return next === value ? full : `${prefix}"${next}"`;
-    },
-  );
+  if (isJsonInput) {
+    out = out.replace(
+      new RegExp(`("(?:${URL_ATTRS})"\\s*:\\s*)("([^"]*)")`, 'gi'),
+      (full, prefix, raw, value) => {
+        const key = /"([^"]+)"\s*:\s*$/.exec(prefix)?.[1] ?? '';
+        const next = rewriteAttrValue(key, value);
+        return next === value ? full : `${prefix}"${next}"`;
+      },
+    );
+  } else {
+    out = rewriteHtmlTags(out, attrPattern, attrReplacer);
+  }
 
   out = protectedStyle.restore(out);
   return protectedMarkup.restore(out);
