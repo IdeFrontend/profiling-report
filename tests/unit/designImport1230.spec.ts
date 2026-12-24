@@ -58,7 +58,9 @@ import {
   stripCssComments,
   transformExternalUrls,
   unescapeHtml,
+  vectorizeSharedAssets,
 } from '../../scripts/design-import-1230.mjs';
+import { vectorizeEmbeddedRasterImages } from '../../scripts/design-svg-1230.mjs';
 import {
   checkHtmlWellFormed,
   extractHtmlRefs,
@@ -2619,6 +2621,77 @@ content-hash shared assets)
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
+    }
+  });
+
+  it('renames vectorized shared SVGs and rewrites HTML and JSON references', async () => {
+    const tile = await sharp({
+      create: { width: 2, height: 2, channels: 4, background: { r: 20, g: 200, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const embeddedText = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><image id="tile" width="4" height="4" href="data:image/png;base64,${tile.toString('base64')}"/></svg>`;
+    const embedded = Buffer.from(embeddedText);
+    const oldName = sharedAssetName(embedded, 'svg');
+    const root = buildBatch({
+      [`_shared/assets/${oldName}`]: embedded,
+      'Screen1/index.html': `<!DOCTYPE html><html><body><img src="../_shared/assets/${oldName}"><div style="background:url(../_shared/assets/${oldName})"></div></body></html>`,
+      'Screen1/arkUIDSL.json': JSON.stringify({ src: `../_shared/assets/${oldName}` }),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = await vectorizeSharedAssets(root);
+      const assetsDir = join(root, '_shared/assets');
+      const svgs = readdirSync(assetsDir).filter((name) => name.endsWith('.svg'));
+      expect(svgs).toHaveLength(1);
+      const newName = svgs[0];
+      expect(newName).not.toBe(oldName);
+      const newBytes = readFileSync(join(assetsDir, newName));
+      expect(newName).toBe(sharedAssetName(newBytes, 'svg'));
+      expect(findEmbeddedRasterSvg(newBytes.toString('utf8'))).toBeNull();
+      expect(newBytes.toString('utf8')).not.toMatch(/data:image|<image\b/i);
+      expect(existsSync(join(assetsDir, oldName))).toBe(false);
+      const html = readFileSync(join(root, 'Screen1/index.html'), 'utf8');
+      expect(html).toContain(`../_shared/assets/${newName}`);
+      expect(html).not.toContain(oldName);
+      const json = readFileSync(join(root, 'Screen1/arkUIDSL.json'), 'utf8');
+      expect(json).toContain(`../_shared/assets/${newName}`);
+      expect(json).not.toContain(oldName);
+      expect(res).toEqual({ vectorized: 1, renamed: 1, rewritten: 2 });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects unsupported embedded rasters in shared SVG asset rewriting', async () => {
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image id="tile" width="4" height="4" href="data:image/png;base64,bm90YXBuZw=="/></svg>';
+    const badName = sharedAssetName(Buffer.from(badSvg), 'svg');
+    const root = buildBatch({
+      [`_shared/assets/${badName}`]: badSvg,
+    }, { dirs: ['_shared/assets'] });
+    try {
+      await expect(vectorizeSharedAssets(root)).rejects.toThrow(/unsupported embedded raster in shared SVG asset/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects shared asset hash collisions after vectorization', async () => {
+    const tile = await sharp({
+      create: { width: 2, height: 2, channels: 4, background: { r: 20, g: 200, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const embeddedText = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><image id="tile" width="4" height="4" href="data:image/png;base64,${tile.toString('base64')}"/></svg>`;
+    const embedded = Buffer.from(embeddedText);
+    const oldName = sharedAssetName(embedded, 'svg');
+    const vectorized = await vectorizeEmbeddedRasterImages(embeddedText);
+    expect(vectorized).not.toBeNull();
+    const newName = sharedAssetName(Buffer.from(vectorized!.svg), 'svg');
+    expect(newName).not.toBe(oldName);
+    const root = buildBatch({
+      [`_shared/assets/${oldName}`]: embedded,
+      [`_shared/assets/${newName}`]: 'different existing asset bytes',
+    }, { dirs: ['_shared/assets'] });
+    try {
+      await expect(vectorizeSharedAssets(root)).rejects.toThrow(/shared asset hash collision after vectorization/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
