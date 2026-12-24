@@ -109,7 +109,12 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   execFileSync('python3', ['-c', py, zipPath, payload]);
 }
 
-function writeManyDirsZip64(zipPath: string, count: number, eocdCount = 0xffff): void {
+function writeManyDirsZip64(
+  zipPath: string,
+  count: number,
+  eocdCount = 0xffff,
+  declaredCount = count,
+): void {
   const names: Buffer[] = [];
   let localSize = 0;
   let centralSize = 0;
@@ -166,8 +171,8 @@ function writeManyDirsZip64(zipPath: string, count: number, eocdCount = 0xffff):
   buf.writeUInt16LE(45, offset); offset += 2;
   buf.writeUInt32LE(0, offset); offset += 4;
   buf.writeUInt32LE(0, offset); offset += 4;
-  buf.writeBigUInt64LE(BigInt(count), offset); offset += 8;
-  buf.writeBigUInt64LE(BigInt(count), offset); offset += 8;
+  buf.writeBigUInt64LE(BigInt(declaredCount), offset); offset += 8;
+  buf.writeBigUInt64LE(BigInt(declaredCount), offset); offset += 8;
   buf.writeBigUInt64LE(BigInt(centralSize), offset); offset += 8;
   buf.writeBigUInt64LE(BigInt(localSize), offset); offset += 8;
   buf.writeUInt32LE(0x07064b50, offset); offset += 4;
@@ -1587,6 +1592,20 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     }
   });
 
+  it('rejects oversized central directory declarations before opening ZipFile', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    try {
+      const zipPath = join(work, 'huge-dir.zip');
+      writeZip(zipPath, []);
+      const bytes = readFileSync(zipPath);
+      bytes.writeUInt32LE(ZIP_LIMITS.maxCentralDirectoryBytes + 1, bytes.length - 22 + 12);
+      writeFileSync(zipPath, bytes);
+      expect(() => listArchiveEntries(zipPath)).toThrow(/central directory exceeds size limit/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('rejects high-count ZIP64 archives before parsing with bounded memory and time', () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
@@ -1607,9 +1626,9 @@ ms = int((time.monotonic() - start) * 1000)
 rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
 print(f"{p.returncode}|{ms}|{rss}|{(p.stdout + p.stderr).strip()}")
 `;
-      for (const eocdCount of [0xffff, 1]) {
-        const many = join(work, `many-zip64-${eocdCount}.zip`);
-        writeManyDirsZip64(many, 200_000, eocdCount);
+      for (const [eocdCount, declaredCount] of [[0xffff, 200_000], [1, 200_000], [1, 1]]) {
+        const many = join(work, `many-zip64-${eocdCount}-${declaredCount}.zip`);
+        writeManyDirsZip64(many, 200_000, eocdCount, declaredCount);
         expect(statSync(many).size).toBeLessThan(ZIP_LIMITS.maxArchiveBytes);
         const raw = execFileSync('python3', ['-c', py, process.execPath, probe, many], { encoding: 'utf8' });
         const [code, ms, rss, message] = raw.trim().split('|');
