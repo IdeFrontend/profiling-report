@@ -1478,7 +1478,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: max-content;
+  justify-content: space-between;
+  width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
@@ -1548,13 +1549,14 @@ onBeforeUnmount(() => {
 
 .pr-source-view__incomplete-banner {
   position: absolute;
-  top: 40px;
+  top: calc(var(--pr-src-row-h, 20px) + 8px);
   left: 50%;
   z-index: 4;
   display: flex;
   align-items: center;
   gap: 12px;
-  width: max-content;
+  justify-content: space-between;
+  width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
