@@ -1624,7 +1624,11 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   border: 0;
-  background: transparent;
+  /* Pin AIV：/AIC： while series titles scroll (issue #482 / PR-ROOF-006). */
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--pr-bg-panel, #262626);
   /* 1230/RooflineDisplayOptimization — on #B3B3B3, off disabled gray #666666 (#411) */
   color: #b3b3b3;
   font: inherit;
