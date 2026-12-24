@@ -915,7 +915,10 @@ function rewriteTagAttributes(tag, attrPattern, replacer) {
   while (i < s.length) {
     const spaceStart = i;
     while (i < s.length && /\s/.test(s[i])) i++;
-    if (i >= s.length || s[i] === '>' || s[i] === '/') break;
+    if (i >= s.length || s[i] === '>' || s[i] === '/') {
+      out += s.slice(spaceStart, i);
+      break;
+    }
     const attrStart = i;
     while (i < s.length && !/[\s=/>]/.test(s[i])) i++;
     const attrName = s.slice(attrStart, i).toLowerCase();

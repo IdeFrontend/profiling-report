@@ -826,6 +826,95 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('imports local JPEG, GIF, WebP, and unknown-byte assets with requested extension fallback', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
+      const gif = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1');
+      const webp = Buffer.alloc(16);
+      webp.write('RIFF', 0, 'latin1');
+      webp.write('WEBP', 8, 'latin1');
+      const unknown = Buffer.from('not a known image signature');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/photo.jpeg"><img src="assets/anim.gif"><img src="assets/pic.webp"><img src="assets/fallback.jpg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/photo.jpeg', data: jpeg },
+        { name: 'Screen1/assets/anim.gif', data: gif },
+        { name: 'Screen1/assets/pic.webp', data: webp },
+        { name: 'Screen1/assets/fallback.jpg', data: unknown },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      for (const [data, ext] of [[jpeg, 'jpg'], [gif, 'gif'], [webp, 'webp'], [unknown, 'jpg']] as const) {
+        const name = sharedAssetName(data, ext);
+        expect(html).toContain(`../_shared/assets/${name}`);
+        expect(existsSync(join(out, '_shared/assets', name))).toBe(true);
+      }
+      expect(html).not.toContain('assets/photo.jpeg');
+      expect(html).not.toContain('assets/anim.gif');
+      expect(html).not.toContain('assets/pic.webp');
+      expect(html).not.toContain('assets/fallback.jpg');
+      const checked = verifyBatchStatic(out).results.get('Screen1')!;
+      expect(checked.errors).toEqual([]);
+      expect(checked.missing).toBe(0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('imports entity-quoted URL attributes and rewrites them', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const asset = verifyPng(24, 24);
+      const assetName = sharedAssetName(asset, 'png');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src=&quot;assets/entity.png&quot;></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/entity.png', data: asset },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      expect(html).not.toContain('assets/entity.png');
+      expect(html).toContain(assetName);
+      expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
+      const checked = verifyBatchStatic(out).results.get('Screen1')!;
+      expect(checked.errors).toEqual([]);
+      expect(checked.missing).toBe(0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves self-closing tag whitespace while rewriting asset references', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const spaced = rewriteAssetRefs('<img src="assets/a.png" />', 'a.png', target);
+    const tight = rewriteAssetRefs('<img src="assets/a.png"/>', 'a.png', target);
+    expect(spaced).toBe(`<img src="${target}" />`);
+    expect(tight).toBe(`<img src="${target}"/>`);
+  });
+
   it('minifies newline whitespace between tags and keeps inline text spaces', () => {
     const input = '<div>\n  <span> </span>\n  <i>x</i>\n</div>';
     expect(minifyHtmlBetweenTags(input)).toBe('<div><span> </span><i>x</i></div>');

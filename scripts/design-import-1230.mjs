@@ -1278,6 +1278,9 @@ function sharedSvgLocalRefs(svg) {
 function normalizeAssetRef(value) {
   if (typeof value !== 'string') return null;
   let ref = decodeForScan(value).trim();
+  if (ref.length >= 2 && (ref[0] === '"' || ref[0] === "'") && ref.at(-1) === ref[0]) {
+    ref = ref.slice(1, -1).trim();
+  }
   ref = ref.split(/[?#]/, 1)[0];
   try {
     ref = decodeURIComponent(ref);
@@ -2491,12 +2494,13 @@ function main() {
       const screenAssetsDir = join(screenSrc, 'assets');
       const wrongAssetsDir = join(screenSrc, 'wrong-default-html-export/assets');
       const index = new Map();
+      const localAssetExts = new Set(['.png', '.svg', '.jpg', '.jpeg', '.gif', '.webp']);
       for (const dir of [screenAssetsDir, wrongAssetsDir]) {
         if (!existsSync(dir)) continue;
         const priority = dir === screenAssetsDir ? 0 : 1;
         for (const name of sortedFilesRecursive(dir)) {
           const ext = extname(name).toLowerCase();
-          if (ext !== '.png' && ext !== '.svg') continue;
+          if (!localAssetExts.has(ext)) continue;
           const base = name.slice(0, -ext.length);
           if (!index.has(base)) index.set(base, {});
           const slot = index.get(base);
@@ -2525,9 +2529,22 @@ function main() {
         const base = reqExt ? filename.slice(0, -reqExt.length) : filename;
         referencedBases.add(base);
         const slots = index.get(base) || {};
-        const png = readCandidate(slots['.png']);
-        const svg = readCandidate(slots['.svg']);
-        const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+        let chosen;
+        if (reqExt && reqExt !== '.png' && reqExt !== '.svg') {
+          const slotExt = reqExt === '.jpeg' ? '.jpg' : reqExt;
+          const entry = slots[reqExt] || slots[slotExt] || (reqExt === '.jpg' ? slots['.jpeg'] : null);
+          const candidate = readCandidate(entry);
+          if (candidate) {
+            const data = Buffer.isBuffer(candidate.data) ? candidate.data : Buffer.from(candidate.data);
+            let kind = detectAssetExtension(data) || reqExt.slice(1);
+            if (kind === 'jpeg') kind = 'jpg';
+            chosen = { kind, candidate: { ...candidate, data }, pngDropped: false, pngKept: false };
+          }
+        } else {
+          const png = readCandidate(slots['.png']);
+          const svg = readCandidate(slots['.svg']);
+          chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+        }
         if (!chosen) throw new Error(`missing referenced asset ${screen}/${ref}`);
         const name = registerSharedAsset(chosen.candidate.data, chosen.kind);
         refMap.set(ref, `../_shared/assets/${name}`);
@@ -2621,7 +2638,7 @@ function main() {
       for (const dir of [screenAssetsDir, wrongAssetsDir]) {
         for (const name of sortedFilesRecursive(dir)) {
           const ext = extname(name).toLowerCase();
-          if (ext !== '.png' && ext !== '.svg') continue;
+          if (!localAssetExts.has(ext)) continue;
           if (!referencedBases.has(name.slice(0, -ext.length))) stats.unreferenced++;
         }
       }

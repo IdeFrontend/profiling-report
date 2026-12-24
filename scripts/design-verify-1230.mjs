@@ -308,7 +308,11 @@ export function extractHtmlRefs(html) {
   const refs = [];
   const stack = [];
   const addRef = (raw, kind) => {
-    refs.push({ ref: unescapeHtml(raw).trim(), kind });
+    let value = unescapeHtml(raw).trim();
+    if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value.at(-1) === value[0]) {
+      value = value.slice(1, -1).trim();
+    }
+    refs.push({ ref: value, kind });
   };
   let i = 0;
   while (i < html.length) {
