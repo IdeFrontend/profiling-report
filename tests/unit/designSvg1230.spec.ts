@@ -314,7 +314,7 @@ describe('design-svg-1230 synthesizer', () => {
     }
   });
 
-  it('rejects malformed or duplicate child SVG attribute names and literal angle brackets in values', async () => {
+  it('rejects malformed or duplicate child SVG attribute names, valueless attributes, malformed entities, and literal angle brackets in values', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/evil.svg"); background-size: cover; }';
     const badChildren = [
@@ -323,6 +323,9 @@ describe('design-svg-1230 synthesizer', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect 1bad="1" width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect a:b:c="1" width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect data-x="a<b" width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" data-x="a&b"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" data-x="a&#0;"/></svg>',
     ];
     for (const child of badChildren) {
       const result = await synthesizeSvg({
@@ -361,6 +364,37 @@ describe('design-svg-1230 synthesizer', () => {
     expect(result.svg).toContain('href="#c1-tile"');
     expect(result.svg).toContain('fill="url(#c1-g)"');
     expect(result.svg).not.toContain('&#x23;');
+  });
+
+  it('rewrites whitespace-padded href and quoted style URL fragment references in child SVGs', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/spaced.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { fill: url(" #g"); } .y { fill: url( " #g" ); }</style><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient><rect id="tile" width="4" height="4"/></defs><use href=" #tile"/><rect class="x" width="4" height="4" href="\t#tile" fill="url(&quot; #g&quot;)"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/spaced.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('.x { fill: url("#c1-g"); } .y { fill: url("#c1-g"); }');
+    expect(result.svg).toContain('href="#c1-tile"');
+    expect(result.svg).toContain('fill="url(&quot; #c1-g&quot;)"');
+    expect(result.svg).not.toContain(' #tile');
+    expect(result.svg).not.toContain(' #g');
+  });
+
+  it('derives a zero-origin viewBox from numeric child SVG dimensions and rejects invalid dimensions', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/dims.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="rgb(1 2 3)"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/dims.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('viewBox="0 0 4 4"');
+    const badChild = '<svg xmlns="http://www.w3.org/2000/svg" width="4em" height="4"><rect width="4" height="4" fill="rgb(1 2 3)"/></svg>';
+    const rejected = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/dims.svg' ? badChild : null),
+    });
+    expect(rejected).toEqual({ svg: null, reason: 'raster or active child svg: assets/dims.svg' });
   });
 
   it('rewrites nested selectors, at-rule selector preludes, and uppercase URL attributes in child SVGs', async () => {

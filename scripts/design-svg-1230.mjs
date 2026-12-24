@@ -694,6 +694,23 @@ function hasUnsafeSvgAttrValue(name, rawValue) {
 }
 
 const XML_QNAME_RE = /^[\p{L}_][\p{L}\p{N}\p{M}_.\u00b7-]*(?::[\p{L}_][\p{L}\p{N}\p{M}_.\u00b7-]*)?$/u;
+const XML_ENTITY_REF_RE = /^&(?:amp|lt|gt|quot|apos);/;
+const XML_CHAR_REF_RE = /^&#(?:(\d+)|x([0-9a-fA-F]+));/;
+
+function hasInvalidXmlAmpersands(value) {
+  for (let i = value.indexOf('&'); i >= 0; i = value.indexOf('&', i + 1)) {
+    const rest = value.slice(i);
+    if (XML_ENTITY_REF_RE.test(rest)) continue;
+    const match = XML_CHAR_REF_RE.exec(rest);
+    if (!match) return true;
+    const code = Number.parseInt(match[1] ?? match[2], match[1] ? 10 : 16);
+    if (!Number.isInteger(code) || code === 0 || code > 0x10ffff
+      || (code >= 0xd800 && code <= 0xdfff)
+      || (code < 0x20 && code !== 0x9 && code !== 0xa && code !== 0xd)
+      || code === 0xfffe || code === 0xffff) return true;
+  }
+  return false;
+}
 
 function parseSvgTagAttributes(rawTag, start) {
   const attrs = [];
@@ -711,18 +728,16 @@ function parseSvgTagAttributes(rawTag, start) {
     if (seenNames.has(nameKey)) return null;
     seenNames.add(nameKey);
     while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
-    let value = null;
-    if (rawTag[i] === '=') {
-      i++;
-      while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
-      const quote = rawTag[i];
-      if (quote !== '"' && quote !== "'") return null;
-      const end = rawTag.indexOf(quote, i + 1);
-      if (end < 0) return null;
-      value = rawTag.slice(i + 1, end);
-      if (value.includes('<')) return null;
-      i = end + 1;
-    }
+    if (rawTag[i] !== '=') return null;
+    i++;
+    while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+    const quote = rawTag[i];
+    if (quote !== '"' && quote !== "'") return null;
+    const end = rawTag.indexOf(quote, i + 1);
+    if (end < 0) return null;
+    const value = rawTag.slice(i + 1, end);
+    if (value.includes('<') || hasInvalidXmlAmpersands(value)) return null;
+    i = end + 1;
     attrs.push({ name, value });
   }
   return attrs;
@@ -769,8 +784,8 @@ function hasForbiddenChildSvgMarkup(svg) {
     const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
     if (!attrs) return true;
     for (const attr of attrs) {
-      if (!isAllowedSvgAttr(attr.name)) return true;
-      if (attr.value != null && hasUnsafeSvgAttrValue(attr.name, attr.value)) return true;
+      if (attr.value == null || !isAllowedSvgAttr(attr.name)) return true;
+      if (hasUnsafeSvgAttrValue(attr.name, attr.value)) return true;
     }
     i = end + 1;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
@@ -832,9 +847,10 @@ function collectChildSvgIds(svg) {
 function rewriteSvgAttrValue(name, value, prefix) {
   let out = decodeSvgForScan(value);
   if (name.toLowerCase() === 'href' || name.toLowerCase() === 'xlink:href') {
-    if (out.startsWith('#') && out.length > 1) out = `#${prefix}${out.slice(1)}`;
+    const trimmed = out.trim();
+    if (trimmed.startsWith('#') && trimmed.length > 1) out = `#${prefix}${trimmed.slice(1)}`;
   }
-  return out.replace(/(url\s*\(\s*(['"]?)#)([^)'"]+)(\2\s*\))/gi, (_m, open, _quote, id, close) => `${open}${prefix}${id}${close}`);
+  return out.replace(/(url\s*\(\s*(['"]?)\s*#)([^)'"]+)(\2\s*\))/gi, (_m, open, _quote, id, close) => `${open}${prefix}${id}${close}`);
 }
 
 function rewriteSvgStartTag(rawTag, nameLength, prefix) {
@@ -1042,7 +1058,7 @@ function rewriteStyleCss(css, prefix, knownIds) {
       continue;
     }
     if ((ch === 'u' || ch === 'U') && (i === 0 || !/[a-zA-Z0-9_-]/.test(s[i - 1]))) {
-      const urlMatch = /^url\s*\(\s*(['"]?)#([^)'"]+)\1\s*\)/i.exec(s.slice(i));
+      const urlMatch = /^url\s*\(\s*(['"]?)\s*#([^)'"]+)\1\s*\)/i.exec(s.slice(i));
       if (urlMatch) {
         prelude += `url(${urlMatch[1]}#${prefix}${urlMatch[2]}${urlMatch[1]})`;
         i += urlMatch[0].length;
@@ -1600,9 +1616,25 @@ export async function synthesizeSvg({
         if (!rootAttrValues.has(lower)) rootAttrValues.set(lower, attr.value == null ? null : decodeSvgForScan(attr.value));
       }
       const viewBoxValue = rootAttrValues.get('viewbox') ?? null;
-      const widthValue = rootAttrValues.get('width') ?? null;
-      const heightValue = rootAttrValues.get('height') ?? null;
-      const vb = viewBoxValue ?? `${widthValue ?? 0} ${heightValue ?? 0} ${widthValue ?? 0} ${heightValue ?? 0}`;
+      let vb = viewBoxValue;
+      if (vb == null) {
+        const parseDimension = (value) => {
+          if (typeof value !== 'string') return null;
+          const match = /^\s*(\d+(?:\.\d+)?|\.\d+)(?:px)?\s*$/i.exec(value);
+          if (!match) return null;
+          const number = Number(match[1]);
+          return Number.isFinite(number) ? String(number) : null;
+        };
+        const widthRaw = rootAttrValues.get('width');
+        const heightRaw = rootAttrValues.get('height');
+        const widthNumber = widthRaw == null ? '0' : parseDimension(widthRaw);
+        const heightNumber = heightRaw == null ? '0' : parseDimension(heightRaw);
+        if (widthNumber == null || heightNumber == null) {
+          fail.error = `raster or active child svg: ${image.path}`;
+          return '';
+        }
+        vb = `0 0 ${widthNumber} ${heightNumber}`;
+      }
       const prefix = `c${++childCounter}-`;
       const wrapperAttrs = [];
       let preserveAspectRatio = 'xMidYMid slice';
