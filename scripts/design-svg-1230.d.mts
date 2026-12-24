@@ -18,6 +18,7 @@ export interface SynthesizeOptions {
   loadAsset?: (path: string) => string | null;
   layoutWidth?: number | null;
   layoutHeight?: number | null;
+  dsl?: unknown;
 }
 
 export const ARCHIVE_PNG_SVG_ALIASES: Record<string, {

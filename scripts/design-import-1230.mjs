@@ -17,7 +17,7 @@ import {
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
 import {
-  KNOWN_XML_NAMESPACES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
+  KNOWN_XML_NAMESPACES, PNG_EXCEPTION_HASHES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
   prepareArchiveNodeSvg, vectorizeEmbeddedRasterImages,
 } from './design-svg-1230.mjs';
 
@@ -25,7 +25,7 @@ export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-as
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
-const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v207-all.zip');
+export const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v211-all.zip');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const ZIP_LIMITS = {
   maxArchiveBytes: 512 * 1024 * 1024,
@@ -738,7 +738,7 @@ const PROTOCOL_RELATIVE_RE = new RegExp(
   'gi',
 );
 const BACKSLASH_URL_PREFIX_RE = new RegExp(
-  '(?<![:\\w./-])(?:([\\\\/]{2})(?=' + URL_AUTHORITY_PATTERN + ')|(\\\\)(?!u[0-9a-f]{4}|x[0-9a-f]{2})(?=' + URL_AUTHORITY_PATTERN + '[/?#]))',
+  '(?<![:\\w./-])(?:([\\\\/]{2,})(?=' + URL_AUTHORITY_PATTERN + ')|(\\\\)(?!u[0-9a-f]{4}|x[0-9a-f]{2})(?=' + URL_AUTHORITY_PATTERN + '[/?#]))',
   'gi',
 );
 
@@ -766,14 +766,9 @@ function normalizeBackslashUrlPrefixesWithMap(raw) {
     if (m[1] === '//') continue;
     pushRange(last, m.index);
     out += '//';
-    if (m[1]) {
-      map.push({ start: m.index, end: m.index + 1 });
-      map.push({ start: m.index + 1, end: m.index + 2 });
-    } else {
-      map.push({ start: m.index, end: m.index + 1 });
-      map.push({ start: m.index, end: m.index + 1 });
-    }
-    last = m.index + m[0].length;
+    const span = { start: m.index, end: m.index + (m[1] ? m[1].length : 1) };
+    map.push(span, span);
+    last = span.end;
   }
   pushRange(last, s.length);
   return { text: out, map };
@@ -781,6 +776,39 @@ function normalizeBackslashUrlPrefixesWithMap(raw) {
 
 function normalizeUrlBackslashesForScan(raw) {
   return normalizeBackslashUrlPrefixesWithMap(normalizeSpecialSchemeBackslashes(raw));
+}
+
+function composeSourceMaps(innerMap, outerMap) {
+  return innerMap.map(({ start, end }) => ({
+    start: outerMap[start]?.start ?? start,
+    end: outerMap[Math.max(0, end - 1)]?.end ?? end,
+  }));
+}
+
+function normalizeDecodedUrlBackslashes(raw) {
+  let current = normalizeUrlBackslashesForScan(raw);
+  for (let pass = 0; pass < 2; pass++) {
+    const decoded = decodeTextAndMap(current.text, 1, current.map);
+    const normalized = normalizeBackslashUrlPrefixesWithMap(decoded.text);
+    current = {
+      text: normalized.text,
+      map: composeSourceMaps(normalized.map, decoded.map),
+    };
+  }
+  return current;
+}
+
+function hasNormalizedUrlBackslashes(raw) {
+  const text = String(raw);
+  if (normalizeBackslashUrlPrefixesWithMap(text).text !== text) return true;
+  let decoded = text;
+  for (let pass = 0; pass < 2; pass++) {
+    decoded = decodeTextAndMap(decoded, 1).text;
+    const normalized = normalizeBackslashUrlPrefixesWithMap(decoded).text;
+    if (normalized !== decoded) return true;
+    decoded = normalized;
+  }
+  return false;
 }
 
 function collectUrlMatches(text) {
@@ -800,8 +828,7 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text, { cssComments = true, lineComments = true } = {}) {
-  const normalized = normalizeUrlBackslashesForScan(text);
-  const decoded = decodeTextAndMap(normalized.text, 2, normalized.map).text;
+  const decoded = normalizeDecodedUrlBackslashes(text).text;
   const prepared = maskCssCommentsForScan(decoded, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
   const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(commented)));
@@ -810,11 +837,10 @@ export function findExternalUrls(text, { cssComments = true, lineComments = true
 
 export function transformExternalUrls(text, replacer, { cssComments = true, lineComments = true } = {}) {
   const raw = String(text);
-  const normalized = normalizeUrlBackslashesForScan(raw);
-  const decodedInfo = decodeTextAndMap(normalized.text, 2, normalized.map);
-  const prepared = maskCssCommentsForScan(decodedInfo.text, cssComments);
+  const normalizedInfo = normalizeDecodedUrlBackslashes(raw);
+  const prepared = maskCssCommentsForScan(normalizedInfo.text, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
-  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
+  const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, normalizedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
   let out = raw;
@@ -1801,7 +1827,7 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       return { keep: false, value: text };
     }
     if (key && !isJsonResourceKey(key)) return { keep: true, value: text };
-    if (normalizeBackslashUrlPrefixesWithMap(text).text !== text) {
+    if (hasNormalizedUrlBackslashes(text)) {
       const urls = findJsonStringExternalUrls(text, key);
       for (const url of urls) {
         changes.push({ path, url: url.split(/[?#]/)[0].replace(/[.,;:]+$/, ''), action: 'dropped' });
@@ -2855,6 +2881,8 @@ async function main() {
         });
         if (prepared.svg) {
           preparedSvgByBase.set(base, prepared);
+        } else if (!prepared.pngHash || !PNG_EXCEPTION_HASHES.has(prepared.pngHash)) {
+          throw new Error(`cannot vectorize PNG asset ${screen}/${base}.png: ${prepared.reason ?? 'unknown failure'}`);
         }
       }
       const chooseRefAsset = (base, slots, reqExt) => {

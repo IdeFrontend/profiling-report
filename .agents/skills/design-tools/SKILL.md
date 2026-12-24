@@ -28,7 +28,7 @@ is not used for 1230.
 
 ```sh
 # Rebuild docs/ui/source/1230 from a fresh archive (arguments are optional).
-node scripts/design-import-1230.mjs ~/Downloads/octo-1230-v207-all.zip docs/ui/source/1230 /tmp/opencode/1230-work
+node scripts/design-import-1230.mjs ~/Downloads/octo-1230-v211-all.zip docs/ui/source/1230 /tmp/opencode/1230-work
 npm run design:verify-1230
 ```
 

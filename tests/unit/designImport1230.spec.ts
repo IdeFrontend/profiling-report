@@ -22,6 +22,7 @@ import {
   chooseAsset,
   commitOutput,
   cleanJsonExternalUrls,
+  DEFAULT_ZIP,
   decodeForScan,
   decodeHtmlEntities,
   detectAssetExtension,
@@ -1149,6 +1150,140 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(errors).toContain('external URL in arkUIDSL.json: //evil.example/x');
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('normalizes mixed slash and backslash protocol-relative URL runs', () => {
+    const forms = [
+      '///host/path',
+      '/////host/path',
+      '//\\host/path',
+      '//\\/host/path',
+      '\\\\host/path',
+      '\\/host/path',
+      '\\host/path',
+    ];
+    for (const form of forms) {
+      expect(findExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(verifyFindExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(findJsonExternalUrls({ nested: { src: form } }))
+        .toEqual([{ path: 'nested.src', url: '//host/path' }]);
+      const cleaned = cleanJsonExternalUrls(
+        { src: form },
+        (name: string) => `../_shared/assets/${name}`,
+      );
+      expect(cleaned.value).toEqual({});
+      expect(cleaned.changes).toEqual([
+        { path: 'src', url: '//host/path', action: 'dropped' },
+      ]);
+      expect(transformExternalUrls(`<img src="${form}">`, () => '/local.png'))
+        .toBe('<img src="/local.png">');
+    }
+  });
+
+  it('decodes backslash entities before normalizing protocol-relative URLs', () => {
+    const forms = [
+      '&#92;&#92;host/path',
+      '&#x5c;&#x5c;host/path',
+      '&bsol;&bsol;host/path',
+      '&#92;host/path',
+    ];
+    for (const form of forms) {
+      expect(findExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(verifyFindExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(findJsonExternalUrls({ nested: { src: form } }))
+        .toEqual([{ path: 'nested.src', url: '//host/path' }]);
+      const cleaned = cleanJsonExternalUrls(
+        { src: form },
+        (name: string) => `../_shared/assets/${name}`,
+      );
+      expect(cleaned.value).toEqual({});
+      expect(cleaned.changes).toEqual([
+        { path: 'src', url: '//host/path', action: 'dropped' },
+      ]);
+      expect(transformExternalUrls(`<img src="${form}">`, () => '/local.png'))
+        .toBe('<img src="/local.png">');
+    }
+  });
+
+  it('defaults to the documented v211 archive', () => {
+    expect(DEFAULT_ZIP.endsWith('/Downloads/octo-1230-v211-all.zip')).toBe(true);
+    const skill = readFileSync(resolve(process.cwd(), '.agents/skills/design-tools/SKILL.md'), 'utf8');
+    expect(skill).toContain('~/Downloads/octo-1230-v211-all.zip');
+  });
+
+  it('cleans mixed-slash URLs end-to-end during import and rejects them in verification', () => {
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ src: '///evil.example/x.png' }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('external URL in arkUIDSL.json: //evil.example/x.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="///evil.example/x.png"></body></html>',
+        },
+        {
+          name: 'Screen1/octo-mcp-html-export/arkUIDSL.json',
+          data: JSON.stringify({ src: '&#92;&#92;evil.example/x.png' }),
+        },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+      ]);
+      const out = join(work, 'out');
+      const log = execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      const json = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
+      expect(html).not.toContain('evil.example');
+      expect(json).not.toContain('evil.example');
+      expect(log).toContain('remaining external URLs=0');
+      const verified = verifyBatchStatic(out);
+      expect(verified.globalErrors).toEqual([]);
+      expect(verified.results.get('Screen1')!.errors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects trace failure on a non-exception numeric PNG during import', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/7_9.png"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/7_9.png', data: 'not a png' },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/cannot vectorize PNG asset Screen1\/7_9\.png: trace failed:/);
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
     }
   });
 
