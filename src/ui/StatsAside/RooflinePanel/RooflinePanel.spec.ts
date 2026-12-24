@@ -225,6 +225,18 @@ describe('RooflinePanel', () => {
     expect(src).toMatch(/\.pr-roofline__legend\s*\{[^}]*padding-bottom:\s*8px/s);
     expect(src).not.toMatch(/\.pr-roofline__legend\s*\{[^}]*overflow-x:/s);
     expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*color:\s*#b3b3b3/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*position:\s*sticky/s);
+    expect(src).toMatch(/\.pr-roofline__leg-head\s*\{[^}]*left:\s*0/s);
+    expect(src).toMatch(
+      /\.pr-roofline__leg-head\s*\{[^}]*background:\s*var\(--pr-bg-panel/s,
+    );
+    expect(src).toMatch(
+      /\.pr-roofline__legend-scroll\s*\{[^}]*scroll-padding-inline-start:\s*42px/s,
+    );
+    expect(src).toMatch(/\.pr-roofline__leg-head::after\s*\{[^}]*width:\s*10px/s);
+    expect(src).toMatch(
+      /\.pr-roofline__leg-head:focus-visible\s*\{[^}]*outline-offset:\s*-1px/s,
+    );
     expect(src).toMatch(/\.pr-roofline__leg-item\s*\{[^}]*color:\s*#999999/s);
     expect(src).toMatch(/\.pr-roofline__leg-head--off\s*\{[^}]*color:\s*#666666/s);
     expect(src).toMatch(/\.pr-roofline__leg-item--off\s*\{[^}]*color:\s*#666666/s);
