@@ -1193,6 +1193,11 @@ export function verifyBatchStatic(requestedRoot) {
           const m = /^\| `([^`]+)` \|[^\n]*assets: (\d+) shared,/.exec(line);
           if (m) rows.set(m[1], Number(m[2]));
         }
+        for (const screen of rows.keys()) {
+          if (!counts.screens.has(screen)) {
+            globalErrors.push(`DESIGN_INDEX.md has stale row for absent screen: ${screen}`);
+          }
+        }
         for (const [screen, count] of counts.screens) {
           if (rows.get(screen) !== count) {
             globalErrors.push(`DESIGN_INDEX.md asset count mismatch for ${screen}: expected ${count}`);

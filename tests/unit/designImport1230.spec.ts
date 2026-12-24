@@ -1849,6 +1849,7 @@ content-hash shared assets)
 | Folder | Design name | Screenshot | Assets |
 |---|---|---|---|
 | \`Screen1\` | One | screenshot.png | assets: 7 shared, 0 local |
+| \`RemovedScreen\` | Gone | screenshot.png | assets: 4 shared, 0 local |
 <!-- design-screens:1230:end -->
 `);
       const updated = updateDesignIndex1230(root, indexPath);
@@ -1858,6 +1859,7 @@ content-hash shared assets)
       const text = readFileSync(indexPath, 'utf8');
       expect(text).toContain('(1 screens, 2\ncontent-hash shared assets)');
       expect(text).toContain('| `Screen1` | One | screenshot.png | assets: 2 shared, 0 local |');
+      expect(text).not.toContain('RemovedScreen');
       expect(updateDesignIndex1230(root, indexPath).changed).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -1899,6 +1901,78 @@ content-hash shared assets)
       const text = readFileSync(indexPath, 'utf8');
       expect(text).toContain('(1 screens, 1\ncontent-hash shared assets)');
       expect(text).toContain("| `Screen1` | One | screenshot.png | assets: 1 shared, 0 local |");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('restores previous output and index when DESIGN_INDEX write fails', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-index-write-fail-'));
+    try {
+      const staging = join(work, 'staging');
+      const screenDir = join(staging, 'Screen1');
+      const assetsDir = join(staging, '_shared/assets');
+      mkdirSync(screenDir, { recursive: true });
+      mkdirSync(assetsDir, { recursive: true });
+      const svgData = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
+      const svgName = sharedAssetName(svgData, 'svg');
+      writeFileSync(join(assetsDir, svgName), svgData);
+      writeFileSync(join(screenDir, 'index.html'),
+        `<!DOCTYPE html><html><body><img src="../_shared/assets/${svgName}"></body></html>`);
+      writeFileSync(join(screenDir, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(screenDir, 'screenshot.png'), verifyPng(10, 10));
+      const out = join(work, 'out');
+      mkdirSync(out, { recursive: true });
+      writeFileSync(join(out, 'old.txt'), 'old output');
+      const indexPath = join(work, 'DESIGN_INDEX.md');
+      const stale = `<!-- design-screens:1230:start -->
+(33 screens, 9
+content-hash shared assets)
+| Folder | Design name | Screenshot | Assets |
+|---|---|---|---|
+| \`Screen1\` | One | screenshot.png | assets: 7 shared, 0 local |
+<!-- design-screens:1230:end -->
+`;
+      writeFileSync(indexPath, stale);
+      const failWrite = (() => { throw new Error('index write failed'); }) as typeof writeFileSync;
+      const failOps = { existsSync, writeFileSync: failWrite };
+      expect(() => commitOutput(staging, out, {
+        indexPath, ops: failOps,
+      })).toThrow('index write failed');
+      expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old output');
+      expect(existsSync(join(out, 'Screen1'))).toBe(false);
+      expect(readFileSync(indexPath, 'utf8')).toBe(stale);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects stale DESIGN_INDEX rows for absent screens', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-verify-index-'));
+    try {
+      const root = join(work, 'docs/ui/source/1230');
+      const screenDir = join(root, 'Screen1');
+      const assetsDir = join(root, '_shared/assets');
+      mkdirSync(screenDir, { recursive: true });
+      mkdirSync(assetsDir, { recursive: true });
+      const svgData = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
+      const svgName = sharedAssetName(svgData, 'svg');
+      writeFileSync(join(assetsDir, svgName), svgData);
+      writeFileSync(join(screenDir, 'index.html'),
+        `<!DOCTYPE html><html><body><img src="../_shared/assets/${svgName}"></body></html>`);
+      writeFileSync(join(screenDir, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(screenDir, 'screenshot.png'), verifyPng(10, 10));
+      writeFileSync(join(work, 'docs/ui/DESIGN_INDEX.md'), `<!-- design-screens:1230:start -->
+(1 screens, 1
+content-hash shared assets)
+| Folder | Design name | Screenshot | Assets |
+|---|---|---|---|
+| \`Screen1\` | One | screenshot.png | assets: 1 shared, 0 local |
+| \`Ghost\` | Missing | screenshot.png | assets: 0 shared, 0 local |
+<!-- design-screens:1230:end -->
+`);
+      const res = verifyBatchStatic(root);
+      expect(res.globalErrors).toContain('DESIGN_INDEX.md has stale row for absent screen: Ghost');
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

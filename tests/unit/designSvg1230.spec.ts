@@ -152,6 +152,29 @@ describe('design-svg-1230 synthesizer', () => {
     expect(traced.svg).not.toMatch(/data:image|<image\b|<script\b/i);
   });
 
+  it('rejects oversized and high-entropy trace inputs with bounded work', async () => {
+    const oversized = await sharp({
+      create: { width: 1001, height: 1000, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } },
+    }).png().toBuffer();
+    await expect(tracePngToSvg(oversized)).rejects.toThrow('trace image exceeds 1000000 pixels');
+
+    const width = 512;
+    const height = 512;
+    const raw = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        const toned = (x + y) % 2 === 0 ? 0 : 255;
+        raw[offset] = toned;
+        raw[offset + 1] = toned;
+        raw[offset + 2] = toned;
+        raw[offset + 3] = 255;
+      }
+    }
+    const checker = await sharp(raw, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    await expect(tracePngToSvg(checker)).rejects.toThrow('trace edge map exceeds 250000 entries');
+  });
+
   it('vectorizes embedded PNG tiles before embedding child SVGs', async () => {
     const tile = await sharp({
       create: { width: 2, height: 2, channels: 4, background: { r: 20, g: 30, b: 40, alpha: 1 } },
@@ -207,6 +230,28 @@ describe('design-svg-1230 synthesizer', () => {
       expect(fallback.traced).toBe(true);
       expect(fallback.traceReason).toBe('unsupported raster child svg: assets/bad.svg');
       expect(fallback.svg).not.toMatch(/data:image|<image\b/i);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('falls back to PNG tracing when dsl.json is malformed', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
+    try {
+      const wrong = join(work, 'wrong-default-html-export');
+      mkdirSync(wrong, { recursive: true });
+      writeFileSync(join(wrong, 'index.html'), '<div class="node-7-9"></div>');
+      writeFileSync(join(wrong, 'styles.css'), '.node-7-9 { position: absolute; left: 0px; top: 0px; width: 12px; height: 8px; background-color: rgba(1, 2, 3, 1); }');
+      writeFileSync(join(work, 'dsl.json'), '{not valid json');
+      const png = await sharp({
+        create: { width: 3, height: 2, channels: 4, background: { r: 9, g: 8, b: 7, alpha: 1 } },
+      }).png().toBuffer();
+      const prepared = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '7_9', pngData: png,
+      });
+      expect(prepared.svg).toContain('width="3" height="2"');
+      expect(prepared.traced).toBe(true);
+      expect(prepared.traceReason).toMatch(/^synthesis failed: /);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

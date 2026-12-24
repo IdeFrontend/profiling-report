@@ -504,9 +504,22 @@ function namespaceChildSvg(text, prefix) {
 }
 
 const traceChannel = (value, step) => Math.min(Math.round(value / step), Math.ceil(255 / step));
+const MAX_TRACE_PIXELS = 1_000_000;
+const MAX_TRACE_EDGE_ENTRIES = 250_000;
+const MAX_TRACE_SVG_BYTES = 1_000_000;
 
 export async function tracePngToSvg(pngData) {
-  const { data, info } = await sharp(pngData)
+  const metadata = await sharp(pngData).metadata();
+  const metaWidth = metadata.width;
+  const metaHeight = metadata.height;
+  if (!Number.isInteger(metaWidth) || !Number.isInteger(metaHeight)
+    || metaWidth <= 0 || metaHeight <= 0) {
+    throw new Error('trace image has invalid dimensions');
+  }
+  if (metaWidth * metaHeight > MAX_TRACE_PIXELS) {
+    throw new Error(`trace image exceeds ${MAX_TRACE_PIXELS} pixels`);
+  }
+  const { data, info } = await sharp(pngData, { limitInputPixels: MAX_TRACE_PIXELS })
     .toColourspace('srgb')
     .ensureAlpha()
     .raw()
@@ -540,10 +553,18 @@ export async function tracePngToSvg(pngData) {
 
   const stride = width + 1;
   const edges = new Array(palette.length);
+  let edgeEntries = 0;
   const addEdge = (label, vertex, direction) => {
     let map = edges[label];
     if (!map) edges[label] = map = new Map();
+    const isNew = !map.has(vertex);
     map.set(vertex, (map.get(vertex) ?? 0) | (1 << direction));
+    if (isNew) {
+      edgeEntries++;
+      if (edgeEntries > MAX_TRACE_EDGE_ENTRIES) {
+        throw new Error(`trace edge map exceeds ${MAX_TRACE_EDGE_ENTRIES} entries`);
+      }
+    }
   };
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -558,6 +579,7 @@ export async function tracePngToSvg(pngData) {
   }
 
   let pathCount = 0;
+  let svgBytes = 0;
   const shapes = [];
   const dx = [1, 0, -1, 0];
   const dy = [0, 1, 0, -1];
@@ -608,7 +630,12 @@ export async function tracePngToSvg(pngData) {
       }
     }
     if (contours.length) {
-      shapes.push(`<path${colorAttr(palette[label], 'fill')} fill-rule="evenodd" d="${contours.join('')}"/>`);
+      const shape = `<path${colorAttr(palette[label], 'fill')} fill-rule="evenodd" d="${contours.join('')}"/>`;
+      svgBytes += shape.length;
+      if (svgBytes > MAX_TRACE_SVG_BYTES) {
+        throw new Error(`traced SVG exceeds ${MAX_TRACE_SVG_BYTES} bytes`);
+      }
+      shapes.push(shape);
       pathCount++;
     }
   }
@@ -966,9 +993,9 @@ export async function prepareArchiveNodeSvg({
     return { svg: null, reason: 'missing wrong-default export' };
   }
   const dslPath = join(screenSrc, 'dsl.json');
-  const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
   let synthesized;
   try {
+    const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
     synthesized = await synthesizeSvg({
       html: readFileSync(htmlPath, 'utf8'),
       css: readFileSync(cssPath, 'utf8'),

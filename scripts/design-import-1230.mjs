@@ -958,10 +958,11 @@ export function designIndexCounts(root) {
   return { total, screens };
 }
 
-// Rewrite the 1230 DESIGN_INDEX section counters from the generated output tree.
-export function updateDesignIndex1230(root, indexPath) {
+// Build the updated 1230 DESIGN_INDEX section text from the generated output tree.
+function buildDesignIndexUpdate(root, indexPath, ops = {}) {
+  const read = ops.readFileSync ?? readFileSync;
   const counts = designIndexCounts(root);
-  const text = readFileSync(indexPath, 'utf8');
+  const text = read(indexPath, 'utf8');
   const startTag = '<!-- design-screens:1230:start -->';
   const endTag = '<!-- design-screens:1230:end -->';
   const start = text.indexOf(startTag);
@@ -970,14 +971,22 @@ export function updateDesignIndex1230(root, indexPath) {
   let section = text.slice(start, end);
   section = section.replace(/(\d+)(\s+screens,)/, `${counts.screens.size}$2`);
   section = section.replace(/(\d+)(\s+content-hash shared assets)/, `${counts.total}$2`);
-  section = section.split('\n').map((line) => {
+  section = section.split('\n').flatMap((line) => {
     const match = /^\| `([^`]+)` \|/.exec(line);
-    if (!match || !counts.screens.has(match[1])) return line;
-    return line.replace(/assets: \d+ shared,/, `assets: ${counts.screens.get(match[1])} shared,`);
+    if (!match) return [line];
+    if (!counts.screens.has(match[1])) return [];
+    return [line.replace(/assets: \d+ shared,/, `assets: ${counts.screens.get(match[1])} shared,`)];
   }).join('\n');
   const next = text.slice(0, start) + section + text.slice(end);
-  if (next !== text) writeFileSync(indexPath, next);
-  return { ...counts, changed: next !== text };
+  return { counts, previous: text, next, changed: next !== text };
+}
+
+// Rewrite the 1230 DESIGN_INDEX section counters from the generated output tree.
+export function updateDesignIndex1230(root, indexPath, ops = {}) {
+  const plan = buildDesignIndexUpdate(root, indexPath, ops);
+  const write = ops.writeFileSync ?? writeFileSync;
+  if (plan.changed) write(indexPath, plan.next);
+  return { ...plan.counts, changed: plan.changed };
 }
 
 const KNOWN_XML_NAMESPACES = new Set([
@@ -2506,11 +2515,23 @@ export function assertSafeRoots({
 }
 
 export function commitOutput(stagingRoot, outRoot, { indexPath = null, ops } = {}) {
-  installOutput(stagingRoot, outRoot, ops);
-  if (indexPath && existsSync(indexPath)) updateDesignIndex1230(outRoot, indexPath);
+  const exists = ops?.existsSync ?? existsSync;
+  const write = ops?.writeFileSync ?? writeFileSync;
+  const indexPlan = indexPath && exists(indexPath)
+    ? buildDesignIndexUpdate(stagingRoot, indexPath, ops)
+    : null;
+  installOutput(stagingRoot, outRoot, ops, () => {
+    if (!indexPlan?.changed) return;
+    try {
+      write(indexPath, indexPlan.next);
+    } catch (err) {
+      try { write(indexPath, indexPlan.previous); } catch { /* keep original error */ }
+      throw err;
+    }
+  });
 }
 
-export function installOutput(stagingRoot, outRoot, ops = {}) {
+export function installOutput(stagingRoot, outRoot, ops = {}, onInstalled = null) {
   const rename = ops.renameSync ?? renameSync;
   const copy = ops.cpSync ?? cpSync;
   const remove = ops.rmSync ?? rmSync;
@@ -2529,6 +2550,15 @@ export function installOutput(stagingRoot, outRoot, ops = {}) {
       if (!err || err.code !== 'EXDEV') throw err;
       copy(stagingRoot, outRoot, { recursive: true });
     }
+  } catch (err) {
+    try { remove(outRoot, { recursive: true, force: true }); } catch { /* best effort */ }
+    if (hadExisting) {
+      try { rename(backupRoot, outRoot); } catch { /* keep original error */ }
+    }
+    throw err;
+  }
+  try {
+    if (onInstalled) onInstalled();
   } catch (err) {
     try { remove(outRoot, { recursive: true, force: true }); } catch { /* best effort */ }
     if (hadExisting) {
@@ -2670,22 +2700,25 @@ async function main() {
           layoutHeight: png.height,
         });
         if (prepared.svg) {
-          preparedSvgByBase.set(base, prepared.svg);
-          if (prepared.traced && prepared.pngHash) stats.tracedPngHashes.add(prepared.pngHash);
+          preparedSvgByBase.set(base, prepared);
         }
       }
       const chooseRefAsset = (base, slots, reqExt) => {
         const png = readCandidate(slots['.png']);
         const existingSvg = readCandidate(slots['.svg']);
-        const synth = existingSvg ? null : preparedSvgByBase.get(base);
-        const svg = existingSvg ?? (synth ? {
-          data: Buffer.from(synth, 'utf8'),
+        const prepared = existingSvg ? null : preparedSvgByBase.get(base);
+        const svg = existingSvg ?? (prepared?.svg ? {
+          data: Buffer.from(prepared.svg, 'utf8'),
           filename: `${base}.svg`,
           priority: 2,
           width: png?.width ?? null,
           height: png?.height ?? null,
         } : null);
-        return chooseAsset({ requestedExt: reqExt, png, svg });
+        const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+        if (chosen?.kind === 'svg' && prepared?.traced && prepared.pngHash) {
+          stats.tracedPngHashes.add(prepared.pngHash);
+        }
+        return chosen;
       };
 
       const refMap = new Map();
