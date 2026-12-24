@@ -18,8 +18,9 @@ source/
 
 The 930, 1130, and 1230 batches are **not** the append-only jpeg convention: each screen is a folder
 with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`,
-`index.html`). Shared files live in `_shared/` (`tailwind-play.js`, `fonts/`, and content-hash
-assets in `assets/<sha1-12>.<ext>`). The 1230 importer prefers SVG over PNG for the same
+`index.html`). Shared files live in `_shared/` (`tailwind-play.js`, `fonts/`, and `assets/`:
+content-hash `assets/<sha1-12>.<ext>` names for 1230, filename-deduped original-name assets for
+930 and 1130). The 1230 importer prefers SVG over PNG for the same
 basename, drops unreferenced files and external references, sanitizes active HTML content, applies
 zip entry quotas and explicit batch/temp root-base checks, and rebuilds with
 `node scripts/design-import-1230.mjs <zip> docs/ui/source/1230 <temp>`; verify it with

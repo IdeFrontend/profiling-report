@@ -2506,6 +2506,35 @@ foo();</script></head><body>
     }
   });
 
+  it('ignores CSS numeric slash values in JSON asset extraction', () => {
+    expect(extractJsonSrcRefs({
+      fontSize: '16px/1.5',
+      font: 'italic 12px/1.5',
+      backgroundImage: 'assets/a.png',
+      icon: './icon.png',
+      bare: 'logo.svg',
+    })).toEqual([
+      { ref: 'assets/a.png', kind: 'arkUIDSL asset' },
+      { ref: 'icon.png', kind: 'arkUIDSL asset' },
+      { ref: 'logo.svg', kind: 'arkUIDSL asset' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        fontSize: '16px/1.5',
+        font: 'italic 12px/1.5',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const result = verifyBatchStatic(root).results.get('Screen1')!;
+      expect(result.errors).toEqual([]);
+      expect(result.missing).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies missing and escaping local refs in non-src JSON values and list entries', () => {
     expect(extractJsonSrcRefs({
       backgroundImage: '../_shared/assets/missing-bg.png',
@@ -3279,6 +3308,72 @@ foo();</script></head><body>
         + `<math><annotation-xml encoding="${encoding}"><title><img src=x onerror="window.__x=3"></title></annotation-xml></math>`
         + '</body></html>';
       expect(findActiveHtmlContent(html).join('\n')).toMatch(/event handler onerror/);
+    }
+  });
+
+  it('flags external URLs inside unreferenced shared SVG assets', () => {
+    const sharedSvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/a.png"/></svg>';
+    const hash = createHash('sha1').update(sharedSvg).digest('hex').slice(0, 12);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      [`_shared/assets/${hash}.svg`]: sharedSvg,
+    });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.globalErrors.join('\n'))
+        .toContain(`external URL in shared asset ${hash}.svg: https://evil.example/a.png`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores markup-like text inside CSS strings and comments', () => {
+    expect(findActiveHtmlContent('<style>.x::after{content:"<div>"}</style>')).toEqual([]);
+    expect(findActiveHtmlContent('<style>/* <div> */ .x{}</style>')).toEqual([]);
+  });
+
+  it('does not rewrite comments or raw-text contents in rewriteAssetRefs', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<!-- <img src="assets/a.png"> -->
+<script>const x = 'src="assets/a.png"';</script>
+<textarea>src="assets/a.png"</textarea>
+<img src="assets/a.png">`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).toContain('<!-- <img src="assets/a.png"> -->');
+    expect(out).toContain(`<script>const x = 'src="assets/a.png"';</script>`);
+    expect(out).toContain('<textarea>src="assets/a.png"</textarea>');
+    expect(out).toContain(`<img src="${target}">`);
+  });
+
+  it('detects custom-property string URLs hidden by quoted line-comment syntax', () => {
+    const styleAttr = `<div style="--a: ' //2130706433'; --y: 'https://evil.example/x.png'; background-image:image-set(var(--y) 1x)">x</div>`;
+    const styleBlock = `<style>div{--a: ' //2130706433'; --y: 'https://evil.example/x.png'; background-image:image-set(var(--y) 1x)}</style>`;
+    expect(findExternalUrls(styleAttr)).toEqual(['//2130706433', 'https://evil.example/x.png']);
+    expect(verifyFindExternalUrls(styleBlock)).toEqual(['//2130706433', 'https://evil.example/x.png']);
+    expect(findActiveHtmlContent(styleBlock).join('\n')).toMatch(/disallowed URL in CSS/);
+    const opts = {
+      fonts: new Map<string, Buffer>(),
+      missingFonts: new Set<string>(),
+      sharedFonts: new Map<string, Buffer>(),
+    };
+    const fixed = applyHtmlFixes(`<!DOCTYPE html><html><body>${styleAttr}${styleBlock}</body></html>`, opts);
+    expect(fixed).not.toContain('2130706433');
+    expect(fixed).not.toContain('evil.example');
+    expect(findExternalUrls(fixed)).toEqual([]);
+    expect(findActiveHtmlContent(fixed)).toEqual([]);
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body>${styleAttr}</body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toMatch(/external URL in index\.html: https:\/\/evil\.example\/x\.png/);
+      expect(errors).toMatch(/disallowed URL in CSS/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

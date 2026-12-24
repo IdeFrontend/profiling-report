@@ -570,11 +570,32 @@ function hasUrlContextBefore(input, index) {
 function maskLineComments(text) {
   const input = String(text);
   let masked = '';
+  let quote = null;
+  const advanceQuote = (slice) => {
+    for (let i = 0; i < slice.length; i++) {
+      const ch = slice[i];
+      if (quote) {
+        if (ch === '\\' && i + 1 < slice.length) {
+          i++;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      }
+    }
+  };
   for (let pos = 0; pos < input.length;) {
     const next = input.indexOf('//', pos);
     if (next < 0) {
       masked += input.slice(pos);
       break;
+    }
+    advanceQuote(input.slice(pos, next));
+    if (quote) {
+      masked += input.slice(pos, next + 2);
+      pos = next + 2;
+      continue;
     }
     const prev = next === 0 ? '' : input[next - 1];
     const rest = input.slice(next);
@@ -1552,11 +1573,15 @@ function sortedDir(dir) {
     .sort();
 }
 
+function compareCodePoints(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function sortedFilesRecursive(dir, prefix = '') {
   if (!existsSync(dir)) return [];
   const out = [];
   const entries = readdirSync(dir, { withFileTypes: true })
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareCodePoints(a.name, b.name));
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue;
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -2422,7 +2447,7 @@ function main() {
       }
       stats.remoteDropped += htmlRemoteChanges.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += htmlRemoteChanges.filter((c) => c.action === 'rewritten').length;
-      for (const [ref, target] of [...refMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      for (const [ref, target] of [...refMap.entries()].sort((a, b) => compareCodePoints(a[0], b[0]))) {
         html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
       }
       html = minifyHtmlBetweenTags(html);

@@ -419,6 +419,7 @@ function localJsonAssetPath(value, key = '') {
   if (!ref || /^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) {
     return !ref || key === 'content' ? null : ref;
   }
+  if (/\s/.test(ref) || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
   if (ref.startsWith('assets/')) {
     const rest = ref.slice('assets/'.length);
     if (!rest || rest.includes('\\')) return null;
@@ -428,9 +429,10 @@ function localJsonAssetPath(value, key = '') {
     return `assets/${parts.join('/')}`;
   }
   const lastSegment = ref.split('/').pop() || '';
-  if (ref.startsWith('../') || (ref.includes('/') && /\.[A-Za-z0-9]{1,8}$/.test(lastSegment))) {
-    return ref;
-  }
+  const explicitRelative = ref.startsWith('../') || raw.startsWith('./');
+  const knownAssetExt = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|woff2?|ttf|otf|eot|css|js|mjs|html?|xml)$/i
+    .test(lastSegment);
+  if (explicitRelative || knownAssetExt) return ref;
   return null;
 }
 
@@ -468,8 +470,49 @@ export function extractJsonSrcRefs(value, out = [], key = '') {
   return out;
 }
 
-function styleMarkupErrors(css, atLine, context = 'html') {
+function cssCodeOnly(css) {
   const s = String(css);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < s.length;) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === '\\' && i + 1 < s.length) {
+        out += ch === '\n' ? '\n' : ' ';
+        out += s[i + 1] === '\n' ? '\n' : ' ';
+        i += 2;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+        out += ch;
+      } else {
+        out += ch === '\n' ? '\n' : ' ';
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      const stop = end < 0 ? s.length : end + 2;
+      out += s.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function styleMarkupErrors(css, atLine, context = 'html') {
+  const s = cssCodeOnly(css);
   const errors = [];
   const where = context === 'svg' ? 'inside SVG <style>' : context === 'math' ? 'inside MathML <style>' : 'inside <style>';
   for (const match of s.matchAll(/<\/?([A-Za-z][\w:.-]*)(?=[\s/>])[^>]*>/g)) {
@@ -497,6 +540,9 @@ function activeCssErrors(css, atLine) {
     }
   };
   for (const value of extractCssUrls(css)) checkUrl(value);
+  for (const match of normalized.matchAll(/--[A-Za-z0-9_-]+\s*:\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')/g)) {
+    checkUrl(match[1] ?? match[2] ?? '');
+  }
   if (/expression\s*\(/i.test(normalized)) errors.push(`CSS expression() at line ${atLine}`);
   return errors;
 }
@@ -1067,6 +1113,10 @@ export function verifyBatchStatic(requestedRoot) {
       }
       if (TEXT_ASSET_EXT.has(ext)) {
         const text = data.toString('utf8');
+        const cssComments = ['.css', '.html', '.htm', '.svg', '.xml'].includes(ext);
+        for (const url of findExternalUrls(text, { cssComments })) {
+          globalErrors.push(`external URL in shared asset ${rel}: ${url}`);
+        }
         if (ext === '.svg' || ext === '.html' || ext === '.htm') {
           for (const active of findActiveHtmlContent(text)) {
             globalErrors.push(`active content in shared asset ${rel}: ${active}`);

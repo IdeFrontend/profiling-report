@@ -17,7 +17,7 @@ Prerequisite: this repo, Node >= 20, the `design:*` npm scripts. Design roots:
 `docs/ui/source/1230` (first-class batches — pass one as the trailing root argument). Per screen: `arkUIDSL.json` (node tree: `meta.octoName`,
 `meta.bbox`, `content`, `src`, `styles`), `screenshot.png` (the design's own render),
 `index.html` (generated from the stock export). Shared: `_shared/fonts/`, `_shared/tailwind-play.js`,
-`_shared/assets/` (content-hash deduped assets). The per-batch section of `docs/ui/DESIGN_INDEX.md` is the
+`_shared/assets/` (1230 uses content-hash deduped assets; 930 and 1130 use filename-deduped original-name assets). The per-batch section of `docs/ui/DESIGN_INDEX.md` is the
 machine index (legacy `design:sanitize` updates its section; the 1230 importer does not, so maintain the 1230
 section manually). `dsl.json` / `index.ets` / zips are not kept in the batch.
 

@@ -420,9 +420,84 @@ export function rewriteSrcsetValue(raw, rewriteToken) {
   return out;
 }
 
+function findHtmlTagEnd(text, start) {
+  let quote = null;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '>') return i;
+  }
+  return -1;
+}
+
+function maskProtectedMarkup(text) {
+  const s = String(text);
+  const saved = [];
+  let out = '';
+  let i = 0;
+  const protect = (part) => {
+    const token = `\uE000${saved.length}\uE001`;
+    saved.push(part);
+    out += token;
+  };
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+    if (s.startsWith('<!--', lt)) {
+      const end = s.indexOf('-->', lt + 4);
+      const stop = end < 0 ? s.length : end + 3;
+      protect(s.slice(lt, stop));
+      i = stop;
+      continue;
+    }
+    const tagMatch = /^<(script|textarea|title|xmp)(?=[\s/>])/i.exec(s.slice(lt));
+    if (tagMatch) {
+      const tagEnd = findHtmlTagEnd(s, lt);
+      if (tagEnd < 0) {
+        out += s.slice(lt);
+        break;
+      }
+      const openTag = s.slice(lt, tagEnd + 1);
+      out += openTag;
+      i = tagEnd + 1;
+      if (/\/\s*>$/.test(openTag)) continue;
+      const tag = tagMatch[1].toLowerCase();
+      const closeRe = new RegExp(`</${tag}(?=[\\s/>])[^>]*>`, 'i');
+      const rest = s.slice(i);
+      const close = closeRe.exec(rest);
+      if (!close) {
+        protect(rest);
+        break;
+      }
+      protect(rest.slice(0, close.index));
+      out += close[0];
+      i += close.index + close[0].length;
+      continue;
+    }
+    out += '<';
+    i = lt + 1;
+  }
+  return {
+    text: out,
+    restore: (result) => result.replace(/\uE000(\d+)\uE001/g, (_m, n) => saved[Number(n)] ?? ''),
+  };
+}
+
 export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
-  let out = String(text);
+  const protectedMarkup = maskProtectedMarkup(text);
+  let out = protectedMarkup.text;
   const rewriteToken = (token) => (refMatches(token, source) ? target : token);
   const replaceUrlList = (raw) => rewriteWhitespaceList(raw, rewriteToken);
   const replaceSrcset = (raw) => rewriteSrcsetValue(raw, rewriteToken);
@@ -462,5 +537,5 @@ export function rewriteAssetRefs(text, name, target) {
   );
 
   out = rewriteCssImageSetRefs(out, source, target);
-  return out;
+  return protectedMarkup.restore(out);
 }
