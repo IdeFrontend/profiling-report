@@ -661,7 +661,7 @@ function hasActiveSvgCss(raw) {
   const decoded = decodeSvgForScan(raw);
   if (decoded.includes('\\')) return true;
   const compact = decoded.replace(/\/\*[\s\S]*?\*\//g, ' ').toLowerCase();
-  if (/@import|expression\s*\(|behavior\s*:|-moz-binding\s*:|(?:javascript|vbscript|data)\s*:|(?:https?|ftp)\s*:|^\/\//.test(compact)) {
+  if (/@import|expression\s*\(|behavior\s*:|-moz-binding\s*:|(?:javascript|vbscript|data)\s*:|(?:https?|ftp)\s*:|^\/\/|(?:-webkit-|-moz-)?image-set\s*\(/.test(compact)) {
     return true;
   }
   return hasNonFragmentSvgUrl(decoded);

@@ -243,7 +243,10 @@ describe('design-svg-1230 synthesizer', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="javascript:alert(1)"><rect width="4" height="4"/></a></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="other.svg"><rect width="4" height="4"/></a></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:url(https://evil.example/x.png)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:image-set(&quot;//evil.example/x&quot; 1x)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:-webkit-image-set(&quot;../../outside.png&quot; 1x)"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>@import url(https://evil.example/x.css);</style><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { background-image: image-set("//evil.example/x" 1x); }</style><rect width="4" height="4"/></svg>',
     ];
     for (const child of badChildren) {
       const result = await synthesizeSvg({
