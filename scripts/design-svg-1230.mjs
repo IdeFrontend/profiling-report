@@ -549,7 +549,7 @@ function findClosingXmlTag(text, from, qualifiedName) {
     const end = findXmlTagEndIn(text, lt);
     if (end < 0) return -1;
     if (text[lt + 1] === '/') {
-      const close = /^<\/([^\s/>="']+)/.exec(text.slice(lt));
+      const close = /^<\/([^\s/>="']+)\s*>$/.exec(text.slice(lt, end + 1));
       if (close && close[1] === qualifiedName) return end + 1;
     }
     i = end + 1;

@@ -440,6 +440,8 @@ describe('design-svg-1230 synthesizer', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "<"; }</style><rect width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "&lt;rect/>"; }</style><rect width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { content: "&#60;rect/>"; }</style><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { fill: red; }</style x><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { fill: red; }</style/onload=alert(1)><rect width="4" height="4"/></svg>',
     ];
     for (const child of badChildren) {
       const result = await synthesizeSvg({
