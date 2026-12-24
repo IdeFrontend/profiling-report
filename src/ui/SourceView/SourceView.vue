@@ -320,7 +320,10 @@ function dismissMismatchWarning() {
 }
 watch(
   () => props.session,
-  () => dismissedMismatchKeys.value.clear(),
+  () => {
+    dismissedMismatchKeys.value.clear();
+    dismissedIncompleteBannerFiles.value.clear();
+  },
 );
 
 /** Scroll the shared listing to the first instruction of the selected file. */

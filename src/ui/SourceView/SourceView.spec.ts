@@ -3348,6 +3348,10 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(true);
     await wrapper.get('[data-testid="source-incomplete-close"]').trigger('click');
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(false);
+    // A new report session clears per-file dismissal.
+    await wrapper.setProps({ session: 1 });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(true);
     wrapper.unmount();
 
     const english = mount(SourceView, {
@@ -3404,6 +3408,11 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*height:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#668cf7/);
     expect(src).toMatch(/\.pr-source-view__incomplete-close\s*\{[^}]*color:\s*#f4840c/);
+    for (const file of ['840_358.svg', '840_363.svg']) {
+      const svg = readFileSync(resolve(__dirname, 'assets', file), 'utf8');
+      const fills = [...svg.matchAll(/<path\b[^>]*\bfill="([^"]+)"/g)].map((match) => match[1]);
+      expect(fills).toEqual(['rgb(244,132,12)']);
+    }
   });
 
   it('PR-SOURCE-048: current-file mismatch shows border and banner with import and dismiss', async () => {
