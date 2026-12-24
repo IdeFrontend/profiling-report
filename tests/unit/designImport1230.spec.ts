@@ -2026,6 +2026,39 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     }
   });
 
+  it('rejects malformed style closing tags that hide CSS rasters in shared archive SVGs', () => {
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { background: url(data:image/png;base64,AAAA); }</style x></svg>';
+    expect(findEmbeddedRasterSvg(badSvg)).toBe('data:image');
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/bad.svg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/bad.svg', data: badSvg },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/malformed style closing tag in shared SVG asset.*embedded raster/);
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('rejects entity-obfuscated feImage rasters in shared archive SVGs', () => {
     const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><feImage href="data:im&#9;age/png;base64,AAAA"/></svg>';
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
@@ -2523,6 +2556,10 @@ content-hash shared assets)
       {
         svg: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><feImage href="data:im&#9;age/png;base64,AAAA"/></svg>',
         expected: '<feImage>',
+      },
+      {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><style>.x { background: url(data:image/png;base64,AAAA); }</style x></svg>',
+        expected: 'data:image',
       },
     ];
     for (const { svg: embeddedText, expected } of cases) {

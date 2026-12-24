@@ -964,6 +964,19 @@ function tagHasEmbeddedDataImage(rawTag, nameLength) {
   return false;
 }
 
+const SVG_STYLE_CLOSE_RE = /<\/(?:[^\s/>="']*:)?style\s*>/i;
+const SVG_STYLE_CLOSE_TAG_RE = /^<\/(?:[^\s/>="']*:)?style\s*>$/i;
+const SVG_STYLE_CLOSE_LIKE_RE = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/gi;
+
+function findMalformedSvgStyleCloseTag(text) {
+  const s = String(text);
+  SVG_STYLE_CLOSE_LIKE_RE.lastIndex = 0;
+  for (let match; (match = SVG_STYLE_CLOSE_LIKE_RE.exec(s));) {
+    if (!SVG_STYLE_CLOSE_TAG_RE.test(match[0])) return match[0];
+  }
+  return null;
+}
+
 // Detect embedded raster images, including HTML-entity, CSS-escaped, and
 // tab/newline-obfuscated forms, while ignoring comments, CDATA, and text.
 export function findEmbeddedRasterSvg(svg) {
@@ -993,6 +1006,10 @@ export function findEmbeddedRasterSvg(svg) {
     if (s[lt + 1] === '/') {
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
+      const closeTag = s.slice(lt, end + 1);
+      if (/^<\/(?:[^\s/>="']*:)?style(?=[\s/>])/i.test(closeTag) && !SVG_STYLE_CLOSE_TAG_RE.test(closeTag)) {
+        return 'malformed style closing tag';
+      }
       i = end + 1;
       continue;
     }
@@ -1011,11 +1028,11 @@ export function findEmbeddedRasterSvg(svg) {
     if (tagHasEmbeddedDataImage(rawTag, nameMatch[0].length)) return 'data:image';
     i = end + 1;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
-      const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(i);
-      const close = closeRe.exec(rest);
+      const close = SVG_STYLE_CLOSE_RE.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
       if (hasEmbeddedCssDataImage(content)) return 'data:image';
+      if (findMalformedSvgStyleCloseTag(content)) return 'malformed style closing tag';
       i = close ? i + close.index + close[0].length : s.length;
     }
   }
@@ -1321,7 +1338,11 @@ export function neutralizeSvgExternalUrls(svg) {
       }
       const end = findXmlTagEnd(s, lt);
       if (end < 0) break;
-      if (isAllowedSvgTag(m[1]) && htmlLocalName(m[1]) !== 'style') result += s.slice(lt, end + 1);
+      const rawClose = s.slice(lt, end + 1);
+      if (htmlLocalName(m[1]) === 'style' && !SVG_STYLE_CLOSE_TAG_RE.test(rawClose)) {
+        throw new Error('malformed style closing tag in SVG');
+      }
+      if (isAllowedSvgTag(m[1]) && htmlLocalName(m[1]) !== 'style') result += rawClose;
       i = end + 1;
       continue;
     }
@@ -1414,9 +1435,11 @@ export function neutralizeSvgExternalUrls(svg) {
     result += tagOut;
     i = rawTagEnd;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
-      const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(rawTagEnd);
-      const close = closeRe.exec(rest);
+      if (findMalformedSvgStyleCloseTag(rest)) {
+        throw new Error('malformed style closing tag in SVG');
+      }
+      const close = SVG_STYLE_CLOSE_RE.exec(rest);
       if (!close) {
         result += sanitizeSvgStyleCss(rest);
         i = s.length;
@@ -2788,7 +2811,17 @@ async function main() {
     const registerSharedAsset = (data, ext) => {
       let output = data;
       if (ext === 'svg') {
-        const svgText = neutralizeSvgExternalUrls(data.toString('utf8'));
+        const rawSvg = data.toString('utf8');
+        let svgText;
+        try {
+          svgText = neutralizeSvgExternalUrls(rawSvg);
+        } catch (err) {
+          if (err instanceof Error && /malformed style closing tag/i.test(err.message)) {
+            const raster = findEmbeddedRasterSvg(rawSvg);
+            throw new Error(`malformed style closing tag in shared SVG asset${raster === 'data:image' ? ' (embedded raster)' : ''}`);
+          }
+          throw err;
+        }
         const nested = sharedSvgLocalRefs(svgText);
         if (nested.length) {
           throw new Error(`shared SVG asset has nested local reference(s): ${nested.slice(0, 3).join(', ')}`);
