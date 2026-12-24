@@ -553,6 +553,170 @@ function findClosingXmlTag(text, from, local) {
   return -1;
 }
 
+export const KNOWN_XML_NAMESPACES = new Set([
+  'http://www.w3.org/2000/svg',
+  'http://www.w3.org/1999/xlink',
+  'https://www.w3.org/1999/xlink',
+  'http://www.w3.org/XML/1998/namespace',
+  'http://www.w3.org/1999/XSL/Transform',
+  'http://www.w3.org/1999/xhtml',
+]);
+
+export const SVG_ALLOWED_TAGS = new Set([
+  'svg', 'g', 'defs', 'desc', 'title', 'symbol', 'use', 'switch', 'a', 'view',
+  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'textpath', 'tref', 'image', 'style', 'clipPath', 'mask',
+  'pattern', 'lineargradient', 'radialgradient', 'stop', 'marker', 'mpath',
+  'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite',
+  'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap', 'fedistantlight',
+  'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr',
+  'fegaussianblur', 'feimage', 'femerge', 'femergenode', 'femorphology',
+  'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile',
+  'feturbulence',
+].map((name) => name.toLowerCase()));
+
+export const SVG_ALLOWED_ATTRS = new Set([
+  'id', 'class', 'style', 'lang', 'tabindex', 'role', 'focusable', 'pointer-events', 'title', 'desc',
+  'cursor', 'display', 'visibility', 'overflow', 'opacity', 'color',
+  'xml:space', 'xml:lang', 'xmlns', 'xlink:href', 'href', 'version',
+  'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+  'fx', 'fy', 'dx', 'dy', 'd', 'points', 'pathlength', 'transform', 'viewbox',
+  'preserveaspectratio', 'fill', 'fill-opacity', 'fill-rule', 'stroke',
+  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+  'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'clip-path', 'clip-rule',
+  'mask', 'maskunits', 'filter', 'filterunits', 'clippathunits', 'gradientunits',
+  'gradienttransform', 'spreadmethod', 'patternunits', 'patterncontentunits',
+  'patterntransform', 'marker-start', 'marker-mid', 'marker-end', 'markerwidth',
+  'markerheight', 'refx', 'refy', 'orient', 'stop-color', 'stop-opacity', 'offset',
+  'flood-color', 'flood-opacity', 'lighting-color', 'color-interpolation-filters',
+  'color-interpolation', 'color-rendering', 'shape-rendering', 'text-rendering',
+  'image-rendering', 'font-family', 'font-size', 'font-style', 'font-weight',
+  'font-variant', 'text-anchor', 'dominant-baseline', 'alignment-baseline',
+  'baseline-shift', 'letter-spacing', 'word-spacing', 'text-decoration',
+  'writing-mode', 'direction', 'unicode-bidi', 'textlength', 'lengthadjust',
+  'startoffset', 'method', 'spacing', 'side', 'in', 'in2', 'result', 'mode',
+  'type', 'values', 'operator', 'k1', 'k2', 'k3', 'k4', 'tablevalues', 'slope',
+  'intercept', 'amplitude', 'exponent', 'stddeviation', 'edgemode', 'kernelmatrix',
+  'kernelunitlength', 'order', 'divisor', 'bias', 'targetx', 'targety', 'radius',
+  'surfacescale', 'diffuseconstant', 'specularconstant', 'specularexponent',
+  'limitingconeangle', 'pointsatx', 'pointsaty', 'pointsatz', 'preservealpha',
+  'xchannelselector', 'ychannelselector', 'scale', 'stitchtiles', 'basefrequency',
+  'numoctaves', 'seed', 'tile', 'azimuth', 'elevation', 'z', 'saturation',
+  'enable-background', 'vector-effect', 'paint-order', 'mix-blend-mode', 'isolation',
+  'customeffect', 'customframe', 'effecttype', 'image-fill-type',
+]);
+
+export function isAllowedSvgTag(name) {
+  const value = String(name);
+  if (value.includes(':')) return false;
+  return SVG_ALLOWED_TAGS.has(value.toLowerCase());
+}
+
+export function isAllowedSvgAttr(name) {
+  const value = String(name).toLowerCase();
+  if (/^data-/.test(value) || /^aria-/.test(value)) return true;
+  if (/^xmlns(?::|$)/.test(value)) return true;
+  if (/^on/.test(value) || value === 'srcdoc') return false;
+  return SVG_ALLOWED_ATTRS.has(value);
+}
+
+const SVG_ENTITY_SCAN = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':',
+  tab: '\t', newline: '\n',
+};
+
+function decodeSvgForScan(raw) {
+  let value = String(raw);
+  for (let pass = 0; pass < 3; pass++) {
+    const next = value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, entity) => {
+      if (entity[0] === '#') {
+        const code = entity[1].toLowerCase() === 'x'
+          ? Number.parseInt(entity.slice(2), 16)
+          : Number.parseInt(entity.slice(1), 10);
+        if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return '';
+        return String.fromCodePoint(code);
+      }
+      return SVG_ENTITY_SCAN[entity.toLowerCase()] ?? match;
+    });
+    if (next === value) break;
+    value = next;
+  }
+  return value;
+}
+
+function hasNonFragmentSvgUrl(value) {
+  let unsafe = false;
+  String(value).replace(/url\s*\(([^)]*)\)/gi, (_match, rawTarget) => {
+    let target = decodeSvgForScan(rawTarget).trim();
+    if (target.length >= 2 && (target[0] === '"' || target[0] === "'") && target.at(-1) === target[0]) {
+      target = target.slice(1, -1).trim();
+    }
+    if (!target.startsWith('#')) unsafe = true;
+    return '';
+  });
+  return unsafe;
+}
+
+function hasActiveSvgCss(raw) {
+  const decoded = decodeSvgForScan(raw);
+  if (decoded.includes('\\')) return true;
+  const compact = decoded.replace(/\/\*[\s\S]*?\*\//g, ' ').toLowerCase();
+  if (/@import|expression\s*\(|behavior\s*:|-moz-binding\s*:|(?:javascript|vbscript|data)\s*:|(?:https?|ftp)\s*:|^\/\//.test(compact)) {
+    return true;
+  }
+  return hasNonFragmentSvgUrl(decoded);
+}
+
+function hasUnsafeSvgAttrValue(name, rawValue) {
+  const attr = String(name).toLowerCase();
+  const decoded = decodeSvgForScan(rawValue);
+  if (/^xmlns(?::|$)/.test(attr)) return !KNOWN_XML_NAMESPACES.has(decoded.trim());
+  const compact = [...decoded].filter((ch) => {
+    const code = ch.charCodeAt(0);
+    return code > 0x20 && code !== 0x7f;
+  }).join('').toLowerCase();
+  if (attr === 'href' || attr === 'xlink:href') {
+    if (!compact.startsWith('#')) return true;
+  }
+  if (/(?:javascript|vbscript|data)\s*:/.test(compact)) return true;
+  if (/(?:https?|ftp):\/\/|^\/\//.test(compact)) return true;
+  if (attr === 'style' && hasActiveSvgCss(decoded)) return true;
+  return hasNonFragmentSvgUrl(decoded);
+}
+
+function parseSvgTagAttributes(rawTag, start) {
+  const attrs = [];
+  let i = start;
+  while (i < rawTag.length) {
+    while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+    if (i >= rawTag.length || rawTag[i] === '>' || rawTag[i] === '/') break;
+    const nameStart = i;
+    while (i < rawTag.length && !/[\s=/>]/.test(rawTag[i])) i++;
+    if (i === nameStart) return null;
+    const name = rawTag.slice(nameStart, i);
+    while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+    let value = null;
+    if (rawTag[i] === '=') {
+      i++;
+      while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+      const quote = rawTag[i];
+      if (quote === '"' || quote === "'") {
+        const end = rawTag.indexOf(quote, i + 1);
+        if (end < 0) return null;
+        value = rawTag.slice(i + 1, end);
+        i = end + 1;
+      } else {
+        const valueStart = i;
+        while (i < rawTag.length && !/[\s>]/.test(rawTag[i])) i++;
+        if (i === valueStart) return null;
+        value = rawTag.slice(valueStart, i);
+      }
+    }
+    attrs.push({ name, value });
+  }
+  return attrs;
+}
+
 function hasForbiddenChildSvgMarkup(svg) {
   const s = String(svg);
   let i = 0;
@@ -561,37 +725,41 @@ function hasForbiddenChildSvgMarkup(svg) {
     if (lt < 0) break;
     const skipped = skipXmlCommentOrCdata(s, lt);
     if (skipped !== lt) {
-      if (skipped < 0) break;
+      if (skipped < 0) return true;
       i = skipped;
       continue;
     }
-    if (s[lt + 1] === '?' || s[lt + 1] === '!') {
+    if (s[lt + 1] === '?') {
       const end = findXmlTagEndIn(s, lt);
-      if (end < 0) break;
+      if (end < 0) return true;
+      if (!/^<\?\s*xml(?:\s|\?>)/i.test(s.slice(lt, end + 1))) return true;
       i = end + 1;
       continue;
     }
+    if (s[lt + 1] === '!') return true;
     const end = findXmlTagEndIn(s, lt);
-    if (end < 0) break;
+    if (end < 0) return true;
     if (s[lt + 1] === '/') {
       i = end + 1;
       continue;
     }
     const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
-    if (!nameMatch) {
-      i = end + 1;
-      continue;
-    }
+    if (!nameMatch) return true;
     const local = localXmlName(nameMatch[1]);
-    const rawTag = s.slice(lt, end + 1);
     if (local === 'image' || local === 'foreignobject' || local === 'script') return true;
-    if (/data:image|https?:\/\//i.test(rawTag)) return true;
+    if (!isAllowedSvgTag(nameMatch[1])) return true;
+    const rawTag = s.slice(lt, end + 1);
+    const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
+    if (!attrs) return true;
+    for (const attr of attrs) {
+      if (!isAllowedSvgAttr(attr.name)) return true;
+      if (attr.value != null && hasUnsafeSvgAttrValue(attr.name, attr.value)) return true;
+    }
     i = end + 1;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
       const close = findClosingXmlTag(s, i, 'style');
-      if (close < 0) break;
-      const content = s.slice(i, close);
-      if (/data:image|https?:\/\//i.test(content)) return true;
+      if (close < 0) return true;
+      if (hasActiveSvgCss(s.slice(i, close))) return true;
       i = close;
     }
   }
@@ -1091,13 +1259,18 @@ export async function synthesizeSvg({
       const widthMatch = /\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
       const heightMatch = /\bheight\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
       const fillMatch = /\bfill\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const fillValue = fillMatch ? (fillMatch[1] ?? fillMatch[2]) : null;
+      if (fillValue != null && hasUnsafeSvgAttrValue('fill', fillValue)) {
+        fail.error = `raster or active child svg: ${image.path}`;
+        return '';
+      }
       const vb = viewBoxMatch ? (viewBoxMatch[1] ?? viewBoxMatch[2]) : `${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0} ${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0}`;
       const inner = namespaceChildSvg(open[2], `c${++childCounter}-`);
       if (inner == null) {
         fail.error = `raster or active child svg: ${image.path}`;
         return '';
       }
-      const fillAttr = fillMatch ? ` fill="${xmlEscape(fillMatch[1] ?? fillMatch[2])}"` : '';
+      const fillAttr = fillValue != null ? ` fill="${xmlEscape(fillValue)}"` : '';
       local.push(`<svg x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" viewBox="${xmlEscape(vb)}" preserveAspectRatio="xMidYMid slice"${fillAttr}>${inner}</svg>`);
       hasPaint = true;
     }

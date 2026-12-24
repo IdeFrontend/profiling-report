@@ -235,6 +235,31 @@ describe('design-svg-1230 synthesizer', () => {
     expect(result.svg).toMatch(/<rect[^>]*fill="rgb\(1 2 3\)"/);
   });
 
+  it('rejects active markup in child SVGs returned by synthesizeSvg', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/evil.svg"); background-size: cover; }';
+    const badChildren = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><g onclick="alert(1)"><rect width="4" height="4"/></g></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="javascript:alert(1)"><rect width="4" height="4"/></a></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><a href="other.svg"><rect width="4" height="4"/></a></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:url(https://evil.example/x.png)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>@import url(https://evil.example/x.css);</style><rect width="4" height="4"/></svg>',
+    ];
+    for (const child of badChildren) {
+      const result = await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/evil.svg' ? child : null),
+      });
+      expect(result).toEqual({ svg: null, reason: 'raster or active child svg: assets/evil.svg' });
+    }
+    const safeChild = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { opacity: 0.5; }</style><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient></defs><rect class="x" width="4" height="4" fill="url(#g)"/></svg>';
+    const safe = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/evil.svg' ? safeChild : null),
+    });
+    expect(safe.reason).toBeNull();
+    expect(safe.svg).toContain('.x { opacity: 0.5; }');
+    expect(safe.svg).toContain('fill="url(#c1-g)"');
+  });
+
   it('traces PNG data when the wrong-default export files are missing', async () => {
     const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
     try {

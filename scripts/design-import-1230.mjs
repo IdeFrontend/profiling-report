@@ -17,7 +17,8 @@ import {
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
 import {
-  aliasArchiveSvg, prepareArchiveNodeSvg, vectorizeEmbeddedRasterImages,
+  KNOWN_XML_NAMESPACES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
+  prepareArchiveNodeSvg, vectorizeEmbeddedRasterImages,
 } from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
@@ -1069,15 +1070,6 @@ export function updateDesignIndex1230(root, indexPath, ops = {}) {
   return { ...plan.counts, changed: plan.changed };
 }
 
-const KNOWN_XML_NAMESPACES = new Set([
-  'http://www.w3.org/2000/svg',
-  'http://www.w3.org/1999/xlink',
-  'https://www.w3.org/1999/xlink',
-  'http://www.w3.org/XML/1998/namespace',
-  'http://www.w3.org/1999/XSL/Transform',
-  'http://www.w3.org/1999/xhtml',
-]);
-
 function encodeScheme(url) {
   return url.replace(/^https?/i, (scheme) => `&#${scheme.charCodeAt(0)};${scheme.slice(1)}`);
 }
@@ -1185,64 +1177,6 @@ export function hasSvgScriptElement(svg) {
     i = end + 1;
   }
   return false;
-}
-
-const SVG_ALLOWED_TAGS = new Set([
-  'svg', 'g', 'defs', 'desc', 'title', 'symbol', 'use', 'switch', 'a', 'view',
-  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-  'text', 'tspan', 'textpath', 'tref', 'image', 'style', 'clipPath', 'mask',
-  'pattern', 'lineargradient', 'radialgradient', 'stop', 'marker', 'mpath',
-  'filter', 'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite',
-  'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap', 'fedistantlight',
-  'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr',
-  'fegaussianblur', 'feimage', 'femerge', 'femergenode', 'femorphology',
-  'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile',
-  'feturbulence',
-].map((name) => name.toLowerCase()));
-
-const SVG_ALLOWED_ATTRS = new Set([
-  'id', 'class', 'style', 'lang', 'tabindex', 'role', 'focusable', 'pointer-events', 'title', 'desc',
-  'cursor', 'display', 'visibility', 'overflow', 'opacity', 'color',
-  'xml:space', 'xml:lang', 'xmlns', 'xlink:href', 'href', 'version',
-  'width', 'height', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
-  'fx', 'fy', 'dx', 'dy', 'd', 'points', 'pathlength', 'transform', 'viewbox',
-  'preserveaspectratio', 'fill', 'fill-opacity', 'fill-rule', 'stroke',
-  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
-  'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'clip-path', 'clip-rule',
-  'mask', 'maskunits', 'filter', 'filterunits', 'clippathunits', 'gradientunits',
-  'gradienttransform', 'spreadmethod', 'patternunits', 'patterncontentunits',
-  'patterntransform', 'marker-start', 'marker-mid', 'marker-end', 'markerwidth',
-  'markerheight', 'refx', 'refy', 'orient', 'stop-color', 'stop-opacity', 'offset',
-  'flood-color', 'flood-opacity', 'lighting-color', 'color-interpolation-filters',
-  'color-interpolation', 'color-rendering', 'shape-rendering', 'text-rendering',
-  'image-rendering', 'font-family', 'font-size', 'font-style', 'font-weight',
-  'font-variant', 'text-anchor', 'dominant-baseline', 'alignment-baseline',
-  'baseline-shift', 'letter-spacing', 'word-spacing', 'text-decoration',
-  'writing-mode', 'direction', 'unicode-bidi', 'textlength', 'lengthadjust',
-  'startoffset', 'method', 'spacing', 'side', 'in', 'in2', 'result', 'mode',
-  'type', 'values', 'operator', 'k1', 'k2', 'k3', 'k4', 'tablevalues', 'slope',
-  'intercept', 'amplitude', 'exponent', 'stddeviation', 'edgemode', 'kernelmatrix',
-  'kernelunitlength', 'order', 'divisor', 'bias', 'targetx', 'targety', 'radius',
-  'surfacescale', 'diffuseconstant', 'specularconstant', 'specularexponent',
-  'limitingconeangle', 'pointsatx', 'pointsaty', 'pointsatz', 'preservealpha',
-  'xchannelselector', 'ychannelselector', 'scale', 'stitchtiles', 'basefrequency',
-  'numoctaves', 'seed', 'tile', 'azimuth', 'elevation', 'z', 'saturation',
-  'enable-background', 'vector-effect', 'paint-order', 'mix-blend-mode', 'isolation',
-  'customeffect', 'customframe', 'effecttype', 'image-fill-type',
-]);
-
-function isAllowedSvgTag(name) {
-  const value = String(name);
-  if (value.includes(':')) return false;
-  return SVG_ALLOWED_TAGS.has(value.toLowerCase());
-}
-
-function isAllowedSvgAttr(name) {
-  const value = String(name).toLowerCase();
-  if (/^data-/.test(value) || /^aria-/.test(value)) return true;
-  if (/^xmlns(?::|$)/.test(value)) return true;
-  if (/^on/.test(value) || value === 'srcdoc') return false;
-  return SVG_ALLOWED_ATTRS.has(value);
 }
 
 function escapeRegexText(value) {
