@@ -820,7 +820,10 @@ function hasForbiddenChildSvgMarkup(svg) {
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
       const close = findClosingXmlTag(s, i, qualified);
       if (close < 0) return true;
-      if (hasActiveSvgCss(s.slice(i, close))) return true;
+      const closeStart = s.lastIndexOf('<', close - 1);
+      if (closeStart < i) return true;
+      const body = s.slice(i, closeStart);
+      if (body.includes('<') || hasInvalidXmlText(body) || hasActiveSvgCss(body)) return true;
       i = close;
       continue;
     }
