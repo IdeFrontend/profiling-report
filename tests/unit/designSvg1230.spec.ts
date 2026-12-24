@@ -182,7 +182,7 @@ describe('design-svg-1230 synthesizer', () => {
     const child = `<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"><defs><image id="tile" width="2" height="2" href="data:image/png;base64,${tile.toString('base64')}"/><pattern id="p"><use href="#tile"/></pattern></defs><rect width="2" height="2" fill="url(#p)"/></svg>`;
     const result = await synthesizeSvg({
       html: '<div class="node-1-2"></div>',
-      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/tile.svg"); background-size: cover; background-repeat: repeat; }',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/tile.svg"); background-size: cover; background-repeat: no-repeat; }',
       nodeId: '1_2',
       loadAsset: (path: string) => (path === 'assets/tile.svg' ? child : null),
     });
@@ -192,6 +192,17 @@ describe('design-svg-1230 synthesizer', () => {
     expect(result.svg).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"');
     expect(result.svg).not.toMatch(/data:image|<image\b/i);
     await expect(sharp(Buffer.from(result.svg!)).metadata()).resolves.toMatchObject({ width: 8, height: 8 });
+  });
+
+  it('rejects repeated child backgrounds instead of stretching them', async () => {
+    const child = `<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"><rect width="2" height="2" fill="rgb(1 2 3)"/></svg>`;
+    const result = await synthesizeSvg({
+      html: '<div class="node-1-2"></div>',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/tile.svg"); background-size: cover; background-repeat: repeat; }',
+      nodeId: '1_2',
+      loadAsset: (path: string) => (path === 'assets/tile.svg' ? child : null),
+    });
+    expect(result).toEqual({ svg: null, reason: 'unsupported background-repeat: repeat' });
   });
 
 
@@ -247,6 +258,11 @@ describe('design-svg-1230 synthesizer', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:-webkit-image-set(&quot;../../outside.png&quot; 1x)"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>@import url(https://evil.example/x.css);</style><rect width="4" height="4"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>.x { background-image: image-set("//evil.example/x" 1x); }</style><rect width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" style="background-image:image(&quot;assets/local.png&quot;)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" mask="image-set(&quot;assets/local.png&quot; 1x)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" mask="image-set(assets/local.png 1x)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" mask="assets/local.png"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="image(&quot;assets/local.png&quot;)"/></svg>',
     ];
     for (const child of badChildren) {
       const result = await synthesizeSvg({

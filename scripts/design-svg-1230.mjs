@@ -409,7 +409,7 @@ function parseNodeProps(node, rules, dslStyles) {
       if (!m) return { error: `unsupported background-image: ${bgImage}` };
       const size = (props['background-size'] ?? '').trim();
       if (size !== 'cover') return { error: `unsupported background-size: ${size || 'default'}` };
-      if (props['background-repeat'] && !['no-repeat', 'repeat'].includes(props['background-repeat'])) {
+      if (props['background-repeat'] && props['background-repeat'] !== 'no-repeat') {
         return { error: `unsupported background-repeat: ${props['background-repeat']}` };
       }
       if (props['background-position'] && !['center', 'center center'].includes(props['background-position'])) {
@@ -661,7 +661,7 @@ function hasActiveSvgCss(raw) {
   const decoded = decodeSvgForScan(raw);
   if (decoded.includes('\\')) return true;
   const compact = decoded.replace(/\/\*[\s\S]*?\*\//g, ' ').toLowerCase();
-  if (/@import|expression\s*\(|behavior\s*:|-moz-binding\s*:|(?:javascript|vbscript|data)\s*:|(?:https?|ftp)\s*:|^\/\/|(?:-webkit-|-moz-)?image-set\s*\(/.test(compact)) {
+  if (/@import|expression\s*\(|behavior\s*:|-moz-binding\s*:|(?:javascript|vbscript|data)\s*:|(?:https?|ftp)\s*:|^\/\/|(?:-webkit-|-moz-)?image(?:-set)?\s*\(/.test(compact)) {
     return true;
   }
   return hasNonFragmentSvgUrl(decoded);
@@ -680,6 +680,11 @@ function hasUnsafeSvgAttrValue(name, rawValue) {
   }
   if (/(?:javascript|vbscript|data)\s*:/.test(compact)) return true;
   if (/(?:https?|ftp):\/\/|^\/\//.test(compact)) return true;
+  if (/(?:-webkit-|-moz-)?image(?:-set)?\(/.test(compact)) return true;
+  if (attr === 'mask') {
+    const trimmed = decoded.trim();
+    if (trimmed && !/^(?:#|url\(\s*(['"]?)#[^)'"]+\1\s*\)$)/i.test(trimmed)) return true;
+  }
   if (attr === 'style' && hasActiveSvgCss(decoded)) return true;
   return hasNonFragmentSvgUrl(decoded);
 }

@@ -1120,6 +1120,38 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(unescapeHtml('&copy 2026')).toBe('\u00a9 2026');
   });
 
+  it('normalizes and drops backslash protocol-relative JSON URLs', () => {
+    for (const form of ['\\\\host/path', '\\/host/path', '\\host/path']) {
+      expect(findExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(verifyFindExternalUrls(`x ${form} y`)).toEqual(['//host/path']);
+      expect(findJsonExternalUrls({ nested: { src: form } }))
+        .toEqual([{ path: 'nested.src', url: '//host/path' }]);
+      const cleaned = cleanJsonExternalUrls(
+        { src: form },
+        (name: string) => `../_shared/assets/${name}`,
+      );
+      expect(cleaned.value).toEqual({});
+      expect(cleaned.changes).toEqual([
+        { path: 'src', url: '//host/path', action: 'dropped' },
+      ]);
+    }
+    expect(transformExternalUrls(
+      '<img src="\\\\host/path">',
+      () => '/local.png',
+    )).toBe('<img src="/local.png">');
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ src: '\\\\evil.example/x' }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('external URL in arkUIDSL.json: //evil.example/x');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('strips active HTML content, remote script/link tags, and non-local URLs', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><head>
 <script src="https://cdn.example/tailwindcss/index.js"></script>

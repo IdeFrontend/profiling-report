@@ -181,10 +181,12 @@ function decodeTextWithMap(raw) {
   return { text: out, map };
 }
 
-function decodeTextAndMap(raw, passes = 2) {
+function decodeTextAndMap(raw, passes = 2, initialMap = null) {
   let text = String(raw);
-  let map = [];
-  for (let i = 0; i < text.length; i++) map.push({ start: i, end: i + 1 });
+  let map = initialMap ?? [];
+  if (!initialMap) {
+    for (let i = 0; i < text.length; i++) map.push({ start: i, end: i + 1 });
+  }
   for (let pass = 0; pass < passes; pass++) {
     const next = decodeTextWithMap(text);
     if (next.text === text) break;
@@ -728,11 +730,15 @@ function maskLineComments(text, { partial = false } = {}) {
 const HTTP_URL_RE = /\bhttps?:[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
 const FILE_URL_RE = /\bfile:[/\\]{0,2}[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
 const OTHER_SCHEME_URL_RE = /\b(?!(?:https?|file):)(?:(?:ftp|wss?):[/\\]{0,2}|[a-z][a-z0-9+.-]*:\/\/)[^\s"'<>)}]*[^\s"'<>)}.,;:]/gi;
-const PROTOCOL_RELATIVE_RE = new RegExp(
-  '(?<![:\\w./-])//(?![/*])'
-  + '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
+const URL_AUTHORITY_PATTERN = '(?:[^\\s"\'<>()/?#@\\\\]+@)?'
   + '(?:\\[[0-9a-f:.]+\\]|localhost|[a-z0-9-]+(?:\\.[a-z0-9-]+)*)'
-  + '(?::\\d+)?(?:[/?#][^\\s"\'<>)\\}]*)?',
+  + '(?::\\d+)?';
+const PROTOCOL_RELATIVE_RE = new RegExp(
+  '(?<![:\\w./-])//(?![/*])' + URL_AUTHORITY_PATTERN + '(?:[/?#][^\\s"\'<>)\\}]*)?',
+  'gi',
+);
+const BACKSLASH_URL_PREFIX_RE = new RegExp(
+  '(?<![:\\w./-])(?:([\\\\/]{2})(?=' + URL_AUTHORITY_PATTERN + ')|(\\\\)(?!u[0-9a-f]{4}|x[0-9a-f]{2})(?=' + URL_AUTHORITY_PATTERN + '[/?#]))',
   'gi',
 );
 
@@ -741,6 +747,40 @@ function normalizeSpecialSchemeBackslashes(text) {
     /\b(?:file|ftp|wss?):[^\s"'<>)}]*/gi,
     (url) => url.replace(/\\/g, '/'),
   );
+}
+
+function normalizeBackslashUrlPrefixesWithMap(raw) {
+  const s = String(raw);
+  const re = new RegExp(BACKSLASH_URL_PREFIX_RE.source, 'gi');
+  let out = '';
+  const map = [];
+  let last = 0;
+  const pushRange = (start, end) => {
+    for (let i = start; i < end; i++) {
+      out += s[i];
+      map.push({ start: i, end: i + 1 });
+    }
+  };
+  let m;
+  while ((m = re.exec(s))) {
+    if (m[1] === '//') continue;
+    pushRange(last, m.index);
+    out += '//';
+    if (m[1]) {
+      map.push({ start: m.index, end: m.index + 1 });
+      map.push({ start: m.index + 1, end: m.index + 2 });
+    } else {
+      map.push({ start: m.index, end: m.index + 1 });
+      map.push({ start: m.index, end: m.index + 1 });
+    }
+    last = m.index + m[0].length;
+  }
+  pushRange(last, s.length);
+  return { text: out, map };
+}
+
+function normalizeUrlBackslashesForScan(raw) {
+  return normalizeBackslashUrlPrefixesWithMap(normalizeSpecialSchemeBackslashes(raw));
 }
 
 function collectUrlMatches(text) {
@@ -760,7 +800,8 @@ function collectUrlMatches(text) {
 }
 
 export function findExternalUrls(text, { cssComments = true, lineComments = true } = {}) {
-  const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(text));
+  const normalized = normalizeUrlBackslashesForScan(text);
+  const decoded = decodeTextAndMap(normalized.text, 2, normalized.map).text;
   const prepared = maskCssCommentsForScan(decoded, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
   const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(commented)));
@@ -769,7 +810,8 @@ export function findExternalUrls(text, { cssComments = true, lineComments = true
 
 export function transformExternalUrls(text, replacer, { cssComments = true, lineComments = true } = {}) {
   const raw = String(text);
-  const decodedInfo = decodeTextAndMap(normalizeSpecialSchemeBackslashes(raw), 2);
+  const normalized = normalizeUrlBackslashesForScan(raw);
+  const decodedInfo = decodeTextAndMap(normalized.text, 2, normalized.map);
   const prepared = maskCssCommentsForScan(decodedInfo.text, cssComments);
   const commented = maskLineComments(prepared, { partial: !lineComments });
   const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
@@ -1759,6 +1801,13 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       return { keep: false, value: text };
     }
     if (key && !isJsonResourceKey(key)) return { keep: true, value: text };
+    if (normalizeBackslashUrlPrefixesWithMap(text).text !== text) {
+      const urls = findJsonStringExternalUrls(text, key);
+      for (const url of urls) {
+        changes.push({ path, url: url.split(/[?#]/)[0].replace(/[.,;:]+$/, ''), action: 'dropped' });
+      }
+      return { keep: false };
+    }
     const urls = findJsonStringExternalUrls(text, key);
     if (!urls.length) return { keep: true, value: text };
     const targets = new Map();
