@@ -1,0 +1,820 @@
+#!/usr/bin/env node
+// Deterministic standalone SVG synthesizer for 1230 PNG assets.
+// Parses one wrong-default-html-export node subtree (absolute DOM + CSS) and
+// returns { svg, reason }. Unsupported input returns svg: null with a reason.
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, normalize } from 'node:path';
+
+// 4009605770af.png (MemoryLoadAnalysisOptimization 963_114886) is a rasterized
+// copy of the real archive vector 890_230.svg (245x185). Layout box stays 244x184.
+export const ARCHIVE_PNG_SVG_ALIASES = {
+  '4009605770af': {
+    archivePath: 'LightTheme_Baseline/wrong-default-html-export/assets/890_230.svg',
+    layoutWidth: 244,
+    layoutHeight: 184,
+  },
+};
+
+// Nodes whose archive PNG contains artwork the wrong-default export cannot express
+// (vector polygon charts, rotated swapped frames, hidden gradient/image layers).
+// Rendering the DOM differs from the PNG, so keep the original PNG instead of an SVG
+// that only approximates it.
+export const SOURCE_MISMATCH_NODE_IDS = new Set([
+  '847_2535', '847_2546', '847_2591', '847_2602', '847_3148',
+  '885_8725', '885_8730', '885_8731', '885_8737', '885_8738',
+  '888_116767', '889_114246', '889_114447', '889_114456', '890_364',
+  '893_294', '893_498', '904_4721', '906_1611', '906_1643', '906_3498',
+  '906_8345', '906_10531', '906_12276', '906_12308', '906_14022',
+  '906_14238', '906_16178', '911_51', '947_111943', '947_113472',
+  '947_113795', '963_114960', '963_115009', '963_115025', '977_3770',
+]);
+
+const ALLOWED_PROPS = new Set([
+  'position', 'left', 'top', 'width', 'height', 'background-color', 'background-image',
+  'background-size', 'border-radius', 'border-top', 'border-right', 'border-bottom',
+  'border-left', 'opacity', 'transform', 'filter', 'box-shadow',
+]);
+
+const num = (value) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const rounded = Math.round(n * 1e6) / 1e6;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
+
+const fmt = (value) => {
+  const n = num(value);
+  if (n === null) return '0';
+  return String(n);
+};
+
+const px = (value) => {
+  if (typeof value !== 'string') return null;
+  const m = /^(-?[\d.]+(?:e[-+]?\d+)?)px$/i.exec(value.trim());
+  return m ? num(m[1]) : null;
+};
+
+function xmlEscape(value) {
+  return String(value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function parseColor(raw) {
+  const value = String(raw ?? '').trim().toLowerCase();
+  if (!value || value === 'unset' || value === 'initial' || value === 'transparent' || value === 'none') {
+    return null;
+  }
+  if (value === 'white') return { r: 255, g: 255, b: 255, a: 1 };
+  if (value === 'black') return { r: 0, g: 0, b: 0, a: 1 };
+  const hex = /^#([0-9a-f]{3,8})$/.exec(value);
+  if (hex) {
+    let h = hex[1];
+    if (h.length === 3 || h.length === 4) h = h.split('').map((c) => c + c).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  const fn = /^rgba?\(([^)]*)\)$/.exec(value);
+  if (!fn) return null;
+  const parts = fn[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  if (parts.length < 3 || parts.slice(0, 3).some((n) => !Number.isFinite(n))) return null;
+  const a = parts.length >= 4 && Number.isFinite(parts[3]) ? Math.min(1, Math.max(0, parts[3])) : 1;
+  return {
+    r: Math.min(255, Math.max(0, parts[0])),
+    g: Math.min(255, Math.max(0, parts[1])),
+    b: Math.min(255, Math.max(0, parts[2])),
+    a,
+  };
+}
+
+function colorAttr(color, prop) {
+  if (!color) return '';
+  const opacityProp = prop === 'stop-color' ? 'stop-opacity' : `${prop}-opacity`;
+  return ` ${prop}="rgb(${fmt(color.r)} ${fmt(color.g)} ${fmt(color.b)})"${color.a < 1 ? ` ${opacityProp}="${fmt(color.a)}"` : ''}`;
+}
+
+function parseGradientStops(raw) {
+  const stops = [];
+  for (const part of raw.split(/,(?![^(]*\))/)) {
+    const m = /^\s*(rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}|white|black)\s*(?:([-\d.]+)%)?\s*$/.exec(part);
+    if (!m) return null;
+    const color = parseColor(m[1]);
+    if (!color) return null;
+    stops.push({ color, offset: m[2] == null ? null : Number(m[2]) });
+  }
+  if (stops.length < 2) return null;
+  // CSS: first omitted offset is 0%, last omitted is 100%, middle omitted interpolate.
+  if (stops[0].offset == null) stops[0].offset = 0;
+  if (stops.at(-1).offset == null) stops.at(-1).offset = 100;
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i].offset != null) continue;
+    const prev = i - 1;
+    let next = i + 1;
+    while (next < stops.length && stops[next].offset == null) next++;
+    const span = next - prev;
+    stops[i].offset = stops[prev].offset + ((stops[next].offset - stops[prev].offset) * (i - prev)) / span;
+  }
+  return stops.map((s) => ({ color: s.color, offset: Math.min(100, Math.max(0, s.offset)) }));
+}
+
+function parseShadowList(raw) {
+  const list = [];
+  for (const part of String(raw).split(/,(?![^(]*\))/)) {
+    const text = part.trim();
+    if (!text) continue;
+    const inset = /\binset\b/.test(text);
+    const clean = text.replace(/\binset\b/g, '').trim();
+    const colorMatch = /(rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}|white|black)/.exec(clean);
+    if (!colorMatch) return null;
+    const color = parseColor(colorMatch[1]);
+    if (!color) return null;
+    const rest = clean.replace(colorMatch[0], '').trim().split(/\s+/);
+    const nums = rest.map(px);
+    if (nums.length < 2 || nums.length > 4 || nums.some((n) => n === null)) return null;
+    const [offsetX, offsetY, blur = 0, spread = 0] = nums;
+    list.push({ inset, offsetX, offsetY, blur, spread, color });
+  }
+  return list;
+}
+
+function parseBorder(raw) {
+  if (!raw) return null;
+  const m = /^\s*([\d.]+)px\s+(solid|dashed|dotted|none)\s+(.+?)\s*$/.exec(raw);
+  if (!m) return null;
+  const width = Number(m[1]);
+  const style = m[2];
+  const color = parseColor(m[3]);
+  if (!Number.isFinite(width) || (style !== 'none' && !color)) return null;
+  return { width, style: style === 'none' ? 'solid' : style, color };
+}
+
+function parseRadius(raw) {
+  if (!raw) return [0, 0, 0, 0];
+  const parts = raw.trim().split(/\s+/);
+  if (parts.some((p) => p.includes('%'))) return null;
+  const nums = parts.map(px);
+  if (nums.some((n) => n === null) || nums.length < 1 || nums.length > 4) return null;
+  if (nums.length === 1) return [nums[0], nums[0], nums[0], nums[0]];
+  if (nums.length === 2) return [nums[0], nums[1], nums[0], nums[1]];
+  if (nums.length === 3) return [nums[0], nums[1], nums[2], nums[1]];
+  return nums;
+}
+
+function indexDslStyles(dsl) {
+  const styles = new Map();
+  const walk = (value) => {
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.key === 'string' && value.style) styles.set(value.key, value.style);
+    for (const item of Object.values(value)) walk(item);
+  };
+  walk(dsl);
+  return styles;
+}
+
+function dslNodeKey(className) {
+  const match = /^node-(\d+)-(\d+)$/.exec(String(className));
+  return match ? `${match[1]}:${match[2]}` : null;
+}
+
+function dslColor(raw, opacity = 1) {
+  if (!raw || raw.type !== 'color') return null;
+  const r = Number(raw.red);
+  const g = Number(raw.green);
+  const b = Number(raw.blue);
+  const alpha = raw.alpha == null ? 1 : Number(raw.alpha);
+  if (![r, g, b, alpha].every(Number.isFinite)) return null;
+  return {
+    r: Math.min(255, Math.max(0, r)),
+    g: Math.min(255, Math.max(0, g)),
+    b: Math.min(255, Math.max(0, b)),
+    a: Math.min(1, Math.max(0, alpha * opacity)),
+  };
+}
+
+function dslGradientStops(background) {
+  if (!Array.isArray(background?.gradient_range) || background.gradient_range.length < 2) return null;
+  const opacity = background.opacity == null ? 1 : Number(background.opacity);
+  if (!Number.isFinite(opacity)) return null;
+  const ranges = [...background.gradient_range].sort((a, b) => Number(a?.ratio ?? 0) - Number(b?.ratio ?? 0));
+  const stops = [];
+  for (const range of ranges) {
+    const color = dslColor(range?.color, opacity);
+    const ratio = Number(range?.ratio);
+    if (!color || !Number.isFinite(ratio)) return null;
+    stops.push({ color, offset: Math.min(100, Math.max(0, ratio * 100)) });
+  }
+  return stops;
+}
+
+function dslPoint(value) {
+  if (!Array.isArray(value) || value.length < 2) return null;
+  const x = Number(value[0]);
+  const y = Number(value[1]);
+  return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
+}
+
+export function parseCssRules(css) {
+  const rules = new Map();
+  const text = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
+  const re = /\.(node-[A-Za-z0-9_-]+)\s*\{([^}]*)\}/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const props = rules.get(m[1]) ?? {};
+    for (const decl of m[2].split(';')) {
+      const idx = decl.indexOf(':');
+      if (idx < 0) continue;
+      const key = decl.slice(0, idx).trim().toLowerCase();
+      const value = decl.slice(idx + 1).trim();
+      if (key) props[key] = value;
+    }
+    rules.set(m[1], props);
+  }
+  return rules;
+}
+
+function tagEnd(html, start) {
+  let quote = null;
+  for (let i = start + 1; i < html.length; i++) {
+    const c = html[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function classTokens(openTag) {
+  const m = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(openTag);
+  return m ? (m[1] ?? m[2] ?? '').split(/\s+/).filter(Boolean) : [];
+}
+
+export function extractNodeTree(html, nodeId) {
+  const rootClass = `node-${String(nodeId).replace('_', '-')}`;
+  const raw = String(html);
+  let start = -1;
+  let bodyStart = -1;
+  for (let i = raw.indexOf('<'); i >= 0; i = raw.indexOf('<', i + 1)) {
+    if (raw.startsWith('<!--', i)) {
+      const end = raw.indexOf('-->', i + 4);
+      if (end < 0) break;
+      i = end + 2;
+      continue;
+    }
+    if (raw[i + 1] === '/' || raw[i + 1] === '!' || raw[i + 1] === '?') continue;
+    const end = tagEnd(raw, i);
+    if (end < 0) break;
+    const tag = raw.slice(i, end + 1);
+    if (!classTokens(tag).includes(rootClass)) {
+      i = end;
+      continue;
+    }
+    if (!/^<div\b/i.test(tag)) {
+      return { error: `root tag is not div: ${tag.slice(0, 40)}` };
+    }
+    start = i;
+    bodyStart = end + 1;
+    break;
+  }
+  if (start < 0) return { error: 'missing node' };
+
+  const root = { className: rootClass, children: [] };
+  const stack = [root];
+  let i = bodyStart;
+  while (i < raw.length && stack.length) {
+    const lt = raw.indexOf('<', i);
+    if (lt < 0) break;
+    if (raw.startsWith('<!--', lt)) {
+      const end = raw.indexOf('-->', lt + 4);
+      if (end < 0) return { error: 'unterminated comment' };
+      i = end + 3;
+      continue;
+    }
+    const end = tagEnd(raw, lt);
+    if (end < 0) return { error: 'unterminated tag' };
+    const tagText = raw.slice(lt, end + 1);
+    if (tagText.startsWith('</div')) {
+      stack.pop();
+      i = end + 1;
+      continue;
+    }
+    const name = /^<([A-Za-z][\w:-]*)/.exec(tagText)?.[1]?.toLowerCase();
+    if (!name) {
+      i = end + 1;
+      continue;
+    }
+    if (name === 'br') {
+      i = end + 1;
+      continue;
+    }
+    if (name !== 'div') {
+      return { error: `unsupported tag: ${name}` };
+    }
+    const classes = classTokens(tagText);
+    const nodeClass = classes.find((c) => /^node-[A-Za-z0-9_-]+$/.test(c));
+    if (!nodeClass) return { error: 'div without node class' };
+    const selfClosing = /\/>$/.test(tagText);
+    const node = { className: nodeClass, children: [] };
+    stack[stack.length - 1].children.push(node);
+    if (!selfClosing) stack.push(node);
+    i = end + 1;
+  }
+  if (stack.length) return { error: 'unclosed node subtree' };
+  // Reject real text content inside the subtree (text nodes must stay raster).
+  const innerStart = bodyStart;
+  const innerEnd = i;
+  if (innerEnd > innerStart) {
+    const segment = raw.slice(innerStart, innerEnd);
+    const textOnly = segment.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').trim();
+    if (textOnly) return { error: 'subtree contains text' };
+  }
+  return { tree: root };
+}
+
+function parseNodeProps(node, rules, dslStyles) {
+  const props = rules.get(node.className);
+  if (!props) return { error: `missing CSS rule for ${node.className}` };
+  for (const key of Object.keys(props)) {
+    if (!ALLOWED_PROPS.has(key)) return { error: `unsupported CSS property: ${key}` };
+  }
+  if (props.position && props.position !== 'absolute') {
+    return { error: `unsupported position: ${props.position}` };
+  }
+  const left = px(props.left);
+  const top = px(props.top);
+  const width = px(props.width);
+  const height = px(props.height);
+  if (left === null || top === null || width === null || height === null) {
+    return { error: 'non-px box geometry' };
+  }
+  if (width < 0 || height < 0) return { error: 'negative box size' };
+  const radius = parseRadius(props['border-radius']);
+  if (!radius) return { error: `unsupported border-radius: ${props['border-radius']}` };
+  let opacity = 1;
+  if (props.opacity != null) {
+    opacity = Number(props.opacity);
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      return { error: `unsupported opacity: ${props.opacity}` };
+    }
+  }
+  let rotate = null;
+  if (props.transform != null) {
+    const m = /^rotate\((-?[\d.]+)deg\)$/.exec(props.transform.trim());
+    if (!m) return { error: `unsupported transform: ${props.transform}` };
+    rotate = num(m[1]);
+  }
+  let blur = null;
+  if (props.filter != null) {
+    const m = /^blur\(([\d.]+)px\)$/.exec(props.filter.trim());
+    if (!m) return { error: `unsupported filter: ${props.filter}` };
+    blur = num(m[1]);
+  }
+  let shadows = [];
+  if (props['box-shadow'] != null) {
+    shadows = parseShadowList(props['box-shadow']);
+    if (!shadows) return { error: `unsupported box-shadow: ${props['box-shadow']}` };
+  }
+  const borderRaw = {};
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const value = props[`border-${side}`];
+    if (value == null) {
+      borderRaw[side] = { width: 0, style: 'solid', color: null };
+      continue;
+    }
+    const border = parseBorder(value);
+    if (!border) return { error: `unsupported border-${side}: ${value}` };
+    if (border.style === 'dotted') return { error: 'unsupported border style: dotted' };
+    borderRaw[side] = border;
+  }
+  const background = parseColor(props['background-color']);
+  const bgImage = props['background-image'] ?? null;
+  let image = null;
+  if (bgImage && bgImage !== 'none') {
+    if (/^url\(/.test(bgImage)) {
+      const m = /^url\(\s*(['"]?)([^'")]+)\1\s*\)$/.exec(bgImage);
+      if (!m) return { error: `unsupported background-image: ${bgImage}` };
+      const size = (props['background-size'] ?? '').trim();
+      if (size !== 'cover') return { error: `unsupported background-size: ${size || 'default'}` };
+      if (props['background-repeat'] && props['background-repeat'] !== 'no-repeat') {
+        return { error: `unsupported background-repeat: ${props['background-repeat']}` };
+      }
+      if (props['background-position'] && props['background-position'] !== 'center') {
+        return { error: `unsupported background-position: ${props['background-position']}` };
+      }
+      image = { kind: 'url', path: m[2] };
+    } else if (/^linear-gradient\(/.test(bgImage) || /^radial-gradient\(/.test(bgImage)) {
+      if (props['background-size'] && props['background-size'] !== 'cover') {
+        return { error: `unsupported background-size: ${props['background-size']}` };
+      }
+      image = { kind: 'gradient', raw: bgImage };
+    } else {
+      return { error: `unsupported background-image: ${bgImage}` };
+    }
+  }
+  const dslStyle = dslStyles?.get(dslNodeKey(node.className)) ?? null;
+  return {
+    props: {
+      node,
+      left, top, width, height, radius, opacity, rotate, blur, shadows,
+      borders: borderRaw, background, image, dslStyle,
+    },
+  };
+}
+
+function roundedRectPath(x, y, w, h, radii) {
+  const max = Math.min(w, h) / 2;
+  const [tl0, tr0, br0, bl0] = radii.map((r) => Math.min(Math.max(0, r), max));
+  let [tl, tr, br, bl] = [tl0, tr0, br0, bl0];
+  // CSS radius scaling when adjacent radii exceed a side length.
+  const scaleFor = (sum, limit) => (sum > limit && sum > 0 ? limit / sum : 1);
+  const sx = Math.min(scaleFor(tl + tr, w), scaleFor(bl + br, w));
+  const sy = Math.min(scaleFor(tl + bl, h), scaleFor(tr + br, h));
+  const s = Math.min(sx, sy);
+  tl *= s; tr *= s; br *= s; bl *= s;
+  const p = [`M${fmt(x + tl)} ${fmt(y)}`];
+  p.push(`H${fmt(x + w - tr)}`);
+  if (tr) p.push(`A${fmt(tr)} ${fmt(tr)} 0 0 1 ${fmt(x + w)} ${fmt(y + tr)}`);
+  p.push(`V${fmt(y + h - br)}`);
+  if (br) p.push(`A${fmt(br)} ${fmt(br)} 0 0 1 ${fmt(x + w - br)} ${fmt(y + h)}`);
+  p.push(`H${fmt(x + bl)}`);
+  if (bl) p.push(`A${fmt(bl)} ${fmt(bl)} 0 0 1 ${fmt(x)} ${fmt(y + h - bl)}`);
+  p.push(`V${fmt(y + tl)}`);
+  if (tl) p.push(`A${fmt(tl)} ${fmt(tl)} 0 0 1 ${fmt(x + tl)} ${fmt(y)}`);
+  p.push('Z');
+  return p.join(' ');
+}
+
+function parseLinearGradient(raw) {
+  const inner = raw.slice('linear-gradient('.length, -1);
+  const parts = inner.split(/,(?![^(]*\))/);
+  if (!parts.length) return null;
+  let angle = 180;
+  let stopStart = 0;
+  const first = parts[0].trim();
+  const angleMatch = /^(-?[\d.]+)deg$/.exec(first);
+  if (angleMatch) {
+    angle = Number(angleMatch[1]);
+    stopStart = 1;
+  } else if (first.startsWith('to ')) {
+    const dirs = { 'to top': 0, 'to right': 90, 'to bottom': 180, 'to left': 270 };
+    if (!(first in dirs)) return null;
+    angle = dirs[first];
+    stopStart = 1;
+  }
+  const stops = parseGradientStops(parts.slice(stopStart).join(','));
+  if (!stops) return null;
+  return { angle, stops };
+}
+
+function parseRadialGradient(raw) {
+  const inner = raw.slice('radial-gradient('.length, -1);
+  const m = /^\s*ellipse\s+([\d.]+)%\s+([\d.]+)%\s+at\s+([\d.]+)%\s+([\d.]+)%\s*,([\s\S]+)$/.exec(inner);
+  if (!m) return null;
+  const stops = parseGradientStops(m[5]);
+  if (!stops) return null;
+  return {
+    rxPct: Number(m[1]), ryPct: Number(m[2]),
+    cxPct: Number(m[3]), cyPct: Number(m[4]), stops,
+  };
+}
+
+function namespaceChildSvg(text, prefix) {
+  let out = String(text);
+  if (/<image\b|<foreignObject\b|<script\b|data:image|https?:\/\//i.test(out)) return null;
+  out = out.replace(/\bcustomFrame\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
+  out = out.replace(/\bid\s*=\s*"([^"]*)"/g, (_m, id) => `id="${prefix}${id}"`);
+  out = out.replace(/\bid\s*=\s*'([^']*)'/g, (_m, id) => `id='${prefix}${id}'`);
+  out = out.replace(/url\(\s*(['"]?)#([^)'"]+)\1\s*\)/g, (_m, q, id) => `url(${q}#${prefix}${id}${q})`);
+  out = out.replace(/\b(xlink:href|href)\s*=\s*(['"])#([^'"]+)\2/g, (_m, a, q, id) => `${a}=${q}#${prefix}${id}${q}`);
+  return out;
+}
+
+export function synthesizeSvg({
+  html, css, nodeId, assetsDir, loadAsset, dsl = null, layoutWidth = null, layoutHeight = null,
+} = {}) {
+  const rules = parseCssRules(css ?? '');
+  const dslStyles = dsl ? indexDslStyles(dsl) : new Map();
+  const extracted = extractNodeTree(html ?? '', nodeId);
+  if (extracted.error) return { svg: null, reason: extracted.error };
+  const root = extracted.tree;
+  const parsed = new Map();
+  const defs = [];
+  let idCounter = 0;
+  let childCounter = 0;
+  let painted = false;
+
+  const fail = { error: null };
+  const walkParse = (node) => {
+    const res = parseNodeProps(node, rules, dslStyles);
+    if (res.error) {
+      fail.error = res.error;
+      return;
+    }
+    parsed.set(node, res.props);
+    for (const child of node.children) walkParse(child);
+  };
+  walkParse(root);
+  if (fail.error) return { svg: null, reason: fail.error };
+
+  const resolveAsset = (path) => {
+    if (loadAsset) return loadAsset(path);
+    if (!assetsDir) return null;
+    const clean = normalize(String(path).replace(/^\.\//, '').replace(/^assets\//, ''));
+    if (clean.startsWith('..') || clean.startsWith('/')) return null;
+    const full = join(assetsDir, clean);
+    if (!existsSync(full)) return null;
+    return readFileSync(full, 'utf8');
+  };
+
+  const nextId = (kind) => `${kind}${++idCounter}`;
+
+  const paintNode = (node, isRoot) => {
+    const p = parsed.get(node);
+    const { width: w, height: h, radius, background, borders, shadows, image, opacity, rotate, blur, dslStyle } = p;
+    const local = [];
+    const shadowPaths = [];
+    const borderLocal = [];
+    let hasPaint = false;
+
+    const shape = (rx0, ry0, rw, rh, r) => roundedRectPath(rx0, ry0, rw, rh, r);
+
+    // CSS clips outer shadows to the exterior of the element border box.
+    const outerShadows = shadows.filter((s) => !s.inset && s.color.a > 0);
+    const insetShadows = shadows.filter((s) => s.inset && s.color.a > 0);
+    for (const shadow of outerShadows) {
+      const expandR = radius.map((r) => Math.max(0, r + shadow.spread));
+      const x = shadow.offsetX - shadow.spread;
+      const y = shadow.offsetY - shadow.spread;
+      const sw = w + shadow.spread * 2;
+      const sh = h + shadow.spread * 2;
+      if (sw <= 0 || sh <= 0) continue;
+      let filterAttr = '';
+      if (shadow.blur > 0) {
+        const fid = nextId('sh');
+        defs.push(`<filter id="${fid}" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${fmt(shadow.blur / 2)}"/></filter>`);
+        filterAttr = ` filter="url(#${fid})"`;
+      }
+      shadowPaths.push(`<path d="${shape(x, y, sw, sh, expandR)}"${colorAttr(shadow.color, 'fill')}${filterAttr}/>`);
+      hasPaint = true;
+    }
+
+    if (background && background.a > 0) {
+      local.push(`<path d="${shape(0, 0, w, h, radius)}"${colorAttr(background, 'fill')}/>`);
+      hasPaint = true;
+    }
+
+    if (image?.kind === 'gradient') {
+      const gid = nextId('g');
+      const dslBg = dslStyle?.background_color;
+      const dslStops = dslBg && (dslBg.type === 'linear' || dslBg.type === 'radial')
+        ? dslGradientStops(dslBg)
+        : null;
+      const stopSvg = (stops) => stops.map((s) => `<stop offset="${fmt(s.offset)}%"${colorAttr(s.color, 'stop-color')}/>`).join('');
+      if (image.raw.startsWith('linear-gradient(')) {
+        const center = dslPoint(dslBg?.center_point);
+        const end = dslPoint(dslBg?.long_axis_point);
+        if (dslStops && dslBg.type === 'linear' && center && end) {
+          defs.push(`<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${fmt(center[0])}" y1="${fmt(center[1])}" x2="${fmt(end[0])}" y2="${fmt(end[1])}">${stopSvg(dslStops)}</linearGradient>`);
+        } else {
+          const g = parseLinearGradient(image.raw);
+          if (!g) {
+            fail.error = `unsupported linear-gradient: ${image.raw}`;
+            return '';
+          }
+          const a = (g.angle * Math.PI) / 180;
+          const dx = Math.sin(a);
+          const dy = -Math.cos(a);
+          const length = Math.abs(w * dx) + Math.abs(h * dy);
+          const x1 = w / 2 - (dx * length) / 2;
+          const y1 = h / 2 - (dy * length) / 2;
+          const x2 = w / 2 + (dx * length) / 2;
+          const y2 = h / 2 + (dy * length) / 2;
+          defs.push(`<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}">${stopSvg(g.stops)}</linearGradient>`);
+        }
+      } else {
+        const center = dslPoint(dslBg?.center_point);
+        const axisA = dslPoint(dslBg?.long_axis_point);
+        const axisB = dslPoint(dslBg?.minor_axis_point);
+        if (dslStops && dslBg.type === 'radial' && center && axisA && axisB) {
+          // DSL stores two conjugate radius points; CSS loses the ellipse rotation.
+          const matrix = [
+            axisA[0] - center[0], axisA[1] - center[1],
+            axisB[0] - center[0], axisB[1] - center[1],
+            center[0], center[1],
+          ].map(fmt).join(' ');
+          defs.push(`<radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(${matrix})">${stopSvg(dslStops)}</radialGradient>`);
+        } else {
+          const g = parseRadialGradient(image.raw);
+          if (!g) {
+            fail.error = `unsupported radial-gradient: ${image.raw}`;
+            return '';
+          }
+          const rx = (g.rxPct / 100) * w;
+          const ry = (g.ryPct / 100) * h;
+          const cx = (g.cxPct / 100) * w;
+          const cy = (g.cyPct / 100) * h;
+          defs.push(`<radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${fmt(cx)} ${fmt(cy)}) scale(${fmt(rx)} ${fmt(ry)})">${stopSvg(g.stops)}</radialGradient>`);
+        }
+      }
+      local.push(`<path d="${shape(0, 0, w, h, radius)}" fill="url(#${gid})"/>`);
+      hasPaint = true;
+    } else if (image?.kind === 'url') {
+      const rawSvg = resolveAsset(image.path);
+      if (!rawSvg) {
+        fail.error = `missing child svg: ${image.path}`;
+        return '';
+      }
+      const open = /^\s*<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/i.exec(rawSvg);
+      if (!open) {
+        fail.error = `invalid child svg: ${image.path}`;
+        return '';
+      }
+      const attrs = open[1];
+      const viewBoxMatch = /\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const widthMatch = /\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const heightMatch = /\bheight\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const fillMatch = /\bfill\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+      const vb = viewBoxMatch ? (viewBoxMatch[1] ?? viewBoxMatch[2]) : `${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0} ${widthMatch?.[1] ?? 0} ${heightMatch?.[1] ?? 0}`;
+      const inner = namespaceChildSvg(open[2], `c${++childCounter}-`);
+      if (inner == null) {
+        fail.error = `raster or active child svg: ${image.path}`;
+        return '';
+      }
+      const fillAttr = fillMatch ? ` fill="${xmlEscape(fillMatch[1] ?? fillMatch[2])}"` : '';
+      local.push(`<svg x="0" y="0" width="${fmt(w)}" height="${fmt(h)}" viewBox="${xmlEscape(vb)}" preserveAspectRatio="xMidYMid slice"${fillAttr}>${inner}</svg>`);
+      hasPaint = true;
+    }
+
+    const side = ['top', 'right', 'bottom', 'left'].map((s) => borders[s]);
+    if (side.some((b) => b.width > 0 && b.color && b.color.a > 0)) {
+      const widths = side.map((b) => b.width);
+      const uniform = widths.every((v) => v === widths[0]) && side.every((b) => b.style === side[0].style)
+        && side.every((b) => (b.color?.a ?? 0) === (side[0].color?.a ?? 0))
+        && side.every((b) => (b.color?.r ?? 0) === (side[0].color?.r ?? 0)
+          && (b.color?.g ?? 0) === (side[0].color?.g ?? 0) && (b.color?.b ?? 0) === (side[0].color?.b ?? 0));
+      if (uniform && widths[0] > 0) {
+        const bw = widths[0];
+        const inset = bw / 2;
+        const innerR = radius.map((r) => Math.max(0, r - inset));
+        const dash = side[0].style === 'dashed'
+          ? ` stroke-dasharray="${fmt(Math.max(1, bw * 3))} ${fmt(Math.max(1, bw * 3))}"`
+          : '';
+        borderLocal.push(`<path d="${shape(inset, inset, Math.max(0, w - bw), Math.max(0, h - bw), innerR)}" fill="none"${colorAttr(side[0].color, 'stroke')} stroke-width="${fmt(bw)}"${dash}/>`);
+      } else {
+        const [bt, br, bb, bl] = side;
+        const dashOf = (b) => (b.style === 'dashed' ? ` stroke-dasharray="${fmt(Math.max(1, b.width * 3))} ${fmt(Math.max(1, b.width * 3))}"` : '');
+        if (bt.width > 0 && bt.color?.a > 0) {
+          borderLocal.push(`<rect x="0" y="0" width="${fmt(w)}" height="${fmt(bt.width)}"${colorAttr(bt.color, 'fill')}${dashOf(bt)}/>`);
+        }
+        if (bb.width > 0 && bb.color?.a > 0) {
+          borderLocal.push(`<rect x="0" y="${fmt(h - bb.width)}" width="${fmt(w)}" height="${fmt(bb.width)}"${colorAttr(bb.color, 'fill')}/>`);
+        }
+        if (bl.width > 0 && bl.color?.a > 0) {
+          borderLocal.push(`<rect x="0" y="0" width="${fmt(bl.width)}" height="${fmt(h)}"${colorAttr(bl.color, 'fill')}/>`);
+        }
+        if (br.width > 0 && br.color?.a > 0) {
+          borderLocal.push(`<rect x="${fmt(w - br.width)}" y="0" width="${fmt(br.width)}" height="${fmt(h)}"${colorAttr(br.color, 'fill')}/>`);
+        }
+      }
+      hasPaint = true;
+    }
+
+    for (const shadow of insetShadows) {
+      const inset = Math.max(1, shadow.blur * 0.5);
+      const innerR = radius.map((r) => Math.max(0, r - inset));
+      const fid = shadow.blur > 0 ? nextId('sh') : null;
+      if (fid) {
+        defs.push(`<filter id="${fid}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${fmt(shadow.blur / 2)}"/></filter>`);
+      }
+      const filterAttr = fid ? ` filter="url(#${fid})"` : '';
+      local.push(`<path d="${shape(inset / 2, inset / 2, Math.max(0, w - inset), Math.max(0, h - inset), innerR)}" fill="none"${colorAttr(shadow.color, 'stroke')} stroke-width="${fmt(inset)}"${filterAttr}/>`);
+      hasPaint = true;
+    }
+
+    let shadowSvg = '';
+    if (shadowPaths.length) {
+      const outsideId = nextId('o');
+      defs.push(`<clipPath id="${outsideId}"><path clip-rule="evenodd" d="M-100000 -100000 H100000 V100000 H-100000 Z ${shape(0, 0, w, h, radius)}"/></clipPath>`);
+      shadowSvg = `<g clip-path="url(#${outsideId})">${shadowPaths.join('')}</g>`;
+    }
+
+    const childPaints = node.children.map((child) => paintNode(child, false));
+    const childrenSvg = childPaints.filter(Boolean).join('');
+    if (!hasPaint && !childrenSvg) return '';
+
+    const transformParts = [];
+    if (!isRoot) {
+      transformParts.push(`translate(${fmt(p.left)} ${fmt(p.top)})`);
+    }
+    if (rotate != null && rotate !== 0) {
+      if (isRoot) {
+        // The PNG asset is the rotated node bounding box, so rotate the local box into the output canvas.
+        transformParts.push(
+          `translate(${fmt(outW / 2)} ${fmt(outH / 2)})`,
+          `rotate(${fmt(rotate)})`,
+          `translate(${fmt(-w / 2)} ${fmt(-h / 2)})`,
+        );
+      } else {
+        transformParts.push(`rotate(${fmt(rotate)} ${fmt(w / 2)} ${fmt(h / 2)})`);
+      }
+    }
+    const transformAttr = transformParts.length ? ` transform="${transformParts.join(' ')}"` : '';
+    const opacityAttr = opacity < 1 ? ` opacity="${fmt(opacity)}"` : '';
+    let filterAttr = '';
+    if (blur != null && blur > 0) {
+      const fid = nextId('f');
+      defs.push(`<filter id="${fid}" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${fmt(blur)}"/></filter>`);
+      filterAttr = ` filter="url(#${fid})"`;
+    }
+
+    const clipId = nextId('c');
+    defs.push(`<clipPath id="${clipId}"><path d="${shape(0, 0, w, h, radius)}"/></clipPath>`);
+    const borderMax = Math.max(...['top', 'right', 'bottom', 'left'].map((s) => borders[s].width || 0));
+    const clipBorder = Math.min(w, h) >= borderMax;
+    const clipped = `<g clip-path="url(#${clipId})">${local.join('')}${clipBorder ? borderLocal.join('') : ''}${childrenSvg}</g>`;
+    const body = `${shadowSvg}${clipped}${clipBorder ? '' : borderLocal.join('')}`;
+    painted = painted || hasPaint;
+    return `<g${transformAttr}${opacityAttr}${filterAttr}>${body}</g>`;
+  };
+
+  const rp = parsed.get(root);
+  const w = rp.width;
+  const h = rp.height;
+  const rotatedRoot = rp.rotate != null && rp.rotate !== 0;
+  const quarterTurn = rotatedRoot && Math.abs(Math.round(rp.rotate / 90) * 90) % 180 === 90;
+  const outW = Number.isFinite(layoutWidth) && layoutWidth > 0
+    ? layoutWidth
+    : (Math.ceil(quarterTurn ? h : w) || 1);
+  const outH = Number.isFinite(layoutHeight) && layoutHeight > 0
+    ? layoutHeight
+    : (Math.ceil(quarterTurn ? w : h) || 1);
+
+  const content = paintNode(root, true);
+  if (fail.error) return { svg: null, reason: fail.error };
+  if (!painted || !content) return { svg: null, reason: 'no visual paint' };
+  const viewBox = rotatedRoot ? `0 0 ${fmt(outW)} ${fmt(outH)}` : `0 0 ${fmt(w)} ${fmt(h)}`;
+  const stretch = !rotatedRoot && (fmt(outW) !== fmt(w) || fmt(outH) !== fmt(h))
+    ? ' preserveAspectRatio="none"'
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(outW)}" height="${fmt(outH)}" viewBox="${viewBox}"${stretch}><defs>${defs.join('')}</defs>${content}</svg>\n`;
+  return { svg, reason: null };
+}
+
+export function prepareArchiveNodeSvg({ screenSrc, nodeId, layoutWidth = null, layoutHeight = null }) {
+  if (SOURCE_MISMATCH_NODE_IDS.has(nodeId)) {
+    return { svg: null, reason: 'source mismatch: wrong-default render differs from archive PNG' };
+  }
+  const wrongDir = join(screenSrc, 'wrong-default-html-export');
+  const htmlPath = join(wrongDir, 'index.html');
+  const cssPath = join(wrongDir, 'styles.css');
+  if (!existsSync(htmlPath) || !existsSync(cssPath)) {
+    return { svg: null, reason: 'missing wrong-default export' };
+  }
+  const dslPath = join(screenSrc, 'dsl.json');
+  const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
+  return synthesizeSvg({
+    html: readFileSync(htmlPath, 'utf8'),
+    css: readFileSync(cssPath, 'utf8'),
+    nodeId,
+    assetsDir: join(wrongDir, 'assets'),
+    dsl,
+    layoutWidth,
+    layoutHeight,
+  });
+}
+
+export function aliasArchiveSvg({ archiveDir, pngData }) {
+  if (!pngData) return null;
+  const hash = createHash('sha1').update(pngData).digest('hex').slice(0, 12);
+  const alias = ARCHIVE_PNG_SVG_ALIASES[hash];
+  if (!alias) return null;
+  const file = join(archiveDir, ...alias.archivePath.split('/'));
+  if (!existsSync(file)) return null;
+  let svg = readFileSync(file, 'utf8');
+  // Keep the layout box (PNG size) while reusing the archive vector viewBox.
+  if (alias.layoutWidth && alias.layoutHeight) {
+    svg = svg.replace(/<svg\b([^>]*)>/, (_m, attrs) => {
+      let next = attrs;
+      if (/\bwidth\s*=/.test(next)) next = next.replace(/\bwidth\s*=\s*"[^"]*"/, `width="${alias.layoutWidth}"`);
+      else next += ` width="${alias.layoutWidth}"`;
+      if (/\bheight\s*=/.test(next)) next = next.replace(/\bheight\s*=\s*"[^"]*"/, `height="${alias.layoutHeight}"`);
+      else next += ` height="${alias.layoutHeight}"`;
+      if (!/\bpreserveAspectRatio\s*=/.test(next)) next += ' preserveAspectRatio="none"';
+      return `<svg${next}>`;
+    });
+  }
+  return { svg, reason: null };
+}

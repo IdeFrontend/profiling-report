@@ -16,6 +16,7 @@ import {
   getCssValueRanges, isJsonResourceKey, normalizeCssFunctionNames, rewriteAssetRefs,
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
+import { aliasArchiveSvg, prepareArchiveNodeSvg } from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
 
@@ -2521,6 +2522,32 @@ function main() {
         };
       };
 
+      const syntheticSvg = (base, png) => {
+        if (!png) return null;
+        const alias = aliasArchiveSvg({ archiveDir, pngData: png.data });
+        if (alias?.svg) return alias.svg;
+        if (!/^\d+_\d+$/.test(base)) return null;
+        return prepareArchiveNodeSvg({
+          screenSrc,
+          nodeId: base,
+          layoutWidth: png.width,
+          layoutHeight: png.height,
+        }).svg;
+      };
+      const chooseRefAsset = (base, slots, reqExt) => {
+        const png = readCandidate(slots['.png']);
+        const existingSvg = readCandidate(slots['.svg']);
+        const synth = existingSvg ? null : syntheticSvg(base, png);
+        const svg = existingSvg ?? (synth ? {
+          data: Buffer.from(synth, 'utf8'),
+          filename: `${base}.svg`,
+          priority: 2,
+          width: png?.width ?? null,
+          height: png?.height ?? null,
+        } : null);
+        return chooseAsset({ requestedExt: reqExt, png, svg });
+      };
+
       const refMap = new Map();
       const referencedBases = new Set();
       for (const ref of [...refs].sort()) {
@@ -2541,9 +2568,7 @@ function main() {
             chosen = { kind, candidate: { ...candidate, data }, pngDropped: false, pngKept: false };
           }
         } else {
-          const png = readCandidate(slots['.png']);
-          const svg = readCandidate(slots['.svg']);
-          chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+          chosen = chooseRefAsset(base, slots, reqExt);
         }
         if (!chosen) throw new Error(`missing referenced asset ${screen}/${ref}`);
         const name = registerSharedAsset(chosen.candidate.data, chosen.kind);
@@ -2565,9 +2590,7 @@ function main() {
           const reqExt = `.${requestedExt}`;
           const base = name.slice(0, -reqExt.length);
           const slots = index.get(base) || {};
-          const png = readCandidate(slots['.png']);
-          const svg = readCandidate(slots['.svg']);
-          const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
+          const chosen = chooseRefAsset(base, slots, reqExt);
           if (chosen) {
             referencedBases.add(base);
             const sharedName = registerSharedAsset(chosen.candidate.data, chosen.kind);
