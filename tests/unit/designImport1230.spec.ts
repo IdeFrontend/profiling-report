@@ -1964,6 +1964,11 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     expect(findEmbeddedRasterSvg('<svg><style>/* data:image/png;base64,AAAA */</style></svg>')).toBeNull();
     expect(findEmbeddedRasterSvg('<svg><style>.x{content:"data:image/png;base64,AAAA"}</style></svg>')).toBeNull();
     expect(findEmbeddedRasterSvg('<svg><style>.x{background:url(data:image/png;base64,AAAA)}</style></svg>')).toBe('data:image');
+    const malformedResult = findEmbeddedRasterSvg('<svg><style>.x{fill:red}</style x></svg>');
+    expect(malformedResult).toBe('malformed style closing tag');
+    if (malformedResult === 'malformed style closing tag') {
+      expect(malformedResult.length).toBeGreaterThan(0);
+    }
 
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);

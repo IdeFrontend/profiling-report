@@ -79,7 +79,7 @@ export function hasSvgScriptElement(svg: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
-export function findEmbeddedRasterSvg(svg: string): '<image>' | '<feImage>' | 'data:image' | null;
+export function findEmbeddedRasterSvg(svg: string): '<image>' | '<feImage>' | 'data:image' | 'malformed style closing tag' | null;
 export function vectorizeSharedAssets(root: string): Promise<{
   vectorized: number;
   renamed: number;
