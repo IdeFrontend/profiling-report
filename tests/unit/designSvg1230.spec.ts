@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { chooseAsset } from '../../scripts/design-import-1230.mjs';
 import {
   ARCHIVE_PNG_SVG_ALIASES,
+  aliasArchiveSvg,
   PNG_EXCEPTION_HASHES,
   TRACE_FALLBACK_PNG_HASHES,
   extractNodeTree,
@@ -141,6 +142,31 @@ describe('design-svg-1230 synthesizer', () => {
       expect(chosen?.kind).toBe('svg');
       expect(chosen?.pngDropped).toBe(true);
     } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('rewrites alias root width and height without corrupting similarly named attributes', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
+    const pngData = Buffer.from('alias-root-attribute-test');
+    const hash = createHash('sha1').update(pngData).digest('hex').slice(0, 12);
+    const aliases = ARCHIVE_PNG_SVG_ALIASES as Record<string, {
+      archivePath: string;
+      layoutWidth: number;
+      layoutHeight: number;
+    }>;
+    try {
+      writeFileSync(
+        join(work, 'alias.svg'),
+        `<svg xmlns="http://www.w3.org/2000/svg" stroke-width="3" width='10' height='20' viewBox="0 0 10 20"><rect stroke-width="4"/></svg>`,
+      );
+      aliases[hash] = { archivePath: 'alias.svg', layoutWidth: 244, layoutHeight: 184 };
+      const result = aliasArchiveSvg({ archiveDir: work, pngData });
+      expect(result?.svg).toContain(`stroke-width="3" width='244' height='184' viewBox="0 0 10 20"`);
+      expect(result?.svg).toContain('preserveAspectRatio="none"');
+      expect(result?.svg).toContain('<rect stroke-width="4"/>');
+    } finally {
+      delete aliases[hash];
       rmSync(work, { recursive: true, force: true });
     }
   });

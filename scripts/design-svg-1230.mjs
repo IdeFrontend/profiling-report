@@ -1893,11 +1893,15 @@ export function aliasArchiveSvg({ archiveDir, pngData }) {
   if (alias.layoutWidth && alias.layoutHeight) {
     svg = svg.replace(/<svg\b([^>]*)>/, (_m, attrs) => {
       let next = attrs;
-      if (/\bwidth\s*=/.test(next)) next = next.replace(/\bwidth\s*=\s*"[^"]*"/, `width="${alias.layoutWidth}"`);
-      else next += ` width="${alias.layoutWidth}"`;
-      if (/\bheight\s*=/.test(next)) next = next.replace(/\bheight\s*=\s*"[^"]*"/, `height="${alias.layoutHeight}"`);
-      else next += ` height="${alias.layoutHeight}"`;
-      if (!/\bpreserveAspectRatio\s*=/.test(next)) next += ' preserveAspectRatio="none"';
+      const setAttr = (name, value) => {
+        const re = new RegExp(`(^|\\s)${name}\\s*=\\s*(["'])[^"']*\\2`);
+        return re.test(next)
+          ? next.replace(re, (_match, lead, quote) => `${lead}${name}=${quote}${value}${quote}`)
+          : `${next} ${name}="${value}"`;
+      };
+      next = setAttr('width', alias.layoutWidth);
+      next = setAttr('height', alias.layoutHeight);
+      if (!/(^|\s)preserveAspectRatio\s*=/.test(next)) next += ' preserveAspectRatio="none"';
       return `<svg${next}>`;
     });
   }
