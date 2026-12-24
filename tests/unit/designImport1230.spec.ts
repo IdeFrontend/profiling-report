@@ -2479,6 +2479,33 @@ foo();</script></head><body>
     ]);
   });
 
+  it('does not treat colon-containing CSS shorthand JSON values as URL refs', () => {
+    expect(extractJsonSrcRefs({
+      style: 'background:url(assets/a.png)',
+      color: 'color:red',
+    })).toEqual([
+      { ref: 'assets/a.png', kind: 'arkUIDSL url' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        style: 'background:url(assets/a.png)',
+        color: 'color:red',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      'Screen1/assets/a.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const result = verifyBatchStatic(root).results.get('Screen1')!;
+      const errors = result.errors.join('\n');
+      expect(errors).not.toContain('points outside batch');
+      expect(errors).not.toContain('not a local file');
+      expect(result.missing).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('verifies missing and escaping local refs in non-src JSON values and list entries', () => {
     expect(extractJsonSrcRefs({
       backgroundImage: '../_shared/assets/missing-bg.png',

@@ -416,7 +416,7 @@ function localJsonAssetPath(value, key = '') {
     // Keep malformed percent sequences unchanged.
   }
   ref = ref.replace(/^(?:\.\/)+/, '');
-  if (!ref || /^[a-z][a-z0-9+.-]*:(?!\s)/i.test(ref)) {
+  if (!ref || /^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) {
     return !ref || key === 'content' ? null : ref;
   }
   if (ref.startsWith('assets/')) {
