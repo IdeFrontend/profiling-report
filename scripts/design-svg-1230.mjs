@@ -616,9 +616,9 @@ export async function tracePngToSvg(pngData) {
   return { svg, width, height, pathCount };
 }
 
-async function vectorizeEmbeddedRasterImages(svg) {
+export async function vectorizeEmbeddedRasterImages(svg) {
   const source = String(svg);
-  const imageTags = [...source.matchAll(/<image\b[^>]*(?:\/>|>[\s\S]*?<\/image\s*>)/gi)];
+  const imageTags = [...source.matchAll(/<(?:[A-Za-z_][\w.-]*:)?image\b[^>]*(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?image\s*>)/gi)];
   if (!imageTags.length) return { svg: source, pathCount: 0 };
   let out = '';
   let cursor = 0;
@@ -626,7 +626,7 @@ async function vectorizeEmbeddedRasterImages(svg) {
   for (const match of imageTags) {
     const tag = match[0];
     const attr = (name) => {
-      const found = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+      const found = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
       return found ? (found[1] ?? found[2]) : null;
     };
     const href = attr('xlink:href') ?? attr('href');
@@ -640,7 +640,12 @@ async function vectorizeEmbeddedRasterImages(svg) {
       || imageWidth <= 0 || imageHeight <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) {
       return null;
     }
-    const traced = await tracePngToSvg(Buffer.from(data[1], 'base64'));
+    let traced;
+    try {
+      traced = await tracePngToSvg(Buffer.from(data[1], 'base64'));
+    } catch {
+      return null;
+    }
     const body = /^<svg\b[^>]*>([\s\S]*)<\/svg>\s*$/.exec(traced.svg)?.[1];
     if (body == null) return null;
     const opacity = attr('opacity');
@@ -868,8 +873,13 @@ export async function synthesizeSvg({
       shadowSvg = `<g clip-path="url(#${outsideId})">${shadowPaths.join('')}</g>`;
     }
 
-    const childPaints = await Promise.all(node.children.map((child) => paintNode(child, false)));
-    const childrenSvg = childPaints.filter(Boolean).join('');
+    const childPaints = [];
+    for (const child of node.children) {
+      if (fail.error) break;
+      const childSvg = await paintNode(child, false);
+      if (childSvg) childPaints.push(childSvg);
+    }
+    const childrenSvg = childPaints.join('');
     if (!hasPaint && !childrenSvg) return '';
 
     const transformParts = [];
@@ -937,9 +947,17 @@ export async function prepareArchiveNodeSvg({
   if (PNG_EXCEPTION_HASHES.has(pngHash)) {
     return { svg: null, reason: 'explicit full-UI PNG exception', pngHash };
   }
+  const safeTrace = async (data) => {
+    try {
+      return { traced: await tracePngToSvg(data), error: null };
+    } catch (error) {
+      return { traced: null, error: error?.message ?? String(error) };
+    }
+  };
   if (pngHash && TRACE_FALLBACK_PNG_HASHES.has(pngHash)) {
-    const traced = await tracePngToSvg(pngData);
-    return { ...traced, reason: null, traced: true, pngHash };
+    const { traced, error } = await safeTrace(pngData);
+    if (traced) return { ...traced, reason: null, traced: true, pngHash };
+    return { svg: null, reason: `trace failed: ${error}`, pngHash };
   }
   const wrongDir = join(screenSrc, 'wrong-default-html-export');
   const htmlPath = join(wrongDir, 'index.html');
@@ -949,18 +967,28 @@ export async function prepareArchiveNodeSvg({
   }
   const dslPath = join(screenSrc, 'dsl.json');
   const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
-  const synthesized = await synthesizeSvg({
-    html: readFileSync(htmlPath, 'utf8'),
-    css: readFileSync(cssPath, 'utf8'),
-    nodeId,
-    assetsDir: join(wrongDir, 'assets'),
-    dsl,
-    layoutWidth,
-    layoutHeight,
-  });
+  let synthesized;
+  try {
+    synthesized = await synthesizeSvg({
+      html: readFileSync(htmlPath, 'utf8'),
+      css: readFileSync(cssPath, 'utf8'),
+      nodeId,
+      assetsDir: join(wrongDir, 'assets'),
+      dsl,
+      layoutWidth,
+      layoutHeight,
+    });
+  } catch (error) {
+    synthesized = { svg: null, reason: `synthesis failed: ${error?.message ?? String(error)}` };
+  }
   if (synthesized.svg) return { ...synthesized, traced: false, pngHash };
   if (!pngData) return synthesized;
-  const traced = await tracePngToSvg(pngData);
+  const { traced, error } = await safeTrace(pngData);
+  if (!traced) {
+    return {
+      svg: null, reason: `trace failed: ${error}`, traceReason: synthesized.reason, pngHash,
+    };
+  }
   return { ...traced, reason: null, traceReason: synthesized.reason, traced: true, pngHash };
 }
 

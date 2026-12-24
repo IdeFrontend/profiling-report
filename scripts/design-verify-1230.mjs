@@ -9,7 +9,7 @@ import {
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
+  decodeForScan, decodeHtmlEntities, designIndexCounts, extractCssUrls, findActiveUrlInText, findEmbeddedRasterSvg, findExternalUrls as scanExternalUrls,
   findJsonStringExternalUrls, findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, getCssValueRanges, hasSvgScriptElement, htmlLocalName,
   isActiveUrlValue, isDisallowedUrlValue, isJsonTextKey, isScreenDirName,
   normalizeCssForScan, normalizeUrlForScan, parseSrcset,
@@ -1143,6 +1143,10 @@ export function verifyBatchStatic(requestedRoot) {
           if (ext === '.svg' && hasSvgScriptElement(text)) {
             globalErrors.push(`active content in shared asset ${rel}: script element`);
           }
+          if (ext === '.svg') {
+            const raster = findEmbeddedRasterSvg(text);
+            if (raster) globalErrors.push(`embedded raster in shared asset ${rel}: ${raster}`);
+          }
         }
         if (ext === '.css') {
           for (const active of activeCssErrors(text, 1)) {
@@ -1162,6 +1166,35 @@ export function verifyBatchStatic(requestedRoot) {
     }
     if (mismatches.length) {
       globalErrors.push(`shared assets have ${mismatches.length} hash/name mismatches (e.g. ${mismatches.slice(0, 3).join('; ')})`);
+    }
+  }
+
+  if (basename(batchRoot) === '1230') {
+    const indexPath = resolve(batchRoot, '..', '..', 'DESIGN_INDEX.md');
+    if (existsSync(indexPath)) {
+      const text = readFileSync(indexPath, 'utf8');
+      const start = text.indexOf('<!-- design-screens:1230:start -->');
+      const end = text.indexOf('<!-- design-screens:1230:end -->');
+      if (start < 0 || end < start) {
+        globalErrors.push('DESIGN_INDEX.md missing 1230 section markers');
+      } else {
+        const section = text.slice(start, end);
+        const counts = designIndexCounts(batchRoot);
+        const totalMatch = /(\d+)\s+content-hash shared assets/.exec(section);
+        if (!totalMatch || Number(totalMatch[1]) !== counts.total) {
+          globalErrors.push(`DESIGN_INDEX.md shared asset total mismatch: expected ${counts.total}`);
+        }
+        const rows = new Map();
+        for (const line of section.split('\n')) {
+          const m = /^\| `([^`]+)` \|[^\n]*assets: (\d+) shared,/.exec(line);
+          if (m) rows.set(m[1], Number(m[2]));
+        }
+        for (const [screen, count] of counts.screens) {
+          if (rows.get(screen) !== count) {
+            globalErrors.push(`DESIGN_INDEX.md asset count mismatch for ${screen}: expected ${count}`);
+          }
+        }
+      }
     }
   }
 

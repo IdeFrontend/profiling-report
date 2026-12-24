@@ -16,7 +16,9 @@ import {
   getCssValueRanges, isJsonResourceKey, normalizeCssFunctionNames, rewriteAssetRefs,
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
-import { aliasArchiveSvg, prepareArchiveNodeSvg } from './design-svg-1230.mjs';
+import {
+  aliasArchiveSvg, prepareArchiveNodeSvg, vectorizeEmbeddedRasterImages,
+} from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
 
@@ -861,6 +863,117 @@ export function sharedAssetName(data, ext) {
   const b = Buffer.isBuffer(data) ? data : Buffer.from(data);
   const hash = createHash('sha1').update(b).digest('hex').slice(0, 12);
   return `${hash}.${ext}`;
+}
+
+// Detect embedded raster images, including HTML-entity and CSS-escaped forms.
+export function findEmbeddedRasterSvg(svg) {
+  const raw = String(svg);
+  for (const text of [raw, decodeForScan(unescapeHtml(raw))]) {
+    if (/<(?:[A-Za-z_][\w.-]*:)?image\b/i.test(text)) return '<image>';
+    if (/data:image\//i.test(text)) return 'data:image';
+  }
+  return null;
+}
+
+const SHARED_REF_TEXT_EXT = new Set([
+  '.html', '.htm', '.json', '.svg', '.css', '.js', '.mjs', '.txt', '.xml',
+]);
+
+// Convert any embedded raster images in shared SVGs to traced vector paths,
+// re-hash renamed assets, rewrite references, and drop the old files.
+export async function vectorizeSharedAssets(root) {
+  const assetsDir = join(root, '_shared/assets');
+  if (!existsSync(assetsDir)) return { vectorized: 0, renamed: 0, rewritten: 0 };
+  const oldNames = sortedDir(assetsDir);
+  const contents = new Map();
+  for (const name of oldNames) contents.set(name, readFileSync(join(assetsDir, name)));
+  const renames = new Map();
+  let vectorized = 0;
+  for (const name of oldNames) {
+    if (!name.toLowerCase().endsWith('.svg')) continue;
+    const data = contents.get(name);
+    const text = data.toString('utf8');
+    if (!findEmbeddedRasterSvg(text)) continue;
+    const result = await vectorizeEmbeddedRasterImages(text);
+    if (!result) {
+      throw new Error(`unsupported embedded raster in shared SVG asset: ${name}`);
+    }
+    const remaining = findEmbeddedRasterSvg(result.svg);
+    if (remaining) {
+      throw new Error(`embedded raster remains in shared SVG asset ${name}: ${remaining}`);
+    }
+    vectorized++;
+    const buffer = Buffer.from(result.svg, 'utf8');
+    const nextName = sharedAssetName(buffer, 'svg');
+    const existing = contents.get(nextName);
+    if (existing && !existing.equals(buffer)) {
+      throw new Error(`shared asset hash collision after vectorization: ${nextName}`);
+    }
+    contents.set(nextName, buffer);
+    if (nextName !== name) renames.set(name, nextName);
+  }
+  if (!renames.size) return { vectorized, renamed: 0, rewritten: 0 };
+  for (const name of renames.values()) {
+    writeFileSync(join(assetsDir, name), contents.get(name));
+  }
+  let rewritten = 0;
+  const refRe = /_shared\/assets\/([0-9a-f]{12}\.[A-Za-z0-9]+)/g;
+  for (const rel of sortedFilesRecursive(root)) {
+    const ext = extname(rel).toLowerCase();
+    if (!SHARED_REF_TEXT_EXT.has(ext)) continue;
+    const file = join(root, rel);
+    const before = readFileSync(file, 'utf8');
+    const after = before.replace(refRe, (match, name) => (
+      renames.has(name) ? `_shared/assets/${renames.get(name)}` : match
+    ));
+    if (after !== before) {
+      writeFileSync(file, after);
+      rewritten++;
+    }
+  }
+  for (const oldName of renames.keys()) {
+    rmSync(join(assetsDir, oldName), { force: true });
+  }
+  return { vectorized, renamed: renames.size, rewritten };
+}
+
+// Count shared asset files and unique per-screen shared references from HTML.
+export function designIndexCounts(root) {
+  const assetsDir = join(root, '_shared/assets');
+  const total = existsSync(assetsDir) ? sortedDir(assetsDir).length : 0;
+  const screens = new Map();
+  for (const screen of sortedSubdirs(root).filter((name) => isScreenDirName(name))) {
+    const htmlPath = join(root, screen, 'index.html');
+    if (!existsSync(htmlPath)) continue;
+    const html = readFileSync(htmlPath, 'utf8');
+    const refs = new Set();
+    for (const match of html.matchAll(/\.\.\/_shared\/assets\/([0-9a-f]{12}\.[A-Za-z0-9]+)/g)) {
+      refs.add(match[1]);
+    }
+    screens.set(screen, refs.size);
+  }
+  return { total, screens };
+}
+
+// Rewrite the 1230 DESIGN_INDEX section counters from the generated output tree.
+export function updateDesignIndex1230(root, indexPath) {
+  const counts = designIndexCounts(root);
+  const text = readFileSync(indexPath, 'utf8');
+  const startTag = '<!-- design-screens:1230:start -->';
+  const endTag = '<!-- design-screens:1230:end -->';
+  const start = text.indexOf(startTag);
+  const end = text.indexOf(endTag);
+  if (start < 0 || end < start) throw new Error('DESIGN_INDEX.md missing 1230 section markers');
+  let section = text.slice(start, end);
+  section = section.replace(/(\d+)(\s+content-hash shared assets)/, `${counts.total}$2`);
+  section = section.split('\n').map((line) => {
+    const match = /^\| `([^`]+)` \|/.exec(line);
+    if (!match || !counts.screens.has(match[1])) return line;
+    return line.replace(/assets: \d+ shared,/, `assets: ${counts.screens.get(match[1])} shared,`);
+  }).join('\n');
+  const next = text.slice(0, start) + section + text.slice(end);
+  if (next !== text) writeFileSync(indexPath, next);
+  return { ...counts, changed: next !== text };
 }
 
 const KNOWN_XML_NAMESPACES = new Set([
@@ -2713,6 +2826,11 @@ async function main() {
     }
     for (const name of [...sharedFonts.keys()].sort()) {
       writeFileSync(join(stagingRoot, '_shared/fonts', name), sharedFonts.get(name));
+    }
+    await vectorizeSharedAssets(stagingRoot);
+    if (resolve(outRoot) === join(ROOT, 'docs/ui/source/1230')) {
+      const indexPath = join(ROOT, 'docs/ui/DESIGN_INDEX.md');
+      if (existsSync(indexPath)) updateDesignIndex1230(stagingRoot, indexPath);
     }
 
     const missing = [...missingFonts].sort();

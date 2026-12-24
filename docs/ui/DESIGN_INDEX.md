@@ -233,7 +233,7 @@ Work with them via the design-tools skill (`.agents/skills/design-tools/SKILL.md
 `npm run design:render -- <Screen> docs/ui/source/1230` /
 `npm run design:diff -- <Screen> docs/ui/source/1230` to render and compare with the screenshot.
 The 1230 batch is rebuilt from `octo-1230-v211-all.zip` with
-`node scripts/design-import-1230.mjs <zip> docs/ui/source/1230 <temp>` (33 screens, 2325
+`node scripts/design-import-1230.mjs <zip> docs/ui/source/1230 <temp>` (33 screens, 2329
 content-hash shared assets, SVG preferred over PNG; zip entry quotas, explicit batch/temp
 root bases, system-root rejection, and symlink checks apply; HTML is allow-listed and active
 content removed). `npm run design:verify-1230` checks every screen (symlink-free required
@@ -248,15 +248,15 @@ limited to batch-local `file:` URLs; all other requests are aborted and logged).
 | `Adapt1_OtherWindowsReduceMargin` | 适配1（有其他窗口缩小边距） | screenshot.png (1920×1080) | assets: 61 shared, 0 local |
 | `Adapt2_ImageMinWidth1440` | 适配2（有图片最低宽度1440，图片等比缩放） | screenshot.png (1440×1080) | assets: 61 shared, 0 local |
 | `Adapt3_Below1440HideImage` | 适配3（低于1440，省略图片） | screenshot.png (1188×1080) | assets: 56 shared, 0 local |
-| `ColorLegend` | 颜色说明 | screenshot.png (1700×944) | assets: 7 shared, 0 local |
+| `ColorLegend` | 颜色说明 | screenshot.png (1700×944) | assets: 5 shared, 0 local |
 | `DesignSpec_CodeFontColorPalette` | 2. 代码字体颜色-HDesign融合色板（表格版本：https://octo.hdesign.huawei.com/e/869165） | screenshot.png (1722×834) | assets: 17 shared, 0 local |
 | `DesignSpec_GridState` | 1. 格子状态 | screenshot.png (858×972) | assets: 11 shared, 0 local |
 | `DesignSpec_HintTooltip` | 规范-提示 | screenshot.png (632×619) | assets: 20 shared, 0 local |
 | `DesignSpec_ReportHeaderBackground` | 3.右侧报告表头背景切图 | screenshot.png (1143×294) | assets: 2 shared, 0 local |
-| `LightTheme_Baseline` | 浅色典型页-基线 | screenshot.png (2962×1941) | assets: 155 shared, 0 local |
-| `LightTheme_FloatingBottomBar` | 浅色典型页-上浮底部栏 | screenshot.png (1920×1080) | assets: 203 shared, 0 local |
+| `LightTheme_Baseline` | 浅色典型页-基线 | screenshot.png (2962×1941) | assets: 162 shared, 0 local |
+| `LightTheme_FloatingBottomBar` | 浅色典型页-上浮底部栏 | screenshot.png (1920×1080) | assets: 200 shared, 0 local |
 | `LightTheme_Overview` | 浅色典型页-概况 | screenshot.png (1920×1080) | assets: 36 shared, 0 local |
-| `LightTheme_Pipeline` | 浅色典型页-流水 | screenshot.png (1920×1080) | assets: 248 shared, 0 local |
+| `LightTheme_Pipeline` | 浅色典型页-流水 | screenshot.png (1920×1080) | assets: 245 shared, 0 local |
 | `LightTheme_SourceCode` | 浅色典型页-源码 | screenshot.png (1920×1080) | assets: 227 shared, 0 local |
 | `LightTheme_Welcome1_NewProject_CustomOperator` | 浅色-欢迎1-新建算子工程-标准自定义算子 | screenshot.png (1920×1080) | assets: 41 shared, 0 local |
 | `LightTheme_Welcome1_NewProject_PyAsc` | 浅色-欢迎1-新建算子工程-PyAsc 算子 | screenshot.png (1920×1080) | assets: 41 shared, 0 local |
@@ -265,7 +265,7 @@ limited to batch-local `file:` URLs; all other requests are aborted and logged).
 | `MemoryLoadAnalysisOptimization` | 内存负载分析优化 | screenshot.png (935×652) | assets: 24 shared, 0 local |
 | `PipelineHierarchy_OnBoard_MultiCard` | 上板on board 层级-多card | screenshot.png (1920×1080) | assets: 75 shared, 0 local |
 | `PipelineHierarchy_Simulate_SingleCard` | 仿真simulate层级-单card | screenshot.png (1920×1080) | assets: 65 shared, 0 local |
-| `RooflineDisplayOptimization` | Roofline显示优化 | screenshot.png (1890×1845) | assets: 62 shared, 0 local |
+| `RooflineDisplayOptimization` | Roofline显示优化 | screenshot.png (1890×1845) | assets: 58 shared, 0 local |
 | `SourceCode_FileMismatchDialog` | 源码-源文件不匹配弹窗 | screenshot.png (1920×1080) | assets: 180 shared, 0 local |
 | `SourceCode_FileMismatchWarning` | 源码-源文件不匹配提示 | screenshot.png (1920×1080) | assets: 192 shared, 0 local |
 | `SourceCode_IncompleteFileWarning` | 源码-源文件不完整提示 | screenshot.png (1920×1080) | assets: 192 shared, 0 local |

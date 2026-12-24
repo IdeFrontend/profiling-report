@@ -69,6 +69,18 @@ export function hasSvgScriptElement(svg: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
+export function findEmbeddedRasterSvg(svg: string): '<image>' | 'data:image' | null;
+export function vectorizeSharedAssets(root: string): Promise<{
+  vectorized: number;
+  renamed: number;
+  rewritten: number;
+}>;
+export function designIndexCounts(root: string): { total: number; screens: Map<string, number> };
+export function updateDesignIndex1230(root: string, indexPath: string): {
+  total: number;
+  screens: Map<string, number>;
+  changed: boolean;
+};
 export function neutralizeSvgExternalUrls(svg: string): string;
 export function minifyHtmlBetweenTags(html: string): string;
 export function findExternalUrls(text: string, options?: { cssComments?: boolean }): string[];

@@ -7,6 +7,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
   normalizeCssFunctionNames,
@@ -26,6 +27,7 @@ import {
   escapeHtmlAttribute,
   extractCssUrls,
   findActiveUrlInText,
+  findEmbeddedRasterSvg,
   findExternalUrls,
   findHtmlCommentEnd,
   findJsonExternalUrls,
@@ -43,6 +45,7 @@ import {
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
   normalizeCssForScan,
+  updateDesignIndex1230,
   normalizeEntryPath,
   normalizeUrlForScan,
   parseSrcset,
@@ -1517,6 +1520,77 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
       rmSync(customTmp, { recursive: true, force: true });
     }
   });
+
+  it('vectorizes embedded raster images in shared archive SVGs', async () => {
+    const tile = await sharp({
+      create: { width: 2, height: 2, channels: 4, background: { r: 20, g: 200, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const embedded = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><image id="tile" width="4" height="4" href="data:image/png;base64,${tile.toString('base64')}"/></svg>`;
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/embedded.svg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/embedded.svg', data: embedded },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      const sharedDir = join(out, '_shared/assets');
+      const svgs = readdirSync(sharedDir).filter((name) => name.endsWith('.svg'));
+      expect(svgs).toHaveLength(1);
+      const content = readFileSync(join(sharedDir, svgs[0]), 'utf8');
+      expect(findEmbeddedRasterSvg(content)).toBeNull();
+      expect(content).not.toMatch(/data:image|<image\b/i);
+      expect(content).toContain('width="4" height="4"');
+      expect(content).toContain('<path');
+      expect(readFileSync(join(out, 'Screen1/index.html'), 'utf8')).toContain(svgs[0]);
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects malformed embedded rasters in shared archive SVGs', () => {
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image id="tile" width="4" height="4" href="data:image/png;base64,bm90YXBuZw=="/></svg>';
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/bad.svg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/bad.svg', data: badSvg },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/unsupported embedded raster in shared SVG asset/);
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('design-verify-1230', () => {
@@ -1721,6 +1795,58 @@ foo();</script></head><body>
       expect(res.sharedHashMismatch).toBeGreaterThanOrEqual(2);
       expect(res.globalErrors.join('\n')).toContain('hash/name mismatches');
       expect(res.globalErrors.join('\n')).toContain('duplicate content groups');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('regenerates 1230 DESIGN_INDEX counts from the generated tree', () => {
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><img src="../_shared/assets/aaaaaaaaaaaa.svg"><img src="../_shared/assets/aaaaaaaaaaaa.svg"><img src="../_shared/assets/bbbbbbbbbbbb.png"></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/aaaaaaaaaaaa.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      '_shared/assets/bbbbbbbbbbbb.png': verifyPng(1, 1),
+    }, { dirs: ['_shared/assets'] });
+    const indexPath = join(root, 'DESIGN_INDEX.md');
+    try {
+      writeFileSync(indexPath, `<!-- design-screens:1230:start -->
+(33 screens, 9
+content-hash shared assets)
+| Folder | Design name | Screenshot | Assets |
+|---|---|---|---|
+| \`Screen1\` | One | screenshot.png | assets: 7 shared, 0 local |
+<!-- design-screens:1230:end -->
+`);
+      const updated = updateDesignIndex1230(root, indexPath);
+      expect(updated.total).toBe(2);
+      expect(updated.screens.get('Screen1')).toBe(2);
+      expect(updated.changed).toBe(true);
+      const text = readFileSync(indexPath, 'utf8');
+      expect(text).toContain('(33 screens, 2\ncontent-hash shared assets)');
+      expect(text).toContain('| `Screen1` | One | screenshot.png | assets: 2 shared, 0 local |');
+      expect(updateDesignIndex1230(root, indexPath).changed).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects shared SVGs that retain embedded raster images', () => {
+    const embedded = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><image id="i" width="1" height="1" href="data:image/png;base64,AAAA"/></svg>');
+    const hash = createHash('sha1').update(embedded).digest('hex').slice(0, 12);
+    const name = `${hash}.svg`;
+    const root = buildBatch({
+      'Screen1/index.html': `<!DOCTYPE html><html><body><img src="../_shared/assets/${name}"></body></html>`,
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      [`_shared/assets/${name}`]: embedded,
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      expect(res.results.get('Screen1')!.errors).toEqual([]);
+      expect(res.results.get('Screen1')!.missing).toBe(0);
+      expect(res.globalErrors.join('\n')).toContain('embedded raster in shared asset');
+      expect(findEmbeddedRasterSvg(embedded.toString('utf8'))).toBe('<image>');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

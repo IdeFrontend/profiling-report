@@ -39,6 +39,10 @@ export function tracePngToSvg(pngData: Buffer | Uint8Array): Promise<{
   height: number;
   pathCount: number;
 }>;
+export function vectorizeEmbeddedRasterImages(svg: string): Promise<{
+  svg: string;
+  pathCount: number;
+} | null>;
 export function prepareArchiveNodeSvg(options: {
   screenSrc: string;
   nodeId: string;

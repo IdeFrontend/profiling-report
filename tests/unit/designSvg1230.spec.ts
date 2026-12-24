@@ -14,6 +14,7 @@ import {
   prepareArchiveNodeSvg,
   synthesizeSvg,
   tracePngToSvg,
+  vectorizeEmbeddedRasterImages,
 } from '../../scripts/design-svg-1230.mjs';
 
 describe('design-svg-1230 synthesizer', () => {
@@ -167,6 +168,78 @@ describe('design-svg-1230 synthesizer', () => {
     expect(result.svg).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"');
     expect(result.svg).not.toMatch(/data:image|<image\b/i);
     await expect(sharp(Buffer.from(result.svg!)).metadata()).resolves.toMatchObject({ width: 8, height: 8 });
+  });
+
+
+  it('vectorizes malformed embedded rasters without throwing', async () => {
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><image id="tile" width="2" height="2" href="data:image/png;base64,bm90YXBuZw=="/></svg>';
+    await expect(vectorizeEmbeddedRasterImages(badSvg)).resolves.toBeNull();
+    const result = await synthesizeSvg({
+      html: '<div class="node-1-2"></div>',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/bad.svg"); background-size: cover; }',
+      nodeId: '1_2',
+      loadAsset: (path: string) => (path === 'assets/bad.svg' ? badSvg : null),
+    });
+    expect(result).toEqual({ svg: null, reason: 'unsupported raster child svg: assets/bad.svg' });
+    const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
+    try {
+      const wrong = join(work, 'wrong-default-html-export');
+      mkdirSync(wrong, { recursive: true });
+      writeFileSync(join(wrong, 'index.html'), '<div class="node-7-9"></div>');
+      writeFileSync(join(wrong, 'styles.css'), '.node-7-9 { position: absolute; left: 0px; top: 0px; width: 12px; height: 8px; mask: url(#m); }');
+      const prepared = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '7_9', pngData: Buffer.from('not a png'),
+      });
+      expect(prepared.svg).toBeNull();
+      expect(prepared.reason).toMatch(/trace failed:/);
+      writeFileSync(join(wrong, 'index.html'), '<div class="node-7-9"></div>');
+      writeFileSync(join(wrong, 'styles.css'), '.node-7-9 { position: absolute; left: 0px; top: 0px; width: 12px; height: 8px; background-image: url("assets/bad.svg"); background-size: cover; }');
+      mkdirSync(join(wrong, 'assets'), { recursive: true });
+      writeFileSync(join(wrong, 'assets/bad.svg'), badSvg);
+      const fallbackPng = await sharp({
+        create: { width: 3, height: 2, channels: 4, background: { r: 9, g: 8, b: 7, alpha: 1 } },
+      }).png().toBuffer();
+      const fallback = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '7_9', pngData: fallbackPng,
+      });
+      expect(fallback.svg).toContain('width="3" height="2"');
+      expect(fallback.traced).toBe(true);
+      expect(fallback.traceReason).toBe('unsupported raster child svg: assets/bad.svg');
+      expect(fallback.svg).not.toMatch(/data:image|<image\b/i);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('paints embedded-raster children sequentially and deterministically', async () => {
+    const makePng = (width: number, height: number, r: number, g: number, b: number) => sharp({
+      create: { width, height, channels: 4, background: { r, g, b, alpha: 1 } },
+    }).png().toBuffer();
+    const tileA = await makePng(2, 2, 200, 10, 10);
+    const tileB = await makePng(3, 2, 10, 200, 10);
+    const child = (tile: Buffer) => `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><defs><image id="tile" width="4" height="4" href="data:image/png;base64,${tile.toString('base64')}"/></defs><rect width="4" height="4" fill="url(#tile)"/></svg>`;
+    const assets = new Map([
+      ['assets/a.svg', child(tileA)],
+      ['assets/b.svg', child(tileB)],
+    ]);
+    const html = `<div class="node-1-2">
+      <div class="node-1-3"></div>
+      <div class="node-1-4"></div>
+    </div>`;
+    const css = `.node-1-2 { position: absolute; left: 0px; top: 0px; width: 20px; height: 20px; background-color: rgba(1, 2, 3, 1); }
+      .node-1-3 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/a.svg"); background-size: cover; }
+      .node-1-4 { position: absolute; left: 8px; top: 0px; width: 8px; height: 8px; background-image: url("assets/b.svg"); background-size: cover; }`;
+    const results = [];
+    for (let i = 0; i < 8; i++) {
+      results.push(await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => assets.get(path) ?? null,
+      }));
+    }
+    expect(results[0].reason).toBeNull();
+    expect(results[0].svg).toContain('id="c1-tile"');
+    expect(results[0].svg).toContain('id="c2-tile"');
+    expect(results[0].svg).not.toMatch(/data:image|<image\b/i);
+    for (const result of results) expect(result.svg).toBe(results[0].svg);
   });
 
   it('keeps only explicit screenshot exceptions and uses 23 traced asset fallbacks', () => {
