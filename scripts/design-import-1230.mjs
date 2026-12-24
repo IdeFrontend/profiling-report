@@ -865,12 +865,15 @@ export function sharedAssetName(data, ext) {
   return `${hash}.${ext}`;
 }
 
-// Detect embedded raster images, including HTML-entity and CSS-escaped forms.
+// Detect embedded raster images, including HTML-entity, CSS-escaped, and
+// tab/newline-obfuscated forms.
 export function findEmbeddedRasterSvg(svg) {
   const raw = String(svg);
   for (const text of [raw, decodeForScan(unescapeHtml(raw))]) {
-    if (/<(?:[A-Za-z_][\w.-]*:)?image\b/i.test(text)) return '<image>';
-    if (/data:image\//i.test(text)) return 'data:image';
+    const normalized = removeAsciiTabsNewlines(text);
+    const tag = /<(?:[A-Za-z_][\w.-]*:)?(image|feimage)\b/i.exec(normalized);
+    if (tag) return tag[1].toLowerCase() === 'feimage' ? '<feImage>' : '<image>';
+    if (/data:image\//i.test(normalized)) return 'data:image';
   }
   return null;
 }
@@ -965,6 +968,7 @@ export function updateDesignIndex1230(root, indexPath) {
   const end = text.indexOf(endTag);
   if (start < 0 || end < start) throw new Error('DESIGN_INDEX.md missing 1230 section markers');
   let section = text.slice(start, end);
+  section = section.replace(/(\d+)(\s+screens,)/, `${counts.screens.size}$2`);
   section = section.replace(/(\d+)(\s+content-hash shared assets)/, `${counts.total}$2`);
   section = section.split('\n').map((line) => {
     const match = /^\| `([^`]+)` \|/.exec(line);
@@ -2501,6 +2505,11 @@ export function assertSafeRoots({
   return { outRoot: rOut, tempRoot: rTemp };
 }
 
+export function commitOutput(stagingRoot, outRoot, { indexPath = null, ops } = {}) {
+  installOutput(stagingRoot, outRoot, ops);
+  if (indexPath && existsSync(indexPath)) updateDesignIndex1230(outRoot, indexPath);
+}
+
 export function installOutput(stagingRoot, outRoot, ops = {}) {
   const rename = ops.renameSync ?? renameSync;
   const copy = ops.cpSync ?? cpSync;
@@ -2828,10 +2837,6 @@ async function main() {
       writeFileSync(join(stagingRoot, '_shared/fonts', name), sharedFonts.get(name));
     }
     await vectorizeSharedAssets(stagingRoot);
-    if (resolve(outRoot) === join(ROOT, 'docs/ui/source/1230')) {
-      const indexPath = join(ROOT, 'docs/ui/DESIGN_INDEX.md');
-      if (existsSync(indexPath)) updateDesignIndex1230(stagingRoot, indexPath);
-    }
 
     const missing = [...missingFonts].sort();
     if (stats.remainingExternalUrls > 0) {
@@ -2846,7 +2851,9 @@ async function main() {
     if (afterMkdir.outRoot !== outRoot || afterMkdir.tempRoot !== tempRoot) {
       throw new Error('output root containment changed before rename');
     }
-    installOutput(stagingRoot, outRoot);
+    const indexPath = resolve(outRoot) === join(ROOT, 'docs/ui/source/1230')
+      ? join(ROOT, 'docs/ui/DESIGN_INDEX.md') : null;
+    commitOutput(stagingRoot, outRoot, { indexPath });
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
       + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${writtenAssets}, `

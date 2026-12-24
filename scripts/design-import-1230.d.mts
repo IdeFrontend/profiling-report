@@ -69,7 +69,7 @@ export function hasSvgScriptElement(svg: string): boolean;
 export function detectAssetExtension(data: Buffer | Uint8Array): string | null;
 export function imageDimensions(data: Buffer | Uint8Array): [number, number] | null;
 export function sharedAssetName(data: Buffer | Uint8Array | string, ext: string): string;
-export function findEmbeddedRasterSvg(svg: string): '<image>' | 'data:image' | null;
+export function findEmbeddedRasterSvg(svg: string): '<image>' | '<feImage>' | 'data:image' | null;
 export function vectorizeSharedAssets(root: string): Promise<{
   vectorized: number;
   renamed: number;
@@ -130,6 +130,16 @@ export function assertSafeRoots(options: {
   batchBase?: string;
   tempBase?: string;
 }): { outRoot: string; tempRoot: string };
+export function commitOutput(stagingRoot: string, outRoot: string, options?: {
+  indexPath?: string | null;
+  ops?: {
+    renameSync?: typeof import('node:fs').renameSync;
+    cpSync?: typeof import('node:fs').cpSync;
+    rmSync?: typeof import('node:fs').rmSync;
+    existsSync?: typeof import('node:fs').existsSync;
+    backupRoot?: string;
+  };
+}): void;
 export function installOutput(stagingRoot: string, outRoot: string, ops?: {
   renameSync?: typeof import('node:fs').renameSync;
   cpSync?: typeof import('node:fs').cpSync;

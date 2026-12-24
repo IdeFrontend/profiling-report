@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -244,6 +245,36 @@ describe('design-svg-1230 synthesizer', () => {
 
   it('keeps only explicit screenshot exceptions and uses 23 traced asset fallbacks', () => {
     expect([...PNG_EXCEPTION_HASHES].sort()).toEqual(['972499a83523', 'cad730025d4a']);
-    expect(TRACE_FALLBACK_PNG_HASHES.size).toBe(23);
+    const expected = [
+      '08c831ad891e', '0fe2e314f700', '1260ff6caff5', '1dbeef060a64',
+      '2240e319c3cb', '2532e9b4ba43', '2a2fb8564b98', '39fc5f1152c4',
+      '4c357e636078', '4e51822180bd', '59187b8b14b9', '6cc1e0e6e626',
+      '72bd4f16df4b', '7650dff80be7', '81a924c98395', 'abd3ea8ef6d7',
+      'bba61aa97b44', 'ca119e2a963d', 'db54f1cbb4ed', 'dd71c35ea5ae',
+      'ede87d87831c', 'f9a4784fd323', 'fc5c0e66c4b9',
+    ];
+    expect([...TRACE_FALLBACK_PNG_HASHES].sort()).toEqual(expected);
+  });
+
+  it('traces a fallback-hash PNG directly without archive synthesis', async () => {
+    const png = await sharp({
+      create: { width: 5, height: 3, channels: 4, background: { r: 12, g: 200, b: 90, alpha: 1 } },
+    }).png().toBuffer();
+    const hash = createHash('sha1').update(png).digest('hex').slice(0, 12);
+    TRACE_FALLBACK_PNG_HASHES.add(hash);
+    const work = mkdtempSync(join(tmpdir(), 'design-svg-fallback-'));
+    try {
+      const prepared = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '9_9', pngData: png,
+      });
+      expect(prepared).toMatchObject({ traced: true, reason: null, pngHash: hash });
+      expect(prepared.svg).toContain('width="5" height="3" viewBox="0 0 5 3"');
+      expect(prepared.svg).toContain('<path');
+      expect(prepared.svg).toContain('d="M0 0h5v3h-5v-3Z"');
+      expect(prepared.svg).not.toMatch(/data:image|<image\b|<script\b/i);
+    } finally {
+      TRACE_FALLBACK_PNG_HASHES.delete(hash);
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });

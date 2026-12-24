@@ -1180,6 +1180,10 @@ export function verifyBatchStatic(requestedRoot) {
       } else {
         const section = text.slice(start, end);
         const counts = designIndexCounts(batchRoot);
+        const screenMatch = /\((\d+)\s+screens,/.exec(section);
+        if (!screenMatch || Number(screenMatch[1]) !== counts.screens.size) {
+          globalErrors.push(`DESIGN_INDEX.md screen count mismatch: expected ${counts.screens.size}`);
+        }
         const totalMatch = /(\d+)\s+content-hash shared assets/.exec(section);
         if (!totalMatch || Number(totalMatch[1]) !== counts.total) {
           globalErrors.push(`DESIGN_INDEX.md shared asset total mismatch: expected ${counts.total}`);
