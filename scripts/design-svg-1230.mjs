@@ -724,6 +724,7 @@ function parseSvgTagAttributes(rawTag, start) {
 
 function hasForbiddenChildSvgMarkup(svg) {
   const s = String(svg);
+  const stack = [];
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
@@ -745,6 +746,11 @@ function hasForbiddenChildSvgMarkup(svg) {
     const end = findXmlTagEndIn(s, lt);
     if (end < 0) return true;
     if (s[lt + 1] === '/') {
+      const closeMatch = /^<\/([^\s/>="']+)\s*>$/.exec(s.slice(lt, end + 1));
+      if (!closeMatch) return true;
+      const local = localXmlName(closeMatch[1]);
+      if (!stack.length || stack[stack.length - 1] !== local) return true;
+      stack.pop();
       i = end + 1;
       continue;
     }
@@ -766,19 +772,309 @@ function hasForbiddenChildSvgMarkup(svg) {
       if (close < 0) return true;
       if (hasActiveSvgCss(s.slice(i, close))) return true;
       i = close;
+      continue;
+    }
+    if (!/\/\s*>$/.test(rawTag)) stack.push(local);
+  }
+  return stack.length > 0;
+}
+
+function collectChildSvgIds(svg) {
+  const s = String(svg);
+  const ids = new Set();
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    const skipped = skipXmlCommentOrCdata(s, lt);
+    if (skipped !== lt) {
+      if (skipped < 0) break;
+      i = skipped;
+      continue;
+    }
+    const end = findXmlTagEndIn(s, lt);
+    if (end < 0) break;
+    if (s[lt + 1] === '?' || s[lt + 1] === '!' || s[lt + 1] === '/') {
+      i = end + 1;
+      continue;
+    }
+    const rawTag = s.slice(lt, end + 1);
+    const nameMatch = /^<([^\s/>="']+)/.exec(rawTag);
+    if (!nameMatch) {
+      i = end + 1;
+      continue;
+    }
+    const local = localXmlName(nameMatch[1]);
+    const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
+    if (attrs) {
+      for (const attr of attrs) {
+        if (attr.name.toLowerCase() === 'id' && attr.value) ids.add(attr.value);
+      }
+    }
+    const selfClosing = /\/\s*>$/.test(rawTag);
+    i = end + 1;
+    if (local === 'style' && !selfClosing) {
+      const close = findClosingXmlTag(s, i, 'style');
+      if (close < 0) break;
+      i = close;
     }
   }
-  return false;
+  return ids;
+}
+
+function rewriteSvgAttrValue(name, value, prefix) {
+  let out = String(value);
+  if (name.toLowerCase() === 'href' || name.toLowerCase() === 'xlink:href') {
+    if (out.startsWith('#') && out.length > 1) out = `#${prefix}${out.slice(1)}`;
+  }
+  return out.replace(/url\(\s*(['"]?)#([^)'"]+)\1\s*\)/g, (_m, q, id) => `url(${q}#${prefix}${id}${q})`);
+}
+
+function rewriteSvgStartTag(rawTag, nameLength, prefix) {
+  let out = rawTag.slice(0, nameLength);
+  let i = nameLength;
+  let last = nameLength;
+  while (i < rawTag.length) {
+    const wsStart = i;
+    while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+    if (i >= rawTag.length || rawTag[i] === '>' || rawTag[i] === '/') break;
+    const attrStart = wsStart;
+    const nameStart = i;
+    while (i < rawTag.length && !/[\s=/>]/.test(rawTag[i])) i++;
+    if (i === nameStart) break;
+    const name = rawTag.slice(nameStart, i);
+    while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+    let value = null;
+    let valueStart = -1;
+    let valueEnd = -1;
+    if (rawTag[i] === '=') {
+      i++;
+      while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
+      if (rawTag[i] === '"' || rawTag[i] === "'") {
+        const quote = rawTag[i];
+        valueStart = i + 1;
+        const end = rawTag.indexOf(quote, valueStart);
+        if (end < 0) return rawTag;
+        value = rawTag.slice(valueStart, end);
+        valueEnd = end;
+        i = end + 1;
+      } else {
+        valueStart = i;
+        while (i < rawTag.length && !/[\s>]/.test(rawTag[i])) i++;
+        valueEnd = i;
+        value = rawTag.slice(valueStart, valueEnd);
+      }
+    }
+    const attrEnd = i;
+    const lower = name.toLowerCase();
+    if (lower === 'customframe') {
+      out += rawTag.slice(last, attrStart);
+      last = attrEnd;
+      continue;
+    }
+    if (value == null) continue;
+    const nextValue = lower === 'id' ? `${prefix}${value}` : rewriteSvgAttrValue(name, value, prefix);
+    if (nextValue !== value) {
+      out += rawTag.slice(last, valueStart) + nextValue;
+      last = valueEnd;
+    }
+  }
+  return out + rawTag.slice(last);
+}
+
+function rewriteStyleSelectors(css, prefix, selectorIdPattern) {
+  if (!selectorIdPattern) return css;
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    if (css.startsWith('/*', i)) {
+      const end = css.indexOf('*/', i + 2);
+      const stop = end < 0 ? css.length : end + 2;
+      out += css.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    const ch = css[i];
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < css.length) {
+        if (css[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (css[j] === ch) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      out += css.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (ch === '#') {
+      const match = selectorIdPattern.exec(css.slice(i));
+      if (match) {
+        out += `#${prefix}${match[0].slice(1)}`;
+        i += match[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function rewriteStyleCss(css, prefix, knownIds) {
+  const ids = [...knownIds].sort((a, b) => b.length - a.length);
+  const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const selectorIdPattern = escaped.length ? new RegExp(`^#(?:${escaped.join('|')})(?![\\w-])`) : null;
+  const s = String(css);
+  let out = '';
+  let i = 0;
+  let mode = 'rules';
+  let prelude = '';
+  const stack = [];
+  while (i < s.length) {
+    if (s.startsWith('/*', i)) {
+      const end = s.indexOf('*/', i + 2);
+      const stop = end < 0 ? s.length : end + 2;
+      if (mode === 'rules' || mode === 'keyframes') prelude += s.slice(i, stop);
+      else out += s.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    const ch = s[i];
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < s.length) {
+        if (s[j] === '\\') {
+          j += 2;
+          continue;
+        }
+        if (s[j] === ch) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      if (mode === 'rules' || mode === 'keyframes') prelude += s.slice(i, j);
+      else out += s.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (mode === 'rules' || mode === 'keyframes') {
+      if (ch === '{') {
+        const trimmed = prelude.trimStart();
+        if (mode === 'rules' && trimmed.startsWith('@')) {
+          out += prelude;
+          const atName = (/^@([a-z-]+)/i.exec(trimmed)?.[1] ?? '').toLowerCase();
+          const grouping = ['media', 'supports', 'layer', 'container', 'scope', 'document', 'starting-style'].includes(atName);
+          out += '{';
+          stack.push(mode);
+          mode = atName === 'keyframes' ? 'keyframes' : (grouping ? 'rules' : 'decls');
+        } else {
+          out += (mode === 'rules' ? rewriteStyleSelectors(prelude, prefix, selectorIdPattern) : prelude) + '{';
+          stack.push(mode);
+          mode = 'decls';
+        }
+        prelude = '';
+        i++;
+        continue;
+      }
+      if (ch === '}') {
+        out += prelude + '}';
+        prelude = '';
+        if (stack.length) mode = stack.pop();
+        i++;
+        continue;
+      }
+      if (ch === ';' && mode === 'rules' && prelude.trimStart().startsWith('@')) {
+        out += prelude + ';';
+        prelude = '';
+        i++;
+        continue;
+      }
+      prelude += ch;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      out += '}';
+      if (stack.length) mode = stack.pop();
+      i++;
+      continue;
+    }
+    if (ch === '{') {
+      out += '{';
+      stack.push(mode);
+      mode = 'decls';
+      i++;
+      continue;
+    }
+    if ((ch === 'u' || ch === 'U') && (i === 0 || !/[a-zA-Z0-9_-]/.test(s[i - 1]))) {
+      const urlMatch = /^url\s*\(\s*(['"]?)#([^)'"]+)\1\s*\)/i.exec(s.slice(i));
+      if (urlMatch) {
+        out += `url(${urlMatch[1]}#${prefix}${urlMatch[2]}${urlMatch[1]})`;
+        i += urlMatch[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out + prelude;
 }
 
 function namespaceChildSvg(text, prefix) {
-  let out = String(text);
-  if (hasForbiddenChildSvgMarkup(out)) return null;
-  out = out.replace(/\bcustomFrame\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  out = out.replace(/\bid\s*=\s*"([^"]*)"/g, (_m, id) => `id="${prefix}${id}"`);
-  out = out.replace(/\bid\s*=\s*'([^']*)'/g, (_m, id) => `id='${prefix}${id}'`);
-  out = out.replace(/url\(\s*(['"]?)#([^)'"]+)\1\s*\)/g, (_m, q, id) => `url(${q}#${prefix}${id}${q})`);
-  out = out.replace(/\b(xlink:href|href)\s*=\s*(['"])#([^'"]+)\2/g, (_m, a, q, id) => `${a}=${q}#${prefix}${id}${q}`);
+  const s = String(text);
+  if (hasForbiddenChildSvgMarkup(s)) return null;
+  const knownIds = collectChildSvgIds(s);
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+    const skipped = skipXmlCommentOrCdata(s, lt);
+    if (skipped !== lt) {
+      if (skipped < 0) return null;
+      out += s.slice(lt, skipped);
+      i = skipped;
+      continue;
+    }
+    const end = findXmlTagEndIn(s, lt);
+    if (end < 0) return null;
+    if (s[lt + 1] === '?' || s[lt + 1] === '/') {
+      out += s.slice(lt, end + 1);
+      i = end + 1;
+      continue;
+    }
+    const rawTag = s.slice(lt, end + 1);
+    const nameMatch = /^<([^\s/>="']+)/.exec(rawTag);
+    if (!nameMatch) {
+      out += rawTag;
+      i = end + 1;
+      continue;
+    }
+    const local = localXmlName(nameMatch[1]);
+    const selfClosing = /\/\s*>$/.test(rawTag);
+    out += rewriteSvgStartTag(rawTag, nameMatch[0].length, prefix);
+    i = end + 1;
+    if (local === 'style' && !selfClosing) {
+      const close = findClosingXmlTag(s, i, 'style');
+      if (close < 0) return null;
+      const closeStart = s.lastIndexOf('<', close - 1);
+      if (closeStart < i) return null;
+      out += rewriteStyleCss(s.slice(i, closeStart), prefix, knownIds);
+      out += s.slice(closeStart, close);
+      i = close;
+    }
+  }
   return out;
 }
 
