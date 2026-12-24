@@ -3392,13 +3392,19 @@ describe('SourceView', () => {
 
     const src = (await import('./SourceView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*position:\s*absolute/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*40px/);
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+    );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*height:\s*26px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*padding:\s*3px 4px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#4a3824/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*#e6e6e6/);
-    expect(src).not.toMatch(
+    expect(src).toMatch(
       /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*space-between/,
+    );
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*width:\s*421px/);
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
     );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*gap:\s*12px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-message\s*\{[^}]*gap:\s*4px/);
@@ -3474,8 +3480,12 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#472628/);
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).toMatch(/\.pr-source-view__mismatch-action\s*\{[^}]*color:\s*#668cf7/);
-    expect(src).not.toMatch(
+    expect(src).toMatch(
       /\.pr-source-view__mismatch-banner\s*\{[^}]*justify-content:\s*space-between/,
+    );
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*width:\s*421px/);
+    expect(src).toMatch(
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
     );
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*gap:\s*12px/);
     expect(src).toMatch(/\.pr-source-view__mismatch-message\s*\{[^}]*gap:\s*4px/);
