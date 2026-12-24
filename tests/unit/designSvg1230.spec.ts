@@ -235,6 +235,20 @@ describe('design-svg-1230 synthesizer', () => {
     expect(sliced).toBeNull();
   });
 
+  it('decodes entity-encoded embedded image attributes before escaping once', async () => {
+    const tile = await sharp({
+      create: { width: 4, height: 2, channels: 4, background: { r: 20, g: 30, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const href = `data:image/png;base64,${tile.toString('base64')}`;
+    const child = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image id="a&amp;b" x="10" y="5" width="20" height="20" transform="translate(&#49; 2)" clip-path="url(#a&amp;b)" href="${href}"/></svg>`;
+    const result = await vectorizeEmbeddedRasterImages(child);
+    expect(result).not.toBeNull();
+    expect(result!.svg).toContain('id="a&amp;b"');
+    expect(result!.svg).toContain('transform="translate(1 2) translate(10 10) scale(5 5)"');
+    expect(result!.svg).toContain('clip-path="url(#a&amp;b)"');
+    expect(result!.svg).not.toContain('&amp;amp;');
+  });
+
   it('ignores embedded image markup inside XML comments and CDATA', async () => {
     const comment = '<!-- <image id="tile" width="4" height="4" href="data:image/png;base64,AAAA"/> -->';
     const cdata = '<![CDATA[<image id="tile" width="4" height="4" href="data:image/png;base64,AAAA"/>]]>';

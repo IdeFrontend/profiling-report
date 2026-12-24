@@ -1349,12 +1349,12 @@ function parseEmbeddedImageAttrs(tag) {
       i++;
       const valueStart = i;
       while (i < tag.length && tag[i] !== quote) i++;
-      attrs.set(name, tag.slice(valueStart, i));
+      attrs.set(name, decodeSvgForScan(tag.slice(valueStart, i), 1));
       if (i < tag.length) i++;
     } else {
       const valueStart = i;
       while (i < tag.length && !/[\s>]/.test(tag[i]) && tag[i] !== '/') i++;
-      attrs.set(name, tag.slice(valueStart, i));
+      attrs.set(name, decodeSvgForScan(tag.slice(valueStart, i), 1));
     }
   }
   return attrs;
