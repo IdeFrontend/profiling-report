@@ -96,8 +96,8 @@ export function updateDesignIndex1230(root: string, indexPath: string, ops?: {
 };
 export function neutralizeSvgExternalUrls(svg: string): string;
 export function minifyHtmlBetweenTags(html: string): string;
-export function findExternalUrls(text: string, options?: { cssComments?: boolean }): string[];
-export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null, options?: { cssComments?: boolean }): string;
+export function findExternalUrls(text: string, options?: { cssComments?: boolean; lineComments?: boolean }): string[];
+export function transformExternalUrls(text: string, replacer: (url: string, raw: string) => string | null, options?: { cssComments?: boolean; lineComments?: boolean }): string;
 export function parseSrcset(value: string): string[];
 export function parseTagAttributes(html: string, start: number): {
   attrs: Array<{
