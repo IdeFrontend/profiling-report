@@ -441,17 +441,33 @@ function measuredGmPoint(
 }
 
 /**
+ * PIPE-matching side from Op Type: vector/aiv/vec → AIV, cube/aic → AIC.
+ * MIX, blank, and unrecognized keep both groups. Chip cube/vector counts do not decide the side.
+ */
+function rooflineGroupForOpType(raw: string | undefined): 'aiv' | 'aic' | undefined {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (!v || v.includes('mix')) return undefined;
+  if (v.includes('vector') || v.includes('aiv') || v.includes('vec')) return 'aiv';
+  if (v.includes('cube') || v.includes('aic')) return 'aic';
+  return undefined;
+}
+
+/**
  * §11.8 GM point + AIV/AIC roof catalog over the given rows (DATA-19 / DATA-29 scopes).
  * `All` passes summary.jsonl category records; a picked block passes that block's CSV rows.
  * `hardwareInfoJsonlText` supplies §11.8.1 core counts. `rooflineJsonlText`, when set, is the
  * Roofline-category scan (HardwareInfo first, then summary.jsonl). Counts never read that join:
  * a later summary line must not replace the HardwareInfo peaks.
+ * `opType`, when a single-sided vector or cube type, drops the unused executor's series and points.
+ * Omitted, MIX, or unrecognized type keep the full catalog. Sparse JSON still fills missing
+ * dtypes of the visible side.
  */
 export function rooflineFromRows(
   arithRows: Record<string, string>[],
   memRows: Record<string, string>[],
   hardwareInfoJsonlText?: string,
   rooflineJsonlText?: string,
+  opType?: string,
 ): RooflineViewModel | undefined {
   const roofSource = rooflineJsonlText ?? hardwareInfoJsonlText;
   const fromJson = roofSource ? parseRooflineJsonl(roofSource) : undefined;
@@ -484,5 +500,15 @@ export function rooflineFromRows(
     fromJson && fromJson.series.length > 0
       ? catalog.map((base) => fromJson.series.find((s) => s.id === base.id) ?? base)
       : catalog;
-  return { points, mixLabels, series };
+  const group = rooflineGroupForOpType(opType);
+  if (!group) return { points, mixLabels, series };
+  const seriesOut = series.filter((s) => s.group === group);
+  const pointsOut = points.filter((p) => {
+    const pointGroup = p.seriesId
+      ? ROOFLINE_SERIES_META[p.seriesId as RooflineSeriesId]?.group
+      : undefined;
+    return pointGroup == null || pointGroup === group;
+  });
+  if (pointsOut.length === 0) return undefined;
+  return { points: pointsOut, mixLabels, series: seriesOut };
 }

@@ -20,7 +20,7 @@
 
 ## Purpose
 
-Log-log intensity vs achieved performance chart with **multi-series** AIV/AIC theoretical roofs, colored measured points, and optional op-mix labels. The **Speed Of Light (SOL) [%]** card is a separate stacked section ([speed-of-light](speed-of-light.md)), not a tab of this panel (DATA-65 / issue #384). 内存单元 / 通路 / 搬运 remain **omitted** (DATA-37f).
+Log-log intensity vs achieved performance chart with **multi-series** theoretical roofs, colored measured points, and optional op-mix labels. A `vector` / AIV Op Type shows AIV roofs and points only; a `cube` / AIC Op Type shows AIC roofs and points only. `MIX`, blank, or unrecognized Op Type keep both groups. The side comes from Op Type, not from HardwareInfo cube/vector counts. The **Speed Of Light (SOL) [%]** card is a separate stacked section ([speed-of-light](speed-of-light.md)), not a tab of this panel (DATA-65 / issue #384). 内存单元 / 通路 / 搬运 remain **omitted** (DATA-37f).
 
 ## View-model
 
@@ -60,7 +60,7 @@ No usable points → hide panel ([DATA-30](../context/decisions/DATA.md)). Adapt
 | Adapted field | Embed | Columns / notes | Schema SSOT |
 |---------------|-------|-----------------|-------------|
 | points + series | Prefer [`HardwareInfo.jsonl`](../formats/compute/HardwareInfo.jsonl.md) category `Roofline`, else the same object in [`summary.jsonl`](../formats/compute/summary.jsonl.md). Overlay only a positive `p_peak` and a positive `b_peak` (non-positive `b_peak` keeps 1600 GB/s); missing / ≤0 `p_peak` keeps the formula or example roof. Measured points from `w`/`t`/`q` still emit. Hover label is the legend name, plus the producer key when several points share a series. Units follow npu-compute `roofline性能采集.md`: `t` is whole-kernel seconds, `p_peak` is full ops, `I = w / q`, `P = w / t` (ops/s → TOps/s via `/ 1e12`) | Else GM from [`ArithmeticUtilization.csv`](../formats/compute/ArithmeticUtilization.csv.md) + [`Memory.csv`](../formats/compute/Memory.csv.md) | [METRICS](../formats/compute/METRICS_AND_TRACE.md), [view-models](../../specs/core/view-models.spec.md) |
-| roofs when JSON absent | §11.8.1 from AI Core counts + that side's frequency in `HardwareInfo.jsonl` only (a shared core clock fills a side with no own clock), else product example ceilings. A `summary.jsonl` line does not replace those counts | — | |
+| roofs when JSON absent | §11.8.1 from AI Core counts + that side's frequency in `HardwareInfo.jsonl` only (a shared core clock fills a side with no own clock), else product example ceilings. A `summary.jsonl` line does not replace those counts. After the catalog is built, a single-sided Op Type drops the unused executor's series and points; sparse JSON still fills missing dtypes of the visible side | — | |
 | mix labels | [`ArithmeticUtilization.csv`](../formats/compute/ArithmeticUtilization.csv.md) dtype ratios | Normalize non-zero to % | |
 | block scope | **All** = [`summary.jsonl`](../formats/compute/summary.jsonl.md) categories; block = CSV rows for GM + mix only. Chip-level `series` roofs and non-`gm` measured points stay from the All model when the block has ArithmeticUtilization or Memory rows that cannot build a GM point. A block with neither of those rows hides the chart | [DATA-19](../context/decisions/DATA.md) / [DATA-29](../context/decisions/DATA.md) | |
 
