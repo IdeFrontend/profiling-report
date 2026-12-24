@@ -54,7 +54,8 @@ export type ResolveSourceFile = (
 ) => Promise<string | null>;
 
 export function fileNeedsSourceResolve(file: SourceFileModel): boolean {
-  return isMissingSourceEmbed(file.text);
+  if (isMissingSourceEmbed(file.text)) return true;
+  return !!file.sparse && (file.referenceLines?.size ?? 0) > 0;
 }
 
 /** One text file a host picked from a source workspace. */

@@ -63,6 +63,19 @@ describe('resolveSourceFile helpers', () => {
     expect(padded.split(/\r?\n/).length - 1).toBe(39);
   });
 
+  it('needs resolve for a sparse file with reference lines', () => {
+    const sparseFile = placeholderFile({
+      text: '\n\nvoid kernel() {}\n',
+      sparse: true,
+      lineCount: 39,
+      referenceLines: new Map([[3, 'void kernel() {}']]),
+    });
+    expect(fileNeedsSourceResolve(sparseFile)).toBe(true);
+    expect(fileNeedsSourceResolve({ ...sparseFile, referenceLines: new Map() })).toBe(false);
+    expect(fileNeedsSourceResolve({ ...sparseFile, referenceLines: undefined })).toBe(false);
+    expect(fileNeedsSourceResolve({ ...sparseFile, sparse: false })).toBe(false);
+  });
+
   it('a real file that quotes the marker is not a placeholder', () => {
     // Only the generated marker-only text is a placeholder; real text after the
     // first line (a comment or string that quotes it) means a real file.

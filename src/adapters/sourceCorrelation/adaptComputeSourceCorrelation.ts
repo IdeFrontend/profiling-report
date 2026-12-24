@@ -164,6 +164,53 @@ function languageFor(path: string): string {
   return 'text';
 }
 
+/** Padded text and sparse rows from objdump snippets when the pack has no source file. */
+function sparseSourceFromReferences(
+  file: BuiltSourceFile,
+  sourceToAsm: Map<number, number[]>,
+): { text: string; lines: SourceLineMetrics[]; lineCount: number } | null {
+  const refs = file.referenceLines;
+  if (!refs?.size) return null;
+  const lineMaps = [
+    refs,
+    sourceToAsm,
+    file.stallByLine,
+    file.instrByLine,
+    file.occCountByLine,
+    file.scByLine,
+  ];
+  let maxLine = 1;
+  for (const map of lineMaps) {
+    for (const line of map.keys()) {
+      if (line > maxLine) maxLine = line;
+    }
+  }
+  const lineArr = Array.from({ length: maxLine }, () => '');
+  for (const [line, snippet] of refs) {
+    if (line >= 1 && line <= maxLine) lineArr[line - 1] = snippet;
+  }
+  const reported = new Set<number>();
+  for (const map of lineMaps) {
+    for (const line of map.keys()) {
+      if (line >= 1 && line <= maxLine) reported.add(line);
+    }
+  }
+  const lines = [...reported]
+    .sort((a, b) => a - b)
+    .map(
+      (line): SourceLineMetrics =>
+        file.metrics[line - 1] ?? {
+          line,
+          values: {
+            instructionsExecuted: 0,
+            samplingStall: 0,
+            warpOccupancy: 0,
+          },
+        },
+    );
+  return { text: `${lineArr.join('\n')}\n`, lines, lineCount: maxLine };
+}
+
 interface BuiltSourceFile {
   id: string;
   path: string;
@@ -494,18 +541,36 @@ export function adaptComputeSourceCorrelation(
   }
 
   return {
-    files: sourceFiles.order.map((file) => ({
-      id: file.id,
-      path: file.path,
-      language: languageFor(file.path),
-      text: file.text || missingSourceEmbedText(file.path, file.metrics.length),
-      metricsColumns: sourceColumns,
-      // Keep rolled-up metrics even when text is a placeholder so resolveSourceFile
-      // can fill the editor without dropping stall / instr / occupancy.
-      lines: file.metrics,
-      sourceToAsm: sourceToAsmByFile.get(file.id) ?? new Map(),
-      ...(file.referenceLines?.size ? { referenceLines: file.referenceLines } : {}),
-    })),
+    files: sourceFiles.order.map((file) => {
+      const sourceToAsm = sourceToAsmByFile.get(file.id) ?? new Map();
+      const sparse = file.text ? null : sparseSourceFromReferences(file, sourceToAsm);
+      if (sparse) {
+        return {
+          id: file.id,
+          path: file.path,
+          language: languageFor(file.path),
+          text: sparse.text,
+          metricsColumns: sourceColumns,
+          lines: sparse.lines,
+          lineCount: sparse.lineCount,
+          sparse: true,
+          sourceToAsm,
+          ...(file.referenceLines?.size ? { referenceLines: file.referenceLines } : {}),
+        };
+      }
+      return {
+        id: file.id,
+        path: file.path,
+        language: languageFor(file.path),
+        text: file.text || missingSourceEmbedText(file.path, file.metrics.length),
+        metricsColumns: sourceColumns,
+        // Keep rolled-up metrics even when text is a placeholder so resolveSourceFile
+        // can fill the editor without dropping stall / instr / occupancy.
+        lines: file.metrics,
+        sourceToAsm,
+        ...(file.referenceLines?.size ? { referenceLines: file.referenceLines } : {}),
+      };
+    }),
     assembly,
     asmToSource,
     navigateBy: sourceColumns.map((c) => c.id),
