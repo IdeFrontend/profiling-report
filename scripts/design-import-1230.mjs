@@ -971,12 +971,17 @@ function buildDesignIndexUpdate(root, indexPath, ops = {}) {
   let section = text.slice(start, end);
   section = section.replace(/(\d+)(\s+screens,)/, `${counts.screens.size}$2`);
   section = section.replace(/(\d+)(\s+content-hash shared assets)/, `${counts.total}$2`);
+  const existingRows = new Set();
   section = section.split('\n').flatMap((line) => {
     const match = /^\| `([^`]+)` \|/.exec(line);
     if (!match) return [line];
+    existingRows.add(match[1]);
     if (!counts.screens.has(match[1])) return [];
     return [line.replace(/assets: \d+ shared,/, `assets: ${counts.screens.get(match[1])} shared,`)];
   }).join('\n');
+  for (const screen of counts.screens.keys()) {
+    if (!existingRows.has(screen)) throw new Error(`DESIGN_INDEX.md missing row for screen: ${screen}`);
+  }
   const next = text.slice(0, start) + section + text.slice(end);
   return { counts, previous: text, next, changed: next !== text };
 }

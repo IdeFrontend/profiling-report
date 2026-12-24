@@ -195,6 +195,49 @@ describe('design-svg-1230 synthesizer', () => {
   });
 
 
+  it('preserves embedded image aspect ratio and supported attributes', async () => {
+    const tile = await sharp({
+      create: { width: 4, height: 2, channels: 4, background: { r: 20, g: 30, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const href = `data:image/png;base64,${tile.toString('base64')}`;
+    const child = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image id="tile" x="10" y="5" width="20" height="20" transform="rotate(15 10 5)" clip-path="url(#clip)" style="opacity:0.5" href="${href}"/></svg>`;
+    const result = await vectorizeEmbeddedRasterImages(child);
+    expect(result).not.toBeNull();
+    expect(result!.svg).toContain('<g id="tile" transform="rotate(15 10 5) translate(10 10) scale(5 5)" clip-path="url(#clip)" style="opacity:0.5">');
+    expect(result!.svg).not.toMatch(/data:image|<image\b/i);
+
+    const stretched = await vectorizeEmbeddedRasterImages(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image id="tile" x="10" y="5" width="20" height="20" preserveAspectRatio="none" href="${href}"/></svg>`,
+    );
+    expect(stretched?.svg).toContain('transform="translate(10 5) scale(5 10)"');
+
+    const sliced = await vectorizeEmbeddedRasterImages(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image id="tile" width="20" height="20" preserveAspectRatio="xMidYMid slice" href="${href}"/></svg>`,
+    );
+    expect(sliced).toBeNull();
+  });
+
+  it('rejects repeated checkerboard embedded rasters beyond count and output caps', async () => {
+    const width = 240;
+    const height = 240;
+    const raw = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        const toned = (x + y) % 2 === 0 ? 0 : 255;
+        raw[offset] = toned;
+        raw[offset + 1] = toned;
+        raw[offset + 2] = toned;
+        raw[offset + 3] = 255;
+      }
+    }
+    const checker = await sharp(raw, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    const href = `data:image/png;base64,${checker.toString('base64')}`;
+    const svgWith = (count: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${Array.from({ length: count }, (_, i) => `<image id="tile${i}" width="${width}" height="${height}" href="${href}"/>`).join('')}</svg>`;
+    await expect(vectorizeEmbeddedRasterImages(svgWith(40))).resolves.toBeNull();
+    await expect(vectorizeEmbeddedRasterImages(svgWith(8))).resolves.toBeNull();
+  }, 30_000);
+
   it('vectorizes malformed embedded rasters without throwing', async () => {
     const badSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><image id="tile" width="2" height="2" href="data:image/png;base64,bm90YXBuZw=="/></svg>';
     await expect(vectorizeEmbeddedRasterImages(badSvg)).resolves.toBeNull();

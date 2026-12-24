@@ -643,27 +643,108 @@ export async function tracePngToSvg(pngData) {
   return { svg, width, height, pathCount };
 }
 
+const MAX_EMBEDDED_RASTER_IMAGES = 32;
+const MAX_VECTORIZED_SVG_BYTES = 2_000_000;
+const EMBEDDED_IMAGE_COPY_ATTRS = [
+  'clip-path', 'mask', 'filter', 'style', 'class', 'visibility', 'display',
+  'mix-blend-mode', 'transform-origin', 'transform-box',
+];
+const EMBEDDED_IMAGE_ATTRS = new Set([
+  'id', 'href', 'xlink:href', 'width', 'height', 'x', 'y', 'preserveaspectratio',
+  'opacity', 'transform', ...EMBEDDED_IMAGE_COPY_ATTRS,
+]);
+const EMBEDDED_IMAGE_IGNORED_ATTRS = new Set([
+  'role', 'focusable', 'tabindex', 'crossorigin', 'loading', 'decoding',
+]);
+const EMBEDDED_IMAGE_ALIGN = {
+  xminymin: [0, 0], xmidymin: [0.5, 0], xmaxymin: [1, 0],
+  xminymid: [0, 0.5], xmidymid: [0.5, 0.5], xmaxymid: [1, 0.5],
+  xminymax: [0, 1], xmidymax: [0.5, 1], xmaxymax: [1, 1],
+};
+
+function parseEmbeddedImageAttrs(tag) {
+  const attrs = new Map();
+  const nameEnd = /^<[^\s/>]+/.exec(tag)?.[0].length ?? 1;
+  let i = nameEnd;
+  while (i < tag.length) {
+    while (i < tag.length && /\s/.test(tag[i])) i++;
+    if (i >= tag.length || tag[i] === '>' || tag[i] === '/') break;
+    const nameStart = i;
+    while (i < tag.length && !/[\s=/>]/.test(tag[i])) i++;
+    const name = tag.slice(nameStart, i).toLowerCase();
+    while (i < tag.length && /\s/.test(tag[i])) i++;
+    if (tag[i] !== '=') {
+      attrs.set(name, null);
+      continue;
+    }
+    i++;
+    while (i < tag.length && /\s/.test(tag[i])) i++;
+    const quote = tag[i];
+    if (quote === '"' || quote === "'") {
+      i++;
+      const valueStart = i;
+      while (i < tag.length && tag[i] !== quote) i++;
+      attrs.set(name, tag.slice(valueStart, i));
+      if (i < tag.length) i++;
+    } else {
+      const valueStart = i;
+      while (i < tag.length && !/[\s>]/.test(tag[i]) && tag[i] !== '/') i++;
+      attrs.set(name, tag.slice(valueStart, i));
+    }
+  }
+  return attrs;
+}
+
+function parseEmbeddedImageAspectRatio(raw) {
+  const tokens = String(raw ?? 'xMidYMid meet').trim().split(/\s+/).filter(Boolean);
+  if (tokens[0] === 'defer') tokens.shift();
+  const align = tokens.shift()?.toLowerCase();
+  const meetOrSlice = (tokens.shift() ?? 'meet').toLowerCase();
+  if (!align || tokens.length) return null;
+  if (align === 'none') return meetOrSlice === 'meet' ? { stretch: true } : null;
+  const vector = Object.hasOwn(EMBEDDED_IMAGE_ALIGN, align) ? EMBEDDED_IMAGE_ALIGN[align] : null;
+  if (!vector || meetOrSlice !== 'meet') return null;
+  return { stretch: false, align: vector };
+}
+
 export async function vectorizeEmbeddedRasterImages(svg) {
   const source = String(svg);
-  const imageTags = [...source.matchAll(/<(?:[A-Za-z_][\w.-]*:)?image\b[^>]*(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?image\s*>)/gi)];
+  const imageTags = [];
+  for (const match of source.matchAll(/<(?:[A-Za-z_][\w.-]*:)?image\b[^>]*(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?image\s*>)/gi)) {
+    if (imageTags.length >= MAX_EMBEDDED_RASTER_IMAGES) return null;
+    imageTags.push(match);
+  }
   if (!imageTags.length) return { svg: source, pathCount: 0 };
   let out = '';
+  let outBytes = 0;
+  const append = (piece) => {
+    const bytes = Buffer.byteLength(piece);
+    if (outBytes + bytes > MAX_VECTORIZED_SVG_BYTES) return false;
+    out += piece;
+    outBytes += bytes;
+    return true;
+  };
   let cursor = 0;
   let pathCount = 0;
   for (const match of imageTags) {
     const tag = match[0];
-    const attr = (name) => {
-      const found = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
-      return found ? (found[1] ?? found[2]) : null;
-    };
+    const attrs = parseEmbeddedImageAttrs(tag);
+    for (const name of attrs.keys()) {
+      if (EMBEDDED_IMAGE_ATTRS.has(name) || EMBEDDED_IMAGE_IGNORED_ATTRS.has(name)
+        || name.startsWith('data-') || name.startsWith('aria-')
+        || name === 'xmlns' || name.startsWith('xmlns:')) continue;
+      return null;
+    }
+    const attr = (name) => attrs.get(name) ?? null;
     const href = attr('xlink:href') ?? attr('href');
     const imageId = attr('id');
     const imageWidth = Number(attr('width'));
     const imageHeight = Number(attr('height'));
     const x = Number(attr('x') ?? 0);
     const y = Number(attr('y') ?? 0);
+    const aspect = parseEmbeddedImageAspectRatio(attr('preserveaspectratio'));
     const data = /^data:image\/(?:png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i.exec(href ?? '');
-    if (!data || !imageId || !Number.isFinite(imageWidth) || !Number.isFinite(imageHeight)
+    if (!data || !imageId || !aspect || !Number.isFinite(imageWidth) || !Number.isFinite(imageHeight)
       || imageWidth <= 0 || imageHeight <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) {
       return null;
     }
@@ -675,14 +756,34 @@ export async function vectorizeEmbeddedRasterImages(svg) {
     }
     const body = /^<svg\b[^>]*>([\s\S]*)<\/svg>\s*$/.exec(traced.svg)?.[1];
     if (body == null) return null;
+    const scaleX = imageWidth / traced.width;
+    const scaleY = imageHeight / traced.height;
+    let placeScaleX = scaleX;
+    let placeScaleY = scaleY;
+    let offsetX = 0;
+    let offsetY = 0;
+    if (!aspect.stretch) {
+      const scale = Math.min(scaleX, scaleY);
+      placeScaleX = scale;
+      placeScaleY = scale;
+      offsetX = (imageWidth - traced.width * scale) * aspect.align[0];
+      offsetY = (imageHeight - traced.height * scale) * aspect.align[1];
+    }
+    const transform = [];
+    const originalTransform = attr('transform')?.trim();
+    if (originalTransform && originalTransform.toLowerCase() !== 'none') transform.push(originalTransform);
+    transform.push(`translate(${fmt(x + offsetX)} ${fmt(y + offsetY)}) scale(${fmt(placeScaleX)} ${fmt(placeScaleY)})`);
+    const extraAttrs = EMBEDDED_IMAGE_COPY_ATTRS
+      .filter((name) => attrs.get(name) != null)
+      .map((name) => ` ${name}="${xmlEscape(attrs.get(name))}"`);
     const opacity = attr('opacity');
-    const opacityAttr = opacity == null ? '' : ` opacity="${xmlEscape(opacity)}"`;
-    out += source.slice(cursor, match.index);
-    out += `<g id="${xmlEscape(imageId)}" transform="translate(${fmt(x)} ${fmt(y)}) scale(${fmt(imageWidth / traced.width)} ${fmt(imageHeight / traced.height)})"${opacityAttr}>${body}</g>`;
+    if (opacity != null) extraAttrs.push(` opacity="${xmlEscape(opacity)}"`);
+    const replacement = `<g id="${xmlEscape(imageId)}" transform="${xmlEscape(transform.join(' '))}"${extraAttrs.join('')}>${body}</g>`;
+    if (!append(source.slice(cursor, match.index)) || !append(replacement)) return null;
     cursor = match.index + tag.length;
     pathCount += traced.pathCount;
   }
-  out += source.slice(cursor);
+  if (!append(source.slice(cursor))) return null;
   return { svg: out, pathCount };
 }
 

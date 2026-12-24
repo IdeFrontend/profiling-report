@@ -76,7 +76,10 @@ export function vectorizeSharedAssets(root: string): Promise<{
   rewritten: number;
 }>;
 export function designIndexCounts(root: string): { total: number; screens: Map<string, number> };
-export function updateDesignIndex1230(root: string, indexPath: string): {
+export function updateDesignIndex1230(root: string, indexPath: string, ops?: {
+  readFileSync?: typeof import('node:fs').readFileSync;
+  writeFileSync?: typeof import('node:fs').writeFileSync;
+}): {
   total: number;
   screens: Map<string, number>;
   changed: boolean;
@@ -137,6 +140,8 @@ export function commitOutput(stagingRoot: string, outRoot: string, options?: {
     cpSync?: typeof import('node:fs').cpSync;
     rmSync?: typeof import('node:fs').rmSync;
     existsSync?: typeof import('node:fs').existsSync;
+    readFileSync?: typeof import('node:fs').readFileSync;
+    writeFileSync?: typeof import('node:fs').writeFileSync;
     backupRoot?: string;
   };
 }): void;
@@ -146,4 +151,4 @@ export function installOutput(stagingRoot: string, outRoot: string, ops?: {
   rmSync?: typeof import('node:fs').rmSync;
   existsSync?: typeof import('node:fs').existsSync;
   backupRoot?: string;
-}): void;
+}, onInstalled?: (() => void) | null): void;

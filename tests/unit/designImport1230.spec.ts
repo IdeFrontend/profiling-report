@@ -475,6 +475,25 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('runs the install completion callback after installing staged output', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-install-callback-'));
+    try {
+      const out = join(work, 'out');
+      const staging = join(work, 'staging');
+      mkdirSync(out, { recursive: true });
+      mkdirSync(staging, { recursive: true });
+      writeFileSync(join(out, 'old.txt'), 'old output');
+      writeFileSync(join(staging, 'new.txt'), 'new output');
+      let called = false;
+      installOutput(staging, out, { existsSync, renameSync, rmSync }, () => { called = true; });
+      expect(called).toBe(true);
+      expect(readFileSync(join(out, 'new.txt'), 'utf8')).toBe('new output');
+      expect(existsSync(join(out, 'old.txt'))).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('names shared assets by a deterministic 12-hex SHA-1 prefix and extension', () => {
     const data = Buffer.from('one asset');
     const name = sharedAssetName(data, 'svg');
@@ -1852,7 +1871,7 @@ content-hash shared assets)
 | \`RemovedScreen\` | Gone | screenshot.png | assets: 4 shared, 0 local |
 <!-- design-screens:1230:end -->
 `);
-      const updated = updateDesignIndex1230(root, indexPath);
+      const updated = updateDesignIndex1230(root, indexPath, { readFileSync, writeFileSync });
       expect(updated.total).toBe(2);
       expect(updated.screens.get('Screen1')).toBe(2);
       expect(updated.changed).toBe(true);
@@ -1935,12 +1954,42 @@ content-hash shared assets)
 `;
       writeFileSync(indexPath, stale);
       const failWrite = (() => { throw new Error('index write failed'); }) as typeof writeFileSync;
-      const failOps = { existsSync, writeFileSync: failWrite };
       expect(() => commitOutput(staging, out, {
-        indexPath, ops: failOps,
+        indexPath, ops: { existsSync, readFileSync, writeFileSync: failWrite },
       })).toThrow('index write failed');
       expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old output');
       expect(existsSync(join(out, 'Screen1'))).toBe(false);
+      expect(readFileSync(indexPath, 'utf8')).toBe(stale);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a renamed screen without a DESIGN_INDEX row before installing', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-index-missing-row-'));
+    try {
+      const staging = join(work, 'staging');
+      const screenDir = join(staging, 'RenamedScreen');
+      mkdirSync(screenDir, { recursive: true });
+      writeFileSync(join(screenDir, 'index.html'), '<!DOCTYPE html><html><body></body></html>');
+      writeFileSync(join(screenDir, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(screenDir, 'screenshot.png'), verifyPng(10, 10));
+      const out = join(work, 'out');
+      mkdirSync(out, { recursive: true });
+      writeFileSync(join(out, 'old.txt'), 'old output');
+      const indexPath = join(work, 'DESIGN_INDEX.md');
+      const stale = `<!-- design-screens:1230:start -->
+(1 screens, 0
+content-hash shared assets)
+| Folder | Design name | Screenshot | Assets |
+|---|---|---|---|
+| \`Screen1\` | One | screenshot.png | assets: 0 shared, 0 local |
+<!-- design-screens:1230:end -->
+`;
+      writeFileSync(indexPath, stale);
+      expect(() => commitOutput(staging, out, { indexPath })).toThrow('DESIGN_INDEX.md missing row for screen: RenamedScreen');
+      expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old output');
+      expect(existsSync(join(out, 'RenamedScreen'))).toBe(false);
       expect(readFileSync(indexPath, 'utf8')).toBe(stale);
     } finally {
       rmSync(work, { recursive: true, force: true });
