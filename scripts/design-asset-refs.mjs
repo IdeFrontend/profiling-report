@@ -9,16 +9,71 @@ import { decodeHTML } from 'entities';
 const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset';
 const URL_ATTR_SET = new Set(URL_ATTRS.split('|'));
 const CSS_VALUE_KEY_SET = new Set([
-  'style', 'css', 'fill', 'stroke', 'filter', 'clippath', 'mask', 'markerstart', 'markermid',
+  'style', 'class', 'css', 'fill', 'stroke', 'filter', 'clippath', 'mask', 'markerstart', 'markermid',
   'markerend', 'cursor', 'background', 'backgroundimage', 'liststyleimage',
   'borderimage', 'borderimagesource', 'maskimage', 'shapeoutside',
 ]);
 const JSON_RESOURCE_KEY_RE = /(?:src|href|url|uri|poster|background|image|icon|avatar|logo|thumbnail|cover|asset|ping|srcset)/i;
 const JSON_EXTRA_RESOURCE_KEYS = new Set(['data', 'action', 'formaction', 'ping', 'srcset', 'imagesrcset']);
+const CLASS_CSS_PROPERTY_RE = /^-{0,2}[a-z][a-z0-9-]*$/i;
+const CLASS_CSS_VALUE_RE = /(?:^|[^a-z0-9_-])(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(|@import\b/i;
 
 export function isCssValueKey(key) {
   const name = String(key).toLowerCase().replace(/[-_]/g, '');
   return CSS_VALUE_KEY_SET.has(name);
+}
+
+function classCssRanges(value) {
+  const text = String(value);
+  const ranges = [];
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('[', i);
+    if (open < 0) break;
+    let depth = 0;
+    let quote = null;
+    let end = -1;
+    for (let j = open; j < text.length; j++) {
+      const ch = text[j];
+      if (quote) {
+        if (ch === '\\') j++;
+        else if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === '[') depth++;
+      else if (ch === ']') {
+        depth--;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    const token = text.slice(open, end + 1);
+    const colon = token.indexOf(':');
+    if (colon > 1 && colon < token.length - 1) {
+      const property = token.slice(1, colon).trim();
+      const cssValue = token.slice(colon + 1, -1);
+      if (CLASS_CSS_PROPERTY_RE.test(property)
+        && (isCssValueKey(property) || CLASS_CSS_VALUE_RE.test(cssValue))) {
+        ranges.push({ start: open, end: end + 1 });
+      }
+    }
+    i = end + 1;
+  }
+  return ranges;
+}
+
+export function getCssValueRanges(key, value) {
+  const text = String(value ?? '');
+  if (String(key).toLowerCase() === 'class') return classCssRanges(text);
+  if (!isCssValueKey(key) || !text.length) return [];
+  return [{ start: 0, end: text.length }];
 }
 
 export function isJsonResourceKey(key) {
@@ -717,7 +772,14 @@ function styleAttrRanges(tag) {
         valueEnd = i;
       }
     }
-    if (isCssValueKey(attrName) && valueStart >= 0) ranges.push({ valueStart, valueEnd });
+    if (valueStart >= 0) {
+      for (const range of getCssValueRanges(attrName, s.slice(valueStart, valueEnd))) {
+        ranges.push({
+          valueStart: valueStart + range.start,
+          valueEnd: valueStart + range.end,
+        });
+      }
+    }
   }
   return ranges;
 }
@@ -884,10 +946,19 @@ function rewriteJsonAssetRefs(input, source, target) {
     if (name === 'ping') return rewriteWhitespaceList(value, rewriteToken);
     if (name === 'srcset' || name === 'imagesrcset') return rewriteSrcsetValue(value, rewriteToken);
     let next = value;
-    if (isCssValueKey(key)) {
-      next = rewriteCssUrlRefs(next, source, target);
-      next = rewriteImportRefs(next, source, target);
-      next = rewriteCssImageSetRefs(next, source, target);
+    const ranges = getCssValueRanges(key, next);
+    if (ranges.length) {
+      let out = '';
+      let last = 0;
+      for (const range of ranges) {
+        let part = next.slice(range.start, range.end);
+        part = rewriteCssUrlRefs(part, source, target);
+        part = rewriteImportRefs(part, source, target);
+        part = rewriteCssImageSetRefs(part, source, target);
+        out += next.slice(last, range.start) + part;
+        last = range.end;
+      }
+      next = out + next.slice(last);
     }
     return next === value && refMatches(next, source) ? target : next;
   };

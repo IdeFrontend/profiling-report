@@ -13,11 +13,11 @@ import { dirname, join, resolve, extname, basename, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeHTML } from 'entities';
 import {
-  isCssValueKey, isJsonResourceKey, normalizeCssFunctionNames, rewriteAssetRefs,
+  getCssValueRanges, isJsonResourceKey, normalizeCssFunctionNames, rewriteAssetRefs,
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
 
-export { isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
+export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
@@ -1186,8 +1186,9 @@ export function neutralizeSvgExternalUrls(svg) {
         edits.push({ start: attr.start, end: attr.end, value: '' });
         continue;
       }
-      if (isCssValueKey(attrName) && /(?:url|image-set|image)\s*\(|expression\s*\(/i.test(decoded)) {
-        const cleaned = sanitizeCssActive(decoded, { decode: false });
+      if (getCssValueRanges(attrName, decoded).length
+        && /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(|expression\s*\(|@import\b/i.test(decoded)) {
+        const cleaned = sanitizeCssValue(decoded, attrName);
         if (cleaned !== decoded) {
           edits.push({
             start: attr.start,
@@ -1348,6 +1349,13 @@ function extractCssAssetRefs(text, addRef) {
   }
 }
 
+function extractCssValueAssetRefs(key, value, addRef) {
+  const text = String(value);
+  for (const range of getCssValueRanges(key, text)) {
+    extractCssAssetRefs(text.slice(range.start, range.end), addRef);
+  }
+}
+
 function splitAsciiWhitespace(value) {
   return String(value).split(/[\t\n\f\r ]+/).filter(Boolean);
 }
@@ -1392,9 +1400,7 @@ function collectHtmlRefs(html) {
       } else if (HTML_URL_ATTRS.has(attr.name)) {
         addRef(value);
       }
-      if (isCssValueKey(attr.name)) {
-        extractCssAssetRefs(value, addRef);
-      }
+      extractCssValueAssetRefs(attr.name, value, addRef);
     }
     let next = end < raw.length && raw[end] === '>' ? end + 1 : end;
     if (tag === 'title' || tag === 'textarea') {
@@ -1463,7 +1469,7 @@ function collectJsonRefs(json) {
     if (isJsonTextKey(key)) return;
     const direct = normalizeAssetRef(text);
     if (direct) refs.add(direct);
-    if (isCssValueKey(key)) extractCssAssetRefs(text, (ref) => refs.add(ref));
+    extractCssValueAssetRefs(key, text, (ref) => refs.add(ref));
   });
   return refs;
 }
@@ -1527,7 +1533,17 @@ function rewriteJsonSrc(value, refMap, key = '') {
     if (isJsonTextKey(key)) return value;
     const ref = normalizeAssetRef(value);
     if (ref && refMap.has(ref)) return refMap.get(ref);
-    if (isCssValueKey(key)) return rewriteJsonCssRefs(value, refMap);
+    const cssRanges = getCssValueRanges(key, value);
+    if (cssRanges.length) {
+      let out = '';
+      let last = 0;
+      for (const range of cssRanges) {
+        out += value.slice(last, range.start)
+          + rewriteJsonCssRefs(value.slice(range.start, range.end), refMap);
+        last = range.end;
+      }
+      return out + value.slice(last);
+    }
     return value;
   }
   if (Array.isArray(value)) {
@@ -1967,6 +1983,20 @@ function sanitizeCssImports(css) {
   return out + s.slice(last);
 }
 
+function sanitizeCssValue(value, key) {
+  const text = String(value);
+  const ranges = getCssValueRanges(key, text);
+  if (!ranges.length) return text;
+  let out = '';
+  let last = 0;
+  for (const range of ranges) {
+    out += text.slice(last, range.start)
+      + sanitizeCssActive(text.slice(range.start, range.end), { decode: false });
+    last = range.end;
+  }
+  return out + text.slice(last);
+}
+
 function sanitizeCssActive(css, { decode = true } = {}) {
   let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
   out = normalizeCssFunctionNames(out);
@@ -2101,8 +2131,8 @@ function sanitizeHtml(html) {
       } else if (attr.rawValue != null) {
         const decoded = decodeForScan(attr.rawValue);
         const hasCssFunction = /(?:url|(?:-webkit-|-moz-)?image-set|image|expression)\s*\(/i.test(decoded);
-        if (isCssValueKey(attr.name)) {
-          const cleaned = sanitizeCssActive(decoded, { decode: false });
+        if (getCssValueRanges(attr.name, decoded).length) {
+          const cleaned = sanitizeCssValue(decoded, attr.name);
           if (cleaned !== decoded || (attr.name.toLowerCase() === 'style' && hasCssFunction)) {
             replace = cleaned;
           }

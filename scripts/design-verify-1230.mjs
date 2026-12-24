@@ -10,8 +10,8 @@ import { basename, dirname, extname, join, relative, resolve, sep } from 'node:p
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   decodeForScan, decodeHtmlEntities, extractCssUrls, findActiveUrlInText, findExternalUrls as scanExternalUrls,
-  findJsonStringExternalUrls, findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, hasSvgScriptElement, htmlLocalName,
-  isActiveUrlValue, isCssValueKey, isDisallowedUrlValue, isJsonTextKey, isScreenDirName,
+  findJsonStringExternalUrls, findHtmlCommentEnd, findXmlDeclarationEnd, findXmlTagEnd, getCssValueRanges, hasSvgScriptElement, htmlLocalName,
+  isActiveUrlValue, isDisallowedUrlValue, isJsonTextKey, isScreenDirName,
   normalizeCssForScan, normalizeUrlForScan, parseSrcset,
 } from './design-import-1230.mjs';
 
@@ -366,8 +366,9 @@ export function extractHtmlRefs(html) {
       } else if (URL_ATTRS.has(name)) {
         addRef(value, `${tag} ${name}`);
       }
-      if (isCssValueKey(name)) {
-        extractCssRefs(unescapeHtml(value), `${tag} ${name} url`, addRef);
+      const decodedCss = unescapeHtml(value);
+      for (const range of getCssValueRanges(name, decodedCss)) {
+        extractCssRefs(decodedCss.slice(range.start, range.end), `${tag} ${name} url`, addRef);
       }
     }
     let next = end;
@@ -467,8 +468,9 @@ export function extractJsonSrcRefs(value, out = [], key = '') {
     const direct = localJsonAssetPath(value, name);
     if (direct) out.push({ ref: direct, kind: 'arkUIDSL asset' });
   }
-  if (isCssValueKey(key)) {
-    extractCssRefs(unescapeHtml(value), 'arkUIDSL url', (raw, kind) => {
+  const decodedCss = unescapeHtml(value);
+  for (const range of getCssValueRanges(key, decodedCss)) {
+    extractCssRefs(decodedCss.slice(range.start, range.end), 'arkUIDSL url', (raw, kind) => {
       out.push({ ref: raw.trim(), kind });
     });
   }
@@ -681,8 +683,8 @@ export function findActiveHtmlContent(html) {
       if (tag === 'meta' && name === 'http-equiv' && /^\s*refresh\s*$/i.test(decoded)) {
         errors.push(`disallowed meta refresh at line ${line}`);
       }
-      if (isCssValueKey(name)) {
-        for (const err of activeCssErrors(decoded, line)) errors.push(err);
+      for (const range of getCssValueRanges(name, decoded)) {
+        for (const err of activeCssErrors(decoded.slice(range.start, range.end), line)) errors.push(err);
       }
     }
     let next = end;

@@ -192,6 +192,19 @@ describe('design-import-1230 helpers', () => {
     expect(nested).toContain(`src="${target}"`);
   });
 
+  it('rewrites and extracts CSS URLs inside class arbitrary property values', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<div class="p-4 [background-image:url('assets/a.png')] hover:[background-image:image-set('assets/a.png' 1x)]"></div>`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).not.toContain('assets/a.png');
+    expect(out).toContain(`[background-image:url('${target}')]`);
+    expect(out).toContain(`hover:[background-image:image-set('${target}' 1x)]`);
+    expect(extractHtmlRefs(out).map((ref) => ref.kind)).toEqual([
+      'div class url',
+      'div class url',
+    ]);
+  });
+
   it('normalizes CSS-escaped function names in style attributes', () => {
     const target = '../_shared/assets/111111111111.png';
     const html = String.raw`<div style="background:u\72 l(assets/a.png)"></div>
@@ -716,6 +729,38 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('imports and rewrites class arbitrary background-image assets during extraction', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const asset = verifyPng(24, 24);
+      const assetName = sharedAssetName(asset, 'png');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: `<!DOCTYPE html><html><body><div class="p-4 [background-image:url('assets/class.png')] [background-image:image-set('assets/class.png' 1x)]"></div></body></html>`,
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/class.png', data: asset },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      expect(html).toContain(`[background-image:url('../_shared/assets/${assetName}')]`);
+      expect(html).toContain(`[background-image:image-set('../_shared/assets/${assetName}' 1x)]`);
+      expect(html).not.toContain('assets/class.png');
+      expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('minifies newline whitespace between tags and keeps inline text spaces', () => {
     const input = '<div>\n  <span> </span>\n  <i>x</i>\n</div>';
     expect(minifyHtmlBetweenTags(input)).toBe('<div><span> </span><i>x</i></div>');
@@ -832,6 +877,20 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(out).not.toContain('<link');
     expect(out).not.toContain('src=""');
     expect(out).not.toContain('href=""');
+  });
+
+  it('sanitizes active and remote CSS URLs inside class arbitrary properties', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
+<div class="[background-image:url(javascript:alert(1))] [background-image:url(&#39;https://cdn.example/x.png&#39;)] p-4"></div>
+</body></html>`, {
+      fonts: new Map(),
+      missingFonts: new Set(),
+      sharedFonts: new Map(),
+    });
+    expect(out).not.toContain('javascript:');
+    expect(out).not.toContain('cdn.example');
+    expect(out).toContain('background-image:none');
+    expect(out).toContain('p-4');
   });
 
   it('rewrites or drops protocol-relative and entity-encoded HTML URLs while preserving only raster data URIs', () => {
@@ -1317,6 +1376,26 @@ describe('design-verify-1230', () => {
     expect(names).toContain('../_shared/assets/c.png');
     expect(names).toContain('../_shared/assets/d.png');
     expect(names).toContain('//cdn.example/x.png');
+  });
+
+  it('extracts class arbitrary CSS references and reports missing assets', () => {
+    const refs = extractHtmlRefs('<div class="p-4 [background-image:url(../_shared/assets/missing.png)]"></div>');
+    expect(refs.map((ref) => [ref.kind, ref.ref])).toEqual([
+      ['div class url', '../_shared/assets/missing.png'],
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><div class="[background-image:url(../_shared/assets/missing.png)]"></div></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.missing).toBe(1);
+      expect(r.errors.join('\n')).toContain('missing.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('reports missing direct asset paths in non-src JSON string properties', () => {

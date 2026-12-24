@@ -94,6 +94,7 @@ export function chooseAsset(options: {
   svg?: AssetCandidateInput | null;
 }): ChosenAsset | null;
 export function isCssValueKey(key: string): boolean;
+export function getCssValueRanges(key: string, value: string): Array<{ start: number; end: number }>;
 export function isJsonResourceKey(key: string): boolean;
 export function isJsonTextKey(key: string): boolean;
 export function findJsonStringExternalUrls(value: string, key?: string, options?: { cssComments?: boolean }): string[];
