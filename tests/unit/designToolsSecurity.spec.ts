@@ -304,6 +304,41 @@ describe('design-sanitize batch revision', () => {
     };
   }
 
+  it('preserves existing required files when a patch omits arkUIDSL.json', async () => {
+    const batch = `design-partial-${process.pid}`;
+    const target = join(process.cwd(), 'docs', 'ui', 'source', batch);
+    const idx = join(process.cwd(), 'docs', 'ui', 'DESIGN_INDEX.md');
+    const before = readFileSync(idx, 'utf-8');
+    rmSync(target, { recursive: true, force: true });
+    const png = await sharp({
+      create: { width: 20, height: 20, channels: 4, background: { r: 22, g: 24, b: 26, alpha: 1 } },
+    }).png().toBuffer();
+    const originalDsl = JSON.stringify(dsl('original', 'old'));
+    try {
+      const screen = join(target, 'Screen');
+      mkdirSync(screen, { recursive: true });
+      writeFileSync(join(screen, 'arkUIDSL.json'), originalDsl);
+      writeFileSync(join(screen, 'screenshot.png'), png);
+      writeFileSync(join(screen, 'index.html'), '<html><body>existing</body></html>');
+
+      const zipPath = join(tempRoot('design-partial-zip-'), `${batch}-all.zip`);
+      writeFileSync(zipPath, buildZip([
+        { name: 'Screen/screenshot.png', data: png },
+        { name: 'Screen/index.html', data: Buffer.from('<html><body>partial</body></html>') },
+        { name: '_shared/tailwind-play.js', data: Buffer.from('// tailwind runtime\n') },
+      ]));
+
+      const res = spawnSync(process.execPath, [SANITIZE, zipPath, '--skip-verify'], { encoding: 'utf-8' });
+
+      expect(res.status, res.stderr).toBe(2);
+      expect(res.stderr).toContain('refusing to update');
+      expect(readFileSync(join(screen, 'arkUIDSL.json'), 'utf-8')).toBe(originalDsl);
+    } finally {
+      writeFileSync(idx, before);
+      rmSync(target, { recursive: true, force: true });
+    }
+  }, 120000);
+
   it('imports only changed screens and leaves identical ones untouched', async () => {
     const batch = `design-update-${process.pid}`;
     const target = join(process.cwd(), 'docs', 'ui', 'source', batch);

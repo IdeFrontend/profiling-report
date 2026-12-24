@@ -19,7 +19,7 @@ source/
 The 930, 1130, and 1230 batches are **not** the append-only jpeg convention: each screen is a folder
 with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`, sanitized
 `index.html`, `assets/`). Work with it via the design-tools skill
-(`.agents/skills/design-tools/SKILL.md`): `npm run design:sanitize|render|diff|find`.
+(`.agents/skills/design-tools/SKILL.md`).
 
 ## Naming
 
