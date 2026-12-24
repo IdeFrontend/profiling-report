@@ -296,6 +296,38 @@ describe('design-svg-1230 synthesizer', () => {
     }
   });
 
+  it('rejects unquoted attributes and mismatched closing tags in child SVGs', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/evil.svg"); background-size: cover; }';
+    const badChildren = [
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect x=1 width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect x = 1 width="4" height="4"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"></RECT></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><g><rect width="4" height="4"/></x:g></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>#tile { fill: red; }</STYLE><rect width="4" height="4"/></svg>',
+    ];
+    for (const child of badChildren) {
+      const result = await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/evil.svg' ? child : null),
+      });
+      expect(result).toEqual({ svg: null, reason: 'raster or active child svg: assets/evil.svg' });
+    }
+  });
+
+  it('rewrites nested selectors, at-rule selector preludes, and uppercase URL attributes in child SVGs', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/styled.svg"); background-size: cover; }';
+    const child = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><style>@supports selector(#tile) { #tile { fill: #fff; } } @scope (#tile) { #tile { stroke: url(#g); } } #tile { & #tile { opacity: 0.5; } #tile { fill: #000; } }</style><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient></defs><rect id="tile" width="4" height="4" fill="URL(#g)"/></svg>';
+    const result = await synthesizeSvg({
+      html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/styled.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('@supports selector(#c1-tile) { #c1-tile { fill: #fff; } }');
+    expect(result.svg).toContain('@scope (#c1-tile) { #c1-tile { stroke: url(#c1-g); } }');
+    expect(result.svg).toContain('#c1-tile { & #c1-tile { opacity: 0.5; } #c1-tile { fill: #000; } }');
+    expect(result.svg).toContain('fill="URL(#c1-g)"');
+  });
+
   it('namespaces child SVG styles and preserves literal text', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/styled.svg"); background-size: cover; }';

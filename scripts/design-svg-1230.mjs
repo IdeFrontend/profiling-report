@@ -525,7 +525,7 @@ function localXmlName(name) {
   return (colon >= 0 ? value.slice(colon + 1) : value).toLowerCase();
 }
 
-function findClosingXmlTag(text, from, local) {
+function findClosingXmlTag(text, from, qualifiedName) {
   let i = from;
   while (i < text.length) {
     const lt = text.indexOf('<', i);
@@ -546,7 +546,7 @@ function findClosingXmlTag(text, from, local) {
     if (end < 0) return -1;
     if (text[lt + 1] === '/') {
       const close = /^<\/([^\s/>="']+)/.exec(text.slice(lt));
-      if (close && localXmlName(close[1]) === local) return end + 1;
+      if (close && close[1] === qualifiedName) return end + 1;
     }
     i = end + 1;
   }
@@ -705,17 +705,11 @@ function parseSvgTagAttributes(rawTag, start) {
       i++;
       while (i < rawTag.length && /\s/.test(rawTag[i])) i++;
       const quote = rawTag[i];
-      if (quote === '"' || quote === "'") {
-        const end = rawTag.indexOf(quote, i + 1);
-        if (end < 0) return null;
-        value = rawTag.slice(i + 1, end);
-        i = end + 1;
-      } else {
-        const valueStart = i;
-        while (i < rawTag.length && !/[\s>]/.test(rawTag[i])) i++;
-        if (i === valueStart) return null;
-        value = rawTag.slice(valueStart, i);
-      }
+      if (quote !== '"' && quote !== "'") return null;
+      const end = rawTag.indexOf(quote, i + 1);
+      if (end < 0) return null;
+      value = rawTag.slice(i + 1, end);
+      i = end + 1;
     }
     attrs.push({ name, value });
   }
@@ -748,17 +742,17 @@ function hasForbiddenChildSvgMarkup(svg) {
     if (s[lt + 1] === '/') {
       const closeMatch = /^<\/([^\s/>="']+)\s*>$/.exec(s.slice(lt, end + 1));
       if (!closeMatch) return true;
-      const local = localXmlName(closeMatch[1]);
-      if (!stack.length || stack[stack.length - 1] !== local) return true;
+      if (!stack.length || stack[stack.length - 1] !== closeMatch[1]) return true;
       stack.pop();
       i = end + 1;
       continue;
     }
     const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
     if (!nameMatch) return true;
-    const local = localXmlName(nameMatch[1]);
+    const qualified = nameMatch[1];
+    const local = localXmlName(qualified);
     if (local === 'image' || local === 'foreignobject' || local === 'script') return true;
-    if (!isAllowedSvgTag(nameMatch[1])) return true;
+    if (!isAllowedSvgTag(qualified)) return true;
     const rawTag = s.slice(lt, end + 1);
     const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
     if (!attrs) return true;
@@ -768,13 +762,13 @@ function hasForbiddenChildSvgMarkup(svg) {
     }
     i = end + 1;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
-      const close = findClosingXmlTag(s, i, 'style');
+      const close = findClosingXmlTag(s, i, qualified);
       if (close < 0) return true;
       if (hasActiveSvgCss(s.slice(i, close))) return true;
       i = close;
       continue;
     }
-    if (!/\/\s*>$/.test(rawTag)) stack.push(local);
+    if (!/\/\s*>$/.test(rawTag)) stack.push(qualified);
   }
   return stack.length > 0;
 }
@@ -804,7 +798,8 @@ function collectChildSvgIds(svg) {
       i = end + 1;
       continue;
     }
-    const local = localXmlName(nameMatch[1]);
+    const qualified = nameMatch[1];
+    const local = localXmlName(qualified);
     const attrs = parseSvgTagAttributes(rawTag, nameMatch[0].length);
     if (attrs) {
       for (const attr of attrs) {
@@ -814,7 +809,7 @@ function collectChildSvgIds(svg) {
     const selfClosing = /\/\s*>$/.test(rawTag);
     i = end + 1;
     if (local === 'style' && !selfClosing) {
-      const close = findClosingXmlTag(s, i, 'style');
+      const close = findClosingXmlTag(s, i, qualified);
       if (close < 0) break;
       i = close;
     }
@@ -827,7 +822,7 @@ function rewriteSvgAttrValue(name, value, prefix) {
   if (name.toLowerCase() === 'href' || name.toLowerCase() === 'xlink:href') {
     if (out.startsWith('#') && out.length > 1) out = `#${prefix}${out.slice(1)}`;
   }
-  return out.replace(/url\(\s*(['"]?)#([^)'"]+)\1\s*\)/g, (_m, q, id) => `url(${q}#${prefix}${id}${q})`);
+  return out.replace(/(url\s*\(\s*(['"]?)#)([^)'"]+)(\2\s*\))/gi, (_m, open, _quote, id, close) => `${open}${prefix}${id}${close}`);
 }
 
 function rewriteSvgStartTag(rawTag, nameLength, prefix) {
@@ -926,10 +921,18 @@ function rewriteStyleSelectors(css, prefix, selectorIdPattern) {
   return out;
 }
 
+function rewriteAtRulePrelude(prelude, atName, prefix, selectorIdPattern) {
+  if (atName === 'supports' || atName === 'scope') {
+    return rewriteStyleSelectors(prelude, prefix, selectorIdPattern);
+  }
+  return prelude;
+}
+
 function rewriteStyleCss(css, prefix, knownIds) {
   const ids = [...knownIds].sort((a, b) => b.length - a.length);
   const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const selectorIdPattern = escaped.length ? new RegExp(`^#(?:${escaped.join('|')})(?![\\w-])`) : null;
+  const groupingAtRules = new Set(['media', 'supports', 'layer', 'container', 'scope', 'document', 'starting-style']);
   const s = String(css);
   let out = '';
   let i = 0;
@@ -940,8 +943,7 @@ function rewriteStyleCss(css, prefix, knownIds) {
     if (s.startsWith('/*', i)) {
       const end = s.indexOf('*/', i + 2);
       const stop = end < 0 ? s.length : end + 2;
-      if (mode === 'rules' || mode === 'keyframes') prelude += s.slice(i, stop);
-      else out += s.slice(i, stop);
+      prelude += s.slice(i, stop);
       i = stop;
       continue;
     }
@@ -959,8 +961,7 @@ function rewriteStyleCss(css, prefix, knownIds) {
         }
         j++;
       }
-      if (mode === 'rules' || mode === 'keyframes') prelude += s.slice(i, j);
-      else out += s.slice(i, j);
+      prelude += s.slice(i, j);
       i = j;
       continue;
     }
@@ -968,12 +969,10 @@ function rewriteStyleCss(css, prefix, knownIds) {
       if (ch === '{') {
         const trimmed = prelude.trimStart();
         if (mode === 'rules' && trimmed.startsWith('@')) {
-          out += prelude;
           const atName = (/^@([a-z-]+)/i.exec(trimmed)?.[1] ?? '').toLowerCase();
-          const grouping = ['media', 'supports', 'layer', 'container', 'scope', 'document', 'starting-style'].includes(atName);
-          out += '{';
+          out += rewriteAtRulePrelude(prelude, atName, prefix, selectorIdPattern) + '{';
           stack.push(mode);
-          mode = atName === 'keyframes' ? 'keyframes' : (grouping ? 'rules' : 'decls');
+          mode = atName === 'keyframes' ? 'keyframes' : (groupingAtRules.has(atName) ? 'rules' : 'decls');
         } else {
           out += (mode === 'rules' ? rewriteStyleSelectors(prelude, prefix, selectorIdPattern) : prelude) + '{';
           stack.push(mode);
@@ -1000,28 +999,44 @@ function rewriteStyleCss(css, prefix, knownIds) {
       i++;
       continue;
     }
+    if (ch === '{') {
+      const trimmed = prelude.trimStart();
+      if (trimmed.startsWith('@')) {
+        const atName = (/^@([a-z-]+)/i.exec(trimmed)?.[1] ?? '').toLowerCase();
+        out += rewriteAtRulePrelude(prelude, atName, prefix, selectorIdPattern) + '{';
+        stack.push(mode);
+        mode = atName === 'keyframes' ? 'keyframes' : 'decls';
+      } else {
+        out += rewriteStyleSelectors(prelude, prefix, selectorIdPattern) + '{';
+        stack.push(mode);
+        mode = 'decls';
+      }
+      prelude = '';
+      i++;
+      continue;
+    }
     if (ch === '}') {
-      out += '}';
+      out += prelude + '}';
+      prelude = '';
       if (stack.length) mode = stack.pop();
       i++;
       continue;
     }
-    if (ch === '{') {
-      out += '{';
-      stack.push(mode);
-      mode = 'decls';
+    if (ch === ';') {
+      out += prelude + ';';
+      prelude = '';
       i++;
       continue;
     }
     if ((ch === 'u' || ch === 'U') && (i === 0 || !/[a-zA-Z0-9_-]/.test(s[i - 1]))) {
       const urlMatch = /^url\s*\(\s*(['"]?)#([^)'"]+)\1\s*\)/i.exec(s.slice(i));
       if (urlMatch) {
-        out += `url(${urlMatch[1]}#${prefix}${urlMatch[2]}${urlMatch[1]})`;
+        prelude += `url(${urlMatch[1]}#${prefix}${urlMatch[2]}${urlMatch[1]})`;
         i += urlMatch[0].length;
         continue;
       }
     }
-    out += ch;
+    prelude += ch;
     i++;
   }
   return out + prelude;
@@ -1061,12 +1076,13 @@ function namespaceChildSvg(text, prefix) {
       i = end + 1;
       continue;
     }
-    const local = localXmlName(nameMatch[1]);
+    const qualified = nameMatch[1];
+    const local = localXmlName(qualified);
     const selfClosing = /\/\s*>$/.test(rawTag);
     out += rewriteSvgStartTag(rawTag, nameMatch[0].length, prefix);
     i = end + 1;
     if (local === 'style' && !selfClosing) {
-      const close = findClosingXmlTag(s, i, 'style');
+      const close = findClosingXmlTag(s, i, qualified);
       if (close < 0) return null;
       const closeStart = s.lastIndexOf('<', close - 1);
       if (closeStart < i) return null;
@@ -1311,13 +1327,14 @@ function collectEmbeddedImageTags(source) {
       i = end + 1;
       continue;
     }
-    const local = localXmlName(nameMatch[1]);
+    const qualified = nameMatch[1];
+    const local = localXmlName(qualified);
     const rawTag = source.slice(lt, end + 1);
     i = end + 1;
     if (local === 'image') {
       let tagEnd = end + 1;
       if (!/\/\s*>$/.test(rawTag)) {
-        tagEnd = findClosingXmlTag(source, end + 1, 'image');
+        tagEnd = findClosingXmlTag(source, end + 1, qualified);
         if (tagEnd < 0) continue;
       }
       if (tags.length >= MAX_EMBEDDED_RASTER_IMAGES) return null;
@@ -1326,7 +1343,7 @@ function collectEmbeddedImageTags(source) {
       continue;
     }
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
-      const close = findClosingXmlTag(source, i, 'style');
+      const close = findClosingXmlTag(source, i, qualified);
       i = close < 0 ? source.length : close;
     }
   }
