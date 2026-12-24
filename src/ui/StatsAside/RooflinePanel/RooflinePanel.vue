@@ -1576,6 +1576,8 @@ onBeforeUnmount(() => {
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+  /* AIV：/AIC： ~32px + 10px gap so Tab/focus() clears a pinned head. */
+  scroll-padding-inline-start: 42px;
 }
 
 /*
@@ -1637,13 +1639,26 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* Keep the 10px column-gap while titles scroll under a pinned head. */
+.pr-roofline__leg-head::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 10px;
+  background: inherit;
+  pointer-events: none;
+}
+
 .pr-roofline__leg-head--off {
   color: #666666;
 }
 
 .pr-roofline__leg-head:focus-visible {
   outline: 1px solid #3078f0;
-  outline-offset: 2px;
+  /* Inset: the head sits on the scrollport edge, which clips a +2px ring. */
+  outline-offset: -1px;
   border-radius: 2px;
 }
 
