@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import sharp from 'sharp';
 
 // 4009605770af.png (MemoryLoadAnalysisOptimization 963_114886) is a rasterized
 // copy of the real archive vector 890_230.svg (245x185). Layout box stays 244x184.
@@ -16,23 +17,23 @@ export const ARCHIVE_PNG_SVG_ALIASES = {
   },
 };
 
-// Nodes whose archive PNG contains artwork the wrong-default export cannot express
-// (vector polygon charts, rotated swapped frames, hidden gradient/image layers).
-// Rendering the DOM differs from the PNG, so keep the original PNG instead of an SVG
-// that only approximates it.
-export const SOURCE_MISMATCH_NODE_IDS = new Set([
-  '847_2535', '847_2546', '847_2591', '847_2602', '847_3148',
-  '885_8725', '885_8730', '885_8731', '885_8737', '885_8738',
-  '888_116767', '889_114246', '889_114447', '889_114456', '890_364',
-  '893_294', '893_498', '904_4721', '906_1611', '906_1643', '906_3498',
-  '906_8345', '906_10531', '906_12276', '906_12308', '906_14022',
-  '906_14238', '906_16178', '911_51', '947_111943', '947_113472',
-  '947_113795', '963_114960', '963_115009', '963_115025', '977_3770',
+// Full-UI composite PNGs have repeated backgrounds and no useful per-node export.
+export const PNG_EXCEPTION_HASHES = new Set(['972499a83523', 'cad730025d4a']);
+
+// Trace archive geometry when wrong-default CSS cannot represent the visible node.
+export const TRACE_FALLBACK_PNG_HASHES = new Set([
+  '08c831ad891e', '0fe2e314f700', '1260ff6caff5', '1dbeef060a64',
+  '2240e319c3cb', '2532e9b4ba43', '2a2fb8564b98', '39fc5f1152c4',
+  '4c357e636078', '4e51822180bd', '59187b8b14b9', '6cc1e0e6e626',
+  '72bd4f16df4b', '81a924c98395', 'abd3ea8ef6d7', 'bba61aa97b44',
+  'ca119e2a963d', 'db54f1cbb4ed', 'dd71c35ea5ae', 'ede87d87831c',
+  'f9a4784fd323', 'fc5c0e66c4b9', '7650dff80be7',
 ]);
 
 const ALLOWED_PROPS = new Set([
   'position', 'left', 'top', 'width', 'height', 'background-color', 'background-image',
   'background-size', 'border-radius', 'border-top', 'border-right', 'border-bottom',
+  'background-repeat', 'background-position', 'backdrop-filter',
   'border-left', 'opacity', 'transform', 'filter', 'box-shadow',
 ]);
 
@@ -408,10 +409,10 @@ function parseNodeProps(node, rules, dslStyles) {
       if (!m) return { error: `unsupported background-image: ${bgImage}` };
       const size = (props['background-size'] ?? '').trim();
       if (size !== 'cover') return { error: `unsupported background-size: ${size || 'default'}` };
-      if (props['background-repeat'] && props['background-repeat'] !== 'no-repeat') {
+      if (props['background-repeat'] && !['no-repeat', 'repeat'].includes(props['background-repeat'])) {
         return { error: `unsupported background-repeat: ${props['background-repeat']}` };
       }
-      if (props['background-position'] && props['background-position'] !== 'center') {
+      if (props['background-position'] && !['center', 'center center'].includes(props['background-position'])) {
         return { error: `unsupported background-position: ${props['background-position']}` };
       }
       image = { kind: 'url', path: m[2] };
@@ -502,7 +503,158 @@ function namespaceChildSvg(text, prefix) {
   return out;
 }
 
-export function synthesizeSvg({
+const traceChannel = (value, step) => Math.min(Math.round(value / step), Math.ceil(255 / step));
+
+export async function tracePngToSvg(pngData) {
+  const { data, info } = await sharp(pngData)
+    .toColourspace('srgb')
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  if (channels !== 4) throw new Error(`expected RGBA pixels, got ${channels} channels`);
+  const labels = new Uint16Array(width * height);
+  const palette = [null];
+  const labelByColor = new Map();
+  for (let i = 0; i < labels.length; i++) {
+    const offset = i * 4;
+    const alpha = traceChannel(data[offset + 3], 64);
+    if (!alpha) continue;
+    const r = traceChannel(data[offset], 32);
+    const g = traceChannel(data[offset + 1], 32);
+    const b = traceChannel(data[offset + 2], 32);
+    const key = ((r * 9 + g) * 9 + b) * 5 + alpha;
+    let label = labelByColor.get(key);
+    if (!label) {
+      label = palette.length;
+      labelByColor.set(key, label);
+      palette.push({
+        r: Math.min(255, r * 32),
+        g: Math.min(255, g * 32),
+        b: Math.min(255, b * 32),
+        a: Math.min(255, alpha * 64) / 255,
+      });
+    }
+    labels[i] = label;
+  }
+
+  const stride = width + 1;
+  const edges = new Array(palette.length);
+  const addEdge = (label, vertex, direction) => {
+    let map = edges[label];
+    if (!map) edges[label] = map = new Map();
+    map.set(vertex, (map.get(vertex) ?? 0) | (1 << direction));
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const label = labels[i];
+      if (!label) continue;
+      if (y === 0 || labels[i - width] !== label) addEdge(label, y * stride + x, 0);
+      if (x + 1 === width || labels[i + 1] !== label) addEdge(label, y * stride + x + 1, 1);
+      if (y + 1 === height || labels[i + width] !== label) addEdge(label, (y + 1) * stride + x + 1, 2);
+      if (x === 0 || labels[i - 1] !== label) addEdge(label, (y + 1) * stride + x, 3);
+    }
+  }
+
+  let pathCount = 0;
+  const shapes = [];
+  const dx = [1, 0, -1, 0];
+  const dy = [0, 1, 0, -1];
+  const line = (direction, length) => direction % 2 === 0
+    ? `h${direction === 0 ? length : -length}`
+    : `v${direction === 1 ? length : -length}`;
+  for (let label = 1; label < palette.length; label++) {
+    const map = edges[label];
+    if (!map) continue;
+    const contours = [];
+    for (const [origin, initialMask] of map) {
+      for (let first = 0; first < 4; first++) {
+        if (!(initialMask & (1 << first)) || !(map.get(origin) & (1 << first))) continue;
+        const x = origin % stride;
+        const y = Math.floor(origin / stride);
+        const parts = [`M${x} ${y}`];
+        let vertex = origin;
+        let direction = first;
+        let runDirection = direction;
+        let runLength = 0;
+        let closed = false;
+        for (let guard = 0; guard < width * height * 4 + 1; guard++) {
+          const mask = map.get(vertex) ?? 0;
+          if (!(mask & (1 << direction))) break;
+          map.set(vertex, mask & ~(1 << direction));
+          runLength++;
+          const next = vertex + dx[direction] + dy[direction] * stride;
+          if (next === origin) {
+            closed = true;
+            break;
+          }
+          const nextMask = map.get(next) ?? 0;
+          const nextDirection = [
+            (direction + 1) % 4, direction, (direction + 3) % 4, (direction + 2) % 4,
+          ].find((candidate) => nextMask & (1 << candidate));
+          if (nextDirection == null) break;
+          if (nextDirection !== runDirection) {
+            parts.push(line(runDirection, runLength));
+            runDirection = nextDirection;
+            runLength = 0;
+          }
+          vertex = next;
+          direction = nextDirection;
+        }
+        if (!closed) throw new Error(`open contour at pixel vertex ${origin}`);
+        parts.push(line(runDirection, runLength), 'Z');
+        contours.push(parts.join(''));
+      }
+    }
+    if (contours.length) {
+      shapes.push(`<path${colorAttr(palette[label], 'fill')} fill-rule="evenodd" d="${contours.join('')}"/>`);
+      pathCount++;
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${shapes.join('')}</svg>\n`;
+  return { svg, width, height, pathCount };
+}
+
+async function vectorizeEmbeddedRasterImages(svg) {
+  const source = String(svg);
+  const imageTags = [...source.matchAll(/<image\b[^>]*(?:\/>|>[\s\S]*?<\/image\s*>)/gi)];
+  if (!imageTags.length) return { svg: source, pathCount: 0 };
+  let out = '';
+  let cursor = 0;
+  let pathCount = 0;
+  for (const match of imageTags) {
+    const tag = match[0];
+    const attr = (name) => {
+      const found = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+      return found ? (found[1] ?? found[2]) : null;
+    };
+    const href = attr('xlink:href') ?? attr('href');
+    const imageId = attr('id');
+    const imageWidth = Number(attr('width'));
+    const imageHeight = Number(attr('height'));
+    const x = Number(attr('x') ?? 0);
+    const y = Number(attr('y') ?? 0);
+    const data = /^data:image\/(?:png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i.exec(href ?? '');
+    if (!data || !imageId || !Number.isFinite(imageWidth) || !Number.isFinite(imageHeight)
+      || imageWidth <= 0 || imageHeight <= 0 || !Number.isFinite(x) || !Number.isFinite(y)) {
+      return null;
+    }
+    const traced = await tracePngToSvg(Buffer.from(data[1], 'base64'));
+    const body = /^<svg\b[^>]*>([\s\S]*)<\/svg>\s*$/.exec(traced.svg)?.[1];
+    if (body == null) return null;
+    const opacity = attr('opacity');
+    const opacityAttr = opacity == null ? '' : ` opacity="${xmlEscape(opacity)}"`;
+    out += source.slice(cursor, match.index);
+    out += `<g id="${xmlEscape(imageId)}" transform="translate(${fmt(x)} ${fmt(y)}) scale(${fmt(imageWidth / traced.width)} ${fmt(imageHeight / traced.height)})"${opacityAttr}>${body}</g>`;
+    cursor = match.index + tag.length;
+    pathCount += traced.pathCount;
+  }
+  out += source.slice(cursor);
+  return { svg: out, pathCount };
+}
+
+export async function synthesizeSvg({
   html, css, nodeId, assetsDir, loadAsset, dsl = null, layoutWidth = null, layoutHeight = null,
 } = {}) {
   const rules = parseCssRules(css ?? '');
@@ -541,7 +693,7 @@ export function synthesizeSvg({
 
   const nextId = (kind) => `${kind}${++idCounter}`;
 
-  const paintNode = (node, isRoot) => {
+  const paintNode = async (node, isRoot) => {
     const p = parsed.get(node);
     const { width: w, height: h, radius, background, borders, shadows, image, opacity, rotate, blur, dslStyle } = p;
     const local = [];
@@ -637,7 +789,12 @@ export function synthesizeSvg({
         fail.error = `missing child svg: ${image.path}`;
         return '';
       }
-      const open = /^\s*<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/i.exec(rawSvg);
+      const vectorized = await vectorizeEmbeddedRasterImages(rawSvg);
+      if (!vectorized) {
+        fail.error = `unsupported raster child svg: ${image.path}`;
+        return '';
+      }
+      const open = /^\s*<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/i.exec(vectorized.svg);
       if (!open) {
         fail.error = `invalid child svg: ${image.path}`;
         return '';
@@ -711,7 +868,7 @@ export function synthesizeSvg({
       shadowSvg = `<g clip-path="url(#${outsideId})">${shadowPaths.join('')}</g>`;
     }
 
-    const childPaints = node.children.map((child) => paintNode(child, false));
+    const childPaints = await Promise.all(node.children.map((child) => paintNode(child, false)));
     const childrenSvg = childPaints.filter(Boolean).join('');
     if (!hasPaint && !childrenSvg) return '';
 
@@ -762,20 +919,27 @@ export function synthesizeSvg({
     ? layoutHeight
     : (Math.ceil(quarterTurn ? w : h) || 1);
 
-  const content = paintNode(root, true);
+  const content = await paintNode(root, true);
   if (fail.error) return { svg: null, reason: fail.error };
   if (!painted || !content) return { svg: null, reason: 'no visual paint' };
   const viewBox = rotatedRoot ? `0 0 ${fmt(outW)} ${fmt(outH)}` : `0 0 ${fmt(w)} ${fmt(h)}`;
   const stretch = !rotatedRoot && (fmt(outW) !== fmt(w) || fmt(outH) !== fmt(h))
     ? ' preserveAspectRatio="none"'
     : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${fmt(outW)}" height="${fmt(outH)}" viewBox="${viewBox}"${stretch}><defs>${defs.join('')}</defs>${content}</svg>\n`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${fmt(outW)}" height="${fmt(outH)}" viewBox="${viewBox}"${stretch}><defs>${defs.join('')}</defs>${content}</svg>\n`;
   return { svg, reason: null };
 }
 
-export function prepareArchiveNodeSvg({ screenSrc, nodeId, layoutWidth = null, layoutHeight = null }) {
-  if (SOURCE_MISMATCH_NODE_IDS.has(nodeId)) {
-    return { svg: null, reason: 'source mismatch: wrong-default render differs from archive PNG' };
+export async function prepareArchiveNodeSvg({
+  screenSrc, nodeId, pngData = null, layoutWidth = null, layoutHeight = null,
+}) {
+  const pngHash = pngData ? createHash('sha1').update(pngData).digest('hex').slice(0, 12) : null;
+  if (PNG_EXCEPTION_HASHES.has(pngHash)) {
+    return { svg: null, reason: 'explicit full-UI PNG exception', pngHash };
+  }
+  if (pngHash && TRACE_FALLBACK_PNG_HASHES.has(pngHash)) {
+    const traced = await tracePngToSvg(pngData);
+    return { ...traced, reason: null, traced: true, pngHash };
   }
   const wrongDir = join(screenSrc, 'wrong-default-html-export');
   const htmlPath = join(wrongDir, 'index.html');
@@ -785,7 +949,7 @@ export function prepareArchiveNodeSvg({ screenSrc, nodeId, layoutWidth = null, l
   }
   const dslPath = join(screenSrc, 'dsl.json');
   const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
-  return synthesizeSvg({
+  const synthesized = await synthesizeSvg({
     html: readFileSync(htmlPath, 'utf8'),
     css: readFileSync(cssPath, 'utf8'),
     nodeId,
@@ -794,6 +958,10 @@ export function prepareArchiveNodeSvg({ screenSrc, nodeId, layoutWidth = null, l
     layoutWidth,
     layoutHeight,
   });
+  if (synthesized.svg) return { ...synthesized, traced: false, pngHash };
+  if (!pngData) return synthesized;
+  const traced = await tracePngToSvg(pngData);
+  return { ...traced, reason: null, traceReason: synthesized.reason, traced: true, pngHash };
 }
 
 export function aliasArchiveSvg({ archiveDir, pngData }) {

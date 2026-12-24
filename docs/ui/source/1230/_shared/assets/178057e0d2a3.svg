@@ -1,0 +1,23 @@
+<svg xmlns="&#104;ttp://www.w3.org/2000/svg" xmlns:xlink="&#104;ttp://www.w3.org/1999/xlink" width="184" height="28" viewBox="0 0 184 28"><defs><filter id="sh1" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.5"/></filter><filter id="sh2" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1"/></filter><clipPath id="c3"><path d="M0 0 H184 V28 H0 V0 Z"/></clipPath><clipPath id="c4"><path d="M0 0 H12.684584 V12.684584 H0 V0 Z"/></clipPath><clipPath id="c5"><path d="M0 0 H6.693749 V6.693749 H0 V0 Z"/></clipPath><clipPath id="c6"><path d="M0 0 H12.684924 V12.684924 H0 V0 Z"/></clipPath><clipPath id="c7"><path d="M0 0 H5.6 V0 H0 V0 Z"/></clipPath><clipPath id="c8"><path d="M0 0 H120 V4 H0 V0 Z"/></clipPath><clipPath id="c9"><path d="M0 0 H25 V4 H0 V0 Z"/></clipPath><clipPath id="o10"><path clip-rule="evenodd" d="M-100000 -100000 H100000 V100000 H-100000 Z M0 0 H16 V16 H0 V0 Z"/></clipPath><clipPath id="c11"><path d="M0 0 H16 V16 H0 V0 Z"/></clipPath><clipPath id="c12"><path d="M0 0 H16 V16 H0 V0 Z"/></clipPath><clipPath id="c13"><path d="M0 0 H14 V14 H0 V0 Z"/></clipPath><clipPath id="c14"><path d="M0 0 H20 V20 H0 V0 Z"/></clipPath><clipPath id="c15"><path d="M0 0 H16 V16 H0 V0 Z"/></clipPath><clipPath id="c16"><path d="M0 0 H168 V20 H0 V0 Z"/></clipPath><clipPath id="c17"><path d="M0 0 H184 V28 H0 V0 Z"/></clipPath></defs><g><g clip-path="url(#c17)"><g transform="translate(0 0)"><g clip-path="url(#c3)"><path d="M0 0 H184 V28 H0 V0 Z" fill="rgb(255 255 255)"/></g></g><g transform="translate(8 4)"><g clip-path="url(#c16)"><g transform="translate(152 2)"><g clip-path="url(#c12)"><g transform="translate(1.58 1.58)"><g clip-path="url(#c4)"><path d="M0.75 0.75 H11.934584 V11.934584 H0.75 V0.75 Z" fill="none" stroke="rgb(119 119 119)" stroke-width="1.5"/></g></g><g transform="translate(4.19 4.19)"><g clip-path="url(#c5)"><path d="M0.75 0.75 H5.943749 V5.943749 H0.75 V0.75 Z" fill="none" stroke="rgb(119 119 119)" stroke-width="1.5"/></g></g></g></g><g transform="translate(0 2)"><g clip-path="url(#c15)"><g transform="translate(1 1)"><g clip-path="url(#c13)"><g transform="translate(0.7 0.7)"><g clip-path="url(#c6)"><path d="M0.75 0.75 H11.934924 V11.934924 H0.75 V0.75 Z" fill="none" stroke="rgb(119 119 119)" stroke-width="1.5"/></g></g><g transform="translate(3.85 6.65)"><g clip-path="url(#c7)"></g><path d="M0.75 0.75 H4.85 V0.75 H0.75 V0.75 Z" fill="none" stroke="rgb(119 119 119)" stroke-width="1.5"/></g></g></g></g></g><g transform="translate(24 8)"><g clip-path="url(#c8)"><path d="M0 0 H120 V4 H0 V0 Z" fill="rgb(223 223 223)"/></g></g><g transform="translate(24 8)"><g clip-path="url(#c9)"><path d="M0 0 H25 V4 H0 V0 Z" fill="rgb(119 119 119)"/></g></g><g transform="translate(39 0)"><g clip-path="url(#c14)"><g transform="translate(2 2)"><g clip-path="url(#o10)"><path d="M0 1 H16 V17 H0 V1 Z" fill="rgb(0 0 0)" fill-opacity="0.3" filter="url(#sh1)"/><path d="M0 0 H16 V16 H0 V0 Z" fill="rgb(0 0 0)" fill-opacity="0.2" filter="url(#sh2)"/></g><g clip-path="url(#c11)"><svg x="0" y="0" width="16" height="16" viewBox="0 0 16 16" preserveAspectRatio="xMidYMid slice" fill="none">
+	<defs>
+		<g id="c1-pixso_custom_effect_123">
+			
+			
+		</g>
+		<filter id="c1-filter_123" width="16.000000" height="16.000000" x="0.000000" y="0.000000" filterUnits="userSpaceOnUse" customEffect="url(#c1-pixso_custom_effect_123)" color-interpolation-filters="sRGB">
+			<feFlood flood-opacity="0" result="BackgroundImageFix" />
+			<feOffset dx="0.000000" dy="1.000000" in="SourceAlpha" />
+			<feGaussianBlur stdDeviation="1.66666663" />
+			<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.301961 0 " />
+			<feBlend result="effect_dropShadow_1" in2="BackgroundImageFix" mode="normal" />
+			<feOffset dx="0.000000" dy="0.000000" in="SourceAlpha" />
+			<feGaussianBlur stdDeviation="0.666666687" />
+			<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0 " />
+			<feBlend result="effect_dropShadow_2" in2="effect_dropShadow_1" mode="normal" />
+			<feBlend result="shape" in="SourceGraphic" in2="effect_dropShadow_2" mode="normal" />
+		</filter>
+	</defs>
+	<g filter="url(#c1-filter_123)">
+		<path id="c1-graph" d="M8 0C3.58172 0 0 3.58172 0 8C0 12.4183 3.58172 16 8 16C12.4183 16 16 12.4183 16 8C16 3.58172 12.4183 0 8 0Z" fill="rgb(243,243,243)" fill-rule="evenodd" />
+	</g>
+</svg></g></g></g></g></g></g></g></g></svg>

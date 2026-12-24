@@ -2419,7 +2419,7 @@ export function installOutput(stagingRoot, outRoot, ops = {}) {
   }
 }
 
-function main() {
+async function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
   const requestedRoots = {
     outRoot: process.argv[3] || join(ROOT, 'docs/ui/source/1230'),
@@ -2451,7 +2451,7 @@ function main() {
     const prefixOwner = new Map(); // 12-hex prefix -> full sha1
     const stats = {
       screens: 0, pngDropped: 0, pngKept: 0, svg: 0, unreferenced: 0,
-      remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0,
+      remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0, tracedPngHashes: new Set(),
     };
     const registerSharedAsset = (data, ext) => {
       let output = data;
@@ -2522,22 +2522,40 @@ function main() {
         };
       };
 
-      const syntheticSvg = (base, png) => {
-        if (!png) return null;
+      const requestedBases = new Set();
+      const addRequestedBase = (name) => {
+        const ext = extname(name).toLowerCase();
+        const base = ext ? name.slice(0, -ext.length) : name;
+        if (index.has(base)) requestedBases.add(base);
+      };
+      for (const ref of refs) addRequestedBase(ref.slice('assets/'.length));
+      for (const { url } of findExternalUrls(htmlRaw, { cssComments: true, lineComments: true })) {
+        addRequestedBase(urlBasename(url));
+      }
+      for (const { url } of findJsonExternalUrls(json)) addRequestedBase(urlBasename(url));
+      const preparedSvgByBase = new Map();
+      for (const base of requestedBases) {
+        const slots = index.get(base);
+        if (!slots?.['.png'] || slots['.svg'] || !/^\d+_\d+$/.test(base)) continue;
+        const png = readCandidate(slots['.png']);
+        if (!png) continue;
         const alias = aliasArchiveSvg({ archiveDir, pngData: png.data });
-        if (alias?.svg) return alias.svg;
-        if (!/^\d+_\d+$/.test(base)) return null;
-        return prepareArchiveNodeSvg({
+        const prepared = alias?.svg ? { ...alias, traced: false } : await prepareArchiveNodeSvg({
           screenSrc,
           nodeId: base,
+          pngData: png.data,
           layoutWidth: png.width,
           layoutHeight: png.height,
-        }).svg;
-      };
+        });
+        if (prepared.svg) {
+          preparedSvgByBase.set(base, prepared.svg);
+          if (prepared.traced && prepared.pngHash) stats.tracedPngHashes.add(prepared.pngHash);
+        }
+      }
       const chooseRefAsset = (base, slots, reqExt) => {
         const png = readCandidate(slots['.png']);
         const existingSvg = readCandidate(slots['.svg']);
-        const synth = existingSvg ? null : syntheticSvg(base, png);
+        const synth = existingSvg ? null : preparedSvgByBase.get(base);
         const svg = existingSvg ?? (synth ? {
           data: Buffer.from(synth, 'utf8'),
           filename: `${base}.svg`,
@@ -2714,6 +2732,7 @@ function main() {
     console.log(
       `Summary: screens=${stats.screens}, png dropped in favor of svg=${stats.pngDropped}, `
       + `png kept=${stats.pngKept}, svg=${stats.svg}, unique shared assets=${writtenAssets}, `
+      + `traced PNG hashes=${stats.tracedPngHashes.size}, `
       + `unreferenced assets dropped=${stats.unreferenced}, `
       + `dropped remote images=${stats.remoteDropped}, rewritten remote images=${stats.remoteRewritten}, `
       + `remaining external URLs=${stats.remainingExternalUrls}, `
@@ -2729,5 +2748,8 @@ function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
 }

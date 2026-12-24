@@ -1,16 +1,19 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { chooseAsset } from '../../scripts/design-import-1230.mjs';
 import {
   ARCHIVE_PNG_SVG_ALIASES,
-  SOURCE_MISMATCH_NODE_IDS,
+  PNG_EXCEPTION_HASHES,
+  TRACE_FALLBACK_PNG_HASHES,
   extractNodeTree,
   parseColor,
   parseCssRules,
   prepareArchiveNodeSvg,
   synthesizeSvg,
+  tracePngToSvg,
 } from '../../scripts/design-svg-1230.mjs';
 
 describe('design-svg-1230 synthesizer', () => {
@@ -31,7 +34,7 @@ describe('design-svg-1230 synthesizer', () => {
     expect(extractNodeTree('<div class="node-1-2"><p></p></div>', '1_2').error).toBe('unsupported tag: p');
   });
 
-  it('synthesizes absolute boxes, borders, gradients, shadows, blur, and child SVGs', () => {
+  it('synthesizes absolute boxes, borders, gradients, shadows, blur, and child SVGs', async () => {
     const html = `<div class="node-1-2">
       <div class="node-1-3"></div>
       <div class="node-1-4"></div>
@@ -42,7 +45,7 @@ describe('design-svg-1230 synthesizer', () => {
       .node-1-4 { position: absolute; left: 20px; top: 6px; width: 24px; height: 24px; background-image: url("assets/icon.svg"); background-size: cover; filter: blur(2px); }
     `;
     const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><defs><linearGradient id="g"><stop stop-color="#fff"/></linearGradient></defs><path id="p" fill="url(#g)" d="M0 0H4V4H0Z"/></svg>';
-    const result = synthesizeSvg({ html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/icon.svg' ? icon : null) });
+    const result = await synthesizeSvg({ html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/icon.svg' ? icon : null) });
     expect(result.reason).toBeNull();
     const svg = result.svg!;
     expect(svg).toContain('width="100" height="50" viewBox="0 0 100 50"');
@@ -56,25 +59,32 @@ describe('design-svg-1230 synthesizer', () => {
     expect(svg).toContain('opacity="0.5"');
   });
 
-  it('normalizes rotated root boxes to the PNG layout dimensions', () => {
+  it('normalizes rotated root boxes to the PNG layout dimensions', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 160px; height: 1.142857px; transform: rotate(90deg); border-top: 1px solid rgba(51, 51, 51, 1); border-right: 1px solid rgba(51, 51, 51, 1); border-bottom: 1px solid rgba(51, 51, 51, 1); border-left: 1px solid rgba(51, 51, 51, 1); }';
-    const result = synthesizeSvg({ html, css, nodeId: '1_2', layoutWidth: 2, layoutHeight: 160 });
+    const result = await synthesizeSvg({ html, css, nodeId: '1_2', layoutWidth: 2, layoutHeight: 160 });
     expect(result.reason).toBeNull();
     expect(result.svg).toMatch(/^<svg[^>]*width="2" height="160" viewBox="0 0 2 160"/);
     expect(result.svg).toContain('rotate(90)');
   });
 
-  it('returns a reason when CSS features are unsupported', () => {
+  it('ignores backdrop-filter and reports other unsupported CSS features', async () => {
     const html = '<div class="node-1-2"></div>';
-    const unsupported = synthesizeSvg({
+    const backdrop = await synthesizeSvg({
       html,
-      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; backdrop-filter: blur(4px); }',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; backdrop-filter: blur(4px); background-color: rgba(2, 3, 4, 1); }',
+      nodeId: '1_2',
+    });
+    expect(backdrop.reason).toBeNull();
+    expect(backdrop.svg).toContain('fill="rgb(2 3 4)"');
+    const unsupported = await synthesizeSvg({
+      html,
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; mask: url(#m); }',
       nodeId: '1_2',
     });
     expect(unsupported.svg).toBeNull();
-    expect(unsupported.reason).toBe('unsupported CSS property: backdrop-filter');
-    const noPaint = synthesizeSvg({
+    expect(unsupported.reason).toBe('unsupported CSS property: mask');
+    const noPaint = await synthesizeSvg({
       html,
       css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; }',
       nodeId: '1_2',
@@ -82,31 +92,31 @@ describe('design-svg-1230 synthesizer', () => {
     expect(noPaint).toEqual({ svg: null, reason: 'no visual paint' });
   });
 
-  it('keeps the original PNG when the wrong-default source diverges from it', () => {
+  it('synthesizes nodes that were previously blocked by source mismatch', async () => {
     const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
     try {
       const wrong = join(work, 'wrong-default-html-export');
       mkdirSync(wrong, { recursive: true });
       writeFileSync(join(wrong, 'index.html'), '<div class="node-847-2535"></div>');
       writeFileSync(join(wrong, 'styles.css'), '.node-847-2535 { position: absolute; left: 0px; top: 0px; width: 1106px; height: 16px; background-color: rgba(1, 2, 3, 1); }');
-      expect(SOURCE_MISMATCH_NODE_IDS.has('847_2535')).toBe(true);
-      expect(prepareArchiveNodeSvg({ screenSrc: work, nodeId: '847_2535', layoutWidth: 1106, layoutHeight: 16 })).toEqual({
-        svg: null,
-        reason: 'source mismatch: wrong-default render differs from archive PNG',
+      const prepared = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '847_2535', layoutWidth: 1106, layoutHeight: 16,
       });
+      expect(prepared.reason).toBeNull();
+      expect(prepared.svg).toContain('width="1106" height="16"');
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
   });
 
-  it('reads wrong-default exports and aliases the archive vector layout box', () => {
+  it('reads wrong-default exports and aliases the archive vector layout box', async () => {
     const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
     try {
       const wrong = join(work, 'wrong-default-html-export');
       mkdirSync(wrong, { recursive: true });
       writeFileSync(join(wrong, 'index.html'), '<div class="node-7-9"></div>');
       writeFileSync(join(wrong, 'styles.css'), '.node-7-9 { position: absolute; left: 0px; top: 0px; width: 12px; height: 8px; background-color: rgba(1, 2, 3, 1); }');
-      const prepared = prepareArchiveNodeSvg({ screenSrc: work, nodeId: '7_9', layoutWidth: 13, layoutHeight: 9 });
+      const prepared = await prepareArchiveNodeSvg({ screenSrc: work, nodeId: '7_9', layoutWidth: 13, layoutHeight: 9 });
       expect(prepared.reason).toBeNull();
       expect(prepared.svg).toContain('width="13" height="9" viewBox="0 0 12 8"');
       expect(ARCHIVE_PNG_SVG_ALIASES['4009605770af']).toEqual({
@@ -124,5 +134,43 @@ describe('design-svg-1230 synthesizer', () => {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  });
+
+  it('traces RGBA pixels into standalone SVG paths with original dimensions', async () => {
+    const png = await sharp({
+      create: {
+        width: 2, height: 2, channels: 4,
+        background: { r: 240, g: 20, b: 10, alpha: 1 },
+      },
+    }).png().toBuffer();
+    const traced = await tracePngToSvg(png);
+    expect(traced).toMatchObject({ width: 2, height: 2, pathCount: 1 });
+    expect(traced.svg).toContain('width="2" height="2" viewBox="0 0 2 2"');
+    expect(traced.svg).toContain('<path');
+    expect(traced.svg).not.toMatch(/data:image|<image\b|<script\b/i);
+  });
+
+  it('vectorizes embedded PNG tiles before embedding child SVGs', async () => {
+    const tile = await sharp({
+      create: { width: 2, height: 2, channels: 4, background: { r: 20, g: 30, b: 40, alpha: 1 } },
+    }).png().toBuffer();
+    const child = `<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 2 2"><defs><image id="tile" width="2" height="2" href="data:image/png;base64,${tile.toString('base64')}"/><pattern id="p"><use href="#tile"/></pattern></defs><rect width="2" height="2" fill="url(#p)"/></svg>`;
+    const result = await synthesizeSvg({
+      html: '<div class="node-1-2"></div>',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/tile.svg"); background-size: cover; background-repeat: repeat; }',
+      nodeId: '1_2',
+      loadAsset: (path: string) => (path === 'assets/tile.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('<pattern');
+    expect(result.svg).toContain('<path');
+    expect(result.svg).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"');
+    expect(result.svg).not.toMatch(/data:image|<image\b/i);
+    await expect(sharp(Buffer.from(result.svg!)).metadata()).resolves.toMatchObject({ width: 8, height: 8 });
+  });
+
+  it('keeps only explicit screenshot exceptions and uses 23 traced asset fallbacks', () => {
+    expect([...PNG_EXCEPTION_HASHES].sort()).toEqual(['972499a83523', 'cad730025d4a']);
+    expect(TRACE_FALLBACK_PNG_HASHES.size).toBe(23);
   });
 });

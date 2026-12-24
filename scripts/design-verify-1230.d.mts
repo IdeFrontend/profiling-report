@@ -31,5 +31,6 @@ export function extractJsonSrcRefs(value: unknown, out?: HtmlRef[], key?: string
 export function findActiveHtmlContent(html: string): string[];
 export function findExternalUrls(text: string, options?: { cssComments?: boolean }): string[];
 export function isAllowedBrowserFileUrl(batchRoot: string, url: string): boolean;
+export function minimumRenderedElementCount(screen: string): number;
 export function pngDimensions(buf: Buffer): { width: number; height: number } | null;
 export function verifyBatchStatic(requestedRoot: string): VerifyStaticResult;

@@ -59,6 +59,7 @@ import {
   findActiveHtmlContent,
   findExternalUrls as verifyFindExternalUrls,
   isAllowedBrowserFileUrl,
+  minimumRenderedElementCount,
   pngDimensions,
   verifyBatchStatic,
 } from '../../scripts/design-verify-1230.mjs';
@@ -680,7 +681,12 @@ xmlns:s="http://www.w3.org/2000/svg">
       }
       expect(firstLog).toContain('Remote URL dropped: Screen1:ui.children[2].styles.backgroundImage https://cdn.example/pix/missing.png');
       expect(firstLog).toContain('missing fonts=Missing.woff2');
+      expect(firstLog).toContain('png kept=1');
+      expect(firstLog).toContain('traced PNG hashes=0');
       expect(firstLog).toContain('dropped remote images=1');
+      for (const name of files.filter((n) => n.endsWith('.svg'))) {
+        expect(readFileSync(join(out, name), 'utf8')).not.toMatch(/data:image|<image\b/i);
+      }
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -1514,6 +1520,11 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
 });
 
 describe('design-verify-1230', () => {
+  it('uses the screen-specific floor only for the sparse report-header design note', () => {
+    expect(minimumRenderedElementCount('DesignSpec_ReportHeaderBackground')).toBe(11);
+    expect(minimumRenderedElementCount('LightTheme_Baseline')).toBe(20);
+  });
+
   it('extracts local references from HTML attributes and style blocks', () => {
     const refs = extractHtmlRefs(`<!DOCTYPE html><html><head>
 <link rel="stylesheet" href="../_shared/app.css">

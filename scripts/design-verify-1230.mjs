@@ -790,6 +790,11 @@ export function pngDimensions(buf) {
   return { width, height };
 }
 
+export function minimumRenderedElementCount(screen) {
+  // This design-note screen contains one title, two labels, and two sliced header images.
+  return screen === 'DesignSpec_ReportHeaderBackground' ? 11 : 20;
+}
+
 function walkFiles(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
@@ -1278,8 +1283,9 @@ async function runBrowserSmoke(staticResult, browser, browserError) {
         const got = pngDimensions(shotBuf);
         r.elements = elements;
         r.browserRan = true;
-        if (elements < 20) {
-          recordBrowserError(r, `rendered elements ${elements} < 20`);
+        const minimumElements = minimumRenderedElementCount(screen);
+        if (elements < minimumElements) {
+          recordBrowserError(r, `rendered elements ${elements} < ${minimumElements}`);
         }
         for (const url of blockedRequests) {
           recordBrowserError(r, `blocked request outside batch: ${url}`);
