@@ -675,6 +675,7 @@ function hasUnsafeSvgAttrValue(name, rawValue) {
   const attr = String(name).toLowerCase();
   const decoded = decodeSvgForScan(rawValue);
   if (/^xmlns(?::|$)/.test(attr)) return !KNOWN_XML_NAMESPACES.has(decoded.trim());
+  if (decoded.includes('\\')) return true;
   const compact = [...decoded].filter((ch) => {
     const code = ch.charCodeAt(0);
     return code > 0x20 && code !== 0x7f;

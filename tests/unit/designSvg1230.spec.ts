@@ -335,6 +335,18 @@ describe('design-svg-1230 synthesizer', () => {
     }
   });
 
+  it('rejects CSS-escaped URL presentation attributes in child SVGs', async () => {
+    const html = '<div class="node-1-2"></div>';
+    const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/escaped.svg"); background-size: cover; }';
+    for (const attr of ['fill', 'stroke', 'filter', 'clip-path', 'mask']) {
+      const child = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" ${attr}="u\\72l(//evil.example/x.png)"/></svg>`;
+      const result = await synthesizeSvg({
+        html, css, nodeId: '1_2', loadAsset: (path: string) => (path === 'assets/escaped.svg' ? child : null),
+      });
+      expect(result).toEqual({ svg: null, reason: 'raster or active child svg: assets/escaped.svg' });
+    }
+  });
+
   it('rejects malformed or duplicate child SVG attribute names, valueless attributes, malformed entities, and literal angle brackets in values', async () => {
     const html = '<div class="node-1-2"></div>';
     const css = '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/evil.svg"); background-size: cover; }';
