@@ -27,6 +27,7 @@ const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
 const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v207-all.zip');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const ZIP_LIMITS = {
+  maxArchiveBytes: 512 * 1024 * 1024,
   maxEntries: 10000,
   maxEntryBytes: 128 * 1024 * 1024,
   maxTotalBytes: 512 * 1024 * 1024,
@@ -865,15 +866,67 @@ export function sharedAssetName(data, ext) {
   return `${hash}.${ext}`;
 }
 
+function hasEmbeddedDataImage(text) {
+  for (const value of [text, decodeForScan(unescapeHtml(text))]) {
+    if (/data:image\//i.test(removeAsciiTabsNewlines(value))) return true;
+  }
+  return false;
+}
+
 // Detect embedded raster images, including HTML-entity, CSS-escaped, and
-// tab/newline-obfuscated forms.
+// tab/newline-obfuscated forms, while ignoring comments, CDATA, and text.
 export function findEmbeddedRasterSvg(svg) {
-  const raw = String(svg);
-  for (const text of [raw, decodeForScan(unescapeHtml(raw))]) {
-    const normalized = removeAsciiTabsNewlines(text);
-    const tag = /<(?:[A-Za-z_][\w.-]*:)?(image|feimage)\b/i.exec(normalized);
-    if (tag) return tag[1].toLowerCase() === 'feimage' ? '<feImage>' : '<image>';
-    if (/data:image\//i.test(normalized)) return 'data:image';
+  const s = String(svg);
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    if (s.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(s, lt);
+      if (end < 0) break;
+      i = end;
+      continue;
+    }
+    if (s.startsWith('<![CDATA[', lt)) {
+      const end = s.indexOf(']]>', lt + 9);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    if (s[lt + 1] === '?' || s[lt + 1] === '!') {
+      const end = s[lt + 1] === '?' ? findXmlTagEnd(s, lt) : findXmlDeclarationEnd(s, lt);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    if (s[lt + 1] === '/') {
+      const end = findXmlTagEnd(s, lt);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
+    if (!nameMatch) {
+      i = lt + 1;
+      continue;
+    }
+    const end = findXmlTagEnd(s, lt);
+    if (end < 0) break;
+    const local = htmlLocalName(nameMatch[1]).toLowerCase();
+    if (local === 'image' || local === 'feimage') {
+      return local === 'feimage' ? '<feImage>' : '<image>';
+    }
+    const rawTag = s.slice(lt, end + 1);
+    if (hasEmbeddedDataImage(rawTag)) return 'data:image';
+    i = end + 1;
+    if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
+      const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
+      const rest = s.slice(i);
+      const close = closeRe.exec(rest);
+      const content = close ? rest.slice(0, close.index) : rest;
+      if (hasEmbeddedDataImage(content)) return 'data:image';
+      i = close ? i + close.index + close[0].length : s.length;
+    }
   }
   return null;
 }
@@ -1861,13 +1914,21 @@ export function isScreenDirName(name) {
   return !String(name).startsWith('_') && !String(name).startsWith('.');
 }
 
-function listArchiveEntries(zipPath) {
+export function listArchiveEntries(zipPath) {
+  const archiveBytes = statSync(zipPath).size;
+  if (archiveBytes > ZIP_LIMITS.maxArchiveBytes) {
+    throw new Error(`archive exceeds size limit: ${archiveBytes} bytes`);
+  }
   const py = [
     'import json, sys, zipfile',
+    'limit = int(sys.argv[2])',
     'with zipfile.ZipFile(sys.argv[1]) as z:',
-    '    print(json.dumps([{"name": i.filename, "file_size": i.file_size, "compress_size": i.compress_size} for i in z.infolist()]))',
+    '    infos = z.infolist()',
+    '    if len(infos) > limit:',
+    '        raise SystemExit(f"archive has more than {limit} entries")',
+    '    print(json.dumps([{"name": i.filename, "file_size": i.file_size, "compress_size": i.compress_size} for i in infos]))',
   ].join('\n');
-  const raw = execFileSync('python3', ['-c', py, zipPath], {
+  const raw = execFileSync('python3', ['-c', py, zipPath, String(ZIP_LIMITS.maxEntries)], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });

@@ -1171,7 +1171,9 @@ export function verifyBatchStatic(requestedRoot) {
 
   if (basename(batchRoot) === '1230') {
     const indexPath = resolve(batchRoot, '..', '..', 'DESIGN_INDEX.md');
-    if (existsSync(indexPath)) {
+    if (!existsSync(indexPath)) {
+      globalErrors.push('DESIGN_INDEX.md missing');
+    } else {
       const text = readFileSync(indexPath, 'utf8');
       const start = text.indexOf('<!-- design-screens:1230:start -->');
       const end = text.indexOf('<!-- design-screens:1230:end -->');

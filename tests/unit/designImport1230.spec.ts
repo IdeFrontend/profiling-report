@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, mkdirSync,
-  writeFileSync, symlinkSync,
+  writeFileSync, symlinkSync, truncateSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -39,6 +39,8 @@ import {
   htmlLocalName,
   imageDimensions,
   installOutput,
+  listArchiveEntries,
+  ZIP_LIMITS,
   isActiveUrlValue,
   isDisallowedUrlValue,
   isScreenDirName,
@@ -1487,6 +1489,27 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     }
   });
 
+  it('caps archive size and entry count before JSON serialization', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    try {
+      const oversized = join(work, 'oversized.zip');
+      writeFileSync(oversized, '');
+      truncateSync(oversized, ZIP_LIMITS.maxArchiveBytes + 1);
+      expect(() => listArchiveEntries(oversized)).toThrow(/size limit/);
+
+      const many = join(work, 'many.zip');
+      const py = `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for i in range(10001):
+        z.writestr(f"d{i}/", b"")
+`;
+      execFileSync('python3', ['-c', py, many]);
+      expect(() => listArchiveEntries(many)).toThrow(/more than 10000 entries/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a zip with zero screen directories without replacing existing output', () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
@@ -1571,6 +1594,48 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
       expect(content).toContain('width="4" height="4"');
       expect(content).toContain('<path');
       expect(readFileSync(join(out, 'Screen1/index.html'), 'utf8')).toContain(svgs[0]);
+      const verify = verifyBatchStatic(out);
+      expect(verify.results.get('Screen1')!.errors).toEqual([]);
+      expect(verify.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts shared archive SVGs whose raster-like markup is commented or text', () => {
+    const commented = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!-- <image href="data:image/png;base64,AAAA"/> --><!-- &lt;image&gt; --><![CDATA[<feImage href="data:image/png;base64,AAAA"/>]]><text>&lt;image&gt;</text></svg>';
+    for (const svgText of [
+      '<svg><!-- <image href="data:image/png;base64,AAAA"/> --></svg>',
+      '<svg><!-- &lt;image&gt; --></svg>',
+      '<svg><![CDATA[<feImage href="data:image/png;base64,AAAA"/>]]></svg>',
+      '<svg><text>&lt;image&gt;</text></svg>',
+      commented,
+    ]) {
+      expect(findEmbeddedRasterSvg(svgText)).toBeNull();
+    }
+    expect(findEmbeddedRasterSvg('<svg style="fill:url(data:im&#9;age/png;base64,AAAA)"/></svg>')).toBe('data:image');
+
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/commented.svg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/commented.svg', data: commented },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [script, zipPath, out, temp], { encoding: 'utf8' });
+      const sharedDir = join(out, '_shared/assets');
+      const svgs = readdirSync(sharedDir).filter((name) => name.endsWith('.svg'));
+      expect(svgs).toHaveLength(1);
+      expect(findEmbeddedRasterSvg(readFileSync(join(sharedDir, svgs[0]), 'utf8'))).toBeNull();
       const verify = verifyBatchStatic(out);
       expect(verify.results.get('Screen1')!.errors).toEqual([]);
       expect(verify.globalErrors).toEqual([]);
@@ -2022,6 +2087,28 @@ content-hash shared assets)
 `);
       const res = verifyBatchStatic(root);
       expect(res.globalErrors).toContain('DESIGN_INDEX.md has stale row for absent screen: Ghost');
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('requires DESIGN_INDEX.md for 1230 batches', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-verify-index-'));
+    try {
+      const root = join(work, 'docs/ui/source/1230');
+      const screenDir = join(root, 'Screen1');
+      const assetsDir = join(root, '_shared/assets');
+      mkdirSync(screenDir, { recursive: true });
+      mkdirSync(assetsDir, { recursive: true });
+      const svgData = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
+      const svgName = sharedAssetName(svgData, 'svg');
+      writeFileSync(join(assetsDir, svgName), svgData);
+      writeFileSync(join(screenDir, 'index.html'),
+        `<!DOCTYPE html><html><body><img src="../_shared/assets/${svgName}"></body></html>`);
+      writeFileSync(join(screenDir, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(screenDir, 'screenshot.png'), verifyPng(10, 10));
+      const res = verifyBatchStatic(root);
+      expect(res.globalErrors).toContain('DESIGN_INDEX.md missing');
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

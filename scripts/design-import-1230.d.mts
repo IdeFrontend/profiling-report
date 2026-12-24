@@ -42,12 +42,18 @@ export type CleanedJson<T> = T extends (infer U)[]
     : T;
 
 export const ZIP_LIMITS: {
+  maxArchiveBytes: number;
   maxEntries: number;
   maxEntryBytes: number;
   maxTotalBytes: number;
   maxCompressionRatio: number;
 };
 
+export function listArchiveEntries(zipPath: string): Array<{
+  name: string;
+  file_size: number;
+  compress_size: number;
+}>;
 export function normalizeEntryPath(entry: string): string;
 export function decodeHtmlEntities(text: string): string;
 export function unescapeHtml(text: string): string;
