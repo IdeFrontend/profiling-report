@@ -47,6 +47,7 @@ export const ZIP_LIMITS: {
   maxEntryBytes: number;
   maxTotalBytes: number;
   maxCompressionRatio: number;
+  maxFilenameBytes: number;
 };
 
 export function listArchiveEntries(zipPath: string): Array<{

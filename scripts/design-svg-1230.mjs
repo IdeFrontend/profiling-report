@@ -492,9 +492,115 @@ function parseRadialGradient(raw) {
   };
 }
 
+function findXmlTagEndIn(text, start) {
+  let quote = null;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function skipXmlCommentOrCdata(text, index) {
+  if (text.startsWith('<!--', index)) {
+    const end = text.indexOf('-->', index + 4);
+    return end < 0 ? -1 : end + 3;
+  }
+  if (text.startsWith('<![CDATA[', index)) {
+    const end = text.indexOf(']]>', index + 9);
+    return end < 0 ? -1 : end + 3;
+  }
+  return index;
+}
+
+function localXmlName(name) {
+  const value = String(name);
+  const colon = value.lastIndexOf(':');
+  return (colon >= 0 ? value.slice(colon + 1) : value).toLowerCase();
+}
+
+function findClosingXmlTag(text, from, local) {
+  let i = from;
+  while (i < text.length) {
+    const lt = text.indexOf('<', i);
+    if (lt < 0) return -1;
+    const skipped = skipXmlCommentOrCdata(text, lt);
+    if (skipped !== lt) {
+      if (skipped < 0) return -1;
+      i = skipped;
+      continue;
+    }
+    if (text[lt + 1] === '?' || text[lt + 1] === '!') {
+      const end = findXmlTagEndIn(text, lt);
+      if (end < 0) return -1;
+      i = end + 1;
+      continue;
+    }
+    const end = findXmlTagEndIn(text, lt);
+    if (end < 0) return -1;
+    if (text[lt + 1] === '/') {
+      const close = /^<\/([^\s/>="']+)/.exec(text.slice(lt));
+      if (close && localXmlName(close[1]) === local) return end + 1;
+    }
+    i = end + 1;
+  }
+  return -1;
+}
+
+function hasForbiddenChildSvgMarkup(svg) {
+  const s = String(svg);
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    const skipped = skipXmlCommentOrCdata(s, lt);
+    if (skipped !== lt) {
+      if (skipped < 0) break;
+      i = skipped;
+      continue;
+    }
+    if (s[lt + 1] === '?' || s[lt + 1] === '!') {
+      const end = findXmlTagEndIn(s, lt);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const end = findXmlTagEndIn(s, lt);
+    if (end < 0) break;
+    if (s[lt + 1] === '/') {
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([^\s/>="']+)/.exec(s.slice(lt));
+    if (!nameMatch) {
+      i = end + 1;
+      continue;
+    }
+    const local = localXmlName(nameMatch[1]);
+    const rawTag = s.slice(lt, end + 1);
+    if (local === 'image' || local === 'foreignobject' || local === 'script') return true;
+    if (/data:image|https?:\/\//i.test(rawTag)) return true;
+    i = end + 1;
+    if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
+      const close = findClosingXmlTag(s, i, 'style');
+      if (close < 0) break;
+      const content = s.slice(i, close);
+      if (/data:image|https?:\/\//i.test(content)) return true;
+      i = close;
+    }
+  }
+  return false;
+}
+
 function namespaceChildSvg(text, prefix) {
   let out = String(text);
-  if (/<image\b|<foreignObject\b|<script\b|data:image|https?:\/\//i.test(out)) return null;
+  if (hasForbiddenChildSvgMarkup(out)) return null;
   out = out.replace(/\bcustomFrame\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
   out = out.replace(/\bid\s*=\s*"([^"]*)"/g, (_m, id) => `id="${prefix}${id}"`);
   out = out.replace(/\bid\s*=\s*'([^']*)'/g, (_m, id) => `id='${prefix}${id}'`);
@@ -707,13 +813,61 @@ function parseEmbeddedImageAspectRatio(raw) {
   return { stretch: false, align: vector };
 }
 
+function collectEmbeddedImageTags(source) {
+  const tags = [];
+  let i = 0;
+  while (i < source.length) {
+    const lt = source.indexOf('<', i);
+    if (lt < 0) break;
+    const skipped = skipXmlCommentOrCdata(source, lt);
+    if (skipped !== lt) {
+      if (skipped < 0) break;
+      i = skipped;
+      continue;
+    }
+    if (source[lt + 1] === '?' || source[lt + 1] === '!') {
+      const end = findXmlTagEndIn(source, lt);
+      if (end < 0) break;
+      i = end + 1;
+      continue;
+    }
+    const end = findXmlTagEndIn(source, lt);
+    if (end < 0) break;
+    if (source[lt + 1] === '/') {
+      i = end + 1;
+      continue;
+    }
+    const nameMatch = /^<([^\s/>="']+)/.exec(source.slice(lt));
+    if (!nameMatch) {
+      i = end + 1;
+      continue;
+    }
+    const local = localXmlName(nameMatch[1]);
+    const rawTag = source.slice(lt, end + 1);
+    i = end + 1;
+    if (local === 'image') {
+      let tagEnd = end + 1;
+      if (!/\/\s*>$/.test(rawTag)) {
+        tagEnd = findClosingXmlTag(source, end + 1, 'image');
+        if (tagEnd < 0) continue;
+      }
+      if (tags.length >= MAX_EMBEDDED_RASTER_IMAGES) return null;
+      tags.push({ start: lt, end: tagEnd });
+      i = tagEnd;
+      continue;
+    }
+    if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
+      const close = findClosingXmlTag(source, i, 'style');
+      i = close < 0 ? source.length : close;
+    }
+  }
+  return tags;
+}
+
 export async function vectorizeEmbeddedRasterImages(svg) {
   const source = String(svg);
-  const imageTags = [];
-  for (const match of source.matchAll(/<(?:[A-Za-z_][\w.-]*:)?image\b[^>]*(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?image\s*>)/gi)) {
-    if (imageTags.length >= MAX_EMBEDDED_RASTER_IMAGES) return null;
-    imageTags.push(match);
-  }
+  const imageTags = collectEmbeddedImageTags(source);
+  if (!imageTags) return null;
   if (!imageTags.length) return { svg: source, pathCount: 0 };
   let out = '';
   let outBytes = 0;
@@ -727,7 +881,7 @@ export async function vectorizeEmbeddedRasterImages(svg) {
   let cursor = 0;
   let pathCount = 0;
   for (const match of imageTags) {
-    const tag = match[0];
+    const tag = source.slice(match.start, match.end);
     const attrs = parseEmbeddedImageAttrs(tag);
     for (const name of attrs.keys()) {
       if (EMBEDDED_IMAGE_ATTRS.has(name) || EMBEDDED_IMAGE_IGNORED_ATTRS.has(name)
@@ -779,8 +933,8 @@ export async function vectorizeEmbeddedRasterImages(svg) {
     const opacity = attr('opacity');
     if (opacity != null) extraAttrs.push(` opacity="${xmlEscape(opacity)}"`);
     const replacement = `<g id="${xmlEscape(imageId)}" transform="${xmlEscape(transform.join(' '))}"${extraAttrs.join('')}>${body}</g>`;
-    if (!append(source.slice(cursor, match.index)) || !append(replacement)) return null;
-    cursor = match.index + tag.length;
+    if (!append(source.slice(cursor, match.start)) || !append(replacement)) return null;
+    cursor = match.end;
     pathCount += traced.pathCount;
   }
   if (!append(source.slice(cursor))) return null;
@@ -1090,24 +1244,25 @@ export async function prepareArchiveNodeSvg({
   const wrongDir = join(screenSrc, 'wrong-default-html-export');
   const htmlPath = join(wrongDir, 'index.html');
   const cssPath = join(wrongDir, 'styles.css');
-  if (!existsSync(htmlPath) || !existsSync(cssPath)) {
-    return { svg: null, reason: 'missing wrong-default export' };
-  }
-  const dslPath = join(screenSrc, 'dsl.json');
   let synthesized;
-  try {
-    const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
-    synthesized = await synthesizeSvg({
-      html: readFileSync(htmlPath, 'utf8'),
-      css: readFileSync(cssPath, 'utf8'),
-      nodeId,
-      assetsDir: join(wrongDir, 'assets'),
-      dsl,
-      layoutWidth,
-      layoutHeight,
-    });
-  } catch (error) {
-    synthesized = { svg: null, reason: `synthesis failed: ${error?.message ?? String(error)}` };
+  if (!existsSync(htmlPath) || !existsSync(cssPath)) {
+    synthesized = { svg: null, reason: 'missing wrong-default export' };
+  } else {
+    const dslPath = join(screenSrc, 'dsl.json');
+    try {
+      const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
+      synthesized = await synthesizeSvg({
+        html: readFileSync(htmlPath, 'utf8'),
+        css: readFileSync(cssPath, 'utf8'),
+        nodeId,
+        assetsDir: join(wrongDir, 'assets'),
+        dsl,
+        layoutWidth,
+        layoutHeight,
+      });
+    } catch (error) {
+      synthesized = { svg: null, reason: `synthesis failed: ${error?.message ?? String(error)}` };
+    }
   }
   if (synthesized.svg) return { ...synthesized, traced: false, pngHash };
   if (!pngData) return synthesized;

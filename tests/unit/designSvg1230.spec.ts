@@ -217,6 +217,42 @@ describe('design-svg-1230 synthesizer', () => {
     expect(sliced).toBeNull();
   });
 
+  it('ignores embedded image markup inside XML comments and CDATA', async () => {
+    const comment = '<!-- <image id="tile" width="4" height="4" href="data:image/png;base64,AAAA"/> -->';
+    const cdata = '<![CDATA[<image id="tile" width="4" height="4" href="data:image/png;base64,AAAA"/>]]>';
+    const child = `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">${comment}${cdata}<rect width="4" height="4" fill="rgb(1 2 3)"/></svg>`;
+    const vectorized = await vectorizeEmbeddedRasterImages(child);
+    expect(vectorized).toEqual({ svg: child, pathCount: 0 });
+    const result = await synthesizeSvg({
+      html: '<div class="node-1-2"></div>',
+      css: '.node-1-2 { position: absolute; left: 0px; top: 0px; width: 8px; height: 8px; background-image: url("assets/commented.svg"); background-size: cover; }',
+      nodeId: '1_2',
+      loadAsset: (path: string) => (path === 'assets/commented.svg' ? child : null),
+    });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toMatch(/<!-- <image id="(?:c1-)?tile" width="4" height="4" href="data:image\/png;base64,AAAA"\/> -->/);
+    expect(result.svg).toMatch(/<!\[CDATA\[<image id="(?:c1-)?tile" width="4" height="4" href="data:image\/png;base64,AAAA"\/>\]\]>/);
+    expect(result.svg).toMatch(/<rect[^>]*fill="rgb\(1 2 3\)"/);
+  });
+
+  it('traces PNG data when the wrong-default export files are missing', async () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-svg-1230-'));
+    try {
+      const png = await sharp({
+        create: { width: 3, height: 2, channels: 4, background: { r: 9, g: 8, b: 7, alpha: 1 } },
+      }).png().toBuffer();
+      const prepared = await prepareArchiveNodeSvg({
+        screenSrc: work, nodeId: '7_9', pngData: png,
+      });
+      expect(prepared.svg).toContain('width="3" height="2"');
+      expect(prepared.traced).toBe(true);
+      expect(prepared.traceReason).toBe('missing wrong-default export');
+      expect(prepared.svg).not.toMatch(/data:image|<image\b/i);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('rejects repeated checkerboard embedded rasters beyond count and output caps', async () => {
     const width = 240;
     const height = 240;

@@ -32,6 +32,7 @@ export const ZIP_LIMITS = {
   maxEntryBytes: 128 * 1024 * 1024,
   maxTotalBytes: 512 * 1024 * 1024,
   maxCompressionRatio: 100,
+  maxFilenameBytes: 4 * 1024 * 1024,
 };
 
 export function normalizeEntryPath(entry) {
@@ -873,6 +874,26 @@ function hasEmbeddedDataImage(text) {
   return false;
 }
 
+function hasEmbeddedCssDataImage(css) {
+  for (const url of extractCssUrls(String(css))) {
+    if (hasEmbeddedDataImage(url)) return true;
+  }
+  return false;
+}
+
+function tagHasEmbeddedDataImage(rawTag, nameLength) {
+  const { attrs } = parseTagAttributes(rawTag, nameLength);
+  for (const attr of attrs) {
+    if (attr.rawValue == null) continue;
+    if (attr.name === 'style') {
+      if (hasEmbeddedCssDataImage(attr.rawValue)) return true;
+    } else if (hasEmbeddedDataImage(attr.rawValue)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Detect embedded raster images, including HTML-entity, CSS-escaped, and
 // tab/newline-obfuscated forms, while ignoring comments, CDATA, and text.
 export function findEmbeddedRasterSvg(svg) {
@@ -917,14 +938,14 @@ export function findEmbeddedRasterSvg(svg) {
       return local === 'feimage' ? '<feImage>' : '<image>';
     }
     const rawTag = s.slice(lt, end + 1);
-    if (hasEmbeddedDataImage(rawTag)) return 'data:image';
+    if (tagHasEmbeddedDataImage(rawTag, nameMatch[0].length)) return 'data:image';
     i = end + 1;
     if (local === 'style' && !/\/\s*>$/.test(rawTag)) {
       const closeRe = /<\/(?:[^\s/>="']*:)?style(?=[\s/>])[^>]*>/i;
       const rest = s.slice(i);
       const close = closeRe.exec(rest);
       const content = close ? rest.slice(0, close.index) : rest;
-      if (hasEmbeddedDataImage(content)) return 'data:image';
+      if (hasEmbeddedCssDataImage(content)) return 'data:image';
       i = close ? i + close.index + close[0].length : s.length;
     }
   }
@@ -1920,15 +1941,58 @@ export function listArchiveEntries(zipPath) {
     throw new Error(`archive exceeds size limit: ${archiveBytes} bytes`);
   }
   const py = [
-    'import json, sys, zipfile',
+    'import json, struct, sys, zipfile',
+    'path = sys.argv[1]',
     'limit = int(sys.argv[2])',
-    'with zipfile.ZipFile(sys.argv[1]) as z:',
+    'name_limit = int(sys.argv[3])',
+    'with open(path, "rb") as f:',
+    '    f.seek(0, 2)',
+    '    size = f.tell()',
+    '    tail_len = min(size, 22 + 65535)',
+    '    f.seek(size - tail_len)',
+    '    tail = f.read(tail_len)',
+    '    eocd_rel = -1',
+    '    search_end = len(tail)',
+    '    while search_end >= 0:',
+    '        found = tail.rfind(b"PK\\x05\\x06", 0, search_end)',
+    '        if found < 0 or len(tail) - found < 22:',
+    '            break',
+    '        comment_len = struct.unpack_from("<H", tail, found + 20)[0]',
+    '        if found + 22 + comment_len == len(tail):',
+    '            eocd_rel = found',
+    '            break',
+    '        search_end = found',
+    '    if eocd_rel >= 0:',
+    '        eocd = tail[eocd_rel:eocd_rel + 22]',
+    '        total = struct.unpack_from("<H", eocd, 10)[0]',
+    '        if total == 0xffff:',
+    '            total = limit + 1',
+    '            if eocd_rel >= 20:',
+    '                loc = tail[eocd_rel - 20:eocd_rel]',
+    '                if loc[:4] == b"PK\\x06\\x07":',
+    '                    zoff = struct.unpack_from("<Q", loc, 8)[0]',
+    '                    f.seek(zoff)',
+    '                    z64 = f.read(40)',
+    '                    if len(z64) >= 40 and z64[:4] == b"PK\\x06\\x06":',
+    '                        total = struct.unpack_from("<Q", z64, 32)[0]',
+    '        if total > limit:',
+    '            raise SystemExit(f"archive has more than {limit} entries")',
+    'with zipfile.ZipFile(path) as z:',
     '    infos = z.infolist()',
     '    if len(infos) > limit:',
     '        raise SystemExit(f"archive has more than {limit} entries")',
-    '    print(json.dumps([{"name": i.filename, "file_size": i.file_size, "compress_size": i.compress_size} for i in infos]))',
+    '    filename_bytes = 0',
+    '    entries = []',
+    '    for i in infos:',
+    '        filename_bytes += len(i.filename.encode("utf-8", "replace"))',
+    '        if filename_bytes > name_limit:',
+    '            raise SystemExit("archive exceeds filename byte limit")',
+    '        entries.append({"name": i.filename, "file_size": i.file_size, "compress_size": i.compress_size})',
+    '    print(json.dumps(entries))',
   ].join('\n');
-  const raw = execFileSync('python3', ['-c', py, zipPath, String(ZIP_LIMITS.maxEntries)], {
+  const raw = execFileSync('python3', [
+    '-c', py, zipPath, String(ZIP_LIMITS.maxEntries), String(ZIP_LIMITS.maxFilenameBytes),
+  ], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -2583,9 +2647,11 @@ export function assertSafeRoots({
 export function commitOutput(stagingRoot, outRoot, { indexPath = null, ops } = {}) {
   const exists = ops?.existsSync ?? existsSync;
   const write = ops?.writeFileSync ?? writeFileSync;
-  const indexPlan = indexPath && exists(indexPath)
-    ? buildDesignIndexUpdate(stagingRoot, indexPath, ops)
-    : null;
+  let indexPlan = null;
+  if (indexPath) {
+    if (!exists(indexPath)) throw new Error('DESIGN_INDEX.md missing');
+    indexPlan = buildDesignIndexUpdate(stagingRoot, indexPath, ops);
+  }
   installOutput(stagingRoot, outRoot, ops, () => {
     if (!indexPlan?.changed) return;
     try {

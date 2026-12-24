@@ -109,6 +109,83 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   execFileSync('python3', ['-c', py, zipPath, payload]);
 }
 
+function writeManyDirsZip64(zipPath: string, count: number): void {
+  const names: Buffer[] = [];
+  let localSize = 0;
+  let centralSize = 0;
+  for (let i = 0; i < count; i++) {
+    const name = Buffer.from(`d${i}/`, 'ascii');
+    names.push(name);
+    localSize += 30 + name.length;
+    centralSize += 46 + name.length;
+  }
+  const zip64Offset = localSize + centralSize;
+  const buf = Buffer.alloc(zip64Offset + 56 + 20 + 22);
+  let offset = 0;
+  for (const name of names) {
+    buf.writeUInt32LE(0x04034b50, offset); offset += 4;
+    buf.writeUInt16LE(45, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt16LE(name.length, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    name.copy(buf, offset); offset += name.length;
+  }
+  if (offset !== localSize) throw new Error('bad local directory size');
+  let localOffset = 0;
+  for (const name of names) {
+    buf.writeUInt32LE(0x02014b50, offset); offset += 4;
+    buf.writeUInt16LE(45, offset); offset += 2;
+    buf.writeUInt16LE(45, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt16LE(name.length, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt16LE(0, offset); offset += 2;
+    buf.writeUInt32LE(0, offset); offset += 4;
+    buf.writeUInt32LE(localOffset, offset); offset += 4;
+    name.copy(buf, offset); offset += name.length;
+    localOffset += 30 + name.length;
+  }
+  if (offset !== zip64Offset) throw new Error('bad central directory size');
+  buf.writeUInt32LE(0x06064b50, offset); offset += 4;
+  buf.writeBigUInt64LE(44n, offset); offset += 8;
+  buf.writeUInt16LE(45, offset); offset += 2;
+  buf.writeUInt16LE(45, offset); offset += 2;
+  buf.writeUInt32LE(0, offset); offset += 4;
+  buf.writeUInt32LE(0, offset); offset += 4;
+  buf.writeBigUInt64LE(BigInt(count), offset); offset += 8;
+  buf.writeBigUInt64LE(BigInt(count), offset); offset += 8;
+  buf.writeBigUInt64LE(BigInt(centralSize), offset); offset += 8;
+  buf.writeBigUInt64LE(BigInt(localSize), offset); offset += 8;
+  buf.writeUInt32LE(0x07064b50, offset); offset += 4;
+  buf.writeUInt32LE(0, offset); offset += 4;
+  buf.writeBigUInt64LE(BigInt(zip64Offset), offset); offset += 8;
+  buf.writeUInt32LE(1, offset); offset += 4;
+  buf.writeUInt32LE(0x06054b50, offset); offset += 4;
+  buf.writeUInt16LE(0, offset); offset += 2;
+  buf.writeUInt16LE(0, offset); offset += 2;
+  buf.writeUInt16LE(0xffff, offset); offset += 2;
+  buf.writeUInt16LE(0xffff, offset); offset += 2;
+  buf.writeUInt32LE(0xffffffff, offset); offset += 4;
+  buf.writeUInt32LE(0xffffffff, offset); offset += 4;
+  buf.writeUInt16LE(0, offset); offset += 2;
+  if (offset !== buf.length) throw new Error('bad zip64 tail size');
+  writeFileSync(zipPath, buf);
+}
+
 function buildBatch(
   files: Record<string, Buffer | string>,
   options: { dirs?: string[]; symlinks?: Record<string, string> } = {},
@@ -1510,6 +1587,56 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     }
   });
 
+  it('rejects high-count ZIP64 archives before parsing with bounded memory and time', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    try {
+      const many = join(work, 'many-zip64.zip');
+      writeManyDirsZip64(many, 200_000);
+      expect(statSync(many).size).toBeLessThan(ZIP_LIMITS.maxArchiveBytes);
+      const probe = join(work, 'probe.mjs');
+      const scriptUrl = pathToFileURL(resolve(process.cwd(), 'scripts/design-import-1230.mjs')).href;
+      writeFileSync(probe, `import { listArchiveEntries } from ${JSON.stringify(scriptUrl)};
+try {
+  listArchiveEntries(process.argv[2]);
+  process.exit(2);
+} catch (error) {
+  process.stdout.write(error?.message ?? String(error));
+}
+`);
+      const py = `import resource, subprocess, sys, time
+start = time.monotonic()
+p = subprocess.run(sys.argv[1:], capture_output=True, text=True)
+ms = int((time.monotonic() - start) * 1000)
+rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+print(f"{p.returncode}|{ms}|{rss}|{(p.stdout + p.stderr).strip()}")
+`;
+      const raw = execFileSync('python3', ['-c', py, process.execPath, probe, many], { encoding: 'utf8' });
+      const [code, ms, rss, message] = raw.trim().split('|');
+      expect(code).toBe('0');
+      expect(message).toMatch(/more than 10000 entries/);
+      expect(Number(ms)).toBeLessThan(2000);
+      expect(Number(rss)).toBeLessThan(80 * 1024);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('rejects archives exceeding the total filename byte budget', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    try {
+      const manyNames = join(work, 'many-names.zip');
+      const py = `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for i in range(70):
+        z.writestr("a" * 65000 + str(i), b"")
+`;
+      execFileSync('python3', ['-c', py, manyNames]);
+      expect(() => listArchiveEntries(manyNames)).toThrow(/filename byte limit/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a zip with zero screen directories without replacing existing output', () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
@@ -1604,7 +1731,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
   });
 
   it('accepts shared archive SVGs whose raster-like markup is commented or text', () => {
-    const commented = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!-- <image href="data:image/png;base64,AAAA"/> --><!-- &lt;image&gt; --><![CDATA[<feImage href="data:image/png;base64,AAAA"/>]]><text>&lt;image&gt;</text></svg>';
+    const commented = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!-- <image href="data:image/png;base64,AAAA"/> --><!-- &lt;image&gt; --><![CDATA[<feImage href="data:image/png;base64,AAAA"/>]]><style>/* data:image/png;base64,AAAA */</style><text>&lt;image&gt;</text></svg>';
     for (const svgText of [
       '<svg><!-- <image href="data:image/png;base64,AAAA"/> --></svg>',
       '<svg><!-- &lt;image&gt; --></svg>',
@@ -1615,6 +1742,9 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
       expect(findEmbeddedRasterSvg(svgText)).toBeNull();
     }
     expect(findEmbeddedRasterSvg('<svg style="fill:url(data:im&#9;age/png;base64,AAAA)"/></svg>')).toBe('data:image');
+    expect(findEmbeddedRasterSvg('<svg><style>/* data:image/png;base64,AAAA */</style></svg>')).toBeNull();
+    expect(findEmbeddedRasterSvg('<svg><style>.x{content:"data:image/png;base64,AAAA"}</style></svg>')).toBeNull();
+    expect(findEmbeddedRasterSvg('<svg><style>.x{background:url(data:image/png;base64,AAAA)}</style></svg>')).toBe('data:image');
 
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
@@ -2030,6 +2160,27 @@ content-hash shared assets)
     }
   });
 
+  it('rejects a missing DESIGN_INDEX before installing output', () => {
+    const work = mkdtempSync(join(tmpdir(), 'design-index-missing-file-'));
+    try {
+      const staging = join(work, 'staging');
+      const screenDir = join(staging, 'Screen1');
+      mkdirSync(screenDir, { recursive: true });
+      writeFileSync(join(screenDir, 'index.html'), '<!DOCTYPE html><html><body></body></html>');
+      writeFileSync(join(screenDir, 'arkUIDSL.json'), '{}');
+      writeFileSync(join(screenDir, 'screenshot.png'), verifyPng(10, 10));
+      const out = join(work, 'out');
+      mkdirSync(out, { recursive: true });
+      writeFileSync(join(out, 'old.txt'), 'old output');
+      const indexPath = join(work, 'DESIGN_INDEX.md');
+      expect(() => commitOutput(staging, out, { indexPath })).toThrow('DESIGN_INDEX.md missing');
+      expect(readFileSync(join(out, 'old.txt'), 'utf8')).toBe('old output');
+      expect(existsSync(join(out, 'Screen1'))).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a renamed screen without a DESIGN_INDEX row before installing', () => {
     const work = mkdtempSync(join(tmpdir(), 'design-index-missing-row-'));
     try {
@@ -2178,7 +2329,14 @@ content-hash shared assets)
   });
 
   it('keeps generated 1230 shared SVG assets free of embedded rasters', () => {
-    const dir = resolve(process.cwd(), 'docs/ui/source/1230/_shared/assets');
+    const root = resolve(process.cwd(), 'docs/ui/source/1230');
+    const screenDirs = readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== '_shared')
+      .map((entry) => entry.name);
+    expect(screenDirs).toHaveLength(33);
+    const dir = join(root, '_shared/assets');
+    expect(readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.png')).sort())
+      .toEqual(['972499a83523.png', 'cad730025d4a.png']);
     const offenders = readdirSync(dir)
       .filter((name) => name.toLowerCase().endsWith('.svg'))
       .filter((name) => findEmbeddedRasterSvg(readFileSync(join(dir, name), 'utf8')));
