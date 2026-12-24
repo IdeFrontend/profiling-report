@@ -712,6 +712,10 @@ function hasInvalidXmlAmpersands(value) {
   return false;
 }
 
+function hasInvalidXmlText(value) {
+  return value.includes(']]>') || hasInvalidXmlAmpersands(value);
+}
+
 function parseSvgTagAttributes(rawTag, start) {
   const attrs = [];
   const seenNames = new Set();
@@ -749,7 +753,11 @@ function hasForbiddenChildSvgMarkup(svg) {
   let i = 0;
   while (i < s.length) {
     const lt = s.indexOf('<', i);
-    if (lt < 0) break;
+    if (lt < 0) {
+      if (hasInvalidXmlText(s.slice(i))) return true;
+      break;
+    }
+    if (hasInvalidXmlText(s.slice(i, lt))) return true;
     const skipped = skipXmlCommentOrCdata(s, lt);
     if (skipped !== lt) {
       if (skipped < 0) return true;
@@ -1623,12 +1631,10 @@ export async function synthesizeSvg({
           const match = /^\s*(\d+(?:\.\d+)?|\.\d+)(?:px)?\s*$/i.exec(value);
           if (!match) return null;
           const number = Number(match[1]);
-          return Number.isFinite(number) ? String(number) : null;
+          return Number.isFinite(number) && number > 0 ? String(number) : null;
         };
-        const widthRaw = rootAttrValues.get('width');
-        const heightRaw = rootAttrValues.get('height');
-        const widthNumber = widthRaw == null ? '0' : parseDimension(widthRaw);
-        const heightNumber = heightRaw == null ? '0' : parseDimension(heightRaw);
+        const widthNumber = parseDimension(rootAttrValues.get('width'));
+        const heightNumber = parseDimension(rootAttrValues.get('height'));
         if (widthNumber == null || heightNumber == null) {
           fail.error = `raster or active child svg: ${image.path}`;
           return '';
