@@ -158,12 +158,14 @@ describe('design-svg-1230 synthesizer', () => {
     try {
       writeFileSync(
         join(work, 'alias.svg'),
-        `<svg xmlns="http://www.w3.org/2000/svg" stroke-width="3" width='10' height='20' viewBox="0 0 10 20"><rect stroke-width="4"/></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" data-note=" width='1' height='2' preserveAspectRatio='xMinYMin slice'" preserveAspectRatio="xMidYMid meet" stroke-width="3" width='10' height='20' viewBox="0 0 10 20"><rect stroke-width="4"/></svg>`,
       );
       aliases[hash] = { archivePath: 'alias.svg', layoutWidth: 244, layoutHeight: 184 };
       const result = aliasArchiveSvg({ archiveDir: work, pngData });
+      expect(result?.svg).toContain(`data-note=" width='1' height='2' preserveAspectRatio='xMinYMin slice'"`);
       expect(result?.svg).toContain(`stroke-width="3" width='244' height='184' viewBox="0 0 10 20"`);
       expect(result?.svg).toContain('preserveAspectRatio="none"');
+      expect(result?.svg).not.toContain('xMidYMid meet');
       expect(result?.svg).toContain('<rect stroke-width="4"/>');
     } finally {
       delete aliases[hash];

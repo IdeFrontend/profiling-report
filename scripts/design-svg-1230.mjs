@@ -1891,19 +1891,81 @@ export function aliasArchiveSvg({ archiveDir, pngData }) {
   let svg = readFileSync(file, 'utf8');
   // Keep the layout box (PNG size) while reusing the archive vector viewBox.
   if (alias.layoutWidth && alias.layoutHeight) {
-    svg = svg.replace(/<svg\b([^>]*)>/, (_m, attrs) => {
-      let next = attrs;
-      const setAttr = (name, value) => {
-        const re = new RegExp(`(^|\\s)${name}\\s*=\\s*(["'])[^"']*\\2`);
-        return re.test(next)
-          ? next.replace(re, (_match, lead, quote) => `${lead}${name}=${quote}${value}${quote}`)
-          : `${next} ${name}="${value}"`;
-      };
-      next = setAttr('width', alias.layoutWidth);
-      next = setAttr('height', alias.layoutHeight);
-      if (!/(^|\s)preserveAspectRatio\s*=/.test(next)) next += ' preserveAspectRatio="none"';
-      return `<svg${next}>`;
-    });
+    const start = svg.search(/<svg\b/);
+    if (start >= 0) {
+      let end = -1;
+      let quote = null;
+      for (let i = start + 4; i < svg.length; i++) {
+        const ch = svg[i];
+        if (quote) {
+          if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === '>') {
+          end = i;
+          break;
+        }
+      }
+      if (end >= 0) {
+        const attrsText = svg.slice(start + 4, end);
+        const targets = new Map([
+          ['width', String(alias.layoutWidth)],
+          ['height', String(alias.layoutHeight)],
+          ['preserveAspectRatio', 'none'],
+        ]);
+        const present = new Set();
+        const edits = [];
+        let i = 0;
+        while (i < attrsText.length) {
+          while (i < attrsText.length && /\s/.test(attrsText[i])) i++;
+          if (i >= attrsText.length) break;
+          const nameStart = i;
+          while (i < attrsText.length && !/[\s=/>]/.test(attrsText[i])) i++;
+          const name = attrsText.slice(nameStart, i);
+          if (!name) {
+            i++;
+            continue;
+          }
+          let j = i;
+          while (j < attrsText.length && /\s/.test(attrsText[j])) j++;
+          if (attrsText[j] !== '=') {
+            i = j;
+            continue;
+          }
+          j++;
+          while (j < attrsText.length && /\s/.test(attrsText[j])) j++;
+          const attrQuote = attrsText[j];
+          if (attrQuote === '"' || attrQuote === "'") {
+            const valueStart = j + 1;
+            const close = attrsText.indexOf(attrQuote, valueStart);
+            if (close < 0) break;
+            if (targets.has(name)) {
+              present.add(name);
+              edits.push({ start: valueStart, end: close, value: targets.get(name) });
+            }
+            i = close + 1;
+          } else {
+            const valueStart = j;
+            while (j < attrsText.length && !/[\s>]/.test(attrsText[j])) j++;
+            if (targets.has(name)) {
+              present.add(name);
+              edits.push({ start: valueStart, end: j, value: targets.get(name) });
+            }
+            i = j;
+          }
+        }
+        for (const [name, value] of targets) {
+          if (!present.has(name)) {
+            edits.push({ start: attrsText.length, end: attrsText.length, value: `${attrsText.length ? ' ' : ''}${name}="${value}"` });
+          }
+        }
+        let nextAttrs = attrsText;
+        for (const edit of edits.sort((a, b) => b.start - a.start)) {
+          nextAttrs = nextAttrs.slice(0, edit.start) + edit.value + nextAttrs.slice(edit.end);
+        }
+        svg = svg.slice(0, start) + `<svg${nextAttrs}>` + svg.slice(end + 1);
+      }
+    }
   }
   return { svg, reason: null };
 }
