@@ -205,6 +205,37 @@ describe('design-import-1230 helpers', () => {
     ]);
   });
 
+  it('rewrites entity-encoded class arbitrary CSS URLs', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<div class="&#91;background-image:url(&#39;assets/x.png&#39;)&#93;"></div>`;
+    expect(extractHtmlRefs(html).map((ref) => ref.ref)).toEqual(['assets/x.png']);
+    const out = rewriteAssetRefs(html, 'x.png', target);
+    expect(out).not.toContain('assets/x.png');
+    expect(out).toContain(`&#91;background-image:url(&#39;${target}&#39;)&#93;`);
+  });
+
+  it('rewrites and extracts utility arbitrary class values with CSS URLs', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<div class="bg-[url(assets/x.png)] hover:bg-[url(assets/x.png)] before:content-[url(assets/x.png)]"></div>`;
+    const out = rewriteAssetRefs(html, 'x.png', target);
+    expect(out).not.toContain('assets/x.png');
+    expect(out.split(target)).toHaveLength(4);
+    expect(extractHtmlRefs(html).map((ref) => [ref.kind, ref.ref])).toEqual([
+      ['div class url', 'assets/x.png'],
+      ['div class url', 'assets/x.png'],
+      ['div class url', 'assets/x.png'],
+    ]);
+  });
+
+  it('recognizes CSS function escapes in class arbitrary properties', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = String.raw`<div class="[content:u\72 l(assets/x.png)]"></div>`;
+    expect(extractHtmlRefs(html).map((ref) => ref.ref)).toEqual(['assets/x.png']);
+    const out = rewriteAssetRefs(html, 'x.png', target);
+    expect(out).not.toContain('assets/x.png');
+    expect(out).toContain(`[content:url(${target})]`);
+  });
+
   it('normalizes CSS-escaped function names in style attributes', () => {
     const target = '../_shared/assets/111111111111.png';
     const html = String.raw`<div style="background:u\72 l(assets/a.png)"></div>
@@ -761,6 +792,40 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('imports entity-encoded class arbitrary background-image assets', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const asset = verifyPng(24, 24);
+      const assetName = sharedAssetName(asset, 'png');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: `<!DOCTYPE html><html><body><div class="&#91;background-image:url(&#39;assets/encoded.png&#39;)&#93;"></div></body></html>`,
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/encoded.png', data: asset },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      expect(html).not.toContain('assets/encoded.png');
+      expect(html).toContain(assetName);
+      expect(existsSync(join(out, '_shared/assets', assetName))).toBe(true);
+      const checked = verifyBatchStatic(out).results.get('Screen1')!;
+      expect(checked.errors).toEqual([]);
+      expect(checked.missing).toBe(0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('minifies newline whitespace between tags and keeps inline text spaces', () => {
     const input = '<div>\n  <span> </span>\n  <i>x</i>\n</div>';
     expect(minifyHtmlBetweenTags(input)).toBe('<div><span> </span><i>x</i></div>');
@@ -881,7 +946,7 @@ xmlns:s="http://www.w3.org/2000/svg">
 
   it('sanitizes active and remote CSS URLs inside class arbitrary properties', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
-<div class="[background-image:url(javascript:alert(1))] [background-image:url(&#39;https://cdn.example/x.png&#39;)] p-4"></div>
+<div class="[background-image:url(javascript:alert(1))] [background-image:url(&#39;https://cdn.example/x.png&#39;)] bg-[url(javascript:alert(2))] p-4"></div>
 </body></html>`, {
       fonts: new Map(),
       missingFonts: new Set(),
@@ -890,6 +955,7 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(out).not.toContain('javascript:');
     expect(out).not.toContain('cdn.example');
     expect(out).toContain('background-image:none');
+    expect(out).toContain('bg-[none]');
     expect(out).toContain('p-4');
   });
 
@@ -1393,6 +1459,38 @@ describe('design-verify-1230', () => {
       const r = res.results.get('Screen1')!;
       expect(r.missing).toBe(1);
       expect(r.errors.join('\n')).toContain('missing.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('extracts and verifies utility arbitrary class values and CSS escapes', () => {
+    const utility = extractHtmlRefs('<div class="bg-[url(../_shared/assets/a.png)] hover:bg-[url(../_shared/assets/b.png)] before:content-[url(../_shared/assets/c.png)]"></div>');
+    expect(utility.map((ref) => [ref.kind, ref.ref])).toEqual([
+      ['div class url', '../_shared/assets/a.png'],
+      ['div class url', '../_shared/assets/b.png'],
+      ['div class url', '../_shared/assets/c.png'],
+    ]);
+    const escaped = String.raw`<div class="[content:u\72 l(../_shared/assets/escaped.png)]"></div>`;
+    expect(extractHtmlRefs(escaped).map((ref) => [ref.kind, ref.ref])).toEqual([
+      ['div class url', '../_shared/assets/escaped.png'],
+    ]);
+    expect(findActiveHtmlContent('<div class="bg-[url(javascript:alert(1))]"></div>')).toHaveLength(1);
+    expect(findActiveHtmlContent(String.raw`<div class="[content:u\72 l(javascript:alert(1))]"></div>`)).toHaveLength(1);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body><div class="bg-[url(../_shared/assets/util.png)] hover:bg-[url(../_shared/assets/missing.png)] before:content-[url(../_shared/assets/util2.png)] [content:u\\72 l(../_shared/assets/escaped-missing.png)]"></div></body></html>',
+      'Screen1/arkUIDSL.json': '{}',
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      '_shared/assets/util.png': verifyPng(2, 2),
+      '_shared/assets/util2.png': verifyPng(3, 3),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const r = res.results.get('Screen1')!;
+      expect(r.refs).toBe(4);
+      expect(r.missing).toBe(2);
+      expect(r.errors.join('\n')).toContain('missing.png');
+      expect(r.errors.join('\n')).toContain('escaped-missing.png');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

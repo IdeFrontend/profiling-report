@@ -23,6 +23,10 @@ export function isCssValueKey(key) {
   return CSS_VALUE_KEY_SET.has(name);
 }
 
+function hasCssValueFunction(value) {
+  return CLASS_CSS_VALUE_RE.test(normalizeCssFunctionNames(value));
+}
+
 function classCssRanges(value) {
   const text = String(value);
   const ranges = [];
@@ -55,14 +59,14 @@ function classCssRanges(value) {
     }
     if (end < 0) break;
     const token = text.slice(open, end + 1);
-    const colon = token.indexOf(':');
-    if (colon > 1 && colon < token.length - 1) {
-      const property = token.slice(1, colon).trim();
-      const cssValue = token.slice(colon + 1, -1);
-      if (CLASS_CSS_PROPERTY_RE.test(property)
-        && (isCssValueKey(property) || CLASS_CSS_VALUE_RE.test(cssValue))) {
-        ranges.push({ start: open, end: end + 1 });
-      }
+    const inner = token.slice(1, -1);
+    const colon = inner.indexOf(':');
+    const property = colon > 0 ? inner.slice(0, colon).trim() : '';
+    const isProperty = colon > 0 && colon < inner.length - 1
+      && CLASS_CSS_PROPERTY_RE.test(property)
+      && (isCssValueKey(property) || hasCssValueFunction(inner.slice(colon + 1)));
+    if (isProperty || hasCssValueFunction(inner)) {
+      ranges.push({ start: open, end: end + 1 });
     }
     i = end + 1;
   }
@@ -743,6 +747,26 @@ function maskProtectedMarkup(text, { protectStyle = false } = {}) {
   };
 }
 
+function decodeHtmlWithOffsets(raw) {
+  const s = String(raw);
+  let decoded = '';
+  const starts = [];
+  const ends = [];
+  let i = 0;
+  while (i < s.length) {
+    const entity = entityDecodeAt(s, i);
+    const piece = entity ? entity.decoded : s[i];
+    const rawEnd = entity ? i + entity.raw.length : i + 1;
+    for (let k = 0; k < piece.length; k++) {
+      starts.push(i);
+      ends.push(rawEnd);
+    }
+    decoded += piece;
+    i = rawEnd;
+  }
+  return { decoded, starts, ends };
+}
+
 function styleAttrRanges(tag) {
   const ranges = [];
   const s = String(tag);
@@ -773,10 +797,14 @@ function styleAttrRanges(tag) {
       }
     }
     if (valueStart >= 0) {
-      for (const range of getCssValueRanges(attrName, s.slice(valueStart, valueEnd))) {
+      const { decoded, starts, ends } = decodeHtmlWithOffsets(s.slice(valueStart, valueEnd));
+      for (const range of getCssValueRanges(attrName, decoded)) {
+        const start = starts[range.start];
+        const end = ends[range.end - 1];
+        if (start == null || end == null) continue;
         ranges.push({
-          valueStart: valueStart + range.start,
-          valueEnd: valueStart + range.end,
+          valueStart: valueStart + start,
+          valueEnd: valueStart + end,
         });
       }
     }

@@ -77,8 +77,9 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
 2. Every local HTML and `arkUIDSL.json` reference resolves to an existing file inside the
    batch. Checked references include `src`, `href`, `poster`, `data`, `xlink:href`,
    `background`, `action`, `formaction`, `ping`, `srcset`/`imagesrcset` (data-URI commas
-   preserved), CSS `url()`, `image-set()`, and `image()` in any attribute (including `style`
-   and `class`), `<style>` `url()`/`@import`, and JSON `src`/`ping`/`srcset`/`imagesrcset`
+   preserved), CSS `url()`, `image-set()`, and `image()` in CSS value attributes (including
+   `style`) and recognized Tailwind arbitrary CSS properties/values in `class`, `<style>`
+   `url()`/`@import`, and JSON `src`/`ping`/`srcset`/`imagesrcset`
    lists and CSS `url()` values. References escaping the batch or traversing symlinks are
    rejected.
 3. No external `http`, `https`, `file`, `ftp`, `ws`, `wss`, other `scheme://` URLs, or
