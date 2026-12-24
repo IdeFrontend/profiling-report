@@ -1318,6 +1318,39 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('rejects PNG bytes stored under non-PNG extensions', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    for (const ext of ['jpg', 'gif', 'webp']) {
+      const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+      const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+      try {
+        const zipPath = join(work, 'fixture.zip');
+        writeZip(zipPath, [
+          {
+            name: 'Screen1/octo-mcp-html-export/index.html',
+            data: `<!DOCTYPE html><html><body><img src="assets/photo.${ext}"></body></html>`,
+          },
+          { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+          { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+          { name: `Screen1/assets/photo.${ext}`, data: png(20, 20) },
+        ]);
+        const out = join(work, 'out');
+        let errorOutput = '';
+        try {
+          execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+        } catch (err) {
+          const e = err as { stderr?: Buffer; stdout?: Buffer };
+          errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+        }
+        expect(errorOutput).toMatch(/cannot vectorize PNG asset: not an explicit full-UI PNG exception/);
+        expect(existsSync(out)).toBe(false);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+        rmSync(temp, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('strips active HTML content, remote script/link tags, and non-local URLs', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><head>
 <script src="https://cdn.example/tailwindcss/index.js"></script>

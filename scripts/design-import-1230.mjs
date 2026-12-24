@@ -2865,6 +2865,9 @@ async function main() {
       const name = sharedAssetName(output, ext);
       const fullHash = createHash('sha1').update(output).digest('hex');
       const prefix = name.split('.')[0];
+      if (ext === 'png' && !PNG_EXCEPTION_HASHES.has(prefix)) {
+        throw new Error('cannot vectorize PNG asset: not an explicit full-UI PNG exception');
+      }
       if (prefixOwner.has(prefix) && prefixOwner.get(prefix) !== fullHash) {
         throw new Error(`12-hex asset hash collision: ${name}`);
       }
