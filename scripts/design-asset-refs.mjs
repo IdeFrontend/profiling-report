@@ -8,6 +8,11 @@ import { decodeHTML } from 'entities';
 
 const URL_ATTRS = 'src|href|poster|data|xlink:href|background|action|formaction|ping|srcset|imagesrcset';
 const URL_ATTR_SET = new Set(URL_ATTRS.split('|'));
+const CSS_VALUE_ATTR_SET = new Set([
+  'style', 'fill', 'stroke', 'filter', 'clip-path', 'mask', 'marker-start', 'marker-mid',
+  'marker-end', 'cursor', 'background', 'background-image', 'list-style-image',
+  'border-image', 'mask-image', 'shape-outside',
+]);
 
 function stripQuotes(value) {
   const m = /^(['"])([\s\S]*)\1$/.exec(value);
@@ -668,6 +673,142 @@ function maskProtectedMarkup(text, { protectStyle = false } = {}) {
   };
 }
 
+function styleAttrRanges(tag) {
+  const ranges = [];
+  const s = String(tag);
+  let i = 1;
+  while (i < s.length && !/[\s/>]/.test(s[i])) i++;
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length || s[i] === '>' || s[i] === '/') break;
+    const attrStart = i;
+    while (i < s.length && !/[\s=/>]/.test(s[i])) i++;
+    const attrName = s.slice(attrStart, i).toLowerCase();
+    while (i < s.length && /\s/.test(s[i])) i++;
+    let valueStart = -1;
+    let valueEnd = -1;
+    if (s[i] === '=') {
+      i++;
+      while (i < s.length && /\s/.test(s[i])) i++;
+      if (s[i] === '"' || s[i] === "'") {
+        const quote = s[i++];
+        valueStart = i;
+        let candidate = i;
+        while (candidate < s.length) {
+          if (s[candidate] === quote) {
+            const nextCh = s[candidate + 1] ?? '';
+            if (candidate === s.length - 1 || nextCh === '>' || nextCh === '/'
+              || /\s/.test(nextCh)) break;
+          }
+          candidate++;
+        }
+        valueEnd = candidate;
+        i = candidate < s.length && s[candidate] === quote ? candidate + 1 : candidate;
+      } else {
+        valueStart = i;
+        while (i < s.length && !/[\s>]/.test(s[i])) i++;
+        valueEnd = i;
+      }
+    }
+    if (CSS_VALUE_ATTR_SET.has(attrName) && valueStart >= 0) ranges.push({ valueStart, valueEnd });
+  }
+  return ranges;
+}
+
+function maskCssHtmlContexts(text) {
+  const s = String(text);
+  const saved = [];
+  let sentinel = '\uE000';
+  while (s.includes(sentinel)) sentinel += '\uE000';
+  const protect = (part) => {
+    if (!part) return '';
+    const token = `${sentinel}${saved.length}\uE001`;
+    saved.push(part);
+    return token;
+  };
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += protect(s.slice(i));
+      break;
+    }
+    if (lt > i) out += protect(s.slice(i, lt));
+    if (s.startsWith('<!--', lt)) {
+      const end = findHtmlCommentEnd(s, lt);
+      const stop = end < 0 ? s.length : end;
+      out += protect(s.slice(lt, stop));
+      i = stop;
+      continue;
+    }
+    if (!/^<[A-Za-z!/?]/.test(s.slice(lt, lt + 2))) {
+      out += protect('<');
+      i = lt + 1;
+      continue;
+    }
+    const end = findHtmlTagEnd(s, lt);
+    if (end < 0) {
+      out += protect(s.slice(lt));
+      break;
+    }
+    const tag = s.slice(lt, end + 1);
+    const nameMatch = /^<\s*\/?\s*([A-Za-z][\w:.-]*)/.exec(tag);
+    const local = nameMatch ? nameMatch[1].toLowerCase().replace(/^.*:/, '') : '';
+    const isClosing = /^<\//.test(tag);
+    if (local === 'style') {
+      out += protect(tag);
+      i = end + 1;
+      if (isClosing || /\/\s*>$/.test(tag)) continue;
+      const rest = s.slice(i);
+      const close = /<\/style(?=[\s/>])[^>]*>/i.exec(rest);
+      if (!close) {
+        out += rest;
+        break;
+      }
+      out += rest.slice(0, close.index);
+      out += protect(close[0]);
+      i += close.index + close[0].length;
+      continue;
+    }
+    if (['script', 'textarea', 'title', 'xmp'].includes(local)) {
+      out += protect(tag);
+      i = end + 1;
+      if (isClosing || /\/\s*>$/.test(tag)) continue;
+      const rest = s.slice(i);
+      const close = new RegExp(`</${local}(?=[\\s/>])[^>]*>`, 'i').exec(rest);
+      if (!close) {
+        out += protect(rest);
+        break;
+      }
+      out += protect(rest.slice(0, close.index));
+      out += protect(close[0]);
+      i += close.index + close[0].length;
+      continue;
+    }
+    const ranges = styleAttrRanges(tag);
+    if (!ranges.length) {
+      out += protect(tag);
+    } else {
+      let pos = 0;
+      for (const range of ranges) {
+        out += protect(tag.slice(pos, range.valueStart));
+        out += tag.slice(range.valueStart, range.valueEnd);
+        pos = range.valueEnd;
+      }
+      out += protect(tag.slice(pos));
+    }
+    i = end + 1;
+  }
+  return {
+    text: out,
+    restore: (result) => result.replace(
+      new RegExp(`${sentinel}(\\d+)\\uE001`, 'g'),
+      (_m, n) => saved[Number(n)] ?? '',
+    ),
+  };
+}
+
 function rewriteTagAttributes(tag, attrPattern, replacer) {
   const s = String(tag);
   let out = '';
@@ -732,17 +873,27 @@ export function rewriteAssetRefs(text, name, target) {
   const source = `assets/${name}`;
   const input = String(text);
   const isJsonInput = /^\s*[{[]/.test(input);
-  const protectedMarkup = maskProtectedMarkup(input);
-  let out = protectedMarkup.text;
   const rewriteToken = (token) => (refMatches(token, source) ? target : token);
   const replaceUrlList = (raw) => rewriteWhitespaceList(raw, rewriteToken);
   const replaceSrcset = (raw) => rewriteSrcsetValue(raw, rewriteToken);
-
-  out = rewriteCssUrlRefs(out, source, target);
-
-  out = rewriteImportRefs(out, source, target);
-
-  out = rewriteCssImageSetRefs(out, source, target);
+  let out;
+  let protectedMarkup;
+  if (isJsonInput) {
+    protectedMarkup = maskProtectedMarkup(input);
+    out = protectedMarkup.text;
+    out = rewriteCssUrlRefs(out, source, target);
+    out = rewriteImportRefs(out, source, target);
+    out = rewriteCssImageSetRefs(out, source, target);
+  } else {
+    const cssContexts = maskCssHtmlContexts(input);
+    out = cssContexts.text;
+    out = rewriteCssUrlRefs(out, source, target);
+    out = rewriteImportRefs(out, source, target);
+    out = rewriteCssImageSetRefs(out, source, target);
+    out = cssContexts.restore(out);
+    protectedMarkup = maskProtectedMarkup(out);
+    out = protectedMarkup.text;
+  }
 
   const protectedStyle = maskProtectedMarkup(out, { protectStyle: true });
   out = protectedStyle.text;

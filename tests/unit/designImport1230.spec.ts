@@ -3546,6 +3546,25 @@ foo();</script></head><body>
     expect(out).toContain(`<img src="${target}">`);
   });
 
+  it('preserves text nodes and escaped markup containing CSS URL syntax', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<p>url(assets/a.png)</p>
+<p>image-set("assets/a.png" 1x)</p>
+<p>@import "assets/a.png";</p>
+<p>&lt;div style="background:url(assets/a.png)"&gt;&lt;/div&gt;</p>
+<p>&lt;style&gt;@import "assets/a.png"; .x{background:image-set("assets/a.png" 1x)}&lt;/style&gt;</p>
+<style>.x{background:url(assets/a.png)}</style>
+<div style="background:url(assets/a.png)"></div>`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).toContain('<p>url(assets/a.png)</p>');
+    expect(out).toContain('<p>image-set("assets/a.png" 1x)</p>');
+    expect(out).toContain('<p>@import "assets/a.png";</p>');
+    expect(out).toContain('<p>&lt;div style="background:url(assets/a.png)"&gt;&lt;/div&gt;</p>');
+    expect(out).toContain('<p>&lt;style&gt;@import "assets/a.png"; .x{background:image-set("assets/a.png" 1x)}&lt;/style&gt;</p>');
+    expect(out).toContain(`<style>.x{background:url(${target})}</style>`);
+    expect(out).toContain(`<div style="background:url(${target})"></div>`);
+  });
+
   it('provides direct helper coverage for CSS, URL, and image utilities', () => {
     expect(decodeHtmlEntities('&lt;a&gt;&#x2f;&amp;')).toBe('<a>/&');
     expect(findHtmlCommentEnd('<!-->x', 0)).toBe(5);
