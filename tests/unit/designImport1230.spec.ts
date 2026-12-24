@@ -109,7 +109,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
   execFileSync('python3', ['-c', py, zipPath, payload]);
 }
 
-function writeManyDirsZip64(zipPath: string, count: number): void {
+function writeManyDirsZip64(zipPath: string, count: number, eocdCount = 0xffff): void {
   const names: Buffer[] = [];
   let localSize = 0;
   let centralSize = 0;
@@ -177,8 +177,8 @@ function writeManyDirsZip64(zipPath: string, count: number): void {
   buf.writeUInt32LE(0x06054b50, offset); offset += 4;
   buf.writeUInt16LE(0, offset); offset += 2;
   buf.writeUInt16LE(0, offset); offset += 2;
-  buf.writeUInt16LE(0xffff, offset); offset += 2;
-  buf.writeUInt16LE(0xffff, offset); offset += 2;
+  buf.writeUInt16LE(eocdCount, offset); offset += 2;
+  buf.writeUInt16LE(eocdCount, offset); offset += 2;
   buf.writeUInt32LE(0xffffffff, offset); offset += 4;
   buf.writeUInt32LE(0xffffffff, offset); offset += 4;
   buf.writeUInt16LE(0, offset); offset += 2;
@@ -1590,9 +1590,6 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
   it('rejects high-count ZIP64 archives before parsing with bounded memory and time', () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
-      const many = join(work, 'many-zip64.zip');
-      writeManyDirsZip64(many, 200_000);
-      expect(statSync(many).size).toBeLessThan(ZIP_LIMITS.maxArchiveBytes);
       const probe = join(work, 'probe.mjs');
       const scriptUrl = pathToFileURL(resolve(process.cwd(), 'scripts/design-import-1230.mjs')).href;
       writeFileSync(probe, `import { listArchiveEntries } from ${JSON.stringify(scriptUrl)};
@@ -1610,12 +1607,17 @@ ms = int((time.monotonic() - start) * 1000)
 rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
 print(f"{p.returncode}|{ms}|{rss}|{(p.stdout + p.stderr).strip()}")
 `;
-      const raw = execFileSync('python3', ['-c', py, process.execPath, probe, many], { encoding: 'utf8' });
-      const [code, ms, rss, message] = raw.trim().split('|');
-      expect(code).toBe('0');
-      expect(message).toMatch(/more than 10000 entries/);
-      expect(Number(ms)).toBeLessThan(2000);
-      expect(Number(rss)).toBeLessThan(80 * 1024);
+      for (const eocdCount of [0xffff, 1]) {
+        const many = join(work, `many-zip64-${eocdCount}.zip`);
+        writeManyDirsZip64(many, 200_000, eocdCount);
+        expect(statSync(many).size).toBeLessThan(ZIP_LIMITS.maxArchiveBytes);
+        const raw = execFileSync('python3', ['-c', py, process.execPath, probe, many], { encoding: 'utf8' });
+        const [code, ms, rss, message] = raw.trim().split('|');
+        expect(code).toBe('0');
+        expect(message).toMatch(/more than 10000 entries/);
+        expect(Number(ms)).toBeLessThan(2000);
+        expect(Number(rss)).toBeLessThan(80 * 1024);
+      }
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
