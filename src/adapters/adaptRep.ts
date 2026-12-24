@@ -1011,7 +1011,16 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
       : [];
   const memRows = useSummaryRoof ? summaryMem : memCsvRows;
   const roofText = [hwText, summaryText].filter(Boolean).join('\n');
-  const roofline = rooflineFromRows(arithRows, memRows, hwText, roofText || undefined);
+  // Op Type is known before the summary merge; Roofline hides the unused executor the same way PIPE does.
+  const fromCsv = summaryFromOpBasicInfo(payloadByName(payloads, ['OpBasicInfo.csv']));
+  const fromJsonl = summaryFromSummaryJsonl(summaryJsonl);
+  const roofline = rooflineFromRows(
+    arithRows,
+    memRows,
+    hwText,
+    roofText || undefined,
+    fromCsv.opType ?? fromJsonl.opType,
+  );
   const memoryTopology =
     buildMemoryTopologyFromCategories(summaryCategories) ??
     // UI-49: PipeUtilization joins the classic fallback too, so a CSV-only `.rep` that has a
@@ -1024,8 +1033,7 @@ function reportModelFromPayloads(payloads: Record<string, Uint8Array>): ReportVi
     : bandwidthCardsFromMemory(payloadByName(payloads, ['Memory.csv']));
   // Present OpBasicInfo fields win per field. Derived FLOPS / BW / parallel util
   // always overlay from Summary.jsonl OpInfoSummary.
-  const fromCsv = summaryFromOpBasicInfo(payloadByName(payloads, ['OpBasicInfo.csv']));
-  const fromJsonl = summaryFromSummaryJsonl(summaryJsonl);
+  // `fromCsv` / `fromJsonl` are read above so Roofline can filter by Op Type.
   // Present CSV fields win per field. An absent name must not wipe a jsonl name,
   // and a finite CSV duration still wins when that name is blank / NA (PR-VM-026).
   const taskDurationUs = fromCsv.taskDurationUs ?? fromJsonl.taskDurationUs;
