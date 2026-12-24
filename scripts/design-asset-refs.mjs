@@ -437,13 +437,27 @@ function findHtmlTagEnd(text, start) {
   return -1;
 }
 
+function findHtmlCommentEnd(text, start) {
+  const s = String(text);
+  const after = start + 4;
+  if (s.startsWith('>', after)) return after + 1;
+  if (s.startsWith('->', after)) return after + 2;
+  for (let i = after; i < s.length; i++) {
+    if (s.startsWith('-->', i)) return i + 3;
+    if (s.startsWith('--!>', i)) return i + 4;
+  }
+  return -1;
+}
+
 function maskProtectedMarkup(text) {
   const s = String(text);
   const saved = [];
   let out = '';
   let i = 0;
+  let sentinel = '\uE000';
+  while (s.includes(sentinel)) sentinel += '\uE000';
   const protect = (part) => {
-    const token = `\uE000${saved.length}\uE001`;
+    const token = `${sentinel}${saved.length}\uE001`;
     saved.push(part);
     out += token;
   };
@@ -455,8 +469,8 @@ function maskProtectedMarkup(text) {
     }
     out += s.slice(i, lt);
     if (s.startsWith('<!--', lt)) {
-      const end = s.indexOf('-->', lt + 4);
-      const stop = end < 0 ? s.length : end + 3;
+      const end = findHtmlCommentEnd(s, lt);
+      const stop = end < 0 ? s.length : end;
       protect(s.slice(lt, stop));
       i = stop;
       continue;
@@ -490,7 +504,10 @@ function maskProtectedMarkup(text) {
   }
   return {
     text: out,
-    restore: (result) => result.replace(/\uE000(\d+)\uE001/g, (_m, n) => saved[Number(n)] ?? ''),
+    restore: (result) => result.replace(
+      new RegExp(`${sentinel}(\\d+)\\uE001`, 'g'),
+      (_m, n) => saved[Number(n)] ?? '',
+    ),
   };
 }
 

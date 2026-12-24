@@ -3345,6 +3345,64 @@ foo();</script></head><body>
     expect(out).toContain(`<script>const x = 'src="assets/a.png"';</script>`);
     expect(out).toContain('<textarea>src="assets/a.png"</textarea>');
     expect(out).toContain(`<img src="${target}">`);
+    for (const comment of ['<!-->', '<!--->', '<!-- x --!>']) {
+      const shortForm = rewriteAssetRefs(`${comment}<img src="assets/a.png">`, 'a.png', target);
+      expect(shortForm).toBe(`${comment}<img src="${target}">`);
+    }
+  });
+
+  it('preserves literal marker text when rewriting protected segments', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const marker = '\uE0000\uE001';
+    const nestedMarker = '\uE000\uE0000\uE001';
+    const html = `<script>${marker}${nestedMarker}</script>`
+      + `<img title="${marker}${nestedMarker}" src="assets/a.png">`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).toContain(`<script>${marker}${nestedMarker}</script>`);
+    expect(out).toContain(`title="${marker}${nestedMarker}"`);
+    expect(out).toContain(`src="${target}"`);
+  });
+
+  it('keeps spaces in direct JSON asset paths', () => {
+    expect(extractJsonSrcRefs({ icon: 'assets/a b.png' })).toEqual([
+      { ref: 'assets/a b.png', kind: 'arkUIDSL asset' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ icon: 'assets/a b.png' }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root).results.get('Screen1')!;
+      expect(res.missing).toBe(1);
+      expect(res.errors.join('\n')).toContain('missing file: assets/a b.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('detects external URLs after // in JSON string values', () => {
+    const value = 'a // x y https://evil.example/a.png';
+    expect(findExternalUrls(value)).toEqual(['https://evil.example/a.png']);
+    expect(findJsonExternalUrls({ v: value })).toEqual([
+      { path: 'v', url: 'https://evil.example/a.png' },
+    ]);
+    const cleaned = cleanJsonExternalUrls({ v: value }, () => null);
+    expect(cleaned.value).toEqual({});
+    expect(cleaned.changes).toEqual([
+      { path: 'v', url: 'https://evil.example/a.png', action: 'dropped' },
+    ]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({ v: value }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('external URL in arkUIDSL.json: https://evil.example/a.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('detects custom-property string URLs hidden by quoted line-comment syntax', () => {

@@ -567,7 +567,7 @@ function hasUrlContextBefore(input, index) {
 
 // Mask line comments while preserving newlines and URL delimiters such as
 // url(//host/x). Runs before whitespace-newline removal in URL scanners.
-function maskLineComments(text) {
+function maskLineComments(text, { partial = false } = {}) {
   const input = String(text);
   let masked = '';
   let quote = null;
@@ -627,9 +627,17 @@ function maskLineComments(text) {
       pos = next + 2;
       continue;
     }
-    masked += input.slice(pos, next);
     let lineEnd = input.indexOf('\n', next + 2);
     if (lineEnd < 0) lineEnd = input.length;
+    const line = input.slice(next, lineEnd);
+    const hasAbsoluteUrl = /\b[a-z][a-z0-9+.-]*:\/\//i.test(line)
+      || /\b(?:https?|ftp|file|wss?):/i.test(line);
+    if (partial || hasAbsoluteUrl) {
+      masked += input.slice(pos, next) + '  ';
+      pos = next + 2;
+      continue;
+    }
+    masked += input.slice(pos, next);
     masked += ' '.repeat(lineEnd - next);
     if (lineEnd < input.length) {
       masked += '\n';
@@ -674,18 +682,19 @@ function collectUrlMatches(text) {
   return matches.sort((a, b) => a.index - b.index);
 }
 
-export function findExternalUrls(text, { cssComments = true } = {}) {
+export function findExternalUrls(text, { cssComments = true, lineComments = true } = {}) {
   const decoded = decodeForScan(normalizeSpecialSchemeBackslashes(text));
   const prepared = maskCssCommentsForScan(decoded, cssComments);
-  const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(maskLineComments(prepared))));
+  const commented = maskLineComments(prepared, { partial: !lineComments });
+  const matches = collectUrlMatches(maskIgnoredUrls(removeAsciiTabsNewlines(commented)));
   return [...new Set(matches.map((m) => m.url))];
 }
 
-export function transformExternalUrls(text, replacer, { cssComments = true } = {}) {
+export function transformExternalUrls(text, replacer, { cssComments = true, lineComments = true } = {}) {
   const raw = String(text);
   const decodedInfo = decodeTextAndMap(normalizeSpecialSchemeBackslashes(raw), 2);
   const prepared = maskCssCommentsForScan(decodedInfo.text, cssComments);
-  const commented = maskLineComments(prepared);
+  const commented = maskLineComments(prepared, { partial: !lineComments });
   const { text: decoded, map } = removeAsciiTabsNewlinesWithMap(commented, decodedInfo.map);
   const matches = collectUrlMatches(maskIgnoredUrls(decoded));
   if (!matches.length) return raw;
@@ -1446,10 +1455,11 @@ function jsonListKey(key) {
 export function findJsonStringExternalUrls(value, key = '', options = {}) {
   const text = String(value);
   const listKey = jsonListKey(key);
-  if (!listKey) return findExternalUrls(text, { cssComments: false, ...options });
+  const scanOptions = { ...options, cssComments: false, lineComments: false };
+  if (!listKey) return findExternalUrls(text, scanOptions);
   const urls = new Set();
   const visit = (token) => {
-    for (const url of findExternalUrls(token, { cssComments: false, ...options })) {
+    for (const url of findExternalUrls(token, scanOptions)) {
       urls.add(url);
     }
     return token;
@@ -1519,13 +1529,13 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
     const rewriteToken = (token) => transformExternalUrls(
       token,
       rewriteUrl,
-      { cssComments: false },
+      { cssComments: false, lineComments: false },
     );
     const listKey = jsonListKey(key);
     let out;
     if (listKey === 'ping') out = rewriteWhitespaceList(text, rewriteToken);
     else if (listKey) out = rewriteSrcsetValue(text, rewriteToken);
-    else out = transformExternalUrls(text, rewriteUrl, { cssComments: false });
+    else out = transformExternalUrls(text, rewriteUrl, { cssComments: false, lineComments: false });
     return { keep: true, value: out };
   };
   const walk = (node, path, key = '') => {
@@ -2464,7 +2474,7 @@ function main() {
       const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
       const jsonOut = JSON.stringify(cleanedJson);
       for (const [textOut, cssComments] of [[html, true], [jsonOut, false]]) {
-        stats.remainingExternalUrls += findExternalUrls(textOut, { cssComments }).length;
+        stats.remainingExternalUrls += findExternalUrls(textOut, { cssComments, lineComments: cssComments }).length;
         for (const m of textOut.matchAll(/_shared\/assets\/([0-9a-f]{12}\.[a-z0-9]+)/gi)) {
           usedAssets.add(m[1]);
         }
@@ -2495,7 +2505,10 @@ function main() {
       const data = sharedAssets.get(name);
       if (/\.(?:svg|html?|css|json|txt|xml)$/i.test(name)) {
         const cssComments = /\.(?:svg|html?|css|xml)$/i.test(name);
-        const found = findExternalUrls(data.toString('utf8'), { cssComments });
+        const found = findExternalUrls(data.toString('utf8'), {
+          cssComments,
+          lineComments: !/\.json$/i.test(name),
+        });
         if (found.length) {
           throw new Error(`external URL remains in shared asset ${name}: ${found[0]}`);
         }

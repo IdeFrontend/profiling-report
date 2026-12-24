@@ -419,7 +419,7 @@ function localJsonAssetPath(value, key = '') {
   if (!ref || /^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) {
     return !ref || key === 'content' ? null : ref;
   }
-  if (/\s/.test(ref) || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return null;
   if (ref.startsWith('assets/')) {
     const rest = ref.slice('assets/'.length);
     if (!rest || rest.includes('\\')) return null;
@@ -428,6 +428,7 @@ function localJsonAssetPath(value, key = '') {
     if (parts.some((part) => !part || part === '.')) return null;
     return `assets/${parts.join('/')}`;
   }
+  if (/\s/.test(ref)) return null;
   const lastSegment = ref.split('/').pop() || '';
   const explicitRelative = ref.startsWith('../') || raw.startsWith('./');
   const knownAssetExt = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|woff2?|ttf|otf|eot|css|js|mjs|html?|xml)$/i
@@ -916,7 +917,9 @@ export function verifyBatchStatic(requestedRoot) {
       } catch (e) {
         addError(`arkUIDSL.json parse error: ${e.message}`);
       }
-      const jsonUrls = parsed != null ? findExternalUrlsInJson(parsed) : findExternalUrls(jsonText, { cssComments: false });
+      const jsonUrls = parsed != null
+        ? findExternalUrlsInJson(parsed)
+        : findExternalUrls(jsonText, { cssComments: false, lineComments: false });
       for (const url of new Set(jsonUrls)) {
         r.external++;
         addError(`external URL in arkUIDSL.json: ${url}`);
@@ -1015,7 +1018,7 @@ export function verifyBatchStatic(requestedRoot) {
       }
       if (!pinnedTailwind) {
         const cssComments = ['.css', '.html', '.htm', '.svg', '.xml'].includes(assetExt);
-        for (const url of findExternalUrls(text, { cssComments })) {
+        for (const url of findExternalUrls(text, { cssComments, lineComments: assetExt !== '.json' })) {
           r.external++;
           addError(`external URL in referenced asset ${relAsset}: ${url}`);
         }
@@ -1114,7 +1117,10 @@ export function verifyBatchStatic(requestedRoot) {
       if (TEXT_ASSET_EXT.has(ext)) {
         const text = data.toString('utf8');
         const cssComments = ['.css', '.html', '.htm', '.svg', '.xml'].includes(ext);
-        for (const url of findExternalUrls(text, { cssComments })) {
+        for (const url of findExternalUrls(text, {
+          cssComments,
+          lineComments: ext !== '.json',
+        })) {
           globalErrors.push(`external URL in shared asset ${rel}: ${url}`);
         }
         if (ext === '.svg' || ext === '.html' || ext === '.htm') {

@@ -62,7 +62,8 @@ What `scripts/design-import-1230.mjs` does:
 5. Prefers SVG over PNG for every referenced basename (including cross-export SVG and
    PNGs whose bytes are actually SVG). PNG remains only when no SVG exists.
 6. Names shared assets by content: `_shared/assets/<sha1-12>.<ext>` using SHA-1 of the final
-   bytes; extension comes from the file signature. Only assets still referenced by final
+   bytes; extension comes from the detected PNG, SVG, JPEG, GIF, or WebP signature, and falls
+   back to the requested extension for unknown bytes. Only assets still referenced by final
    output are written. Output is deterministic and idempotent.
 7. Prints one summary line plus per-gap lines (for example a missing font) and exits non-zero
    on structural errors.
