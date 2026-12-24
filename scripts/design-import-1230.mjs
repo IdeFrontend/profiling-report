@@ -634,7 +634,15 @@ function maskLineComments(text, { partial = false } = {}) {
       || /\b(?:https?|ftp|file|wss?):/i.test(line);
     if (partial || hasAbsoluteUrl) {
       masked += input.slice(pos, next) + '  ';
-      pos = next + 2;
+      const restLine = input.slice(next + 2, lineEnd);
+      masked += restLine;
+      advanceQuote(restLine);
+      if (lineEnd < input.length) {
+        masked += ' ';
+        pos = lineEnd + 1;
+      } else {
+        pos = lineEnd;
+      }
       continue;
     }
     masked += input.slice(pos, next);
@@ -1187,6 +1195,21 @@ export function chooseAsset({ requestedExt, png = null, svg = null } = {}) {
   if (effectiveSvg) return { kind: 'svg', candidate: effectiveSvg, pngDropped: true, pngKept: false };
   if (effectivePng) return { kind: 'png', candidate: effectivePng, pngDropped: false, pngKept: true };
   return null;
+}
+
+function sharedSvgLocalRefs(svg) {
+  const text = String(svg);
+  const refs = new Set();
+  const addRef = (raw) => {
+    const value = decodeForScan(unescapeHtml(String(raw))).trim();
+    if (!value || value.startsWith('#') || /^data:/i.test(value)) return;
+    refs.add(value);
+  };
+  const attrRe = /\b(?:xlink:href|href|src|poster|data|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  let match;
+  while ((match = attrRe.exec(text))) addRef(match[1] ?? match[2] ?? match[3] ?? '');
+  for (const raw of extractCssUrls(text)) addRef(raw);
+  return [...refs];
 }
 
 function normalizeAssetRef(value) {
@@ -2321,9 +2344,15 @@ function main() {
       remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0,
     };
     const registerSharedAsset = (data, ext) => {
-      const output = ext === 'svg'
-        ? Buffer.from(neutralizeSvgExternalUrls(data.toString('utf8')), 'utf8')
-        : data;
+      let output = data;
+      if (ext === 'svg') {
+        const svgText = neutralizeSvgExternalUrls(data.toString('utf8'));
+        const nested = sharedSvgLocalRefs(svgText);
+        if (nested.length) {
+          throw new Error(`shared SVG asset has nested local reference(s): ${nested.slice(0, 3).join(', ')}`);
+        }
+        output = Buffer.from(svgText, 'utf8');
+      }
       const name = sharedAssetName(output, ext);
       const fullHash = createHash('sha1').update(output).digest('hex');
       const prefix = name.split('.')[0];

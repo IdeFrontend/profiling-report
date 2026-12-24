@@ -621,6 +621,43 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
+  it('rejects shared SVG assets with nested local references during import', () => {
+    const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/outer.svg"></body></html>',
+        },
+        {
+          name: 'Screen1/octo-mcp-html-export/arkUIDSL.json',
+          data: '{}',
+        },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        {
+          name: 'Screen1/assets/outer.svg',
+          data: '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.png"/></svg>',
+        },
+        { name: 'Screen1/assets/inner.png', data: verifyPng(20, 20) },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [script, zipPath, out, temp], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/nested local reference/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it('collects and rewrites CSS-escaped and nested local asset references during import', () => {
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
@@ -1859,21 +1896,24 @@ foo();</script></head><body>
     const badCss = '@import "nested/b.css"; .x{background:url(assets/a.png)}';
     const nestedCss = '.y{width:expression(alert(1));background:url(/etc/passwd)}';
     const badHtml = '<!DOCTYPE html><html><body><img srcset="assets/a.png 1x, javascript:alert(1) 2x"><img src="assets/a.png"></body></html>';
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.png"/></svg>';
     const root = buildBatch({
       'Screen1/index.html': `<!DOCTYPE html><html><head>
 <link rel="stylesheet" href="../_shared/assets/a.css">
-</head><body><a href="../_shared/assets/b.html">doc</a></body></html>`,
+</head><body><a href="../_shared/assets/b.html">doc</a><img src="../_shared/assets/c.svg"></body></html>`,
       'Screen1/arkUIDSL.json': '{}',
       'Screen1/screenshot.png': verifyPng(10, 10),
       'Screen1/assets/a.png': verifyPng(1, 1),
       '_shared/assets/a.css': badCss,
       '_shared/assets/nested/b.css': nestedCss,
       '_shared/assets/b.html': badHtml,
+      '_shared/assets/c.svg': badSvg,
     });
     try {
       const res = verifyBatchStatic(root);
       const errors = res.results.get('Screen1')!.errors.join('\n');
       expect(errors).toMatch(/nested _shared\/assets\/a\.css url missing file: assets\/a\.png/);
+      expect(errors).toMatch(/nested _shared\/assets\/c\.svg image href missing file: assets\/inner\.png/);
       expect(errors).toMatch(/CSS expression\(\)/);
       expect(errors).toMatch(/disallowed URL in CSS/);
       expect(errors).toMatch(/active URL in <img srcset>/);
@@ -2766,7 +2806,7 @@ foo();</script></head><body>
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        absolute: '/etc/passwd',
+        icon: '/etc/passwd',
         backslash: '..\\..\\secret.png',
         remote: 'sftp://example/asset.png',
         content: '/usr/local/bin/impl',
@@ -2782,7 +2822,7 @@ foo();</script></head><body>
       expect(errors).toContain('external URL in arkUIDSL.json: sftp://example/asset.png');
       expect(errors).not.toContain('/usr/local/bin/impl');
       expect(res.globalErrors).toEqual([]);
-      expect(extractJsonSrcRefs({ absolute: '/etc/passwd' }).map((r) => r.ref))
+      expect(extractJsonSrcRefs({ icon: '/etc/passwd' }).map((r) => r.ref))
         .toEqual(['/etc/passwd']);
       expect(findExternalUrls('x sftp://example/a.png git+ssh://example/b.png'))
         .toEqual(['sftp://example/a.png', 'git+ssh://example/b.png']);
@@ -3384,6 +3424,8 @@ foo();</script></head><body>
   it('detects external URLs after // in JSON string values', () => {
     const value = 'a // x y https://evil.example/a.png';
     expect(findExternalUrls(value)).toEqual(['https://evil.example/a.png']);
+    expect(findExternalUrls('a // x y https://evil.example/a.png\nconst x = 1;'))
+      .toEqual(['https://evil.example/a.png']);
     expect(findJsonExternalUrls({ v: value })).toEqual([
       { path: 'v', url: 'https://evil.example/a.png' },
     ]);
@@ -3403,6 +3445,49 @@ foo();</script></head><body>
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('ignores prose leading-slash and backslash JSON values', () => {
+    expect(extractJsonSrcRefs({
+      route: '/api/v1',
+      path: 'C:\\Users\\demo',
+      label: 'C:\\Users\\demo',
+    })).toEqual([]);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        route: '/api/v1',
+        path: 'C:\\Users\\demo',
+        label: 'C:\\Users\\demo',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const result = verifyBatchStatic(root).results.get('Screen1')!;
+      expect(result.errors).toEqual([]);
+      expect(result.missing).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('skips CSS comments and content strings in rewriteAssetRefs', () => {
+    const target = '../_shared/assets/111111111111.png';
+    const html = `<style>
+/* url(assets/a.png) */
+.x::after{content:"url(assets/a.png)";}
+.y::before{content:'src="assets/a.png"';}
+.z{background:url(assets/a.png)}
+</style>
+<div style='content:"url(assets/a.png)";background:url(assets/a.png)'></div>
+<img src="assets/a.png">`;
+    const out = rewriteAssetRefs(html, 'a.png', target);
+    expect(out).toContain('/* url(assets/a.png) */');
+    expect(out).toContain('content:"url(assets/a.png)"');
+    expect(out).toContain(`content:'src="assets/a.png"'`);
+    expect(out).toContain(`background:url(${target})`);
+    expect(out).toContain(`style='content:"url(assets/a.png)";background:url(${target})'`);
+    expect(out).toContain(`<img src="${target}">`);
   });
 
   it('detects custom-property string URLs hidden by quoted line-comment syntax', () => {

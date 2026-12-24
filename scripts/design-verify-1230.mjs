@@ -400,6 +400,9 @@ export function extractHtmlRefs(html) {
   return refs;
 }
 
+const JSON_ASSET_EXT_RE = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|woff2?|ttf|otf|eot|css|js|mjs|html?|xml)$/i;
+const JSON_URL_LIKE_KEY_RE = /(?:src|href|url|uri|poster|background|image|icon|avatar|logo|thumbnail|cover|asset)/i;
+
 function localJsonAssetPath(value, key = '') {
   if (typeof value !== 'string') return null;
   const raw = value.trim();
@@ -407,7 +410,9 @@ function localJsonAssetPath(value, key = '') {
   if (!ref || ref.startsWith('#')) return null;
   if (raw.startsWith('/') || ref.startsWith('/') || raw.includes('\\')
     || decodeHtmlEntities(raw).includes('\\')) {
-    return key === 'content' ? null : raw;
+    if (key === 'content') return null;
+    const rawLast = raw.split(/[?#]/, 1)[0].split(/[\\/]/).pop() || '';
+    return JSON_URL_LIKE_KEY_RE.test(key) || JSON_ASSET_EXT_RE.test(rawLast) ? raw : null;
   }
   ref = ref.split(/[?#]/, 1)[0];
   try {
@@ -431,8 +436,7 @@ function localJsonAssetPath(value, key = '') {
   if (/\s/.test(ref)) return null;
   const lastSegment = ref.split('/').pop() || '';
   const explicitRelative = ref.startsWith('../') || raw.startsWith('./');
-  const knownAssetExt = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg|woff2?|ttf|otf|eot|css|js|mjs|html?|xml)$/i
-    .test(lastSegment);
+  const knownAssetExt = JSON_ASSET_EXT_RE.test(lastSegment);
   if (explicitRelative || knownAssetExt) return ref;
   return null;
 }

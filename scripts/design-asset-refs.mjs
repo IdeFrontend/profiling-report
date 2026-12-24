@@ -92,11 +92,160 @@ function readCssIdentEnd(s, start) {
   return i;
 }
 
+function maskCssCommentsOnly(css) {
+  const s = String(css);
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < s.length;) {
+    const ch = s[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < s.length) {
+        out += s[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      const stop = end < 0 ? s.length : end + 2;
+      out += s.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function maskCssNonCode(text) {
+  const s = String(text);
+  const jsonMode = /^\s*[{[]/.test(s);
+  let out = '';
+  let i = 0;
+  let inTag = false;
+  let tagQuote = null;
+  let cssQuote = null;
+  let inComment = false;
+  while (i < s.length) {
+    const ch = s[i];
+    if (inComment) {
+      if (ch === '*' && s[i + 1] === '/') {
+        out += '  ';
+        i += 2;
+        inComment = false;
+        continue;
+      }
+      out += ch === '\n' ? '\n' : ' ';
+      i++;
+      continue;
+    }
+    if (cssQuote) {
+      if (ch === '\\' && i + 1 < s.length) {
+        out += ' ';
+        out += s[i + 1] === '\n' ? '\n' : ' ';
+        i += 2;
+        continue;
+      }
+      if (ch === cssQuote) {
+        out += ' ';
+        i++;
+        cssQuote = null;
+        continue;
+      }
+      out += ch === '\n' ? '\n' : ' ';
+      i++;
+      continue;
+    }
+    if (inTag) {
+      if (tagQuote) {
+        if (ch === tagQuote) {
+          out += ch;
+          i++;
+          tagQuote = null;
+          continue;
+        }
+        if (ch === '/' && s[i + 1] === '*') {
+          out += '  ';
+          i += 2;
+          inComment = true;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          cssQuote = ch;
+          out += ' ';
+          i++;
+          continue;
+        }
+        out += ch;
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        tagQuote = ch;
+        out += ch;
+        i++;
+        continue;
+      }
+      if (ch === '>') {
+        inTag = false;
+        out += ch;
+        i++;
+        continue;
+      }
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '<') {
+      if (/^<[A-Za-z!/?]/.test(s.slice(i, i + 2))) {
+        inTag = true;
+        out += ch;
+        i++;
+        continue;
+      }
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '/' && s[i + 1] === '*') {
+      out += '  ';
+      i += 2;
+      inComment = true;
+      continue;
+    }
+    if (ch === "'" || (!jsonMode && ch === '"')) {
+      cssQuote = ch;
+      out += ' ';
+      i++;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 export function normalizeCssFunctionNames(text) {
   const s = String(text);
+  const scan = maskCssNonCode(s);
   let out = '';
   let i = 0;
   while (i < s.length) {
+    if (scan[i] !== s[i]) {
+      out += s[i++];
+      continue;
+    }
     if (s[i] === '@') {
       const end = readCssIdentEnd(s, i + 1);
       if (end > i + 1) {
@@ -224,27 +373,29 @@ function findCssFunctionEnd(css, open) {
 
 export function rewriteCssImageSetRefs(text, source, target) {
   const s = normalizeCssFunctionNames(text);
+  const scan = maskCssNonCode(s);
   let out = '';
   let last = 0;
   const re = /(?:-webkit-|-moz-)?(?:image-set|image)\s*\(/gi;
   let m;
-  while ((m = re.exec(s))) {
+  while ((m = re.exec(scan))) {
     const start = m.index;
-    if (start > 0 && /[\w-]/.test(s[start - 1])) continue;
+    if (start > 0 && /[\w-]/.test(scan[start - 1])) continue;
     const open = start + m[0].length - 1;
-    const end = findCssFunctionEnd(s, open);
+    const end = findCssFunctionEnd(scan, open);
     if (end < 0) break;
     const body = s.slice(open + 1, end);
+    const bodyScan = maskCssCommentsOnly(body);
     let bodyOut = '';
     let i = 0;
     while (i < body.length) {
-      const q = findNextQuoteToken(body, i);
+      const q = findNextQuoteToken(bodyScan, i);
       if (!q) {
         bodyOut += body.slice(i);
         break;
       }
       bodyOut += body.slice(i, q.index);
-      const close = findClosingQuoteToken(body, q.end, q.quote);
+      const close = findClosingQuoteToken(bodyScan, q.end, q.quote);
       if (!close) {
         bodyOut += body.slice(q.index);
         break;
@@ -285,11 +436,12 @@ function skipCssTrivia(text, start) {
 
 function rewriteImportRefs(text, source, target) {
   const s = normalizeCssFunctionNames(text);
+  const scan = maskCssNonCode(s);
   let out = '';
   let last = 0;
   const re = /@import\b/gi;
   let m;
-  while ((m = re.exec(s))) {
+  while ((m = re.exec(scan))) {
     const valueStart = skipCssTrivia(s, m.index + m[0].length);
     const quoted = readQuotedValue(s, valueStart);
     if (!quoted || !refMatches(quoted.value, source)) continue;
@@ -303,15 +455,16 @@ function rewriteImportRefs(text, source, target) {
 
 function rewriteCssUrlRefs(text, source, target) {
   const s = normalizeCssFunctionNames(text);
+  const scan = maskCssNonCode(s);
   let out = '';
   let last = 0;
   const re = /url\s*\(/gi;
   let m;
-  while ((m = re.exec(s))) {
+  while ((m = re.exec(scan))) {
     const start = m.index;
-    if (start > 0 && /[\w-]/.test(s[start - 1])) continue;
+    if (start > 0 && /[\w-]/.test(scan[start - 1])) continue;
     const open = start + m[0].length - 1;
-    const end = findCssFunctionEnd(s, open);
+    const end = findCssFunctionEnd(scan, open);
     if (end < 0) break;
     const trimmed = s.slice(open + 1, end).trim();
     const quoted = readQuotedValue(trimmed, 0);
@@ -449,7 +602,7 @@ function findHtmlCommentEnd(text, start) {
   return -1;
 }
 
-function maskProtectedMarkup(text) {
+function maskProtectedMarkup(text, { protectStyle = false } = {}) {
   const s = String(text);
   const saved = [];
   let out = '';
@@ -475,7 +628,10 @@ function maskProtectedMarkup(text) {
       i = stop;
       continue;
     }
-    const tagMatch = /^<(script|textarea|title|xmp)(?=[\s/>])/i.exec(s.slice(lt));
+    const tagPattern = protectStyle
+      ? /^<(script|style|textarea|title|xmp)(?=[\s/>])/i
+      : /^<(script|textarea|title|xmp)(?=[\s/>])/i;
+    const tagMatch = tagPattern.exec(s.slice(lt));
     if (tagMatch) {
       const tagEnd = findHtmlTagEnd(s, lt);
       if (tagEnd < 0) {
@@ -523,6 +679,11 @@ export function rewriteAssetRefs(text, name, target) {
 
   out = rewriteImportRefs(out, source, target);
 
+  out = rewriteCssImageSetRefs(out, source, target);
+
+  const protectedStyle = maskProtectedMarkup(out, { protectStyle: true });
+  out = protectedStyle.text;
+
   const attrPattern = new RegExp(
     `(\\b(${URL_ATTRS})\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|(&#39;|&#x27;|&quot;|&#34;)([\\s\\S]*?)\\5|([^\\s>]+))`,
     'gi',
@@ -553,6 +714,6 @@ export function rewriteAssetRefs(text, name, target) {
     },
   );
 
-  out = rewriteCssImageSetRefs(out, source, target);
+  out = protectedStyle.restore(out);
   return protectedMarkup.restore(out);
 }
