@@ -1,7 +1,17 @@
-/** Default end-user guide URL. Chinese-only; English hosts should pass
- *  `userGuideUrl` until a locale-aware page exists. */
+import { resolveLocale } from '../i18n';
+
+/** Default Chinese end-user guide URL. */
 export const DEFAULT_USER_GUIDE_URL =
-  'https://gitcode.com/opdevtools/plugin_release/blob/main/README.md#profiling-report-用户指南' as const;
+  'https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.md' as const;
+
+/** Default English end-user guide URL. */
+export const DEFAULT_USER_GUIDE_URL_EN =
+  'https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.en.md' as const;
+
+/** Locale-aware default guide URL. Hosts may still override `userGuideUrl`. */
+export function defaultUserGuideUrl(locale?: string): string {
+  return resolveLocale(locale) === 'en' ? DEFAULT_USER_GUIDE_URL_EN : DEFAULT_USER_GUIDE_URL;
+}
 
 /** Accept only non-empty http(s) URLs for externally opened links. */
 export function safeExternalHttpUrl(value: unknown): string | null {

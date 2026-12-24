@@ -22,7 +22,7 @@ import {
 } from '../../domain/types';
 import { t, type MessageKey } from '../../i18n';
 import { baselineDisplayTitle } from '../../domain/baselineTitle';
-import { DEFAULT_USER_GUIDE_URL } from '../userGuide';
+import { defaultUserGuideUrl } from '../userGuide';
 import { resolvePrRootPortal } from '../chromeTheme';
 /* PyPTO multi-color glyphs — img, not PrIcon masks (masks kill #5291FF accents). */
 import shortcutMouseWheel from '../icons/shortcuts/mouse-scrollwheel-dark.svg';
@@ -94,7 +94,7 @@ const props = withDefaults(
     comparing?: boolean;
   }>(),
   {
-    userGuideUrl: DEFAULT_USER_GUIDE_URL,
+    userGuideUrl: undefined,
     activeTab: 'timeline',
     sourceTabEnabled: false,
     overviewTabEnabled: false,
@@ -199,7 +199,7 @@ function stepDepth(by: 1 | -1) {
 }
 
 function openUserGuide() {
-  emit('open-user-guide', props.userGuideUrl);
+  emit('open-user-guide', props.userGuideUrl ?? defaultUserGuideUrl(props.locale));
 }
 
 const atDepthMax = computed(() => props.dependencyDepth >= MAX_DEPENDENCY_DEPTH);
