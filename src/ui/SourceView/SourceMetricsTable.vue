@@ -1220,36 +1220,36 @@ const styleVars = computed(() => {
 }
 
 .pr-src-metrics__asm {
-  color: var(--pr-asm-operand, #d4d4d4);
+  color: var(--pr-asm-operand, #dfdfdf);
 }
 
 /*
- * Assembly syntax colours (#299). Sketch has no asm palette, so these are the
- * editor's dark syntax inks — registered in docs/ui/COLOR_TOKENS.md
- * § Assembly syntax. A search hit paints the UI-43 chip on top (see below).
+ * Assembly syntax colours (#299 / UI-70). 1230 DesignSpec_CodeFontColorPalette
+ * inks — registered in docs/ui/COLOR_TOKENS.md § Assembly syntax. A search hit
+ * paints the UI-43 chip on top (see below).
  */
 .pr-src-asm__tok--mnemonic {
-  color: var(--pr-asm-mnemonic, #4ec9b0);
+  color: var(--pr-asm-mnemonic, #7eceb2);
 }
 
 .pr-src-asm__tok--type {
-  color: var(--pr-asm-type, #c586c0);
+  color: var(--pr-asm-type, #a89ff9);
 }
 
 .pr-src-asm__tok--register {
-  color: var(--pr-asm-register, #9cdcfe);
+  color: var(--pr-asm-register, #67afff);
 }
 
 .pr-src-asm__tok--number {
-  color: var(--pr-asm-number, #b5cea8);
+  color: var(--pr-asm-number, #36c18d);
 }
 
 .pr-src-asm__tok--operand {
-  color: var(--pr-asm-operand, #d4d4d4);
+  color: var(--pr-asm-operand, #dfdfdf);
 }
 
 .pr-src-asm__tok--punct {
-  color: var(--pr-asm-punct, #a0a0a0);
+  color: var(--pr-asm-punct, #777777);
 }
 
 /*

@@ -1,7 +1,7 @@
 /**
  * SASS / Ascend disassembly tokenizer for the Assembly column (#299).
  *
- * The 1130 sketch has no asm syntax colours, so the palette is the editor's
+ * Palette is the 1230 DesignSpec_CodeFontColorPalette mapping
  * (see `docs/ui/COLOR_TOKENS.md` § Assembly syntax). Three roles are the ones
  * Product asked for — instruction name, instruction type, operands — with the
  * operands split into register / immediate so a scan can skip the literals.
