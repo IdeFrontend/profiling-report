@@ -31,7 +31,7 @@ crops:
     box: { x: 1190, y: 360, w: 300, h: 70 }
   op-selector-tabs.png:
     source: v930/entry
-    region: "OP算子 selector beside 时间线/源码 tabs; mild navy chrome gradient"
+    region: "OP算子 selector beside 时间线/源码 tabs; header chrome is flat in both themes"
     box: { x: 1170, y: 345, w: 720, h: 110 }
   op-selector-open.png:
     source: v930/hardware-more-detail

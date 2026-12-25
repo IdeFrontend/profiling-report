@@ -145,7 +145,7 @@ Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX 
 32g. **PR-STATS-046** — The 详情 entry is the section **title + chevron button** (`pipe-details` / `topology-details`): title text, chevron and the gap between them all trigger it. Its click carries a **1s cooldown** (R9 防抖): the first click opens the overlay and emits immediately; repeats inside the window are swallowed; the next click after the window behaves normally.
 32h. **PR-STATS-047** — Emulate packs keep **分析** in the compute and memory sections they render. Emulate packs omit the summary section (DATA-47 / PR-STATS-007).
 32i. **PR-STATS-048** — Repeated icons own independent gradients.
-33. **PR-STATS-028** — Aside shell paints a non-interactive orange top wash (`96px`, design linear-gradient) behind the header; title/meta/body stay above it.
+33. **PR-STATS-028** — Aside shell paints a non-interactive orange top wash (`96px`) behind the header; title/meta/body stay above it. Dark keeps the existing `181.55deg` / `0.1` recipe. Light theme uses `--pr-aside-wash`: `linear-gradient(180.41deg, rgba(244, 132, 12, 0.09) -38.435%, rgba(199, 98, 7, 0) 85.572%)`.
 34. **PR-STATS-029** — Stacked body scrolls vertically only (`overflow-x: hidden; overflow-y: auto`); a vertical scrollbar gutter or DPR subpixel must not open a horizontal scrollbar.
 35. **PR-STATS-031** — Duration secondary `{blockDim} Blocks / {coreCount} 核` on the value row only when breakdown absent; segmented 头开销/计算/通信 bar + four-row hover when `durationBreakdown` is set; no bar when absent.
 36. **PR-STATS-032** — Compute card Cube|Vector score bar and TFLOPS subtitle.
@@ -198,6 +198,8 @@ Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX 
 67. **PR-STATS-064** — Topology plate/peak unit controls carry **ONE hover column** (an invisible rect over the title word + percentage value + arrow badge + the gaps between them): hovering the column opens the same popup — the current percentage + every row's own percentage and unsigned percentage-point delta (tone tinted circle + arrow), in the same aligned columns — and moving between the rows does not re-enter the target, so it never flickers. The column is the only live part: the control's cover and the rest of the box stay click-through, so the heat unit underneath keeps its hover/click ([MemoryTopologyPanel](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md), heat-unit targets). The SVG badge itself carries no numbers, so a single baseline row shows the popup too. The badge carries **no native `<title>`** — the custom popup is the only tooltip, and the hidden summary still spells the direction + delta without any `baselineRows`.
 68. **PR-STATS-065** — PIPE rows carry the same multi-baseline popup over their delta chip: the current in-bar value first (its % when the row has no time), then every row's own in-bar value and unsigned percentage-point delta (1130 guide's `OP算子2 99999.99 ↑ 25.00%`). The chip is pointer-interactive even though the value line is pointer-transparent (the bar under it keeps its own behaviour); a single row opens the same popup with the current + that row.
 69. **PR-STATS-072** — Baseline comparison `+` / `−` step buttons fill `--pr-aside-step-fill` (`#222121` dark / `#F3F3F3` light).
+70. **PR-STATS-073** — Light-theme drill-in overlay paints the same wash above its opaque fill so overlay headers keep the 1230 yellow slice. Dark overlay stays the master opaque fill with no overlay wash.
+
 ### Baseline comparison (对比基线, 1130 方案一)
 
 Renders only while at least one comparison row has a host pack: the host adapts each checked baseline's bytes via the public `loadReportSource` and passes **baselineReports** keyed by baseline id; packs stay cached per id, so switching a row to an already-adapted report paints in place, and a row without its pack paints no comparison (see [ProfilingReport](../ProfilingReport/ProfilingReport.spec.md)). **Row 0 is the primary** and drives every inline delta; the other rows are compared **separately, never averaged**, and surface only in the per-value hover popups (PR-STATS-061..065). This slice covers the summary cards, the PIPE bars and per-row delta (PR-STATS-055), the compute **and memory** details delta badges (see [SummaryCategoryList](../SummaryCategoryList/SummaryCategoryList.spec.md)), and the memory topology node badges passed to `MemoryTopologyPanel` (PR-STATS-056). Roofline is the remaining slice.
@@ -274,7 +276,7 @@ Sampled from `v930/report-stats-open` / `v930/report-stats-scrolled` (aside colu
 | PIPE / topology 详情 | `12px` / `--pr-text` |
 | Topology bar | Owned by [`MemoryTopologyPanel`](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md) (PR-MEMTOP-014/015): `缩放控件` strip + optional `放大全屏` chip (`--pr-topo-bar`: `rgba(255, 255, 255, 0.05)` dark, compositing to `#313131` over the `#262626` card / `#FFFFFF` light), accent **适应窗口** pin |
 | Header | pinned (`flex-shrink: 0`); body / overlay `flex: 1; min-height: 0`; body `overflow-x: hidden; overflow-y: auto` (no horizontal scrollbar) |
-| Top wash | Absolute `96px` band at the top of `.pr-aside`: `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)`; `pointer-events: none`; paints under title/meta (`PR-STATS-028`) |
+| Top wash | Absolute `96px` band at the top of `.pr-aside`: dark `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)`; light `--pr-aside-wash` `linear-gradient(180.41deg, rgba(244, 132, 12, 0.09) -38.435%, rgba(199, 98, 7, 0) 85.572%)`. Light drill-in overlay repeats that band; dark overlay does not (`PR-STATS-028`, `PR-STATS-073`). `pointer-events: none`; paints under title/meta |
 
 ### Summary card grid (`summary-cards.png`, also `v930/detail-strip-raised` aside)
 
@@ -364,12 +366,16 @@ Sampled from [`v930/compute-load`](../../../docs/ui/source/930/ComputeLoadAnalys
 - [compute-load-detail](../../../docs/ui/source/930/ComputeLoadAnalysisDetails/screenshot.png) — compute CSV overlay
 - [memory-load-detail](../../../docs/ui/source/930/MemoryLoadAnalysisDetails/screenshot.png) — memory overlay
 - [PIPE occupancy](../../../docs/ui/source/930/ComputeLoadAnalysis/screenshot.png) — full frame
+- [1230 report header background](../../../docs/ui/source/1230/DesignSpec_ReportHeaderBackground/screenshot.png) — light yellow header slice
+- [1230 light pipeline](../../../docs/ui/source/1230/LightTheme_Pipeline/screenshot.png) — light wash on 报告统计
+- [1230 light baseline](../../../docs/ui/source/1230/LightTheme_Baseline/screenshot.png) — light wash on overlay aside headers
 
 ## Dependencies
 
 [COLOR_TOKENS.md](../../../docs/ui/COLOR_TOKENS.md), [view-models](../../../specs/core/view-models.spec.md), [INTERACTIONS.md](../../../docs/ui/INTERACTIONS.md), DATA-8, DATA-19, DATA-28, DATA-29, DATA-33a, DATA-33d, DATA-33e, DATA-33f, DATA-33h, DATA-34a, DATA-37a–f.
 
 ## Changelog
+- **2026-12-25** — Light stats-aside wash is `--pr-aside-wash` `180.41deg` / `0.09`; light drill-in overlay paints the same band (`PR-STATS-028` / `073`). Dark keeps the `181.55deg` shell wash.
 - **2026-12-23** — Issue [#460](https://github.com/IdeFrontend/profiling-report/issues/460): when the PIPE axis is **300px** or narrower, scale labels thin evenly to **0 / 50 / 100** instead of the uneven **0 / 40 / 60 / 100** step. Grid overlays stay (PR-STATS-012b).
 - **2026-12-22** — Issue [#460](https://github.com/IdeFrontend/profiling-report/issues/460): PIPE scale labels thin in two steps — a **300px** axis or narrower hides **20%** and **80%** (keep **0 / 40 / 60 / 100**); **180px** or narrower hides **40%** and **60%** (keep **0%** and **100%**). Grid overlays stay (PR-STATS-012b).
 - **2026-12-17** — Light theme (#395): PIPE typography from 1230 `LightTheme_Pipeline` — section title `700`; row/toggle labels `13px` / `--pr-pipe-label` (`#777`); in-bar % / abs use `--pr-pipe-value-ink` (`#191919` on pastel bars).
