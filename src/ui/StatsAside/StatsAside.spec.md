@@ -198,7 +198,7 @@ Default active side = first present in order `aic`, `aiv0`, `aiv1`. Compute MIX 
 67. **PR-STATS-064** — Topology plate/peak unit controls carry **ONE hover column** (an invisible rect over the title word + percentage value + arrow badge + the gaps between them): hovering the column opens the same popup — the current percentage + every row's own percentage and unsigned percentage-point delta (tone tinted circle + arrow), in the same aligned columns — and moving between the rows does not re-enter the target, so it never flickers. The column is the only live part: the control's cover and the rest of the box stay click-through, so the heat unit underneath keeps its hover/click ([MemoryTopologyPanel](./MemoryTopologyPanel/MemoryTopologyPanel.spec.md), heat-unit targets). The SVG badge itself carries no numbers, so a single baseline row shows the popup too. The badge carries **no native `<title>`** — the custom popup is the only tooltip, and the hidden summary still spells the direction + delta without any `baselineRows`.
 68. **PR-STATS-065** — PIPE rows carry the same multi-baseline popup over their delta chip: the current in-bar value first (its % when the row has no time), then every row's own in-bar value and unsigned percentage-point delta (1130 guide's `OP算子2 99999.99 ↑ 25.00%`). The chip is pointer-interactive even though the value line is pointer-transparent (the bar under it keeps its own behaviour); a single row opens the same popup with the current + that row.
 69. **PR-STATS-072** — Baseline comparison `+` / `−` step buttons fill `--pr-aside-step-fill` (`#222121` dark / `#F3F3F3` light).
-70. **PR-STATS-073** — Light-theme drill-in overlay paints the same wash above its opaque fill so overlay headers keep the 1230 yellow slice. Dark overlay stays the master opaque fill with no overlay wash.
+70. **PR-STATS-073** — Light-theme drill-in overlay paints `--pr-aside-wash` above its opaque fill. Dark overlay stays opaque with no overlay wash.
 
 ### Baseline comparison (对比基线, 1130 方案一)
 
@@ -366,7 +366,7 @@ Sampled from [`v930/compute-load`](../../../docs/ui/source/930/ComputeLoadAnalys
 - [compute-load-detail](../../../docs/ui/source/930/ComputeLoadAnalysisDetails/screenshot.png) — compute CSV overlay
 - [memory-load-detail](../../../docs/ui/source/930/MemoryLoadAnalysisDetails/screenshot.png) — memory overlay
 - [PIPE occupancy](../../../docs/ui/source/930/ComputeLoadAnalysis/screenshot.png) — full frame
-- [1230 report header background](../../../docs/ui/source/1230/DesignSpec_ReportHeaderBackground/screenshot.png) — light yellow header slice
+- [1230 report header background](../../../docs/ui/source/1230/DesignSpec_ReportHeaderBackground/screenshot.png) — drop the left blue header fade; the yellow cut is the stats-aside wash
 - [1230 light pipeline](../../../docs/ui/source/1230/LightTheme_Pipeline/screenshot.png) — light wash on 报告统计
 - [1230 light baseline](../../../docs/ui/source/1230/LightTheme_Baseline/screenshot.png) — light wash on overlay aside headers
 

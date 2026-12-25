@@ -2807,7 +2807,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   pointer-events: none;
 }
 
-/* Dark overlay stays opaque with no wash (master). Light 1230 Baseline keeps the slice. */
+/* Overlay wash is off by default; light theme shows it. */
 .pr-aside__wash--overlay {
   display: none;
 }
@@ -3994,7 +3994,7 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
 </style>
 
 <style>
-/* Light 1230 Baseline keeps the overlay slice. Unscoped so it can see `.pr-root`. */
+/* Light overlay repeats the aside wash. Unscoped so it can see `.pr-root`. */
 .pr-root[data-theme='light'] .pr-aside__wash--overlay {
   display: block;
 }

@@ -274,7 +274,7 @@ Composite of search + zoom + actions at chrome height for layout spacing.
 - [pipeline-display-filter](../../../docs/ui/source/1130/PipelineDisplayFilter/screenshot.png) — full-frame 流水显示筛选 mockup
 
 ## Changelog
-- **2026-12-25** — Header has no gradient. The left blue corner wash is removed from Timeline, Source, and compare chrome in both themes (`PR-TOOLBAR-018` / `041`). Stats-aside wash is unchanged.
+- **2026-12-25** — Header has no gradient. The left blue corner wash is removed from Timeline, Source, and compare chrome in both themes (`PR-TOOLBAR-018` / `041`).
 - **2026-12-24** — User-guide default URL follows locale: Chinese `https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.md`, English `https://gitcode.com/cann/asc-vscode/blob/master/profiling-report.en.md` (`PR-TOOLBAR-024`). A host `userGuideUrl` still overrides.
 - **2026-12-21** — Light theme (#395): toolbar / zoom / action / compare chrome named by `--pr-*` tokens (white chips on F3; zoom fill `#317AF7`) (`PR-TOOLBAR-009` / `041`). View tabs use `--pr-view-tab` / `--pr-view-tab-active` (`#777777` / `#000000` light) (`PR-TOOLBAR-018`).
 - **2026-12-15** — Single-op tab-strip brand restored (`PR-TOOLBAR-014`); OP selector still multi-op only and remains visible on Source compare.
