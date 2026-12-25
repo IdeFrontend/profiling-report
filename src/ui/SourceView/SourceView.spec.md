@@ -94,6 +94,7 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 
 ## Changelog
 
+- **2026-12-25** — Assembly syntax colours follow 1230 `DesignSpec_CodeFontColorPalette` (`PR-SOURCE-036`, [UI-70](../../../docs/context/decisions/UI.md)).
 - **2026-12-22** — Light-theme Source dropdowns keep the two-stroke chevron (no filled triangle) (`PR-SOURCE-032`), and the pane-bar import icon uses `--pr-src-label` ink (`PR-SOURCE-031`).
 - **2026-12-22** — Remove the left accent from the plain Source metrics current row: Source/diff code planes use the Sudu band, the metrics current row keeps its fill and row line with no left accent, and SASS uses that same metrics current-row fill (`PR-SOURCE-039`, #457).
 - **2026-12-21** — Light theme (#395): pane bars / import / dropdowns / incomplete banner / metric bars use `--pr-src-*` (F3 chrome, white controls, `--pr-src-bar-fill` `#BBD6FF`) (`PR-SOURCE-031` / `047`). Light `--pr-src-label` is `#191919`.
@@ -111,7 +112,6 @@ Source | SASS correlation surface for the 源码 tab (UI-37) with **one View pic
 - **2026-12-08** — Emulate SIMD Stall Sampling `stackBar` + tip ([DATA-64](../../../docs/context/decisions/DATA.md) / [UI-69](../../../docs/context/decisions/UI.md) / #183): `PR-SOURCE-035`.
 - **2026-12-17** — Align SIMD Stall Sampling chrome with 1230 yangqi design ([#379](https://github.com/IdeFrontend/profiling-report/issues/379) / UI-69 revise): semantic triad colors, tip Count + swatches, blue tip % bars.
 - **2026-12-07** — Emulate optional Cross-Instruction Bank Conflicts column when present ([DATA-61](../../../docs/context/decisions/DATA.md) / #184).
-- **2026-12-25** — Assembly syntax colours follow 1230 `DesignSpec_CodeFontColorPalette` (`PR-SOURCE-036`, [UI-70](../../../docs/context/decisions/UI.md)).
 - **2026-12-02** — Assembly cells paint instruction name / type / operand syntax colours, registers and immediates split out of the operands (`PR-SOURCE-036`, [#299](https://github.com/IdeFrontend/profiling-report/issues/299)).
 - **2026-12-02** — Hide metric columns that have no data in the current Source / SASS rows; a numeric 0 stays data (`PR-SOURCE-034`, [#297](https://github.com/IdeFrontend/profiling-report/issues/297)).
 - **2026-12-24** — Emulate Vector Utilization uses the same 0..1 `bar` chrome as Warp Occupancy, so the column draws the percent fill and the 1130 row line.
