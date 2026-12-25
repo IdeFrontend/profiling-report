@@ -103,15 +103,15 @@
   --pr-color-card-bar-secondary: #5ed8a8;
   --pr-color-default: #606060;
   /*
-   * Assembly (SASS) syntax inks — #299. The sketch has no asm palette, so these
-   * are the editor's dark syntax colours; docs/ui/COLOR_TOKENS.md § Assembly syntax.
+   * Assembly (SASS) syntax inks — #299 / UI-70. 1230 DesignSpec_CodeFontColorPalette;
+   * docs/ui/COLOR_TOKENS.md § Assembly syntax.
    */
-  --pr-asm-mnemonic: #4ec9b0;
-  --pr-asm-type: #c586c0;
-  --pr-asm-register: #9cdcfe;
-  --pr-asm-number: #b5cea8;
-  --pr-asm-operand: #d4d4d4;
-  --pr-asm-punct: #a0a0a0;
+  --pr-asm-mnemonic: #7eceb2;
+  --pr-asm-type: #a89ff9;
+  --pr-asm-register: #67afff;
+  --pr-asm-number: #36c18d;
+  --pr-asm-operand: #dfdfdf;
+  --pr-asm-punct: #777777;
   /*
    * Source tab chrome (SourceView / SuduCodePane / SourceMetricsTable).
    * Light flips under [data-theme='light'] from 1230 LightTheme_SourceCode.
@@ -403,12 +403,12 @@
   --pr-src-bar-label: #191919;
   --pr-src-resize-rail: #c0c0c0;
   --pr-src-editor-bg: #ffffff;
-  --pr-asm-mnemonic: #4ec9b0;
-  --pr-asm-type: #9b4d96;
-  --pr-asm-register: #0070c1;
-  --pr-asm-number: #548a3a;
-  --pr-asm-operand: #191919;
-  --pr-asm-punct: #666666;
+  --pr-asm-mnemonic: #127180;
+  --pr-asm-type: #5531eb;
+  --pr-asm-register: #0a59f7;
+  --pr-asm-number: #158429;
+  --pr-asm-operand: #393939;
+  --pr-asm-punct: #939393;
   /* 概览 — 1230 LightTheme_Overview: F3 shell, #E7E7E7 header, white rows. */
   --pr-ovw-table-border: #e0e0e0;
   --pr-ovw-table-fill: #ffffff;

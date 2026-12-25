@@ -102,16 +102,16 @@ Lane event-sequence fill matches `--pr-bg-deep` / `--pr-lane-fill`. Lane / Card-
 
 ## Assembly syntax (#299)
 
-The sketches have no disassembly palette, so these are the dark editor inks used by the SASS **Assembly** column ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-036`). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. Every ink is ≥ 4.6:1 on every row plane it can land on — `#1E1E1E` (base), `#242424` (hover), `#2A2A2A` (current), `#252830` (correlated), `#2E323A` (correlated + current) and `#323232` (current hover). The lowest is the type ink at 4.61:1 on `#323232`; punctuation is 4.90:1 there.
+SASS **Assembly** column inks ([`SourceMetricsTable`](../../src/ui/SourceView/SourceView.spec.md) `PR-SOURCE-036`) come from 1230 [`DesignSpec_CodeFontColorPalette`](./source/1230/DesignSpec_CodeFontColorPalette/). They are **syntax roles**, not category colours — do not reuse them for PIPE bars, swimlanes, or event fills. The 1230 hexes are normative on every Assembly row plane, including when an ink sits below 4.6:1. Dark `color_text_code_4` is the UI-spec label `#7ECEB2`.
 
-| Token | Hex | Role |
-|-------|-----|------|
-| `--pr-asm-mnemonic` | `#4EC9B0` (light same) | Instruction name (`LDG`, `ADD`, `MOV`) |
-| `--pr-asm-type` | `#C586C0` / light `#9B4D96` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
-| `--pr-asm-register` | `#9CDCFE` / light `#0070C1` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
-| `--pr-asm-number` | `#B5CEA8` / light `#548A3A` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
-| `--pr-asm-operand` | `#D4D4D4` / light `#191919` | Any other operand — symbol, label, memory base |
-| `--pr-asm-punct` | `#A0A0A0` / light `#666666` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
+| Token | 1230 token | Dark | Light | Role |
+|-------|------------|------|-------|------|
+| `--pr-asm-mnemonic` | `color_text_code_4` | `#7ECEB2` | `#127180` | Instruction name (`LDG`, `ADD`, `MOV`) |
+| `--pr-asm-type` | `color_text_code_5` | `#A89FF9` | `#5531EB` | Instruction type / dotted modifiers (`.E.64`, `.GE.U32.AND`, `.s64`) and a guard, leading or trailing (`@!P0`) |
+| `--pr-asm-register` | `color_text_code_1` | `#67AFFF` | `#0A59F7` | Register operand (`R40`, `S10`, `X29`, `PT`, `SR_CTAID.X`, `B0`, `R4.H0`, `R4.reuse`) |
+| `--pr-asm-number` | `color_text_code_3` | `#36C18D` | `#158429` | Immediate / literal (`#0`, `#-24`, `0x4`, offset `0x8`) |
+| `--pr-asm-operand` | `color_text_code_primary` | `#DFDFDF` | `#393939` | Any other operand — symbol, label, memory base |
+| `--pr-asm-punct` | `color_text_code_gray` | `#777777` | `#939393` | Brackets, commas, backtick, angle brackets, offset `+`, guard/sign prefix (`!`, `-`, `\|`) |
 
 The UI-43 search chip reuses a shared ink, `--pr-field-match-ink` — dark `#688AEC` (5.11:1 on the metrics plane, 4.53:1 on its `#1D283C` chip fill); light `#005FDB` (≥4.5:1 on `#E8F0FE`). It is declared once in `tokens.css` (overridden under `[data-theme='light']`) and read as `var(--pr-field-match-ink)` everywhere — no copied fallback. The Assembly column paints the chip over a syntax run, so a hit keeps the chip ink above the token colour.
 
@@ -247,12 +247,12 @@ Light cell values are the painted composites of the spec layers (`#FFFFFF` @ 70%
   --pr-axis-label-muted: #666666;
   --pr-axis-base-label: #e0e0e0;
   --pr-axis-base-sep: #666666;
-  --pr-asm-mnemonic: #4ec9b0;
-  --pr-asm-type: #c586c0;
-  --pr-asm-register: #9cdcfe;
-  --pr-asm-number: #b5cea8;
-  --pr-asm-operand: #d4d4d4;
-  --pr-asm-punct: #a0a0a0;
+  --pr-asm-mnemonic: #7eceb2;
+  --pr-asm-type: #a89ff9;
+  --pr-asm-register: #67afff;
+  --pr-asm-number: #36c18d;
+  --pr-asm-operand: #dfdfdf;
+  --pr-asm-punct: #777777;
   --pr-field-match-ink: #688aec;
 }
 ```
