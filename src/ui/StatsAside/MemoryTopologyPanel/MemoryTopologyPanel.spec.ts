@@ -118,6 +118,16 @@ describe('MemoryTopologyPanel', () => {
     const on = wrapper.findAll('.pr-topo__unit--on');
     expect(on).toHaveLength(1);
     expect(on[0].attributes('data-testid')).toBe('memory-unit-l0b');
+    // Baked unit words are repainted white above the tint so the selected box's label keeps
+    // the same white ink as the unselected ones.
+    const ink = wrapper.findAll('.pr-topo__unit-ink path');
+    expect(ink).toHaveLength(5);
+    for (const p of ink) expect(p.attributes('fill')).toBe('rgb(255,255,255)');
+    const firstHit = wrapper.get('[data-testid="memory-unit-l1"]').element;
+    const inkGroup = wrapper.get('.pr-topo__unit-ink').element;
+    expect(firstHit.compareDocumentPosition(inkGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     // Hover is CSS; the selected state is the only painted one.
     expect(wrapper.get('[data-testid="memory-unit-ub"]').classes()).not.toContain(
       'pr-topo__unit--on',
