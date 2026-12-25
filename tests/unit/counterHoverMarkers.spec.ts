@@ -7,7 +7,7 @@ import {
   COUNTER_MARKER_RING_ACTIVE_PX,
   COUNTER_MARKER_RING_PX,
   COUNTER_MARKER_SAMPLE_PX,
-  COUNTER_MARKER_WHITE,
+  COUNTER_MARKER_CHROME,
   counterHoldLinkSegment,
   counterMarkerClipBoxStyle,
   counterMarkerHoldPx,
@@ -32,7 +32,7 @@ describe('counter marker constants', () => {
     expect(COUNTER_MARKER_RING_PX).toBe(1.5);
     expect(COUNTER_MARKER_RING_ACTIVE_PX).toBe(2);
     expect(COUNTER_MARKER_LINK_GAP_PX).toBe(2);
-    expect(COUNTER_MARKER_WHITE).toBe('#fff');
+    expect(COUNTER_MARKER_CHROME).toBe('var(--pr-counter-marker, #fff)');
   });
 
   it('keeps deprecated constants aligned with current values', () => {
