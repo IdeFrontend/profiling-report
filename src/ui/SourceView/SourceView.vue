@@ -320,7 +320,10 @@ function dismissMismatchWarning() {
 }
 watch(
   () => props.session,
-  () => dismissedMismatchKeys.value.clear(),
+  () => {
+    dismissedMismatchKeys.value.clear();
+    dismissedIncompleteBannerFiles.value.clear();
+  },
 );
 
 /** Scroll the shared listing to the first instruction of the selected file. */
@@ -1052,7 +1055,7 @@ onBeforeUnmount(() => {
                     aria-hidden="true"
                   >
                     <path
-                      fill="#e02128"
+                      fill="#e7434a"
                       fill-rule="evenodd"
                       d="M10 18.75C5.16751 18.75 1.25 14.8325 1.25 10C1.25 5.16751 5.16751 1.25 10 1.25C14.8325 1.25 18.75 5.16751 18.75 10C18.75 14.8325 14.8325 18.75 10 18.75ZM6.45955 13.3887C6.70363 13.6328 7.09935 13.6328 7.34343 13.3887L9.99509 10.7371L12.6467 13.3887C12.8908 13.6328 13.2866 13.6328 13.5306 13.3887C13.7747 13.1446 13.7747 12.7489 13.5306 12.5048L10.879 9.85318L13.5306 7.20154C13.7747 6.95746 13.7747 6.56174 13.5306 6.31766C13.2866 6.07358 12.8908 6.07358 12.6467 6.31766L9.99509 8.9693L7.34343 6.31766C7.09935 6.07358 6.70363 6.07358 6.45955 6.31766C6.21548 6.56174 6.21548 6.95746 6.45955 7.20154L9.11119 9.85318L6.45955 12.5048C6.21548 12.7489 6.21548 13.1446 6.45955 13.3887Z"
                     />
@@ -1077,15 +1080,53 @@ onBeforeUnmount(() => {
               >
                 <svg
                   class="pr-source-view__mismatch-close-icon"
-                  viewBox="0 0 10.3844 10.3839"
+                  viewBox="0 0 16 16"
                   aria-hidden="true"
                 >
                   <path
                     fill="currentColor"
                     fill-rule="evenodd"
-                    d="M10.2014 0.183058C9.9573 -0.0610194 9.56158 -0.0610194 9.3175 0.183058L5.19198 4.30858L1.06694 0.183546C0.822864 -0.0605311 0.427136 -0.0605311 0.183058 0.183547C-0.0610195 0.427624 -0.0610194 0.823352 0.183058 1.06743L4.30809 5.19246L0.184035 9.31652C-0.0600429 9.5606 -0.0600429 9.95633 0.184035 10.2004C0.428112 10.4445 0.82384 10.4445 1.06792 10.2004L5.19198 6.07635L9.31652 10.2009C9.5606 10.445 9.95633 10.445 10.2004 10.2009C10.4445 9.95681 10.4445 9.56108 10.2004 9.31701L6.07586 5.19246L10.2014 1.06694C10.4455 0.822864 10.4455 0.427136 10.2014 0.183058Z"
+                    d="M3.28431 2.58859L8 7.293L12.6464 2.64645C12.8417 2.45118 13.1583 2.45118 13.3536 2.64645C13.5271 2.82001 13.5464 3.08944 13.4114 3.28431L8.707 8L13.3536 12.6464C13.5488 12.8417 13.5488 13.1583 13.3536 13.3536C13.18 13.5271 12.9106 13.5464 12.7157 13.4114L8 8.707L3.35355 13.3536C3.15829 13.5488 2.84171 13.5488 2.64645 13.3536C2.47288 13.18 2.4536 12.9106 2.58859 12.7157L7.293 8L2.64645 3.35355C2.45118 3.15829 2.45118 2.84171 2.64645 2.64645C2.82001 2.47288 3.08944 2.4536 3.28431 2.58859Z"
                   />
                 </svg>
+              </button>
+            </div>
+            <div
+              v-if="showIncompleteSourceBanner"
+              class="pr-source-view__incomplete-banner"
+              data-testid="source-incomplete-banner"
+              role="status"
+            >
+              <div class="pr-source-view__incomplete-lead">
+                <span class="pr-source-view__incomplete-message">
+                  <img
+                    :src="incompleteIcon"
+                    alt=""
+                    class="pr-source-view__incomplete-icon"
+                  />
+                  <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
+                </span>
+                <button
+                  v-if="workspacePickable"
+                  type="button"
+                  class="pr-source-view__incomplete-action"
+                  data-testid="source-incomplete-import"
+                  @click="emit('pick-workspace')"
+                >{{ t('sourceImport', locale) }}</button>
+              </div>
+              <button
+                type="button"
+                class="pr-source-view__incomplete-close"
+                data-testid="source-incomplete-close"
+                :aria-label="t('sourceIncompleteClose', locale)"
+                :title="t('sourceIncompleteClose', locale)"
+                @click="dismissIncompleteSourceBanner"
+              >
+                <img
+                  :src="incompleteCloseIcon"
+                  alt=""
+                  class="pr-source-view__incomplete-icon"
+                />
               </button>
             </div>
           </template>
@@ -1112,50 +1153,6 @@ onBeforeUnmount(() => {
             :aria-label="t('sourceWorkspacePick', locale)"
             @click="emit('pick-workspace')"
           >{{ t('sourceImport', locale) }}</button>{{ t('sourceImportHintAfter', locale) }}</span>
-        </div>
-        <div
-          v-if="showIncompleteSourceBanner"
-          class="pr-source-view__incomplete-banner"
-          data-testid="source-incomplete-banner"
-          role="status"
-        >
-          <div class="pr-source-view__incomplete-lead">
-            <img
-              :src="incompleteIcon"
-              alt=""
-              class="pr-source-view__incomplete-icon"
-            />
-            <span class="pr-source-view__incomplete-text">{{ t('sourceIncompleteNotice', locale) }}</span>
-            <button
-              v-if="workspacePickable"
-              type="button"
-              class="pr-source-view__incomplete-action"
-              data-testid="source-incomplete-import"
-              @click="emit('pick-workspace')"
-            >{{ t('sourceImport', locale) }}</button>
-          </div>
-          <div class="pr-source-view__incomplete-trail">
-            <button
-              type="button"
-              class="pr-source-view__incomplete-action"
-              data-testid="source-incomplete-dismiss"
-              @click="dismissIncompleteSourceBanner"
-            >{{ t('sourceIncompleteDismiss', locale) }}</button>
-            <button
-              type="button"
-              class="pr-source-view__incomplete-close"
-              data-testid="source-incomplete-close"
-              :aria-label="t('sourceIncompleteDismiss', locale)"
-              :title="t('sourceIncompleteDismiss', locale)"
-              @click="dismissIncompleteSourceBanner"
-            >
-              <img
-                :src="incompleteCloseIcon"
-                alt=""
-                class="pr-source-view__incomplete-icon"
-              />
-            </button>
-          </div>
         </div>
       </div>
       <div
@@ -1475,15 +1472,14 @@ onBeforeUnmount(() => {
 
 .pr-source-view__mismatch-banner {
   position: absolute;
-  top: calc(var(--pr-src-row-h, 20px) + 8px);
+  top: calc(var(--pr-src-row-h, 20px) + 9px);
   left: 50%;
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  width: max-content;
-  min-width: 421px;
+  justify-content: space-between;
+  width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
@@ -1514,9 +1510,9 @@ onBeforeUnmount(() => {
 .pr-source-view__mismatch-icon {
   display: block;
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0 1px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 
 .pr-source-view__mismatch-action,
@@ -1547,39 +1543,50 @@ onBeforeUnmount(() => {
 
 .pr-source-view__mismatch-close-icon {
   display: block;
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
 }
 
 .pr-source-view__incomplete-banner {
   position: absolute;
-  top: 40px;
+  top: calc(var(--pr-src-row-h, 20px) + 9px);
   left: 50%;
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  width: max-content;
-  min-width: 421px;
+  justify-content: space-between;
+  width: 421px;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;
   box-sizing: border-box;
   border-radius: 4px;
-  background: var(--pr-src-bg-deep, #1f1f1f);
-  color: var(--pr-src-text, #e6e6e6);
+  background: #4a3824;
+  color: #e6e6e6;
   font-size: 13px;
   line-height: 20px;
   transform: translateX(-50%);
 }
 
+.pr-root[data-theme='light'] .pr-source-view__incomplete-banner {
+  background: var(--pr-src-bg-deep);
+  color: var(--pr-src-text);
+}
+
 .pr-source-view__incomplete-lead,
-.pr-source-view__incomplete-trail {
+.pr-source-view__incomplete-message {
   display: flex;
   align-items: center;
-  gap: 12px;
   white-space: nowrap;
+}
+
+.pr-source-view__incomplete-lead {
+  gap: 12px;
+}
+
+.pr-source-view__incomplete-message {
+  gap: 4px;
 }
 
 .pr-source-view__incomplete-icon {
@@ -1601,7 +1608,7 @@ onBeforeUnmount(() => {
 }
 
 .pr-source-view__incomplete-action {
-  color: var(--pr-src-accent, #317af7);
+  color: #668cf7;
   white-space: nowrap;
 }
 
@@ -1609,6 +1616,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  color: #f4840c;
 }
 
 .pr-source-view__pane-body {

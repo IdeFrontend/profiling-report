@@ -3316,12 +3316,14 @@ describe('SourceView', () => {
     });
     await flushPromises();
     const banner = wrapper.get('[data-testid="source-incomplete-banner"]');
+    expect(banner.element.closest('.pr-sudu-pane')).not.toBeNull();
     expect(banner.text()).toContain('当前源码文件不完整');
     expect(banner.get('[data-testid="source-incomplete-import"]').text()).toBe('导入源码');
-    expect(banner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe('隐藏');
+    expect(banner.find('[data-testid="source-incomplete-dismiss"]').exists()).toBe(false);
     expect(banner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
       '隐藏',
     );
+    expect(banner.get('[data-testid="source-incomplete-close"]').attributes('title')).toBe('隐藏');
     const icons = banner.findAll('img');
     expect(icons).toHaveLength(2);
     for (const icon of icons) {
@@ -3331,10 +3333,10 @@ describe('SourceView', () => {
 
     await banner.get('[data-testid="source-incomplete-import"]').trigger('click');
     expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
-    // Import keeps the banner; only dismiss or close hides it.
+    // Import keeps the banner; only close hides it.
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(true);
 
-    await banner.get('[data-testid="source-incomplete-dismiss"]').trigger('click');
+    await banner.get('[data-testid="source-incomplete-close"]').trigger('click');
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(false);
     // Dismissal is tracked per source file: another sparse file shows its own banner.
     await wrapper.get('[data-testid="source-file-select"]').trigger('click');
@@ -3347,6 +3349,10 @@ describe('SourceView', () => {
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(true);
     await wrapper.get('[data-testid="source-incomplete-close"]').trigger('click');
     expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(false);
+    // A new report session clears per-file dismissal.
+    await wrapper.setProps({ session: 1 });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-incomplete-banner"]').exists()).toBe(true);
     wrapper.unmount();
 
     const english = mount(SourceView, {
@@ -3358,8 +3364,12 @@ describe('SourceView', () => {
     expect(enBanner.get('[data-testid="source-incomplete-import"]').text()).toBe(
       t('sourceImport', 'en'),
     );
-    expect(enBanner.get('[data-testid="source-incomplete-dismiss"]').text()).toBe(
-      t('sourceIncompleteDismiss', 'en'),
+    expect(enBanner.find('[data-testid="source-incomplete-dismiss"]').exists()).toBe(false);
+    expect(enBanner.get('[data-testid="source-incomplete-close"]').attributes('aria-label')).toBe(
+      t('sourceIncompleteClose', 'en'),
+    );
+    expect(enBanner.get('[data-testid="source-incomplete-close"]').attributes('title')).toBe(
+      t('sourceIncompleteClose', 'en'),
     );
     english.unmount();
 
@@ -3383,22 +3393,39 @@ describe('SourceView', () => {
 
     const src = (await import('./SourceView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*position:\s*absolute/);
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*40px/);
+    expect(src).toMatch(
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 9px\)/,
+    );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*height:\s*26px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*padding:\s*3px 4px/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#4a3824/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).toMatch(
-      /\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*var\(--pr-src-bg-deep,\s*#1f1f1f\)/,
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*space-between/,
     );
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*width:\s*421px/);
     expect(src).toMatch(
-      /\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*var\(--pr-src-text,\s*#e6e6e6\)/,
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
     );
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*gap:\s*12px/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-message\s*\{[^}]*gap:\s*4px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*border-radius:\s*4px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*font-size:\s*13px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*width:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*height:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#668cf7/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-close\s*\{[^}]*color:\s*#f4840c/);
     expect(src).toMatch(
-      /\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*var\(--pr-src-accent,\s*#317af7\)/,
+      /\.pr-root\[data-theme='light'\]\s+\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*var\(--pr-src-bg-deep\)/,
     );
+    expect(src).toMatch(
+      /\.pr-root\[data-theme='light'\]\s+\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*var\(--pr-src-text\)/,
+    );
+    for (const file of ['840_358.svg', '840_363.svg']) {
+      const svg = readFileSync(resolve(__dirname, 'assets', file), 'utf8');
+      const fills = [...svg.matchAll(/<path\b[^>]*\bfill="([^"]+)"/g)].map((match) => match[1]);
+      expect(fills).toEqual(['rgb(244,132,12)']);
+    }
   });
 
   it('PR-SOURCE-048: current-file mismatch shows border and banner with import and dismiss', async () => {
@@ -3458,10 +3485,31 @@ describe('SourceView', () => {
 
     const src = (await import('./SourceView.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*background:\s*#472628/);
-    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*min-width:\s*421px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*color:\s*#e6e6e6/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-action\s*\{[^}]*color:\s*#668cf7/);
     expect(src).toMatch(
-      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 8px\)/,
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*justify-content:\s*space-between/,
     );
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*width:\s*421px/);
+    expect(src).toMatch(
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
+    );
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*gap:\s*12px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-message\s*\{[^}]*gap:\s*4px/);
+    expect(src).toMatch(
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*top:\s*calc\(var\(--pr-src-row-h, 20px\) \+ 9px\)/,
+    );
+    expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*width:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*height:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-icon\s*\{[^}]*margin:\s*0/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*width:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close-icon\s*\{[^}]*height:\s*16px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-close\s*\{[^}]*color:\s*#e7434a/);
+    expect(
+      banner.get('[data-testid="source-mismatch-dismiss"] svg').attributes('viewBox'),
+    ).toBe('0 0 16 16');
+    expect(src).toMatch(/fill="#e7434a"/);
+    expect(src).not.toMatch(/fill="#e02128"/);
     expect(src).toMatch(
       /\.pr-source-view__pane-body--mismatch\s*\{[^}]*outline:\s*1px solid #e7434a/,
     );
