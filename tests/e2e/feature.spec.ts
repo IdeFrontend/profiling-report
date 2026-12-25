@@ -502,7 +502,7 @@ test.describe('PR-E2E feature paths', () => {
     expect(html).toMatch(/\blang="en"/);
   });
 
-  test('PR-E2E-027: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
+  test('PR-E2E-028: playground loads the product 160-byte npu-rep sample (in-browser parse)', async ({ page }) => {
     await page.goto('/?fixture=npu160');
     await expect(page.getByTestId('playground-ready')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('swimlane').first()).toBeVisible({ timeout: 30_000 });
@@ -593,18 +593,24 @@ test.describe('PR-E2E feature paths', () => {
       if (!hooks) throw new Error('swimlane test hooks missing');
       const rect = el.getBoundingClientRect();
       // A click within 10px of an event edge snaps to that edge (`EVENT_EDGE_MAGNET_PX`),
-      // so require a clear horizontal band around the point, not only a null hit-test.
+      // and the magnet checks the full 22px lane row, not only the 18px event block.
+      // Probe off-center Y too so a point in row padding cannot hide nearby edges.
       for (let y = rect.height - 8; y > 8; y -= 8) {
         for (let x = 16; x < rect.width - 12; x += 12) {
           const cx = rect.left + x;
           const cy = rect.top + y;
           if (document.elementFromPoint(cx, cy) !== el) continue;
           let clear = true;
-          for (let off = -12; off <= 12; off += 1) {
-            if (hooks.hitTestCss(x + off, y) != null) {
-              clear = false;
-              break;
+          for (const dy of [-8, 0, 8]) {
+            const py = y + dy;
+            if (py < 0 || py > rect.height) continue;
+            for (let off = -12; off <= 12; off += 1) {
+              if (hooks.hitTestCss(x + off, py) != null) {
+                clear = false;
+                break;
+              }
             }
+            if (!clear) break;
           }
           if (clear) return { x: cx, y: cy };
         }
