@@ -112,7 +112,7 @@ export const SOL_FILL_HEX = {
 
 /**
  * Memory-util CounterTrack stroke/fill — SOL Memory ([UI-61](../../docs/context/decisions/UI.md)).
- * Heatmap "used" stays `#3D64AD`; these charts follow the SOL Memory bar.
+ * Heatmap "used" stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light); these charts follow the SOL Memory bar.
  */
 export const MEMORY_UTIL_COUNTER_COLOR = SOL_FILL_HEX.memory;
 

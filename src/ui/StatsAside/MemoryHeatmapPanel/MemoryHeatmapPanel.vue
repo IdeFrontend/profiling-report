@@ -30,6 +30,7 @@ import {
 } from './heatHitTest';
 import { mergeOccupancyBands } from './legendOccupancy';
 import { paintHeatLattice } from './paintHeatLattice';
+import { heatFill, heatLegendGradient, type HeatTheme } from './heatColors';
 
 /**
  * biprof §11.2.3.2 Memory Utilization Heatmap panel — the right column of the topology 全屏
@@ -51,34 +52,8 @@ const LEGEND_BRUSH_HALF_PCT = LEGEND_BRUSH_WIDTH_PCT / 2;
 const LEGEND_DIM_MS = 200;
 /** Painted track width. Access Count sits above the bar; 0 / max sit outside its ends. */
 const LEGEND_STRIP_PX = 180;
-/** Mute veil cell fill — gaps stay clear so board `#303f5e` grid lines show through. */
+/** Mute veil cell fill — gaps stay clear so the theme board shows through. */
 const HEAT_MUTE_FILL = '#2C2C2C';
-
-/**
- * Binary-mode Free / Used blues (same as HEAT_BLOCK_WITHOUT_DATA / WITH_DATA).
- * Continuous intensity lerps Free (0) → Used (1).
- */
-const HEAT_FILL_LO = '#AFC6FE';
-const HEAT_FILL_HI = '#3D64AD';
-const HEAT_FILL_LO_RGB = [0xaf, 0xc6, 0xfe] as const;
-const HEAT_FILL_HI_RGB = [0x3d, 0x64, 0xad] as const;
-
-/**
- * Continuous Free→Used blue fill.
- * `intensity` is (Read+Write)/viewMax in [0, 1].
- */
-function heatFill(intensity: number): string {
-  const t = Math.min(1, Math.max(0, intensity));
-  if (t < 1e-6) return HEAT_FILL_LO;
-  if (t > 1 - 1e-6) return HEAT_FILL_HI;
-  const r = Math.round(HEAT_FILL_LO_RGB[0] + (HEAT_FILL_HI_RGB[0] - HEAT_FILL_LO_RGB[0]) * t);
-  const g = Math.round(HEAT_FILL_LO_RGB[1] + (HEAT_FILL_HI_RGB[1] - HEAT_FILL_LO_RGB[1]) * t);
-  const b = Math.round(HEAT_FILL_LO_RGB[2] + (HEAT_FILL_HI_RGB[2] - HEAT_FILL_LO_RGB[2]) * t);
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-/** Legend strip: Free (light) → Used (deep) — same endpoints as `heatFill`. */
-const LEGEND_GRADIENT = `linear-gradient(to right, ${HEAT_FILL_LO}, ${HEAT_FILL_HI})`;
 
 /** Thousands grouped by hand — same as the BiProf/SA sample (`300,090`), not host ICU. */
 function formatAccessCount(n: number): string {
@@ -148,9 +123,43 @@ const emit = defineEmits<{
 const rootEl = ref<HTMLElement | null>(null);
 /** Land cell tip inside `.pr-root` so light `--pr-*` tokens resolve. */
 const portalTarget = ref<string | HTMLElement>('body');
+/** Free→Used ramp follows `.pr-root[data-theme]` (1230 GridState dark / light). */
+const heatTheme = ref<HeatTheme>('dark');
+let themeAttrObserver: MutationObserver | null = null;
+
+function readHeatTheme(): HeatTheme {
+  return rootEl.value?.closest('.pr-root')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function cellHeatFill(intensity: number): string {
+  return heatFill(intensity, heatTheme.value);
+}
+
+const legendGradient = computed(() => heatLegendGradient(heatTheme.value));
+
+function syncHeatTheme() {
+  const next = readHeatTheme();
+  if (next === heatTheme.value) return;
+  heatTheme.value = next;
+  rebuildCellPaintCache(activeView.value);
+  void nextTick(() => redrawHeatCanvases());
+}
+
 watch(rootEl, (el) => {
   portalTarget.value = resolvePrRootPortal(el);
-}, { flush: 'post' });
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
+  heatTheme.value = readHeatTheme();
+  rebuildCellPaintCache(activeView.value);
+  void nextTick(() => redrawHeatCanvases());
+  if (!el) return;
+  const root = el.closest('.pr-root');
+  if (!root) return;
+  themeAttrObserver = new MutationObserver(() => {
+    syncHeatTheme();
+  });
+  themeAttrObserver.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+}, { flush: 'sync' });
 const tabsEl = ref<HTMLElement | null>(null);
 /** Painted legend strip — pointer % and occupancy width map to this, not the side pads. */
 const legendTrackEl = ref<HTMLElement | null>(null);
@@ -329,7 +338,7 @@ const hoverOverlayStyle = computed<CSSProperties>(() => {
     top: `${top}px`,
     width: `${geom.cellW + grow * 2}px`,
     height: `${geom.cellH + grow * 2}px`,
-    backgroundColor: heatFill(block.intensity),
+    backgroundColor: cellHeatFill(block.intensity),
   };
 });
 
@@ -472,7 +481,7 @@ function rebuildCellPaintCache(view: MemoryHeatmapView | null) {
   for (let i = 0; i < n; i++) {
     const block = view.blocks[i]!;
     cellAccessCounts[i] = block.accessCount;
-    cellFillColors[i] = heatFill(block.intensity);
+    cellFillColors[i] = cellHeatFill(block.intensity);
   }
 }
 
@@ -777,6 +786,8 @@ onBeforeUnmount(() => {
   if (legendBrushMoveRaf) cancelAnimationFrame(legendBrushMoveRaf);
   gridResizeObserver?.disconnect();
   gridResizeObserver = null;
+  themeAttrObserver?.disconnect();
+  themeAttrObserver = null;
 });
 
 watch(gridEl, (el) => {
@@ -800,7 +811,7 @@ function legendOccStyle(band: { leftPct: number; widthPct: number }): CSSPropert
   return {
     left: `${band.leftPct}%`,
     width: `${band.widthPct}%`,
-    backgroundImage: LEGEND_GRADIENT,
+    backgroundImage: legendGradient.value,
     backgroundSize: `${w}px 100%`,
     backgroundPosition: `-${leftPx}px 0`,
   };
@@ -917,7 +928,7 @@ watch(
               class="pr-heat__gradient"
               :class="{ 'pr-heat__gradient--brushing': legendDimOn }"
               aria-hidden="true"
-              :style="{ background: LEGEND_GRADIENT }"
+              :style="{ background: legendGradient }"
             >
               <div
                 class="pr-heat__legend-mute"
@@ -1392,9 +1403,9 @@ watch(
   width: calc(var(--pr-heat-cols) * (var(--pr-heat-cell) + 2px) - 2px + 8px);
   height: calc(var(--pr-heat-rows) * (var(--pr-heat-cell) + 2px) - 2px + 8px);
   padding: 2px;
-  border: 2px solid #6e798d;
+  border: 2px solid var(--pr-heat-frame, rgba(255, 255, 255, 0.3));
   border-radius: 5px;
-  background: #303f5e;
+  background: var(--pr-heat-board, #384764);
   /* Visible so the +4px hover zoom can paint into gaps / past pad. */
   overflow: visible;
 }
@@ -1443,8 +1454,8 @@ watch(
   border-radius: 1px;
   box-sizing: border-box;
   pointer-events: none;
-  /* Size + fill from hoverOverlayStyle; stroke matches board gap (#303f5e / 2px). */
-  box-shadow: 0 0 0 2px #303f5e;
+  /* Size + fill from hoverOverlayStyle; stroke matches board gap (2px). */
+  box-shadow: 0 0 0 2px var(--pr-heat-board, #384764);
 }
 
 .pr-heat__title {

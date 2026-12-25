@@ -130,7 +130,11 @@ describe('MemoryTopologyPanel', () => {
     const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-topo__unit--on,\s*\n\s*\.pr-topo__unit--on:hover\s*\{/);
     expect(src).toMatch(
-      /\.pr-topo__unit--on(?::hover)?[^}]*fill:\s*rgb\(61 100 173 \/ 45%\)/s,
+      /\.pr-topo__unit--on(?::hover)?[^}]*fill:\s*color-mix\(in srgb, var\(--pr-heat-hi, #3f64ae\) 45%, transparent\)/s,
+    );
+    expect(src).toMatch(/stroke:\s*var\(--pr-heat-lo, #afc6ff\)/);
+    expect(src).toMatch(
+      /\.pr-topo__unit:hover\s*\{[^}]*fill:\s*color-mix\(in srgb, var\(--pr-heat-hi, #3f64ae\) 35%, transparent\)/s,
     );
   });
 
