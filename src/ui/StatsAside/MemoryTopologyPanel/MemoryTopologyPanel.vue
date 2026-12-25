@@ -2147,16 +2147,26 @@ onBeforeUnmount(stopZoomAnim);
 }
 
 .pr-topo__unit:hover {
-  fill: rgb(61 100 173 / 35%);
+  fill: rgb(63 100 174 / 35%);
 }
 
 /* Selected must beat `:hover` (0,2,0 vs 0,1,0) — otherwise hovering the active unit drops the
  * fill from 45% → 35% and reads as a deselection flicker (PR-MEMTOP-022). */
 .pr-topo__unit--on,
 .pr-topo__unit--on:hover {
-  fill: rgb(61 100 173 / 45%);
-  stroke: #afc6fe;
+  fill: rgb(63 100 174 / 45%);
+  stroke: #afc6ff;
   stroke-width: 0.8;
+}
+
+:global(.pr-root[data-theme='light'] .pr-topo__unit:hover) {
+  fill: rgb(87 138 239 / 35%);
+}
+
+:global(.pr-root[data-theme='light'] .pr-topo__unit--on),
+:global(.pr-root[data-theme='light'] .pr-topo__unit--on:hover) {
+  fill: rgb(87 138 239 / 45%);
+  stroke: #dce6f8;
 }
 
 /* The export's values measure 27.6 units wide and 4.25 units tall (cap height). Sizing follows

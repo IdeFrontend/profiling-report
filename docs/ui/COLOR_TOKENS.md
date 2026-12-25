@@ -167,7 +167,7 @@ Leaf interval fills still follow `LANE_COLOR_HEX` / `LANE_COLOR_HEX_LIGHT` via `
 | `mov` / `transfer` | `#B868F8` | Purple blocks (e.g. `MOV_OUT_TO_L1_*`) |
 | `mov-muted` | `#6058A8` | Darker purple variant |
 | `cube-lane` | `#3860A8` | Blue cube/instruction bands on timeline |
-| `icache-read` | `#3D64AD` | Chrome Trace `ICACHE_READ` lane (instruction-cache read ticks; same slate as heatmap "used") |
+| `icache-read` | `#3D64AD` | Chrome Trace `ICACHE_READ` lane (instruction-cache read ticks) |
 | `icache-miss` | `#E7434A` | Chrome Trace `ICACHE_MISS` ticks: red accent drawn over the lane's hit mesh (#291) |
 | `icache-slot` | `#6B5B9A` | Chrome Trace `ICACHE_SLOT` lane (indigo-mauve sibling; distinct from mov purple) |
 | `aten` / `mixed` | striped blue/green | Aten-style labels — prefer `cube-lane` + `scalar` stripe in renderer |
@@ -180,7 +180,7 @@ AICore occupancy bars and Sub-Core unit CounterTracks use SOL Cube `#3f64ae` (AI
 
 | Source | Hex | Rule |
 |--------|-----|------|
-| Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#7456a7` | SOL Memory fill (`MEMORY_UTIL_COUNTER_COLOR` / `SOL_FILL_HEX.memory`). Heatmap used stays `#3D64AD` |
+| Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#7456a7` | SOL Memory fill (`MEMORY_UTIL_COUNTER_COLOR` / `SOL_FILL_HEX.memory`). Heatmap used stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light) |
 | PUSHQ queues (`*_PUSHQ_*`) | vector (`#007464` / light `#00F0D5`) | SIMD kinship |
 | Unit util (`*_UNIT_UTILIZATION`) | scalar (`#1A743E` / light `#5BEF8F`) | |
 | Pipe-tied queues (`*_MTE1/2/3_*`, `*_CUBE_*`, `*_FIXP_*`, …) | matching active `LANE_COLOR_HEX*` | `colorForThread(process_name)` |
@@ -192,18 +192,20 @@ No Trace `cname` mapping. Arg-key leaf names are not used for color.
 
 ## Heatmap (memory utilization)
 
-Board/frame from [`v930-sim/memory-topology-fullscreen`](./source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg); cell fill/legend lerp the binary Free→Used blues (#200). Diagram unit hit-box blues stay for topology selection ([memory-topology § Memory Utilization Heatmap](../views/memory-topology.md)).
+Cell / legend / lattice inks from 1230 [`DesignSpec_GridState`](./source/1230/DesignSpec_GridState/screenshot.png). The Access Count model is unchanged (#200): continuous intensity `(Read+Write)/viewMax` lerps Free → Used. Diagram unit hit-box blues stay the same pair ([memory-topology § Memory Utilization Heatmap](../views/memory-topology.md)). Grey 未分配 and red 失败 cells from that spec are unused.
 
-| Token | Value | Role |
-|-------|-------|------|
-| Heat cell / legend fill | RGB lerp `#AFC6FE` → `#3D64AD` | Continuous intensity: Free (0) → Used (1); `intensity = (Read+Write)/viewMax` |
-| `HEAT_BLOCK_WITH_DATA` | `#3D64AD` | Used / high end of heat fill; diagram hover (35%) / selected (45%) unit tint |
-| `HEAT_BLOCK_WITHOUT_DATA` | `#AFC6FE` | Free / low end of heat fill; selected unit box hairline stroke on the diagram |
-| `HEAT_GRID_BOARD` | `#303F5E` | the board the grid's gaps cut into (the lattice between cells) |
-| `HEAT_GRID_FRAME` | `#6E798D` | the grid's `2px` outer border |
-| `HEAT_TAB_INDICATOR` | `#FFFFFF` | the active tab's short bar under its label |
+Light cell values are the painted composites of the spec layers (`#FFFFFF` @ 70% / `#0A59F7` @ 40% over the allocated board). Dark allocated board is `#3F64AE` @ 40% over card `#333333`.
 
-Applied in [`MemoryHeatmapPanel`](../../src/ui/StatsAside/MemoryHeatmapPanel/MemoryHeatmapPanel.spec.md) / [`MemoryTopologyPanel`](../../src/ui/StatsAside/MemoryTopologyPanel/MemoryTopologyPanel.spec.md) styles (hardcoded, like the toolbar controls above) — not theme-derived, so a host theme tint must not re-map them.
+| Token | Dark | Light | Role |
+|-------|------|-------|------|
+| Heat cell / legend fill | RGB lerp `#AFC6FF` → `#3F64AE` | RGB lerp `#DCE6F8` → `#578AEF` | Continuous intensity: Free (0) → Used (1); `intensity = (Read+Write)/viewMax` |
+| `HEAT_BLOCK_WITH_DATA` / `--pr-heat-hi` | `#3F64AE` | `#578AEF` | Used / high end of heat fill; diagram hover (35%) / selected (45%) unit tint |
+| `HEAT_BLOCK_WITHOUT_DATA` / `--pr-heat-lo` | `#AFC6FF` | `#DCE6F8` | Free / low end of heat fill; selected unit box hairline stroke on the diagram |
+| `HEAT_GRID_BOARD` / `--pr-heat-board` | `#384764` | `#8AA9E9` | the board the grid's gaps cut into (the lattice between cells) |
+| `HEAT_GRID_FRAME` / `--pr-heat-frame` | `rgba(255,255,255,0.3)` | `rgba(0,0,0,0.2)` | the grid's `2px` outer border |
+| `HEAT_TAB_INDICATOR` | `--pr-text` | `--pr-text` | the active tab's short bar under its label |
+
+`--pr-heat-*` live in [`tokens.css`](../../src/ui/tokens.css) and flip under `.pr-root[data-theme='light']`. Canvas fills use the same pair via [`heatColors.ts`](../../src/ui/StatsAside/MemoryHeatmapPanel/heatColors.ts).
 
 ## CSS variable map (library)
 

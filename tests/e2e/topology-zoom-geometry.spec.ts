@@ -654,12 +654,12 @@ test('PR-ROOT-025: the heat panel takes the overlay’s right column; the diagra
   expect(fitted.fitsInside).toBe(true);
   expect(fitted.touchesBox).toBe(true);
 
-  // Lattice is Canvas 2D (base + mute veil + bright) inside the `#6e798d` / `#303f5e` frame.
+  // Lattice is Canvas 2D (base + mute veil + bright) inside the 1230 allocated board/frame.
   // gelu UB is 32×64 — cols/rows bind on the grid; painted board fills the inset.
   const frame = heat.locator('[data-testid="heat-grid"]');
-  await expect(frame).toHaveCSS('background-color', 'rgb(48, 63, 94)');
+  await expect(frame).toHaveCSS('background-color', 'rgb(56, 71, 100)');
   await expect(frame).toHaveCSS('border-top-width', '2px');
-  await expect(frame).toHaveCSS('border-top-color', 'rgb(110, 121, 141)');
+  await expect(frame).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.3)');
   await expect(heat.getByTestId('heat-canvas')).toBeVisible();
   await expect(heat.getByTestId('heat-mute-veil')).toBeVisible();
   await expect(heat.getByTestId('heat-canvas-bright')).toBeVisible();

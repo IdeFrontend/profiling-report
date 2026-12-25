@@ -113,8 +113,8 @@ describe('MemoryHeatmapPanel', () => {
     const tickMax = legend.get('[data-testid="heat-legend-tick-max"]');
     expect(title.text()).toBe('Access Count');
     expect(legend.find('[data-testid="heat-legend-gradient"]').exists()).toBe(true);
-    expect(legend.get('.pr-heat__gradient').attributes('style')).toMatch(/#AFC6FE/i);
-    expect(legend.get('.pr-heat__gradient').attributes('style')).toMatch(/#3D64AD/i);
+    expect(legend.get('.pr-heat__gradient').attributes('style')).toMatch(/#AFC6FF/i);
+    expect(legend.get('.pr-heat__gradient').attributes('style')).toMatch(/#3F64AE/i);
     expect(tickMin.text()).toBe('0');
     // Default fixture max accessCount is 300,090 on the first hot cell.
     expect(tickMax.text()).toBe('300,090');
@@ -800,7 +800,7 @@ describe('MemoryHeatmapPanel', () => {
     // Bands stay mounted so opacity can fade out.
     expect(wrapper.findAll('[data-testid="heat-legend-occ"]')).toHaveLength(3);
     expect(wrapper.get('.pr-heat__gradient').attributes('style')).toMatch(/linear-gradient/);
-    expect(wrapper.get('.pr-heat__gradient').attributes('style')).toMatch(/#AFC6FE/i);
+    expect(wrapper.get('.pr-heat__gradient').attributes('style')).toMatch(/#AFC6FF/i);
     expect(wrapper.get('[data-testid="heat-legend-title"]').text()).toBe('Access Count');
   });
 
@@ -908,5 +908,19 @@ describe('MemoryHeatmapPanel', () => {
     await nextTick();
     expect(wrapper.find('[data-testid="heat-cell-hover"]').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it('PR-HEAT-002: light theme uses the 1230 painted Free→Used ramp', async () => {
+    const root = document.createElement('div');
+    root.className = 'pr-root';
+    root.setAttribute('data-theme', 'light');
+    document.body.appendChild(root);
+    const wrapper = mountPanel({ locale: 'en' }, { attachTo: root });
+    await nextTick();
+    const style = wrapper.get('.pr-heat__gradient').attributes('style') ?? '';
+    expect(style).toMatch(/#DCE6F8/i);
+    expect(style).toMatch(/#578AEF/i);
+    wrapper.unmount();
+    root.remove();
   });
 });

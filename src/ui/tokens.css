@@ -237,6 +237,11 @@
   --pr-field-match-fill: #1d283c;
   /* SOL / Roofline dashed grid on bar tracks. */
   --pr-sol-grid: rgba(255, 255, 255, 0.122);
+  /* Memory heatmap Free→Used + lattice (1230 DesignSpec_GridState, dark). */
+  --pr-heat-lo: #afc6ff;
+  --pr-heat-hi: #3f64ae;
+  --pr-heat-board: #384764;
+  --pr-heat-frame: rgba(255, 255, 255, 0.3);
 }
 
 /**
@@ -453,6 +458,11 @@
   --pr-sol-grid: rgba(0, 0, 0, 0.12);
   /* Subtle row hover on `--pr-bg-deep` (not `--pr-surface-hover`, which matches F3). */
   --pr-row-hover: #e8e8e8;
+  /* Memory heatmap Free→Used + lattice (1230 DesignSpec_GridState, light painted). */
+  --pr-heat-lo: #dce6f8;
+  --pr-heat-hi: #578aef;
+  --pr-heat-board: #8aa9e9;
+  --pr-heat-frame: rgba(0, 0, 0, 0.2);
 }
 
 /**
