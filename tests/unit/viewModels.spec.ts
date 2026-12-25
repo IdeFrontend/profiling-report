@@ -287,20 +287,21 @@ describe('PR-VM: report view-models (interim)', () => {
     expect(icache?.absoluteValue).toBeUndefined();
   });
 
-  it('PR-VM-009: GM roofline + AIV/AIC series + mix labels; capability when points exist', () => {
+  it('PR-VM-009: GM roofline + AIV series + mix labels; capability when points exist', () => {
     const adapted = adaptRep(parseRep(loadOutRepBytes()));
     const roof = adapted.reportModel.roofline;
     expect(roof).toBeDefined();
     expect(adapted.capabilities).toContain('roofline');
+    expect(adapted.reportModel.summary.opType).toBe('vector');
 
     const gm = roof!.points.find((p) => p.id === 'gm');
     expect(gm).toBeDefined();
     expect(gm!.style).toBe('solid');
     expect(gm!.performance).toBeCloseTo(2240 / 0.97962125 / 1e6, 5);
     expect(gm!.intensity).toBeCloseTo(0.09067357512953368, 5);
-    expect(roof!.series.length).toBeGreaterThanOrEqual(3);
-    expect(roof!.series.some((s) => s.group === 'aiv')).toBe(true);
-    expect(roof!.series.some((s) => s.group === 'aic')).toBe(true);
+    expect(roof!.series.map((s) => s.id)).toEqual(['aiv-fp16', 'aiv-bp16', 'aiv-fp32']);
+    expect(roof!.series.every((s) => s.group === 'aiv')).toBe(true);
+    expect(roof!.points.every((p) => !p.seriesId || p.seriesId.startsWith('aiv-'))).toBe(true);
     expect(roof!.points[0]!.color).toMatch(/^#/);
 
     const byId = Object.fromEntries(roof!.mixLabels.map((m) => [m.id, m]));
@@ -327,12 +328,16 @@ describe('PR-VM: report view-models (interim)', () => {
       ].join('\n'),
     );
     const adapted = adaptRep(parsed);
-    const gm = adapted.reportModel.roofline?.points.find((p) => p.id === 'gm');
-    expect(gm).toBeDefined();
-    expect(gm!.performance).toBeCloseTo(4000 / 2 / 1e6, 5);
-    expect(adapted.reportModel.roofline?.mixLabels).toEqual([
-      { id: 'fp16', label: 'Cube_FP16', percent: 100 },
-    ]);
+    // out.rep is Op Type vector, so a cube-only GM point is the unused executor and the chart omits.
+    expect(adapted.reportModel.summary.opType).toBe('vector');
+    expect(adapted.reportModel.roofline).toBeUndefined();
+    expect(adapted.capabilities ?? []).not.toContain('roofline');
+    const unfiltered = rooflineFromRows(
+      [{ 'aic_time(us)': '2.0', aic_cube_fops: '4000', aic_cube_fp16_ratio: '1.0', 'aiv_time(us)': '1.0', aiv_vec_fops: '0' }],
+      [{ 'read_main_memory_datas(KB)': '1', 'write_main_memory_datas(KB)': '1' }],
+    );
+    expect(unfiltered?.points.find((p) => p.id === 'gm')?.performance).toBeCloseTo(4000 / 2 / 1e6, 5);
+    expect(unfiltered?.mixLabels).toEqual([{ id: 'fp16', label: 'Cube_FP16', percent: 100 }]);
   });
 
   it('PR-VM-010: hardwareDetails prefers HardwareInfo.jsonl; else OpBasicInfo', () => {
@@ -1871,5 +1876,108 @@ describe('PR-VM: report view-models (interim)', () => {
     const aiv = model!.series.find((s) => s.id === 'aiv-fp16')!;
     expect(aiv.peakComputeTops).toBeCloseTo(2.7e13 / 1e12, 6);
     expect(aiv.peakBandwidthGBs).toBe(1600);
+  });
+
+  it('PR-VM-009b: vector Op Type keeps AIV roofs for aiv_simd_b32-only JSON', () => {
+    const arith = [{ aiv_vec_fops: '1e6', 'aiv_time(us)': '1', aiv_vec_fp32_ratio: '1' }];
+    const mem = [{ 'read_main_memory_datas(KB)': '1024' }];
+    const hw = [
+      JSON.stringify({
+        category: 'AI Core Information',
+        'ai cube count': 32,
+        'ai vector count': 64,
+      }),
+      JSON.stringify({
+        category: 'Roofline',
+        aiv_simd_b32: { p_peak: 13516800000000, b_peak: 1600, w: 32768, t: 7.111e-06, q: 196608 },
+      }),
+    ].join('\n');
+    const model = rooflineFromRows(arith, mem, hw, hw, 'vector');
+    expect(model).toBeDefined();
+    expect(model!.series.map((s) => s.id)).toEqual(['aiv-fp16', 'aiv-bp16', 'aiv-fp32']);
+    expect(model!.series.every((s) => s.group === 'aiv')).toBe(true);
+    expect(model!.points.map((p) => p.id)).toEqual(['aiv_simd_b32']);
+    expect(model!.series.find((s) => s.id === 'aiv-fp32')!.peakComputeTops).toBeCloseTo(
+      13516800000000 / 1e12,
+      6,
+    );
+  });
+
+  it('PR-VM-009b: omitted or MIX Op Type keeps both roof groups', async () => {
+    const { ROOFLINE_COMPUTE_SERIES_IDS } = await import('../../src/adapters/roofline');
+    const arith = [{ aiv_vec_fops: '1e6', 'aiv_time(us)': '1', aiv_vec_fp32_ratio: '1' }];
+    const mem = [{ 'read_main_memory_datas(KB)': '1024' }];
+    const hw = JSON.stringify({
+      category: 'Roofline',
+      aiv_simd_b16: { p_peak: 2.7e13, b_peak: 1600, w: 1e9, t: 1e-3, q: 1e6 },
+      aic_b8: { p_peak: 8.65e14, b_peak: 1600, w: 2e9, t: 2e-3, q: 2e6 },
+    });
+    for (const opType of [undefined, 'MIX', 'unknown']) {
+      const model = rooflineFromRows(arith, mem, hw, undefined, opType);
+      expect(model!.series.map((s) => s.id)).toEqual(ROOFLINE_COMPUTE_SERIES_IDS);
+      expect(model!.points.map((p) => p.id).sort()).toEqual(['aic_b8', 'aiv_simd_b16']);
+    }
+  });
+
+  it('PR-VM-009b: cube Op Type drops AIV roofs and points', () => {
+    const arith = [{
+      aic_cube_fops: '1e6',
+      'aic_time(us)': '1',
+      aic_cube_fp16_ratio: '1',
+      aiv_vec_fops: '1e6',
+      'aiv_time(us)': '1',
+      aiv_vec_fp32_ratio: '1',
+    }];
+    const mem = [{ 'read_main_memory_datas(KB)': '1024' }];
+    const hw = JSON.stringify({
+      category: 'Roofline',
+      aiv_simd_b16: { p_peak: 2.7e13, b_peak: 1600, w: 1e9, t: 1e-3, q: 1e6 },
+      aic_b8: { p_peak: 8.65e14, b_peak: 1600, w: 2e9, t: 2e-3, q: 2e6 },
+    });
+    const model = rooflineFromRows(arith, mem, hw, undefined, 'cube');
+    expect(model).toBeDefined();
+    expect(model!.series.map((s) => s.id)).toEqual([
+      'aic-int16-fp16',
+      'aic-int32-fp32',
+      'aic-fp32',
+      'aic-int8-fp8',
+    ]);
+    expect(model!.series.every((s) => s.group === 'aic')).toBe(true);
+    expect(model!.points.map((p) => p.id)).toEqual(['aic_b8']);
+    expect(model!.mixLabels.map((m) => m.label)).toEqual(['Cube_FP16']);
+  });
+
+  it('PR-VM-009b: unused-side Roofline JSON falls back to the visible-side GM point', () => {
+    const mem = [{ 'read_main_memory_datas(KB)': '1024' }];
+    const vectorArith = [{ aiv_vec_fops: '1e6', 'aiv_time(us)': '1', aiv_vec_fp32_ratio: '1' }];
+    const cubeArith = [{ aic_cube_fops: '2e6', 'aic_time(us)': '1', aic_cube_fp16_ratio: '1' }];
+    const aicJson = JSON.stringify({
+      category: 'Roofline',
+      aic_b8: { p_peak: 8.65e14, b_peak: 1600, w: 2e9, t: 2e-3, q: 2e6 },
+    });
+    const aivJson = JSON.stringify({
+      category: 'Roofline',
+      aiv_simd_b32: { p_peak: 1.3e13, b_peak: 1600, w: 1e9, t: 1e-3, q: 1e6 },
+    });
+    const vector = rooflineFromRows(vectorArith, mem, aicJson, aicJson, 'vector');
+    expect(vector?.points.map((p) => p.id)).toEqual(['gm']);
+    expect(vector?.series.every((s) => s.group === 'aiv')).toBe(true);
+    const cube = rooflineFromRows(cubeArith, mem, aivJson, aivJson, 'cube');
+    expect(cube?.points.map((p) => p.id)).toEqual(['gm']);
+    expect(cube?.series.every((s) => s.group === 'aic')).toBe(true);
+  });
+
+  it('PR-VM-009b: AiCore Op Type keeps both roof groups', () => {
+    const arith = [{ aiv_vec_fops: '1e6', 'aiv_time(us)': '1', aiv_vec_fp32_ratio: '1' }];
+    const mem = [{ 'read_main_memory_datas(KB)': '1024' }];
+    const hw = JSON.stringify({
+      category: 'Roofline',
+      aiv_simd_b16: { p_peak: 2.7e13, b_peak: 1600, w: 1e9, t: 1e-3, q: 1e6 },
+      aic_b8: { p_peak: 8.65e14, b_peak: 1600, w: 2e9, t: 2e-3, q: 2e6 },
+    });
+    const model = rooflineFromRows(arith, mem, hw, undefined, 'AiCore');
+    expect(model!.series.some((s) => s.group === 'aiv')).toBe(true);
+    expect(model!.series.some((s) => s.group === 'aic')).toBe(true);
+    expect(model!.points.map((p) => p.id).sort()).toEqual(['aic_b8', 'aiv_simd_b16']);
   });
 });

@@ -437,13 +437,13 @@ Format and statuses: [README.md](README.md).
 
 ## DATA-37 (was: Q11)
 
-- **Resolved:** 2026-10-19 (revised 2026-11-27 — product Roofline object lives on `summary.jsonl`)
+- **Resolved:** 2026-10-19 (revised 2026-11-27 — product Roofline object lives on `summary.jsonl`; revised 2026-12-24 — single-sided Op Type shows only that executor)
 - **Question:** Which file, field, and formula feeds each element of the Roofline chart (axes, GM/L2 points, roofs, mix labels, tabs)?
 - **Decision:**
-  1. **Axes:** Prefer a `Roofline` category (`w`, `t`, `q`, `p_peak`, `b_peak`). `HardwareInfo.jsonl` wins when it has that line; otherwise the same object in `summary.jsonl`. Intensity `I = w / q` (Ops/Byte); performance `P = w / t` (ops/s → TOps/s via `/ 1e12`). Else GM from ArithmeticUtilization + Memory: `P = fops / timeUs / 1e6`, `I = fops / ((read+write KB) × 1024)` (Vector preferred; Cube when Vector fops absent).
-  2. **Roofs:** Multi-series AIV/AIC dtype roofs. Theoretical = `min(p_peak, b_peak × I / 1000)` with default `b_peak = 1600` GB/s. When JSON absent, `p_peak` from §11.8.1 formulas (cube/vector counts × frequency) or product example ceilings.
+  1. **Axes:** Prefer a `Roofline` category (`w`, `t`, `q`, `p_peak`, `b_peak`). `HardwareInfo.jsonl` wins when it has that line; otherwise the same object in `summary.jsonl`. Intensity `I = w / q` (Ops/Byte); performance `P = w / t` (ops/s → TOps/s via `/ 1e12`). Else GM from ArithmeticUtilization + Memory: `P = fops / timeUs / 1e6`, `I = fops / ((read+write KB) × 1024)` (a single-sided Op Type uses that executor; otherwise Vector preferred, Cube when Vector fops absent).
+  2. **Roofs:** Multi-series AIV/AIC dtype roofs. Theoretical = `min(p_peak, b_peak × I / 1000)` with default `b_peak = 1600` GB/s. When JSON absent, `p_peak` from §11.8.1 formulas (cube/vector counts × frequency) or product example ceilings. A single-sided Op Type (`vector` / AIV / vec, or `cube` / AIC) shows only that executor's roofs and points. `AIC` matches that alias as its own token, so `AiCore` stays unrecognized. `MIX`, blank, or unrecognized Op Type keep both groups. The side comes from Op Type, not from HardwareInfo cube/vector counts. Sparse JSON still fills missing dtypes of the visible side. Unused-side JSON points do not hide a GM chart the visible side can still build. Op-mix labels follow the visible executor.
   3. **L2 measured point:** **Omit** (no L2 byte traffic field).
-  4. **Op-mix:** Normalize non-zero Vector `aiv_vec_{fp32,fp16,int32,int16,misc}_ratio` (or Cube `aic_cube_*`) to %; dominant series colors the GM point.
+  4. **Op-mix:** Normalize non-zero Vector `aiv_vec_{fp32,fp16,int32,int16,misc}_ratio` (or Cube `aic_cube_*`) to %; dominant series colors the GM point. A single-sided Op Type uses that executor's ratios.
   5. **Tabs 内存单元 / 通路 / 搬运:** **Omit** (single chart; multi-series legend replaces tabs).
   6. **Capability:** Adapter derives `roofline` when points exist; host `capabilities` overrides wholesale.
 - **Specs:** [roofline](../../views/roofline.md), [view-models](../../../specs/core/view-models.spec.md) PR-VM-009, [RooflinePanel.spec.md](../../../src/ui/StatsAside/RooflinePanel/RooflinePanel.spec.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md)
