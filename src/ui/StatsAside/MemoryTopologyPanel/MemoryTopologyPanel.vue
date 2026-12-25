@@ -8,7 +8,11 @@ import {
 } from '../../../adapters/memoryTopology';
 import type { MemoryHeatmapUnitId, MemoryTopologyModel } from '../../../domain/types';
 import PrIcon from '../../PrIcon.vue';
-import { UNIT_WORD_GLYPHS, type UnitWordKey } from './unitWordPaths';
+import {
+  MEMORY_UNIT_LABEL_GLYPHS,
+  UNIT_WORD_GLYPHS,
+  type UnitWordKey,
+} from './unitWordPaths';
 
 /** Base value type size, cap-height matched to the export's own values (see Visual).
  *  Mirrors the `.pr-topo__edge` font-size; the fit rule below only ever shrinks from it. */
@@ -1434,6 +1438,19 @@ onBeforeUnmount(stopZoomAnim);
                   :data-testid="`memory-unit-${u.id}`"
                   @click="emit('open-memory-unit', u.id)"
                 />
+                <!-- Keep the baked unit words white above the hover/selected tint. -->
+                <g
+                  class="pr-topo__unit-ink"
+                  aria-hidden="true"
+                >
+                  <path
+                    v-for="u in unitBoxes"
+                    :key="`unit-ink-${u.id}`"
+                    :d="MEMORY_UNIT_LABEL_GLYPHS[u.id].d"
+                    fill="rgb(255,255,255)"
+                    fill-rule="nonzero"
+                  />
+                </g>
               </template>
 
               <!-- L2 node anchor: the chrome paints the pillar, this keeps the node addressable. -->
@@ -2151,6 +2168,11 @@ onBeforeUnmount(stopZoomAnim);
 .pr-topo__unit {
   fill: transparent;
   cursor: pointer;
+}
+
+/* White ink repainted over the hit box tint so unit words stay white (L1 vs L0C). */
+.pr-topo__unit-ink {
+  pointer-events: none;
 }
 
 .pr-topo__unit:hover {
