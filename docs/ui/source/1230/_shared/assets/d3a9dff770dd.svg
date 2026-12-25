@@ -1,0 +1,23 @@
+<svg viewBox="0 0 16 16" xmlns="&#104;ttp://www.w3.org/2000/svg" xmlns:xlink="&#104;ttp://www.w3.org/1999/xlink" width="16.000000" height="16.000000" fill="none" customFrame="url(#clipPath_1319)">
+	<defs>
+		<clipPath id="clipPath_1319">
+			<rect width="16.000000" height="16.000000" x="0.000000" y="0.000000" rx="8.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+		<g id="pixso_custom_effect_237">
+			
+		</g>
+		<filter id="filter_237" width="8.031250" height="5.982178" x="4.000000" y="5.000000" filterUnits="userSpaceOnUse" customEffect="url(#pixso_custom_effect_237)" color-interpolation-filters="sRGB">
+			<feFlood flood-opacity="0" result="BackgroundImageFix" />
+			<feOffset dx="0.060000" dy="1.840000" in="SourceAlpha" />
+			<feGaussianBlur stdDeviation="0.666666687" />
+			<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.101961 0 " />
+			<feBlend result="effect_dropShadow_1" in2="BackgroundImageFix" mode="normal" />
+			<feBlend result="shape" in="SourceGraphic" in2="effect_dropShadow_1" mode="normal" />
+		</filter>
+	</defs>
+	<rect id="graph" width="16.000000" height="16.000000" x="0.000000" y="0.000000" rx="8.000000" />
+	<rect id="BG" width="13.000000" height="13.000000" x="1.500000" y="1.500000" rx="6.500000" fill="rgb(91,168,84)" />
+	<g filter="url(#filter_237)">
+		<path id="矢量 1" d="M11.8247 5.17462C11.562 4.92981 11.1506 4.94415 10.906 5.20673L6.97144 9.42584L5.09326 7.67438C4.83081 7.42957 4.41943 7.44391 4.17456 7.70648C3.92969 7.96899 3.94409 8.38031 4.20679 8.62518L6.54688 10.8076C6.80957 11.0524 7.22095 11.038 7.46558 10.7755C7.51099 10.7465 7.58984 10.6688 7.62842 10.6277L11.8567 6.09332C12.1016 5.83081 12.0872 5.41949 11.8247 5.17462Z" fill="rgb(229,229,229)" fill-rule="evenodd" />
+	</g>
+</svg>

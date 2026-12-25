@@ -94,6 +94,36 @@ const barBackground = (panel: Locator) =>
   });
 
 /**
+ * Arms an in-page observer before the click: resolves after the panel paints
+ * `data-topo-zoom-animating` true and then false, and rejects after 5s.
+ */
+function armZoomTweenSettled(panel: Locator): Promise<void> {
+  return panel.evaluate(
+    (root) =>
+      new Promise<void>((resolve, reject) => {
+        let started = false;
+        const observer = new MutationObserver(() => {
+          const animating = root.getAttribute('data-topo-zoom-animating');
+          if (animating === 'true') started = true;
+          if (started && animating === 'false') {
+            window.clearTimeout(guard);
+            observer.disconnect();
+            resolve();
+          }
+        });
+        const guard = window.setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('zoom tween did not raise and clear data-topo-zoom-animating within 5s'));
+        }, 5000);
+        observer.observe(root, {
+          attributes: true,
+          attributeFilter: ['data-topo-zoom-animating'],
+        });
+      }),
+  );
+}
+
+/**
  * A ladder step is tweened (PR-MEMTOP-019), so a probe of the diagram's geometry is only the
  * committed one once the step has landed. The panel raises `data-topo-zoom-animating` for the
  * length of the tween — the settle hook `ReportLayout` gives the aside track — so a step here is a
@@ -104,9 +134,9 @@ const barBackground = (panel: Locator) =>
  * steps the ladder (no call here is a no-op that would never raise the flag).
  */
 async function stepZoom(panel: Locator, control: 'in' | 'out' | 'fit'): Promise<void> {
+  const settled = armZoomTweenSettled(panel);
   await panel.getByTestId(`topology-zoom-${control}`).click();
-  await expect(panel).toHaveAttribute('data-topo-zoom-animating', 'true');
-  await expect(panel).toHaveAttribute('data-topo-zoom-animating', 'false');
+  await settled;
 }
 
 /** The sample fixture parses in the background; wait for the playground shell and the panel. */
@@ -517,10 +547,11 @@ test('PR-MEMTOP-019: a ladder step contracts the bar at once and tweens the draw
     return out;
   });
 
+  const settled = armZoomTweenSettled(aside);
   await aside.getByTestId('topology-zoom-in').click();
   await expect(aside.getByTestId('topology-zoom-percent')).toHaveText('150%');
-  // In flight: the tween is a real rAF one, and the stage has not reached the stop yet.
-  await expect(aside).toHaveAttribute('data-topo-zoom-animating', 'true');
+  // In flight: the tween is a real rAF one, and the flag went up and back down.
+  await settled;
 
   const samples = await samplesPromise;
   const inFlight = samples.filter((sample) => sample.inFlight).map((sample) => sample.h);

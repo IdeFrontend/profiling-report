@@ -99,18 +99,28 @@ profiling-report/
 
   tests/
     unit/                                     unit tests for pure-TS domain modules
-      scaffold.spec.ts, parseRep.spec.ts, viewModels.spec.ts, ...
+      scaffold.spec.ts, parseRep.spec.ts, viewModels.spec.ts, ... (56 files)
     component/                                integration tests spanning multiple components
+      OverviewCharts.spec.ts
+      PlaygroundGeluSource.spec.ts
       ProfilingReport.feature.spec.ts
     e2e/                                      Playwright end-to-end tests against playground
-      playground.spec.ts, feature.spec.ts
+      feature.spec.ts
+      hover-gap-measure.spec.ts
+      playground.spec.ts
+      topology-zoom-geometry.spec.ts
     helpers/                                  test utilities
       fixtures.ts
-    fixtures/                                 test data
-      out.trace.json, .gitkeep
+      sqlJsNode.ts
+    fixtures/                                 reserved for future fixtures; contains only .gitkeep
+
+  integrations/
+    dsh-profiling-report/                     DeepSeek Harness plugin integration
+      tests/                                  16 Node test-runner files (*.test.ts)
 
   data/                                       profiling data fixtures
     out.rep                                     golden binary fixture for CI
+    out.trace.json                              real trace fixture
     pack_rep.py, unpack_rep.py                  binary pack/unpack utilities
 
   playground/                                 demo SPA for local dev and Vercel deployment
@@ -188,7 +198,7 @@ Design asset hierarchy: [`docs/ui/DESIGN_INDEX.md`](../ui/DESIGN_INDEX.md).
 
 ### Shared files at `src/ui/` level
 
-`src/ui/tokens.css` is the only file that stays at the `src/ui/` level — it's a shared design token file imported by the library entry and not owned by any single component.
+`src/ui/tokens.css` stays at the `src/ui/` level as a shared design token file imported by the library entry and not owned by any single component. Other shared helpers (for example `panelResize.ts`, `searchHighlight.ts`, `environments.ts`, `chromeTheme.ts`) also live at `src/ui/` level.
 
 ## Core modules (mirrored approach)
 
@@ -213,14 +223,18 @@ These have no corresponding test files directly; they describe integration contr
 
 ## Integration and E2E tests
 
-Integration and E2E tests span multiple components and stay in `tests/component/` and `tests/e2e/`:
+Integration and E2E tests span multiple components. Unit tests also live beside their source as co-located `src/**/*.spec.ts` files; Vitest includes `src/**/*.spec.ts`, `tests/unit/**/*.spec.ts`, and `tests/component/**/*.spec.ts`.
 
 | Layer | Example | What it tests |
 |---|---|---|
-| `tests/component/` | `ProfilingReport.feature.spec.ts` | Mounts root component, exercises complete tree |
-| `tests/e2e/` | `feature.spec.ts` | Playwright tests against the live playground |
+| Co-located `src/**/*.spec.ts` | `src/ui/ProfilingReport/ProfilingReport.spec.ts` | Component and module behavior next to source (73 files) |
+| `tests/component/` | `ProfilingReport.feature.spec.ts`, `OverviewCharts.spec.ts`, `PlaygroundGeluSource.spec.ts` | Mounts components and exercises integration flows (3 files) |
+| `tests/e2e/` | `feature.spec.ts`, `hover-gap-measure.spec.ts`, `playground.spec.ts`, `topology-zoom-geometry.spec.ts` | Playwright tests against the live playground (4 files) |
+| `integrations/dsh-profiling-report/tests/` | 16 `*.test.ts` files | DSH plugin host and bridge behavior via Node test runner |
 
-Their acceptance criteria are documented in `specs/core/integration.spec.md` with `PR-UI-*` and `PR-E2E-*` prefixes.
+Commands: `npm test` runs all Vitest unit and component specs; `npm run test:feature` runs all specs except scaffold; `npm run test:e2e` runs all Playwright specs; in `integrations/dsh-profiling-report`, run `pnpm test` for the DSH suite, `pnpm run check` for the full check (including vendor drift, skill verification, and e2e smoke), and `pnpm run e2e:smoke` for the smoke check.
+
+The `tests/component/` and `tests/e2e/` acceptance criteria are documented in `specs/core/integration.spec.md` with `PR-UI-*` and `PR-E2E-*` prefixes.
 
 ## Test ID conventions
 
@@ -287,7 +301,7 @@ The script `scripts/check-spec-coverage.mjs` validates bidirectional traceabilit
 - Every test ID appears in a spec
 - No duplicate AC IDs across specs
 
-Run it with `npm run check:specs`. It is wired into the CI pipeline (`lint → typecheck → check:specs → test:*`) and fails the build on any mismatch.
+Run it with `npm run check:specs`. CI runs `lint → typecheck → check:specs → check:design → check:questions → check:sample → test:scaffold → test:e2e:scaffold → check:html-report → DSH npu-rep-html drift check → test:feature → test:e2e:feature` and fails the build on any mismatch.
 
 ## Adding a new module
 
@@ -305,7 +319,7 @@ Run it with `npm run check:specs`. It is wired into the CI pipeline (`lint → t
 
 1. Create `specs/core/{module-name}.spec.md` with the standard template.
 2. Add the source module in `src/domain/` or `src/adapters/`.
-3. Add tests in `tests/unit/{module-name}.spec.ts`.
+3. Add tests in `tests/unit/{module-name}.spec.ts` or co-located `src/**/*.spec.ts`.
 4. Update `specs/README.md` with the new entry.
 5. Run `npm run check:specs` to verify.
 

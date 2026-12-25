@@ -5,11 +5,19 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { apply, type InjectedScope, type LiveSession } from '../src/host/index.ts'
-import { BASE64_TOO_LARGE_CODE, MAX_JSON_ENVELOPE_BYTES } from '../src/shared/routes.ts'
+import {
+  ASSET_ROUTE,
+  BASE64_TOO_LARGE_CODE,
+  BYTES_ROUTE,
+  HTML_ROUTE,
+  MAX_JSON_ENVELOPE_BYTES,
+} from '../src/shared/routes.ts'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const fixture = join(repoRoot, 'data/result.npu-rep')
-const BYTES_PATH = '/api/dsh-profiling-report/bytes'
+const BYTES_PATH = `/${BYTES_ROUTE}`
+const HTML_PATH = `/${HTML_ROUTE}`
+const ASSET_PATH = `/${ASSET_ROUTE}`
 
 interface TestTool {
   name: string
@@ -67,14 +75,22 @@ function execFor(id: string, cwd: string): unknown {
   return { agent: { session: { header: { id, cwd } } } }
 }
 
-async function postBytes(routes: Map<string, TestRoute>, body: Record<string, unknown>): Promise<Response> {
-  const route = routes.get(BYTES_PATH)
-  assert.ok(route, 'bytes route is registered')
-  return route.fetch(new Request('http://host/bytes', {
+async function postRoute(
+  routes: Map<string, TestRoute>,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const route = routes.get(path)
+  assert.ok(route, `${path} route is registered`)
+  return route.fetch(new Request(`http://host${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   }))
+}
+
+async function postBytes(routes: Map<string, TestRoute>, body: Record<string, unknown>): Promise<Response> {
+  return postRoute(routes, BYTES_PATH, body)
 }
 
 async function tempDir(t: { after(fn: () => unknown): void }): Promise<string> {
@@ -426,5 +442,161 @@ test('preview /bytes serves a report exactly at the base64 cap', async (t) => {
   } finally {
     if (previous === undefined) delete process.env.DSH_PROFILING_REPORT_ROOTS
     else process.env.DSH_PROFILING_REPORT_ROOTS = previous
+  }
+})
+
+test('html route converts a live-session report through the vendored CLI', async (t) => {
+  const base = await tempDir(t)
+  const workspace = join(base, 'workspace')
+  await mkdir(workspace)
+  await copyFile(fixture, join(workspace, 'result.npu-rep'))
+  const previous = process.env.NPU_REP_HTML
+  delete process.env.NPU_REP_HTML
+  try {
+    const { routes } = bootPlugin({
+      sessions: new Map([
+        ['session-html-route', { header: { id: 'session-html-route', cwd: workspace } }],
+      ]),
+    })
+    const res = await postRoute(routes, HTML_PATH, {
+      input: 'result.npu-rep',
+      output: 'result.html',
+      locale: 'en',
+      sessionId: 'session-html-route',
+    })
+    assert.equal(res.status, 200)
+    const body = await res.json() as {
+      ok?: boolean
+      source?: string
+      inputPath?: string
+      htmlPath?: string
+      html?: string
+    }
+    assert.equal(body.ok, true)
+    assert.equal(body.source, 'vendor')
+    assert.equal(body.inputPath, resolve(workspace, 'result.npu-rep'))
+    assert.equal(body.htmlPath, resolve(workspace, 'result.html'))
+    assert.match(body.html ?? '', /__NPU_REP_B64__/)
+    assert.match(body.html ?? '', /<script/i)
+  } finally {
+    if (previous === undefined) delete process.env.NPU_REP_HTML
+    else process.env.NPU_REP_HTML = previous
+  }
+})
+
+test('html route rejects a report outside the session workspace', async (t) => {
+  const base = await tempDir(t)
+  const workspace = join(base, 'workspace')
+  await mkdir(workspace)
+  const outside = join(base, 'outside.npu-rep')
+  await copyFile(fixture, outside)
+  const previous = process.env.NPU_REP_HTML
+  delete process.env.NPU_REP_HTML
+  try {
+    const { routes } = bootPlugin({
+      sessions: new Map([
+        ['session-html-denied', { header: { id: 'session-html-denied', cwd: workspace } }],
+      ]),
+    })
+    const res = await postRoute(routes, HTML_PATH, {
+      input: outside,
+      output: join(workspace, 'result.html'),
+      locale: 'en',
+      sessionId: 'session-html-denied',
+    })
+    assert.equal(res.status, 403)
+    const body = await res.json() as { error?: { code?: string } }
+    assert.equal(body.error?.code, 'dsh-profiling-report/path-not-allowed')
+  } finally {
+    if (previous === undefined) delete process.env.NPU_REP_HTML
+    else process.env.NPU_REP_HTML = previous
+  }
+})
+
+test('asset route serves vendored viewer.js and rejects unknown names', async () => {
+  const { routes } = bootPlugin()
+  const res = await postRoute(routes, ASSET_PATH, { name: 'viewer.js' })
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get('content-type') ?? '', /javascript/)
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  assert.equal(res.headers.get('x-npu-rep-asset'), 'viewer.js')
+  const expected = await readFile(
+    join(repoRoot, 'integrations/dsh-profiling-report/vendor/viewer/viewer.js'),
+  )
+  assert.ok(Buffer.from(await res.arrayBuffer()).equals(expected))
+
+  const bad = await postRoute(routes, ASSET_PATH, { name: '../package.json' })
+  assert.equal(bad.status, 400)
+  const body = await bad.json() as { error?: { code?: string } }
+  assert.equal(body.error?.code, 'dsh-profiling-report/bad-asset')
+})
+
+test('bytes route transports a real report as octet-stream and base64', async (t) => {
+  const base = await tempDir(t)
+  const workspace = join(base, 'workspace')
+  await mkdir(workspace)
+  await copyFile(fixture, join(workspace, 'result.npu-rep'))
+  const expected = await readFile(fixture)
+  const { routes } = bootPlugin({
+    sessions: new Map([
+      ['session-bytes-real', { header: { id: 'session-bytes-real', cwd: workspace } }],
+    ]),
+  })
+
+  const binary = await postBytes(routes, {
+    input: 'result.npu-rep',
+    sessionId: 'session-bytes-real',
+  })
+  assert.equal(binary.status, 200)
+  assert.equal(binary.headers.get('content-type'), 'application/octet-stream')
+  assert.equal(binary.headers.get('content-length'), String(expected.byteLength))
+  assert.equal(
+    binary.headers.get('x-npu-rep-path'),
+    encodeURIComponent(resolve(workspace, 'result.npu-rep')),
+  )
+  assert.equal(binary.headers.get('x-npu-rep-name'), encodeURIComponent('result.npu-rep'))
+  assert.ok(Buffer.from(await binary.arrayBuffer()).equals(expected))
+
+  const encoded = await postBytes(routes, {
+    input: 'result.npu-rep',
+    sessionId: 'session-bytes-real',
+    format: 'base64',
+  })
+  assert.equal(encoded.status, 200)
+  const body = await encoded.json() as {
+    ok?: boolean
+    size?: number
+    encoding?: string
+    data?: string
+  }
+  assert.equal(body.ok, true)
+  assert.equal(body.size, expected.byteLength)
+  assert.equal(body.encoding, 'base64')
+  assert.ok(Buffer.from(body.data ?? '', 'base64').equals(expected))
+})
+
+test('npu_rep_html converts a real report through the vendored CLI to a temp output', async (t) => {
+  const base = await tempDir(t)
+  const output = join(base, 'result.html')
+  const previous = process.env.NPU_REP_HTML
+  delete process.env.NPU_REP_HTML
+  try {
+    const { tools } = bootPlugin()
+    const htmlTool = tools.get('npu_rep_html')
+    assert.ok(htmlTool)
+    const result = await htmlTool.execute(
+      { input: fixture, output, locale: 'en' },
+      execFor('session-html-vendor', base),
+    ) as { htmlPath: string; inputPath: string; source: string; tag: string }
+    assert.equal(result.source, 'vendor')
+    assert.equal(result.tag, '')
+    assert.equal(result.htmlPath, output)
+    assert.equal(result.inputPath, fixture)
+    const html = await readFile(output, 'utf8')
+    assert.match(html, /__NPU_REP_B64__/)
+    assert.match(html, /<script/i)
+  } finally {
+    if (previous === undefined) delete process.env.NPU_REP_HTML
+    else process.env.NPU_REP_HTML = previous
   }
 })

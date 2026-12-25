@@ -13,10 +13,13 @@ Automated verification for profiling-report. Complements [DEVELOPMENT.md](DEVELO
 | Layer | Tool | Role |
 |-------|------|------|
 | Unit | **Vitest** | `.rep` parse, CSV parse, aggregations, Trace → `SwimlaneModel`, layout math |
-| Component | **Vitest + Vue Test Utils** (+ happy-dom or jsdom) | `ProfilingReport`, stats/PIPE panels, selection emits |
+| Component | **Vitest + Vue Test Utils** + happy-dom | `ProfilingReport`, stats/PIPE panels, selection emits |
 | E2E | **Playwright** vs Vite **playground** | Load report, zoom/pan smoke, hover tooltip, select → detail |
-| Visual (Phase 2) | Playwright screenshots | Optional baselines for swimlane frames |
-| Lint / types | ESLint + `vue-tsc` (when scaffolded) | Static checks in CI before tests |
+| Visual (future) | Playwright screenshots | Future screenshot baselines for swimlane frames; current Playwright records trace on first retry |
+| Lint / types | ESLint + `vue-tsc` | Static checks in CI before tests |
+| DSH integration | Node test runner + Vitest + happy-dom | Plugin host, viewer bridge, HTML export, preview flows; React/Vue client tests in `integrations/dsh-profiling-report` |
+
+Vitest uses `happy-dom` (`vitest.config.ts`) and includes `src/**/*.spec.ts`, `tests/unit/**/*.spec.ts`, and `tests/component/**/*.spec.ts`.
 
 No Cucumber/Gherkin in v1. Map acceptance criteria to `describe` / `it` (or `test`) titles and stable **test ids**.
 
@@ -38,9 +41,9 @@ Prefer unit tests for anything that does not need DOM or Canvas. Prefer componen
 
 **In scope (this repo)**
 
-- Playground mounts the library with `data/out.rep` (or fixture bytes)
+- Playground mounts the library with `data/sample.lite.rep` by default (or fixture bytes via `?fixture=`)
 - Timeline visible; zoom/pan smoke; hover tooltip; single select → detail strip (maps to [UX_SPEC](../ui/UX_SPEC.md) scenarios S1–S3)
-- Smoke that PIPE / summary panels render without crash (S1 / S4 bars; not S5 field list)
+- Smoke that PIPE / summary panels render (S1 / S4 bars); PR-E2E-024/025 also open the details overlay and assert `summary-category-list` and its delta badges (S5)
 
 **Out of scope (v1 CI)**
 
@@ -54,9 +57,15 @@ MSTT integration is verified manually or via mstt’s own tests after the librar
 
 | Source | Use |
 |--------|-----|
-| [`data/out.rep`](../../data/out.rep) | Primary golden container for MVP CI (**Interim [DATA-31a](../context/decisions/interim/DATA.md)** — not sketch pixel-parity) |
-| `tests/fixtures/` (when code exists) | Unpacked snapshots, expected `SwimlaneModel` / `ReportViewModel` JSON |
-| Synthetic tiny traces | Edge cases (empty events, NA-only AIC columns, single lane) |
+| [`data/sample.lite.rep`](../../data/sample.lite.rep) | Playground default fixture for e2e (hydrated with sampling/overview data) |
+| [`data/out.rep`](../../data/out.rep) | Alternate report fixture (`?fixture=rep`) and integration fixture |
+| [`data/out.trace.json`](../../data/out.trace.json) | Real trace fixture |
+| [`data/ffn_dense.trace.json`](../../data/ffn_dense.trace.json) | Standalone Chrome Trace fixture (`?fixture=ffn_dense`) |
+| `data/*.npu-rep` | Pack fixtures selected by `?fixture=`: `gelu`, `gelu_workspace`, `vector_muladd` (`vector_muladd_plain.npu-rep`), `aicore_util`, `simd_bank_conflicts`, `gather_2d`, `roofline_multi`, `simt_roofline` (`simt_gather_1d_roofline.npu-rep`), `source-diff` (`source-diff/demo.npu-rep`), `npu160` (`example160.npu-rep`), `exp` (`exp-optimized.rep`) |
+| `tests/fixtures/` | Reserved directory; holds only `.gitkeep`. Real fixtures live under `data/` |
+| Synthetic deps / stress | In-playground fixtures (`?fixture=deps`, `?fixture=stress&scale=...`) |
+
+DSH integration tests live in `integrations/dsh-profiling-report/tests/` (Node test runner) and `tests/vitest/` (Vitest + happy-dom). Run `pnpm test` for both suites, `pnpm run test:vitest` for the Vitest client/viewer specs alone, `pnpm run test:coverage` for v8 coverage thresholds, `pnpm run check` for typecheck, tests, build, vendor drift, skill verification, and e2e smoke, and `pnpm run e2e:smoke` for the smoke check alone.
 
 Rules:
 
@@ -78,7 +87,7 @@ PR-VM-002    PipeUtilization → PIPE bar model
 PR-SWIM-001  trace.json → processes/threads/events
 PR-UI-001    ProfilingReport renders with fixture
 PR-UI-002    select event emits detail payload
-PR-E2E-001   playground loads out.rep          (UX S1)
+PR-E2E-001   playground loads sample.lite.rep (UX S1)
 PR-E2E-002   hover shows tooltip               (UX S3)
 PR-E2E-003   click selects event               (UX S3)
 ```
@@ -99,27 +108,48 @@ On every PR, `.github/workflows/ci.yml` runs split jobs in parallel:
 | `e2e-scaffold` | `test:e2e:scaffold` |
 | `e2e-feature` | `test:e2e:feature` sharded across 3 matrix jobs |
 | `html-report` | `build:report-shell`, `check:html-report` |
-| `dsh-profiling-report` | `pnpm` typecheck, tests, build, and vendor drift check |
+| `dsh-profiling-report` | `pnpm` typecheck, tests, build, vendor drift check, `verify:skill`, and `e2e:smoke` |
+
+GitHub Actions sets `CI=true`, so the smoke fails on missing required artifacts or HTML conversion errors; the optional `dsh` profile install check stays optional.
 
 The `verify` aggregator job needs every split job and fails unless each succeeds. Keep the job name `verify` so branch protection that requires it stays attached.
 
+- `npm run ci` runs root lint, typecheck, doc/spec checks, scaffold tests, feature tests (`test:feature`), scaffold e2e, HTML report check, and DSH `npu-rep-html.mjs` vendor drift check. It does not run feature e2e.
+- `npm run ci:tdd` runs `npm run ci` then `npm run test:e2e:feature` (feature e2e).
+
 Do not merge if tests for the touched matrix IDs are missing or red.
 
-## Local commands (after scaffold)
+## Local commands
 
-Exact scripts will live in `package.json`. Expected shape:
+Actual scripts in `package.json` and `integrations/dsh-profiling-report/package.json`:
 
 ```bash
-npm test           # vitest
-npm run test:e2e   # playwright
-npm run playground # vite playground for manual checks
+npm test                     # vitest run (unit + component; includes co-located src/**/*.spec.ts)
+npm run test:scaffold        # scaffold unit/component tests
+npm run test:feature         # feature unit/component tests (all specs except scaffold)
+npm run test:e2e             # playwright test (all e2e)
+npm run test:e2e:scaffold    # playground.spec.ts (PR-SCAFFOLD-004 only)
+npm run test:e2e:feature     # feature.spec.ts (incl. PR-E2E-017), hover-gap-measure.spec.ts, topology-zoom-geometry.spec.ts
+npm run check:specs          # spec ↔ test traceability
+npm run ci                   # root CI aggregate without feature e2e
+npm run ci:tdd               # ci + feature e2e
+npm run playground           # vite playground for manual checks
+
+# In integrations/dsh-profiling-report
+pnpm test                    # Node test runner for tests/*.test.ts + Vitest tests/vitest/**
+pnpm run test:vitest         # Vitest client/viewer tests only (happy-dom)
+pnpm run test:coverage       # Vitest + v8 coverage thresholds
+pnpm run check               # typecheck + test + build + vendor:check + verify:skill + e2e:smoke
+pnpm run verify:skill        # verify the packaged skill drop-in
+node scripts/verify-skill-dropin.mjs --skill <dir>  # verify another skill directory
+pnpm run e2e:smoke           # DSH smoke check (strict when CI=true)
 ```
 
 ## Renderer testing notes
 
 - Assert against `SwimlaneModel` and the `SwimlaneRenderer` interface (setModel / setView / hitTest), not WebGL internals.
 - Canvas vs WebGL backends should share the same contract tests; swap implementations without rewriting e2e selectors that use `data-testid` on Vue chrome.
-- Pixel-perfect Canvas assertions are discouraged in unit tests; use e2e/visual only when necessary.
+- Pixel-perfect Canvas assertions are discouraged in unit tests; Playwright screenshot baselines are future work. Current Playwright records a trace on first retry.
 
 ## Related specs
 

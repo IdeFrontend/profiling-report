@@ -9,7 +9,7 @@ Meta-rules, MVP scope checklist, and related specs: [README.md](README.md).
 **Status:** `interim`
 **Question:** [DATA-31](../../questions/DATA.md)
 **Interim:** Primary CI fixture = [`data/out.rep`](../../../../data/out.rep) (flat AIV). Acceptance = parse + render + hide rules — **not** sketch pixel-parity. Playground stress `small`/`medium`/`large` emit nested Card → Core → pipe `SwimlaneModel` for sketch hierarchy.
-**Implement / test as:** e2e `PR-E2E-001` on `out.rep`; stress unit tests for Card tree
+**Implement / test as:** e2e `PR-E2E-001` on default `sample.lite.rep` (with `out.rep` alternate); stress unit tests for Card tree
 **Superseded when:** Sketch-faithful production golden arrives (Product DATA-31 target)
 
 ### DATA-32a — Overview series

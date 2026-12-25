@@ -211,15 +211,19 @@ export function NpuRepPreview(props: PreviewProps): ReactNode {
     filePathRef.current = filePath
   }, [filePath])
 
-  useEffect(() => () => {
-    for (const tracker of turnTrackers.current.values()) tracker.abort()
-    turnTrackers.current.clear()
-    if (blobUrl.current) {
-      URL.revokeObjectURL(blobUrl.current)
-      blobUrl.current = null
-    }
-    if (hostRef.current && viewerApi.current) {
-      viewerApi.current.unmountProfilingReport(hostRef.current)
+  useEffect(() => {
+    // Capture the host node now: React clears refs before passive cleanup runs.
+    const hostElement = hostRef.current
+    return () => {
+      for (const tracker of turnTrackers.current.values()) tracker.abort()
+      turnTrackers.current.clear()
+      if (blobUrl.current) {
+        URL.revokeObjectURL(blobUrl.current)
+        blobUrl.current = null
+      }
+      if (hostElement && viewerApi.current) {
+        viewerApi.current.unmountProfilingReport(hostElement)
+      }
     }
   }, [])
 

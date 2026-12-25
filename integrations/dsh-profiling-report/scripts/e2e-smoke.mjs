@@ -3,8 +3,8 @@
  * Smoke against a real .npu-rep without booting the full Harness GUI:
  * resolve CLI → generate HTML → assert interactive markers.
  *
- * Optional: if `dsh` is on PATH, also install the plugin into a throwaway
- * web profile and dump-config for the bundle layer.
+ * Optional (local and CI): if `dsh` is on PATH, also install the plugin into a
+ * throwaway web profile and dump-config for the bundle layer.
  */
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -35,7 +35,15 @@ function run(command, args, env = process.env) {
   })
 }
 
-await access(fixture)
+async function requireArtifact(path, label) {
+  try {
+    await access(path)
+  } catch {
+    throw new Error(`e2e-smoke: missing required artifact ${label}: ${path}`)
+  }
+}
+
+await requireArtifact(fixture, 'report fixture')
 
 const { readReportBytes } = await import(pathToFileURL(join(root, 'src/shared/readReportBytes.ts')).href)
 const bytes = await readReportBytes({ input: fixture, roots: [repoRoot] })
@@ -44,8 +52,8 @@ console.log(`e2e-smoke: native bytes ok size=${bytes.size} path=${bytes.path}`)
 
 const viewerJs = join(root, 'vendor/viewer/viewer.js')
 const viewerCss = join(root, 'vendor/viewer/viewer.css')
-await access(viewerJs)
-await access(viewerCss)
+await requireArtifact(viewerJs, 'viewer.js')
+await requireArtifact(viewerCss, 'viewer.css')
 const css = await readFile(viewerCss, 'utf8')
 if (/(^|[^a-zA-Z-]):root\b/.test(css) || css.startsWith(':root')) {
   throw new Error('viewer.css still contains :root (Harness CSS pollution)')
@@ -72,6 +80,9 @@ try {
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error)
   if (/GitCode|download|ENOTFOUND|ECONN|fetch failed/i.test(message)) {
+    if (process.env.CI === 'true') {
+      throw new Error(`e2e-smoke: required HTML conversion failed in CI (${message})`)
+    }
     console.warn(`e2e-smoke: skip HTML convert (${message})`)
   } else {
     throw error

@@ -17,9 +17,21 @@ source/
 ```
 
 The 930, 1130, and 1230 batches are **not** the append-only jpeg convention: each screen is a folder
-with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`, sanitized
-`index.html`, `assets/`). Work with it via the design-tools skill
+with the Octo export (`arkUIDSL.json` — the single source of truth, `screenshot.png`,
+`index.html`). Shared files live in `_shared/` (`tailwind-play.js`, `fonts/`, and `assets/`:
+content-hash `assets/<sha1-12>.<ext>` names for 1230, filename-deduped original-name assets for
+930 and 1130). The 1230 importer prefers SVG over PNG for the same basename (including cross-export
+SVG and PNGs whose bytes are SVG), tracing or synthesizing SVG for numeric PNGs; a PNG is kept only
+for the two explicit hashes `972499a83523` or `cad730025d4a`, and other unvectorizable PNGs fail.
+It drops unreferenced files and external references, sanitizes active HTML content, applies
+zip entry quotas and explicit batch/temp root-base checks, and rebuilds with
+`node scripts/design-import-1230.mjs <zip> docs/ui/source/1230 <temp>`; verify it with
+`npm run design:verify-1230` (symlink-free required files, local refs, full-HTML5-entity decoded
+external URLs, active content, hashes, and Playwright smoke limited to batch-local `file:` URLs).
+Work with all batches via the design-tools skill
 (`.agents/skills/design-tools/SKILL.md`): `npm run design:sanitize|render|diff|find`.
+
+`manifest.yaml` does not cover the 1230 batch.
 
 ## Naming
 

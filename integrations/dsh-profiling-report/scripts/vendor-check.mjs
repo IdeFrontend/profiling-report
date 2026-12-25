@@ -27,21 +27,23 @@ function runBuild() {
   })
 }
 
-function compare(name) {
-  const built = readFileSync(join(outDir, name))
-  const committed = readFileSync(join(pluginRoot, 'vendor/viewer', name))
+function compare(name, builtDir, committedDir) {
+  const built = readFileSync(join(outDir, builtDir, name))
+  const committed = readFileSync(join(pluginRoot, committedDir, name))
   if (!built.equals(committed)) {
     throw new Error(
-      `vendor drift: vendor/viewer/${name} does not match a fresh build — run \`pnpm run build:viewer\``,
+      `vendor drift: ${committedDir}/${name} does not match a fresh build — run \`pnpm run build:viewer\``,
     )
   }
-  console.log(`[vendor-check] ${name} matches (${committed.length} bytes)`)
+  console.log(`[vendor-check] ${committedDir}/${name} matches (${committed.length} bytes)`)
 }
 
 try {
   await runBuild()
-  compare('viewer.js')
-  compare('viewer.css')
+  compare('viewer.js', '', 'vendor/viewer')
+  compare('viewer.css', '', 'vendor/viewer')
+  compare('sql-wasm.wasm', 'assets', 'vendor/assets')
+  compare('sudu-worker.js', 'assets', 'vendor/assets')
   console.log('[vendor-check] vendor output is up to date')
 } catch (error) {
   console.error(`[vendor-check] ${error instanceof Error ? error.message : String(error)}`)
