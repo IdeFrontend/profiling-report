@@ -1569,6 +1569,11 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
 }
 
+.pr-root[data-theme='light'] .pr-source-view__incomplete-banner {
+  background: var(--pr-src-bg-deep);
+  color: var(--pr-src-text);
+}
+
 .pr-source-view__incomplete-lead,
 .pr-source-view__incomplete-message {
   display: flex;
