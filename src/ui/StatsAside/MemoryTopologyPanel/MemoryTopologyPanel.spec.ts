@@ -118,6 +118,16 @@ describe('MemoryTopologyPanel', () => {
     const on = wrapper.findAll('.pr-topo__unit--on');
     expect(on).toHaveLength(1);
     expect(on[0].attributes('data-testid')).toBe('memory-unit-l0b');
+    // Baked unit words are repainted white above the tint so the selected box's label keeps
+    // the same white ink as the unselected ones.
+    const ink = wrapper.findAll('.pr-topo__unit-ink path');
+    expect(ink).toHaveLength(5);
+    for (const p of ink) expect(p.attributes('fill')).toBe('rgb(255,255,255)');
+    const firstHit = wrapper.get('[data-testid="memory-unit-l1"]').element;
+    const inkGroup = wrapper.get('.pr-topo__unit-ink').element;
+    expect(firstHit.compareDocumentPosition(inkGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     // Hover is CSS; the selected state is the only painted one.
     expect(wrapper.get('[data-testid="memory-unit-ub"]').classes()).not.toContain(
       'pr-topo__unit--on',
@@ -293,7 +303,8 @@ describe('MemoryTopologyPanel', () => {
       ['L0B', 272.5, 84.2],
       ['BT', 272.6, 110.9],
       ['FP', 272.6, 136.7],
-      ['FixPipe (L0C)', 404.1, 137.4],
+      ['FixPipe (L0C→L2)', 336.8, 151.4],
+      ['FixPipe (L0C→UB)', 381.8, 282.4],
       ['FixPipe (L1→FP)', 237.9, 137.4],
       ['MTE_1 L1→L0A', 237.6, 59.4],
       ['MTE_1 L1→L0B', 237.6, 84.4],
@@ -364,6 +375,7 @@ describe('MemoryTopologyPanel', () => {
       ['l0a-cube', 300.9, 54.8],
       ['l0b-cube', 300.9, 79.8],
       ['cube-l0c', 373.6, 83.8],
+      ['ub-l1', 373.6, 267.4],
     ];
     for (const [edge, ax, ay] of AMBER) {
       const slots = SLOTS[edge];
@@ -396,6 +408,23 @@ describe('MemoryTopologyPanel', () => {
     for (const id of ['l1-l0a', 'l1-l0b', 'l0a-cube', 'l0b-cube', 'cube-l0c']) {
       expect(wrapper.get(`[data-testid="edge-${id}-0"]`).text().length).toBeGreaterThan(0);
     }
+  });
+
+  it('PR-MEMTOP-002d (#391): renders L0C→UB and UB→L1 labels at their chrome slots', () => {
+    const wrapper = mount(MemoryTopologyPanel, {
+      props: {
+        model: {
+          ...model,
+          plates: [],
+          edges: [
+            { id: 'l0c-ub', from: 'l0c', to: 'ub', label: '4.00 GB/s' },
+            { id: 'ub-l1', from: 'ub', to: 'l1', label: '7.00 GB/s' },
+          ],
+        },
+      },
+    });
+    expect(wrapper.get('[data-testid="edge-l0c-ub-0"]').text()).toBe('4.00 GB/s');
+    expect(wrapper.get('[data-testid="edge-ub-l1-0"]').text()).toBe('7.00 GB/s');
   });
 
   it('PR-MEMTOP-002c: Cube↔L0C is one plate; Cube util sits under CUBE', () => {
@@ -1557,6 +1586,8 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
       'l0a-cube': [282, 300.9, 322],
       'l0b-cube': [282, 300.9, 322],
       'cube-l0c': [353, 373.6, 394],
+      'l0c-ub': [334, 350.4, 367],
+      'ub-l1': [356, 373.6, 394],
       'l2-peak': [94, 114.1, 133.75],
     };
     expect(Object.keys(SLOT_MAX_W).sort()).toEqual(Object.keys(CORRIDORS).sort());
