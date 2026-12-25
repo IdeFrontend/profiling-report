@@ -3415,6 +3415,12 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-icon\s*\{[^}]*height:\s*16px/);
     expect(src).toMatch(/\.pr-source-view__incomplete-action\s*\{[^}]*color:\s*#668cf7/);
     expect(src).toMatch(/\.pr-source-view__incomplete-close\s*\{[^}]*color:\s*#f4840c/);
+    expect(src).toMatch(
+      /\.pr-root\[data-theme='light'\]\s+\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*var\(--pr-src-bg-deep\)/,
+    );
+    expect(src).toMatch(
+      /\.pr-root\[data-theme='light'\]\s+\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*var\(--pr-src-text\)/,
+    );
     for (const file of ['840_358.svg', '840_363.svg']) {
       const svg = readFileSync(resolve(__dirname, 'assets', file), 'utf8');
       const fills = [...svg.matchAll(/<path\b[^>]*\bfill="([^"]+)"/g)].map((match) => match[1]);
