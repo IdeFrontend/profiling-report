@@ -1506,6 +1506,30 @@ describe('SourceView', () => {
       .findAll('[data-testid="source-asm-match"]');
     expect(crossing).toHaveLength(1);
     expect(crossing[0]!.text()).toBe('IMAD R0');
+
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    const dark = tokens.slice(0, tokens.indexOf(".pr-root[data-theme='light']"));
+    const light = tokens.slice(tokens.indexOf(".pr-root[data-theme='light']"));
+    expect(dark).toMatch(/--pr-asm-mnemonic:\s*#7eceb2;/);
+    expect(dark).toMatch(/--pr-asm-type:\s*#a89ff9;/);
+    expect(dark).toMatch(/--pr-asm-register:\s*#67afff;/);
+    expect(dark).toMatch(/--pr-asm-number:\s*#36c18d;/);
+    expect(dark).toMatch(/--pr-asm-operand:\s*#dfdfdf;/);
+    expect(dark).toMatch(/--pr-asm-punct:\s*#777777;/);
+    expect(light).toMatch(/--pr-asm-mnemonic:\s*#127180;/);
+    expect(light).toMatch(/--pr-asm-type:\s*#5531eb;/);
+    expect(light).toMatch(/--pr-asm-register:\s*#0a59f7;/);
+    expect(light).toMatch(/--pr-asm-number:\s*#158429;/);
+    expect(light).toMatch(/--pr-asm-operand:\s*#393939;/);
+    expect(light).toMatch(/--pr-asm-punct:\s*#939393;/);
+
+    const table = readFileSync(resolve(__dirname, 'SourceMetricsTable.vue'), 'utf8');
+    expect(table).toContain('var(--pr-asm-mnemonic, #7eceb2)');
+    expect(table).toContain('var(--pr-asm-type, #a89ff9)');
+    expect(table).toContain('var(--pr-asm-register, #67afff)');
+    expect(table).toContain('var(--pr-asm-number, #36c18d)');
+    expect(table).toContain('var(--pr-asm-operand, #dfdfdf)');
+    expect(table).toContain('var(--pr-asm-punct, #777777)');
     wrapper.unmount();
   });
 

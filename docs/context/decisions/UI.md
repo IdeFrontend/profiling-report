@@ -400,12 +400,12 @@ Format and statuses: [README.md](README.md).
 
 ## UI-70
 
-- **Resolved:** 2026-12-02
+- **Resolved:** 2026-12-02 (revised 2026-12-25 — 1230 code font palette)
 - **Was:** Issue report (no prior open-question row). Filed on this branch as UI-66, then UI-69; master uses UI-66 for AICore utilization (#180) and UI-69 for SIMD Stall Sampling (#183), so this entry is UI-70.
 - **Question:** How should the Assembly view make instruction names, instruction types, and operands easier to scan ([#299](https://github.com/IdeFrontend/profiling-report/issues/299))?
-- **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the dark editor set registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax); every syntax ink is at least 4.6:1 on every row plane.
+- **Decision:** SASS Assembly cells paint the instruction name, the dotted type/modifier suffix, and operands with separate inks; operands split further into register, immediate, and other, and a guard/sign prefix (`!`, `-`, `|`) or an offset `+` paints as punctuation. A register keeps a half or reuse suffix (`R4.H0`, `R4.reuse`). A search hit paints the UI-43 chip over its run as one continuous pill, even across a token boundary (shared `--pr-field-match-ink`). Source-pane text keeps the Sudu editor's own rendering - no asm tokenizer runs on C/C++ source. Palette is the 1230 [`DesignSpec_CodeFontColorPalette`](../../ui/source/1230/DesignSpec_CodeFontColorPalette/) mapping registered as `--pr-asm-*` in [COLOR_TOKENS](../../ui/COLOR_TOKENS.md#assembly-syntax): mnemonic `color_text_code_4` (`#7ECEB2` / light `#127180`), type `color_text_code_5`, register `color_text_code_1`, number `color_text_code_3`, operand `color_text_code_primary`, punct `color_text_code_gray`. Those 1230 hexes are normative on every Assembly row plane.
 - **Specs:** [SourceView.spec.md](../../../src/ui/SourceView/SourceView.spec.md) (`PR-SOURCE-036`), [COLOR_TOKENS](../../ui/COLOR_TOKENS.md), [source](../../views/source.md)
-- **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02).
+- **Source:** Issue #299 (filed 2026-11-30, assigned 2026-12-02). Palette revision: Product 2026-12-25 mapping of 1230 `DesignSpec_CodeFontColorPalette` (dark `color_text_code_4` `#7ECEB2`; 1230 hexes win over the previous 4.6:1 floor).
 
 ---
 
