@@ -734,11 +734,16 @@ const MARQUEE_RELEASE_LAYOUT_WAIT_MS = 280;
 /**
  * Marquee commit only: wrap never shrank past the preview height (already-open dock).
  * Longer than Vue enter-from + 200ms ease on slow rAFs. Closed-dock click does not
- * use this — a delayed DetailPanel mount must keep polling until shrink or the hard stop.
+ * use this — a delayed DetailPanel mount must keep polling until shrink or the click hard stop.
  */
 const MARQUEE_RELEASE_SKIP_UNSHRUNK_MS = 500;
 /** Hard stop if the wrap is still changing (stuck CSS / missing transitionend). */
 const MARQUEE_RELEASE_LAYOUT_HARD_MS = 1200;
+/**
+ * Closed-dock click: DetailPanel mount can miss the 1200ms marquee hard stop on a
+ * slow frame. Keep polling until the wrap shrinks, or until this timeout.
+ */
+const MARQUEE_RELEASE_CLICK_HARD_MS = 8000;
 /** Match `.pr-dock` height transition when scrolling focus Y back into view after dock grow. */
 const DOCK_SCROLL_ANIM_MS = 200;
 let marqueeAutoScrollRaf = 0;
@@ -2014,7 +2019,7 @@ function scheduleEnsureMarqueeReleaseVisible(
     // frames so a single late rAF (waited >= SKIP while Vue enter-from still owes
     // its two rAFs) cannot drop the ensure. Closed-dock click passes
     // allowUnshrunkSkip=false — a stable closed height past this floor must not
-    // cancel the waiter before DetailPanel mounts (hard timeout is the give-up).
+    // cancel the waiter before DetailPanel mounts (click hard timeout is the give-up).
     if (
       allowUnshrunkSkip &&
       !shrunk &&
@@ -2024,7 +2029,10 @@ function scheduleEnsureMarqueeReleaseVisible(
       marqueeWrapHAtGestureStart = 0;
       return;
     }
-    if (waited >= MARQUEE_RELEASE_LAYOUT_HARD_MS) {
+    const hardMs = allowUnshrunkSkip
+      ? MARQUEE_RELEASE_LAYOUT_HARD_MS
+      : MARQUEE_RELEASE_CLICK_HARD_MS;
+    if (waited >= hardMs) {
       if (shrunk) runEnsure(H);
       marqueeWrapHAtGestureStart = 0;
       return;
