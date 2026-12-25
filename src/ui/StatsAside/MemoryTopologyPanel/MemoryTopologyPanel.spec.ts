@@ -130,11 +130,12 @@ describe('MemoryTopologyPanel', () => {
     const src = (await import('./MemoryTopologyPanel.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-topo__unit--on,\s*\n\s*\.pr-topo__unit--on:hover\s*\{/);
     expect(src).toMatch(
-      /\.pr-topo__unit--on(?::hover)?[^}]*fill:\s*rgb\(63 100 174 \/ 45%\)/s,
+      /\.pr-topo__unit--on(?::hover)?[^}]*fill:\s*color-mix\(in srgb, var\(--pr-heat-hi, #3f64ae\) 45%, transparent\)/s,
     );
-    // Whole selector inside :global — a split `:global(.pr-root…) .pr-topo__unit` drops the unit.
-    expect(src).toContain(":global(.pr-root[data-theme='light'] .pr-topo__unit--on)");
-    expect(src).toMatch(/rgb\(87 138 239 \/ 45%\)/);
+    expect(src).toMatch(/stroke:\s*var\(--pr-heat-lo, #afc6ff\)/);
+    expect(src).toMatch(
+      /\.pr-topo__unit:hover\s*\{[^}]*fill:\s*color-mix\(in srgb, var\(--pr-heat-hi, #3f64ae\) 35%, transparent\)/s,
+    );
   });
 
   it('light theme (#395): panel / bar use theme tokens; chrome remaps via data: URL', async () => {

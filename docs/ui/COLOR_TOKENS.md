@@ -199,11 +199,11 @@ Light cell values are the painted composites of the spec layers (`#FFFFFF` @ 70%
 | Token | Dark | Light | Role |
 |-------|------|-------|------|
 | Heat cell / legend fill | RGB lerp `#AFC6FF` → `#3F64AE` | RGB lerp `#DCE6F8` → `#578AEF` | Continuous intensity: Free (0) → Used (1); `intensity = (Read+Write)/viewMax` |
-| `HEAT_BLOCK_WITH_DATA` / `--pr-heat-hi` | `#3F64AE` | `#578AEF` | Used / high end of heat fill; diagram hover (35%) / selected (45%) unit tint |
-| `HEAT_BLOCK_WITHOUT_DATA` / `--pr-heat-lo` | `#AFC6FF` | `#DCE6F8` | Free / low end of heat fill; selected unit box hairline stroke on the diagram |
-| `HEAT_GRID_BOARD` / `--pr-heat-board` | `#384764` | `#8AA9E9` | the board the grid's gaps cut into (the lattice between cells) |
-| `HEAT_GRID_FRAME` / `--pr-heat-frame` | `rgba(255,255,255,0.3)` | `rgba(0,0,0,0.2)` | the grid's `2px` outer border |
-| `HEAT_TAB_INDICATOR` | `--pr-text` | `--pr-text` | the active tab's short bar under its label |
+| `--pr-heat-hi` | `#3F64AE` | `#578AEF` | Used / high end of heat fill; diagram hover (35%) / selected (45%) unit tint |
+| `--pr-heat-lo` | `#AFC6FF` | `#DCE6F8` | Free / low end of heat fill; selected unit box hairline stroke on the diagram |
+| `--pr-heat-board` | `#384764` | `#8AA9E9` | the board the grid's gaps cut into (the lattice between cells) |
+| `--pr-heat-frame` | `rgba(255,255,255,0.3)` | `rgba(0,0,0,0.2)` | the grid's `2px` outer border |
+| tab indicator | `--pr-text` | `--pr-text` | the active tab's short bar under its label |
 
 `--pr-heat-*` live in [`tokens.css`](../../src/ui/tokens.css) and flip under `.pr-root[data-theme='light']`. Canvas fills use the same pair via [`heatColors.ts`](../../src/ui/StatsAside/MemoryHeatmapPanel/heatColors.ts).
 

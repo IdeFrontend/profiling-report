@@ -141,6 +141,9 @@ describe('MemoryHeatmapPanel', () => {
     expect(grid.findAll('.pr-heat__cell')).toHaveLength(0);
     // a11y still reports used/total from the view (416 blocks, 20 with data).
     expect(grid.attributes('aria-label')).toBe('20 / 416 个块已用');
+    const src = (await import('./MemoryHeatmapPanel.vue?raw')).default as string;
+    expect(src).toMatch(/border:\s*2px solid var\(--pr-heat-frame,/);
+    expect(src).toMatch(/background:\s*var\(--pr-heat-board,/);
   });
 
   it('PR-HEAT-003: paints canvases from board/grid box (not --pr-heat-cell text)', async () => {
@@ -916,11 +919,35 @@ describe('MemoryHeatmapPanel', () => {
     root.setAttribute('data-theme', 'light');
     document.body.appendChild(root);
     const wrapper = mountPanel({ locale: 'en' }, { attachTo: root });
-    await nextTick();
-    const style = wrapper.get('.pr-heat__gradient').attributes('style') ?? '';
-    expect(style).toMatch(/#DCE6F8/i);
-    expect(style).toMatch(/#578AEF/i);
-    wrapper.unmount();
-    root.remove();
+    try {
+      await nextTick();
+      const style = wrapper.get('.pr-heat__gradient').attributes('style') ?? '';
+      expect(style).toMatch(/#DCE6F8/i);
+      expect(style).toMatch(/#578AEF/i);
+    } finally {
+      wrapper.unmount();
+      root.remove();
+    }
+  });
+
+  it('PR-HEAT-002: live data-theme flip swaps the Free→Used ramp', async () => {
+    const root = document.createElement('div');
+    root.className = 'pr-root';
+    root.setAttribute('data-theme', 'dark');
+    document.body.appendChild(root);
+    const wrapper = mountPanel({ locale: 'en' }, { attachTo: root });
+    try {
+      await nextTick();
+      expect(wrapper.get('.pr-heat__gradient').attributes('style')).toMatch(/#AFC6FF/i);
+      root.setAttribute('data-theme', 'light');
+      await nextTick();
+      await Promise.resolve();
+      const style = wrapper.get('.pr-heat__gradient').attributes('style') ?? '';
+      expect(style).toMatch(/#DCE6F8/i);
+      expect(style).toMatch(/#578AEF/i);
+    } finally {
+      wrapper.unmount();
+      root.remove();
+    }
   });
 });

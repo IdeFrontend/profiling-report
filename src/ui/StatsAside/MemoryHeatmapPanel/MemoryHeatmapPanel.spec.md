@@ -52,7 +52,7 @@ biprof **§11.2.3.2 Memory Utilization Heatmap** — the right-hand panel of the
 
 ## Visual
 
-Panel surface is `--pr-bg-panel` (`#262626` dark / `#FFFFFF` light), tab strip ruled on `--pr-divider`, active tab on the short `--pr-text` bar. The panel is mounted as the 全屏 overlay's right column (**400px**, the sketch's ~398px band) and meets the diagram with **no** stroke between them — the frame's own boundary is the panel's `--pr-bg-panel` against the overlay's `--pr-topo-fs-bg` (`#1a1a1a` dark / `#F3F3F3` light), not a divider line. Dark values below are measured off the sketch crop (`visual/heat-panel.png`, a 1:1 crop of the 7680×4320 frame, i.e. **4×** — so sketch px ÷ 4 = frame px); light chrome follows the same tokens.
+Panel surface is `--pr-bg-panel` (`#262626` dark / `#FFFFFF` light), tab strip ruled on `--pr-divider`, active tab on the short `--pr-text` bar. The panel is mounted as the 全屏 overlay's right column (**400px**, the sketch's ~398px band) and meets the diagram with **no** stroke between them — the frame's own boundary is the panel's `--pr-bg-panel` against the overlay's `--pr-topo-fs-bg` (`#1a1a1a` dark / `#F3F3F3` light), not a divider line. Lattice Free/Used/board/frame inks come from 1230 [`DesignSpec_GridState`](../../../../docs/ui/source/1230/DesignSpec_GridState/screenshot.png). Remaining dark geometry below is measured off the sketch crop (`visual/heat-panel.png`, a 1:1 crop of the 7680×4320 frame, i.e. **4×** — so sketch px ÷ 4 = frame px); light chrome follows the same tokens.
 
 Shipped block order: tab strip → rule → **view-bar** (multi-view pill only, PR-HEAT-012) → Access Count legend → optional `OutsideDeclared` badge → body (`grid` → selected view name → `Total / Used / Free` caption). Nothing sits *above* the lattice inside the body except the grid itself.
 
@@ -88,6 +88,7 @@ Lattice inks come from 1230 [`DesignSpec_GridState`](../../../../docs/ui/source/
 - [heat-panel](./visual/heat-panel.png) — the overlay's right panel, from `v930-sim/memory-topology-fullscreen` (biprof §11.2.3.2) — [`visual/provenance.yaml`](./visual/provenance.yaml)
 - [memory-topology-fullscreen](../../../../docs/ui/source/930-legacy/v930-sim/memory-topology-fullscreen.jpeg) — full frame: diagram left, heat panel right
 - [memory-topology-zoom](../../../../docs/ui/source/930/MemoryLoadAnalysisZoomFullscreen/screenshot.png) — the stacked aside the units are clicked in
+- [DesignSpec_GridState](../../../../docs/ui/source/1230/DesignSpec_GridState/screenshot.png) — 1230 lattice Free/Used/board/frame inks (allocated empty / with-data; grey 未分配 and red 失败 unused)
 
 ## Dependencies
 

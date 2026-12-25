@@ -2,7 +2,7 @@
  * Memory heatmap Free→Used inks from 1230 `DesignSpec_GridState`.
  * Dark: allocated-empty `#AFC6FF` → allocated-with-data `#3F64AE`.
  * Light: painted composites `#DCE6F8` → `#578AEF` (spec layers over the allocated board).
- * Keep in sync with `--pr-heat-*` in `tokens.css`.
+ * `--pr-heat-*` in `tokens.css` must match this palette (see `heatColors.spec.ts`).
  */
 
 export type HeatTheme = 'light' | 'dark';
