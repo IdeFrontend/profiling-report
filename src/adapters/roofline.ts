@@ -399,14 +399,18 @@ function parseHardwareCounts(jsonlText: string | undefined): {
 function measuredGmPoint(
   arithRows: CsvRows,
   memRows: CsvRows,
+  group?: 'aiv' | 'aic',
 ): { point: RooflinePoint; mixLabels: RooflineMixLabel[] } | undefined {
   const vecFops = meanFamily(arithRows, ['aiv_vec_fops']);
   const vecTime = meanFamily(arithRows, ['aiv_time(us)']);
   const cubeFops = meanFamily(arithRows, ['aic_cube_fops']);
   const cubeTime = meanFamily(arithRows, ['aic_time(us)']);
 
-  const useVector = vecFops != null && vecFops > 0 && vecTime != null && vecTime > 0;
-  const useCube = !useVector && cubeFops != null && cubeFops > 0 && cubeTime != null && cubeTime > 0;
+  const vectorReady = vecFops != null && vecFops > 0 && vecTime != null && vecTime > 0;
+  const cubeReady = cubeFops != null && cubeFops > 0 && cubeTime != null && cubeTime > 0;
+  // A known Op Type uses that executor. Otherwise Vector wins when its fops are present.
+  const useVector = group === 'aic' ? false : group === 'aiv' ? vectorReady : vectorReady;
+  const useCube = group === 'aiv' ? false : group === 'aic' ? cubeReady : !useVector && cubeReady;
   if (!useVector && !useCube) return undefined;
 
   const fops = useVector ? vecFops! : cubeFops!;
@@ -440,18 +444,47 @@ function measuredGmPoint(
   };
 }
 
+/** `aic` / `aiv` / `vec` as their own token, so `AiCore` is not read as AIC. */
+function hasOpTypeToken(value: string, token: string): boolean {
+  return new RegExp(`(?:^|[^a-z0-9])${token}(?:[^a-z0-9]|$)`).test(value);
+}
+
+/**
+ * Side from Op Type: vector/aiv/vec → AIV, cube/aic → AIC.
+ * `aic` must be its own token: MindStudio `AiCore` runs cube and vector together.
+ * MIX, blank, and unrecognized keep both groups. Chip cube/vector counts do not decide the side.
+ */
+function rooflineGroupForOpType(raw: string | undefined): 'aiv' | 'aic' | undefined {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (!v || v.includes('mix')) return undefined;
+  if (v.includes('vector') || hasOpTypeToken(v, 'aiv') || hasOpTypeToken(v, 'vec')) return 'aiv';
+  if (v.includes('cube') || hasOpTypeToken(v, 'aic')) return 'aic';
+  return undefined;
+}
+
+function pointOnSide(point: RooflinePoint, group: 'aiv' | 'aic'): boolean {
+  const pointGroup = point.seriesId
+    ? ROOFLINE_SERIES_META[point.seriesId as RooflineSeriesId]?.group
+    : undefined;
+  return pointGroup == null || pointGroup === group;
+}
+
 /**
  * §11.8 GM point + AIV/AIC roof catalog over the given rows (DATA-19 / DATA-29 scopes).
  * `All` passes summary.jsonl category records; a picked block passes that block's CSV rows.
  * `hardwareInfoJsonlText` supplies §11.8.1 core counts. `rooflineJsonlText`, when set, is the
  * Roofline-category scan (HardwareInfo first, then summary.jsonl). Counts never read that join:
  * a later summary line must not replace the HardwareInfo peaks.
+ * `opType`, when a single-sided vector or cube type, drops the unused executor's series and points.
+ * Omitted, MIX, or unrecognized type keep the full catalog. Sparse JSON still fills missing
+ * dtypes of the visible side.
  */
 export function rooflineFromRows(
   arithRows: Record<string, string>[],
   memRows: Record<string, string>[],
   hardwareInfoJsonlText?: string,
   rooflineJsonlText?: string,
+  opType?: string,
 ): RooflineViewModel | undefined {
   const roofSource = rooflineJsonlText ?? hardwareInfoJsonlText;
   const fromJson = roofSource ? parseRooflineJsonl(roofSource) : undefined;
@@ -463,14 +496,17 @@ export function rooflineFromRows(
     counts.vectorFrequencyMhz,
   );
 
+  const group = rooflineGroupForOpType(opType);
   let mixLabels: RooflineMixLabel[] = [];
   let points: RooflinePoint[] = [];
 
   if (fromJson && fromJson.points.length > 0) {
-    points = fromJson.points;
+    // Drop unused-side JSON points before the GM fallback, so an AIC-only
+    // Roofline object cannot hide a vector chart the Arithmetic rows can still build.
+    points = group ? fromJson.points.filter((p) => pointOnSide(p, group)) : fromJson.points;
   }
 
-  const measured = measuredGmPoint(arithRows, memRows);
+  const measured = measuredGmPoint(arithRows, memRows, group);
   if (measured) {
     mixLabels = measured.mixLabels;
     if (points.length === 0) points = [measured.point];
@@ -484,5 +520,6 @@ export function rooflineFromRows(
     fromJson && fromJson.series.length > 0
       ? catalog.map((base) => fromJson.series.find((s) => s.id === base.id) ?? base)
       : catalog;
-  return { points, mixLabels, series };
+  if (!group) return { points, mixLabels, series };
+  return { points, mixLabels, series: series.filter((s) => s.group === group) };
 }

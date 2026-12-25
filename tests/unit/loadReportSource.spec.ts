@@ -112,10 +112,9 @@ describe('PR-JSON: standalone Chrome Trace', () => {
     const roof = adapted.reportModel.roofline;
     expect(roof).toBeDefined();
     expect(adapted.capabilities).toContain('roofline');
+    // example160 is Op Type vector, so AIC Roofline keys stay off the chart.
+    expect(adapted.reportModel.summary.opType).toBe('vector');
     expect(roof!.points.map((p) => p.id).sort()).toEqual([
-      'aic_b16',
-      'aic_b32',
-      'aic_b8',
       'aiv_simd_b16',
       'aiv_simd_b32',
       'aiv_simd_b8',
@@ -123,9 +122,9 @@ describe('PR-JSON: standalone Chrome Trace', () => {
       'aiv_simt_b32',
       'aiv_simt_b8',
     ]);
-    // Shared seriesIds get producer-key labels; full AIV+AIC catalog for knees.
+    // Shared seriesIds get producer-key labels; AIV dtypes stay even when JSON is sparse.
     expect(roof!.points.some((p) => p.label.includes('('))).toBe(true);
-    expect(roof!.series.length).toBeGreaterThanOrEqual(7);
+    expect(roof!.series.map((s) => s.id)).toEqual(['aiv-fp16', 'aiv-bp16', 'aiv-fp32']);
   });
 
   it('PR-NPU-010: product npu-rep with PipeTrace.json + Summary.jsonl renders timeline and op identity', () => {

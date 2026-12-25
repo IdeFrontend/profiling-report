@@ -581,7 +581,7 @@ const roofline = computed(() => {
   const all = props.report?.roofline;
   const arithRows = rowsForBlock('ArithmeticUtilization.csv', id);
   const memRows = rowsForBlock('Memory.csv', id);
-  const rebuilt = rooflineFromRows(arithRows, memRows);
+  const rebuilt = rooflineFromRows(arithRows, memRows, undefined, undefined, props.report?.summary.opType);
   const chipPoints = (all?.points ?? []).filter((p) => p.id !== 'gm');
   if (!rebuilt) {
     if (arithRows.length === 0 && memRows.length === 0) return undefined;

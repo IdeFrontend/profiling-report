@@ -2329,6 +2329,75 @@ describe('StatsAside', () => {
     expect(without.find('[data-testid="stats-roofline"]').exists()).toBe(false);
   });
 
+  it('PR-STATS-015: vector out.rep Roofline legend has no AIC head', () => {
+    const { reportModel } = adaptRep(parseRep(loadOutRepBytes()));
+    const wrapper = mount(StatsAside, {
+      props: { capabilities: ['roofline'], report: reportModel },
+    });
+    const legend = wrapper.get('[data-testid="roofline-legend"]').text();
+    expect(legend).toContain('AIV');
+    expect(legend).not.toContain('AIC：');
+  });
+
+  it('PR-STATS-014e: a vector block rebuild without All series stays AIV-only', async () => {
+    const wrapper = mount(StatsAside, {
+      props: {
+        capabilities: ['roofline'],
+        report: report({
+          summary: { opType: 'vector', taskDurationUs: 1 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.5, colorKey: 'vector', side: 'vector' },
+          ],
+          computeTables: [
+            {
+              fileName: 'ArithmeticUtilization.csv',
+              headers: ['block_id', 'aiv_time(us)', 'aiv_vec_fops', 'aiv_vec_fp32_ratio'],
+              rows: [
+                {
+                  block_id: '0',
+                  'aiv_time(us)': '2',
+                  aiv_vec_fops: '4000',
+                  aiv_vec_fp32_ratio: '1',
+                },
+                {
+                  block_id: '1',
+                  'aiv_time(us)': '2',
+                  aiv_vec_fops: '8000',
+                  aiv_vec_fp32_ratio: '1',
+                },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+          memoryTables: [
+            {
+              fileName: 'Memory.csv',
+              headers: ['block_id', 'read_main_memory_datas(KB)', 'write_main_memory_datas(KB)'],
+              rows: [
+                {
+                  block_id: '0',
+                  'read_main_memory_datas(KB)': '1',
+                  'write_main_memory_datas(KB)': '1',
+                },
+                {
+                  block_id: '1',
+                  'read_main_memory_datas(KB)': '2',
+                  'write_main_memory_datas(KB)': '2',
+                },
+              ],
+              blockIds: ['0', '1'],
+            },
+          ],
+        }),
+      },
+    });
+    await pickPipeBlock(wrapper, '0');
+    const legend = wrapper.get('[data-testid="roofline-legend"]').text();
+    expect(legend).toContain('AIV');
+    expect(legend).not.toContain('AIC：');
+    expect(wrapper.findAll('[data-testid="roofline-roof"]')).toHaveLength(3);
+  });
+
   it('PR-ROOF-004: a drill-in dismisses the teleported point tip', async () => {
     const wrapper = mount(StatsAside, {
       props: {
