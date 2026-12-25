@@ -5,6 +5,12 @@
 .pr-root {
   --pr-bg-deep: #1f1f1f;
   --pr-bg-aside: #1a1a1a;
+  /* Dark aside wash — unchanged from the pre-1230 recipe. */
+  --pr-aside-wash: linear-gradient(
+    181.55deg,
+    rgba(244, 132, 12, 0.1) -20.986%,
+    rgba(199, 98, 7, 0) 81.41%
+  );
   --pr-bg-panel: #262626;
   /* Summary tiles (StatsAside `.pr-card`) — dark keeps the inset gradient. */
   --pr-card-fill: linear-gradient(225deg, #272f31 0%, #262b2c 35%, #252525 72%);
@@ -253,6 +259,12 @@
   /* Shell grey from 1230 OP算子 / 报告统计 / page root — not white. */
   --pr-bg-deep: #f3f3f3;
   --pr-bg-aside: #f3f3f3;
+  /* Light stats-aside wash. */
+  --pr-aside-wash: linear-gradient(
+    180.41deg,
+    rgba(244, 132, 12, 0.09) -38.435%,
+    rgba(199, 98, 7, 0) 85.572%
+  );
   --pr-bg-panel: #ffffff;
   /* 1230 报告统计 cards — white tiles, #E0E0E0 stroke, soft lift on F3 shell. */
   --pr-card-fill: #ffffff;

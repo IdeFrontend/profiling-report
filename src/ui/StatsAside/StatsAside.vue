@@ -2613,6 +2613,11 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
         class="pr-aside__detail pr-aside__detail--overlay"
         :data-testid="detailTestId"
       >
+        <div
+          class="pr-aside__wash pr-aside__wash--overlay"
+          data-testid="aside-overlay-wash"
+          aria-hidden="true"
+        />
         <header class="pr-aside__head">
           <div class="pr-aside__title-row">
             <button
@@ -2798,12 +2803,13 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   right: 0;
   z-index: 0;
   height: 96px;
-  background: linear-gradient(
-    181.55deg,
-    rgba(244, 132, 12, 0.1) -20.986%,
-    rgba(199, 98, 7, 0) 81.41%
-  );
+  background: var(--pr-aside-wash);
   pointer-events: none;
+}
+
+/* Overlay wash is off by default; light theme shows it. */
+.pr-aside__wash--overlay {
+  display: none;
 }
 
 .pr-aside__head {
@@ -3984,5 +3990,12 @@ defineExpose({ topologyModel, topologyBaseline, topologyBaselineRows, cannbotBas
   outline: 1px solid #3078f0;
   outline-offset: 2px;
   border-radius: 4px;
+}
+</style>
+
+<style>
+/* Light overlay repeats the aside wash. Unscoped so it can see `.pr-root`. */
+.pr-root[data-theme='light'] .pr-aside__wash--overlay {
+  display: block;
 }
 </style>

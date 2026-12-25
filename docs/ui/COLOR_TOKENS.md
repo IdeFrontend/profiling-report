@@ -18,6 +18,7 @@ Implement as CSS variables on `.pr-root` (and matching `colorKey` on `PipeOccupa
 | `--pr-ovw-th-ink` / `--pr-ovw-row-ink` / `--pr-ovw-banner-ink` | `#B4B4B4` / `#E7E7E7` / `#B4B4B4` | `#191919` / `#191919` / `#191919` | 概览 table header, body, dock + banner copy (1230 LightTheme_Overview) |
 | `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` | `#404040` / `#FFFFFF` | `#E8F0FE` / `#191919` | 概览 selected row |
 | `--pr-bg-aside` | `#1A1A1A` | `#F3F3F3` | Right-aside shell / gutter between islands (1230 报告统计) |
+| `--pr-aside-wash` | `linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%)` | `linear-gradient(180.41deg, rgba(244, 132, 12, 0.09) -38.435%, rgba(199, 98, 7, 0) 85.572%)` | 96px orange fade at the top of the stats aside. Dark keeps the existing recipe; light uses the `180.41deg` / `0.09` recipe. Light drill-in overlay repeats the light band |
 | `--pr-bg-panel` | `#262626` | `#FFFFFF` | Elevated chrome: PIPE / Roofline / topology aside sections |
 | `--pr-topo-bar` / `--pr-topo-bar-shadow` / `--pr-topo-bar-ink` / `--pr-topo-zoom-ink` | `#313131` / `0 4px 4px rgba(0,0,0,0.25)` / `#B3B3B3` / `#FFFFFF` | `#FFFFFF` / `0 2px 4px rgba(0,0,0,0.25)` / `#777777` / `#191919` | Topology `缩放控件` + `放大全屏` (930/1230 screenshot pixels; arkUIDSL `#0DFFFFFF` over the panel) |
 | `--pr-topo-bar-sep` / `--pr-topo-bar-hover` / `--pr-topo-tile-hover` | `rgba(255,255,255,0.2)` / `0.08` / `0.1` | `rgba(0,0,0,0.12)` / `0.06` / `0.08` | Zoom-strip hairline and control hover washes |
@@ -233,6 +234,7 @@ Light cell values are the painted composites of the spec layers (`#FFFFFF` @ 70%
   --pr-color-playhead: #3078f0;
   --pr-bg-deep: #1f1f1f;
   --pr-bg-aside: #1a1a1a;
+  --pr-aside-wash: linear-gradient(181.55deg, rgba(244, 132, 12, 0.1) -20.986%, rgba(199, 98, 7, 0) 81.41%);
   --pr-bg-panel: #262626;
   --pr-surface-raised: #363636;
   --pr-surface-hover: #424242;

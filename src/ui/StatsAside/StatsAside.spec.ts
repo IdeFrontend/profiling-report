@@ -3933,10 +3933,51 @@ describe('StatsAside', () => {
 
     const src = (await import('./StatsAside.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-aside__wash[\s\S]*?height:\s*96px/);
-    expect(src).toMatch(
-      /\.pr-aside__wash[\s\S]*?linear-gradient\(\s*181\.55deg,\s*rgba\(244,\s*132,\s*12,\s*0\.1\)\s*-20\.986%/,
-    );
+    expect(src).toMatch(/\.pr-aside__wash[\s\S]*?background:\s*var\(--pr-aside-wash\)/);
     expect(src).toMatch(/\.pr-aside__wash[\s\S]*?pointer-events:\s*none/);
+
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const tokens = readFileSync(resolve(__dirname, '../tokens.css'), 'utf8');
+    expect(tokens).toMatch(
+      /--pr-aside-wash:\s*linear-gradient\(\s*181\.55deg,\s*rgba\(244,\s*132,\s*12,\s*0\.1\)\s*-20\.986%/,
+    );
+    expect(tokens).toMatch(
+      /\[data-theme='light'\][\s\S]*--pr-aside-wash:\s*linear-gradient\(\s*180\.41deg,\s*rgba\(244,\s*132,\s*12,\s*0\.09\)\s*-38\.435%/,
+    );
+  });
+
+  it('PR-STATS-073: light drill-in overlay paints the same top wash', async () => {
+    const wrapper = mount(StatsAside, {
+      props: {
+        report: report({
+          summary: { taskDurationUs: 1 },
+          pipeOccupancy: [
+            { id: 'vector', label: 'Vector', ratio: 0.1, colorKey: 'vector', side: 'vector' },
+          ],
+          computeTables: [
+            {
+              fileName: 'PipeUtilization.csv',
+              headers: ['block_id', 'aiv_vec_ratio'],
+              rows: [{ block_id: '0', aiv_vec_ratio: '0.1' }],
+              blockIds: ['0'],
+            },
+          ],
+        }),
+      },
+    });
+    await wrapper.get('[data-testid="pipe-details"]').trigger('click');
+    const overlay = wrapper.get('[data-testid="stats-compute"]');
+    const wash = overlay.get('[data-testid="aside-overlay-wash"]');
+    expect(overlay.element.firstElementChild).toBe(wash.element);
+
+    const src = (await import('./StatsAside.vue?raw')).default as string;
+    expect(src).toMatch(/\.pr-aside__wash[\s\S]*?pointer-events:\s*none/);
+    expect(src).toMatch(/\.pr-aside__detail--overlay\s*\{[^}]*background:\s*var\(--pr-bg-aside\)/s);
+    expect(src).toMatch(/\.pr-aside__wash--overlay\s*\{[^}]*display:\s*none/);
+    expect(src).toMatch(
+      /\.pr-root\[data-theme='light'\]\s*\.pr-aside__wash--overlay\s*\{[^}]*display:\s*block/,
+    );
   });
 
   it('PR-STATS-029: stacked body scrolls vertically only (no horizontal bar)', async () => {

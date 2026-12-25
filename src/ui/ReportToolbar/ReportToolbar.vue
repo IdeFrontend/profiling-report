@@ -607,11 +607,6 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
     :class="{ 'pr-chrome--compare': compareMode }"
     data-testid="report-toolbar"
   >
-    <div
-      class="pr-chrome__wash"
-      data-testid="corner-wash"
-      aria-hidden="true"
-    />
     <nav
       v-if="!hideTabs"
       class="pr-tabs"
@@ -1441,7 +1436,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
 <style scoped>
 .pr-chrome {
   --pr-toolbar-h: 28px;
-  /* Anchors the wash. Deliberately no `z-index`/`isolation`: a stacking context here
+  /* Deliberately no `z-index`/`isolation`: a stacking context here
      would trap the OP menu and 显示控制 popover inside the strip. */
   position: relative;
   box-sizing: border-box;
@@ -1465,29 +1460,7 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   flex: 0 0 auto;
 }
 
-/** Top-left accent wash behind the OP selector / tab strip (v930 sketch).
- *  Lives here rather than on the report root, where `.pr-main` (`z-index: 1`, opaque)
- *  covered it. Paints above the strip background but below the tabs, which follow it
- *  in tree order and are positioned. */
-.pr-chrome__wash {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 0;
-  width: 208px;
-  /* Stretch with the chrome — including when the toolbar wraps to a second row. */
-  /* Horizontal radius 59% (not Figma's 150.89%): that ellipse overran the 208px
-     box so α was still ~0.12 at the clip — a hard seam into #1f1f1f. 59% puts
-     the transparent stop on the right edge ((1 - 0.41) / 0.59 ≈ 1). */
-  background:
-    radial-gradient(59% 100.4% at 41% 0%, rgba(44, 41, 175, 0.2) 0%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(90deg, rgba(0, 90, 219, 0.1) 3.614%, rgba(0, 2, 172, 0) 76.501%);
-  pointer-events: none;
-}
-
 .pr-tabs {
-  /* Positioned so the tab labels paint over the wash rather than under it. */
   position: relative;
   display: flex;
   align-items: center;
@@ -2505,3 +2478,4 @@ function onOptionKeydown(e: KeyboardEvent, id: string) {
   color: var(--pr-tab-inactive, #b4b4b4);
 }
 </style>
+

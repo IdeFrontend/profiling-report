@@ -173,35 +173,20 @@ describe('ReportToolbar', () => {
     expect(wrapper.find('[data-testid="zoom-to-fit"] svg').exists()).toBe(true);
   });
 
-  it('PR-TOOLBAR-018: corner wash sits inside the strip, above its background, below the tabs', async () => {
+  it('PR-TOOLBAR-018: chrome strip has no corner wash and no header gradient', async () => {
     const wrapper = mount(ReportToolbar, { props: defaultProps });
-    const wash = wrapper.find('[data-testid="corner-wash"]');
-    expect(wash.exists()).toBe(true);
-
-    // The bug this replaces: the wash lived on the report root, where `.pr-main`
-    // (z-index: 1, opaque) painted straight over it. Ownership is the fix, so assert it.
-    const chrome = wrapper.find('.pr-chrome');
-    expect(chrome.element.contains(wash.element)).toBe(true);
-    expect(chrome.element.firstElementChild).toBe(wash.element);
+    expect(wrapper.find('[data-testid="corner-wash"]').exists()).toBe(false);
+    expect(wrapper.find('.pr-chrome__wash').exists()).toBe(false);
 
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
-    expect(src).toMatch(/\.pr-chrome__wash[\s\S]*?width:\s*208px/);
-    // top+bottom (not a fixed height) so the wash stretches when the toolbar wraps.
-    expect(src).toMatch(/\.pr-chrome__wash[\s\S]*?top:\s*0/);
-    expect(src).toMatch(/\.pr-chrome__wash[\s\S]*?bottom:\s*0/);
-    expect(src).not.toMatch(/\.pr-chrome__wash[\s\S]*?height:\s*100%/);
-    expect(src).toMatch(
-      /\.pr-chrome__wash[\s\S]*?radial-gradient\(\s*59%\s*100\.4%\s*at\s*41%\s*0%,\s*rgba\(44,\s*41,\s*175,\s*0\.2\)\s*0%/,
-    );
-    expect(src).toMatch(
-      /\.pr-chrome__wash[\s\S]*?linear-gradient\(\s*90deg,\s*rgba\(0,\s*90,\s*219,\s*0\.1\)\s*3\.614%/,
-    );
-    // `.pr-chrome` must anchor the wash without becoming a stacking context, or the
-    // OP menu and 显示控制 popover can no longer escape the strip.
+    expect(src).not.toMatch(/pr-chrome__wash/);
+    expect(src).not.toMatch(/corner-wash/);
+    expect(src).not.toMatch(/rgba\(44,\s*41,\s*175,\s*0\.2\)/);
+    expect(src).not.toMatch(/rgba\(0,\s*90,\s*219,\s*0\.1\)/);
+    // `.pr-chrome` must stay out of a stacking context, or the OP menu and
+    // 显示控制 popover can no longer escape the strip.
     expect(src).toMatch(/\.pr-chrome\s*\{[^}]*position:\s*relative/);
     expect(src).not.toMatch(/\.pr-chrome\s*\{[^}]*(z-index|isolation)\s*:/);
-    // Tabs paint over the wash only because they are positioned.
-    expect(src).toMatch(/\.pr-tabs\s*\{[^}]*position:\s*relative/);
     expect(src).toMatch(/\.pr-tabs__tab\s*\{[^}]*color:\s*var\(--pr-view-tab/);
     expect(src).toMatch(/\.pr-tabs__tab--active\s*\{[^}]*color:\s*var\(--pr-view-tab-active/);
   });
@@ -935,8 +920,9 @@ describe('ReportToolbar', () => {
   it('PR-TOOLBAR-041: compare chrome matches the Timeline band', async () => {
     const src = (await import('./ReportToolbar.vue?raw')).default as string;
     const searchSrc = (await import('./ToolbarSearch.vue?raw')).default as string;
-    // Same band as Timeline: 60px tall, 8px padding, chrome-edge, accent wash shown.
-    expect(src).not.toMatch(/\.pr-chrome--compare \.pr-chrome__wash/);
+    // Same band as Timeline: 60px tall, 8px padding, chrome-edge, no corner wash.
+    expect(src).not.toMatch(/pr-chrome__wash/);
+    expect(src).not.toMatch(/corner-wash/);
     expect(src).not.toMatch(/\.pr-chrome--compare\s*\{[^}]*box-shadow/);
     expect(src).toMatch(
       /\.pr-chrome--compare\s*\{[^}]*border-bottom-color:\s*var\(--pr-chrome-edge/,
