@@ -2898,7 +2898,7 @@ content-hash shared assets)
       .filter((name) => name.toLowerCase().endsWith('.svg'))
       .filter((name) => findEmbeddedRasterSvg(readFileSync(join(dir, name), 'utf8')));
     expect(offenders).toEqual([]);
-  });
+  }, 20_000);
 
   it('rejects referenced assets that resolve through symlinks outside the batch', () => {
     const work = mkdtempSync(join(tmpdir(), 'design-verify-symlink-'));

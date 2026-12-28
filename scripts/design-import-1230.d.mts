@@ -162,3 +162,15 @@ export function installOutput(stagingRoot: string, outRoot: string, ops?: {
   existsSync?: typeof import('node:fs').existsSync;
   backupRoot?: string;
 }, onInstalled?: (() => void) | null): void;
+export function mergeDesignOverlays(html: unknown, options: { dsl?: unknown; octoJson?: unknown }): {
+  html: string;
+  stats: {
+    textEmitted: number;
+    textSkippedDuplicate: number;
+    textSkippedInvalid: number;
+    tintApplied: number;
+    tintSkipped: number;
+    tintReasons: Record<string, number>;
+    tintTargets: string[];
+  };
+};
