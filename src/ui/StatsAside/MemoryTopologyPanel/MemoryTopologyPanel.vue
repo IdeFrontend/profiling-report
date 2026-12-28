@@ -45,7 +45,7 @@ export const SLOT_MAX_W: Record<string, number> = {
   'l0a-cube': 36.7,
   'l0b-cube': 34.7,
   'cube-l0c': 37.5,
-  'l0c-ub': 31.7,
+  'l0c-ub': 29.3,
   'ub-l1': 31.7,
   'l2-peak': 36,
 };
@@ -128,7 +128,7 @@ export const PLATE_MAX_W: Record<TopologyPlateNodeId, number> = {
 /** Fallback for a slot the table above forgets. It is the *tightest* measured bound, so a new
  *  slot shrinks its value rather than spilling over the chrome — a generous default here would
  *  silently overflow the narrow row-stack corridors. */
-export const DEFAULT_MAX_W = 31.7;
+export const DEFAULT_MAX_W = 29.3;
 
 /**
  * Value slots of the chrome (`memory-topology.svg`, 448×423 units), keyed by the adapter's

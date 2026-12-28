@@ -1595,6 +1595,8 @@ describe('MemoryTopologyPanel value fit (PR-MEMTOP-010)', () => {
     // slots: 2 × (356 − centre) − 2 air − 1.5 AA.
     expect(SLOT_MAX_W['ub-vec']).toBe(37.1);
     expect(SLOT_MAX_W['vec-ub']).toBe(37.3);
+    expect(SLOT_MAX_W['l0c-ub']).toBe(29.3);
+    expect(SLOT_MAX_W['ub-l1']).toBe(31.7);
     for (const [slot, [left, centre, right]] of Object.entries(CORRIDORS)) {
       const half = SLOT_MAX_W[slot]! / 2;
       expect(centre - half, `${slot} left`).toBeGreaterThanOrEqual(left);

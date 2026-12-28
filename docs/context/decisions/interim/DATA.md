@@ -199,12 +199,14 @@ Meta-rules, MVP scope checklist, and related specs: [README.md](README.md).
 | `ub-l2` | `aiv0_ub_to_out` / `aiv1_ub_to_out` |
 | `ub-vec` | `aiv0_ub_to_simd` / `aiv1_ub_to_simd` |
 | `vec-ub` | `aiv0_simd_to_ub` / `aiv1_simd_to_ub` |
+| `l0c-ub` | `aic_l0c_to_ub0`, `aic_l0c_to_ub1` - sum (gbs/cnt) / unweighted average (ratio) |
+| `ub-l1` | `aiv0_ub_to_l1`, `aiv1_ub_to_l1` - same merge |
 | L2 `peakPct` | `l2_cached_ratio` (mode-invariant) |
 
 **Gaps (HTML Bandwidth-per-operator inventory present, not plated):** bases in `ARCH_DIAGRAM_UNPLATED_HTML_BASES` (L0C→all/L1/OUT, SIMT/DataCache corridors; L0C→UB and UB→L1 were plated in #391). Unit util ratios other than `l2_cached_ratio` do **not** populate UI-49 `plates` (compute badges stay PipeUtilization-only). Full tables: [memory-topology § parameter-slot-map](../../../views/memory-topology.md#parameter-slot-map).
 
 Reuse compute edge `from`/`to` node ids from `memoryTopology.ts`. Set capability **`archDiagram`** when `hasDrawableTopology` (do **not** advertise emulate as `memoryDiagram`). Aside / overlay titles use the same **内存负载分析** / Memory load analysis (`memoryAnalysis`) and fullscreen **内存拓扑** / Memory topology as compute — still rendered by `MemoryTopologyPanel` on the shared `memoryTopology` carrier. Emulate chrome shows a metric-mode dropdown (`topology-metric-select`). The heat panel is a **separate** surface on its own `memoryHeatmap` carrier ([DATA-49](../DATA.md)) — do not read `MemoryRWAccesses` here.
-**Implement / test as:** `topologyFromArchDiagramMetrics(csv, mode)`; `PR-ASIM-008` / `PR-ASIM-008b` (full map + HTML-gap drift lock + mode merge)
+**Implement / test as:** `topologyFromArchDiagramMetrics(csv, mode)`; `PR-ASIM-008` / `PR-ASIM-008b` / `PR-ASIM-008d` (full map + HTML-gap drift lock + mode merge)
 **Superseded when:** Product locks DATA-48 slot map and/or ships a dedicated chrome / richer `ArchDiagramModel`
 
 <a id="data-45"></a>
