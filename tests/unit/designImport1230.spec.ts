@@ -46,6 +46,7 @@ import {
   isDisallowedUrlValue,
   isScreenDirName,
   isUnsafeXmlDeclaration,
+  mergeDesignOverlays,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
   normalizeCssForScan,
@@ -212,6 +213,58 @@ function buildBatch(
   }
   return root;
 }
+
+describe('design-import-1230 design overlays', () => {
+  const canvasHtml = '<!DOCTYPE html><html><body><div class="relative w-[935px] h-[652px] overflow-hidden bg-[#1a1a1a]"><div class="relative w-[40px] h-[391px] bg-[#666666]"></div></div></body></html>';
+  const canvasBox = { x: 0, y: 0, width: 935, height: 652 };
+  const dslWith = (children: unknown[]) => ({ content: [{ type: 'FRAME', key: 'root', box: canvasBox, children }] });
+
+  it('skips missing-ID TEXT when octo already has nearby same content', () => {
+    const dsl = dslWith([{
+      type: 'TEXT', key: 't1', content: 'Hello', box: { x: 10, y: 20, width: 30, height: 10 }, style: { font_size: 12, font_weight: 400 },
+    }]);
+    const octoJson = { nodes: [{ octoId: 'other', content: 'Hello', meta: { bbox: [12, 18, 42, 28] } }] };
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson });
+    expect(stats.textEmitted).toBe(0);
+    expect(stats.textSkippedDuplicate).toBe(1);
+    expect(html).not.toContain('<span');
+  });
+
+  it('emits missing TEXT as an escaped span inside the canvas root', () => {
+    const dsl = dslWith([{
+      type: 'TEXT', key: 't1', content: '1.56 GB/s & <x>', box: { x: 411.5, y: 441, width: 28, height: 7 },
+      style: { font_color: { type: 'color', red: 249, green: 183, blue: 102, alpha: 1 }, font_size: 6, font_weight: 900, line_height: 7, text_align_vertical: 'top', text_align_horizontal: 'center' },
+    }]);
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson: {} });
+    expect(stats.textEmitted).toBe(1);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('left-[411.5px] top-[441px] w-[28px] h-[7px] z-[999]');
+    expect(html).toContain('text-[#f9b766] text-[6px] font-[900] leading-[7px]');
+    expect(html).toContain('>1.56 GB/s &amp; &lt;x&gt;</span></div></body>');
+  });
+
+  it('composites translucent SUPPOSITIONAL tint onto the unique parent background', () => {
+    const dsl = dslWith([{
+      type: 'FRAME', key: 'parent', box: { x: 181, y: 121, width: 40, height: 391 },
+      style: { background_color: { type: 'color', red: 102, green: 102, blue: 102, alpha: 1 } },
+      children: [{
+        type: 'SUPPOSITIONAL', key: 'tint', box: { x: 259, y: 121, width: 40, height: 391 },
+        style: { background_color: { type: 'color', red: 102, green: 140, blue: 247, alpha: 0.32 } },
+      }],
+    }]);
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson: {} });
+    expect(stats.tintApplied).toBe(1);
+    expect(html).toContain('w-[40px] h-[391px] bg-[#667294]');
+    expect(html).not.toContain('left-[259px]');
+  });
+
+  it('turns the inline-block body wrapper into a block without baseline gap', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><body><div class="inline-block m-[24px] w-[10px] h-[10px]"></div></body></html>`, {
+      fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map(),
+    });
+    expect(out).toContain('<body><div class="w-[10px] h-[10px] block align-top leading-none">');
+  });
+});
 
 describe('design-import-1230 helpers', () => {
   it('normalizes backslash archive entry paths and rejects unsafe paths', () => {

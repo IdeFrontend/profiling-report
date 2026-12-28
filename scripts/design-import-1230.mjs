@@ -18,7 +18,7 @@ import {
 } from './design-asset-refs.mjs';
 import {
   KNOWN_XML_NAMESPACES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
-  prepareArchiveNodeSvg, synthesizeSvg, tracePngToSvg, vectorizeEmbeddedRasterImages,
+  prepareArchiveNodeSvg, tracePngToSvg, vectorizeEmbeddedRasterImages,
 } from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
@@ -113,6 +113,13 @@ export function escapeHtmlAttribute(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function escapeHtmlText(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 export function htmlLocalName(name) {
@@ -2640,6 +2647,16 @@ export function applyHtmlFixes(html, {
   });
   // Remove the extra canvas margin class only (not mt-[24px] or similar).
   out = out.replace(/(^|[\s"'])m-\[24px\](?=[\s"'])/g, '$1');
+  // Inline-block wrapper adds a baseline gap under the canvas; make it a block box.
+  out = out.replace(/(<body\b[^>]*>\s*<div\b[^>]*\bclass=")([^"]*)(")/i, (match, prefix, cls, suffix) => {
+    const tokens = cls.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.includes('inline-block')) return match;
+    const next = tokens.filter((token) => token !== 'inline-block');
+    for (const extra of ['block', 'align-top', 'leading-none']) {
+      if (!next.includes(extra)) next.push(extra);
+    }
+    return `${prefix}${next.join(' ')}${suffix}`;
+  });
   const record = (url, target) => {
     if (target) changes.push({ url, action: 'rewritten', target });
     else changes.push({ url, action: 'dropped' });
@@ -2874,42 +2891,300 @@ function collectOctoIds(value, ids = new Set()) {
   return ids;
 }
 
-function missingTextNodes(dsl, octoIds) {
-  const texts = [];
-  const visit = (node) => {
+function walkDesignNodes(dsl, visitor) {
+  const roots = Array.isArray(dsl?.content) ? dsl.content : [dsl?.content];
+  const visit = (node, parent) => {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'TEXT' && !octoIds.has(node.key)) texts.push(node);
-    for (const child of node.children ?? []) visit(child);
+    visitor(node, parent);
+    for (const child of node.children ?? []) visit(child, node);
   };
-  const content = Array.isArray(dsl?.content) ? dsl.content : [dsl?.content];
-  for (const node of content) visit(node);
-  return texts;
+  for (const root of roots) visit(root, null);
 }
 
-async function textOverlayHtml({ screenSrc, octoJson, registerSharedAsset }) {
-  const wrongDir = join(screenSrc, 'wrong-default-html-export');
-  const htmlPath = join(wrongDir, 'index.html');
-  const cssPath = join(wrongDir, 'styles.css');
-  const dslPath = join(screenSrc, 'dsl.json');
-  if (!existsSync(htmlPath) || !existsSync(cssPath) || !existsSync(dslPath)) return '';
-  const dsl = JSON.parse(readFileSync(dslPath, 'utf8'));
-  const nodes = missingTextNodes(dsl, collectOctoIds(octoJson));
-  if (!nodes.length) return '';
-  const html = readFileSync(htmlPath, 'utf8');
-  const css = readFileSync(cssPath, 'utf8');
-  const assetsDir = join(wrongDir, 'assets');
-  const images = [];
-  for (const node of nodes) {
-    const box = node.box;
-    if (!box || !(box.width > 0) || !(box.height > 0)) continue;
-    const result = await synthesizeSvg({
-      html, css, nodeId: String(node.key).replace(':', '_'), assetsDir, dsl,
-    });
-    if (!result.svg) throw new Error(`cannot merge TEXT node ${node.key}: ${result.reason ?? 'unknown failure'}`);
-    const name = registerSharedAsset(Buffer.from(result.svg, 'utf8'), 'svg');
-    images.push(`<img src="../_shared/assets/${name}" alt="" class="absolute left-[${box.x}px] top-[${box.y}px] w-[${box.width}px] h-[${box.height}px] block" />`);
+function formatPx(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || Math.abs(n) > 100000) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? '0' : String(rounded);
+}
+
+function tailwindPx(prefix, value) {
+  const px = formatPx(value);
+  return px === null ? null : `${prefix}-[${px}px]`;
+}
+
+function parseSolidColor(value) {
+  if (!value || typeof value !== 'object' || value.type !== 'color') return null;
+  const { red, green, blue } = value;
+  const alpha = value.alpha ?? 1;
+  if (![red, green, blue].every((v) => Number.isFinite(v) && v >= 0 && v <= 255)) return null;
+  if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
+  return { r: Math.round(red), g: Math.round(green), b: Math.round(blue), a: alpha };
+}
+
+function colorToHex(color) {
+  const hex = (v) => Math.round(v).toString(16).padStart(2, '0');
+  return `#${hex(color.r)}${hex(color.g)}${hex(color.b)}`;
+}
+
+function colorToCss(color) {
+  if (color.a === 1) return colorToHex(color);
+  return `rgba(${color.r},${color.g},${color.b},${Math.round(color.a * 10000) / 10000})`;
+}
+
+function compositeColor(fg, bg) {
+  return {
+    r: Math.round(fg.r * fg.a + bg.r * (1 - fg.a)),
+    g: Math.round(fg.g * fg.a + bg.g * (1 - fg.a)),
+    b: Math.round(fg.b * fg.a + bg.b * (1 - fg.a)),
+    a: 1,
+  };
+}
+
+function safeTailwindColorClass(prefix, color) {
+  const css = colorToCss(color);
+  if (!/^(?:#[0-9a-f]{6}|rgba?\([0-9.,]+\))$/i.test(css)) return null;
+  return `${prefix}-[${css}]`;
+}
+
+function collectOctoTexts(value, out = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectOctoTexts(item, out);
+  } else if (value && typeof value === 'object') {
+    if (typeof value.content === 'string' && Array.isArray(value.meta?.bbox)) {
+      out.push({ text: value.content.trim(), bbox: value.meta.bbox });
+    }
+    for (const child of Object.values(value)) collectOctoTexts(child, out);
   }
-  return images.join('');
+  return out;
+}
+
+function isNearbyOctoText(content, box, octoTextsByContent) {
+  const candidates = octoTextsByContent.get(content);
+  if (!candidates?.length) return false;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  return candidates.some(([x1, y1, x2, y2]) => (
+    Math.max(Math.abs(cx - (x1 + x2) / 2), Math.abs(cy - (y1 + y2) / 2)) <= 32
+  ));
+}
+
+function findBalancedElementClose(html, openEnd, tagName) {
+  const re = new RegExp(`<\\/?${tagName}\\b[^>]*>`, 'gi');
+  re.lastIndex = openEnd;
+  let depth = 1;
+  let match;
+  while ((match = re.exec(html))) {
+    if (match[0][1] === '/') depth--;
+    else if (!/\/>$/.test(match[0])) depth++;
+    if (depth === 0) return match.index;
+  }
+  return -1;
+}
+
+function findPositionedCanvasRoot(html, canvasBox) {
+  const widthToken = tailwindPx('w', canvasBox?.width);
+  const heightToken = tailwindPx('h', canvasBox?.height);
+  if (!widthToken || !heightToken) return null;
+  const re = /<div\b[^>]*>/gi;
+  let match;
+  let best = null;
+  while ((match = re.exec(html))) {
+    const tag = match[0];
+    if (!/\bclass\s*=\s*"[^"]*"/i.test(tag)) continue;
+    const classAttr = /\bclass\s*=\s*"([^"]*)"/i.exec(tag);
+    const tokens = classAttr[1].trim().split(/\s+/);
+    if (!tokens.includes(widthToken) || !tokens.includes(heightToken)) continue;
+    if (!tokens.includes('relative') || !tokens.includes('overflow-hidden')) continue;
+    const closeStart = findBalancedElementClose(html, re.lastIndex, 'div');
+    if (closeStart < 0) continue;
+    if (!best || match.index > best.openStart) best = { openStart: match.index, closeStart };
+  }
+  return best;
+}
+
+function findUniqueClassElement(html, requiredTokens) {
+  const re = /<[a-zA-Z][\w:-]*\b[^>]*>/g;
+  const matches = [];
+  let match;
+  while ((match = re.exec(html))) {
+    const tag = match[0];
+    const classAttr = /\bclass\s*=\s*"([^"]*)"/i.exec(tag);
+    if (!classAttr) continue;
+    const tokens = classAttr[1].trim().split(/\s+/);
+    const ok = requiredTokens.every((required) => {
+      const lower = required.toLowerCase();
+      return tokens.some((token) => (
+        required.startsWith('bg-') ? token.toLowerCase() === lower : token === required
+      ));
+    });
+    if (ok) matches.push({ tagStart: match.index, tagEnd: match.index + tag.length, classAttr: classAttr[0], classValue: classAttr[1] });
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function replaceClassTokenInElement(html, element, oldToken, newToken) {
+  const nextClass = element.classValue.replace(/(^|\s)([^\s]+)(?=\s|$)/g, (part) => (
+    part.trim().toLowerCase() === oldToken.toLowerCase() && part.trim() === oldToken
+      ? part.replace(oldToken, newToken)
+      : part
+  ));
+  if (nextClass === element.classValue) return html;
+  const nextTag = element.classAttr.replace(element.classValue, nextClass);
+  const oldTag = html.slice(element.tagStart, element.tagEnd);
+  if (!oldTag.includes(element.classAttr)) return html;
+  return html.slice(0, element.tagStart) + oldTag.replace(element.classAttr, nextTag) + html.slice(element.tagEnd);
+}
+
+function missingTextOverlaySpans(dsl, octoIds, octoTextsByContent, canvasBox) {
+  const spans = [];
+  const stats = { emitted: 0, skippedDuplicate: 0, skippedInvalid: 0 };
+  walkDesignNodes(dsl, (node) => {
+    if (node.type !== 'TEXT' || octoIds.has(node.key)) return;
+    const content = typeof node.content === 'string' ? node.content : '';
+    if (!content.trim()) {
+      stats.skippedInvalid++;
+      return;
+    }
+    const box = node.box;
+    if (!box || !(box.width > 0) || !(box.height > 0)
+      || !Number.isFinite(box.x) || !Number.isFinite(box.y)) {
+      stats.skippedInvalid++;
+      return;
+    }
+    if (isNearbyOctoText(content.trim(), box, octoTextsByContent)) {
+      stats.skippedDuplicate++;
+      return;
+    }
+    const style = node.style ?? {};
+    const color = parseSolidColor(style.font_color);
+    const classes = [
+      'absolute',
+      tailwindPx('left', box.x - (canvasBox?.x ?? 0)),
+      tailwindPx('top', box.y - (canvasBox?.y ?? 0)),
+      tailwindPx('w', box.width),
+      tailwindPx('h', box.height),
+      'z-[999]',
+      'flex',
+      style.text_align_vertical === 'top' ? 'items-start' : (style.text_align_vertical === 'bottom' ? 'items-end' : 'items-center'),
+      style.text_align_horizontal === 'center' ? 'justify-center' : (style.text_align_horizontal === 'right' ? 'justify-end' : 'justify-start'),
+      color ? safeTailwindColorClass('text', color) : null,
+      tailwindPx('text', style.font_size),
+      Number.isFinite(Number(style.font_weight)) ? `font-[${Math.round(Number(style.font_weight))}]` : null,
+      tailwindPx('leading', style.line_height),
+      'whitespace-pre',
+      'pointer-events-none',
+    ].filter(Boolean);
+    spans.push(`<span class="${classes.join(' ')}">${escapeHtmlText(content)}</span>`);
+    stats.emitted++;
+  });
+  return { spans, stats };
+}
+
+function applySuppositionalTints(html, dsl, octoIds) {
+  let out = html;
+  const stats = { applied: 0, skipped: 0, reasons: {}, targets: [] };
+  const skip = (reason) => {
+    stats.skipped++;
+    stats.reasons[reason] = (stats.reasons[reason] ?? 0) + 1;
+  };
+  walkDesignNodes(dsl, (node, parent) => {
+    if (node.type !== 'SUPPOSITIONAL' || octoIds.has(node.key)) return;
+    const style = node.style ?? {};
+    const fg = parseSolidColor(style.background_color);
+    if (style.background_image || !fg || !(fg.a > 0 && fg.a < 1)) {
+      skip(style.background_image ? 'background_image' : 'not_translucent_solid');
+      return;
+    }
+    if (!parent || parent.type !== 'FRAME') {
+      skip('missing_parent_frame');
+      return;
+    }
+    const parentStyle = parent.style ?? {};
+    const bg = parseSolidColor(parentStyle.background_color);
+    if (parentStyle.background_image || !bg || bg.a !== 1) {
+      skip('parent_not_opaque_solid');
+      return;
+    }
+    const box = node.box;
+    const parentBox = parent.box;
+    if (!box || !parentBox
+      || Math.abs(box.width - parentBox.width) > 0.01
+      || Math.abs(box.height - parentBox.height) > 0.01) {
+      skip('parent_size_mismatch');
+      return;
+    }
+    const widthToken = tailwindPx('w', parentBox.width);
+    const heightToken = tailwindPx('h', parentBox.height);
+    const parentHex = colorToHex(bg);
+    const bgToken = `bg-[${parentHex}]`;
+    if (!widthToken || !heightToken) {
+      skip('invalid_size');
+      return;
+    }
+    const element = findUniqueClassElement(out, [widthToken, heightToken, bgToken]);
+    if (!element) {
+      skip('html_match_not_unique');
+      return;
+    }
+    const blendedHex = colorToHex(compositeColor(fg, bg));
+    const next = replaceClassTokenInElement(out, element, bgToken, `bg-[${blendedHex}]`);
+    if (next === out) {
+      skip('html_match_not_unique');
+      return;
+    }
+    out = next;
+    stats.applied++;
+    stats.targets.push(`${node.key}:${parent.key}:${parentHex}->${blendedHex}`);
+  });
+  return { html: out, stats };
+}
+
+export function mergeDesignOverlays(html, { dsl, octoJson }) {
+  const baseStats = {
+    textEmitted: 0,
+    textSkippedDuplicate: 0,
+    textSkippedInvalid: 0,
+    tintApplied: 0,
+    tintSkipped: 0,
+    tintReasons: {},
+    tintTargets: [],
+  };
+  if (!dsl) return { html: String(html), stats: baseStats };
+  const octoIds = collectOctoIds(octoJson);
+  let out = String(html);
+  const tinted = applySuppositionalTints(out, dsl, octoIds);
+  out = tinted.html;
+  baseStats.tintApplied = tinted.stats.applied;
+  baseStats.tintSkipped = tinted.stats.skipped;
+  baseStats.tintReasons = tinted.stats.reasons;
+  baseStats.tintTargets = tinted.stats.targets;
+  const roots = Array.isArray(dsl.content) ? dsl.content : [dsl.content];
+  const canvasBox = roots[0]?.box;
+  if (!canvasBox) {
+    baseStats.textSkippedInvalid += 1;
+    return { html: out, stats: baseStats };
+  }
+  const octoTextsByContent = new Map();
+  for (const { text, bbox } of collectOctoTexts(octoJson)) {
+    if (!Array.isArray(bbox) || bbox.length < 4) continue;
+    const list = octoTextsByContent.get(text) ?? [];
+    list.push(bbox);
+    octoTextsByContent.set(text, list);
+  }
+  const { spans, stats } = missingTextOverlaySpans(dsl, octoIds, octoTextsByContent, canvasBox);
+  baseStats.textEmitted = stats.emitted;
+  baseStats.textSkippedDuplicate = stats.skippedDuplicate;
+  baseStats.textSkippedInvalid += stats.skippedInvalid;
+  if (!spans.length) return { html: out, stats: baseStats };
+  const root = findPositionedCanvasRoot(out, canvasBox);
+  if (!root) {
+    baseStats.textEmitted = 0;
+    baseStats.textSkippedInvalid += spans.length;
+    return { html: out, stats: baseStats };
+  }
+  out = out.slice(0, root.closeStart) + spans.join('') + out.slice(root.closeStart);
+  return { html: out, stats: baseStats };
 }
 
 async function main() {
@@ -2945,6 +3220,10 @@ async function main() {
     const stats = {
       screens: 0, pngDropped: 0, pngKept: 0, svg: 0, unreferenced: 0,
       remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0, tracedPngHashes: new Set(),
+    };
+    const overlayTotals = {
+      textEmitted: 0, textSkippedDuplicate: 0, textSkippedInvalid: 0,
+      tintApplied: 0, tintSkipped: 0, tintReasons: {}, tintTargets: [],
     };
     const registerSharedAsset = (data, ext) => {
       let output = data;
@@ -3167,6 +3446,19 @@ async function main() {
       for (const [ref, target] of [...refMap.entries()].sort((a, b) => compareCodePoints(a[0], b[0]))) {
         html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
       }
+      const dslPath = join(screenSrc, 'dsl.json');
+      const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
+      const mergedOverlays = mergeDesignOverlays(html, { dsl, octoJson: json });
+      html = mergedOverlays.html;
+      overlayTotals.textEmitted += mergedOverlays.stats.textEmitted;
+      overlayTotals.textSkippedDuplicate += mergedOverlays.stats.textSkippedDuplicate;
+      overlayTotals.textSkippedInvalid += mergedOverlays.stats.textSkippedInvalid;
+      overlayTotals.tintApplied += mergedOverlays.stats.tintApplied;
+      overlayTotals.tintSkipped += mergedOverlays.stats.tintSkipped;
+      for (const [reason, count] of Object.entries(mergedOverlays.stats.tintReasons)) {
+        overlayTotals.tintReasons[reason] = (overlayTotals.tintReasons[reason] ?? 0) + count;
+      }
+      overlayTotals.tintTargets.push(...mergedOverlays.stats.tintTargets);
       html = applyHtmlFixes(html, {
         fonts: sharedSources.fonts,
         missingFonts,
@@ -3183,8 +3475,6 @@ async function main() {
       }
       stats.remoteDropped += htmlRemoteChanges.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += htmlRemoteChanges.filter((c) => c.action === 'rewritten').length;
-      const overlayHtml = await textOverlayHtml({ screenSrc, octoJson: json, registerSharedAsset: registerSvg });
-      if (overlayHtml) html = html.replace(/<\/body>/i, `${overlayHtml}</body>`);
       html = minifyHtmlBetweenTags(html);
       const rewrittenJson = rewriteJsonSrc(json, refMap);
       const remoteCleanup = cleanJsonExternalUrls(rewrittenJson, resolveRemote);
@@ -3274,6 +3564,13 @@ async function main() {
       + `remaining external URLs=${stats.remainingExternalUrls}, `
       + `missing fonts=${missing.length ? missing.join(',') : 'none'}`,
     );
+    console.log(
+      `Overlay summary: text emitted=${overlayTotals.textEmitted}, `
+      + `duplicate text skipped=${overlayTotals.textSkippedDuplicate}, invalid text skipped=${overlayTotals.textSkippedInvalid}, `
+      + `tints applied=${overlayTotals.tintApplied}, tints skipped=${overlayTotals.tintSkipped}, `
+      + `tint skip reasons=${JSON.stringify(overlayTotals.tintReasons)}`,
+    );
+    for (const target of overlayTotals.tintTargets) console.log(`Tint applied: ${target}`);
     if (missing.length) {
       for (const name of missing) console.log(`Gap: missing font ${name}; removed its @font-face block`);
     }
