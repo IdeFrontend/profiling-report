@@ -62,6 +62,7 @@ import {
   thinEventAlternateFactor,
 } from '../../src/swimlane/shaders';
 import type { SwimEvent, SwimlaneModel, SwimlaneRenderer } from '../../src/domain/types';
+import { CHROME_LIGHT } from '../../src/ui/chromeTheme';
 
 /** Brace-match a class method so a reorder cannot yield an empty slice that vacuously passes. */
 function classMethodBody(src: string, name: string): string {
@@ -231,6 +232,122 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
     expect(lanePlaneWantsSrcOver('#f3f3f3')).toBe(true);
     expect(lanePlaneWantsSrcOver('#1f1f1f')).toBe(false);
     expect(lanePlaneWantsSrcOver('#363636')).toBe(false);
+  });
+
+  it('PR-RENDER-072: light-plane mixed tick+durable row draws durables source-over (#496)', async () => {
+    const renderer = new WebGlSwimlaneRenderer();
+    let currentProgram: unknown = null;
+    let srcOver = 0;
+    const swimSrcOver: number[] = [];
+    const swimProgram = 'swim-program';
+    const solidProgram = 'solid-program';
+    const loc = (name: string) => name;
+    const noop = () => {};
+    const fakeGl = {
+      DEPTH_TEST: 2929,
+      COLOR_BUFFER_BIT: 16384,
+      BLEND: 3042,
+      ONE: 1,
+      ONE_MINUS_SRC_ALPHA: 771,
+      TRIANGLES: 4,
+      UNSIGNED_SHORT: 5123,
+      ARRAY_BUFFER: 34962,
+      ELEMENT_ARRAY_BUFFER: 34963,
+      STATIC_DRAW: 35044,
+      FLOAT: 5126,
+      createVertexArray: () => ({}),
+      createBuffer: () => ({}),
+      bindVertexArray: noop,
+      bindBuffer: noop,
+      bufferData: noop,
+      enableVertexAttribArray: noop,
+      vertexAttribPointer: noop,
+      deleteVertexArray: noop,
+      deleteBuffer: noop,
+      viewport: noop,
+      disable: noop,
+      enable: noop,
+      clearColor: noop,
+      clear: noop,
+      blendFuncSeparate: noop,
+      useProgram: (program: unknown) => {
+        currentProgram = program;
+      },
+      uniform1f: (location: unknown, value: number) => {
+        if (location === 'uSrcOver') srcOver = value;
+      },
+      uniform2f: noop,
+      uniform3f: noop,
+      uniform4f: noop,
+      uniform1i: noop,
+      drawElements: () => {
+        if (currentProgram === swimProgram) swimSrcOver.push(srcOver);
+      },
+    } as unknown as WebGL2RenderingContext;
+    const swimProg = {
+      program: swimProgram,
+      uSizePos: loc('uSizePos'),
+      uResolution: loc('uResolution'),
+      uColor: loc('uColor'),
+      uYBounds: loc('uYBounds'),
+      uRR: loc('uRR'),
+      uExtendParameters: loc('uExtendParameters'),
+      uSrcOver: loc('uSrcOver'),
+      uTickBand: loc('uTickBand'),
+      uTickAlphaMax: loc('uTickAlphaMax'),
+      uTickWidthPx: loc('uTickWidthPx'),
+    };
+    const solidProg = {
+      program: solidProgram,
+      uSizePos: loc('uSizePos'),
+      uColor: loc('uColor'),
+    };
+    const unit = { vao: {}, vbo: {}, ibo: {}, indexCount: 6, pairOffset: 0, pairCount: 1 };
+    Object.assign(renderer, {
+      gl: fakeGl,
+      swimProg,
+      solidProg,
+      unitQuad: unit,
+    });
+    renderer.resize(400, 120, 1);
+    renderer.setChrome(CHROME_LIGHT);
+    renderer.setModel({
+      minTime: 0,
+      maxTime: 300,
+      processes: [
+        {
+          id: 'p-1',
+          name: 'SCALAR',
+          threads: [
+            {
+              id: 't-1',
+              name: 'SCALAR_SLOT00',
+              events: [
+                { id: 'tick', name: 'TICK_START_EVENT', startTime: 0, duration: 0 },
+                { id: 'durable', name: 'SCALAR_OP', startTime: 100, duration: 100 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    renderer.setView({ startTime: 0, endTime: 300, scrollY: 0 });
+    renderer.render();
+
+    // Both events share a sub-row: old code forced the durable mesh to alpha 0 (additive).
+    expect(swimSrcOver.length).toBeGreaterThan(0);
+    expect(swimSrcOver.every((v) => v === 1)).toBe(true);
+
+    const shaderSrc = (await import('../../src/swimlane/shaders.ts?raw')).default as string;
+    expect(shaderSrc).toMatch(
+      /float durableSrcOver = \(uSrcOver > 0\.5 && vTick < 0\.5\) \? 1\.0 : 0\.0;/,
+    );
+    expect(shaderSrc).toMatch(
+      /float rgbK = durableSrcOver > 0\.5 \? cov : cov \* mix\(1\.0, tickK, vTick\);/,
+    );
+    expect(shaderSrc).toMatch(
+      /float alpha = durableSrcOver > 0\.5 \? uColor\.a \* cov : uColor\.a \* tickK \* cov;/,
+    );
   });
   it('PR-RENDER-001: hitTest returns event under point', () => {
     const canvas = document.createElement('canvas');

@@ -1030,11 +1030,11 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
         const mute = muteRest && !meshes.summary;
         // Light lane plane (#395): durable fills are source-over so additive `bg + rgb`
-        // on white does not wash pastels. Tick rows keep uSrcOver=0 so density alpha
-        // still accumulates; the blend itself is source-over for ticks and light planes.
+        // on white does not wash pastels. The shader keeps duration-0 ticks on density
+        // alpha via vTick; the blend itself is source-over for ticks and light planes.
         const lightPlane = lanePlaneWantsSrcOver(this.chrome.laneFill);
         const srcOverFill = !!(meshes.summary || lightPlane);
-        const srcOverBase = srcOverFill && !row.tickRow;
+        const srcOverBase = srcOverFill;
         // Summary bars, light planes, and tick rows composite; dark durable-only rows
         // keep the pre-tick additive mode.
         setRowBlend(srcOverFill || row.tickRow);

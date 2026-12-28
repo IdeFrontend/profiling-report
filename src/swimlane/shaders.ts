@@ -175,7 +175,7 @@ precision highp float;
 uniform vec4 uColor;
 uniform vec2 uYBounds; // top, bottom in device pixels (integer-snapped)
 uniform vec3 uRR; // xy = min/max painted radii (device px, rounded in JS); z = exact switch threshold × dpr
-uniform float uSrcOver; // 1.0 = premultiplied source-over (summary bars); 0.0 = additive (events)
+uniform float uSrcOver; // 1.0 = premultiplied source-over (summary/light durables); 0.0 = additive durables
 
 in vec2 vScreenPos;
 in vec2 vLrScreen;
@@ -215,10 +215,12 @@ void main() {
   // Premultiplied output. uColor.xyz is already premultiplied by uColor.a (drawChunks), so a
   // tick only scales rgb by its own alpha (tickK) - scaling by uColor.a again would make ticks
   // a-times darker than their neighbours under search dim / mute / collapse fade.
-  // Durables: tickK = 0 -> alpha 0 (the pass blend is additive for their rows).
+  // Durables: tickK = 0 -> alpha 0 (the pass blend is additive for their rows) unless
+  // uSrcOver is set (summary/light planes), while ticks always keep their density alpha.
   float tickK = vTick * vTickA; // 0 for durables
-  float rgbK = uSrcOver > 0.5 ? cov : cov * mix(1.0, tickK, vTick);
-  float alpha = uSrcOver > 0.5 ? uColor.a * cov : uColor.a * tickK * cov;
+  float durableSrcOver = (uSrcOver > 0.5 && vTick < 0.5) ? 1.0 : 0.0;
+  float rgbK = durableSrcOver > 0.5 ? cov : cov * mix(1.0, tickK, vTick);
+  float alpha = durableSrcOver > 0.5 ? uColor.a * cov : uColor.a * tickK * cov;
   outColor = vec4(uColor.xyz * rgbK, alpha);
 }
 `;
