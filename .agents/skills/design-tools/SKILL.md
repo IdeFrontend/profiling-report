@@ -28,7 +28,7 @@ is not used for 1230.
 
 ```sh
 # Rebuild docs/ui/source/1230 from a fresh archive (arguments are optional).
-node scripts/design-import-1230.mjs ~/Downloads/octo-1230-v211-all.zip docs/ui/source/1230 /tmp/opencode/1230-work
+node scripts/design-import-1230.mjs ~/Downloads/octo-1230-v215-all.zip docs/ui/source/1230 /tmp/opencode/1230-work
 npm run design:verify-1230
 ```
 
@@ -43,9 +43,11 @@ What `scripts/design-import-1230.mjs` does:
    repo/home/cwd/system temp, overlap, and symlinked path components; containment is
    rechecked before replacing output.
 2. Builds into a staging folder, so a failed import leaves the previous output intact.
-3. Keeps only `octo-mcp-html-export` content per screen: `index.html`, `arkUIDSL.json`,
-   `screenshot.png`. Drops `dsl.json`, `index.ets`, `D2C.md`, `wrong-default-html-export`,
-   screen `assets/` and `_rebuilt.html`. Screen folders starting with `_` or `.` are ignored.
+3. Uses `octo-mcp-html-export` as the canonical screen layout and keeps `index.html`,
+   `arkUIDSL.json`, `screenshot.png` in output. `wrong-default-html-export` is a merge source
+   only: its SVG assets, CSS gradients, and `TEXT` nodes fill gaps in the Octo export.
+   Drops `dsl.json`, `index.ets`, `D2C.md`, screen `assets/` and `_rebuilt.html`.
+   Screen folders starting with `_` or `.` are ignored.
 4. Fixes and sanitizes `index.html`: local tailwind (`../_shared/tailwind-play.js`), local
    fonts under `_shared/fonts/`, removes missing `@font-face` blocks and `m-[24px]`, compacts
    whitespace between tags, applies an HTML tag allow-list, and removes active attributes.
@@ -54,19 +56,20 @@ What `scripts/design-import-1230.mjs` does:
    stylesheet tags are removed; only the generated local tailwind script remains. External
    `http`, `https`, `file`, `ftp`, `ws`, `wss`, other `scheme://` URLs, and protocol-relative
    URLs, including full HTML5 entity, CSS-, and JS-escaped spellings, are rewritten when a
-   local asset exists; otherwise the reference is dropped and logged. Inline raster `data:image` URIs (`png`, `jpeg`, `gif`,
-   `webp`, `avif`) are left untouched; `data:image/svg+xml`, `data:application/xhtml+xml`,
-   and `data:text/html` URLs are active and rejected. SVG assets keep only known XML namespace
-   URIs and strip all other external references. The import fails if any external URL
-   remains in generated HTML, JSON, or shared assets.
-5. Prefers SVG over PNG for every referenced basename (including cross-export SVG and
-   PNGs whose bytes are actually SVG). For numeric PNGs without an SVG, synthesis or tracing
-   supplies the SVG; a PNG is kept only when its content hash is one of the two explicit
-   exceptions `972499a83523` or `cad730025d4a`. Other unvectorizable PNGs fail the import.
-6. Names shared assets by content: `_shared/assets/<sha1-12>.<ext>` using SHA-1 of the final
-   bytes; extension comes from the detected PNG, SVG, JPEG, GIF, or WebP signature, and falls
-   back to the requested extension for unknown bytes. Only assets still referenced by final
-   output are written. Output is deterministic and idempotent.
+   local asset exists; otherwise the reference is dropped and logged. Inline raster `data:image`
+   URIs (`png`, `jpeg`, `gif`, `webp`, `avif`) are traced to hashed SVG assets; if tracing fails,
+   the import fails. `data:image/svg+xml`, `data:application/xhtml+xml`, and `data:text/html`
+   URLs are active and rejected. SVG assets keep only known XML namespace URIs and strip all
+   other external references. Every raster file reference is converted to SVG or rejected.
+   The import fails if any external URL remains in generated HTML, JSON, or shared assets.
+5. Emits SVG-only shared assets: every referenced raster (`png`, `jpeg`, `gif`, `webp`, `avif`)
+   is converted by wrong-default synthesis or PNG tracing, with cross-export and wrong-default
+   SVG preferred by basename. There are no PNG exceptions. If any raster asset cannot be
+   vectorized, the import fails with a clear error. `screenshot.png` remains a source artifact
+   only and is never referenced by HTML or JSON.
+6. Names shared assets by content: `_shared/assets/<sha1-12>.svg` using SHA-1 of the final
+   bytes. Only assets still referenced by final output are written. Output is deterministic and
+   idempotent.
 7. Prints one summary line plus per-gap lines (for example a missing font) and exits non-zero
    on structural errors.
 
@@ -83,7 +86,9 @@ What `scripts/design-verify-1230.mjs` checks for every screen folder:
    `style`) and recognized Tailwind arbitrary CSS properties/values in `class`, `<style>`
    `url()`/`@import`, and JSON `src`/`ping`/`srcset`/`imagesrcset`
    lists and CSS `url()` values. References escaping the batch or traversing symlinks are
-   rejected.
+   rejected. Raster references (`png`, `jpeg`, `gif`, `webp`, `avif` and raster `data:image`
+   URIs) in HTML or JSON are rejected. Raster files in `_shared/assets` are rejected except
+   `screenshot.png`, which is a source artifact only.
 3. No external `http`, `https`, `file`, `ftp`, `ws`, `wss`, other `scheme://` URLs, or
    protocol-relative URLs remain in HTML, parsed JSON values, or referenced text assets after
    decoding the full HTML5 entity table (including semicolonless numeric/legacy named

@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import { decodeHTML } from 'entities';
 import sharp from 'sharp';
 
 // 4009605770af.png (MemoryLoadAnalysisOptimization 963_114886) is a rasterized
@@ -16,9 +17,6 @@ export const ARCHIVE_PNG_SVG_ALIASES = {
     layoutHeight: 184,
   },
 };
-
-// Full-UI composite PNGs have repeated backgrounds and no useful per-node export.
-export const PNG_EXCEPTION_HASHES = new Set(['972499a83523', 'cad730025d4a']);
 
 // Trace archive geometry when wrong-default CSS cannot represent the visible node.
 export const TRACE_FALLBACK_PNG_HASHES = new Set([
@@ -35,6 +33,7 @@ const ALLOWED_PROPS = new Set([
   'background-size', 'border-radius', 'border-top', 'border-right', 'border-bottom',
   'background-repeat', 'background-position', 'backdrop-filter',
   'border-left', 'opacity', 'transform', 'filter', 'box-shadow',
+  'color', 'font-size', 'font-weight', 'font-family', 'line-height', 'text-align',
 ]);
 
 const num = (value) => {
@@ -296,12 +295,14 @@ export function extractNodeTree(html, nodeId) {
   }
   if (start < 0) return { error: 'missing node' };
 
-  const root = { className: rootClass, children: [] };
+  const root = { className: rootClass, kind: 'div', children: [] };
   const stack = [root];
   let i = bodyStart;
+  const textBetween = (from, to) => raw.slice(from, to).trim();
   while (i < raw.length && stack.length) {
     const lt = raw.indexOf('<', i);
     if (lt < 0) break;
+    if (textBetween(i, lt)) return { error: 'subtree contains text' };
     if (raw.startsWith('<!--', lt)) {
       const end = raw.indexOf('-->', lt + 4);
       if (end < 0) return { error: 'unterminated comment' };
@@ -311,7 +312,9 @@ export function extractNodeTree(html, nodeId) {
     const end = tagEnd(raw, lt);
     if (end < 0) return { error: 'unterminated tag' };
     const tagText = raw.slice(lt, end + 1);
-    if (tagText.startsWith('</div')) {
+    if (tagText.startsWith('</')) {
+      const closeName = /^<\/([A-Za-z][\w:-]*)/.exec(tagText)?.[1]?.toLowerCase();
+      if (closeName !== 'div') return { error: `unsupported closing tag: ${closeName ?? tagText.slice(0, 20)}` };
       stack.pop();
       i = end + 1;
       continue;
@@ -325,6 +328,28 @@ export function extractNodeTree(html, nodeId) {
       i = end + 1;
       continue;
     }
+    if (name === 'p') {
+      const classes = classTokens(tagText);
+      const nodeClass = classes.find((c) => /^node-[A-Za-z0-9_-]+$/.test(c));
+      if (!nodeClass) return { error: 'p without node class' };
+      if (/\/>$/.test(tagText)) {
+        stack[stack.length - 1].children.push({ className: nodeClass, kind: 'text', text: '', children: [] });
+        i = end + 1;
+        continue;
+      }
+      const close = /<\/p\s*>/i.exec(raw.slice(end + 1));
+      if (!close) return { error: 'unclosed text node' };
+      const contentStart = end + 1;
+      const contentEnd = contentStart + close.index;
+      const content = raw.slice(contentStart, contentEnd);
+      if (/<[^>]+>/.test(content.replace(/<br\s*\/?>/gi, ''))) {
+        return { error: 'unsupported markup in text node' };
+      }
+      const text = decodeHTML(content.replace(/<br\s*\/?>/gi, ' ')).replace(/\s+/g, ' ').trim();
+      stack[stack.length - 1].children.push({ className: nodeClass, kind: 'text', text, children: [] });
+      i = contentEnd + close[0].length;
+      continue;
+    }
     if (name !== 'div') {
       return { error: `unsupported tag: ${name}` };
     }
@@ -332,20 +357,12 @@ export function extractNodeTree(html, nodeId) {
     const nodeClass = classes.find((c) => /^node-[A-Za-z0-9_-]+$/.test(c));
     if (!nodeClass) return { error: 'div without node class' };
     const selfClosing = /\/>$/.test(tagText);
-    const node = { className: nodeClass, children: [] };
+    const node = { className: nodeClass, kind: 'div', children: [] };
     stack[stack.length - 1].children.push(node);
     if (!selfClosing) stack.push(node);
     i = end + 1;
   }
   if (stack.length) return { error: 'unclosed node subtree' };
-  // Reject real text content inside the subtree (text nodes must stay raster).
-  const innerStart = bodyStart;
-  const innerEnd = i;
-  if (innerEnd > innerStart) {
-    const segment = raw.slice(innerStart, innerEnd);
-    const textOnly = segment.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').trim();
-    if (textOnly) return { error: 'subtree contains text' };
-  }
   return { tree: root };
 }
 
@@ -429,12 +446,43 @@ function parseNodeProps(node, rules, dslStyles) {
       return { error: `unsupported background-image: ${bgImage}` };
     }
   }
+  let textStyle = null;
+  if (node.kind === 'text') {
+    const fontSize = px(props['font-size']);
+    if (fontSize === null || fontSize <= 0) return { error: 'unsupported font-size' };
+    let fontWeight = 400;
+    if (props['font-weight'] != null) {
+      const fw = props['font-weight'].trim().toLowerCase();
+      if (fw === 'normal') fontWeight = 400;
+      else if (fw === 'bold') fontWeight = 700;
+      else if (/^[1-9]00$/.test(fw)) fontWeight = Number(fw);
+      else return { error: `unsupported font-weight: ${props['font-weight']}` };
+    }
+    const fontFamily = String(props['font-family'] ?? 'sans-serif').replace(/["']/g, '').trim() || 'sans-serif';
+    if (/[<>]/.test(fontFamily)) return { error: 'unsupported font-family' };
+    const lineHeightRaw = props['line-height'];
+    let lineHeight = fontSize * 1.2;
+    if (lineHeightRaw != null && lineHeightRaw.trim() !== 'normal') {
+      lineHeight = px(lineHeightRaw);
+      if (lineHeight === null) return { error: `unsupported line-height: ${lineHeightRaw}` };
+    }
+    const alignRaw = String(props['text-align'] ?? 'left').trim().toLowerCase();
+    const alignMap = { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right' };
+    if (!(alignRaw in alignMap)) return { error: `unsupported text-align: ${alignRaw}` };
+    const textColor = parseColor(props.color) ?? { r: 0, g: 0, b: 0, a: 1 };
+    if (props.color != null && !parseColor(props.color) && !['unset', 'initial', 'transparent', 'none'].includes(props.color.trim().toLowerCase())) {
+      return { error: `unsupported color: ${props.color}` };
+    }
+    textStyle = {
+      fontSize, fontWeight, fontFamily, lineHeight, textAlign: alignMap[alignRaw], textColor,
+    };
+  }
   const dslStyle = dslStyles?.get(dslNodeKey(node.className)) ?? null;
   return {
     props: {
       node,
       left, top, width, height, radius, opacity, rotate, blur, shadows,
-      borders: borderRaw, background, image, dslStyle,
+      borders: borderRaw, background, image, dslStyle, textStyle,
     },
   };
 }
@@ -1705,6 +1753,17 @@ export async function synthesizeSvg({
       hasPaint = true;
     }
 
+    if (node.kind === 'text' && p.textStyle) {
+      const ts = p.textStyle;
+      const anchor = ts.textAlign === 'center' ? 'middle' : ts.textAlign === 'right' ? 'end' : 'start';
+      const x = anchor === 'middle' ? w / 2 : anchor === 'end' ? w : 0;
+      const lineTop = Math.max(0, (h - ts.lineHeight) / 2);
+      const baseline = lineTop + ts.lineHeight / 2 + ts.fontSize * 0.35;
+      const weightAttr = ts.fontWeight !== 400 ? ` font-weight="${fmt(ts.fontWeight)}"` : '';
+      local.push(`<text x="${fmt(x)}" y="${fmt(baseline)}"${colorAttr(ts.textColor, 'fill')} font-family="${xmlEscape(ts.fontFamily)}" font-size="${fmt(ts.fontSize)}"${weightAttr} text-anchor="${anchor}">${xmlEscapeText(node.text)}</text>`);
+      hasPaint = true;
+    }
+
     const side = ['top', 'right', 'bottom', 'left'].map((s) => borders[s]);
     if (side.some((b) => b.width > 0 && b.color && b.color.a > 0)) {
       const widths = side.map((b) => b.width);
@@ -1832,9 +1891,6 @@ export async function prepareArchiveNodeSvg({
   screenSrc, nodeId, pngData = null, layoutWidth = null, layoutHeight = null,
 }) {
   const pngHash = pngData ? createHash('sha1').update(pngData).digest('hex').slice(0, 12) : null;
-  if (PNG_EXCEPTION_HASHES.has(pngHash)) {
-    return { svg: null, reason: 'explicit full-UI PNG exception', pngHash };
-  }
   const safeTrace = async (data) => {
     try {
       return { traced: await tracePngToSvg(data), error: null };
