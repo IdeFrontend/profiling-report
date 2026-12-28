@@ -3401,7 +3401,7 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*background:\s*#4a3824/);
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).toMatch(
-      /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*space-between/,
+      /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*flex-start/,
     );
     expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*width:\s*421px/);
     expect(src).toMatch(
