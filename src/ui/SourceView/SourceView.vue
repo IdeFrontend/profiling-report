@@ -1478,8 +1478,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  justify-content: space-between;
-  width: 421px;
+  justify-content: flex-start;
+  width: max-content;
   max-width: calc(100% - 16px);
   height: 26px;
   padding: 3px 4px;

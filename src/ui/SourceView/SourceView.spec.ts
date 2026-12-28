@@ -3488,9 +3488,9 @@ describe('SourceView', () => {
     expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*color:\s*#e6e6e6/);
     expect(src).toMatch(/\.pr-source-view__mismatch-action\s*\{[^}]*color:\s*#668cf7/);
     expect(src).toMatch(
-      /\.pr-source-view__mismatch-banner\s*\{[^}]*justify-content:\s*space-between/,
+      /\.pr-source-view__mismatch-banner\s*\{[^}]*justify-content:\s*flex-start/,
     );
-    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*width:\s*421px/);
+    expect(src).toMatch(/\.pr-source-view__mismatch-banner\s*\{[^}]*width:\s*max-content/);
     expect(src).toMatch(
       /\.pr-source-view__mismatch-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
     );
