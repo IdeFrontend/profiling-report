@@ -4,6 +4,7 @@ import {
   buildMemoryTopologyFromCategories,
   hasDrawableTopology,
   MEMORY_TOPOLOGY_NODE_DEFS,
+  TOPOLOGY_EMULATE_ONLY_EDGE_IDS,
   TOPOLOGY_SLOT_EDGE_IDS,
 } from '../../src/adapters/memoryTopology';
 import {
@@ -112,9 +113,10 @@ describe('synthetic stress report fixture', () => {
     expect(hasDrawableTopology(topology)).toBe(true);
     expect(topology.edges.length).toBeGreaterThan(0);
     expect(new Set(topology.edges.map((edge) => edge.id)).size).toBe(topology.edges.length);
+    const noComputeLabel = new Set<string>(['l0c-cube', ...TOPOLOGY_EMULATE_ONLY_EDGE_IDS]);
     for (const edgeId of TOPOLOGY_SLOT_EDGE_IDS) {
       const edge = topology.edges.find((candidate) => candidate.id === edgeId);
-      if (edgeId === 'l0c-cube') {
+      if (noComputeLabel.has(edgeId)) {
         expect(edge?.label).toBeUndefined();
       } else {
         expect(edge?.label).toBeTruthy();
@@ -306,9 +308,10 @@ describe('synthetic stress report fixture', () => {
         expect(topology.edges.map((edge) => edge.id)).toEqual(
           report.memoryTopology!.edges.map((edge) => edge.id),
         );
+        const noComputeLabel = new Set<string>(['l0c-cube', ...TOPOLOGY_EMULATE_ONLY_EDGE_IDS]);
         for (const edgeId of TOPOLOGY_SLOT_EDGE_IDS) {
           const edge = topology.edges.find((candidate) => candidate.id === edgeId);
-          if (edgeId === 'l0c-cube') {
+          if (noComputeLabel.has(edgeId)) {
             expect(edge?.label).toBeUndefined();
           } else {
             expect(edge?.label).toBeTruthy();

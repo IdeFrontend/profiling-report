@@ -153,6 +153,8 @@ Single embed, EAV rows — **no FK join**. Map `ArchDiagramParameterName` → sl
 | `edges[l1-l0a]` / `[l1-l0b]` | same | `aic_l1_to_l0a` / `aic_l1_to_l0b` | same |
 | `edges[l0a-cube]` / `[l0b-cube]` | same | `aic_l0a_to_cube` / `aic_l0b_to_cube` | same |
 | `edges[cube-l0c]` / `[l0c-cube]` | same | `aic_cube_to_l0c` / `aic_l0c_to_cube` | sole plate `cube-l0c` — reverse folds onto forward (prefer forward); `l0c-cube` label cleared after fold |
+| `edges[l0c-ub]` | same | `aic_l0c_to_ub0`, `aic_l0c_to_ub1` | sum (gbs/cnt) / unweighted average (ratio) — L0C → FixPipe → UB (#391) |
+| `edges[ub-l1]` | same | `aiv0_ub_to_l1`, `aiv1_ub_to_l1` | same merge — UB → MTE3 → L1 (#391) |
 | `edges[l2-ub]` | same | `aiv0_out_to_ub`, `aiv1_out_to_ub` | sum (gbs/cnt) / unweighted average (ratio) |
 | `edges[ub-l2]` | same | `aiv0_ub_to_out` / `aiv1_ub_to_out` | same merge |
 | `edges[ub-vec]` / `[vec-ub]` | same | `aiv*_ub_to_simd` / `aiv*_simd_to_ub` | same merge |
@@ -169,6 +171,8 @@ SSOT table (corridor bases; append `_gbs` / `_ratio` / `_cnt` by mode):
 | `l1-l0a` / `l1-l0b` | `aic_l1_to_l0a` / `aic_l1_to_l0b` |
 | `l0a-cube` / `l0b-cube` | `aic_l0a_to_cube` / `aic_l0b_to_cube` |
 | `cube-l0c` / `l0c-cube` | `aic_cube_to_l0c` / `aic_l0c_to_cube` — fold reverse onto `cube-l0c` |
+| `l0c-ub` | `aic_l0c_to_ub0`, `aic_l0c_to_ub1` — sum (gbs/cnt) / unweighted average (ratio) |
+| `ub-l1` | `aiv0_ub_to_l1`, `aiv1_ub_to_l1` — same merge |
 | `l2-ub` | `aiv0_out_to_ub`, `aiv1_out_to_ub` — sum (gbs/cnt) / unweighted average (ratio) |
 | `ub-l2` | `aiv0_ub_to_out` / `aiv1_ub_to_out` |
 | `ub-vec` | `aiv0_ub_to_simd` / `aiv1_ub_to_simd` |
@@ -182,13 +186,14 @@ SSOT table (corridor bases; append `_gbs` / `_ratio` / `_cnt` by mode):
 
 | Gap | Why out |
 |-----|---------|
-| HTML bases `aic_l0c_to_all_syn`, `aic_l0c_to_l1`, `aic_l0c_to_out`, `aic_l0c_to_ub0/1` | No Asc chrome plate (L0C→OUT / UB / all) |
-| `aiv{0,1}_ub_to_l1` | No UB→L1 plate |
+| HTML bases `aic_l0c_to_all_syn`, `aic_l0c_to_l1`, `aic_l0c_to_out` | No Asc chrome plate (L0C→OUT / L1 / all) |
 | `aiv{0,1}_out_to_simt` / `simt_to_out`, `ub_to_simt` / `simt_to_ub`, `cache_to_simt` / `simt_to_cache` | SIMT / DataCache corridors unplated (UI-38) |
 | Corridor `*_ratio` / `*_cnt` on plated slots | Supported via metric-mode dropdown (not a gap) |
 | HTML util ratios `aic_cube_ratio`, `aic_*_scalar_ratio`, `aiv{0,1}_simd/simt/scalar_ratio` | Emulate interim paints no UI-49 badges from ArchDiagramMetrics |
 
 Code SSOT: `ARCH_DIAGRAM_EDGE_MAP` / `ARCH_DIAGRAM_UNPLATED_HTML_BASES` / `ARCH_DIAGRAM_L2_PEAK_PARAM` in `emulateMemoryTopology.ts`; locked by `PR-ASIM-008` / `PR-ASIM-008b`.
+
+**2026-12-18 (#391):** `aic_l0c_to_ub0/1` and `aiv{0,1}_ub_to_l1` moved from the unplated gap list onto the chrome's existing **L0C → FixPipe → UB** and **UB → MTE3 → L1** links (`l0c-ub` / `ub-l1` overlay slots); both merge their dual-target params with the same sum/average rule.
 
 Set capability **`archDiagram`** when `hasDrawableTopology` (do **not** advertise emulate as `memoryDiagram`). [`MemoryRWAccesses.csv`](../formats/emulate/MemoryRWAccesses.csv.md) is **not** a topology source: its rows carry no unit attribution here — the per-access tables feed the heat surface instead ([§ Memory Utilization Heatmap](#heatmap)).
 

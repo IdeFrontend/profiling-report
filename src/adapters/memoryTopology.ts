@@ -221,7 +221,12 @@ export const TOPOLOGY_SLOT_EDGE_IDS = [
   'l0b-cube',
   'cube-l0c',
   'l0c-cube',
+  'l0c-ub',
+  'ub-l1',
 ] as const;
+
+/** Chrome slots owned by the emulate ArchDiagramMetrics mapper (not compute EDGE_MAP). */
+export const TOPOLOGY_EMULATE_ONLY_EDGE_IDS = ['l0c-ub', 'ub-l1'] as const;
 
 export type TopologySlotEdgeId = (typeof TOPOLOGY_SLOT_EDGE_IDS)[number];
 
