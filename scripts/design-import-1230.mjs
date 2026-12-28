@@ -18,7 +18,7 @@ import {
 } from './design-asset-refs.mjs';
 import {
   KNOWN_XML_NAMESPACES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
-  prepareArchiveNodeSvg, tracePngToSvg, vectorizeEmbeddedRasterImages,
+  prepareArchiveNodeSvg, synthesizeSvg, tracePngToSvg, vectorizeEmbeddedRasterImages,
 } from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
@@ -2864,6 +2864,54 @@ export function installOutput(stagingRoot, outRoot, ops = {}, onInstalled = null
   }
 }
 
+function collectOctoIds(value, ids = new Set()) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectOctoIds(item, ids);
+  } else if (value && typeof value === 'object') {
+    if (typeof value.octoId === 'string') ids.add(value.octoId);
+    for (const child of Object.values(value)) collectOctoIds(child, ids);
+  }
+  return ids;
+}
+
+function missingTextNodes(dsl, octoIds) {
+  const texts = [];
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'TEXT' && !octoIds.has(node.key)) texts.push(node);
+    for (const child of node.children ?? []) visit(child);
+  };
+  const content = Array.isArray(dsl?.content) ? dsl.content : [dsl?.content];
+  for (const node of content) visit(node);
+  return texts;
+}
+
+async function textOverlayHtml({ screenSrc, octoJson, registerSharedAsset }) {
+  const wrongDir = join(screenSrc, 'wrong-default-html-export');
+  const htmlPath = join(wrongDir, 'index.html');
+  const cssPath = join(wrongDir, 'styles.css');
+  const dslPath = join(screenSrc, 'dsl.json');
+  if (!existsSync(htmlPath) || !existsSync(cssPath) || !existsSync(dslPath)) return '';
+  const dsl = JSON.parse(readFileSync(dslPath, 'utf8'));
+  const nodes = missingTextNodes(dsl, collectOctoIds(octoJson));
+  if (!nodes.length) return '';
+  const html = readFileSync(htmlPath, 'utf8');
+  const css = readFileSync(cssPath, 'utf8');
+  const assetsDir = join(wrongDir, 'assets');
+  const images = [];
+  for (const node of nodes) {
+    const box = node.box;
+    if (!box || !(box.width > 0) || !(box.height > 0)) continue;
+    const result = await synthesizeSvg({
+      html, css, nodeId: String(node.key).replace(':', '_'), assetsDir, dsl,
+    });
+    if (!result.svg) throw new Error(`cannot merge TEXT node ${node.key}: ${result.reason ?? 'unknown failure'}`);
+    const name = registerSharedAsset(Buffer.from(result.svg, 'utf8'), 'svg');
+    images.push(`<img src="../_shared/assets/${name}" alt="" class="absolute left-[${box.x}px] top-[${box.y}px] w-[${box.width}px] h-[${box.height}px] block" />`);
+  }
+  return images.join('');
+}
+
 async function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
   const requestedRoots = {
@@ -3135,6 +3183,8 @@ async function main() {
       }
       stats.remoteDropped += htmlRemoteChanges.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += htmlRemoteChanges.filter((c) => c.action === 'rewritten').length;
+      const overlayHtml = await textOverlayHtml({ screenSrc, octoJson: json, registerSharedAsset: registerSvg });
+      if (overlayHtml) html = html.replace(/<\/body>/i, `${overlayHtml}</body>`);
       html = minifyHtmlBetweenTags(html);
       const rewrittenJson = rewriteJsonSrc(json, refMap);
       const remoteCleanup = cleanJsonExternalUrls(rewrittenJson, resolveRemote);

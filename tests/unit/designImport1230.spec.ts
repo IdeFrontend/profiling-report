@@ -2837,7 +2837,7 @@ content-hash shared assets)
     const screenDirs = readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name !== '_shared')
       .map((entry) => entry.name);
-    expect(screenDirs).toHaveLength(33);
+    expect(screenDirs).toHaveLength(34);
     const dir = join(root, '_shared/assets');
     expect(readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.svg')).length)
       .toBeGreaterThan(0);

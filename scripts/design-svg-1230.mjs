@@ -286,6 +286,16 @@ export function extractNodeTree(html, nodeId) {
       i = end;
       continue;
     }
+    if (/^<p\b/i.test(tag)) {
+      const close = /<\/p\s*>/i.exec(raw.slice(end + 1));
+      if (!close) return { error: 'unclosed text node' };
+      const content = raw.slice(end + 1, end + 1 + close.index);
+      if (/<[^>]+>/.test(content.replace(/<br\s*\/?>/gi, ''))) {
+        return { error: 'unsupported markup in text node' };
+      }
+      const text = decodeHTML(content.replace(/<br\s*\/?>/gi, ' ')).replace(/\s+/g, ' ').trim();
+      return { tree: { className: rootClass, kind: 'text', text, children: [] } };
+    }
     if (!/^<div\b/i.test(tag)) {
       return { error: `root tag is not div: ${tag.slice(0, 40)}` };
     }

@@ -54,6 +54,15 @@ describe('design-svg-1230 synthesizer', () => {
     expect(result.svg).toMatch(/<text x="45" y="[\d.]+"/);
   });
 
+  it('synthesizes a missing TEXT paragraph as the root overlay node', async () => {
+    const html = '<p class="node-1-3">Welcome</p>';
+    const css = '.node-1-3 { position: absolute; left: 431px; top: 48px; width: 55px; height: 20px; color: rgba(255, 255, 255, 1); font-size: 13px; font-family: Arial; line-height: 20px; text-align: left; }';
+    const result = await synthesizeSvg({ html, css, nodeId: '1_3' });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('>Welcome</text>');
+    expect(result.svg).toContain('width="55" height="20"');
+  });
+
   it('synthesizes absolute boxes, borders, gradients, shadows, blur, and child SVGs', async () => {
     const html = `<div class="node-1-2">
       <div class="node-1-3"></div>
