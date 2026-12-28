@@ -3403,7 +3403,7 @@ describe('SourceView', () => {
     expect(src).toMatch(
       /\.pr-source-view__incomplete-banner\s*\{[^}]*justify-content:\s*flex-start/,
     );
-    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*width:\s*421px/);
+    expect(src).toMatch(/\.pr-source-view__incomplete-banner\s*\{[^}]*width:\s*max-content/);
     expect(src).toMatch(
       /\.pr-source-view__incomplete-banner\s*\{[^}]*max-width:\s*calc\(100% - 16px\)/,
     );
