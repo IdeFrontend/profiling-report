@@ -8,7 +8,6 @@ import { chooseAsset } from '../../scripts/design-import-1230.mjs';
 import {
   ARCHIVE_PNG_SVG_ALIASES,
   aliasArchiveSvg,
-  PNG_EXCEPTION_HASHES,
   TRACE_FALLBACK_PNG_HASHES,
   extractNodeTree,
   parseColor,
@@ -29,12 +28,39 @@ describe('design-svg-1230 synthesizer', () => {
     expect(rules.get('node-1-3')).toEqual({ opacity: '0.5' });
   });
 
-  it('extracts div subtrees and rejects text or non-div tags', () => {
-    const html = '<div class="node-1-2"><div class="node-1-3"></div></div>';
+  it('extracts div subtrees with TEXT paragraphs and rejects stray text or non-div tags', () => {
+    const html = '<div class="node-1-2"><div class="node-1-3"></div><p class="node-1-4">  hello &amp; world </p></div>';
     const extracted = extractNodeTree(html, '1_2');
-    expect(extracted.tree?.children).toHaveLength(1);
+    expect(extracted.tree?.children).toHaveLength(2);
+    expect(extracted.tree?.children[0]).toMatchObject({ className: 'node-1-3', kind: 'div' });
+    expect(extracted.tree?.children[1]).toMatchObject({ className: 'node-1-4', kind: 'text', text: 'hello & world' });
     expect(extractNodeTree('<div class="node-1-2">text</div>', '1_2').error).toBe('subtree contains text');
-    expect(extractNodeTree('<div class="node-1-2"><p></p></div>', '1_2').error).toBe('unsupported tag: p');
+    expect(extractNodeTree('<div class="node-1-2"><span></span></div>', '1_2').error).toBe('unsupported tag: span');
+  });
+
+  it('paints TEXT nodes as SVG text using box and CSS typography', async () => {
+    const html = '<div class="node-1-2"><p class="node-1-3">Trace &amp; text</p></div>';
+    const css = `.node-1-2 { position: absolute; left: 0px; top: 0px; width: 100px; height: 40px; background-color: rgba(255, 255, 255, 1); }
+      .node-1-3 { position: absolute; left: 5px; top: 10px; width: 90px; height: 20px; color: rgba(10, 20, 30, 1); font-size: 12px; font-weight: 600; font-family: "Arial", sans-serif; line-height: 16px; text-align: center; }`;
+    const result = await synthesizeSvg({ html, css, nodeId: '1_2' });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('<text ');
+    expect(result.svg).toContain('>Trace &amp; text</text>');
+    expect(result.svg).toContain('font-size="12"');
+    expect(result.svg).toContain('font-weight="600"');
+    expect(result.svg).toContain('font-family="Arial, sans-serif"');
+    expect(result.svg).toContain('text-anchor="middle"');
+    expect(result.svg).toContain('fill="rgb(10 20 30)"');
+    expect(result.svg).toMatch(/<text x="45" y="[\d.]+"/);
+  });
+
+  it('synthesizes a missing TEXT paragraph as the root overlay node', async () => {
+    const html = '<p class="node-1-3">Welcome</p>';
+    const css = '.node-1-3 { position: absolute; left: 431px; top: 48px; width: 55px; height: 20px; color: rgba(255, 255, 255, 1); font-size: 13px; font-family: Arial; line-height: 20px; text-align: left; }';
+    const result = await synthesizeSvg({ html, css, nodeId: '1_3' });
+    expect(result.reason).toBeNull();
+    expect(result.svg).toContain('>Welcome</text>');
+    expect(result.svg).toContain('width="55" height="20"');
   });
 
   it('synthesizes absolute boxes, borders, gradients, shadows, blur, and child SVGs', async () => {
@@ -703,8 +729,9 @@ describe('design-svg-1230 synthesizer', () => {
     for (const result of results) expect(result.svg).toBe(results[0].svg);
   });
 
-  it('keeps only explicit screenshot exceptions and uses 23 traced asset fallbacks', () => {
-    expect([...PNG_EXCEPTION_HASHES].sort()).toEqual(['972499a83523', 'cad730025d4a']);
+  it('uses 23 traced asset fallbacks and has no PNG exception set', async () => {
+    const svgModule = await import('../../scripts/design-svg-1230.mjs');
+    expect('PNG_EXCEPTION_HASHES' in svgModule).toBe(false);
     const expected = [
       '08c831ad891e', '0fe2e314f700', '1260ff6caff5', '1dbeef060a64',
       '2240e319c3cb', '2532e9b4ba43', '2a2fb8564b98', '39fc5f1152c4',

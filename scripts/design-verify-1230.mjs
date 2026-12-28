@@ -32,6 +32,36 @@ const URL_ATTRS = new Set([
   'src', 'href', 'poster', 'data', 'xlink:href', 'background', 'action', 'formaction', 'ping',
 ]);
 
+const RASTER_REF_RE = /\.(?:png|jpe?g|gif|webp|avif)$/i;
+const RASTER_DATA_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif)(?:;[^,]*)?,/i;
+
+function isRasterReference(value) {
+  const normalized = normalizeUrlForScan(value);
+  if (RASTER_DATA_RE.test(normalized)) return true;
+  const rawPath = normalized.split(/[?#]/, 1)[0];
+  let decoded = rawPath;
+  for (let i = 0; i < 3; i++) {
+    const next = decoded.replace(/%([0-9a-f]{2})/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return RASTER_REF_RE.test(decoded);
+}
+
+function hasDisallowedRelativePath(value) {
+  const rawPath = String(value).split(/[?#]/, 1)[0];
+  let decoded = rawPath;
+  for (let i = 0; i < 3; i++) {
+    const next = decoded.replace(/%([0-9a-f]{2})/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (next === decoded) break;
+    decoded = next;
+  }
+  if (decoded.startsWith('/') || decoded.startsWith('\\') || decoded.includes('\\')) return true;
+  const parts = decoded.split('/').filter((part) => part !== '.' && part !== '');
+  if (parts.filter((part) => part === '..').length > 1) return true;
+  return parts[0] === '..' && parts[1] !== '_shared';
+}
+
 export function unescapeHtml(text) {
   return decodeHtmlEntities(text);
 }
@@ -986,6 +1016,16 @@ export function verifyBatchStatic(requestedRoot) {
         addError(`${kind} is not a local file: ${ref}`);
         return null;
       }
+      if (hasDisallowedRelativePath(refNorm)) {
+        r.missing++;
+        addError(`${kind} points outside batch: ${ref}`);
+        return null;
+      }
+      if (isRasterReference(refNorm)) {
+        r.missing++;
+        addError(`${kind} is a raster reference in SVG-only batch: ${ref}`);
+        return null;
+      }
       if (isDisallowedUrlValue(refNorm)) {
         r.missing++;
         addError(`${kind} points outside batch: ${ref}`);
@@ -1122,6 +1162,9 @@ export function verifyBatchStatic(requestedRoot) {
       if (!byHash.has(hash)) byHash.set(hash, []);
       byHash.get(hash).push(rel);
       const ext = extname(rel).toLowerCase();
+      if (rel !== 'screenshot.png' && isRasterReference(rel)) {
+        globalErrors.push(`raster file in shared assets: _shared/assets/${rel}`);
+      }
       const stem = basename(rel, extname(rel));
       if (ext.length <= 1 || !/^[0-9a-f]{12}$/.test(stem) || stem !== hash.slice(0, 12)) {
         sharedHashMismatch++;

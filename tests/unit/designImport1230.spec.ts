@@ -46,6 +46,7 @@ import {
   isDisallowedUrlValue,
   isScreenDirName,
   isUnsafeXmlDeclaration,
+  mergeDesignOverlays,
   minifyHtmlBetweenTags,
   neutralizeSvgExternalUrls,
   normalizeCssForScan,
@@ -212,6 +213,58 @@ function buildBatch(
   }
   return root;
 }
+
+describe('design-import-1230 design overlays', () => {
+  const canvasHtml = '<!DOCTYPE html><html><body><div class="relative w-[935px] h-[652px] overflow-hidden bg-[#1a1a1a]"><div class="relative w-[40px] h-[391px] bg-[#666666]"></div></div></body></html>';
+  const canvasBox = { x: 0, y: 0, width: 935, height: 652 };
+  const dslWith = (children: unknown[]) => ({ content: [{ type: 'FRAME', key: 'root', box: canvasBox, children }] });
+
+  it('skips missing-ID TEXT when octo already has nearby same content', () => {
+    const dsl = dslWith([{
+      type: 'TEXT', key: 't1', content: 'Hello', box: { x: 10, y: 20, width: 30, height: 10 }, style: { font_size: 12, font_weight: 400 },
+    }]);
+    const octoJson = { nodes: [{ octoId: 'other', content: 'Hello', meta: { bbox: [12, 18, 42, 28] } }] };
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson });
+    expect(stats.textEmitted).toBe(0);
+    expect(stats.textSkippedDuplicate).toBe(1);
+    expect(html).not.toContain('<span');
+  });
+
+  it('emits missing TEXT as an escaped span inside the canvas root', () => {
+    const dsl = dslWith([{
+      type: 'TEXT', key: 't1', content: '1.56 GB/s & <x>', box: { x: 411.5, y: 441, width: 28, height: 7 },
+      style: { font_color: { type: 'color', red: 249, green: 183, blue: 102, alpha: 1 }, font_size: 6, font_weight: 900, line_height: 7, text_align_vertical: 'top', text_align_horizontal: 'center' },
+    }]);
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson: {} });
+    expect(stats.textEmitted).toBe(1);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('left-[411.5px] top-[441px] w-[28px] h-[7px] z-[999]');
+    expect(html).toContain('text-[#f9b766] text-[6px] font-[900] leading-[7px]');
+    expect(html).toContain('>1.56 GB/s &amp; &lt;x&gt;</span></div></body>');
+  });
+
+  it('composites translucent SUPPOSITIONAL tint onto the unique parent background', () => {
+    const dsl = dslWith([{
+      type: 'FRAME', key: 'parent', box: { x: 181, y: 121, width: 40, height: 391 },
+      style: { background_color: { type: 'color', red: 102, green: 102, blue: 102, alpha: 1 } },
+      children: [{
+        type: 'SUPPOSITIONAL', key: 'tint', box: { x: 259, y: 121, width: 40, height: 391 },
+        style: { background_color: { type: 'color', red: 102, green: 140, blue: 247, alpha: 0.32 } },
+      }],
+    }]);
+    const { html, stats } = mergeDesignOverlays(canvasHtml, { dsl, octoJson: {} });
+    expect(stats.tintApplied).toBe(1);
+    expect(html).toContain('w-[40px] h-[391px] bg-[#667294]');
+    expect(html).not.toContain('left-[259px]');
+  });
+
+  it('turns the inline-block body wrapper into a block without baseline gap', () => {
+    const out = applyHtmlFixes(`<!DOCTYPE html><html><body><div class="inline-block m-[24px] w-[10px] h-[10px]"></div></body></html>`, {
+      fonts: new Map(), missingFonts: new Set(), sharedFonts: new Map(),
+    });
+    expect(out).toContain('<body><div class="w-[10px] h-[10px] block align-top leading-none">');
+  });
+});
 
 describe('design-import-1230 helpers', () => {
   it('normalizes backslash archive entry paths and rejects unsafe paths', () => {
@@ -634,7 +687,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       missingFonts,
       sharedFonts,
       changes,
-      resolveRemote: (name: string) => (name === 'keep.png' ? '../_shared/assets/aaaaaaaaaaaa.png' : null),
+      resolveRemote: (name: string) => (name === 'keep.png' ? '../_shared/assets/aaaaaaaaaaaa.svg' : null),
     });
     expect(out).toContain('<script src="../_shared/tailwind-play.js"></script>');
     expect(out).toContain('url("../_shared/fonts/ok.woff2")');
@@ -642,11 +695,11 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect([...missingFonts]).toEqual(['missing.woff2']);
     expect(sharedFonts.has('ok.woff2')).toBe(true);
     expect(out).not.toContain('m-[24px]');
-    expect(out).toContain('../_shared/assets/aaaaaaaaaaaa.png');
+    expect(out).toContain('../_shared/assets/aaaaaaaaaaaa.svg');
     expect(out).not.toContain('drop.png');
     expect(out).not.toMatch(/https?:\/\//i);
     expect(changes).toEqual([
-      { url: 'https://cdn.example/pix/keep.png', action: 'rewritten', target: '../_shared/assets/aaaaaaaaaaaa.png' },
+      { url: 'https://cdn.example/pix/keep.png', action: 'rewritten', target: '../_shared/assets/aaaaaaaaaaaa.svg' },
       { url: 'https://cdn.example/pix/drop.png', action: 'dropped' },
     ]);
   });
@@ -792,7 +845,7 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(firstLog).toContain('Remote URL dropped: Screen1:ui.children[2].styles.backgroundImage https://cdn.example/pix/missing.png');
       expect(firstLog).toContain('missing fonts=Missing.woff2');
       expect(firstLog).toContain('png kept=0');
-      expect(firstLog).toContain('traced PNG hashes=0');
+      expect(firstLog).toContain('traced PNG hashes=1');
       expect(firstLog).toContain('dropped remote images=1');
       for (const name of files.filter((n) => n.endsWith('.svg'))) {
         expect(readFileSync(join(out, name), 'utf8')).not.toMatch(/data:image|<image\b/i);
@@ -820,9 +873,9 @@ xmlns:s="http://www.w3.org/2000/svg">
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
         {
           name: 'Screen1/assets/outer.svg',
-          data: '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.png"/></svg>',
+          data: '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.svg"/></svg>',
         },
-        { name: 'Screen1/assets/inner.png', data: verifyPng(20, 20) },
+        { name: 'Screen1/assets/inner.svg', data: svg(20, 20) },
       ]);
       const out = join(work, 'out');
       let errorOutput = '';
@@ -942,28 +995,24 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
-  it('imports local JPEG, GIF, WebP, and unknown-byte assets with requested extension fallback', () => {
+  it('vectorizes local JPEG, GIF, and WebP assets to SVG and rejects corrupt raster bytes', async () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    const jpeg = await sharp({ create: { width: 4, height: 3, channels: 4, background: { r: 200, g: 20, b: 10, alpha: 1 } } }).jpeg().toBuffer();
+    const gif = await sharp({ create: { width: 3, height: 4, channels: 4, background: { r: 10, g: 200, b: 20, alpha: 1 } } }).gif().toBuffer();
+    const webp = await sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 10, g: 20, b: 200, alpha: 1 } } }).webp().toBuffer();
     try {
       const zipPath = join(work, 'fixture.zip');
-      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46]);
-      const gif = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00;', 'latin1');
-      const webp = Buffer.alloc(16);
-      webp.write('RIFF', 0, 'latin1');
-      webp.write('WEBP', 8, 'latin1');
-      const unknown = Buffer.from('not a known image signature');
       writeZip(zipPath, [
         {
           name: 'Screen1/octo-mcp-html-export/index.html',
-          data: '<!DOCTYPE html><html><body><img src="assets/photo.jpeg"><img src="assets/anim.gif"><img src="assets/pic.webp"><img src="assets/fallback.jpg"></body></html>',
+          data: '<!DOCTYPE html><html><body><img src="assets/photo.jpeg"><img src="assets/anim.gif"><img src="assets/pic.webp"></body></html>',
         },
         { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
         { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
         { name: 'Screen1/assets/photo.jpeg', data: jpeg },
         { name: 'Screen1/assets/anim.gif', data: gif },
         { name: 'Screen1/assets/pic.webp', data: webp },
-        { name: 'Screen1/assets/fallback.jpg', data: unknown },
         { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
       ]);
       const out = join(work, 'out');
@@ -971,18 +1020,123 @@ xmlns:s="http://www.w3.org/2000/svg">
         resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
       ], { encoding: 'utf8' });
       const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
-      for (const [data, ext] of [[jpeg, 'jpg'], [gif, 'gif'], [webp, 'webp'], [unknown, 'jpg']] as const) {
-        const name = sharedAssetName(data, ext);
-        expect(html).toContain(`../_shared/assets/${name}`);
-        expect(existsSync(join(out, '_shared/assets', name))).toBe(true);
-      }
-      expect(html).not.toContain('assets/photo.jpeg');
-      expect(html).not.toContain('assets/anim.gif');
-      expect(html).not.toContain('assets/pic.webp');
-      expect(html).not.toContain('assets/fallback.jpg');
+      const shared = readdirSync(join(out, '_shared/assets'));
+      expect(shared).toHaveLength(3);
+      expect(shared.every((name) => name.endsWith('.svg'))).toBe(true);
+      for (const name of shared) expect(html).toContain(`../_shared/assets/${name}`);
+      expect(html).not.toMatch(/assets\/(?:photo\.jpeg|anim\.gif|pic\.webp)/);
       const checked = verifyBatchStatic(out).results.get('Screen1')!;
       expect(checked.errors).toEqual([]);
       expect(checked.missing).toBe(0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+    const badWork = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const badTemp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(badWork, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/fallback.jpg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/fallback.jpg', data: Buffer.from('not a known image signature') },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(badWork, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [
+          resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, badTemp,
+        ], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/cannot vectorize raster asset Screen1\/fallback\.jpg: trace failed:/);
+      expect(existsSync(out)).toBe(false);
+    } finally {
+      rmSync(badWork, { recursive: true, force: true });
+      rmSync(badTemp, { recursive: true, force: true });
+    }
+  });
+
+  it('merges wrong-default-only SVG assets and synthesizes PNG nodes with TEXT into SVG', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      const wrongSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#123456"/></svg>';
+      const wrongHtml = '<div class="node-7-9"><p class="node-7-10">Trace &amp; synth</p></div>';
+      const wrongCss = `.node-7-9 { position: absolute; left: 0px; top: 0px; width: 80px; height: 30px; background-color: rgba(255, 255, 255, 1); }
+        .node-7-10 { position: absolute; left: 4px; top: 5px; width: 72px; height: 20px; color: rgba(10, 20, 30, 1); font-size: 12px; font-weight: 400; font-family: Arial; line-height: 20px; text-align: center; }`;
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="assets/7_9.png"><img src="assets/from-wrong.svg"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: 'Screen1/assets/7_9.png', data: png(80, 30) },
+        { name: 'Screen1/wrong-default-html-export/index.html', data: wrongHtml },
+        { name: 'Screen1/wrong-default-html-export/styles.css', data: wrongCss },
+        { name: 'Screen1/wrong-default-html-export/assets/from-wrong.svg', data: wrongSvg },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      execFileSync(process.execPath, [
+        resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+      ], { encoding: 'utf8' });
+      const html = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
+      expect(html).not.toMatch(/\.png\b/i);
+      expect(html).not.toMatch(/assets\/(?:7_9|from-wrong)/);
+      const sharedDir = join(out, '_shared/assets');
+      const shared = readdirSync(sharedDir).sort();
+      expect(shared).toHaveLength(2);
+      expect(shared.every((name) => name.endsWith('.svg'))).toBe(true);
+      for (const name of shared) expect(html).toContain(`../_shared/assets/${name}`);
+      const contents = shared.map((name) => readFileSync(join(sharedDir, name), 'utf8')).join('\n');
+      expect(contents).toContain('<text ');
+      expect(contents).toContain('>Trace &amp; synth</text>');
+      expect(contents).toContain('#123456');
+      const checked = verifyBatchStatic(out);
+      expect(checked.results.get('Screen1')!.errors).toEqual([]);
+      expect(checked.globalErrors).toEqual([]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects an untraceable inline raster data URI during import', () => {
+    const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
+    const temp = makeTempDir('design-import-temp-', TEMP_BASE);
+    try {
+      const zipPath = join(work, 'fixture.zip');
+      writeZip(zipPath, [
+        {
+          name: 'Screen1/octo-mcp-html-export/index.html',
+          data: '<!DOCTYPE html><html><body><img src="data:image/png;base64,AAAA"></body></html>',
+        },
+        { name: 'Screen1/octo-mcp-html-export/arkUIDSL.json', data: '{}' },
+        { name: 'Screen1/screenshot.png', data: verifyPng(10, 10) },
+        { name: '_shared/tailwind-play.js', data: '/* tailwind */' },
+      ]);
+      const out = join(work, 'out');
+      let errorOutput = '';
+      try {
+        execFileSync(process.execPath, [
+          resolve(process.cwd(), 'scripts/design-import-1230.mjs'), zipPath, out, temp,
+        ], { stdio: 'pipe' });
+      } catch (err) {
+        const e = err as { stderr?: Buffer; stdout?: Buffer };
+        errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
+      }
+      expect(errorOutput).toMatch(/cannot vectorize inline raster data URI/);
+      expect(existsSync(out)).toBe(false);
     } finally {
       rmSync(work, { recursive: true, force: true });
       rmSync(temp, { recursive: true, force: true });
@@ -1208,10 +1362,10 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
-  it('defaults to the documented v211 archive', () => {
-    expect(DEFAULT_ZIP.endsWith('/Downloads/octo-1230-v211-all.zip')).toBe(true);
+  it('defaults to the documented v215 archive', () => {
+    expect(DEFAULT_ZIP.endsWith('/Downloads/octo-1230-v215-all.zip')).toBe(true);
     const skill = readFileSync(resolve(process.cwd(), '.agents/skills/design-tools/SKILL.md'), 'utf8');
-    expect(skill).toContain('~/Downloads/octo-1230-v211-all.zip');
+    expect(skill).toContain('~/Downloads/octo-1230-v215-all.zip');
   });
 
   it('cleans mixed-slash URLs end-to-end during import and rejects them in verification', () => {
@@ -1289,7 +1443,7 @@ xmlns:s="http://www.w3.org/2000/svg">
     }
   });
 
-  it('rejects a non-exception non-numeric PNG during import', () => {
+  it('rejects a non-numeric PNG whose synthesis and trace both fail during import', () => {
     const script = resolve(process.cwd(), 'scripts/design-import-1230.mjs');
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     const temp = makeTempDir('design-import-temp-', TEMP_BASE);
@@ -1312,7 +1466,7 @@ xmlns:s="http://www.w3.org/2000/svg">
         const e = err as { stderr?: Buffer; stdout?: Buffer };
         errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
       }
-      expect(errorOutput).toMatch(/cannot vectorize PNG asset Screen1\/logo\.png: not an explicit full-UI PNG exception/);
+      expect(errorOutput).toMatch(/cannot vectorize PNG asset Screen1\/logo\.png: trace failed:/);
       expect(existsSync(out)).toBe(false);
     } finally {
       rmSync(work, { recursive: true, force: true });
@@ -1344,7 +1498,7 @@ xmlns:s="http://www.w3.org/2000/svg">
           const e = err as { stderr?: Buffer; stdout?: Buffer };
           errorOutput = `${e.stderr?.toString() ?? ''}\n${e.stdout?.toString() ?? ''}`;
         }
-        expect(errorOutput).toMatch(/cannot vectorize PNG asset: not an explicit full-UI PNG exception/);
+        expect(errorOutput).toMatch(/cannot vectorize raster asset Screen1\/photo\.(?:jpg|gif|webp): trace failed:/);
         expect(existsSync(out)).toBe(false);
       } finally {
         rmSync(work, { recursive: true, force: true });
@@ -1394,7 +1548,7 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(out).toContain('p-4');
   });
 
-  it('rewrites or drops protocol-relative and entity-encoded HTML URLs while preserving only raster data URIs', () => {
+  it('rewrites or drops protocol-relative and entity-encoded HTML URLs and rejects raster data URIs', () => {
     const dataUri = 'data:image/png;base64,iVBORw0KGgo=';
     const svgUri = 'data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E';
     const input = `<!DOCTYPE html><html><body>
@@ -1408,12 +1562,13 @@ xmlns:s="http://www.w3.org/2000/svg">
       fonts: new Map(),
       missingFonts: new Set(),
       sharedFonts: new Map(),
-      resolveRemote: (name: string) => (name === 'remote.png' ? '../_shared/assets/111111111111.png' : null),
+      resolveRemote: (name: string) => (name === 'remote.png' ? '../_shared/assets/111111111111.svg' : null),
     });
-    expect(out).toContain('../_shared/assets/111111111111.png');
+    expect(out).toContain('../_shared/assets/111111111111.svg');
     expect(out).not.toContain('cdn.example');
-    expect(out).toContain(dataUri);
+    expect(out).not.toContain('data:image');
     expect(out).not.toContain('data:image/svg+xml');
+    expect(out).toContain('background-image:none');
     expect(findExternalUrls(out)).toEqual([]);
   });
 
@@ -1426,8 +1581,12 @@ xmlns:s="http://www.w3.org/2000/svg">
     expect(isDisallowedUrlValue('&#x2f;/evil.png')).toBe(true);
     expect(isDisallowedUrlValue('%3f/../../../etc/passwd')).toBe(true);
     expect(isDisallowedUrlValue('%23/../../../etc/passwd')).toBe(true);
-    expect(isDisallowedUrlValue('../_shared/assets/a.png')).toBe(false);
-    expect(isDisallowedUrlValue('assets/a.png')).toBe(false);
+    expect(isDisallowedUrlValue('../_shared/assets/a.svg')).toBe(false);
+    expect(isDisallowedUrlValue('assets/a.svg')).toBe(false);
+    expect(isDisallowedUrlValue('../_shared/assets/a.png')).toBe(true);
+    expect(isDisallowedUrlValue('assets/a.png')).toBe(true);
+    expect(isDisallowedUrlValue('data:image/png;base64,AAAA')).toBe(true);
+    expect(isDisallowedUrlValue('data:image/svg+xml,AAAA')).toBe(true);
 
     const htmlOut = applyHtmlFixes(`<!DOCTYPE html><html><body>
 <a href="../../outside.html">x</a>
@@ -1520,29 +1679,30 @@ xmlns:s="http://www.w3.org/2000/svg">
 
   it('drops whole unresolved remote srcset candidates without orphan descriptors', () => {
     const out = applyHtmlFixes(`<!DOCTYPE html><html><body>
-<img src="assets/a.png" srcset="https://cdn.example/x 1x, assets/b.png 2x">
+<img src="assets/a.svg" srcset="https://cdn.example/x 1x, assets/b.svg 2x">
 <source srcset="https://cdn.example/y 1x">
-<source srcset="https://cdn.example/z 1x, assets/b.png 2x">
+<source srcset="https://cdn.example/z 1x, assets/b.svg 2x">
 </body></html>`, {
       fonts: new Map(),
       missingFonts: new Set(),
       sharedFonts: new Map(),
     });
-    expect(out).toContain('srcset="assets/b.png 2x"');
-    expect(out).toContain('<source srcset="assets/b.png 2x">');
+    expect(out).toContain('srcset="assets/b.svg 2x"');
+    expect(out).toContain('<source srcset="assets/b.svg 2x">');
     expect(out).not.toMatch(/\b1x\b/);
     expect(out).not.toContain('cdn.example');
   });
 
-  it('drops mixed resolvable/unresolvable JSON properties without leaving unreferenced assets', () => {
+  it('drops mixed resolvable/unresolvable JSON properties without leaving unreferenced assets', async () => {
     const work = makeTempDir('.tmp-design-import-', BATCH_BASE);
     try {
       const okSvg = svg(99, 99);
+      const inlinePng = await sharp({ create: { width: 2, height: 2, channels: 4, background: { r: 200, g: 10, b: 10, alpha: 1 } } }).png().toBuffer();
       const zipPath = join(work, 'fixture.zip');
       const html = `<!DOCTYPE html><html><head></head><body>
 <img src="//cdn.example/pix/remote.svg"><img src="&#104;ttps://cdn.example/pix/entity.svg">
 <img src="data:image/svg+xml,%3Csvg%3Ehttp://example%3C/svg%3E">
-<style>.x{background:url(data:image/png;base64,iVBORw0KGgo=)}</style>
+<style>.x{background:url(data:image/png;base64,${inlinePng.toString('base64')})}</style>
 </body></html>`;
       const json = JSON.stringify({
         ui: {
@@ -1569,13 +1729,13 @@ xmlns:s="http://www.w3.org/2000/svg">
       expect(log).toContain('Remote URL dropped: Screen1:ui.children[0].styles.backgroundImage https://cdn.example/pix/missing.png');
       expect(log).not.toContain('ok.png');
       const files = readdirSync(join(out, '_shared/assets')).sort();
-      expect(files).toHaveLength(2);
+      expect(files).toHaveLength(3);
       expect(files.some((name) => name.endsWith('.png'))).toBe(false);
       expect(existsSync(join(out, '_shared/assets', sharedAssetName(okSvg, 'svg')))).toBe(false);
       expect(existsSync(join(out, '.hidden'))).toBe(false);
       const outHtml = readFileSync(join(out, 'Screen1/index.html'), 'utf8');
       const outJson = readFileSync(join(out, 'Screen1/arkUIDSL.json'), 'utf8');
-      expect(outHtml).toContain('data:image/png;base64,iVBORw0KGgo=');
+      expect(outHtml).not.toContain('data:image');
       expect(outHtml).not.toContain('data:image/svg+xml');
       expect(findExternalUrls(outHtml)).toEqual([]);
       expect(findExternalUrls(outJson)).toEqual([]);
@@ -2177,6 +2337,37 @@ describe('design-verify-1230', () => {
     }
   });
 
+  it('rejects raster references and shared raster files while allowing screenshot.png', () => {
+    const raster = verifyPng(2, 2);
+    const rasterHash = createHash('sha1').update(raster).digest('hex').slice(0, 12);
+    const root = buildBatch({
+      'Screen1/index.html': '<!DOCTYPE html><html><body>'
+        + '<img src="assets/a.png">'
+        + '<img src="../_shared/assets/pic.webp">'
+        + '<img src="data:image/png;base64,AAAA">'
+        + '</body></html>',
+      'Screen1/arkUIDSL.json': JSON.stringify({
+        src: 'assets/b.jpg',
+        ping: '../_shared/assets/c.gif assets/d.svg',
+      }),
+      'Screen1/screenshot.png': verifyPng(10, 10),
+      [`_shared/assets/${rasterHash}.png`]: raster,
+    }, { dirs: ['_shared/assets'] });
+    try {
+      const res = verifyBatchStatic(root);
+      const errors = res.results.get('Screen1')!.errors.join('\n');
+      expect(errors).toContain('img src is a raster reference in SVG-only batch: assets/a.png');
+      expect(errors).toContain('img src is a raster reference in SVG-only batch: ../_shared/assets/pic.webp');
+      expect(errors).toContain('img src is a disallowed data URL: data:image/png;base64,AAAA');
+      expect(errors).toContain('arkUIDSL src is a raster reference in SVG-only batch: assets/b.jpg');
+      expect(errors).toContain('arkUIDSL asset is a raster reference in SVG-only batch: ../_shared/assets/c.gif');
+      expect(res.globalErrors.join('\n')).toContain(`raster file in shared assets: _shared/assets/${rasterHash}.png`);
+      expect(res.globalErrors.join('\n')).not.toContain('screenshot.png');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('extracts and verifies utility arbitrary class values and CSS escapes', () => {
     const utility = extractHtmlRefs('<div class="bg-[url(../_shared/assets/a.png)] hover:bg-[url(../_shared/assets/b.png)] before:content-[url(../_shared/assets/c.png)]"></div>');
     expect(utility.map((ref) => [ref.kind, ref.ref])).toEqual([
@@ -2191,19 +2382,19 @@ describe('design-verify-1230', () => {
     expect(findActiveHtmlContent('<div class="bg-[url(javascript:alert(1))]"></div>')).toHaveLength(1);
     expect(findActiveHtmlContent(String.raw`<div class="[content:u\72 l(javascript:alert(1))]"></div>`)).toHaveLength(1);
     const root = buildBatch({
-      'Screen1/index.html': '<!DOCTYPE html><html><body><div class="bg-[url(../_shared/assets/util.png)] hover:bg-[url(../_shared/assets/missing.png)] before:content-[url(../_shared/assets/util2.png)] [content:u\\72 l(../_shared/assets/escaped-missing.png)]"></div></body></html>',
+      'Screen1/index.html': '<!DOCTYPE html><html><body><div class="bg-[url(../_shared/assets/util.svg)] hover:bg-[url(../_shared/assets/missing.svg)] before:content-[url(../_shared/assets/util2.svg)] [content:u\\72 l(../_shared/assets/escaped-missing.svg)]"></div></body></html>',
       'Screen1/arkUIDSL.json': '{}',
       'Screen1/screenshot.png': verifyPng(10, 10),
-      '_shared/assets/util.png': verifyPng(2, 2),
-      '_shared/assets/util2.png': verifyPng(3, 3),
+      '_shared/assets/util.svg': svg(2, 2),
+      '_shared/assets/util2.svg': svg(3, 3),
     }, { dirs: ['_shared/assets'] });
     try {
       const res = verifyBatchStatic(root);
       const r = res.results.get('Screen1')!;
       expect(r.refs).toBe(4);
       expect(r.missing).toBe(2);
-      expect(r.errors.join('\n')).toContain('missing.png');
-      expect(r.errors.join('\n')).toContain('escaped-missing.png');
+      expect(r.errors.join('\n')).toContain('missing.svg');
+      expect(r.errors.join('\n')).toContain('escaped-missing.svg');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -2284,7 +2475,7 @@ foo();</script></head><body>
       }
       expect(errors).not.toContain('//comment');
       expect(errors).not.toContain('w3.org/2000/svg');
-      expect(errors).not.toContain('data:image');
+      expect(errors).toContain('disallowed data URL: data:image/png;base64,aHR0cHM6Ly9leGFtcGxl');
       expect(r.external).toBe(6);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -2614,8 +2805,7 @@ content-hash shared assets)
       }, { dirs: ['_shared/assets'] });
       try {
         const res = verifyBatchStatic(root);
-        expect(res.results.get('Screen1')!.errors).toEqual([]);
-        expect(res.results.get('Screen1')!.missing).toBe(0);
+        expect(res.results.get('Screen1')!.errors.join('\n')).toMatch(/disallowed data URL|raster reference in SVG-only batch/);
         expect(res.globalErrors.join('\n')).toContain('embedded raster in shared asset');
         expect(findEmbeddedRasterSvg(embeddedText)).toBe(expected);
       } finally {
@@ -2700,15 +2890,15 @@ content-hash shared assets)
     const screenDirs = readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && entry.name !== '_shared')
       .map((entry) => entry.name);
-    expect(screenDirs).toHaveLength(33);
+    expect(screenDirs).toHaveLength(34);
     const dir = join(root, '_shared/assets');
-    expect(readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.png')).sort())
-      .toEqual(['972499a83523.png', 'cad730025d4a.png']);
+    expect(readdirSync(dir).filter((name) => name.toLowerCase().endsWith('.svg')).length)
+      .toBeGreaterThan(0);
     const offenders = readdirSync(dir)
       .filter((name) => name.toLowerCase().endsWith('.svg'))
       .filter((name) => findEmbeddedRasterSvg(readFileSync(join(dir, name), 'utf8')));
     expect(offenders).toEqual([]);
-  });
+  }, 20_000);
 
   it('rejects referenced assets that resolve through symlinks outside the batch', () => {
     const work = mkdtempSync(join(tmpdir(), 'design-verify-symlink-'));
@@ -2775,8 +2965,8 @@ content-hash shared assets)
     try {
       const res = verifyBatchStatic(root);
       const r = res.results.get('Screen1')!;
-      expect(r.missing).toBe(0);
-      expect(r.errors).toEqual([]);
+      expect(r.missing).toBe(1);
+      expect(r.errors.join('\n')).toContain('disallowed data URL: data:image/png;base64,AAAA');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -2784,24 +2974,24 @@ content-hash shared assets)
 
   it('decodes entity commas in srcset before extracting every candidate', () => {
     const refs = extractHtmlRefs(
-      '<img srcset="../_shared/assets/a.png 1x&#44; ../_shared/assets/missing.png 2x">',
+      '<img srcset="../_shared/assets/a.svg 1x&#44; ../_shared/assets/missing.svg 2x">',
     );
-    expect(refs.map((r) => r.ref)).toEqual(['../_shared/assets/a.png', '../_shared/assets/missing.png']);
+    expect(refs.map((r) => r.ref)).toEqual(['../_shared/assets/a.svg', '../_shared/assets/missing.svg']);
     const activeRefs = extractHtmlRefs(
-      '<img srcset="../_shared/assets/a.png 1x&#44; javascript:alert(1) 2x">',
+      '<img srcset="../_shared/assets/a.svg 1x&#44; javascript:alert(1) 2x">',
     );
     expect(activeRefs.map((r) => r.ref)).toContain('javascript:alert(1)');
     const root = buildBatch({
-      'Screen1/index.html': '<!DOCTYPE html><html><body><img srcset="../_shared/assets/a.png 1x&#44; ../_shared/assets/missing.png 2x"></body></html>',
+      'Screen1/index.html': '<!DOCTYPE html><html><body><img srcset="../_shared/assets/a.svg 1x&#44; ../_shared/assets/missing.svg 2x"></body></html>',
       'Screen1/arkUIDSL.json': '{}',
       'Screen1/screenshot.png': verifyPng(10, 10),
-      '_shared/assets/a.png': verifyPng(1, 1),
-    });
+      '_shared/assets/a.svg': svg(1, 1),
+    }, { dirs: ['_shared/assets'] });
     try {
       const res = verifyBatchStatic(root);
       const r = res.results.get('Screen1')!;
       expect(r.missing).toBe(1);
-      expect(r.errors.join('\n')).toContain('missing.png');
+      expect(r.errors.join('\n')).toContain('missing.svg');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -3175,17 +3365,17 @@ content-hash shared assets)
   });
 
   it('recursively validates nested CSS/HTML asset refs and scans nested text assets', () => {
-    const badCss = '@import "nested/b.css"; .x{background:url(assets/a.png)}';
+    const badCss = '@import "nested/b.css"; .x{background:url(assets/a.svg)}';
     const nestedCss = '.y{width:expression(alert(1));background:url(/etc/passwd)}';
-    const badHtml = '<!DOCTYPE html><html><body><img srcset="assets/a.png 1x, javascript:alert(1) 2x"><img src="assets/a.png"></body></html>';
-    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.png"/></svg>';
+    const badHtml = '<!DOCTYPE html><html><body><img srcset="assets/a.svg 1x, javascript:alert(1) 2x"><img src="assets/a.svg"></body></html>';
+    const badSvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="assets/inner.svg"/></svg>';
     const root = buildBatch({
       'Screen1/index.html': `<!DOCTYPE html><html><head>
 <link rel="stylesheet" href="../_shared/assets/a.css">
 </head><body><a href="../_shared/assets/b.html">doc</a><img src="../_shared/assets/c.svg"></body></html>`,
       'Screen1/arkUIDSL.json': '{}',
       'Screen1/screenshot.png': verifyPng(10, 10),
-      'Screen1/assets/a.png': verifyPng(1, 1),
+      'Screen1/assets/a.svg': svg(1, 1),
       '_shared/assets/a.css': badCss,
       '_shared/assets/nested/b.css': nestedCss,
       '_shared/assets/b.html': badHtml,
@@ -3194,8 +3384,8 @@ content-hash shared assets)
     try {
       const res = verifyBatchStatic(root);
       const errors = res.results.get('Screen1')!.errors.join('\n');
-      expect(errors).toMatch(/nested _shared\/assets\/a\.css url missing file: assets\/a\.png/);
-      expect(errors).toMatch(/nested _shared\/assets\/c\.svg image href missing file: assets\/inner\.png/);
+      expect(errors).toMatch(/nested _shared\/assets\/a\.css url missing file: assets\/a\.svg/);
+      expect(errors).toMatch(/nested _shared\/assets\/c\.svg image href missing file: assets\/inner\.svg/);
       expect(errors).toMatch(/CSS expression\(\)/);
       expect(errors).toMatch(/disallowed URL in CSS/);
       expect(errors).toMatch(/active URL in <img srcset>/);
@@ -3718,17 +3908,17 @@ content-hash shared assets)
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        SRCSET: '../_shared/assets/missing-1x.png 1x, assets/a.png 2x',
-        PING: 'https://cdn.example/rem.png assets/a.png',
+        SRCSET: '../_shared/assets/missing-1x.svg 1x, assets/a.svg 2x',
+        PING: 'https://cdn.example/rem.png assets/a.svg',
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
-      'Screen1/assets/a.png': verifyPng(12, 12),
+      'Screen1/assets/a.svg': svg(12, 12),
     }, { dirs: ['_shared/assets'] });
     try {
       const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
-      expect(errors).toContain('missing file: ../_shared/assets/missing-1x.png');
+      expect(errors).toContain('missing file: ../_shared/assets/missing-1x.svg');
       expect(errors).toContain('external URL in arkUIDSL.json: https://cdn.example/rem.png');
-      expect(errors).not.toContain('missing file: assets/a.png');
+      expect(errors).not.toContain('missing file: assets/a.svg');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -3836,11 +4026,11 @@ content-hash shared assets)
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        style: 'background:url(assets/a.png)',
+        style: 'background:url(assets/a.svg)',
         color: 'color:red',
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
-      'Screen1/assets/a.png': verifyPng(10, 10),
+      'Screen1/assets/a.svg': svg(10, 10),
     }, { dirs: ['_shared/assets'] });
     try {
       const result = verifyBatchStatic(root).results.get('Screen1')!;
@@ -3900,12 +4090,12 @@ content-hash shared assets)
     const missingRoot = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        backgroundImage: '../_shared/assets/missing-bg.png',
-        ping: '../_shared/assets/missing-ping.png assets/local.png',
-        srcset: '../_shared/assets/missing-1x.png 1x, ../_shared/assets/missing-2x.png 2x',
+        backgroundImage: '../_shared/assets/missing-bg.svg',
+        ping: '../_shared/assets/missing-ping.svg assets/local.svg',
+        srcset: '../_shared/assets/missing-1x.svg 1x, ../_shared/assets/missing-2x.svg 2x',
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
-      'Screen1/assets/local.png': verifyPng(1, 1),
+      'Screen1/assets/local.svg': svg(1, 1),
     }, { dirs: ['_shared/assets'] });
     const escapeRoot = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
@@ -3919,7 +4109,7 @@ content-hash shared assets)
       const missingResult = verifyBatchStatic(missingRoot).results.get('Screen1')!;
       const missingErrors = missingResult.errors.join('\n');
       expect(missingResult.missing).toBe(4);
-      for (const name of ['missing-bg.png', 'missing-ping.png', 'missing-1x.png', 'missing-2x.png']) {
+      for (const name of ['missing-bg.svg', 'missing-ping.svg', 'missing-1x.svg', 'missing-2x.svg']) {
         expect(missingErrors).toContain(`missing file: ../_shared/assets/${name}`);
       }
       const escapeResult = verifyBatchStatic(escapeRoot).results.get('Screen1')!;
@@ -4371,10 +4561,10 @@ content-hash shared assets)
         fonts: new Map<string, Buffer>(),
         missingFonts: new Set<string>(),
         sharedFonts: new Map<string, Buffer>(),
-        resolveRemote: (name: string) => (name === 'pic.png' ? '../_shared/assets/pic.png' : null),
+        resolveRemote: (name: string) => (name === 'pic.png' ? '../_shared/assets/pic.svg' : null),
       },
     );
-    expect(fixed).toContain('../_shared/assets/pic.png');
+    expect(fixed).toContain('../_shared/assets/pic.svg');
     expect(fixed).not.toMatch(/ftp:|ws:|host/i);
     expect(findExternalUrls(fixed)).toEqual([]);
   });
@@ -4454,19 +4644,19 @@ content-hash shared assets)
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
       'Screen1/arkUIDSL.json': JSON.stringify({
-        src: ['assets/missing.png'],
-        nested: [{ src: ['assets/missing-nested.png'] }],
-        ping: ['../_shared/assets/missing-ping.png', 'assets/a.png'],
+        src: ['assets/missing.svg'],
+        nested: [{ src: ['assets/missing-nested.svg'] }],
+        ping: ['../_shared/assets/missing-ping.svg', 'assets/a.svg'],
       }),
       'Screen1/screenshot.png': verifyPng(10, 10),
-      'Screen1/assets/a.png': verifyPng(1, 1),
+      'Screen1/assets/a.svg': svg(1, 1),
     }, { dirs: ['_shared/assets'] });
     try {
       const errors = verifyBatchStatic(root).results.get('Screen1')!.errors.join('\n');
-      expect(errors).toContain('missing file: assets/missing.png');
-      expect(errors).toContain('missing file: assets/missing-nested.png');
-      expect(errors).toContain('missing file: ../_shared/assets/missing-ping.png');
-      expect(errors).not.toContain('missing file: assets/a.png');
+      expect(errors).toContain('missing file: assets/missing.svg');
+      expect(errors).toContain('missing file: assets/missing-nested.svg');
+      expect(errors).toContain('missing file: ../_shared/assets/missing-ping.svg');
+      expect(errors).not.toContain('missing file: assets/a.svg');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -4708,18 +4898,18 @@ content-hash shared assets)
   });
 
   it('keeps spaces in direct JSON asset paths', () => {
-    expect(extractJsonSrcRefs({ icon: 'assets/a b.png' })).toEqual([
-      { ref: 'assets/a b.png', kind: 'arkUIDSL asset' },
+    expect(extractJsonSrcRefs({ icon: 'assets/a b.svg' })).toEqual([
+      { ref: 'assets/a b.svg', kind: 'arkUIDSL asset' },
     ]);
     const root = buildBatch({
       'Screen1/index.html': '<!DOCTYPE html><html><body></body></html>',
-      'Screen1/arkUIDSL.json': JSON.stringify({ icon: 'assets/a b.png' }),
+      'Screen1/arkUIDSL.json': JSON.stringify({ icon: 'assets/a b.svg' }),
       'Screen1/screenshot.png': verifyPng(10, 10),
     }, { dirs: ['_shared/assets'] });
     try {
       const res = verifyBatchStatic(root).results.get('Screen1')!;
       expect(res.missing).toBe(1);
-      expect(res.errors.join('\n')).toContain('missing file: assets/a b.png');
+      expect(res.errors.join('\n')).toContain('missing file: assets/a b.svg');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

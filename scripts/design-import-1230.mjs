@@ -17,15 +17,15 @@ import {
   rewriteCssImageSetRefs, rewriteSrcsetValue, rewriteWhitespaceList,
 } from './design-asset-refs.mjs';
 import {
-  KNOWN_XML_NAMESPACES, PNG_EXCEPTION_HASHES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
-  prepareArchiveNodeSvg, vectorizeEmbeddedRasterImages,
+  KNOWN_XML_NAMESPACES, aliasArchiveSvg, isAllowedSvgAttr, isAllowedSvgTag,
+  prepareArchiveNodeSvg, tracePngToSvg, vectorizeEmbeddedRasterImages,
 } from './design-svg-1230.mjs';
 
 export { getCssValueRanges, isCssValueKey, isJsonResourceKey } from './design-asset-refs.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_SHARED = join(ROOT, 'docs/ui/source/1230/_shared');
-export const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v211-all.zip');
+export const DEFAULT_ZIP = join(homedir(), 'Downloads/octo-1230-v215-all.zip');
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const ZIP_LIMITS = {
   maxArchiveBytes: 512 * 1024 * 1024,
@@ -113,6 +113,13 @@ export function escapeHtmlAttribute(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function escapeHtmlText(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 export function htmlLocalName(name) {
@@ -562,6 +569,7 @@ export function normalizeUrlForScan(value) {
 }
 
 const RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif)(?:;[^,]*)?,/i;
+export const RASTER_ASSET_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif']);
 
 function activeDataUrlPrefix(value) {
   const s = normalizeUrlForScan(value);
@@ -1413,7 +1421,7 @@ export function neutralizeSvgExternalUrls(svg) {
       const urlAttr = HTML_URL_ATTRS.has(attrName) || /(?:href|src)$/i.test(attrName);
       if (urlAttr) {
         const normalized = normalizeUrlForScan(decoded);
-        if (!normalized || isDisallowedUrlValue(normalized)) {
+        if (!normalized || isDisallowedUrlValue(normalized, { allowDataImage: true })) {
           edits.push({ start: attr.start, end: attr.end, value: '' });
           continue;
         }
@@ -1427,7 +1435,7 @@ export function neutralizeSvgExternalUrls(svg) {
           edits.push({ start: attr.start, end: attr.end, value: '' });
           continue;
         }
-        const cleaned = sanitizeCssActive(decoded, { decode: false });
+        const cleaned = sanitizeCssActive(decoded, { decode: false, allowDataImage: true });
         if (cleaned !== decoded) {
           edits.push({
             start: attr.start,
@@ -1443,7 +1451,7 @@ export function neutralizeSvgExternalUrls(svg) {
       }
       if (getCssValueRanges(attrName, decoded).length
         && /(?:url|(?:-webkit-|-moz-)?image-set|image)\s*\(|expression\s*\(|@import\b/i.test(decoded)) {
-        const cleaned = sanitizeCssValue(decoded, attrName);
+        const cleaned = sanitizeCssValue(decoded, attrName, { allowDataImage: true });
         if (cleaned !== decoded) {
           edits.push({
             start: attr.start,
@@ -1875,6 +1883,10 @@ export function cleanJsonExternalUrls(value, resolveLocal) {
       return { keep: false, value: text };
     }
     if (key && !isJsonResourceKey(key)) return { keep: true, value: text };
+    if (isRasterReference(text) && !findJsonStringExternalUrls(text, key).length) {
+      changes.push({ path, url: text.split(/[?#]/)[0], action: 'dropped' });
+      return { keep: false, value: text };
+    }
     if (hasNormalizedUrlBackslashes(text)) {
       const urls = findJsonStringExternalUrls(text, key);
       for (const url of urls) {
@@ -2215,7 +2227,7 @@ function decodePercentRepeated(value) {
   return out;
 }
 
-function hasDisallowedRelativePath(value) {
+export function hasDisallowedRelativePath(value) {
   const rawPath = String(value).split(/[?#]/, 1)[0];
   const path = decodePercentRepeated(rawPath);
   if (path.startsWith('/') || path.startsWith('\\') || path.includes('\\')) return true;
@@ -2228,19 +2240,70 @@ function normalizeUrlEntityForScan(value) {
   return removeAsciiTabsNewlines(trimC0Space(decodeHtmlEntities(String(value))));
 }
 
-export function isDisallowedUrlValue(value, { allowDataImage = true } = {}) {
+export function isRasterReference(value, { allowScreenshot = false } = {}) {
+  const v = normalizeUrlEntityForScan(value);
+  if (!v) return false;
+  if (RASTER_DATA_IMAGE_RE.test(v) || RASTER_DATA_IMAGE_RE.test(normalizeUrlForScan(v))) return true;
+  const rawPath = normalizeUrlForScan(v).split(/[?#]/, 1)[0];
+  const decoded = decodePercentRepeated(rawPath);
+  const base = decoded.split(/[/\\]/).pop().toLowerCase();
+  if (allowScreenshot && base === 'screenshot.png') return false;
+  return RASTER_ASSET_EXTS.has(extname(base));
+}
+
+export function isDisallowedUrlValue(value, { allowDataImage = false } = {}) {
   const v = normalizeUrlEntityForScan(value);
   if (!v || v.startsWith('#')) return false;
   if (hasDisallowedRelativePath(v)) return true;
-  if (allowDataImage && RASTER_DATA_IMAGE_RE.test(v)) return false;
+  if (isRasterReference(v)) {
+    if (allowDataImage && RASTER_DATA_IMAGE_RE.test(normalizeUrlForScan(v))) return false;
+    return true;
+  }
   const decoded = normalizeUrlForScan(decodePercentRepeated(v));
   if (/^[a-z][a-z0-9+.-]*:/i.test(decoded)) return true;
   return false;
 }
 
-function isDisallowedCssImageUrl(value) {
+const INLINE_RASTER_DATA_URI_RE = /data:image\/(?:png|jpe?g|gif|webp|avif)(?:;[^,]*)?,[^"'()\s<>]*/gi;
+
+export async function vectorizeInlineRasterDataImages(text, registerSvg) {
+  const source = String(text);
+  const edits = [];
+  for (const match of source.matchAll(INLINE_RASTER_DATA_URI_RE)) {
+    const uri = match[0];
+    const parsed = /^data:image\/[a-z0-9.+-]+((?:;[^,]*)?),([\s\S]*)$/i.exec(uri);
+    if (!parsed) continue;
+    const isBase64 = /;base64(?:;|$)/i.test(parsed[1]);
+    let data;
+    try {
+      data = isBase64
+        ? Buffer.from(parsed[2].replace(/\s+/g, ''), 'base64')
+        : Buffer.from(decodeURIComponent(parsed[2]), 'binary');
+    } catch (error) {
+      throw new Error(`cannot vectorize inline raster data URI: ${error?.message ?? String(error)}`);
+    }
+    if (!data.length) throw new Error('cannot vectorize inline raster data URI: empty image data');
+    let traced;
+    try {
+      traced = await tracePngToSvg(data);
+    } catch (error) {
+      throw new Error(`cannot vectorize inline raster data URI: ${error?.message ?? String(error)}`);
+    }
+    const svg = traced?.svg;
+    if (!svg) throw new Error('cannot vectorize inline raster data URI: tracer returned no SVG');
+    const name = await registerSvg(Buffer.from(svg, 'utf8'));
+    edits.push({ start: match.index, end: match.index + uri.length, replacement: `../_shared/assets/${name}` });
+  }
+  let out = source;
+  for (const edit of edits.reverse()) {
+    out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
+  }
+  return out;
+}
+
+function isDisallowedCssImageUrl(value, options = {}) {
   const decoded = decodeForScan(value).trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
-  return isDisallowedUrlValue(decoded);
+  return isDisallowedUrlValue(decoded, options);
 }
 
 function escapeStyleCss(css) {
@@ -2345,7 +2408,7 @@ function sanitizeCssImports(css) {
   return out + s.slice(last);
 }
 
-function sanitizeCssValue(value, key) {
+function sanitizeCssValue(value, key, options = {}) {
   const text = String(value);
   const ranges = getCssValueRanges(key, text);
   if (!ranges.length) return text;
@@ -2353,25 +2416,25 @@ function sanitizeCssValue(value, key) {
   let last = 0;
   for (const range of ranges) {
     out += text.slice(last, range.start)
-      + sanitizeCssActive(text.slice(range.start, range.end), { decode: false });
+      + sanitizeCssActive(text.slice(range.start, range.end), { decode: false, ...options });
     last = range.end;
   }
   return out + text.slice(last);
 }
 
-function sanitizeCssActive(css, { decode = true } = {}) {
+function sanitizeCssActive(css, { decode = true, allowDataImage = false } = {}) {
   let out = decode ? normalizeCssForScan(css) : stripCssComments(String(css));
   out = stripCssLineContinuations(out);
   out = normalizeCssFunctionNames(out);
   out = sanitizeCssImports(out);
   out = replaceCssUrlFunctions(out, (inner, full) => {
     const value = cssValueForScan(inner);
-    return !value || isDisallowedUrlValue(value) ? 'none' : full;
+    return !value || isDisallowedUrlValue(value, { allowDataImage }) ? 'none' : full;
   });
   out = rewriteCssImageFunctions(out, (body, strings) => {
-    if (strings.some((value) => isDisallowedCssImageUrl(value))) return true;
+    if (strings.some((value) => isDisallowedCssImageUrl(value, { allowDataImage }))) return true;
     const bare = replaceCssUrlFunctions(body, () => '');
-    return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|\.\.[/\\](?!\.\.\/_shared\/))/i.test(bare);
+    return /(?:^|[\s,(])["']?(?:\/|\\\\|[a-z][a-z0-9+.-]*:|\.\.[/\\](?!_shared[/\\]))/i.test(bare);
   });
   return out.replace(/expression\s*\(/gi, '(');
 }
@@ -2584,6 +2647,16 @@ export function applyHtmlFixes(html, {
   });
   // Remove the extra canvas margin class only (not mt-[24px] or similar).
   out = out.replace(/(^|[\s"'])m-\[24px\](?=[\s"'])/g, '$1');
+  // Inline-block wrapper adds a baseline gap under the canvas; make it a block box.
+  out = out.replace(/(<body\b[^>]*>\s*<div\b[^>]*\bclass=")([^"]*)(")/i, (match, prefix, cls, suffix) => {
+    const tokens = cls.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.includes('inline-block')) return match;
+    const next = tokens.filter((token) => token !== 'inline-block');
+    for (const extra of ['block', 'align-top', 'leading-none']) {
+      if (!next.includes(extra)) next.push(extra);
+    }
+    return `${prefix}${next.join(' ')}${suffix}`;
+  });
   const record = (url, target) => {
     if (target) changes.push({ url, action: 'rewritten', target });
     else changes.push({ url, action: 'dropped' });
@@ -2808,6 +2881,312 @@ export function installOutput(stagingRoot, outRoot, ops = {}, onInstalled = null
   }
 }
 
+function collectOctoIds(value, ids = new Set()) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectOctoIds(item, ids);
+  } else if (value && typeof value === 'object') {
+    if (typeof value.octoId === 'string') ids.add(value.octoId);
+    for (const child of Object.values(value)) collectOctoIds(child, ids);
+  }
+  return ids;
+}
+
+function walkDesignNodes(dsl, visitor) {
+  const roots = Array.isArray(dsl?.content) ? dsl.content : [dsl?.content];
+  const visit = (node, parent) => {
+    if (!node || typeof node !== 'object') return;
+    visitor(node, parent);
+    for (const child of node.children ?? []) visit(child, node);
+  };
+  for (const root of roots) visit(root, null);
+}
+
+function formatPx(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || Math.abs(n) > 100000) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? '0' : String(rounded);
+}
+
+function tailwindPx(prefix, value) {
+  const px = formatPx(value);
+  return px === null ? null : `${prefix}-[${px}px]`;
+}
+
+function parseSolidColor(value) {
+  if (!value || typeof value !== 'object' || value.type !== 'color') return null;
+  const { red, green, blue } = value;
+  const alpha = value.alpha ?? 1;
+  if (![red, green, blue].every((v) => Number.isFinite(v) && v >= 0 && v <= 255)) return null;
+  if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
+  return { r: Math.round(red), g: Math.round(green), b: Math.round(blue), a: alpha };
+}
+
+function colorToHex(color) {
+  const hex = (v) => Math.round(v).toString(16).padStart(2, '0');
+  return `#${hex(color.r)}${hex(color.g)}${hex(color.b)}`;
+}
+
+function colorToCss(color) {
+  if (color.a === 1) return colorToHex(color);
+  return `rgba(${color.r},${color.g},${color.b},${Math.round(color.a * 10000) / 10000})`;
+}
+
+function compositeColor(fg, bg) {
+  return {
+    r: Math.round(fg.r * fg.a + bg.r * (1 - fg.a)),
+    g: Math.round(fg.g * fg.a + bg.g * (1 - fg.a)),
+    b: Math.round(fg.b * fg.a + bg.b * (1 - fg.a)),
+    a: 1,
+  };
+}
+
+function safeTailwindColorClass(prefix, color) {
+  const css = colorToCss(color);
+  if (!/^(?:#[0-9a-f]{6}|rgba?\([0-9.,]+\))$/i.test(css)) return null;
+  return `${prefix}-[${css}]`;
+}
+
+function collectOctoTexts(value, out = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) collectOctoTexts(item, out);
+  } else if (value && typeof value === 'object') {
+    if (typeof value.content === 'string' && Array.isArray(value.meta?.bbox)) {
+      out.push({ text: value.content.trim(), bbox: value.meta.bbox });
+    }
+    for (const child of Object.values(value)) collectOctoTexts(child, out);
+  }
+  return out;
+}
+
+function isNearbyOctoText(content, box, octoTextsByContent) {
+  const candidates = octoTextsByContent.get(content);
+  if (!candidates?.length) return false;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  return candidates.some(([x1, y1, x2, y2]) => (
+    Math.max(Math.abs(cx - (x1 + x2) / 2), Math.abs(cy - (y1 + y2) / 2)) <= 32
+  ));
+}
+
+function findBalancedElementClose(html, openEnd, tagName) {
+  const re = new RegExp(`<\\/?${tagName}\\b[^>]*>`, 'gi');
+  re.lastIndex = openEnd;
+  let depth = 1;
+  let match;
+  while ((match = re.exec(html))) {
+    if (match[0][1] === '/') depth--;
+    else if (!/\/>$/.test(match[0])) depth++;
+    if (depth === 0) return match.index;
+  }
+  return -1;
+}
+
+function findPositionedCanvasRoot(html, canvasBox) {
+  const widthToken = tailwindPx('w', canvasBox?.width);
+  const heightToken = tailwindPx('h', canvasBox?.height);
+  if (!widthToken || !heightToken) return null;
+  const re = /<div\b[^>]*>/gi;
+  let match;
+  let best = null;
+  while ((match = re.exec(html))) {
+    const tag = match[0];
+    if (!/\bclass\s*=\s*"[^"]*"/i.test(tag)) continue;
+    const classAttr = /\bclass\s*=\s*"([^"]*)"/i.exec(tag);
+    const tokens = classAttr[1].trim().split(/\s+/);
+    if (!tokens.includes(widthToken) || !tokens.includes(heightToken)) continue;
+    if (!tokens.includes('relative') || !tokens.includes('overflow-hidden')) continue;
+    const closeStart = findBalancedElementClose(html, re.lastIndex, 'div');
+    if (closeStart < 0) continue;
+    if (!best || match.index > best.openStart) best = { openStart: match.index, closeStart };
+  }
+  return best;
+}
+
+function findUniqueClassElement(html, requiredTokens) {
+  const re = /<[a-zA-Z][\w:-]*\b[^>]*>/g;
+  const matches = [];
+  let match;
+  while ((match = re.exec(html))) {
+    const tag = match[0];
+    const classAttr = /\bclass\s*=\s*"([^"]*)"/i.exec(tag);
+    if (!classAttr) continue;
+    const tokens = classAttr[1].trim().split(/\s+/);
+    const ok = requiredTokens.every((required) => {
+      const lower = required.toLowerCase();
+      return tokens.some((token) => (
+        required.startsWith('bg-') ? token.toLowerCase() === lower : token === required
+      ));
+    });
+    if (ok) matches.push({ tagStart: match.index, tagEnd: match.index + tag.length, classAttr: classAttr[0], classValue: classAttr[1] });
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function replaceClassTokenInElement(html, element, oldToken, newToken) {
+  const nextClass = element.classValue.replace(/(^|\s)([^\s]+)(?=\s|$)/g, (part) => (
+    part.trim().toLowerCase() === oldToken.toLowerCase() && part.trim() === oldToken
+      ? part.replace(oldToken, newToken)
+      : part
+  ));
+  if (nextClass === element.classValue) return html;
+  const nextTag = element.classAttr.replace(element.classValue, nextClass);
+  const oldTag = html.slice(element.tagStart, element.tagEnd);
+  if (!oldTag.includes(element.classAttr)) return html;
+  return html.slice(0, element.tagStart) + oldTag.replace(element.classAttr, nextTag) + html.slice(element.tagEnd);
+}
+
+function missingTextOverlaySpans(dsl, octoIds, octoTextsByContent, canvasBox) {
+  const spans = [];
+  const stats = { emitted: 0, skippedDuplicate: 0, skippedInvalid: 0 };
+  walkDesignNodes(dsl, (node) => {
+    if (node.type !== 'TEXT' || octoIds.has(node.key)) return;
+    const content = typeof node.content === 'string' ? node.content : '';
+    if (!content.trim()) {
+      stats.skippedInvalid++;
+      return;
+    }
+    const box = node.box;
+    if (!box || !(box.width > 0) || !(box.height > 0)
+      || !Number.isFinite(box.x) || !Number.isFinite(box.y)) {
+      stats.skippedInvalid++;
+      return;
+    }
+    if (isNearbyOctoText(content.trim(), box, octoTextsByContent)) {
+      stats.skippedDuplicate++;
+      return;
+    }
+    const style = node.style ?? {};
+    const color = parseSolidColor(style.font_color);
+    const classes = [
+      'absolute',
+      tailwindPx('left', box.x - (canvasBox?.x ?? 0)),
+      tailwindPx('top', box.y - (canvasBox?.y ?? 0)),
+      tailwindPx('w', box.width),
+      tailwindPx('h', box.height),
+      'z-[999]',
+      'flex',
+      style.text_align_vertical === 'top' ? 'items-start' : (style.text_align_vertical === 'bottom' ? 'items-end' : 'items-center'),
+      style.text_align_horizontal === 'center' ? 'justify-center' : (style.text_align_horizontal === 'right' ? 'justify-end' : 'justify-start'),
+      color ? safeTailwindColorClass('text', color) : null,
+      tailwindPx('text', style.font_size),
+      Number.isFinite(Number(style.font_weight)) ? `font-[${Math.round(Number(style.font_weight))}]` : null,
+      tailwindPx('leading', style.line_height),
+      'whitespace-pre',
+      'pointer-events-none',
+    ].filter(Boolean);
+    spans.push(`<span class="${classes.join(' ')}">${escapeHtmlText(content)}</span>`);
+    stats.emitted++;
+  });
+  return { spans, stats };
+}
+
+function applySuppositionalTints(html, dsl, octoIds) {
+  let out = html;
+  const stats = { applied: 0, skipped: 0, reasons: {}, targets: [] };
+  const skip = (reason) => {
+    stats.skipped++;
+    stats.reasons[reason] = (stats.reasons[reason] ?? 0) + 1;
+  };
+  walkDesignNodes(dsl, (node, parent) => {
+    if (node.type !== 'SUPPOSITIONAL' || octoIds.has(node.key)) return;
+    const style = node.style ?? {};
+    const fg = parseSolidColor(style.background_color);
+    if (style.background_image || !fg || !(fg.a > 0 && fg.a < 1)) {
+      skip(style.background_image ? 'background_image' : 'not_translucent_solid');
+      return;
+    }
+    if (!parent || parent.type !== 'FRAME') {
+      skip('missing_parent_frame');
+      return;
+    }
+    const parentStyle = parent.style ?? {};
+    const bg = parseSolidColor(parentStyle.background_color);
+    if (parentStyle.background_image || !bg || bg.a !== 1) {
+      skip('parent_not_opaque_solid');
+      return;
+    }
+    const box = node.box;
+    const parentBox = parent.box;
+    if (!box || !parentBox
+      || Math.abs(box.width - parentBox.width) > 0.01
+      || Math.abs(box.height - parentBox.height) > 0.01) {
+      skip('parent_size_mismatch');
+      return;
+    }
+    const widthToken = tailwindPx('w', parentBox.width);
+    const heightToken = tailwindPx('h', parentBox.height);
+    const parentHex = colorToHex(bg);
+    const bgToken = `bg-[${parentHex}]`;
+    if (!widthToken || !heightToken) {
+      skip('invalid_size');
+      return;
+    }
+    const element = findUniqueClassElement(out, [widthToken, heightToken, bgToken]);
+    if (!element) {
+      skip('html_match_not_unique');
+      return;
+    }
+    const blendedHex = colorToHex(compositeColor(fg, bg));
+    const next = replaceClassTokenInElement(out, element, bgToken, `bg-[${blendedHex}]`);
+    if (next === out) {
+      skip('html_match_not_unique');
+      return;
+    }
+    out = next;
+    stats.applied++;
+    stats.targets.push(`${node.key}:${parent.key}:${parentHex}->${blendedHex}`);
+  });
+  return { html: out, stats };
+}
+
+export function mergeDesignOverlays(html, { dsl, octoJson }) {
+  const baseStats = {
+    textEmitted: 0,
+    textSkippedDuplicate: 0,
+    textSkippedInvalid: 0,
+    tintApplied: 0,
+    tintSkipped: 0,
+    tintReasons: {},
+    tintTargets: [],
+  };
+  if (!dsl) return { html: String(html), stats: baseStats };
+  const octoIds = collectOctoIds(octoJson);
+  let out = String(html);
+  const tinted = applySuppositionalTints(out, dsl, octoIds);
+  out = tinted.html;
+  baseStats.tintApplied = tinted.stats.applied;
+  baseStats.tintSkipped = tinted.stats.skipped;
+  baseStats.tintReasons = tinted.stats.reasons;
+  baseStats.tintTargets = tinted.stats.targets;
+  const roots = Array.isArray(dsl.content) ? dsl.content : [dsl.content];
+  const canvasBox = roots[0]?.box;
+  if (!canvasBox) {
+    baseStats.textSkippedInvalid += 1;
+    return { html: out, stats: baseStats };
+  }
+  const octoTextsByContent = new Map();
+  for (const { text, bbox } of collectOctoTexts(octoJson)) {
+    if (!Array.isArray(bbox) || bbox.length < 4) continue;
+    const list = octoTextsByContent.get(text) ?? [];
+    list.push(bbox);
+    octoTextsByContent.set(text, list);
+  }
+  const { spans, stats } = missingTextOverlaySpans(dsl, octoIds, octoTextsByContent, canvasBox);
+  baseStats.textEmitted = stats.emitted;
+  baseStats.textSkippedDuplicate = stats.skippedDuplicate;
+  baseStats.textSkippedInvalid += stats.skippedInvalid;
+  if (!spans.length) return { html: out, stats: baseStats };
+  const root = findPositionedCanvasRoot(out, canvasBox);
+  if (!root) {
+    baseStats.textEmitted = 0;
+    baseStats.textSkippedInvalid += spans.length;
+    return { html: out, stats: baseStats };
+  }
+  out = out.slice(0, root.closeStart) + spans.join('') + out.slice(root.closeStart);
+  return { html: out, stats: baseStats };
+}
+
 async function main() {
   const zipPath = resolve(process.argv[2] || DEFAULT_ZIP);
   const requestedRoots = {
@@ -2842,6 +3221,10 @@ async function main() {
       screens: 0, pngDropped: 0, pngKept: 0, svg: 0, unreferenced: 0,
       remoteDropped: 0, remoteRewritten: 0, remainingExternalUrls: 0, tracedPngHashes: new Set(),
     };
+    const overlayTotals = {
+      textEmitted: 0, textSkippedDuplicate: 0, textSkippedInvalid: 0,
+      tintApplied: 0, tintSkipped: 0, tintReasons: {}, tintTargets: [],
+    };
     const registerSharedAsset = (data, ext) => {
       let output = data;
       if (ext === 'svg') {
@@ -2863,11 +3246,11 @@ async function main() {
         output = Buffer.from(svgText, 'utf8');
       }
       const name = sharedAssetName(output, ext);
+      if (ext !== 'svg') {
+        throw new Error(`cannot vectorize raster asset: only SVG assets are allowed (${name})`);
+      }
       const fullHash = createHash('sha1').update(output).digest('hex');
       const prefix = name.split('.')[0];
-      if (ext === 'png' && !PNG_EXCEPTION_HASHES.has(prefix)) {
-        throw new Error('cannot vectorize PNG asset: not an explicit full-UI PNG exception');
-      }
       if (prefixOwner.has(prefix) && prefixOwner.get(prefix) !== fullHash) {
         throw new Error(`12-hex asset hash collision: ${name}`);
       }
@@ -2890,8 +3273,11 @@ async function main() {
       }
       const htmlRaw = readFileSync(htmlPath, 'utf8');
       const jsonRaw = readFileSync(jsonPath, 'utf8');
-      const json = JSON.parse(jsonRaw);
-      const refs = new Set([...collectHtmlRefs(htmlRaw), ...collectJsonRefs(json)]);
+      const registerSvg = (data) => registerSharedAsset(data, 'svg');
+      const htmlConverted = await vectorizeInlineRasterDataImages(htmlRaw, registerSvg);
+      const jsonConverted = await vectorizeInlineRasterDataImages(jsonRaw, registerSvg);
+      const json = JSON.parse(jsonConverted);
+      const refs = new Set([...collectHtmlRefs(htmlConverted), ...collectJsonRefs(json)]);
 
       // Candidate assets per basename: screen assets win over wrong-default assets.
       const screenAssetsDir = join(screenSrc, 'assets');
@@ -2931,47 +3317,53 @@ async function main() {
         if (index.has(base)) requestedBases.add(base);
       };
       for (const ref of refs) addRequestedBase(ref.slice('assets/'.length));
-      for (const { url } of findExternalUrls(htmlRaw, { cssComments: true, lineComments: true })) {
+      for (const { url } of findExternalUrls(htmlConverted, { cssComments: true, lineComments: true })) {
         addRequestedBase(urlBasename(url));
       }
       for (const { url } of findJsonExternalUrls(json)) addRequestedBase(urlBasename(url));
       const preparedSvgByBase = new Map();
       for (const base of requestedBases) {
         const slots = index.get(base);
-        if (!slots?.['.png'] || slots['.svg'] || !/^\d+_\d+$/.test(base)) continue;
-        const png = readCandidate(slots['.png']);
-        if (!png) continue;
-        const alias = aliasArchiveSvg({ archiveDir, pngData: png.data });
+        if (!slots || slots['.svg']) continue;
+        const rasterExt = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'].find((ext) => slots[ext]);
+        if (!rasterExt) continue;
+        const raster = readCandidate(slots[rasterExt]);
+        if (!raster) continue;
+        const alias = aliasArchiveSvg({ archiveDir, pngData: raster.data });
         const prepared = alias?.svg ? { ...alias, traced: false } : await prepareArchiveNodeSvg({
           screenSrc,
           nodeId: base,
-          pngData: png.data,
-          layoutWidth: png.width,
-          layoutHeight: png.height,
+          pngData: raster.data,
+          layoutWidth: raster.width,
+          layoutHeight: raster.height,
         });
         if (prepared.svg) {
           preparedSvgByBase.set(base, prepared);
-        } else if (!prepared.pngHash || !PNG_EXCEPTION_HASHES.has(prepared.pngHash)) {
-          throw new Error(`cannot vectorize PNG asset ${screen}/${base}.png: ${prepared.reason ?? 'unknown failure'}`);
+        } else {
+          const label = rasterExt === '.png' ? 'PNG asset' : 'raster asset';
+          throw new Error(`cannot vectorize ${label} ${screen}/${raster.filename}: ${prepared.reason ?? 'unknown failure'}`);
         }
       }
       const chooseRefAsset = (base, slots, reqExt) => {
         const png = readCandidate(slots['.png']);
+        const rasterEntry = [reqExt, '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif']
+          .filter((ext) => ext && RASTER_ASSET_EXTS.has(ext))
+          .map((ext) => slots[ext])
+          .find(Boolean);
+        const raster = readCandidate(rasterEntry);
         const existingSvg = readCandidate(slots['.svg']);
         const prepared = existingSvg ? null : preparedSvgByBase.get(base);
         const svg = existingSvg ?? (prepared?.svg ? {
           data: Buffer.from(prepared.svg, 'utf8'),
           filename: `${base}.svg`,
           priority: 2,
-          width: png?.width ?? null,
-          height: png?.height ?? null,
+          width: png?.width ?? raster?.width ?? null,
+          height: png?.height ?? raster?.height ?? null,
         } : null);
         const chosen = chooseAsset({ requestedExt: reqExt, png, svg });
-        if (chosen?.kind === 'png') {
-          const hash = createHash('sha1').update(chosen.candidate.data).digest('hex').slice(0, 12);
-          if (!PNG_EXCEPTION_HASHES.has(hash)) {
-            throw new Error(`cannot vectorize PNG asset ${screen}/${base}.png: not an explicit full-UI PNG exception`);
-          }
+        if ((!chosen || chosen.kind !== 'svg') && raster) {
+          const label = (reqExt === '.png' || slots['.png']) ? 'PNG asset' : 'raster asset';
+          throw new Error(`cannot vectorize ${label} ${screen}/${raster.filename}: raster conversion failed`);
         }
         if (chosen?.kind === 'svg' && prepared?.traced && prepared.pngHash) {
           stats.tracedPngHashes.add(prepared.pngHash);
@@ -2988,7 +3380,7 @@ async function main() {
         referencedBases.add(base);
         const slots = index.get(base) || {};
         let chosen;
-        if (reqExt && reqExt !== '.png' && reqExt !== '.svg') {
+        if (reqExt && reqExt !== '.png' && reqExt !== '.svg' && !RASTER_ASSET_EXTS.has(reqExt)) {
           const slotExt = reqExt === '.jpeg' ? '.jpg' : reqExt;
           const entry = slots[reqExt] || slots[slotExt] || (reqExt === '.jpg' ? slots['.jpeg'] : null);
           const candidate = readCandidate(entry);
@@ -3015,9 +3407,9 @@ async function main() {
       const resolveRemote = (name) => {
         if (!name || name !== basename(name) || name === '.' || name === '..') return null;
         const requestedExt = extname(name).slice(1).toLowerCase();
-        const allowedExts = new Set(['png', 'svg', 'jpg', 'jpeg', 'gif', 'webp']);
+        const allowedExts = new Set(['png', 'svg', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
         if (requestedExt && !allowedExts.has(requestedExt)) return null;
-        if (requestedExt === 'png' || requestedExt === 'svg') {
+        if (requestedExt === 'svg' || RASTER_ASSET_EXTS.has(`.${requestedExt}`)) {
           const reqExt = `.${requestedExt}`;
           const base = name.slice(0, -reqExt.length);
           const slots = index.get(base) || {};
@@ -3041,13 +3433,33 @@ async function main() {
           const ext = detectAssetExtension(data);
           if (!ext || !allowedExts.has(ext)) continue;
           if (requestedExt && requestedExt !== ext && !(requestedExt === 'jpeg' && ext === 'jpg')) continue;
-          const sharedName = registerSharedAsset(data, ext === 'jpeg' ? 'jpg' : ext);
+          if (ext !== 'svg') {
+            throw new Error(`cannot vectorize raster asset ${screen}/${name}: only SVG assets are allowed`);
+          }
+          const sharedName = registerSharedAsset(data, ext);
           return `../_shared/assets/${sharedName}`;
         }
         return null;
       };
       const htmlRemoteChanges = [];
-      let html = applyHtmlFixes(htmlRaw, {
+      let html = htmlConverted;
+      for (const [ref, target] of [...refMap.entries()].sort((a, b) => compareCodePoints(a[0], b[0]))) {
+        html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
+      }
+      const dslPath = join(screenSrc, 'dsl.json');
+      const dsl = existsSync(dslPath) ? JSON.parse(readFileSync(dslPath, 'utf8')) : null;
+      const mergedOverlays = mergeDesignOverlays(html, { dsl, octoJson: json });
+      html = mergedOverlays.html;
+      overlayTotals.textEmitted += mergedOverlays.stats.textEmitted;
+      overlayTotals.textSkippedDuplicate += mergedOverlays.stats.textSkippedDuplicate;
+      overlayTotals.textSkippedInvalid += mergedOverlays.stats.textSkippedInvalid;
+      overlayTotals.tintApplied += mergedOverlays.stats.tintApplied;
+      overlayTotals.tintSkipped += mergedOverlays.stats.tintSkipped;
+      for (const [reason, count] of Object.entries(mergedOverlays.stats.tintReasons)) {
+        overlayTotals.tintReasons[reason] = (overlayTotals.tintReasons[reason] ?? 0) + count;
+      }
+      overlayTotals.tintTargets.push(...mergedOverlays.stats.tintTargets);
+      html = applyHtmlFixes(html, {
         fonts: sharedSources.fonts,
         missingFonts,
         sharedFonts,
@@ -3063,11 +3475,9 @@ async function main() {
       }
       stats.remoteDropped += htmlRemoteChanges.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += htmlRemoteChanges.filter((c) => c.action === 'rewritten').length;
-      for (const [ref, target] of [...refMap.entries()].sort((a, b) => compareCodePoints(a[0], b[0]))) {
-        html = rewriteAssetRefs(html, ref.slice('assets/'.length), target);
-      }
       html = minifyHtmlBetweenTags(html);
-      const remoteCleanup = cleanJsonExternalUrls(json, resolveRemote);
+      const rewrittenJson = rewriteJsonSrc(json, refMap);
+      const remoteCleanup = cleanJsonExternalUrls(rewrittenJson, resolveRemote);
       for (const change of remoteCleanup.changes) {
         if (change.action === 'rewritten') {
           console.log(`Remote URL rewritten: ${screen}:${change.path} ${change.url} -> ${change.target}`);
@@ -3077,7 +3487,7 @@ async function main() {
       }
       stats.remoteDropped += remoteCleanup.changes.filter((c) => c.action === 'dropped').length;
       stats.remoteRewritten += remoteCleanup.changes.filter((c) => c.action === 'rewritten').length;
-      const cleanedJson = rewriteJsonSrc(remoteCleanup.value, refMap);
+      const cleanedJson = remoteCleanup.value;
       const jsonOut = JSON.stringify(cleanedJson);
       stats.remainingExternalUrls += findExternalUrls(html, { cssComments: true, lineComments: true }).length;
       stats.remainingExternalUrls += new Set(findJsonExternalUrls(cleanedJson).map(({ url }) => url)).size;
@@ -3154,6 +3564,13 @@ async function main() {
       + `remaining external URLs=${stats.remainingExternalUrls}, `
       + `missing fonts=${missing.length ? missing.join(',') : 'none'}`,
     );
+    console.log(
+      `Overlay summary: text emitted=${overlayTotals.textEmitted}, `
+      + `duplicate text skipped=${overlayTotals.textSkippedDuplicate}, invalid text skipped=${overlayTotals.textSkippedInvalid}, `
+      + `tints applied=${overlayTotals.tintApplied}, tints skipped=${overlayTotals.tintSkipped}, `
+      + `tint skip reasons=${JSON.stringify(overlayTotals.tintReasons)}`,
+    );
+    for (const target of overlayTotals.tintTargets) console.log(`Tint applied: ${target}`);
     if (missing.length) {
       for (const name of missing) console.log(`Gap: missing font ${name}; removed its @font-face block`);
     }
