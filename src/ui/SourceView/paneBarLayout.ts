@@ -2,7 +2,7 @@
 export interface PaneBarMeasure {
   lead: number;
   nav: number;
-  /** Right-edge workspace pick; 0 when the bar has none. */
+  /** Workspace pick after Navigate By; 0 when the bar has none. */
   pick?: number;
   /** Content box width (padding already removed). */
   available: number;

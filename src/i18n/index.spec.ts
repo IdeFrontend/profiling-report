@@ -32,7 +32,7 @@ describe('i18n', () => {
     expect(t('exportHtml', 'en')).toBe('Download HTML Report');
     expect(t('exportHtmlPreparing', 'en')).toBe('Preparing report…');
     expect(t('exportHtmlCancel', 'zh-CN')).toBe('取消');
-    // Source view labels follow the 1230 v215 design (#501/#502).
+    // Source view labels follow the 1230 v215 design (#501/#502/#508).
     expect(t('sourceFile', 'zh-CN')).toBe('来源');
     expect(t('sourceFile', 'en')).toBe('Source');
     expect(t('sourceNavigateBy', 'zh-CN')).toBe('导航方式');

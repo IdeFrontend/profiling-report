@@ -20,7 +20,7 @@ The toolbar emits user intent, not computed results. **zoom-in**, **zoom-out**, 
 
 **Zoom controls.** Toolbar buttons signal intent — the parent computes zoom around the viewport center. Visually, zoom is a **compound pill**: magnifying-glass− · slider · magnifying-glass+ (not separate square ± buttons).
 
-**Search.** Pill field with stroke magnifying-glass SVG (not unicode `⌕`). The timeline toolbar shows the localized `searchPlaceholder` (搜索 / **Search**); the Source tab and compare chrome pass the `sourceSearchPlaceholder` label (**Search** in both locales).
+**Search.** Pill field with stroke magnifying-glass SVG (not unicode `⌕`). The timeline toolbar shows the localized `searchPlaceholder` (搜索 / **Search**); the Source tab and compare chrome pass the `sourceSearchPlaceholder` label (`搜索` in zh-CN, **Search** in `en`).
 
 **打开CANNWork (R7).** A pure-icon button (`data-testid="open-cannwork-trigger"`) sits **immediately left of the search field**, first control of the timeline toolbar strip — multi-colour `cannwork-analyse` glyph (same asset as the aside's idle 分析 button), localized `openCannwork` title / `aria-label`. Clicking only emits **open-cannwork**; the parent routes the intent (cooldown, host activation). Timeline tab only: the Source tab owns its own chrome, so the button — like search and zoom — is absent there.
 

@@ -294,6 +294,44 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
 
     wrapper.unmount();
+
+    const en = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+          lines: [
+            {
+              line: 1,
+              values: { vfCall: 100 },
+              vfCallBreakdown: [
+                { metric: 'retired', value: 40, percent: 40 },
+                { metric: 'frontend_bound', value: 30, percent: 30 },
+                { metric: 'backend_vec_bound', value: 20, percent: 20 },
+                { metric: 'backend_asu_bound', value: 10, percent: 10 },
+              ],
+            },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+        locale: 'en',
+      },
+      attachTo: document.body,
+    });
+    await en.find('tr[data-line="1"] td[data-col="vfCall"]').trigger('mouseenter', {
+      clientX: 40,
+      clientY: 40,
+    });
+    const enTip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(enTip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      'Total Instructions Count: 100',
+    );
+    expect(enTip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe(
+      'Category',
+    );
+    en.unmount();
   });
 
   it('PR-SOURCE-051: a positive VFCALL total below 0.005 stays visible', async () => {

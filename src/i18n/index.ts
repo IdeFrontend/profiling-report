@@ -220,7 +220,7 @@ const messages = {
     archMetricBandwidthPerRequest: '请求带宽',
     archMetricNumberOfRequests: '请求次数',
     tabsNotSupported: '暂不支持',
-    // Source-tab labels follow the 1230 v215 design (#501/#502): chrome and
+    // Source-tab labels follow the 1230 v215 design (#501/#502/#508): chrome and
     // table headers are Chinese in zh-CN and keep their English copy in en.
     sourceFile: '来源',
     sourceSearchPlaceholder: '搜索',

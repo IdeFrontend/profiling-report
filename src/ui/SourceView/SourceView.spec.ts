@@ -254,7 +254,7 @@ describe('SourceView', () => {
   it('PR-SOURCE-004b: stall tooltip flips at the viewport edge (right pane)', async () => {
     const model = mockSourceCorrelation();
     const wrapper = mount(SourceView, { props: { model }, attachTo: document.body });
-    // Right panel (SASS) Sampling Stall is where the card used to run off-screen.
+    // Right panel (SASS) 采样停滞 is where the card used to run off-screen.
     const asmTable = wrapper.findAll('[data-testid="source-metrics"]')[1]!;
     const stallCell = asmTable.find('tr[data-line="1"] td[data-col="samplingStall"]');
     expect(stallCell.exists()).toBe(true);
@@ -1345,7 +1345,7 @@ describe('SourceView', () => {
     expect(row1.find('[data-col="assembly"]').text().length).toBeGreaterThan(0);
   });
 
-  it('PR-SOURCE-034: empty metric columns are hidden in Source and SASS; zero stays data', async () => {
+  it('PR-SOURCE-034: empty metric columns are hidden in 来源和 SASS; zero stays data', async () => {
     const base = mockSourceCorrelation();
     const sourceFile = base.files[0]!;
     const asmFile = base.assembly;
@@ -1418,7 +1418,7 @@ describe('SourceView', () => {
       ...first,
       id: 'other.cpp',
       path: 'other.cpp',
-      // No row to step through for Warp Occupancy here; Instructions still have data.
+      // No row to step through for Warp占用率 here; Instructions still have data.
       lines: first.lines.map((row) => ({
         ...row,
         values: { ...row.values, warpOccupancy: null },
@@ -2783,7 +2783,7 @@ describe('SourceView', () => {
     await wrapper.vm.$nextTick();
     expect(asmCurrent()).toBe(asmDesc[0]!.line);
 
-    // Source pane walks its Navigate By; the linked pick sets both panes to Sampling Stall.
+    // Source pane walks its Navigate By; the linked pick sets both panes to 采样停滞.
     await wrapper.find('[data-testid="source-pane-source"]').trigger('pointerdown');
     await pickNavigate(wrapper, 'source-navigate-by', 'samplingStall');
     const sourceStall = ordered(model.files[0]!, 'samplingStall', false);
