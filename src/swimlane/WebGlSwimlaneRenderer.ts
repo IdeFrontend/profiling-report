@@ -944,7 +944,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     // up to white. Both are clipped to their sub-row band (uYBounds), so a tick never touches a
     // neighbouring lane, and within a sub-row events are horizontally exclusive by the layout
     // contract. The mode is chosen per row, so a pipe (and even a row) may carry both kinds:
-    // a tick row composites source-over while its durables still emit alpha 0 (=> additive).
+    // a tick row composites source-over. Dark-plane durables in that row still emit alpha 0
+    // (additive); light-plane durables source-over while ticks keep density alpha.
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(swim.program);

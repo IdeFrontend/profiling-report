@@ -62,7 +62,7 @@ import {
   thinEventAlternateFactor,
 } from '../../src/swimlane/shaders';
 import type { SwimEvent, SwimlaneModel, SwimlaneRenderer } from '../../src/domain/types';
-import { CHROME_LIGHT } from '../../src/ui/chromeTheme';
+import { CHROME_DARK, CHROME_LIGHT, type ChromeTheme } from '../../src/ui/chromeTheme';
 
 /** Brace-match a class method so a reorder cannot yield an empty slice that vacuously passes. */
 function classMethodBody(src: string, name: string): string {
@@ -234,7 +234,7 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
     expect(lanePlaneWantsSrcOver('#363636')).toBe(false);
   });
 
-  it('PR-RENDER-072: light-plane mixed tick+durable row draws durables source-over (#496)', async () => {
+  function mixedTickDurableSwimSrcOver(chrome: ChromeTheme): number[] {
     const renderer = new WebGlSwimlaneRenderer();
     let currentProgram: unknown = null;
     let srcOver = 0;
@@ -310,7 +310,7 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
       unitQuad: unit,
     });
     renderer.resize(400, 120, 1);
-    renderer.setChrome(CHROME_LIGHT);
+    renderer.setChrome(chrome);
     renderer.setModel({
       minTime: 0,
       maxTime: 300,
@@ -333,6 +333,11 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
     });
     renderer.setView({ startTime: 0, endTime: 300, scrollY: 0 });
     renderer.render();
+    return swimSrcOver;
+  }
+
+  it('PR-RENDER-072: light-plane mixed tick+durable row draws durables source-over (#496)', async () => {
+    const swimSrcOver = mixedTickDurableSwimSrcOver(CHROME_LIGHT);
 
     // Both events share a sub-row: old code forced the durable mesh to alpha 0 (additive).
     expect(swimSrcOver.length).toBeGreaterThan(0);
@@ -348,6 +353,12 @@ describe('PR-RENDER: layout + CanvasSwimlaneRenderer', () => {
     expect(shaderSrc).toMatch(
       /float alpha = durableSrcOver > 0\.5 \? uColor\.a \* cov : uColor\.a \* tickK \* cov;/,
     );
+  });
+
+  it('PR-RENDER-072: dark-plane mixed tick+durable row keeps durables additive (#496)', () => {
+    const swimSrcOver = mixedTickDurableSwimSrcOver(CHROME_DARK);
+    expect(swimSrcOver.length).toBeGreaterThan(0);
+    expect(swimSrcOver.every((v) => v === 0)).toBe(true);
   });
   it('PR-RENDER-001: hitTest returns event under point', () => {
     const canvas = document.createElement('canvas');
