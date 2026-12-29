@@ -661,7 +661,7 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
   const titleTotal = typeof shown === 'number' ? shown : total;
   const titleValue = colId === 'vfCall' ? formatVfCallCount(titleTotal) : formatCount(titleTotal);
   const en = resolveLocale(props.locale) === 'en';
-  // Raw pointer (or cell box) - `tipStyle` adds the offset and flips at the viewport edge.
+  // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
