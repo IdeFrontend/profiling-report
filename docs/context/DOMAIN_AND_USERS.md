@@ -150,13 +150,12 @@ Definitions for newcomers. CSV field mapping: [METRICS_AND_TRACE](../formats/com
 
 | Term | Meaning |
 |------|---------|
-| **PIPE** | Hardware execution pipe (Cube, Vector, MTE, Scalar, FixP, …). **PIPE occupancy** ≈ fraction of time the pipe was busy |
+| **PIPE** | Hardware execution pipe (Cube, Vector, MTE, Scalar, FixP, …). **PIPE occupancy** ≈ fraction of time the pipe was busy. Catalog: [PIPES.md](PIPES.md) |
 | **Cube** | Matrix / cube arithmetic pipe (high FLOPS path) |
 | **Vector** | Vector arithmetic pipe |
 | **Scalar** | Scalar / control-oriented work; stalls often show here |
 | **FixP / FixPipe** | Fix-point / related pipe family in reports |
 | **MTE1 / MTE2 / MTE3** | Memory Transfer Engines — move data between on-chip buffers and memory hierarchy |
-| **FLOWCTRL** | Flow-control related lane label in some instruction Gantts |
 | **Utilization** | 0…1 (or %) busy ratio for a pipe, lane, or core aggregate |
 | **`NA`** | Missing counter in CSVs — ignore in averages; do not treat as zero |
 
