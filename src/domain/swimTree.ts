@@ -13,6 +13,32 @@ export function isComputeCategory(node: SwimThread): boolean {
   return node.categoryKey === 'compute' || node.name === '计算';
 }
 
+/** Swimlane rows kept behind the experimental-lanes flag. */
+const EXPERIMENTAL_LANE = /^(BUBBLES|SIMT|SIMD|FC|PUSHQ_DISPATCH)$|^PUSHQ_SLOT\d+$/;
+
+function pruneExperimentalLanes(threads: SwimThread[]): SwimThread[] {
+  const kept: SwimThread[] = [];
+  for (const thread of threads) {
+    if (EXPERIMENTAL_LANE.test(thread.name)) continue;
+    kept.push(
+      thread.children ? { ...thread, children: pruneExperimentalLanes(thread.children) } : thread,
+    );
+  }
+  return kept;
+}
+
+/**
+ * Drop BUBBLES, SIMT, SIMD, FC, PUSHQ_DISPATCH, and PUSHQ_SLOT swimlane rows
+ * and their descendants. PUSHQ and its queue charts stay. The adapted model
+ * keeps the hidden rows; the report hides them unless the host sets the flag.
+ */
+export function withoutExperimentalLanes(model: SwimlaneModel): SwimlaneModel {
+  return {
+    ...model,
+    processes: model.processes.map((proc) => ({ ...proc, threads: pruneExperimentalLanes(proc.threads) })),
+  };
+}
+
 function meanUtilization(nodes: SwimThread[]): number | undefined {
   const vals = nodes.map((n) => n.utilization).filter((u): u is number => u != null);
   if (vals.length === 0) return undefined;

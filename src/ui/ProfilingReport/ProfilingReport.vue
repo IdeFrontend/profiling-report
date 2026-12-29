@@ -81,6 +81,8 @@ import { resolveTimeUnitFromVisibleRange, resolveClockFreqMHz, nsPerPxForTrack }
 import {
   colorVarForLaneName,
   counterTrackSeriesColor,
+  isAicoreUnitLabel,
+  occupancyBarColor,
   setLaneColorTheme,
 } from '../../domain/laneColors';
 import { COUNTER_LANE_HEIGHT, leafRowCount } from '../../swimlane/layout';
@@ -90,6 +92,7 @@ import {
   findEventInModel,
   findThreadById,
   isFolderNode,
+  withoutExperimentalLanes,
 } from '../../domain/swimTree';
 import { t, archMetricModeLabel, resolveLocale } from '../../i18n';
 import { shortOperatorName } from '../../domain/operatorName';
@@ -200,6 +203,11 @@ const props = withDefaults(defineProps<{
    * that fills the missing source files. Absent = the workspace buttons hide.
    */
   pickSourceWorkspace?: PickSourceWorkspace;
+  /**
+   * Show emulate BUBBLES, SIMT, SIMD, FC, PUSHQ_DISPATCH, and PUSHQ_SLOT swimlane rows. Default false hides them. PUSHQ and its queue charts stay visible.
+   * The playground is the host that turns this on.
+   */
+  experimentalLanes?: boolean;
   /** Host-owned baseline list (对比基线) — the library renders and selects; the
    *  host persists (ARCHITECTURE: host persistence via props/state, no storage in
    *  the library). */
@@ -247,6 +255,7 @@ const props = withDefaults(defineProps<{
   dependencyDepth: DEFAULT_DEPENDENCY_DEPTH,
   userGuideUrl: undefined,
   allowHtmlExport: false,
+  experimentalLanes: false,
   htmlExportTemplateUrl: DEFAULT_HTML_EXPORT_TEMPLATE_URL,
   compareOnly: false,
   preferRenderer: undefined,
@@ -498,8 +507,12 @@ function applyTimelineTraceFields(adapted: AdaptedReport) {
   selectedTimelineTraceId.value = adapted.selectedTimelineTraceId ?? null;
 }
 
-/** Raw swim model for all consumers — unwrap host deep-reactive props so deps/gutter/collapse skip Proxies. */
-const swim = computed(() => toRaw(props.swimlaneModel ?? internalSwim.value));
+/** Display swim model — unwrap host deep-reactive props so deps/gutter/collapse skip Proxies. Hidden experimental lanes are dropped unless the host sets experimentalLanes. */
+const swim = computed(() => {
+  const raw = toRaw(props.swimlaneModel ?? internalSwim.value);
+  if (!raw || props.experimentalLanes) return raw;
+  return withoutExperimentalLanes(raw);
+});
 /** Pin row is only offered for a resolvable leaf lane; a summary-bar target carries its
  *  folder id, which the pin action rejects. */
 const contextMenuCanPin = computed(() => {
@@ -1066,16 +1079,20 @@ function lanesWithBars(
           lane.counterFolder = true;
           if (t.counterOverlayPersistent) lane.counterFolderPersistent = true;
           lane.color =
-            t.counterOverlayPersistent && t.counterSeries?.[0]?.colorHex
-              ? t.counterSeries[0].colorHex
-              : counterTrackSeriesColor(processName, 0, theme);
+            t.counterOverlayPersistent && isAicoreUnitLabel(t.name)
+              ? occupancyBarColor(t.name, theme)
+              : t.counterOverlayPersistent && t.counterSeries?.[0]?.colorHex
+                ? t.counterSeries[0].colorHex
+                : counterTrackSeriesColor(processName, 0, theme, t.name);
         }
       } else if (t.counter) {
         lane.counter = true;
         lane.height = COUNTER_LANE_HEIGHT;
         lane.rowCount = 1;
         const seriesIdx = seriesFolder ? idx : 0;
-        lane.color = counterTrackSeriesColor(processName, seriesIdx, theme);
+        lane.color = isAicoreUnitLabel(t.name)
+          ? occupancyBarColor(t.name, theme)
+          : counterTrackSeriesColor(processName, seriesIdx, theme, t.name);
       } else {
         lane.rowCount = leafRowCount(t);
       }

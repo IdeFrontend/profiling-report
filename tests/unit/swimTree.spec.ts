@@ -10,8 +10,9 @@ import {
   nestEmulateHardwareTree,
   unionEventIntervals,
   walkVisibleRows,
+  withoutExperimentalLanes,
 } from '../../src/domain/swimTree';
-import { MEMORY_UTIL_COUNTER_COLOR } from '../../src/domain/laneColors';
+import { MEMORY_UTIL_BYTES_COLOR } from '../../src/domain/laneColors';
 import type { SwimlaneModel, SwimThread } from '../../src/domain/types';
 import {
   contentHeightFromModel,
@@ -173,7 +174,7 @@ describe('swimTree + nested layout', () => {
       ],
     });
     const lane = layout.lanes.find((l) => l.counter);
-    expect(lane?.color).toBe(MEMORY_UTIL_COUNTER_COLOR);
+    expect(lane?.color).toBe(MEMORY_UTIL_BYTES_COLOR);
     expect(lane?.thread.counter?.points[0]?.values?.['Using Bytes (KB)']).toBe(0.05);
   });
 
@@ -391,7 +392,7 @@ describe('swimTree + nested layout', () => {
             },
             {
               id: 't-1-3',
-              name: 'Core0.Vec0/ALL',
+              name: 'Core0.Vec0/MTE3',
               events: [{ id: 'e3', name: 'op', startTime: 0, duration: 5 }],
             },
             {
@@ -715,6 +716,104 @@ describe('swimTree + nested layout', () => {
       'e5',
       'e6',
       'e7',
+    ]);
+  });
+
+  it('PR-SWIM-019: withoutExperimentalLanes drops BUBBLES, SIMT, SIMD, FC, PUSHQ_DISPATCH, and PUSHQ_SLOT rows', () => {
+    const model: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 10,
+      processes: [
+        {
+          id: 'p-0',
+          name: 'Simulator',
+          threads: [
+            {
+              id: 'unit',
+              name: 'AIV0',
+              events: [],
+              children: [
+                {
+                  id: 'scalar',
+                  name: 'SCALAR',
+                  events: [{ id: 's', name: 'op', startTime: 0, duration: 1 }],
+                },
+                {
+                  id: 'bubbles',
+                  name: 'BUBBLES',
+                  events: [{ id: 'b', name: 'BUBBLE', startTime: 0, duration: 1 }],
+                },
+                {
+                  id: 'simt',
+                  name: 'SIMT',
+                  events: [],
+                  children: [
+                    {
+                      id: 'warp',
+                      name: 'WARP00',
+                      events: [{ id: 'w', name: 'SIMT_S2R', startTime: 0, duration: 1 }],
+                    },
+                  ],
+                },
+                {
+                  id: 'simd',
+                  name: 'SIMD',
+                  events: [{ id: 'd', name: 'op', startTime: 0, duration: 1 }],
+                },
+                {
+                  id: 'fc',
+                  name: 'FC',
+                  events: [],
+                  children: [
+                    {
+                      id: 'fc-slot',
+                      name: 'FC_SLOT00',
+                      events: [{ id: 'f', name: 'JUMP', startTime: 0, duration: 1 }],
+                    },
+                  ],
+                },
+                {
+                  id: 'pushq',
+                  name: 'PUSHQ',
+                  events: [],
+                  children: [
+                    {
+                      id: 'pushq-slot',
+                      name: 'PUSHQ_SLOT00',
+                      events: [{ id: 'q', name: 'op', startTime: 0, duration: 1 }],
+                    },
+                    {
+                      id: 'pushq-issue',
+                      name: 'issue_queue_utilization',
+                      events: [],
+                    },
+                  ],
+                },
+                {
+                  id: 'pushq-dispatch',
+                  name: 'PUSHQ_DISPATCH',
+                  events: [{ id: 'd2', name: 'op', startTime: 0, duration: 1 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const hidden = withoutExperimentalLanes(model);
+    const unit = hidden.processes[0]!.threads[0]!;
+    expect(unit.children!.map((c) => c.name)).toEqual(['SCALAR', 'PUSHQ']);
+    expect(unit.children!.find((c) => c.name === 'PUSHQ')!.children!.map((c) => c.name)).toEqual([
+      'issue_queue_utilization',
+    ]);
+    expect(model.processes[0]!.threads[0]!.children!.map((c) => c.name)).toEqual([
+      'SCALAR',
+      'BUBBLES',
+      'SIMT',
+      'SIMD',
+      'FC',
+      'PUSHQ',
+      'PUSHQ_DISPATCH',
     ]);
   });
 

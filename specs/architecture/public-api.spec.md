@@ -23,6 +23,8 @@ Library public API surface consumed as `@huawei/profiling-report`. Vue is peer d
 
 **Compare-only prop.** `compareOnly` (default false) is an opt-in demo/embed surface: it omits the view tabs and starts on 源码对比 when a non-current operator exists, falling back to the single-pane 源码 view. Hosts that omit it keep the standard tab strip ([PR-ROOT-040](../../src/ui/ProfilingReport/ProfilingReport.spec.md)).
 
+**Experimental lanes.** `experimentalLanes` (default false) shows emulate **BUBBLES**, **SIMT**, **SIMD**, **FC**, **PUSHQ_DISPATCH**, and **PUSHQ_SLOT** swimlane rows. Omitted or false, the report drops those rows and their descendants. **PUSHQ** and its queue charts stay visible. The adapted model still contains the hidden rows. The playground exposes the flag and leaves it off ([UI-71](../../docs/context/decisions/UI.md), [PR-ROOT-076](../../src/ui/ProfilingReport/ProfilingReport.spec.md)).
+
 ## Dependencies
 
 [ARCHITECTURE.md](../../docs/architecture/ARCHITECTURE.md), [MSTT_INTEGRATION.md](../../docs/architecture/MSTT_INTEGRATION.md).

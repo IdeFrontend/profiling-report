@@ -4444,6 +4444,115 @@ describe('ProfilingReport scaffold', () => {
     dark.unmount();
   });
 
+  it('PR-ROOT-076: BUBBLES, SIMT/SIMD, FC, PUSHQ_DISPATCH, and PUSHQ_SLOT lanes stay hidden until experimentalLanes', async () => {
+    const swimlaneModel: SwimlaneModel = {
+      minTime: 0,
+      maxTime: 20,
+      processes: [
+        {
+          id: 'p-0',
+          name: 'Simulator',
+          threads: [
+            {
+              id: 'scalar',
+              name: 'SCALAR',
+              events: [{ id: 's', name: 'op', startTime: 0, duration: 2 }],
+            },
+            {
+              id: 'bubbles',
+              name: 'BUBBLES',
+              events: [{ id: 'b', name: 'BUBBLE', startTime: 0, duration: 2 }],
+            },
+            {
+              id: 'simt',
+              name: 'SIMT',
+              events: [],
+              children: [
+                {
+                  id: 'warp',
+                  name: 'WARP00',
+                  events: [{ id: 'w', name: 'SIMT_S2R', startTime: 0, duration: 2 }],
+                },
+              ],
+            },
+            {
+              id: 'simd',
+              name: 'SIMD',
+              events: [{ id: 'd', name: 'op', startTime: 0, duration: 2 }],
+            },
+            {
+              id: 'fc',
+              name: 'FC',
+              events: [],
+              children: [
+                {
+                  id: 'fc-slot',
+                  name: 'FC_SLOT00',
+                  events: [{ id: 'f', name: 'JUMP', startTime: 0, duration: 2 }],
+                },
+              ],
+            },
+            {
+              id: 'pushq',
+              name: 'PUSHQ',
+              events: [],
+              children: [
+                {
+                  id: 'pushq-slot',
+                  name: 'PUSHQ_SLOT00',
+                  events: [{ id: 'q', name: 'op', startTime: 0, duration: 2 }],
+                },
+                {
+                  id: 'pushq-issue',
+                  name: 'issue_queue_utilization',
+                  events: [],
+                },
+              ],
+            },
+            {
+              id: 'pushq-dispatch',
+              name: 'PUSHQ_DISPATCH',
+              events: [{ id: 'd2', name: 'op', startTime: 0, duration: 2 }],
+            },
+          ],
+        },
+      ],
+    };
+    const hidden = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: { swimlaneModel, reportModel: emptyReportViewModel() },
+    });
+    await nextTick();
+    expect(hidden.find('[data-testid="gutter-lane-scalar"]').exists()).toBe(true);
+    expect(hidden.find('[data-testid="gutter-lane-bubbles"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-folder-simt"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-lane-simd"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-folder-fc"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-lane-fc-slot"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-folder-pushq"]').exists()).toBe(true);
+    expect(hidden.find('[data-testid="gutter-lane-pushq-slot"]').exists()).toBe(false);
+    expect(hidden.find('[data-testid="gutter-lane-pushq-issue"]').exists()).toBe(true);
+    expect(hidden.find('[data-testid="gutter-lane-pushq-dispatch"]').exists()).toBe(false);
+    hidden.unmount();
+
+    const shown = mount(ProfilingReport, {
+      attachTo: document.body,
+      props: {
+        swimlaneModel,
+        reportModel: emptyReportViewModel(),
+        experimentalLanes: true,
+      },
+    });
+    await nextTick();
+    expect(shown.find('[data-testid="gutter-lane-bubbles"]').exists()).toBe(true);
+    expect(shown.find('[data-testid="gutter-folder-simt"]').exists()).toBe(true);
+    expect(shown.find('[data-testid="gutter-lane-simd"]').exists()).toBe(true);
+    expect(shown.find('[data-testid="gutter-folder-fc"]').exists()).toBe(true);
+    expect(shown.find('[data-testid="gutter-lane-pushq-slot"]').exists()).toBe(true);
+    expect(shown.find('[data-testid="gutter-lane-pushq-dispatch"]').exists()).toBe(true);
+    shown.unmount();
+  });
+
   it('PR-ROOT-024: export Cancel hover uses text ink, not toolbar icon blue', async () => {
     const src = (await import('./ProfilingReport.vue?raw')).default as string;
     expect(src).toMatch(

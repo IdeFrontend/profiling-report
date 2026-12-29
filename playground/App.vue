@@ -68,6 +68,7 @@ type FileFixtureKind = keyof typeof FILE_FIXTURES;
 type FixtureKind = FileFixtureKind | 'stress' | 'deps';
 type PreferRenderer = 'auto' | 'webgl' | 'canvas';
 
+const experimentalLanes = ref(false);
 const status = ref('loading');
 const source = shallowRef<ArrayBuffer | undefined>(undefined);
 const stressModel = shallowRef<SwimlaneModel | null>(null);
@@ -471,6 +472,16 @@ function onOpenUserGuide(url: string) {
             Light
           </button>
         </span>
+        <button
+          type="button"
+          class="playground__locale-btn"
+          :class="{ 'playground__locale-btn--active': experimentalLanes }"
+          data-testid="experimental-lanes"
+          :aria-pressed="experimentalLanes"
+          @click="experimentalLanes = !experimentalLanes"
+        >
+          Experimental lanes
+        </button>
         <a
           href="#"
           data-testid="open-file"
@@ -519,6 +530,7 @@ function onOpenUserGuide(url: string) {
         :locale="locale"
         :theme="theme"
         :allow-html-export="true"
+        :experimental-lanes="experimentalLanes"
         :baselines="viewerBaselines"
         :baseline-rows="baselineRows"
         :pick-baseline-file="pickBaselineFile"
@@ -539,6 +551,7 @@ function onOpenUserGuide(url: string) {
         :capabilities="hostPack.capabilities"
         :source="hostPack.source"
         :allow-html-export="true"
+        :experimental-lanes="experimentalLanes"
         :report-meta="reportMeta"
         :prefer-renderer="preferRenderer"
         :locale="locale"

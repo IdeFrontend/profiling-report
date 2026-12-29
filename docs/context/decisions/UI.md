@@ -237,7 +237,7 @@ Format and statuses: [README.md](README.md).
 
 ## UI-66
 
-- **Resolved:** 2026-12-03 (updated 2026-12-23, first-core expand)
+- **Resolved:** 2026-12-03 (updated 2026-12-23, first-core expand; 2026-12-28 v215 AIV legend)
 - **Was:** Product chat lock for [#180](https://github.com/IdeFrontend/profiling-report/issues/180) (no prior open-question row; guide §3 “UI not available yet”)
 - **Question:** What chrome does emulate AICore Utilization use when there is no dedicated mockup?
 - **Decision:**
@@ -245,9 +245,9 @@ Format and statuses: [README.md](README.md).
   2. **CoreN lane:** one lane, up to three thin colored horizontal bars — one per present sub-core **AIC** / **AIV0** / **AIV1**. Each bar marks that core’s occupancy `TickStart`→`TickEnd` (or JSON `ts`/`dur`). Bar height is **not** coverage %. Skip a bar when that `(CoreId, CoreType)` has no usable rows. The bars stay on the Core row while the folder is expanded.
   3. **Expanded CoreN:** children remain the unit folders / pipes below the Core row. Occupancy bars stay on the Core row.
   4. **Tooltip:** hovering a `CoreN` lane lists the sub-cores present at the cursor time, each with a swatch matching its bar color. The tip title is the Core name (`CoreN`). The tip stays visible when the pointer misses every bar, as long as that tick has at least one occupancy bar; then no bar lifts and no tip row is bold. Hovering a painted bar lifts that bar and bolds the matching tip row (CounterTrack multi-series parity). Leaving the bar clears that lift. The tip hides only when the tick has no occupancy bar. Leaving the Core lane, including onto a CounterTrack lane, also clears the lift. The tip has **no** Sample Time row. JSON `args.utilization` (or CSV-derived coverage) may appear on those rows. Bars are not selected or magnetized.
-  5. **Colors:** AIC = SOL Cube `#3f64ae`; AIV0 and AIV1 share SOL Vector `#007566`. Tooltip swatches match the bars.
+  5. **Colors:** 1230 `ColorLegend_AIV0_AIV1_AIC` (v215). Dark: AIV0 `#1A743E`, AIV1 `#586E0F`, AIC `#007185`. Light: AIV0 `#83D998`, AIV1 `#B7D16A`, AIC `#80D2E9`. Tooltip swatches match the bars.
   6. **Default collapse:** expand the first core and all of its descendants. Collapse every later core on that card. A collapsed later core still shows that core’s occupancy bars.
-  7. **Hide** occupancy chrome when data is absent ([DATA-30](./DATA.md)). If the hardware nest is a no-op, a fallback Core → unit tree still carries the bars. Sketch gap is acknowledged; this decision + [aicore-utilization](../../views/aicore-utilization.md) are the UI SSOT until a mockup lands.
+  7. **Hide** occupancy chrome when data is absent ([DATA-30](./DATA.md)). If the hardware nest is a no-op, a fallback Core → unit tree still carries the bars. Bar colors follow the v215 AIV legend. Other occupancy chrome stays this decision + [aicore-utilization](../../views/aicore-utilization.md) until a full mockup lands.
 - **Specs:** [aicore-utilization](../../views/aicore-utilization.md), [timeline](../../views/timeline.md), [DATA-60](./DATA.md), [FEATURE_MATRIX](../../ui/FEATURE_MATRIX.md), [utilization](../../../specs/core/utilization.spec.md)
 - **Source:** Product 2026-12-03 — restore UI from [#180](https://github.com/IdeFrontend/profiling-report/issues/180) comments (kirillp).
 
@@ -270,13 +270,13 @@ Format and statuses: [README.md](README.md).
 
 ## UI-68
 
-- **Resolved:** 2026-12-08 (revised 2026-12-09 — CounterTrack surface; 2026-12-23 first-core expand)
+- **Resolved:** 2026-12-08 (revised 2026-12-09 — CounterTrack surface; 2026-12-23 first-core expand; 2026-12-28 v215 AIV legend)
 - **Was:** Product direction on [#181](https://github.com/IdeFrontend/profiling-report/issues/181) Sub-Core Utilization (no prior open-question row)
 - **Question:** How should Sub-Core Utilization look relative to PIPE occupancy and CounterTracks?
 - **Decision:**
   1. **Surface:** **AIC / AIV0 / AIV1** unit folders on the emulate hardware tree. No sibling **Sub-Core utilization** Card. Step-after CounterTrack paint, same path as Trace util CounterTracks ([UI-61](./UI.md)) — not variable-height interval bars, not the PIPE occupancy aside.
   2. **Lanes:** one CounterTrack per `(CoreId, AIC|AIV0|AIV1)` when [`UnitUtilization.csv`](../../formats/emulate/UnitUtilization.csv.md) adapts ([DATA-63](./DATA.md)). The chart stays on the unit folder row while that folder is expanded; pipe/slot children remain visible below. Unit folders under the first core start expanded. Unit folders under a later core stay default-collapsed, so those charts are visible when that core is expanded.
-  3. **Y scale:** Fixed **`yMax` 100**; sample `v` is util %. Color matches the occupancy bars: AIC = SOL Cube, AIV0 and AIV1 = SOL Vector ([UI-66](./UI.md)).
+  3. **Y scale:** Fixed **`yMax` 100**; sample `v` is util %. Color matches the occupancy bars: distinct AIV0, AIV1, and AIC hues from the v215 legend ([UI-66](./UI.md)).
   4. **Tips / markers:** Shared CounterHoverTip + dual markers (UI-61). Tip title is the unit name (`AIC` / `AIV0` / `AIV1`). The util row label is `Utilization`; the value keeps `%`. Sample Time stays on this tip.
   5. **Not** Trace X → `SwimEvent.utilization` / variable-height instruction bars (that #359 path is withdrawn).
   6. **Not** `mergeCounterTracksFromTrace` / overview: UnitUtilization is adapter-built CounterTrack chrome, not a Trace `ph:C` merge. If the hardware nest is a no-op, a fallback Core → unit-chart tree still renders.
@@ -306,7 +306,7 @@ Format and statuses: [README.md](README.md).
 
 ## UI-61
 
-- **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers)
+- **Resolved:** 2026-11-17 (revised 2026-11-23 — Chrome hierarchy, multi-series folders, white dual markers; 2026-12-28 ColorLegend chart hues)
 - **Was:** Product chat lock for Trace util CounterTracks ([#208](https://github.com/IdeFrontend/profiling-report/issues/208) / [#209](https://github.com/IdeFrontend/profiling-report/issues/209) / [#206](https://github.com/IdeFrontend/profiling-report/issues/206))
 - **Question:** How should swim CounterTrack lanes look and behave relative to Chrome CounterTrack / OverviewCharts / #181?
 - **Decision:**
@@ -317,7 +317,7 @@ Format and statuses: [README.md](README.md).
   5. **Multi-series:** Collapsed folder paints all series overlaid (shared Y); expand → chevron-only folder + one child chart per arg (overlay gone). Multi folders **default-collapsed**.
   6. **LOD:** draw the **full** step path first; Chrome `skipDistance` only if zoom-out janks later.
   7. **Distinct from #181:** Trace `ph:C` CounterTracks here; Sub-Core UnitUtilization is a separate adapter-built CounterTrack Card ([UI-68](./UI.md)).
-  8. **Color:** `colorForCounterProcess(process_name)` base; multi-series siblings get L-lifted variants (`counterSeriesColor`). Memory util → SOL Memory `#7456a7`; PUSHQ → vector; unit util → scalar; MTE/CUBE/FIXP queues → durable-pipe hues; else `colorForThread`. Nested emulate memory charts keep that series `colorHex` (the Simulator root is not a counter process). No Trace `cname`.
+  8. **Color:** `colorForCounterProcess(process_name)` base. 1230 `ColorLegend` hues, theme-invariant: Unit_Utilization `#7B54A4`; PUSHQ Issue_Queue `#935800`; PUSHQ exec_queue `#586E0F`; memory Utilization (%) `#0A6AA7`; memory Using Bytes `#00755F`. Other multi-series siblings still get L-lifted variants (`counterSeriesColor`). MTE/CUBE/FIXP queues → durable-pipe hues; else `colorForThread`. Nested emulate memory charts keep that series `colorHex` (the Simulator root is not a counter process). No Trace `cname`. Speed of Light memory fill stays `#7456a7`.
   9. **Hover tip / markers:** Shared tip (Time + arg rows). A `Utilization (%)` arg displays as `Utilization`; the value keeps `%`. A hoisted memory pipe chart tip is titled `{pipe} Memory`. Markers: **white empty outline** at step-after sample (**8px** / **10px** active, ring **1.5** / **2**) + **opaque series-colored** hold disc that fits the outline’s inner hole (white 1px outer ring, no black halo) at pointer x / same `v` + **white** hold link between outer edges. **Collapsed** multi-series: markers on every series, tip row for the nearest/hovered series bold + color swatch (OverviewCharts parity). **Expanded**: markers + tip only for the hovered child leaf (no sibling multi-hover). Recompute on zoom/view change. OverviewCharts uses the same dual-marker chrome. Clear when leaving the lane or when an interval `EventTooltip` wins.
   10. **Lane height:** CounterTrack leaves and **collapsed** counter folders use **`COUNTER_LANE_HEIGHT` = 26px**; expanded counter folders and interval lanes stay **`LANE_HEIGHT` = 22px**.
 - **Specs:** [timeline](../../views/timeline.md), [swimlane-model](../../../specs/core/swimlane-model.spec.md), [adapt-emulate](../../../specs/core/adapt-emulate.spec.md), [DATA-57](./DATA.md), [OverviewCharts.spec.md](../../../src/ui/TimelineView/OverviewCharts/OverviewCharts.spec.md) (Sampling-only)
@@ -427,6 +427,7 @@ Format and statuses: [README.md](README.md).
 - **Amendment (2026-12-16, card count):** `groupN` is not a physical Card. One-device packs (`npu count: 1`) nest all such pids under **Card0**; cores are `Core{N}_{M}`.
 - **Amendment (2026-12-22):** emulate memory pipes contain only the `memory_utilization` track, so that extra folder is omitted and the chart paints on the pipe row.
 - **Amendment (2026-12-23):** unsuffixed NPUSim SIMT warp and bubble process names nest under the core stamped from the native tracing-report filename ([#467](https://github.com/IdeFrontend/profiling-report/issues/467) / [#468](https://github.com/IdeFrontend/profiling-report/issues/468)).
+- **Amendment (2026-12-29):** the report hides **BUBBLES**, **SIMT**, **SIMD**, **FC**, **PUSHQ_DISPATCH**, and **PUSHQ_SLOT** swimlane rows and their descendants unless the host sets **experimentalLanes**. **PUSHQ** and its issue/exec queue charts stay visible. The adapted model still nests the hidden lanes. The playground is the host that exposes the flag, and it starts off. PIPE occupancy bars for SIMD and SIMT stay visible.
 
 ---
 
