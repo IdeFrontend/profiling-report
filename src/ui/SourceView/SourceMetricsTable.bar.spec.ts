@@ -85,7 +85,16 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(computeTip!.getAttribute('data-tip-variant')).toBe('compute');
     expect(computeTip!.classList.contains('pr-src-metrics__tip--simd')).toBe(false);
     expect(computeTip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe(
-      'Value',
+      '值',
+    );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      '总样本数：40',
+    );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe(
+      '度量',
+    );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe(
+      '百分比',
     );
     expect(computeTip!.querySelectorAll('.pr-src-metrics__tip-swatch')).toHaveLength(0);
     await hot.find('td[data-col="samplingStall"]').trigger('mouseleave');
@@ -268,10 +277,11 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     const tip = document.querySelector('[data-testid="stall-tooltip"]');
     expect(tip?.getAttribute('data-tip-variant')).toBe('vf');
     expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
-      'Total Instructions Count: 100',
+      '总指令数：100',
     );
-    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('Category');
-    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('类别');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('数量');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe('百分比');
     const swatches = tip?.querySelectorAll('.pr-src-metrics__tip-swatch') ?? [];
     expect(swatches).toHaveLength(4);
     expect((swatches[0] as HTMLElement).getAttribute('style') ?? '').toMatch(/#7D6300/i);
@@ -283,6 +293,44 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
 
     wrapper.unmount();
+
+    const en = mount(SourceMetricsTable, {
+      props: {
+        file: file({
+          metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+          lines: [
+            {
+              line: 1,
+              values: { vfCall: 100 },
+              vfCallBreakdown: [
+                { metric: 'retired', value: 40, percent: 40 },
+                { metric: 'frontend_bound', value: 30, percent: 30 },
+                { metric: 'backend_vec_bound', value: 20, percent: 20 },
+                { metric: 'backend_asu_bound', value: 10, percent: 10 },
+              ],
+            },
+          ],
+        }),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+        locale: 'en',
+      },
+      attachTo: document.body,
+    });
+    await en.find('tr[data-line="1"] td[data-col="vfCall"]').trigger('mouseenter', {
+      clientX: 40,
+      clientY: 40,
+    });
+    const enTip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(enTip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      'Total Instructions Count: 100',
+    );
+    expect(enTip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe(
+      'Category',
+    );
+    en.unmount();
   });
 
   it('PR-SOURCE-051: a positive VFCALL total below 0.005 stays visible', async () => {
@@ -317,7 +365,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
     const tip = document.querySelector('[data-testid="stall-tooltip"]');
     expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
-      'Total Instructions Count: 0.00078',
+      '总指令数：0.00078',
     );
     const counts = [...(tip?.querySelectorAll('.pr-src-metrics__tip-value') ?? [])].map(
       (el) => el.textContent?.trim(),
@@ -434,5 +482,54 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-bar"]').exists()).toBe(false);
 
     wrapper.unmount();
+  });
+
+  it('PR-SOURCE-053: compute stall tooltip localizes in zh-CN and stays English in en', async () => {
+    const zh = mount(SourceMetricsTable, {
+      props: {
+        file: file(),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+      },
+      attachTo: document.body,
+    });
+    await zh.find('tr[data-line="1"] td[data-col="samplingStall"]').trigger('mouseenter', {
+      clientX: 40,
+      clientY: 40,
+    });
+    const zhTip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(zhTip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe('总样本数：40');
+    expect(zhTip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('度量');
+    expect(zhTip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('值');
+    expect(zhTip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe('百分比');
+    zh.unmount();
+
+    const en = mount(SourceMetricsTable, {
+      props: {
+        file: file(),
+        currentLine: null,
+        rowHeightCss: 18,
+        showHeader: true,
+        showLineNumbers: true,
+        locale: 'en',
+      },
+      attachTo: document.body,
+    });
+    await en.find('tr[data-line="1"] td[data-col="samplingStall"]').trigger('mouseenter', {
+      clientX: 40,
+      clientY: 40,
+    });
+    const enTip = document.querySelector('[data-testid="stall-tooltip"]');
+    expect(enTip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
+      'Total Sample Count: 40',
+    );
+    expect(enTip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('Metric');
+    expect(enTip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Value');
+    expect(enTip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe(
+      'Percentage',
+    );
+    en.unmount();
   });
 });

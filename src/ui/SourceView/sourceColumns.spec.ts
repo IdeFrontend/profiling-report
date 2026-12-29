@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceFileModel } from '../../domain/types';
-import { columnHasData, visibleMetricsColumns } from './sourceColumns';
+import { columnHasData, sourceColumnLabel, visibleMetricsColumns } from './sourceColumns';
 
 function fileWith(values: Record<string, (number | string | null)[]>): SourceFileModel {
   const ids = Object.keys(values);
@@ -37,5 +37,20 @@ describe('visibleMetricsColumns', () => {
   it('PR-SOURCE-034b: a file with no rows hides every metric column', () => {
     const file = fileWith({ numeric: [], text: [] });
     expect(visibleMetricsColumns(file)).toEqual([]);
+  });
+
+  it('PR-SOURCE-052: localizes v215 metric headers and Navigate By labels', () => {
+    expect(sourceColumnLabel({ id: 'instructionsExecuted', label: 'Instructions Executed' }, 'zh-CN')).toBe(
+      '指令执行',
+    );
+    expect(
+      sourceColumnLabel({ id: 'instructionsExecuted', label: 'Instructions Executed' }, 'zh-CN', true),
+    ).toBe('指令已执行');
+    expect(sourceColumnLabel({ id: 'samplingStall', label: 'Sampling Stall' }, 'zh-CN')).toBe('采样停滞');
+    expect(sourceColumnLabel({ id: 'warpOccupancy', label: 'Warp Occupancy' }, 'zh-CN')).toBe('Warp占用率');
+    expect(sourceColumnLabel({ id: 'vfCall', label: 'VFCALL' }, 'zh-CN')).toBe('VFCALL');
+    expect(sourceColumnLabel({ id: 'instructionsExecuted', label: 'Instructions Executed' }, 'en')).toBe(
+      'Instructions Executed',
+    );
   });
 });

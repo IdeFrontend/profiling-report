@@ -12,7 +12,7 @@ describe('i18n', () => {
   it('resolves chrome strings for both locales', () => {
     expect(t('searchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('searchPlaceholder', 'en')).toBe('Search');
-    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('sourceSearchPlaceholder', 'en')).toBe('Search');
     expect(t('sourceDiffEnter', 'zh-CN')).toBe('源码对比');
     expect(t('sourceDiffEnter', 'en')).toBe('Compare source');
@@ -32,8 +32,14 @@ describe('i18n', () => {
     expect(t('exportHtml', 'en')).toBe('Download HTML Report');
     expect(t('exportHtmlPreparing', 'en')).toBe('Preparing report…');
     expect(t('exportHtmlCancel', 'zh-CN')).toBe('取消');
-    // Source sketch chrome stays English; icon-button tooltips localize.
-    expect(t('sourceFile', 'zh-CN')).toBe('Source');
+    // Source tab chrome follows 1230 v215; `en` keeps the English copy.
+    expect(t('sourceFile', 'zh-CN')).toBe('来源');
+    expect(t('sourceFile', 'en')).toBe('Source');
+    expect(t('sourceNavigateBy', 'zh-CN')).toBe('导航方式');
+    expect(t('sourceViewCaption', 'zh-CN')).toBe('视图');
+    expect(t('sourceViewBoth', 'zh-CN')).toBe('来源和 SASS');
+    expect(t('sourceTipTotalCount', 'zh-CN')).toBe('总指令数：');
+    expect(t('sourceTipCategory', 'zh-CN')).toBe('类别');
     expect(t('sourceFindNext', 'zh-CN')).toBe('跳到对应指标列中下一个有数据的行。');
     expect(t('sourceFindNext', 'en')).toBe(
       'Navigate to the next row with data in the corresponding metric column.',

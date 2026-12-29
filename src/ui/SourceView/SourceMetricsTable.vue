@@ -5,11 +5,11 @@ import type {
   SourceLineMetrics,
   SourceStallBreakdown,
 } from '../../domain/types';
-import { t } from '../../i18n';
+import { resolveLocale, t } from '../../i18n';
 import { asmRuns, type AsmRun } from './asmHighlight';
 import { SOURCE_TAB_MONO_FAMILY } from './sourceFonts';
 import { sparseLayout } from './sourceDocument';
-import { visibleMetricsColumns } from './sourceColumns';
+import { sourceColumnLabel, visibleMetricsColumns } from './sourceColumns';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -660,14 +660,18 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
   const shown = row?.values[colId];
   const titleTotal = typeof shown === 'number' ? shown : total;
   const titleValue = colId === 'vfCall' ? formatVfCallCount(titleTotal) : formatCount(titleTotal);
+  const en = resolveLocale(props.locale) === 'en';
+  const sampleGap = en ? ' ' : '';
   // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
     title:
       variant === 'vf'
-        ? `Total Instructions Count: ${titleValue}`
-        : `Total Sample Count: ${total}`,
+        ? `${t('sourceTipTotalCount', props.locale)}${sampleGap}${titleValue}`
+        : variant === 'compute'
+          ? `${t('sourceTipTotalSample', props.locale)}${sampleGap}${total}`
+          : `Total Sample Count: ${total}`,
     ...(variant === 'vf' ? { titleValue } : {}),
     variant,
     rows: parts.map((r, i) => ({
@@ -791,7 +795,7 @@ const styleVars = computed(() => {
             <th
               v-for="col in columns"
               :key="col.id"
-              :title="col.label"
+              :title="sourceColumnLabel(col, locale)"
               :class="[
                 {
                   'pr-src-metrics__left': isTextCol(col),
@@ -800,7 +804,7 @@ const styleVars = computed(() => {
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
               ]"
             >
-              <span class="pr-src-metrics__th-label">{{ col.label }}</span>
+              <span class="pr-src-metrics__th-label">{{ sourceColumnLabel(col, locale) }}</span>
               <span
                 v-if="sourceColCanResize(widthKeys, col.id)"
                 class="pr-src-metrics__col-resize"
@@ -993,8 +997,8 @@ const styleVars = computed(() => {
       >
         <div class="pr-src-metrics__tip-title">
           <template v-if="tip.variant === 'vf'">
-            <span class="pr-src-metrics__tip-title-label">Total Instructions Count:</span>
-            <span>{{ ' ' }}{{ tip.titleValue }}</span>
+            <span class="pr-src-metrics__tip-title-label">{{ t('sourceTipTotalCount', locale) }}</span>
+            <span>{{ resolveLocale(locale) === 'en' ? ' ' : '' }}{{ tip.titleValue }}</span>
           </template>
           <template v-else>
             {{ tip.title }}
@@ -1004,13 +1008,25 @@ const styleVars = computed(() => {
           <thead>
             <tr>
               <th class="pr-src-metrics__tip-th-metric">
-                {{ tip.variant === 'vf' ? 'Category' : 'Metric' }}
+                {{
+                  tip.variant === 'vf'
+                    ? t('sourceTipCategory', locale)
+                    : tip.variant === 'compute'
+                      ? t('sourceTipMetric', locale)
+                      : 'Metric'
+                }}
               </th>
               <th class="pr-src-metrics__tip-th-value">
-                {{ tip.variant === 'compute' ? 'Value' : 'Count' }}
+                {{
+                  tip.variant === 'compute'
+                    ? t('sourceTipValue', locale)
+                    : tip.variant === 'vf'
+                      ? t('sourceTipCount', locale)
+                      : 'Count'
+                }}
               </th>
               <th class="pr-src-metrics__tip-th-pct">
-                Percentage
+                {{ tip.variant === 'simd' ? 'Percentage' : t('sourceTipPercentage', locale) }}
               </th>
             </tr>
           </thead>

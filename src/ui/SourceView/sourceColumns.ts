@@ -1,4 +1,30 @@
 import type { SourceFileModel, SourceMetricsColumn } from '../../domain/types';
+import { t, type MessageKey } from '../../i18n';
+
+const SOURCE_COLUMN_LABEL_KEYS: Record<string, MessageKey> = {
+  address: 'sourceColumnAddress',
+  assembly: 'sourceColumnAssembly',
+  instructionsExecuted: 'sourceColumnInstructionsExecuted',
+  executionCount: 'sourceColumnInstructionsExecuted',
+  samplingStall: 'sourceColumnSamplingStall',
+  warpOccupancy: 'sourceColumnWarpOccupancy',
+};
+
+const SOURCE_NAV_LABEL_KEYS: Record<string, MessageKey> = {
+  instructionsExecuted: 'sourceNavInstructionsExecuted',
+  executionCount: 'sourceNavInstructionsExecuted',
+};
+
+/** Localized Source/SASS header or Navigate By label (1230 v215). */
+export function sourceColumnLabel(
+  column: Pick<SourceMetricsColumn, 'id' | 'label'>,
+  locale?: string,
+  forNavigate = false,
+): string {
+  const key = (forNavigate ? SOURCE_NAV_LABEL_KEYS[column.id] : undefined)
+    ?? SOURCE_COLUMN_LABEL_KEYS[column.id];
+  return key ? t(key, locale) : column.label;
+}
 
 /**
  * True when at least one row reports a value for this column. A recorded
