@@ -759,6 +759,17 @@ describe('ReportToolbar', () => {
     wrapper.unmount();
   });
 
+  it('PR-TOOLBAR-045: toolbar has no 3D heatmap entry; export sits before user-guide', async () => {
+    const wrapper = mount(ReportToolbar, {
+      props: { ...defaultProps, htmlExportAvailable: true },
+    });
+    const actions = wrapper.findAll('[data-toolbar-clip]');
+    expect(actions[actions.length - 1].attributes('data-testid')).toBe('open-user-guide');
+    expect(actions[actions.length - 2].attributes('data-testid')).toBe('export-html');
+    expect(wrapper.find('[data-testid="open-heatmap"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('PR-TOOLBAR-032: baselines control sits after the aside toggle and before export/user-guide', () => {
     const wrapper = mount(ReportToolbar, {
       props: {

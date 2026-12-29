@@ -31,6 +31,7 @@ import {
 import { mergeOccupancyBands } from './legendOccupancy';
 import { paintHeatLattice } from './paintHeatLattice';
 import { heatFill, heatLegendGradient, type HeatTheme } from './heatColors';
+import ScultaHeatmapScene from './ScultaHeatmapScene.vue';
 
 /**
  * biprof §11.2.3.2 Memory Utilization Heatmap panel — the right column of the topology 全屏
@@ -112,12 +113,22 @@ const props = withDefaults(
     /** Unit the host has selected — the tab to show and highlight (mirrors the diagram). */
     selectedUnit?: MemoryHeatmapUnitId | null;
     locale?: string;
+    renderer?: 'lattice' | 'columns';
+    /** Host enables the 3D entry in the 2D panel header. */
+    heatmap3dAvailable?: boolean;
   }>(),
-  { model: null, selectedUnit: null, locale: undefined },
+  {
+    model: null,
+    selectedUnit: null,
+    locale: undefined,
+    renderer: 'lattice',
+    heatmap3dAvailable: false,
+  },
 );
 
 const emit = defineEmits<{
   'select-unit': [unit: MemoryHeatmapUnitId];
+  'open-heatmap': [];
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -750,6 +761,7 @@ function flushLegendBrushFromClientX(clientX: number) {
 }
 
 function onLegendPointerMove(e: PointerEvent) {
+  if (props.renderer === 'columns') return;
   pendingLegendClientX = e.clientX;
   // Enter synchronously so veil/occ fades start on the same event.
   if (legendBrush.value == null) {
@@ -764,6 +776,7 @@ function onLegendPointerMove(e: PointerEvent) {
 }
 
 function clearLegendBrush() {
+  if (props.renderer === 'columns') return;
   // Keep track width so occupancy bands stay mounted while opacity fades out.
   pendingLegendClientX = null;
   if (legendBrushMoveRaf) {
@@ -795,9 +808,11 @@ watch(gridEl, (el) => {
   if (el) void nextTick(() => redrawHeatCanvases());
 });
 
+const legendInactive = computed(() => props.renderer === 'columns');
+
 /** Occupancy bands stay mounted after leave so opacity can fade out. */
 const legendOccupancyBands = computed(() => {
-  if (legendTrackWidthPx.value <= 0) return [];
+  if (props.renderer === 'columns' || legendTrackWidthPx.value <= 0) return [];
   const blocks = activeView.value?.blocks ?? [];
   return mergeOccupancyBands(
     blocks.map((b) => b.intensity),
@@ -854,27 +869,60 @@ watch(
     role="region"
     :aria-label="t('memoryAnalysis', locale)"
   >
-    <div
-      ref="tabsEl"
-      class="pr-heat__tabs"
-      role="tablist"
-      data-testid="heat-tabs"
-      @keydown="onTabsKeydown"
-    >
-      <button
-        v-for="id in TABS"
-        :id="`heat-tab-${id}`"
-        :key="id"
-        type="button"
-        role="tab"
-        class="pr-heat__tab"
-        :class="{ 'pr-heat__tab--active': id === selectedUnit }"
-        :data-testid="`heat-tab-${id}`"
-        :aria-selected="id === selectedUnit"
-        :tabindex="id === (selectedUnit ?? TABS[0]) ? 0 : -1"
-        @click="emit('select-unit', id)"
+    <div class="pr-heat__header">
+      <div
+        ref="tabsEl"
+        class="pr-heat__tabs"
+        role="tablist"
+        data-testid="heat-tabs"
+        @keydown="onTabsKeydown"
       >
-        {{ unitLabel(id) }}
+        <button
+          v-for="id in TABS"
+          :id="`heat-tab-${id}`"
+          :key="id"
+          type="button"
+          role="tab"
+          class="pr-heat__tab"
+          :class="{ 'pr-heat__tab--active': id === selectedUnit }"
+          :data-testid="`heat-tab-${id}`"
+          :aria-selected="id === selectedUnit"
+          :tabindex="id === (selectedUnit ?? TABS[0]) ? 0 : -1"
+          @click="emit('select-unit', id)"
+        >
+          {{ unitLabel(id) }}
+        </button>
+      </div>
+      <button
+        v-if="renderer !== 'columns' && heatmap3dAvailable"
+        type="button"
+        class="pr-heat__heatmap3d"
+        data-testid="open-heatmap"
+        :aria-label="t('memoryHeatmap3d', locale)"
+        :title="t('memoryHeatmap3d', locale)"
+        @click="emit('open-heatmap')"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          aria-hidden="true"
+        >
+          <path
+            d="M8 2 14 5.2 8 8.4 2 5.2Z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M2 8.2 8 11.4 14 8.2M2 11.2 8 14.4 14 11.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
     </div>
 
@@ -896,7 +944,12 @@ watch(
       />
     </div>
 
-    <div class="pr-heat__legend" data-testid="heat-legend">
+    <div
+      class="pr-heat__legend"
+      :class="{ 'pr-heat__legend--inactive': legendInactive }"
+      data-testid="heat-legend"
+      :aria-disabled="legendInactive ? 'true' : undefined"
+    >
       <!--
         Centred 180px strip: Access Count above; 0 / max at the bar’s left/right
         borders (same Y as the gradient). Hit band = 22px + ±5% side pads.
@@ -973,6 +1026,13 @@ watch(
             >{{ legendMaxLabel }}</span>
           </div>
         </div>
+        <p
+          v-if="legendInactive"
+          class="pr-heat__legend-inactive"
+          data-testid="heat-legend-inactive"
+        >
+          {{ t('memoryHeatLegendColumnsInactive', locale) }}
+        </p>
       </div>
     </div>
 
@@ -993,6 +1053,17 @@ watch(
     >
       <template v-if="activeView">
         <div
+          v-if="renderer === 'columns'"
+          class="pr-heat__scene"
+          data-testid="heat-scene"
+        >
+          <ScultaHeatmapScene
+            :view="activeView"
+            :locale="locale"
+          />
+        </div>
+        <div
+          v-else
           class="pr-heat__lattice"
           data-testid="heat-lattice"
         >
@@ -1039,9 +1110,10 @@ watch(
             <!-- Zoomed filled overlay — cells keep fixed size (no layout grow). -->
             <div
               v-if="
-                hoveredBlockIndex != null &&
-                activeView.blocks[hoveredBlockIndex] &&
-                !isBrushMutedIndex(hoveredBlockIndex)
+                activeView &&
+                  hoveredBlockIndex != null &&
+                  activeView.blocks[hoveredBlockIndex] &&
+                  !isBrushMutedIndex(hoveredBlockIndex)
               "
               class="pr-heat__hover"
               data-testid="heat-cell-hover"
@@ -1137,13 +1209,41 @@ watch(
   overflow: hidden;
 }
 
-.pr-heat__tabs {
+.pr-heat__header {
   display: flex;
   flex: none;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--pr-divider, #333333);
+}
+
+.pr-heat__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
   overflow-x: auto;
+}
+
+.pr-heat__heatmap3d {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pr-tab-inactive, #b3b3b3);
+  cursor: pointer;
+}
+
+.pr-heat__heatmap3d:hover {
+  color: var(--pr-text, #fff);
+  background: var(--pr-hover-fill, rgba(255, 255, 255, 0.08));
 }
 
 .pr-heat__tab {
@@ -1226,6 +1326,20 @@ watch(
   padding-inline: 5%;
   overflow: visible;
   cursor: default;
+}
+
+.pr-heat__legend--inactive .pr-heat__legend-hit {
+  pointer-events: none;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pr-heat__legend-inactive {
+  margin: 4px 0 0;
+  color: var(--pr-text-muted, #b3b3b3);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .pr-heat__legend-track {
@@ -1385,6 +1499,13 @@ watch(
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
+  min-height: 0;
+}
+
+.pr-heat__scene {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
 }
 

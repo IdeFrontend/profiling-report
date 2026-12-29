@@ -3243,6 +3243,39 @@ describe('SourceDiffPane', () => {
     wrapper.unmount();
   });
 
+  it('PR-DIFF-244: a short viewport keeps the requested row visible when revealing neighbors', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),
+    );
+    const wrapper = await mountPane(rows, 'left');
+    const table = wrapper.get('[data-testid="source-metrics-scroll"]').element as HTMLElement;
+    // 1.5 rows of 18 CSS px: neighbor rows cannot fit.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 27 });
+    const scrollToRow = (
+      wrapper.vm as unknown as { scrollToRow: (index: number) => number | null }
+    ).scrollToRow;
+
+    // Below-row target clamps to the row top so row 15 stays visible.
+    scrollToRow(15);
+    expect(table.scrollTop).toBe(270);
+    expect(table.scrollTop).toBeLessThanOrEqual(15 * 18);
+    expect(table.scrollTop + 27).toBeGreaterThanOrEqual(16 * 18);
+
+    // Above-row target shifts to row 2's bottom edge so row 2 stays visible.
+    table.scrollTop = 270;
+    scrollToRow(2);
+    expect(table.scrollTop).toBe(27);
+    expect(table.scrollTop).toBeLessThanOrEqual(2 * 18);
+    expect(table.scrollTop + 27).toBeGreaterThanOrEqual(3 * 18);
+
+    // A viewport shorter than one row still starts at the requested row.
+    Object.defineProperty(table, 'clientHeight', { configurable: true, value: 9 });
+    table.scrollTop = 0;
+    scrollToRow(15);
+    expect(table.scrollTop).toBe(270);
+    wrapper.unmount();
+  });
+
   it('PR-DIFF-244: landing on a fully visible edge row reveals its neighbor', async () => {
     const rows = Array.from({ length: 30 }, (_, index) =>
       row({ kind: 'same', leftLine: index + 1, rightLine: index + 1, leftText: `l${index + 1}`, rightText: `l${index + 1}` }),

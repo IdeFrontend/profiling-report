@@ -1484,8 +1484,14 @@ function revealTargetCss(
     }
     return viewTop;
   }
-  if (rowTop < viewTop) return Math.max(0, (index - 1) * rowHeight);
-  return Math.min(maxScroll, Math.max(0, (index + 2) * rowHeight - viewHeight));
+  // Short panes cannot fit both neighbor rows: keep the target row in view.
+  const keepTargetVisible = (target: number): number => {
+    let clamped = Math.min(maxScroll, Math.min(target, rowTop));
+    if (viewHeight >= rowHeight) clamped = Math.max(clamped, rowTop + rowHeight - viewHeight);
+    return clamped;
+  };
+  if (rowTop < viewTop) return keepTargetVisible(Math.max(0, (index - 1) * rowHeight));
+  return keepTargetVisible(Math.min(maxScroll, Math.max(0, (index + 2) * rowHeight - viewHeight)));
 }
 
 /** Jump to a view row (change navigation); returns the applied device offset, or null when the write deferred. */
