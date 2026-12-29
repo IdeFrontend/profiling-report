@@ -944,7 +944,8 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
     // up to white. Both are clipped to their sub-row band (uYBounds), so a tick never touches a
     // neighbouring lane, and within a sub-row events are horizontally exclusive by the layout
     // contract. The mode is chosen per row, so a pipe (and even a row) may carry both kinds:
-    // a tick row composites source-over while its durables still emit alpha 0 (=> additive).
+    // a tick row composites source-over. Dark-plane durables in that row still emit alpha 0
+    // (additive); light-plane durables source-over while ticks keep density alpha.
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(swim.program);
@@ -1030,11 +1031,11 @@ export class WebGlSwimlaneRenderer implements SwimlaneRenderer {
 
         const mute = muteRest && !meshes.summary;
         // Light lane plane (#395): durable fills are source-over so additive `bg + rgb`
-        // on white does not wash pastels. Tick rows keep uSrcOver=0 so density alpha
-        // still accumulates; the blend itself is source-over for ticks and light planes.
+        // on white does not wash pastels. The shader keeps duration-0 ticks on density
+        // alpha via vTick; the blend itself is source-over for ticks and light planes.
         const lightPlane = lanePlaneWantsSrcOver(this.chrome.laneFill);
         const srcOverFill = !!(meshes.summary || lightPlane);
-        const srcOverBase = srcOverFill && !row.tickRow;
+        const srcOverBase = srcOverFill;
         // Summary bars, light planes, and tick rows composite; dark durable-only rows
         // keep the pre-tick additive mode.
         setRowBlend(srcOverFill || row.tickRow);
