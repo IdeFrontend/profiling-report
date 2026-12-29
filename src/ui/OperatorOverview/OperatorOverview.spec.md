@@ -28,7 +28,7 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 
 ## Acceptance Criteria
 
-1. **PR-OVW-001** - Eight table headers follow 1230 `LightTheme_Overview` v215: `序号`, `算子名称`, `算子类型`, `解构名称`, `任务时长`, `块维度`, `网格大小`, `区块容量` in zh-CN, keeping the English copy in `en`.
+1. **PR-OVW-001** — Eight table headers follow 1230 `LightTheme_Overview` v215: `序号`, `算子名称`, `算子类型`, `解构名称`, `任务时长`, `块维度`, `网格大小`, `区块容量` in zh-CN, keeping the English copy in `en`.
 2. **PR-OVW-002** — One row per operator entry.
 3. **PR-OVW-003** — Missing values render empty cells.
 4. **PR-OVW-004** — First row selected by default.
@@ -64,8 +64,8 @@ The table box hugs its rows (`flex: 0 1 auto`, `max-height: 100%`) and scrolls w
 34. **PR-OVW-034** — Rows without pipe data render an em dash and hide the chip and banner.
 
 ## Changelog
-- **2026-12-29** - Table headers follow 1230 `LightTheme_Overview` v215 (#503): zh-CN localizes the seven data column labels while `en` keeps the English copy (`PR-OVW-001`).
-- **2026-12-21** - Light theme (#395): selected row uses `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` (`#E8F0FE` / `#191919`). Header, body, dock, and banner copy use `#191919`.
+- **2026-12-29** — Table headers follow 1230 `LightTheme_Overview` v215 (#503): zh-CN localizes the seven data column labels while `en` keeps the English copy (`PR-OVW-001`).
+- **2026-12-21** — Light theme (#395): selected row uses `--pr-ovw-row-selected` / `--pr-ovw-selected-ink` (`#E8F0FE` / `#191919`). Header, body, dock, and banner copy use `#191919`.
 - **2026-11-12** — Spec introduced with the 概览 tab (1130 mock).
 - **2026-11-12** — Duration formatting and grid ARIA roles (PR-OVW-009/010).
 - **2026-11-12** — Interactive sort/filter, MixBlockDim column, dock and optimize wiring (PR-OVW-012/017).
