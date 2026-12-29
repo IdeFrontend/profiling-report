@@ -24,7 +24,8 @@ Library has **no** persisted language preference and **no** mandatory in-panel l
 | Panel / editor tab title, load errors, explorer tree | **MSTT** (host i18n) |
 | CSV column names, kernel / event / arg names | **Pass-through** from producer — never rewritten |
 | Hardware tokens (Cube, Vector, MTE, PIPE, HBM, Ops/Byte, TOps/s) | English in **both** locales |
-| Sketch EN-in-zh columns (Parameter, Relevent, Incoming, Current, Outgoing, Task Connection Level) | Identical in both catalogs (sketch fidelity, including `Relevent`) |
+| Detail dock titles (Parameter, Relevent) | zh-CN `参数` / `相关联的`; `en` keeps `Parameter` / `Relevent` |
+| Sketch EN-in-zh columns (Incoming, Current, Outgoing, Task Connection Level) | Identical in both catalogs (sketch fidelity) |
 | CANNBot system prompt | Out of scope for UI switch (Chinese until Product asks for dual prompts) |
 
 ## Lane category labels
