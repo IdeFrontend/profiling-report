@@ -30,7 +30,7 @@ Reusable searchable CSV field list with tabs, optional block switcher, and 查�
 
 ## Acceptance Criteria
 
-1. **PR-CSV-001** — Renders a tab per table; switching tabs changes visible fields.
+1. **PR-CSV-001** - Renders a tab per table; switching tabs changes visible fields. `PipeUtilization.csv` / `ArithmeticUtilization.csv` / `ResourceConflictRatio.csv` tabs follow 1230 `LightTheme_Baseline` v215 (#505): `管道利用率` / `算术利用率` / `资源冲突比率` in zh-CN and the English labels in `en`.
 2. **PR-CSV-002** — Block switcher filters rows by `block_id`.
 3. **PR-CSV-003** — Search filters and highlights labels.
 4. **PR-CSV-004** — 查看全部 emits `view-full-csv` with fileName + text.
@@ -67,7 +67,8 @@ Crops: [`visual/tabs-search.png`](./visual/tabs-search.png), [`visual/field-rows
 - [memory-load-detail](../../../../docs/ui/source/930/MemoryLoadAnalysisDetails/screenshot.png) — full frame
 
 ## Changelog
-- **2026-12-21** — Light theme (#395): search / match / pill chrome use `--pr-field-*` and the light `.pr-block-pill` surface.
+- **2026-12-29** - Compute CSV tabs follow 1230 `LightTheme_Baseline` v215 (#505): zh-CN shows `管道利用率` / `算术利用率` / `资源冲突比率` (`PR-CSV-001`).
+- **2026-12-21** - Light theme (#395): search / match / pill chrome use `--pr-field-*` and the light `.pr-block-pill` surface.
 - **2026-11-23** — Details pages read value-first from the left edge (PR-CSV-011): field values are left-aligned.
 - **2026-09-23** — Search restores filter **+** substring highlight chip (UI-43 reversed to filter + highlight).
 - **2026-09-11** — Search was temporarily filter-only (UI-43); superseded 2026-09-23.

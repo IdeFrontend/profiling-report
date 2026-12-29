@@ -54,7 +54,8 @@ Normative crop: [`visual/panel-chrome.png`](./visual/panel-chrome.png) — [`vis
 [dependencies](../../../specs/core/dependencies.spec.md) for the neighbour model.
 
 ## Changelog
-- **2026-12-21** — Light theme (#395): dock / tab underline / expander use `--pr-bg-dock` / `--pr-text` / `--pr-axis-label`.
+- **2026-12-29** - Dock column titles follow 1230 `LightTheme_FloatingBottomBar` v215 (#506): `Parameter` / `Relevent` become `参数` / `相关联的` in zh-CN (`PR-DPANEL-003`/`004`).
+- **2026-12-21** - Light theme (#395): dock / tab underline / expander use `--pr-bg-dock` / `--pr-text` / `--pr-axis-label`.
 - **2026-09-13** — Optional `expanded` prop overrides height-derived chevron state (slack-capped preview).
 - **2026-09-10** — Dock mount/unmount is a `translateY(100%)` + opacity slide (`ProfilingReport.vue`'s `pr-dock` transition), not a `height: 0` collapse; duration aligned to 200ms both here and in code.
 - **2026-09-02** — Expanded dock height is `min(var(--pr-dock-h), 60vh)` so a short host cannot lose the timeline; the free-drag path used to leave `innerHeight - 160` for the same reason.

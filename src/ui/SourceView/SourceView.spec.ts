@@ -181,7 +181,7 @@ describe('SourceView', () => {
     const sourceTitles = wrapper.find('[data-testid="sudu-source-header-titles"]');
     expect(sourceTitles.exists()).toBe(true);
     expect(sourceTitles.text()).toContain('#');
-    expect(sourceTitles.text()).toContain('Source');
+    expect(sourceTitles.text()).toContain('来源');
     expect(wrapper.find('[data-testid="asm-table-pane"] [data-testid="source-metrics-head"]').exists()).toBe(
       true,
     );
@@ -415,7 +415,7 @@ describe('SourceView', () => {
   it('PR-SOURCE-007: sketch toolbar controls are present', async () => {
     const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     expect(wrapper.find('[data-testid="source-search"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="source-search"]').attributes('placeholder')).toBe('Search');
+    expect(wrapper.get('[data-testid="source-search"]').attributes('placeholder')).toBe('搜索');
     expect(wrapper.find('[data-testid="source-toolbar-actions"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-find-next"]').classes()).toContain('pr-icon-tip--sentence');
     expect(wrapper.find('[data-testid="source-nav-lowest"]').classes()).toContain('pr-icon-tip--sentence');
@@ -465,7 +465,7 @@ describe('SourceView', () => {
     wrapper.unmount();
   });
 
-  it('PR-SOURCE-031: the workspace pick is the last control in the pane bar, at the right edge', async () => {
+  it('PR-SOURCE-031: the workspace pick is the last control in the pane bar, left-aligned after Navigate By', async () => {
     const hidden = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await flushPromises();
     expect(hidden.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
@@ -497,6 +497,7 @@ describe('SourceView', () => {
     const pill = (await import('./SourcePillSelect.vue?raw')).default as string;
     const metrics = (await import('./SourceMetricsTable.vue?raw')).default as string;
     expect(src).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*color:\s*var\(--pr-src-label/);
+    expect(src).not.toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
     expect(pill).toMatch(/\.pr-source-view__field\s*\{[^}]*color:\s*var\(--pr-src-label/);
     expect(metrics).toMatch(/\.pr-src-metrics__table th\s*\{[^}]*color:\s*var\(--pr-src-label/);
     expect(src).toMatch(
@@ -547,7 +548,7 @@ describe('SourceView', () => {
     expect(src).not.toMatch(/pr-sudu-pane__workspace-overlay/);
     const viewSrc = (await import('./SourceView.vue?raw')).default as string;
     expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*height:\s*var\(--pr-src-control-h, 28px\)/);
-    expect(viewSrc).toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
+    expect(viewSrc).not.toMatch(/\.pr-source-view__workspace-pick\s*\{[^}]*margin-left:\s*auto/);
     // Pane bar must not clobber root `--pr-src-*` (light inherits from `.pr-root`).
     expect(viewSrc).not.toMatch(/\.pr-source-view__pane-bar\s*\{[^}]*--pr-src-bg-control:\s*#ffffff0d/s);
     expect(viewSrc).toMatch(
@@ -709,8 +710,8 @@ describe('SourceView', () => {
     const zh = mount(SourceView, { props: { model: empty, workspaceAvailable: true } });
     await flushPromises();
     expect(zh.get('[data-testid="source-file-select-label"]').text()).toBe('暂无');
-    expect(zh.get('[data-testid="source-view-toolbar"] label').text()).toBe('View：');
-    expect(zh.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    expect(zh.get('[data-testid="source-view-toolbar"] label').text()).toBe('视图：');
+    expect(zh.get('[data-testid="source-view-select-label"]').text()).toBe('来源和 SASS');
     expect(zh.get('[data-testid="source-view-empty-source"]').text()).toContain('找不到源码');
     expect(zh.get('[data-testid="source-view-empty-source"]').text()).toContain('请从本地');
     expect(zh.get('[data-testid="source-view-empty-source"]').text()).not.toContain('导入源码');
@@ -1204,12 +1205,12 @@ describe('SourceView', () => {
     expect(asmNav.attributes('disabled')).toBeUndefined();
 
     await pickNavigate(wrapper, 'source-asm-navigate-by', 'samplingStall');
-    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
-    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('采样停滞');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('采样停滞');
 
     await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
-    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
-    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Warp Occupancy');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp占用率');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Warp占用率');
     wrapper.unmount();
   });
 
@@ -1223,8 +1224,8 @@ describe('SourceView', () => {
 
     // A metric present in both dropdowns mirrors to the other pane.
     await pickNavigate(wrapper, 'source-asm-navigate-by', 'samplingStall');
-    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
-    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('采样停滞');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('采样停滞');
 
     // A metric missing from the asm dropdown is not applied there.
     await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
@@ -1234,8 +1235,8 @@ describe('SourceView', () => {
     await wrapper.get('[data-testid="source-asm-navigate-by"]').trigger('click');
 
     await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
-    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
-    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('Sampling Stall');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp占用率');
+    expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain('采样停滞');
     wrapper.unmount();
   });
 
@@ -1333,11 +1334,11 @@ describe('SourceView', () => {
     const heads = asm.findAll('[data-testid="source-metrics-head"] th').map((th) => th.text());
     expect(heads).toEqual([
       '#',
-      'Address',
-      'Assembly',
-      'Instructions Executed',
-      'Sampling Stall',
-      'Warp Occupancy',
+      '地址',
+      '程序集',
+      '指令执行',
+      '采样停滞',
+      'Warp占用率',
     ]);
     const row1 = asm.find('tr[data-line="1"]');
     expect(row1.find('[data-col="address"]').text()).toMatch(/00007f7b/);
@@ -1378,7 +1379,7 @@ describe('SourceView', () => {
     const sourceLabels = wrapper
       .findAll('[data-testid="sudu-metrics-header-cols"] th.pr-sudu-pane__metric-th')
       .map((th) => th.text());
-    expect(sourceLabels).toEqual(['Instructions Executed', 'Sampling Stall']);
+    expect(sourceLabels).toEqual(['指令执行', '采样停滞']);
     const sourceTable = wrapper.findAll('[data-testid="source-metrics"]')[0]!;
     expect(sourceTable.find('tr[data-line="1"] [data-col="warpOccupancy"]').exists()).toBe(false);
     expect(sourceTable.find('tr[data-line="1"] [data-col="instructionsExecuted"]').exists()).toBe(true);
@@ -1387,10 +1388,10 @@ describe('SourceView', () => {
     const asmLabels = asm.findAll('[data-testid="source-metrics-head"] th').map((th) => th.text());
     expect(asmLabels).toEqual([
       '#',
-      'Address',
-      'Assembly',
-      'Instructions Executed',
-      'Warp Occupancy',
+      '地址',
+      '程序集',
+      '指令执行',
+      'Warp占用率',
     ]);
     expect(asm.find('tr[data-line="1"] [data-col="samplingStall"]').exists()).toBe(false);
 
@@ -1428,13 +1429,13 @@ describe('SourceView', () => {
     await flushPromises();
 
     await pickNavigate(wrapper, 'source-navigate-by', 'warpOccupancy');
-    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp Occupancy');
+    expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain('Warp占用率');
 
     await pickNavigate(wrapper, 'source-file-select', 'other.cpp');
     await flushPromises();
     expect(wrapper.get('[data-testid="source-file-select-label"]').text()).toContain('other.cpp');
     expect(wrapper.get('[data-testid="source-navigate-by-label"]').text()).toContain(
-      'Instructions Executed',
+      '指令已执行',
     );
     wrapper.unmount();
   });
@@ -1446,7 +1447,7 @@ describe('SourceView', () => {
 
     await pickNavigate(wrapper, 'source-asm-navigate-by', 'warpOccupancy');
     expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
-      'Warp Occupancy',
+      'Warp占用率',
     );
 
     // Same file ids keep the current SASS pick. Only all-zero occupancy makes it stale.
@@ -1463,7 +1464,7 @@ describe('SourceView', () => {
     await wrapper.setProps({ model: next });
     await flushPromises();
     expect(wrapper.get('[data-testid="source-asm-navigate-by-label"]').text()).toContain(
-      'Instructions Executed',
+      '指令已执行',
     );
     wrapper.unmount();
   });
@@ -1790,16 +1791,16 @@ describe('SourceView', () => {
       expect(trigger.element.closest('.pr-block-pill')).toBeTruthy();
     }
 
-    expect(wrapper.get('[data-testid="source-view-select"]').attributes('aria-label')).toBe('View');
+    expect(wrapper.get('[data-testid="source-view-select"]').attributes('aria-label')).toBe('视图');
     await wrapper.get('[data-testid="source-view-select"]').trigger('click');
     const menu = document.querySelector('[data-testid="source-view-select-menu"]');
     expect(menu).toBeTruthy();
     expect(menu?.classList.contains('pr-source-select__menu')).toBe(true);
     const options = [...menu!.querySelectorAll('[data-testid="source-view-select-option"]')];
     expect(options.map((option) => option.textContent)).toEqual([
-      'Source',
+      '来源',
       'SASS',
-      'Source and SASS',
+      '来源和 SASS',
     ]);
     // Default mode is both panes.
     expect(options[0]?.classList.contains('pr-source-select__option--selected')).toBe(false);
@@ -1843,15 +1844,15 @@ describe('SourceView', () => {
     });
     const view = wrapper.get('[data-testid="source-view-select"]');
     const viewLabel = wrapper.get('[data-testid="source-view-select-label"]');
-    expect(view.attributes('aria-label')).toBe('View');
-    expect(wrapper.get('[data-testid="source-view-toolbar"] label').text()).toBe('View：');
-    expect(viewLabel.text()).toBe('Source and SASS');
+    expect(view.attributes('aria-label')).toBe('视图');
+    expect(wrapper.get('[data-testid="source-view-toolbar"] label').text()).toBe('视图：');
+    expect(viewLabel.text()).toBe('来源和 SASS');
     expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(true);
 
     // Source only hides the SASS pane and selects Source.
     await pickNavigate(wrapper, 'source-view-select', 'source');
-    expect(viewLabel.text()).toBe('Source');
+    expect(viewLabel.text()).toBe('来源');
     expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="source-pane-source"]').classes()).toContain(
@@ -1869,7 +1870,7 @@ describe('SourceView', () => {
 
     // Both restores both panes and keeps the SASS selection.
     await pickNavigate(wrapper, 'source-view-select', 'both');
-    expect(viewLabel.text()).toBe('Source and SASS');
+    expect(viewLabel.text()).toBe('来源和 SASS');
     expect(wrapper.find('[data-testid="source-pane-source"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="source-pane-asm"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="source-pane-asm"]').classes()).toContain(
@@ -1922,7 +1923,7 @@ describe('SourceView', () => {
       );
     await wrapper.get('[data-testid="source-view-select"]').trigger('click');
     expect(values()).toEqual(['source', 'asm', 'both']);
-    expect(wrapper.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    expect(wrapper.get('[data-testid="source-view-select-label"]').text()).toBe('来源和 SASS');
     await wrapper.get('[data-testid="source-view-select"]').trigger('click');
     wrapper.unmount();
 
@@ -1932,18 +1933,18 @@ describe('SourceView', () => {
       attachTo: document.body,
     });
     await flushPromises();
-    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('来源和 SASS');
     await swapped.setProps({ model: assemblyOnly });
     await flushPromises();
     expect(swapped.find('[data-testid="source-pane-source"]').exists()).toBe(true);
     expect(swapped.find('[data-testid="source-view-empty-source"]').exists()).toBe(true);
     expect(swapped.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
-    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('来源和 SASS');
     await swapped.setProps({ model: base });
     await flushPromises();
     expect(swapped.find('[data-testid="source-pane-source"]').exists()).toBe(true);
     expect(swapped.find('[data-testid="source-view-empty-source"]').exists()).toBe(false);
-    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('Source and SASS');
+    expect(swapped.get('[data-testid="source-view-select-label"]').text()).toBe('来源和 SASS');
     swapped.unmount();
   });
 
@@ -3558,5 +3559,64 @@ describe('SourceView', () => {
     expect(sassOnly.find('[data-testid="source-pane-source"]').exists()).toBe(false);
     expect(sassOnly.find('[data-testid="source-incomplete-banner"]').exists()).toBe(false);
     sassOnly.unmount();
+  });
+
+  it('PR-SOURCE-052: Source view labels follow 1230 design v215 in zh-CN and English in en', async () => {
+    const labels = async (locale?: string) => {
+      const wrapper = mount(SourceView, {
+        props: { model: mockSourceCorrelation(), locale },
+      });
+      await flushPromises();
+      const paneCaptions = (pane: string) =>
+        wrapper
+          .get(`[data-testid="${pane}"]`)
+          .findAll('.pr-source-view__pane-bar .pr-source-view__field > label')
+          .map((label) => label.text());
+      const result = {
+        viewCaption: wrapper.get('[data-testid="source-view-toolbar"] label').text(),
+        viewValue: wrapper.get('[data-testid="source-view-select-label"]').text(),
+        searchPlaceholder: wrapper.get('[data-testid="source-search"]').attributes('placeholder'),
+        sourceCaptions: paneCaptions('source-pane-source'),
+        asmCaptions: paneCaptions('source-pane-asm'),
+        sourceNavValue: wrapper.get('[data-testid="source-navigate-by-label"]').text(),
+        asmNavValue: wrapper.get('[data-testid="source-asm-navigate-by-label"]').text(),
+        sourceHead: wrapper
+          .findAll('[data-testid="sudu-source-header-titles"] th')
+          .map((th) => th.text()),
+        sourceMetricHeads: wrapper
+          .findAll('[data-testid="sudu-metrics-header-cols"] th.pr-sudu-pane__metric-th')
+          .map((th) => th.text()),
+        asmHeads: wrapper
+          .findAll('[data-testid="asm-table-pane"] [data-testid="source-metrics-head"] th')
+          .map((th) => th.text()),
+      };
+      wrapper.unmount();
+      return result;
+    };
+
+    expect(await labels()).toEqual({
+      viewCaption: '视图：',
+      viewValue: '来源和 SASS',
+      searchPlaceholder: '搜索',
+      sourceCaptions: ['来源：', '导航方式：'],
+      asmCaptions: ['来源：', '导航方式：'],
+      sourceNavValue: '指令已执行',
+      asmNavValue: '指令已执行',
+      sourceHead: ['#', '来源'],
+      sourceMetricHeads: ['指令执行', '采样停滞', 'Warp占用率'],
+      asmHeads: ['#', '地址', '程序集', '指令执行', '采样停滞', 'Warp占用率'],
+    });
+    expect(await labels('en')).toEqual({
+      viewCaption: 'View:',
+      viewValue: 'Source and SASS',
+      searchPlaceholder: 'Search',
+      sourceCaptions: ['Source:', 'Navigate By:'],
+      asmCaptions: ['Source:', 'Navigate By:'],
+      sourceNavValue: 'Instructions Executed',
+      asmNavValue: 'Instructions Executed',
+      sourceHead: ['#', 'Source'],
+      sourceMetricHeads: ['Instructions Executed', 'Sampling Stall', 'Warp Occupancy'],
+      asmHeads: ['#', 'Address', 'Assembly', 'Instructions Executed', 'Sampling Stall', 'Warp Occupancy'],
+    });
   });
 });

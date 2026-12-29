@@ -12,7 +12,7 @@ describe('i18n', () => {
   it('resolves chrome strings for both locales', () => {
     expect(t('searchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('searchPlaceholder', 'en')).toBe('Search');
-    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('Search');
+    expect(t('sourceSearchPlaceholder', 'zh-CN')).toBe('搜索');
     expect(t('sourceSearchPlaceholder', 'en')).toBe('Search');
     expect(t('sourceDiffEnter', 'zh-CN')).toBe('源码对比');
     expect(t('sourceDiffEnter', 'en')).toBe('Compare source');
@@ -32,8 +32,42 @@ describe('i18n', () => {
     expect(t('exportHtml', 'en')).toBe('Download HTML Report');
     expect(t('exportHtmlPreparing', 'en')).toBe('Preparing report…');
     expect(t('exportHtmlCancel', 'zh-CN')).toBe('取消');
-    // Source sketch chrome stays English; icon-button tooltips localize.
-    expect(t('sourceFile', 'zh-CN')).toBe('Source');
+    // Source view labels follow the 1230 v215 design (#501/#502).
+    expect(t('sourceFile', 'zh-CN')).toBe('来源');
+    expect(t('sourceFile', 'en')).toBe('Source');
+    expect(t('sourceNavigateBy', 'zh-CN')).toBe('导航方式');
+    expect(t('sourceNavigateBy', 'en')).toBe('Navigate By');
+    expect(t('sourceViewCaption', 'zh-CN')).toBe('视图');
+    expect(t('sourceViewCaption', 'en')).toBe('View');
+    expect(t('sourceViewBoth', 'zh-CN')).toBe('来源和 SASS');
+    expect(t('sourceViewBoth', 'en')).toBe('Source and SASS');
+    expect(t('sourceColumnAddress', 'zh-CN')).toBe('地址');
+    expect(t('sourceColumnAssembly', 'zh-CN')).toBe('程序集');
+    expect(t('sourceColumnInstructionsExecuted', 'zh-CN')).toBe('指令执行');
+    expect(t('sourceNavInstructionsExecuted', 'zh-CN')).toBe('指令已执行');
+    expect(t('sourceColumnSamplingStall', 'zh-CN')).toBe('采样停滞');
+    expect(t('sourceColumnWarpOccupancy', 'zh-CN')).toBe('Warp占用率');
+    expect(t('sourceColumnWarpOccupancy', 'en')).toBe('Warp Occupancy');
+    expect(t('sourceColumnSimdStallSampling', 'zh-CN')).toBe('SIMD 停顿采样');
+    expect(t('sourceColumnSimdStallSampling', 'en')).toBe('SIMD Stall Sampling');
+    expect(t('sourceTipTotalCount', 'zh-CN')).toBe('总指令数：');
+    expect(t('sourceTipTotalCount', 'en')).toBe('Total Instructions Count:');
+    expect(t('sourceTipCategory', 'zh-CN')).toBe('类别');
+    expect(t('sourceTipCategory', 'en')).toBe('Category');
+    expect(t('sourceTipCount', 'zh-CN')).toBe('数量');
+    expect(t('sourceTipCount', 'en')).toBe('Count');
+    expect(t('sourceTipMetric', 'zh-CN')).toBe('度量');
+    expect(t('sourceTipMetric', 'en')).toBe('Metric');
+    expect(t('sourceTipValue', 'zh-CN')).toBe('值');
+    expect(t('sourceTipValue', 'en')).toBe('Value');
+    expect(t('sourceTipTotalSample', 'zh-CN')).toBe('总样本数：');
+    expect(t('sourceTipTotalSample', 'en')).toBe('Total Sample Count:');
+    expect(t('sourceTipTotalSampleSimd', 'zh-CN')).toBe('总样本数:');
+    expect(t('sourceTipTotalSampleSimd', 'en')).toBe('Total Sample Count:');
+    expect(t('sourceTipSimdMetric', 'zh-CN')).toBe('类别');
+    expect(t('sourceTipSimdMetric', 'en')).toBe('Metric');
+    expect(t('sourceTipPercentage', 'zh-CN')).toBe('百分比');
+    expect(t('sourceTipPercentage', 'en')).toBe('Percentage');
     expect(t('sourceFindNext', 'zh-CN')).toBe('跳到对应指标列中下一个有数据的行。');
     expect(t('sourceFindNext', 'en')).toBe(
       'Navigate to the next row with data in the corresponding metric column.',
@@ -55,6 +89,22 @@ describe('i18n', () => {
       'Navigate to the row with the next lower value in the corresponding metric column.',
     );
     expect(t('sourceSortDesc', 'zh-CN')).toBe('跳到对应指标列中下一个更小值的行。');
+    expect(t('overviewColumnOpName', 'zh-CN')).toBe('算子名称');
+    expect(t('overviewColumnOpType', 'zh-CN')).toBe('算子类型');
+    expect(t('overviewColumnDemangledName', 'zh-CN')).toBe('解构名称');
+    expect(t('overviewColumnTaskDuration', 'zh-CN')).toBe('任务时长');
+    expect(t('overviewColumnBlockDim', 'zh-CN')).toBe('块维度');
+    expect(t('overviewColumnGridSize', 'zh-CN')).toBe('网格大小');
+    expect(t('overviewColumnBlockSize', 'zh-CN')).toBe('区块容量');
+    expect(t('overviewColumnOpName', 'en')).toBe('OpName');
+    expect(t('summaryCategoryPipeUtilization', 'zh-CN')).toBe('管道利用率');
+    expect(t('summaryCategoryArithmeticUtilization', 'zh-CN')).toBe('算术利用率');
+    expect(t('summaryCategoryResourceConflictRatio', 'zh-CN')).toBe('资源冲突比率');
+    expect(t('summaryCategoryPipeUtilization', 'en')).toBe('PipeUtilization');
+    expect(t('parameter', 'zh-CN')).toBe('参数');
+    expect(t('parameter', 'en')).toBe('Parameter');
+    expect(t('relevant', 'zh-CN')).toBe('相关联的');
+    expect(t('relevant', 'en')).toBe('Relevent');
     // DATA-65 standalone Speed Of Light section. The labels are localized for
     // both product locales: Cube / Vector stay English unit names, Memory is
     // 内存 in zh-CN; the section title keeps the SOL acronym.

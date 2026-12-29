@@ -5,11 +5,11 @@ import type {
   SourceLineMetrics,
   SourceStallBreakdown,
 } from '../../domain/types';
-import { t } from '../../i18n';
+import { resolveLocale, t } from '../../i18n';
 import { asmRuns, type AsmRun } from './asmHighlight';
 import { SOURCE_TAB_MONO_FAMILY } from './sourceFonts';
 import { sparseLayout } from './sourceDocument';
-import { visibleMetricsColumns } from './sourceColumns';
+import { sourceColumnLabel, visibleMetricsColumns } from './sourceColumns';
 import {
   ensureSourceColWidths,
   sourceColCanResize,
@@ -660,14 +660,17 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
   const shown = row?.values[colId];
   const titleTotal = typeof shown === 'number' ? shown : total;
   const titleValue = colId === 'vfCall' ? formatVfCallCount(titleTotal) : formatCount(titleTotal);
-  // Raw pointer (or cell box) — `tipStyle` adds the offset and flips at the viewport edge.
+  const en = resolveLocale(props.locale) === 'en';
+  // Raw pointer (or cell box) - `tipStyle` adds the offset and flips at the viewport edge.
   tip.value = {
     x: e.clientX || box?.right || 0,
     y: e.clientY || box?.top || 0,
     title:
       variant === 'vf'
-        ? `Total Instructions Count: ${titleValue}`
-        : `Total Sample Count: ${total}`,
+        ? `${t('sourceTipTotalCount', props.locale)}${en ? ' ' : ''}${titleValue}`
+        : variant === 'simd'
+          ? `${t('sourceTipTotalSampleSimd', props.locale)} ${total}`
+          : `${t('sourceTipTotalSample', props.locale)}${en ? ' ' : ''}${total}`,
     ...(variant === 'vf' ? { titleValue } : {}),
     variant,
     rows: parts.map((r, i) => ({
@@ -683,6 +686,12 @@ function onStallEnter(e: MouseEvent, row: SourceLineMetrics | null, colId: strin
 
 function onStallLeave() {
   tip.value = null;
+}
+
+function tipMetricHeader(variant: 'simd' | 'compute' | 'vf', locale?: string): string {
+  if (variant === 'vf') return t('sourceTipCategory', locale);
+  if (variant === 'simd') return t('sourceTipSimdMetric', locale);
+  return t('sourceTipMetric', locale);
 }
 
 /** Hovered bar whose fill meets the count. `ink` = fill covers the label; `halo` = partial. */
@@ -791,7 +800,7 @@ const styleVars = computed(() => {
             <th
               v-for="col in columns"
               :key="col.id"
-              :title="col.label"
+              :title="sourceColumnLabel(col, locale)"
               :class="[
                 {
                   'pr-src-metrics__left': isTextCol(col),
@@ -800,7 +809,7 @@ const styleVars = computed(() => {
                 isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
               ]"
             >
-              <span class="pr-src-metrics__th-label">{{ col.label }}</span>
+              <span class="pr-src-metrics__th-label">{{ sourceColumnLabel(col, locale) }}</span>
               <span
                 v-if="sourceColCanResize(widthKeys, col.id)"
                 class="pr-src-metrics__col-resize"
@@ -993,8 +1002,8 @@ const styleVars = computed(() => {
       >
         <div class="pr-src-metrics__tip-title">
           <template v-if="tip.variant === 'vf'">
-            <span class="pr-src-metrics__tip-title-label">Total Instructions Count:</span>
-            <span>{{ ' ' }}{{ tip.titleValue }}</span>
+            <span class="pr-src-metrics__tip-title-label">{{ t('sourceTipTotalCount', locale) }}</span>
+            <span>{{ resolveLocale(locale) === 'en' ? ' ' : '' }}{{ tip.titleValue }}</span>
           </template>
           <template v-else>
             {{ tip.title }}
@@ -1004,13 +1013,13 @@ const styleVars = computed(() => {
           <thead>
             <tr>
               <th class="pr-src-metrics__tip-th-metric">
-                {{ tip.variant === 'vf' ? 'Category' : 'Metric' }}
+                {{ tipMetricHeader(tip.variant, locale) }}
               </th>
               <th class="pr-src-metrics__tip-th-value">
-                {{ tip.variant === 'compute' ? 'Value' : 'Count' }}
+                {{ tip.variant === 'compute' ? t('sourceTipValue', locale) : t('sourceTipCount', locale) }}
               </th>
               <th class="pr-src-metrics__tip-th-pct">
-                Percentage
+                {{ t('sourceTipPercentage', locale) }}
               </th>
             </tr>
           </thead>

@@ -27,7 +27,10 @@ describe('DetailRelevant', () => {
     const wrapper = mountRelevant();
 
     expect(wrapper.find('[data-testid="detail-relevant"]').exists()).toBe(true);
-    expect(wrapper.text()).toContain('Relevent');
+    expect(wrapper.text()).toContain('相关联的');
+    const en = mountRelevant({ locale: 'en' });
+    expect(en.text()).toContain('Relevent');
+    en.unmount();
     expect(wrapper.find('[data-testid="detail-relevant-incoming-count"]').text()).toBe('2');
     expect(wrapper.find('[data-testid="detail-relevant-outgoing-count"]').text()).toBe('1');
     expect(wrapper.text()).toContain('MOV_OUT_TO_L1_MULTI_ND2NZ');

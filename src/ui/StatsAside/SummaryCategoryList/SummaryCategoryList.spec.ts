@@ -17,6 +17,11 @@ const categories: SummaryCategory[] = [
     title: 'ArithmeticUtilization',
     fields: [{ key: 'aic_cube_ratio', value: 'NA' }],
   },
+  {
+    id: 'ResourceConflictRatio',
+    title: 'ResourceConflictRatio',
+    fields: [{ key: 'aic_mte2_ratio', value: '0.3' }],
+  },
 ];
 
 describe('SummaryCategoryList', () => {
@@ -26,6 +31,20 @@ describe('SummaryCategoryList', () => {
     });
 
     expect(wrapper.find('[data-testid="summary-category-list"]').exists()).toBe(true);
+    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      '管道利用率',
+      '算术利用率',
+      '资源冲突比率',
+    ]);
+    const en = mount(SummaryCategoryList, {
+      props: { categories, locale: 'en' },
+    });
+    expect(en.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      'PipeUtilization',
+      'ArithmeticUtilization',
+      'ResourceConflictRatio',
+    ]);
+    en.unmount();
     expect(wrapper.text()).toContain('aiv_vec_ratio');
     expect(wrapper.text()).toContain('0.1');
 

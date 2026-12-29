@@ -33,7 +33,7 @@ import {
   sparseSourceDocument,
   type SparseSourceDocument,
 } from './sourceDocument';
-import { visibleMetricsColumns } from './sourceColumns';
+import { sourceColumnLabel, visibleMetricsColumns } from './sourceColumns';
 import {
   isMissingSourceEmbed,
   withoutMissingSourceBanner,
@@ -1123,9 +1123,9 @@ defineExpose({
                   #
                 </th>
                 <th
-                  title="Source"
+                  :title="t('sourceFile', locale)"
                 >
-                  Source
+                  {{ t('sourceFile', locale) }}
                 </th>
               </tr>
             </thead>
@@ -1153,7 +1153,7 @@ defineExpose({
                 <th
                   v-for="col in metricColumns"
                   :key="col.id"
-                  :title="col.label"
+                  :title="sourceColumnLabel(col, locale)"
                   class="pr-sudu-pane__metric-th"
                   :class="[
                     {
@@ -1162,7 +1162,7 @@ defineExpose({
                     isValueMetricKind(col.kind) ? valueMetricEdgeClass(col.id) : null,
                   ]"
                 >
-                  <span class="pr-sudu-pane__th-label">{{ col.label }}</span>
+                  <span class="pr-sudu-pane__th-label">{{ sourceColumnLabel(col, locale) }}</span>
                   <span
                     v-if="sourceColCanResize(metricColIds, col.id)"
                     class="pr-sudu-pane__col-resize"

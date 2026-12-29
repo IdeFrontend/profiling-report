@@ -84,9 +84,16 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(computeTip).toBeTruthy();
     expect(computeTip!.getAttribute('data-tip-variant')).toBe('compute');
     expect(computeTip!.classList.contains('pr-src-metrics__tip--simd')).toBe(false);
-    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe(
-      'Value',
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe(
+      '度量',
     );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe(
+      '值',
+    );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe(
+      '百分比',
+    );
+    expect(computeTip!.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe('总样本数：40');
     expect(computeTip!.querySelectorAll('.pr-src-metrics__tip-swatch')).toHaveLength(0);
     await hot.find('td[data-col="samplingStall"]').trigger('mouseleave');
     expect(document.querySelector('[data-testid="stall-tooltip"]')).toBeNull();
@@ -201,7 +208,10 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(tip).toBeTruthy();
     expect(tip!.getAttribute('data-tip-variant')).toBe('simd');
     expect(tip!.classList.contains('pr-src-metrics__tip--simd')).toBe(true);
-    expect(tip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    expect(tip!.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe('总样本数: 72');
+    expect(tip!.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('类别');
+    expect(tip!.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('数量');
+    expect(tip!.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe('百分比');
     const swatches = tip!.querySelectorAll('.pr-src-metrics__tip-swatch');
     expect(swatches).toHaveLength(2);
     const swatch0 = (swatches[0] as HTMLElement).getAttribute('style') ?? '';
@@ -268,10 +278,11 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     const tip = document.querySelector('[data-testid="stall-tooltip"]');
     expect(tip?.getAttribute('data-tip-variant')).toBe('vf');
     expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
-      'Total Instructions Count: 100',
+      '总指令数：100',
     );
-    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('Category');
-    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('Count');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim()).toBe('类别');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim()).toBe('数量');
+    expect(tip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim()).toBe('百分比');
     const swatches = tip?.querySelectorAll('.pr-src-metrics__tip-swatch') ?? [];
     expect(swatches).toHaveLength(4);
     expect((swatches[0] as HTMLElement).getAttribute('style') ?? '').toMatch(/#7D6300/i);
@@ -317,7 +328,7 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
     const tip = document.querySelector('[data-testid="stall-tooltip"]');
     expect(tip?.querySelector('.pr-src-metrics__tip-title')?.textContent).toBe(
-      'Total Instructions Count: 0.00078',
+      '总指令数：0.00078',
     );
     const counts = [...(tip?.querySelectorAll('.pr-src-metrics__tip-value') ?? [])].map(
       (el) => el.textContent?.trim(),
@@ -434,5 +445,154 @@ describe('SourceMetricsTable countBar / bar cells', () => {
     expect(wrapper.find('tr[data-line="2"] [data-testid="source-metric-bar"]').exists()).toBe(false);
 
     wrapper.unmount();
+  });
+
+  it('PR-SOURCE-053: stall tooltip headers follow 1230 v215 design in zh-CN and English in en', async () => {
+    const tipLabels = async (locale?: string) => {
+      const wrapper = mount(SourceMetricsTable, {
+        props: {
+          file: file({
+            metricsColumns: [{ id: 'vfCall', label: 'VFCALL', kind: 'stackBar' }],
+            lines: [
+              {
+                line: 1,
+                values: { vfCall: 100 },
+                vfCallBreakdown: [
+                  { metric: 'retired', value: 40, percent: 40 },
+                  { metric: 'frontend_bound', value: 60, percent: 60 },
+                ],
+              },
+            ],
+          }),
+          currentLine: null,
+          rowHeightCss: 18,
+          locale,
+        },
+        attachTo: document.body,
+      });
+      const cell = wrapper.find('tr[data-line="1"] td[data-col="vfCall"]');
+      await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+      const tip = document.querySelector('[data-testid="stall-tooltip"]');
+      const labels = {
+        title: tip?.querySelector('.pr-src-metrics__tip-title')?.textContent,
+        metric: tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim(),
+        value: tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim(),
+        pct: tip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim(),
+      };
+      await cell.trigger('mouseleave');
+      wrapper.unmount();
+      return labels;
+    };
+
+    expect(await tipLabels()).toEqual({
+      title: '总指令数：100',
+      metric: '类别',
+      value: '数量',
+      pct: '百分比',
+    });
+    expect(await tipLabels('en')).toEqual({
+      title: 'Total Instructions Count: 100',
+      metric: 'Category',
+      value: 'Count',
+      pct: 'Percentage',
+    });
+  });
+
+  it('PR-SOURCE-054: compute stall tooltip follows LightTheme_SourceCode v215 in zh-CN and en', async () => {
+    // #500 Tooltip section: compute variant keeps 度量 / 值 / 总样本数：; SIMD variant has its own labels (#504).
+    const tipLabels = async (locale?: string) => {
+      const wrapper = mount(SourceMetricsTable, {
+        props: {
+          file: file(),
+          currentLine: null,
+          rowHeightCss: 18,
+          locale,
+        },
+        attachTo: document.body,
+      });
+      const cell = wrapper.find('tr[data-line="1"] td[data-col="samplingStall"]');
+      await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+      const tip = document.querySelector('[data-testid="stall-tooltip"]');
+      const labels = {
+        title: tip?.querySelector('.pr-src-metrics__tip-title')?.textContent,
+        metric: tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim(),
+        value: tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim(),
+        pct: tip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim(),
+      };
+      await cell.trigger('mouseleave');
+      wrapper.unmount();
+      return labels;
+    };
+
+    expect(await tipLabels()).toEqual({
+      title: '总样本数：40',
+      metric: '度量',
+      value: '值',
+      pct: '百分比',
+    });
+    expect(await tipLabels('en')).toEqual({
+      title: 'Total Sample Count: 40',
+      metric: 'Metric',
+      value: 'Value',
+      pct: 'Percentage',
+    });
+  });
+
+  it('PR-SOURCE-055: SIMD Stall Sampling header and tooltip follow VFCall_SIMDStallSampling v215', async () => {
+    const labels = async (locale?: string) => {
+      const wrapper = mount(SourceMetricsTable, {
+        props: {
+          file: file({
+            metricsColumns: [
+              { id: 'simdStallSampling', label: 'SIMD Stall Sampling', kind: 'stackBar' },
+            ],
+            lines: [
+              {
+                line: 1,
+                values: { simdStallSampling: 72 },
+                stallBreakdown: [
+                  { metric: 'Execution', value: 24, percent: (24 / 72) * 100 },
+                  { metric: 'Memory', value: 48, percent: (48 / 72) * 100 },
+                ],
+              },
+            ],
+          }),
+          currentLine: null,
+          rowHeightCss: 18,
+          showHeader: true,
+          locale,
+        },
+        attachTo: document.body,
+      });
+      const header = wrapper.find('[data-testid="source-metrics-head"] th').text();
+      const cell = wrapper.find('tr[data-line="1"] td[data-col="simdStallSampling"]');
+      await cell.trigger('mouseenter', { clientX: 40, clientY: 40 });
+      const tip = document.querySelector('[data-testid="stall-tooltip"]');
+      const result = {
+        header,
+        title: tip?.querySelector('.pr-src-metrics__tip-title')?.textContent,
+        metric: tip?.querySelector('.pr-src-metrics__tip-th-metric')?.textContent?.trim(),
+        value: tip?.querySelector('.pr-src-metrics__tip-th-value')?.textContent?.trim(),
+        pct: tip?.querySelector('.pr-src-metrics__tip-th-pct')?.textContent?.trim(),
+      };
+      await cell.trigger('mouseleave');
+      wrapper.unmount();
+      return result;
+    };
+
+    expect(await labels()).toEqual({
+      header: 'SIMD 停顿采样',
+      title: '总样本数: 72',
+      metric: '类别',
+      value: '数量',
+      pct: '百分比',
+    });
+    expect(await labels('en')).toEqual({
+      header: 'SIMD Stall Sampling',
+      title: 'Total Sample Count: 72',
+      metric: 'Metric',
+      value: 'Count',
+      pct: 'Percentage',
+    });
   });
 });
