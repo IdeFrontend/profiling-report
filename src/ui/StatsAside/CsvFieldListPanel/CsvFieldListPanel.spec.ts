@@ -33,6 +33,37 @@ describe('CsvFieldListPanel', () => {
     });
 
     expect(wrapper.find('[data-testid="csv-field-list"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="csv-tab-PipeUtilization.csv"]').text()).toBe('管道利用率');
+    expect(wrapper.get('[data-testid="csv-tab-ArithmeticUtilization.csv"]').text()).toBe('算术利用率');
+    const en = mount(CsvFieldListPanel, {
+      props: { tables, csvTexts, locale: 'en' },
+    });
+    expect(en.get('[data-testid="csv-tab-PipeUtilization.csv"]').text()).toBe('PipeUtilization');
+    expect(en.get('[data-testid="csv-tab-ArithmeticUtilization.csv"]').text()).toBe(
+      'ArithmeticUtilization',
+    );
+    en.unmount();
+    const ratioTables = [
+      ...tables,
+      {
+        fileName: 'ResourceConflictRatio.csv',
+        headers: ['aiv_vec_ratio'],
+        rows: [{ aiv_vec_ratio: '0.2' }],
+        blockIds: [],
+      },
+    ];
+    const ratioZh = mount(CsvFieldListPanel, { props: { tables: ratioTables, csvTexts } });
+    expect(ratioZh.get('[data-testid="csv-tab-ResourceConflictRatio.csv"]').text()).toBe(
+      '资源冲突比率',
+    );
+    ratioZh.unmount();
+    const ratioEn = mount(CsvFieldListPanel, {
+      props: { tables: ratioTables, csvTexts, locale: 'en' },
+    });
+    expect(ratioEn.get('[data-testid="csv-tab-ResourceConflictRatio.csv"]').text()).toBe(
+      'ResourceConflictRatio',
+    );
+    ratioEn.unmount();
     expect(wrapper.text()).toContain('aiv_vec_ratio');
     expect(wrapper.text()).toContain('0.1');
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { t } from '../../../i18n';
+import { t, type MessageKey } from '../../../i18n';
 import type { SummaryCategory } from '../../../domain/types';
 import { formatDetailValue } from '../../../domain/detailValue';
 import { highlightParts } from '../../searchHighlight';
@@ -48,11 +48,16 @@ const active = computed(
   () => props.categories.find((c) => c.id === props.activeId) ?? props.categories[0] ?? null,
 );
 
+const CATEGORY_LABEL_KEYS: Record<string, MessageKey> = {
+  PipeUtilization: 'summaryCategoryPipeUtilization',
+  ArithmeticUtilization: 'summaryCategoryArithmeticUtilization',
+  ResourceConflictRatio: 'summaryCategoryResourceConflictRatio',
+};
+
 function tabLabel(category: SummaryCategory): string {
+  const key = CATEGORY_LABEL_KEYS[category.id];
+  if (key) return t(key, props.locale);
   const map: Record<string, string> = {
-    'PipeUtilization': 'PipeUtilization',
-    'ArithmeticUtilization': 'ArithmeticUtilization',
-    'ResourceConflictRatio': 'ResourceConflictRatio',
     'MemoryL0': 'MemoryL0',
     'L2Cache': 'L2Cache',
     'Memory': 'MemoryL1',

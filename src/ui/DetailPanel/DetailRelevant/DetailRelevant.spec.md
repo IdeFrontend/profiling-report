@@ -30,7 +30,7 @@ Incoming and Outgoing carry count badges; the centre column carries none, matchi
 
 ## Acceptance Criteria
 
-1. **PR-DREL-001** — Renders the Relevent shell with Incoming / Current / Outgoing columns and count badges.
+1. **PR-DREL-001** — Renders the Relevent shell with Incoming / Current / Outgoing columns and count badges. The title follows 1230 `LightTheme_FloatingBottomBar` v215 (#506): `相关联的` in zh-CN and `Relevent` in `en`.
 1. **PR-DREL-002** — The three direction buttons render in sketch order (`predecessors`, `all`, `successors`), mark the active mode, and emit it on click.
 1. **PR-DREL-004** — Shows the empty note when neither side has neighbours.
 1. **PR-DREL-005** — Draws one connector curve per incoming and outgoing neighbour.
@@ -46,6 +46,7 @@ Normative crop: [`visual/relevant-graph.png`](./visual/relevant-graph.png) — [
 Chips are pinned to one line so the drawn connectors stay on their rows; a wrapping chip would drift from its curve. The swimlane-level overlay (`DependencyLinksLayer`) still has no geometry.
 
 ## Changelog
+- **2026-12-29** — Title follows 1230 `LightTheme_FloatingBottomBar` v215 (#506): zh-CN shows `相关联的`, `en` keeps `Relevent` (`PR-DREL-001`).
 - **2026-12-21** — Light theme (#395): mode plate / chips use `--pr-detail-mode-*` / `--pr-detail-chip-fill`.
 - **2026-08-20** — Chips stretch to their track instead of hugging their own text. The track is already content-sized, so short names no longer sit ~28px short of the connector — measured 0.0px chip-to-curve across all 89 chips of a 34/55 node, matching the sketch's flush join. Pinned by `PR-E2E-008`: only a real layout engine can see this, jsdom reports zero-width boxes.
 - **2026-08-20** — PR-DREL-006: the two connector svgs were both sized off `max(incoming, outgoing)`, so on a lopsided node (34 in / 55 out) the shorter side drew 34 rows stretched across 55 rows of height — `preserveAspectRatio="none"` turned that into a fan of curves missing every chip. Each side now spans its own column; verified in-browser at 34/55 that svg height equals chip span exactly on both sides.

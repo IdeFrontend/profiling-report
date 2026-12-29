@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { t } from '../../../i18n';
+import { t, type MessageKey } from '../../../i18n';
 import type { CsvTableModel } from '../../../domain/types';
 import { formatDetailValue } from '../../../domain/detailValue';
 import { highlightParts } from '../../searchHighlight';
@@ -73,13 +73,18 @@ const showViewAllButton = computed(
 
 const showActions = computed(() => showBlocks.value || showViewAllButton.value);
 
+const CSV_TAB_LABEL_KEYS: Record<string, MessageKey> = {
+  'PipeUtilization.csv': 'summaryCategoryPipeUtilization',
+  'ArithmeticUtilization.csv': 'summaryCategoryArithmeticUtilization',
+  'ResourceConflictRatio.csv': 'summaryCategoryResourceConflictRatio',
+};
+
 /** Product tab labels from `v930/compute-load-detail` / `v930/memory-load-detail`. */
 function tabLabel(fileName: string): string {
+  const key = CSV_TAB_LABEL_KEYS[fileName];
+  if (key) return t(key, props.locale);
   const map: Record<string, string> = {
-    'PipeUtilization.csv': 'PipeUtilization',
     'PipeUtilizationHist.csv': 'Pipe Utilization',
-    'ArithmeticUtilization.csv': 'ArithmeticUtilization',
-    'ResourceConflictRatio.csv': 'ResourceConflictRatio',
     'MemoryL0.csv': 'MemoryL0',
     'L2Cache.csv': 'L2Cache',
     'Memory.csv': 'MemoryL1',

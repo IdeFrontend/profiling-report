@@ -19,7 +19,12 @@ import AsmTablePane from './AsmTablePane.vue';
 import { paneBarsUseTwoLines } from './paneBarLayout';
 import SourcePillSelect from './SourcePillSelect.vue';
 import { sparseLayout } from './sourceDocument';
-import { hasNavigateData, navigableMetricsColumns, visibleMetricsColumns } from './sourceColumns';
+import {
+  hasNavigateData,
+  navigableMetricsColumns,
+  sourceColumnLabel,
+  visibleMetricsColumns,
+} from './sourceColumns';
 import SuduCodePane from './SuduCodePane.vue';
 
 /** ReportToolbar mounts `[data-testid=source-chrome-host]` on the tab row. */
@@ -29,9 +34,12 @@ const SOURCE_CHROME_HOST = "[data-testid='source-chrome-host']";
 function navigateOptions(
   navigateBy: readonly string[],
   columns: readonly { id: string; label: string }[] | undefined,
+  locale?: string,
 ): { id: string; label: string }[] {
-  const byId = new Map((columns ?? []).map((c) => [c.id, c.label]));
-  return navigateBy.filter((id) => byId.has(id)).map((id) => ({ id, label: byId.get(id) ?? id }));
+  const byId = new Map((columns ?? []).map((c) => [c.id, c]));
+  return navigateBy
+    .filter((id) => byId.has(id))
+    .map((id) => ({ id, label: sourceColumnLabel(byId.get(id)!, locale, true) }));
 }
 
 function firstListedNavigate(
@@ -627,15 +635,15 @@ function openUserGuide() {
   emit('open-user-guide', props.userGuideUrl ?? defaultUserGuideUrl(props.locale));
 }
 
-const sourceViewOptions: { id: SourceViewMode; label: string }[] = [
-  { id: 'source', label: 'Source' },
+const sourceViewOptions = computed<{ id: SourceViewMode; label: string }[]>(() => [
+  { id: 'source', label: t('sourceFile', props.locale) },
   { id: 'asm', label: 'SASS' },
-  { id: 'both', label: 'Source and SASS' },
-];
+  { id: 'both', label: t('sourceViewBoth', props.locale) },
+]);
 
 /** Picking a single pane also makes it the chrome target (search / Navigate By). */
 function setSourceView(id: string) {
-  const mode = sourceViewOptions.find((o) => o.id === id)?.id;
+  const mode = sourceViewOptions.value.find((o) => o.id === id)?.id;
   if (!mode) return;
   sourceView.value = mode;
   if (mode !== 'both') selectedPane.value = mode;
@@ -655,12 +663,17 @@ const sourceNavigateOptions = computed(() =>
   navigateOptions(
     props.model.navigateBy,
     sourceFile.value ? navigableMetricsColumns(sourceFile.value) : [],
+    props.locale,
   ),
 );
 
 const asmNavigateOptions = computed(() =>
   props.model.assembly.lines.length
-    ? navigateOptions(props.model.navigateBy, navigableMetricsColumns(props.model.assembly))
+    ? navigateOptions(
+      props.model.navigateBy,
+      navigableMetricsColumns(props.model.assembly),
+      props.locale,
+    )
     : [],
 );
 
@@ -871,7 +884,7 @@ onBeforeUnmount(() => {
         data-testid="source-view-toolbar"
       >
         <SourcePillSelect
-          caption="View"
+          :caption="t('sourceViewCaption', locale)"
           :model-value="sourceView"
           :options="sourceViewOptions"
           test-id="source-view-select"
@@ -1369,7 +1382,6 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   width: max-content;
   min-width: 96px;
-  margin-left: auto;
   height: var(--pr-src-control-h, 28px);
   padding: 0 6px;
   border: 0;

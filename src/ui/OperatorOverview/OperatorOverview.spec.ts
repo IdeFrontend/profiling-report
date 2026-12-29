@@ -41,10 +41,21 @@ function pipes(ratios: number[]): PipeOccupancyItem[] {
 }
 
 describe('OperatorOverview', () => {
-  it('PR-OVW-001: eight table headers match mock', () => {
+  it('PR-OVW-001: eight table headers match the 1230 LightTheme_Overview v215 design', () => {
     const wrapper = mount(OperatorOverview, { props: { rows, locale: 'zh-CN' } });
     expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual([
       '序号',
+      '算子名称',
+      '算子类型',
+      '解构名称',
+      '任务时长',
+      '块维度',
+      '网格大小',
+      '区块容量',
+    ]);
+    const en = mount(OperatorOverview, { props: { rows, locale: 'en' } });
+    expect(en.findAll('thead th').map((th) => th.text())).toEqual([
+      'No.',
       'OpName',
       'Optype',
       'DemangledName',
