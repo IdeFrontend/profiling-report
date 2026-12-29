@@ -19,7 +19,12 @@ import {
   formatCounterArgValue,
   numericCounterArgs,
 } from '../../src/adapters/counterTracksEmulate';
-import { LANE_COLOR_HEX, MEMORY_UTIL_COUNTER_COLOR } from '../../src/domain/laneColors';
+import {
+  COUNTER_LEGEND_HEX,
+  LANE_COLOR_HEX,
+  MEMORY_UTIL_BYTES_COLOR,
+  MEMORY_UTIL_COUNTER_COLOR,
+} from '../../src/domain/laneColors';
 import { parseCoveragePercent } from '../../src/adapters/aicoreUtilizationEmulate';
 import { occupancyBarColor } from '../../src/domain/laneColors';
 import { buildCannbotPayload } from '../../src/domain/cannbot';
@@ -338,6 +343,7 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     ]);
     expect(track.counterSeries![1]!.points.map((p) => p.v)).toEqual([0.05, 0.04]);
     expect(track.counterSeries![0]!.colorHex).toBe(MEMORY_UTIL_COUNTER_COLOR);
+    expect(track.counterSeries![1]!.colorHex).toBe(MEMORY_UTIL_BYTES_COLOR);
 
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
@@ -419,7 +425,7 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
       { t: 2_000, v: 80, values: { 'Utilization (%)': 80 } },
     ]);
     expect(procs[0]!.threads[0]!.counter?.yMax).toBe(80);
-    expect(procs[0]!.threads[0]!.counter?.colorHex).toBe(LANE_COLOR_HEX.scalar);
+    expect(procs[0]!.threads[0]!.counter?.colorHex).toBe(COUNTER_LEGEND_HEX.unitUtilization);
 
     const adapted = adaptEmulate({
       'manifest.json': enc.encode(emulateManifest()),
@@ -510,8 +516,8 @@ describe('adapt-emulate (PR-ASIM-*)', () => {
     expect(procs[0]!.threads[0]!.counter?.yMax).toBe(10);
     expect(procs[1]!.threads[0]!.counter?.yMax).toBe(2);
     expect(procs[2]!.threads[0]!.counter?.yMax).toBe(4);
-    expect(procs[0]!.threads[0]!.counter?.colorHex).toBe(LANE_COLOR_HEX.vector); // PUSHQ
-    expect(procs[1]!.threads[0]!.counter?.colorHex).toBe(LANE_COLOR_HEX.vector); // PUSHQ
+    expect(procs[0]!.threads[0]!.counter?.colorHex).toBe(COUNTER_LEGEND_HEX.issueQueue); // PUSHQ issue
+    expect(procs[1]!.threads[0]!.counter?.colorHex).toBe(COUNTER_LEGEND_HEX.execQueue); // PUSHQ exec
     expect(procs[2]!.threads[0]!.counter?.colorHex).toBe(LANE_COLOR_HEX.mte2);
 
     const adapted = adaptEmulate({
@@ -1096,7 +1102,7 @@ describe('npu-rep / loadReportSource profile routing', () => {
     expect(aic.colorHex).toBe(occupancyBarColor('AIC'));
     expect(core!.occupancyBars![1]!.colorHex).toBe(occupancyBarColor('AIV0'));
     expect(core!.occupancyBars![2]!.colorHex).toBe(occupancyBarColor('AIV1'));
-    expect(core!.occupancyBars![2]!.colorHex).toBe(core!.occupancyBars![1]!.colorHex);
+    expect(core!.occupancyBars![2]!.colorHex).not.toBe(core!.occupancyBars![1]!.colorHex);
     expect(core!.occupancyBars![0]!.colorHex).not.toBe(core!.occupancyBars![1]!.colorHex);
   });
 

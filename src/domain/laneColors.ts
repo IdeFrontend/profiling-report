@@ -111,20 +111,57 @@ export const SOL_FILL_HEX = {
 } as const;
 
 /**
- * Memory-util CounterTrack stroke/fill — SOL Memory ([UI-61](../../docs/context/decisions/UI.md)).
- * Heatmap "used" stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light); these charts follow the SOL Memory bar.
+ * 1230 `ColorLegend` (颜色说明) CounterTrack hues. The screen is dark-only and prints
+ * these hexes; chart SVG fills are quantized neighbors of the same legend swatches.
+ * Theme-invariant until a light legend lands. Speed of Light memory stays `#7456a7`.
  */
-export const MEMORY_UTIL_COUNTER_COLOR = SOL_FILL_HEX.memory;
+export const COUNTER_LEGEND_HEX = {
+  unitUtilization: '#7B54A4',
+  issueQueue: '#935800',
+  execQueue: '#586E0F',
+  utilizationPct: '#0A6AA7',
+  usingBytes: '#00755F',
+} as const;
+
+/**
+ * Memory-util Utilization (%) CounterTrack — 1230 ColorLegend, not the SOL Memory bar.
+ * Heatmap "used" stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light).
+ */
+export const MEMORY_UTIL_COUNTER_COLOR = COUNTER_LEGEND_HEX.utilizationPct;
+export const MEMORY_UTIL_BYTES_COLOR = COUNTER_LEGEND_HEX.usingBytes;
+
+/**
+ * AICore occupancy / Sub-Core chart hues from 1230 `ColorLegend_AIV0_AIV1_AIC`
+ * (v215). Dark is 深色模式; light is 浅色模式. Distinct from SOL Cube / Vector.
+ */
+export const AICORE_LANE_HEX = {
+  aiv0: '#1A743E',
+  aiv1: '#586E0F',
+  aic: '#007185',
+} as const;
+
+export const AICORE_LANE_HEX_LIGHT = {
+  aiv0: '#83D998',
+  aiv1: '#B7D16A',
+  aic: '#80D2E9',
+} as const;
+
+/** AIC / AIV0 / AIV1 unit labels (and other `AIV{n}` fallbacks). */
+export function isAicoreUnitLabel(name: string): boolean {
+  return /^(AIC|AIV\d+)$/i.test(name.trim());
+}
 
 /**
  * AICore occupancy / Sub-Core chart hues ([UI-66](../context/decisions/UI.md)).
- * AIC = SOL Cube; AIV0 and AIV1 share SOL Vector. `theme` is unused — SOL fills
- * do not flip with the pipe palette.
+ * AIC, AIV0, and AIV1 each have their own legend color. Other `AIV{n}` labels
+ * use the AIV1 hue. Unknown labels fall back to the default lane gray.
  */
 export function occupancyBarColor(label: string, theme?: LaneColorTheme | null): string {
   const key = label.trim().toUpperCase();
-  if (key === 'AIC') return SOL_FILL_HEX.cube;
-  if (key === 'AIV0' || key === 'AIV1' || /^AIV\d+$/.test(key)) return SOL_FILL_HEX.vector;
+  const pal = resolveLaneColorTheme(theme) === 'light' ? AICORE_LANE_HEX_LIGHT : AICORE_LANE_HEX;
+  if (key === 'AIC') return pal.aic;
+  if (key === 'AIV0') return pal.aiv0;
+  if (key === 'AIV1' || /^AIV\d+$/.test(key)) return pal.aiv1;
   return laneHex('default', theme);
 }
 
@@ -137,18 +174,24 @@ export function isMemoryUtilProcess(processName: string): boolean {
   return MEMORY_UTIL_PROCESS_RE.test(processName);
 }
 
+const PUSHQ_EXEC_RE = /EXEC[_ ]?QUEUE/i;
+
 /**
  * Color for a Trace `ph:C` CounterTrack from its CTEF `process_name`.
- * Pipe-tied queues reuse durable-lane hues; memory → SOL Memory; PUSHQ → vector;
- * unit util → scalar.
+ * Memory / PUSHQ / unit util follow the 1230 ColorLegend. Pipe-tied queues
+ * reuse durable-lane hues. `theme` still selects pipe hues.
  */
 export function colorForCounterProcess(
   processName: string,
   theme?: LaneColorTheme | null,
 ): string {
   if (isMemoryUtilProcess(processName)) return MEMORY_UTIL_COUNTER_COLOR;
-  if (PUSHQ_PROCESS_RE.test(processName)) return laneHex('vector', theme);
-  if (UNIT_UTIL_PROCESS_RE.test(processName)) return laneHex('scalar', theme);
+  if (PUSHQ_PROCESS_RE.test(processName)) {
+    return PUSHQ_EXEC_RE.test(processName)
+      ? COUNTER_LEGEND_HEX.execQueue
+      : COUNTER_LEGEND_HEX.issueQueue;
+  }
+  if (UNIT_UTIL_PROCESS_RE.test(processName)) return COUNTER_LEGEND_HEX.unitUtilization;
   return colorForThread(processName, theme);
 }
 
@@ -349,12 +392,25 @@ export function counterSeriesColor(
   return out;
 }
 
-/** Theme-aware CounterTrack series stroke from CTEF `process_name`. */
+/**
+ * Theme-aware CounterTrack series stroke from CTEF `process_name`.
+ * Memory charts use the legend's two series colors: Utilization (%) then Using Bytes.
+ * `seriesName` wins when the leaf itself is one of those args.
+ */
 export function counterTrackSeriesColor(
   processName: string,
   seriesIndex: number,
   theme?: LaneColorTheme | null,
+  seriesName?: string,
 ): string {
+  if (isMemoryUtilProcess(processName)) {
+    const named = seriesName ?? '';
+    if (/using\s*bytes/i.test(named)) return MEMORY_UTIL_BYTES_COLOR;
+    if (/utilization/i.test(named)) return MEMORY_UTIL_COUNTER_COLOR;
+    if (seriesIndex === 1) return MEMORY_UTIL_BYTES_COLOR;
+    if (seriesIndex <= 0) return MEMORY_UTIL_COUNTER_COLOR;
+    return counterSeriesColor(MEMORY_UTIL_BYTES_COLOR, seriesIndex - 1, theme);
+  }
   const base = colorForCounterProcess(processName, theme);
   return counterSeriesColor(base, seriesIndex, theme);
 }

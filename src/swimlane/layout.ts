@@ -3,7 +3,9 @@ import {
   colorForThread,
   counterTrackSeriesColor,
   ICACHE_MISS_COLOR,
+  isAicoreUnitLabel,
   isIcacheMissEvent,
+  occupancyBarColor,
   resolveLaneColorTheme,
   type LaneColorTheme,
 } from '../domain/laneColors';
@@ -873,9 +875,11 @@ export function promoteCollapsedCounterFolders(
       ...l,
       counter: true,
       height: COUNTER_LANE_HEIGHT,
-      color: l.counterProcessName
-        ? counterTrackSeriesColor(l.counterProcessName, 0, theme)
-        : (l.thread.counterSeries![0]!.colorHex ?? l.color),
+      color: isAicoreUnitLabel(l.thread.name)
+        ? occupancyBarColor(l.thread.name, theme)
+        : l.counterProcessName
+          ? counterTrackSeriesColor(l.counterProcessName, 0, theme, l.thread.name)
+          : (l.thread.counterSeries![0]!.colorHex ?? l.color),
     };
   });
   if (!changed) return layout;
@@ -1222,9 +1226,11 @@ export function rebuildLayout(
         thread,
         y,
         color: tallCounterFolder
-          ? (themeProcess
-              ? counterTrackSeriesColor(themeProcess, 0, theme)
-              : (thread.counterSeries![0]!.colorHex ?? color))
+          ? (isAicoreUnitLabel(thread.name)
+              ? occupancyBarColor(thread.name, theme)
+              : themeProcess
+                ? counterTrackSeriesColor(themeProcess, 0, theme, thread.name)
+                : (thread.counterSeries![0]!.colorHex ?? color))
           : color,
         folder: true,
         depth: row.depth,
@@ -1272,9 +1278,11 @@ export function rebuildLayout(
           ? (openCounterFolder.thread.children?.indexOf(thread) ?? 0)
           : 0;
       const themeProcess = counterThemeProcessName(currentProcessName);
-      const counterColor = themeProcess
-        ? counterTrackSeriesColor(themeProcess, seriesIdx, theme)
-        : (thread.counter.colorHex ?? color);
+      const counterColor = isAicoreUnitLabel(thread.name)
+        ? occupancyBarColor(thread.name, theme)
+        : themeProcess
+          ? counterTrackSeriesColor(themeProcess, seriesIdx, theme, thread.name)
+          : (thread.counter.colorHex ?? color);
       const lane: FlatLane = {
         thread,
         y,

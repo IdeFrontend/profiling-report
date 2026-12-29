@@ -21,7 +21,7 @@ const UTIL_VALUE_KEY = 'Utilization (%)';
 /** Fixed 0–100 domain so step height = util % of the lane. */
 export const SUBCORE_UTIL_Y_MAX = 100;
 
-/** Sub-Core chart hue — same SOL Cube / Vector fills as the occupancy bars. */
+/** Sub-Core chart hue — same v215 AIC / AIV0 / AIV1 fills as the occupancy bars. */
 export function subcoreUtilCounterColor(label: string): string {
   return occupancyBarColor(label);
 }

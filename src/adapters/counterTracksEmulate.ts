@@ -3,7 +3,7 @@
  * Card = process_name; lane = ph:C name; numeric args = series (folder when N>1).
  */
 
-import { colorForCounterProcess, counterSeriesColor } from '../domain/laneColors';
+import { counterTrackSeriesColor } from '../domain/laneColors';
 import type {
   SwimCounterPoint,
   SwimCounterSeries,
@@ -216,7 +216,6 @@ export function counterProcessesFromTrace(
   const laneTheme = options?.laneColorTheme;
   for (const trackId of trackOrder) {
     const track = byTrack.get(trackId)!;
-    const baseColor = colorForCounterProcess(track.processName, laneTheme);
     const seriesList: { argKey: string; series: SwimCounterSeries }[] = [];
     for (let i = 0; i < track.argOrder.length; i++) {
       const argKey = track.argOrder[i]!;
@@ -224,7 +223,10 @@ export function counterProcessesFromTrace(
       if (points.length === 0) continue;
       seriesList.push({
         argKey,
-        series: makeSeries(points, counterSeriesColor(baseColor, i, laneTheme)),
+        series: makeSeries(
+          points,
+          counterTrackSeriesColor(track.processName, i, laneTheme, argKey),
+        ),
       });
     }
     if (seriesList.length === 0) continue;

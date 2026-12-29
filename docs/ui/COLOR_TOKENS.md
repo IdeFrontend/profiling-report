@@ -175,15 +175,17 @@ Leaf interval fills still follow `LANE_COLOR_HEX` / `LANE_COLOR_HEX_LIGHT` via `
 
 ## Swim CounterTracks (Trace `ph:C`)
 
-Stroke/fill from CTEF **`process_name`** via `colorForCounterProcess` ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)). Series 0 uses that hex; later series in a multi-series folder are L-lifted (`counterSeriesColor`). Paint alpha **0.45** (`counterLanePaint` `FILL_ALPHA`). A collapsed multi-series folder, including memory util `%` and KB, paints every series on one shared max; each expanded child uses its own `yMax`.
+Stroke/fill from CTEF **`process_name`** via `colorForCounterProcess` ([UI-61](../context/decisions/UI.md) / [DATA-57](../context/decisions/DATA.md)). Memory util paints Utilization (%) `#0A6AA7` and Using Bytes `#00755F`. Other later series in a multi-series folder are L-lifted (`counterSeriesColor`). Paint alpha **0.45** (`counterLanePaint` `FILL_ALPHA`). A collapsed multi-series folder, including memory util `%` and KB, paints every series on one shared max; each expanded child uses its own `yMax`.
 
-AICore occupancy bars and Sub-Core unit CounterTracks use SOL Cube `#3f64ae` (AIC) and SOL Vector `#007566` (AIV0 and AIV1) ([UI-66](../context/decisions/UI.md) / [UI-68](../context/decisions/UI.md)). Memory util CounterTracks use SOL Memory `#7456a7`.
+AICore occupancy bars and Sub-Core unit CounterTracks use the 1230 `ColorLegend_AIV0_AIV1_AIC` hues from design v215 ([UI-66](../context/decisions/UI.md) / [UI-68](../context/decisions/UI.md)): dark AIV0 `#1A743E`, AIV1 `#586E0F`, AIC `#007185`; light AIV0 `#83D998`, AIV1 `#B7D16A`, AIC `#80D2E9`. Speed of Light fills stay theme-invariant. Trace CounterTrack charts use the 1230 `ColorLegend` hues below ([UI-61](../context/decisions/UI.md)). That screen is dark-only, so these hexes do not flip in light theme.
 
 | Source | Hex | Rule |
 |--------|-----|------|
-| Memory util (`*_UB/L0A/L0B/L0C/L1_UTILIZATION`) | `#7456a7` | SOL Memory fill (`MEMORY_UTIL_COUNTER_COLOR` / `SOL_FILL_HEX.memory`). Heatmap used stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light) |
-| PUSHQ queues (`*_PUSHQ_*`) | vector (`#007464` / light `#00F0D5`) | SIMD kinship |
-| Unit util (`*_UNIT_UTILIZATION`) | scalar (`#1A743E` / light `#5BEF8F`) | |
+| Memory util Utilization (%) | `#0A6AA7` | 1230 ColorLegend. Series 0 / `Utilization (%)` |
+| Memory util Using Bytes (KB) | `#00755F` | 1230 ColorLegend. Series 1 / `Using Bytes (KB)`. Heatmap used stays the 1230 Used end (`#3F64AE` dark / `#578AEF` light) |
+| PUSHQ issue queue (`*_PUSHQ_*ISSUE*`) | `#935800` | 1230 ColorLegend Issue_Queue_Utilization |
+| PUSHQ exec queue (`*_PUSHQ_*EXEC*`) | `#586E0F` | 1230 ColorLegend exec_queue_utilization |
+| Unit util (`*_UNIT_UTILIZATION`) | `#7B54A4` | 1230 ColorLegend Unit_Utilization. Sub-Core AIC/AIV charts keep the AIV legend hues |
 | Pipe-tied queues (`*_MTE1/2/3_*`, `*_CUBE_*`, `*_FIXP_*`, …) | matching active `LANE_COLOR_HEX*` | `colorForThread(process_name)` |
 | Unknown | `#606060` | default |
 

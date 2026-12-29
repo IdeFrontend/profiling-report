@@ -12,7 +12,11 @@ import {
   laneColorKey,
   ICACHE_MISS_COLOR,
   isIcacheMissEvent,
+  COUNTER_LEGEND_HEX,
+  MEMORY_UTIL_BYTES_COLOR,
   MEMORY_UTIL_COUNTER_COLOR,
+  AICORE_LANE_HEX,
+  AICORE_LANE_HEX_LIGHT,
   occupancyBarColor,
   SOL_FILL_HEX,
   overviewSeriesStroke,
@@ -249,18 +253,32 @@ describe('laneColorKey', () => {
 });
 
 describe('colorForCounterProcess', () => {
-  it('maps memory / PUSHQ / unit / pipe-tied queues to kinship hues', () => {
+  it('maps memory / PUSHQ / unit charts to the 1230 ColorLegend hues', () => {
     expect(colorForCounterProcess('AIV0_UB_UTILIZATION (memory_utilization)')).toBe(
       MEMORY_UTIL_COUNTER_COLOR,
     );
     expect(colorForCounterProcess('AIC_L0A_UTILIZATION (memory_utilization)')).toBe(
       MEMORY_UTIL_COUNTER_COLOR,
     );
+    expect(counterTrackSeriesColor('AIV0_UB_UTILIZATION (memory_utilization)', 1)).toBe(
+      MEMORY_UTIL_BYTES_COLOR,
+    );
+    expect(
+      counterTrackSeriesColor(
+        'AIV0_UB_UTILIZATION (memory_utilization)',
+        0,
+        'dark',
+        'Using Bytes (KB)',
+      ),
+    ).toBe(MEMORY_UTIL_BYTES_COLOR);
+    expect(colorForCounterProcess('AIV0_PUSHQ_ISSUE_QUEUE_UTILIZATION (issue_queue_utilization)')).toBe(
+      COUNTER_LEGEND_HEX.issueQueue,
+    );
     expect(colorForCounterProcess('AIV0_PUSHQ_EXEC_QUEUE_UTILIZATION (simd_post)')).toBe(
-      LANE_COLOR_HEX.vector,
+      COUNTER_LEGEND_HEX.execQueue,
     );
     expect(colorForCounterProcess('AIV0_UNIT_UTILIZATION (unit_utilization)')).toBe(
-      LANE_COLOR_HEX.scalar,
+      COUNTER_LEGEND_HEX.unitUtilization,
     );
     expect(colorForCounterProcess('AIC_MTE2_EXEC_QUEUE_UTILIZATION (mte2_post)')).toBe(
       LANE_COLOR_HEX.mte2,
@@ -271,10 +289,16 @@ describe('colorForCounterProcess', () => {
     expect(colorForCounterProcess('AIC_FIXP_ISSUE_QUEUE_UTILIZATION (fixp_post)')).toBe(
       LANE_COLOR_HEX.fixp,
     );
-    expect(MEMORY_UTIL_COUNTER_COLOR).toBe(SOL_FILL_HEX.memory);
-    expect(occupancyBarColor('AIC')).toBe(SOL_FILL_HEX.cube);
-    expect(occupancyBarColor('AIV0')).toBe(SOL_FILL_HEX.vector);
-    expect(occupancyBarColor('AIV1')).toBe(occupancyBarColor('AIV0'));
+    expect(MEMORY_UTIL_COUNTER_COLOR).toBe(COUNTER_LEGEND_HEX.utilizationPct);
+    expect(MEMORY_UTIL_BYTES_COLOR).toBe(COUNTER_LEGEND_HEX.usingBytes);
+    expect(MEMORY_UTIL_COUNTER_COLOR).not.toBe(SOL_FILL_HEX.memory);
+    expect(occupancyBarColor('AIC')).toBe(AICORE_LANE_HEX.aic);
+    expect(occupancyBarColor('AIV0')).toBe(AICORE_LANE_HEX.aiv0);
+    expect(occupancyBarColor('AIV1')).toBe(AICORE_LANE_HEX.aiv1);
+    expect(occupancyBarColor('AIV0')).not.toBe(occupancyBarColor('AIV1'));
+    expect(occupancyBarColor('AIC', 'light')).toBe(AICORE_LANE_HEX_LIGHT.aic);
+    expect(occupancyBarColor('AIV0', 'light')).toBe(AICORE_LANE_HEX_LIGHT.aiv0);
+    expect(occupancyBarColor('AIV1', 'light')).toBe(AICORE_LANE_HEX_LIGHT.aiv1);
   });
 });
 
@@ -296,8 +320,8 @@ describe('counterSeriesColor', () => {
 
   it('counterTrackSeriesColor tracks theme on PUSHQ base', () => {
     const name = 'AIV0_PUSHQ_EXEC_QUEUE_UTILIZATION (simd_post)';
-    expect(counterTrackSeriesColor(name, 0, 'light')).toBe(LANE_COLOR_HEX_LIGHT.vector);
-    expect(counterTrackSeriesColor(name, 1, 'light')).not.toBe(LANE_COLOR_HEX_LIGHT.vector);
+    expect(counterTrackSeriesColor(name, 0, 'light')).toBe(COUNTER_LEGEND_HEX.execQueue);
+    expect(counterTrackSeriesColor(name, 1, 'light')).not.toBe(COUNTER_LEGEND_HEX.execQueue);
   });
 });
 

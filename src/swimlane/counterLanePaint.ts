@@ -3,7 +3,12 @@
  */
 
 import type { SwimCounterSeries, SwimlaneViewWindow } from '../domain/types';
-import { counterTrackSeriesColor, type LaneColorTheme } from '../domain/laneColors';
+import {
+  counterTrackSeriesColor,
+  isAicoreUnitLabel,
+  occupancyBarColor,
+  type LaneColorTheme,
+} from '../domain/laneColors';
 import { stepAfterVertices } from '../ui/TimelineView/OverviewCharts/stepPath';
 import {
   COUNTER_LANE_HEIGHT,
@@ -81,8 +86,15 @@ function counterStrokeColor(
   baked: string,
   theme?: LaneColorTheme | null,
 ): string {
+  // Sub-Core charts are baked at adapt time; re-resolve so light/dark match the legend.
+  if (isAicoreUnitLabel(lane.thread.name)) return occupancyBarColor(lane.thread.name, theme);
   return lane.counterProcessName
-    ? counterTrackSeriesColor(lane.counterProcessName, seriesIndex, theme)
+    ? counterTrackSeriesColor(
+        lane.counterProcessName,
+        seriesIndex,
+        theme,
+        seriesIndex === 0 ? lane.thread.name : lane.thread.children?.[seriesIndex]?.name,
+      )
     : baked;
 }
 
