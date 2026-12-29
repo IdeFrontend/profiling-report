@@ -5175,6 +5175,115 @@ describe('SwimlaneCanvas', () => {
     wrapper.unmount();
   });
 
+  it('PR-CANVAS-128: a 1px wrap shrink past the tween wait still ensure-scrolls after the dock settles', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+
+    const tallThreads = Array.from({ length: 40 }, (_, i) => ({
+      id: `t-${i}`,
+      name: `T${i}`,
+      events: [{ id: `e-${i}`, name: `E${i}`, startTime: 100, duration: 200 }],
+    }));
+    const tallModel = {
+      minTime: 0,
+      maxTime: 1000,
+      processes: [{ id: 'p-1', name: 'P', threads: tallThreads }],
+    };
+    const wrapper = mount(SwimlaneCanvas, {
+      props: {
+        ...nullProps,
+        model: tallModel,
+        preferRenderer: 'canvas' as const,
+        measureMode: false,
+        measureRange: null,
+        view: { startTime: 0, endTime: 1000, scrollY: 0 },
+      },
+      attachTo: document.body,
+    });
+    const wrap = wrapper.find('[data-testid="swimlane"]').element as HTMLElement;
+    const box = { left: 0, top: 100, width: 400, height: 200, right: 400, bottom: 300 };
+    Object.defineProperty(wrap, 'clientWidth', { value: 400, configurable: true });
+    let wrapH = 200;
+    Object.defineProperty(wrap, 'clientHeight', {
+      configurable: true,
+      get: () => wrapH,
+    });
+    Object.defineProperty(wrap, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ ...box }),
+    });
+    const canvas = wrapper.find('[data-testid="swimlane-canvas"]');
+    Object.defineProperty(canvas.element as HTMLCanvasElement, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ ...box }),
+    });
+    await wrapper.setProps({ model: { ...tallModel } });
+    await fireAllDeviceRo();
+
+    const vm = wrapper.vm as {
+      eventScreenRect: (id: string) => { x: number; y: number; w: number; h: number } | null;
+    };
+    const evRect = vm.eventScreenRect('e-6');
+    expect(evRect).toBeTruthy();
+    const x = box.left + evRect!.x + evRect!.w / 2;
+    const y = box.top + evRect!.y + evRect!.h / 2;
+    const rowBottom = 40 + 6 * LANE_HEIGHT + LANE_HEIGHT;
+    await canvas.trigger('pointerdown', { clientX: x, clientY: y, pointerId: 1 });
+    await canvas.trigger('pointerup', { clientX: x, clientY: y, pointerId: 1 });
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y }));
+    await wrapper.vm.$nextTick();
+    expect((wrapper.emitted('select')!.at(-1)![0] as { id: string } | null)?.id).toBe('e-6');
+
+    const before = wrapper.emitted('scroll-y')?.length ?? 0;
+    // Dock enter can shave 1px and then sit there across slow frames. That is
+    // not the settled shrink — the selected row still fits, and the real tween
+    // has not covered it yet.
+    wrapH = 199;
+    box.height = 199;
+    box.bottom = 299;
+    for (let i = 0; i < 6; i++) {
+      now += 160;
+      const pending = frames.splice(0);
+      for (const cb of pending) cb(now);
+      await wrapper.vm.$nextTick();
+    }
+    expect(now).toBeGreaterThan(280);
+    expect((wrapper.emitted('scroll-y')?.length ?? 0)).toBe(before);
+
+    wrapH = 50;
+    box.height = 50;
+    box.bottom = 150;
+    const target = rowBottom + 12 - 50;
+    for (let i = 0; i < 40; i++) {
+      now += 16;
+      const pending = frames.splice(0);
+      for (const cb of pending) cb(now);
+      await wrapper.vm.$nextTick();
+      const last = (wrapper.emitted('scroll-y') as unknown[][] | undefined)
+        ?.map((e) => e[0] as number)
+        .at(-1);
+      if (
+        (wrapper.emitted('scroll-y')?.length ?? 0) > before &&
+        last != null &&
+        Math.abs(last - target) <= 1
+      ) {
+        break;
+      }
+    }
+    expect((wrapper.emitted('scroll-y')?.length ?? 0)).toBeGreaterThan(before);
+    const scrolled = wrapper.emitted('scroll-y')!.at(-1)![0] as number;
+    expect(scrolled).toBeGreaterThanOrEqual(target - 1);
+    expect(scrolled).toBeLessThanOrEqual(target + 1);
+
+    wrapper.unmount();
+  });
+
   it('PR-CANVAS-128: window pointerup before canvas pointerup still ensure-scrolls', async () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -6836,7 +6945,7 @@ describe('SwimlaneCanvas', () => {
     expect(tip?.rows.map((r) => r.label)).toEqual(['AIV0', 'AIV1']);
     expect(tip?.rows[0]?.color).toBe(occupancyBarColor('AIV0', 'dark'));
     expect(tip?.rows[1]?.color).toBe(occupancyBarColor('AIV1', 'dark'));
-    expect(tip?.rows[0]?.color).toBe(tip?.rows[1]?.color);
+    expect(tip?.rows[0]?.color).not.toBe(tip?.rows[1]?.color);
 
     await wrapper.setProps({ theme: 'light' });
     await canvas.trigger('pointermove', { clientX: 101, clientY: aiv0Y, pointerId: 1 });
@@ -6845,6 +6954,7 @@ describe('SwimlaneCanvas', () => {
     } | null;
     expect(lightTip?.rows[0]?.color).toBe(occupancyBarColor('AIV0', 'light'));
     expect(lightTip?.rows[1]?.color).toBe(occupancyBarColor('AIV1', 'light'));
+    expect(lightTip?.rows[0]?.color).not.toBe(lightTip?.rows[1]?.color);
 
     await canvas.trigger('pointerdown', { clientX: 100, clientY: aiv0Y, pointerId: 1, button: 0 });
     await canvas.trigger('pointerup', { clientX: 100, clientY: aiv0Y, pointerId: 1, button: 0 });

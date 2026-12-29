@@ -11,7 +11,7 @@ import {
   type SwimlaneModel,
   type SwimlaneViewWindow,
 } from '../../../../domain/types';
-import { occupancyBarColor } from '../../../../domain/laneColors';
+import { isAicoreUnitLabel, occupancyBarColor } from '../../../../domain/laneColors';
 import { memoryPipeTipTitle } from '../../../../domain/swimTree';
 import {
   occupancyBarAtPoint,
@@ -422,6 +422,10 @@ function emitCounterHover(
     laneColor: string;
   };
   const seriesHits: SeriesHit[] = [];
+  const theme = resolveReportTheme();
+  const subcoreColor = isAicoreUnitLabel(thread.name)
+    ? occupancyBarColor(thread.name, theme)
+    : null;
   const overlaySeries =
     thread.counterSeries &&
     thread.counterSeries.length > 0 &&
@@ -451,7 +455,7 @@ function emitCounterHover(
         plotTop,
         plotH,
         yMax: sharedYMax,
-        laneColor: s.colorHex ?? hit.lane.color,
+        laneColor: subcoreColor ?? s.colorHex ?? hit.lane.color,
       });
     }
   } else if (thread.counter) {
@@ -467,7 +471,7 @@ function emitCounterHover(
       plotTop,
       plotH,
       yMax,
-      laneColor: thread.counter.colorHex ?? hit.lane.color,
+      laneColor: subcoreColor ?? thread.counter.colorHex ?? hit.lane.color,
     });
   }
   if (seriesHits.length === 0) {
@@ -731,6 +735,12 @@ const MARQUEE_RELEASE_MARGIN_PX = 12;
  * floor for an already-open dock (wrap never shrinks).
  */
 const MARQUEE_RELEASE_LAYOUT_WAIT_MS = 280;
+/**
+ * Dock enter can shave 1px off the wrap and then sit there across slow frames.
+ * That is layout noise, not a settled shrink — the selected row still fits, and
+ * treating it as settled ends the waiter before the real tween covers the row.
+ */
+const DOCK_SHRINK_NOISE_PX = 1;
 /**
  * Marquee commit only: wrap never shrank past the preview height (already-open dock).
  * Longer than Vue enter-from + 200ms ease on slow rAFs. Closed-dock click does not
@@ -2006,7 +2016,7 @@ function scheduleEnsureMarqueeReleaseVisible(
       stable = 0;
       lastH = H;
     }
-    const shrunk = H < hAtCommit - 0.5;
+    const shrunk = H < hAtCommit - DOCK_SHRINK_NOISE_PX;
     const waited = now - started;
     // Need the dock tween to have had time to finish — 2 stable frames during the
     // first pixels of ease still leave the row "visible" in a barely-shrunk wrap.
