@@ -88,7 +88,7 @@ Pushpin control on **leaf** rows only — not on nested folders or Card spacers.
 |-------|--------|
 | Track width | `110px` (fixed column) |
 | Thick height | `16px` — folders and depth-0 leaves (`通信`, `储存HBM`, `计算`, `CoreN.*`) |
-| Thin height | `8px` — pipe leaves under Core (`ALL`, `SCALAR`, `MTE*`, …) |
+| Thin height | `8px` — pipe leaves under Core (`SCALAR`, `MTE*`, …) |
 | Shape | Rounded rect, radius by bar height: **4px** on the 16px thick bar, **2px** on the 8px thin one. Never a full capsule / `height/2` — 4px on an 8px bar rounds the ends into a stadium |
 | Track / unfilled | Gray **diagonal hatch** — repeating `-45deg` stripes `--pr-util-hatch` on `--pr-util-track` (dark `#3a3a3a`/`#2a2a2a`; light `#e8e8e8`/`#f2f2f2`) |
 | Value fill | **Both metrics:** util &lt; 0.5 → `--pr-util-fill-low`; util ≥ 0.5 → `--pr-util-fill-high` — high at exactly 50% (`thresholdColor`). Never pipe/category `lane.color`. Dark: red `0.4` / white `0.08`; light: red `0.4` / black `0.08` (1230). Composited over opaque `--pr-util-track` so the hatch stops at the filled edge |

@@ -71,8 +71,8 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     const model = generateStressSwimlane({}, 'medium');
     const stats = stressSwimlaneStats(model);
     expect(stats.processCount).toBe(1);
-    expect(stats.threadCount).toBe(54); // pipe leaves only (no category spacers)
-    expect(stats.eventCount).toBe(324_000);
+    expect(stats.threadCount).toBe(36); // pipe leaves only (no category spacers)
+    expect(stats.eventCount).toBe(216_000);
     expect(model.minTime).toBe(0);
     expect(model.maxTime).toBe(1_000_000_000);
     expect(model.processes[0]?.name).toBe('Onboard');
@@ -83,7 +83,7 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     const a = generateStressSwimlane({ seed: 42 }, 'small');
     const b = generateStressSwimlane({ seed: 42 }, 'small');
     expect(firstPipeLeaf(a).events[0]).toEqual(firstPipeLeaf(b).events[0]);
-    expect(stressSwimlaneStats(a).eventCount).toBe(8_502);
+    expect(stressSwimlaneStats(a).eventCount).toBe(5_886);
   });
 
   it('PR-STRESS-003: custom options override preset sizes', () => {
@@ -91,7 +91,7 @@ describe('PR-STRESS: generateStressSwimlane', () => {
       { eventsPerThread: 50, timeSpanNs: 10_000 },
       'medium',
     );
-    expect(stressSwimlaneStats(model).eventCount).toBe(54 * 50);
+    expect(stressSwimlaneStats(model).eventCount).toBe(36 * 50);
     expect(model.maxTime).toBe(10_000);
   });
 
@@ -136,17 +136,14 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(core0.children!.map((c) => c.name)).toEqual(['Cube', 'Vec0']);
     const pipes = core0.children!.find((c) => c.name === 'Cube')!.children!;
     expect(pipes.map((p) => p.name)).toEqual([
-      'ALL',
       'SCALAR',
-      'FLOWCTRL',
       'MTE1',
       'CUBE',
       'FIXP',
       'MTE2',
       'MTE3',
-      'CACHEMISS',
     ]);
-    expect(collectLeafEventsFromModel(model).length).toBe(8_502);
+    expect(collectLeafEventsFromModel(model).length).toBe(5_886);
   });
 
   it('PR-STRESS-007: stressDefaultCollapsedIds keeps Onboard + Card + Core0 expanded', () => {
@@ -275,12 +272,12 @@ describe('PR-STRESS: generateStressSwimlane', () => {
     expect(firstPipeLeaf(wired).events[0]!.dependencies).toBeTruthy();
   });
 
-  it('PR-STRESS-012: lanes preset yields 1 Onboard, 50 Cards, 450 pipe leaves', () => {
+  it('PR-STRESS-012: lanes preset yields 1 Onboard, 50 Cards, 300 pipe leaves', () => {
     const model = generateStressSwimlane({}, 'lanes');
     const stats = stressSwimlaneStats(model);
     expect(stats.processCount).toBe(1);
     expect(cardFolders(model)).toHaveLength(50);
-    expect(stats.threadCount).toBe(450);
-    expect(stats.eventCount).toBe(450);
+    expect(stats.threadCount).toBe(300);
+    expect(stats.eventCount).toBe(300);
   });
 });

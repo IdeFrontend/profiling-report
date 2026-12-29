@@ -394,7 +394,6 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
     const core = card.children!.find((c) => c.name === 'Core0')!;
     const vec0 = core.children!.find((c) => c.name === 'Vec0')!;
     const mte3 = vec0.children!.find((c) => c.name === 'MTE3')!;
-    const all = vec0.children!.find((c) => c.name === 'ALL');
     const mte3Items = op1.reportModel.pipeOccupancy.filter((p) => p.colorKey === 'mte3');
     const vecItems = op1.reportModel.pipeOccupancy.filter((p) => p.colorKey === 'vector');
     expect(mte3Items.length).toBeGreaterThan(0);
@@ -403,8 +402,7 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
     const vecMean = vecItems.reduce((a, p) => a + p.ratio, 0) / vecItems.length;
     expect(mte3.utilization).toBeCloseTo(mte3Mean);
     expect(mte3.utilization).not.toBeCloseTo(vecMean);
-    // ALL has no PipeUtilization colorKey — util must stay unset (not vector).
-    expect(all?.utilization).toBeUndefined();
+    expect(vec0.children!.map((c) => c.name)).toEqual(['MTE3']);
   });
 
   it('op1/op2 expose no bands (summary bars are viewer-computed)', () => {
@@ -568,7 +566,7 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
     expect(op1Hot.line.values.samplingStall).not.toBe(op2Hot.line.values.samplingStall);
   });
 
-  it('op1 demos multi-height nests across SCALAR / MTE2 / ALL', () => {
+  it('op1 demos multi-height nests across SCALAR / MTE2 / MTE3', () => {
     const card = op1.swimlaneModel!.processes[0]!.threads[0]!;
     const core = card.children!.find((c) => c.name === 'Core0')!;
     const cube = core.children!.find((c) => c.name === 'Cube')!;
@@ -576,10 +574,10 @@ describe('PR-NPU-006: sample.rep distinct operators', () => {
     const scalar = cube.children!.find((c) => c.name === 'SCALAR')!;
     const mte2 = cube.children!.find((c) => c.name === 'MTE2')!;
     const mte1 = cube.children!.find((c) => c.name === 'MTE1')!;
-    const all = vec0.children!.find((c) => c.name === 'ALL')!;
+    const mte3 = vec0.children!.find((c) => c.name === 'MTE3')!;
     expect(leafRowCount(scalar)).toBe(3);
     expect(leafRowCount(mte2)).toBe(2);
-    expect(leafRowCount(all)).toBe(2);
+    expect(leafRowCount(mte3)).toBe(2);
     expect(leafRowCount(mte1)).toBe(1);
     // Several nest windows spaced across the timeline (not a single early stack).
     const nestIds = scalar.events.filter((e) => e.id.includes('-nest-'));

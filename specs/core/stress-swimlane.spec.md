@@ -22,7 +22,7 @@ Onboard
 └── CardN
     └── CoreN
         └── Cube | Vec*
-            └── ALL, SCALAR, FLOWCTRL, MTE1, CUBE, FIXP, MTE2, MTE3, CACHEMISS
+            └── SCALAR, MTE1, CUBE, FIXP, MTE2, MTE3
 ```
 
 Events only on pipe leaves. Synthetic `utilization` on folders and leaves. No Comm / Compute / HBM spacers.
@@ -31,10 +31,10 @@ Events only on pipe leaves. Synthetic `utilization` on folders and leaves. No Co
 
 | Preset | Cards | Cores / Card | Pipe leaves | Events / pipe | ≈ total events |
 |--------|-------|--------------|-------------|---------------|----------------|
-| small | 1 | Core0 × (Cube + Vec0; Vec0: 4 pipes) | 9+4=13 | 654 | **8_502** |
-| medium | 2 | Core0 × (Cube + Vec0 + Vec1) | 2×3×9=54 | 6_000 | **324_000** |
-| large | 2 | Core0–2 × (Cube+Vec0) = 6 cores | 2×6×9=108 | 6_667 | **~720_036** (108×6667) |
-| lanes | 50 | Core0 × Cube (9 pipes) | 50×9=450 | 1 | **450** (many Cards, few events) |
+| small | 1 | Core0 × (Cube + Vec0; Vec0: 3 pipes) | 6+3=9 | 654 | **5_886** |
+| medium | 2 | Core0 × (Cube + Vec0 + Vec1) | 2×3×6=36 | 6_000 | **216_000** |
+| large | 2 | Core0–2 × (Cube+Vec0) = 6 cores | 2×6×6=72 | 6_667 | **480_024** (72×6667) |
+| lanes | 50 | Core0 × Cube (6 pipes) | 50×6=300 | 1 | **300** (many Cards, few events) |
 
 Use exact integers in code so unit tests assert totals. Explicit `StressSwimlaneOptions` may override counts for tests.
 
@@ -50,7 +50,7 @@ Use exact integers in code so unit tests assert totals. Explicit `StressSwimlane
 
 ## Acceptance Criteria
 
-1. **PR-STRESS-001**: Medium preset yields 1 Onboard root, 2 Cards, 54 pipe leaves, 324_000 events over 1e9 ns.
+1. **PR-STRESS-001**: Medium preset yields 1 Onboard root, 2 Cards, 36 pipe leaves, 216_000 events over 1e9 ns.
 1. **PR-STRESS-002**: Same seed produces identical first events (deterministic).
 1. **PR-STRESS-003**: Explicit options override preset sizes (event count and time span).
 1. **PR-STRESS-004**: `stressPresetFromQuery` maps known values and falls back to `medium`.
@@ -61,7 +61,7 @@ Use exact integers in code so unit tests assert totals. Explicit `StressSwimlane
 1. **PR-STRESS-009**: Pipe-event deps stay in the same Unit, are bidirectional, and obey `pred.endTime <= succ.startTime`.
 1. **PR-STRESS-010**: Every pipe event has `dependencies`; each Unit pipe contributes its nearest valid predecessor and successor.
 1. **PR-STRESS-011**: `linkDependencies` defaults on for `small` and off for `medium`/`large`/`lanes`; `true` enables wiring on any preset.
-1. **PR-STRESS-012**: Lanes preset yields 1 Onboard, 50 Cards, 450 pipe leaves, 450 events.
+1. **PR-STRESS-012**: Lanes preset yields 1 Onboard, 50 Cards, 300 pipe leaves, 300 events.
 
 ## Edge Cases
 

@@ -37,14 +37,14 @@ const PIPE_SIDE_DEFS = {
     { id: 'mte1', label: 'MTE1', pipe: 'MTE1', column: 'aic_mte1_ratio', colorKey: 'mte1', fallback: 0.52 },
     { id: 'fixp', label: 'FixP', pipe: 'FIXP', column: 'aic_fixpipe_ratio', colorKey: 'fixp', fallback: 0.41 },
     { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', column: 'aic_scalar_ratio', colorKey: 'scalar', fallback: 0.36 },
-    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', column: '', colorKey: 'default', fallback: 0.12 },
+    { id: 'icache', label: 'ICache Miss', pipe: '', column: '', colorKey: 'default', fallback: 0.12 },
   ],
   vector: [
-    { id: 'vector', label: 'Vector', pipe: 'ALL', column: 'aiv_vec_ratio', colorKey: 'vector', fallback: 0.61 },
+    { id: 'vector', label: 'Vector', pipe: 'VECTOR', column: 'aiv_vec_ratio', colorKey: 'vector', fallback: 0.61 },
     { id: 'mte2', label: 'MTE2', pipe: 'MTE2', column: 'aiv_mte2_ratio', colorKey: 'mte2', fallback: 0.49 },
     { id: 'mte3', label: 'MTE3', pipe: 'MTE3', column: 'aiv_mte3_ratio', colorKey: 'mte3', fallback: 0.44 },
     { id: 'scalar', label: 'Scalar', pipe: 'SCALAR', column: 'aiv_scalar_ratio', colorKey: 'scalar', fallback: 0.33 },
-    { id: 'icache', label: 'ICache Miss', pipe: 'CACHEMISS', column: '', colorKey: 'default', fallback: 0.1 },
+    { id: 'icache', label: 'ICache Miss', pipe: '', column: '', colorKey: 'default', fallback: 0.1 },
   ],
 } as const;
 
@@ -88,6 +88,13 @@ function pipeRatio(
     if (!leaf) continue;
     const u = leaf.utilization;
     if (u != null && Number.isFinite(u)) values.push(u);
+  }
+  if (values.length === 0 && pipeName === 'VECTOR') {
+    for (const { unit } of units) {
+      if (!unitMatch(unit.name)) continue;
+      const u = unit.utilization;
+      if (u != null && Number.isFinite(u)) values.push(u);
+    }
   }
   if (values.length === 0) return fallback;
   return clampUtil(values.reduce((a, b) => a + b, 0) / values.length);

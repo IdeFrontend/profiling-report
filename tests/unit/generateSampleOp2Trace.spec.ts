@@ -4,7 +4,7 @@ import { generateSampleOp2Trace } from '../../playground/generateSampleOp2Trace'
 
 /** Pin generated op2 trace bytes — check:sample only hashes the lite container. */
 const OP2_TRACE_SHA256 =
-  'a9bd3f1816826e17ce62cb6e2552e7bc582ea29866cef639277882cd204f404c';
+  'd93dd253bc8841a7bab09e0e24a0b1c6490b8742319548f55cb41b7f73ffa506';
 
 function xEventDegrees(trace: Record<string, unknown>): Map<string, number> {
   const deg = new Map<string, number>();

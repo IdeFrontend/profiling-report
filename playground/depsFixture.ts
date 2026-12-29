@@ -33,7 +33,7 @@ export function depsTraceFixture(): { displayTimeUnit: string; traceEvents: Chro
       { ph: 'M', name: 'process_name', pid: 1, tid: 0, args: { name: 'Card0' } },
       { ph: 'M', name: 'thread_name', pid: 1, tid: 1, args: { name: 'Core0.Cube/SCALAR' } },
       { ph: 'M', name: 'thread_name', pid: 1, tid: 2, args: { name: 'Core0.Cube/MTE2' } },
-      { ph: 'M', name: 'thread_name', pid: 1, tid: 3, args: { name: 'Core0.Vec0/ALL' } },
+      { ph: 'M', name: 'thread_name', pid: 1, tid: 3, args: { name: 'Core0.Vec0/MTE3' } },
 
       task(1, 'ProfilerStep#1', 0, 1_200, 'step-1', ['mov-out']),
       // Deliberately longer than its sibling: chips of unequal name length are what

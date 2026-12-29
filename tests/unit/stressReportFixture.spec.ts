@@ -493,10 +493,42 @@ describe('synthetic stress report fixture', () => {
     }
   });
 
+  it('reads vector occupancy from Vec unit utilization when stress has no VECTOR leaf', () => {
+    const model = generateStressSwimlane({}, 'small');
+    const vecUtils: number[] = [];
+    for (const process of model.processes) {
+      for (const card of process.threads) {
+        for (const core of card.children ?? []) {
+          for (const unit of core.children ?? []) {
+            const pipes = unit.children ?? [];
+            expect(pipes.some((pipe) => pipe.name === 'VECTOR')).toBe(false);
+            if (/^vec/i.test(unit.name) && unit.utilization != null) vecUtils.push(unit.utilization);
+          }
+        }
+      }
+    }
+    expect(vecUtils.length).toBeGreaterThan(0);
+    const mean = vecUtils.reduce((sum, value) => sum + value, 0) / vecUtils.length;
+    const { report } = buildStressReportFixture(model);
+    const blocks = report.computeTables.find((table) => table.fileName === 'PipeUtilization.csv')!.rows.length;
+    const scaled = (base: number) => {
+      const values = Array.from({ length: blocks }, (_, i) => {
+        const pipeFactor = Number((0.94 + (i % 7) * 0.02).toFixed(4));
+        const clamped = Math.min(0.99, Math.max(0.01, base * pipeFactor));
+        return Number(clamped.toFixed(4));
+      });
+      const avg = values.reduce((sum, value) => sum + value, 0) / values.length;
+      return Number(Math.min(0.99, Math.max(0.01, avg)).toFixed(4));
+    };
+    const vector = report.pipeOccupancy.find((item) => item.id === 'vector:vector')!.ratio;
+    expect(vector).toBe(scaled(Math.min(0.99, Math.max(0.01, mean))));
+    expect(vector).not.toBe(scaled(0.61));
+  });
+
   it('covers presets with cube-only lanes', () => {
     const model = generateStressSwimlane({}, 'lanes');
     const { report, capabilities } = buildStressReportFixture(model);
-    expect(stressSwimlaneStats(model).eventCount).toBe(450);
+    expect(stressSwimlaneStats(model).eventCount).toBe(300);
     expect(capabilities).not.toContain('dependencies');
     expect(report.operatorRows?.length).toBe(50);
     expect(report.pipeOccupancy.some((p) => p.side === 'vector')).toBe(true);

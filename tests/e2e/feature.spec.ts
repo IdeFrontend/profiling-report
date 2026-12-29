@@ -1164,11 +1164,11 @@ test.describe('PR-E2E feature paths', () => {
       await expandGutterFolder(page, id);
     }
     for (const id of [
-      'card0/Core0/Vec0/ALL',
-      'card0/Core1/Cube/ALL',
-      'card0/Core1/Vec0/ALL',
-      'card0/Core2/Cube/ALL',
-      'card0/Core2/Vec0/ALL',
+      'card0/Core0/Vec0/MTE3',
+      'card0/Core1/Cube/MTE3',
+      'card0/Core1/Vec0/MTE3',
+      'card0/Core2/Cube/MTE3',
+      'card0/Core2/Vec0/MTE3',
     ]) {
       await expect(page.getByTestId(`gutter-lane-${id}`)).toBeVisible();
     }
@@ -1259,10 +1259,10 @@ test.describe('PR-E2E feature paths', () => {
       await expandGutterFolder(page, id);
     }
     for (const id of [
-      'card0/Core0/Vec0/ALL',
-      'card0/Core1/Cube/ALL',
-      'card0/Core1/Vec0/ALL',
-      'card0/Core2/Cube/ALL',
+      'card0/Core0/Vec0/MTE3',
+      'card0/Core1/Cube/MTE3',
+      'card0/Core1/Vec0/MTE3',
+      'card0/Core2/Cube/MTE3',
     ]) {
       await expect(page.getByTestId(`gutter-lane-${id}`)).toBeVisible();
     }

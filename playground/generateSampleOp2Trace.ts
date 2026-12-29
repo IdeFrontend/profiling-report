@@ -6,15 +6,12 @@
 import { mulberry32 } from '../src/domain/generateStressSwimlane';
 
 const STRESS_PIPES = [
-  'ALL',
   'SCALAR',
-  'FLOWCTRL',
   'MTE1',
   'CUBE',
   'FIXP',
   'MTE2',
   'MTE3',
-  'CACHEMISS',
 ] as const;
 
 const STRESS_CORES = ['Core0.Cube', 'Core0.Vec0', 'Core0.Vec1'] as const;
@@ -26,15 +23,12 @@ const PIPE_PROFILE: Record<
   (typeof STRESS_PIPES)[number],
   { occupancy: number; avg_busy: number; avg_gap: number; names: string[] }
 > = {
-  ALL: { occupancy: 0.15, avg_busy: 800, avg_gap: 4000, names: ['ALL_busy'] },
   SCALAR: { occupancy: 0.25, avg_busy: 400, avg_gap: 1200, names: ['SCALAR_busy'] },
-  FLOWCTRL: { occupancy: 0.08, avg_busy: 200, avg_gap: 6000, names: ['FLOWCTRL_busy'] },
   MTE1: { occupancy: 0.45, avg_busy: 2200, avg_gap: 1800, names: ['MOV_IN_L1', 'MTE1_busy'] },
   CUBE: { occupancy: 0.55, avg_busy: 3500, avg_gap: 1500, names: ['matmul', 'CUBE_busy'] },
   FIXP: { occupancy: 0.3, avg_busy: 900, avg_gap: 2200, names: ['FIX_LOC_TO_DST', 'FIXP_busy'] },
   MTE2: { occupancy: 0.7, avg_busy: 5000, avg_gap: 800, names: ['MOV_OUT_TO_L1', 'MTE2_busy'] },
   MTE3: { occupancy: 0.4, avg_busy: 1800, avg_gap: 2000, names: ['MOV_OUT', 'MTE3_busy'] },
-  CACHEMISS: { occupancy: 0.12, avg_busy: 60, avg_gap: 3500, names: ['CACHEMISS'] },
 };
 
 type Rand = () => number;
@@ -97,14 +91,11 @@ function producerParams(
   const hi = lo + Math.max(8, Math.trunc(rand() * 128));
   const detailByPipe: Record<string, string> = {
     SCALAR: `S[${lo}:${hi}]`,
-    FLOWCTRL: `FC[${lo}]`,
     MTE1: `L1[${lo}:${hi}]`,
     MTE2: `GM>L1[${lo}:${hi}]`,
     MTE3: `UB>GM[${lo}:${hi}]`,
     CUBE: `L0[${lo}:${hi}]`,
     FIXP: `FIX[${lo}:${hi}]`,
-    ALL: `ALL[${lo}:${hi}]`,
-    CACHEMISS: `I$@${pc.toString(16)}`,
   };
   return {
     op_type: name.startsWith('marker_') ? pipe : name,
@@ -162,7 +153,7 @@ function emitCountLane(
       dur = Math.max(1, timeSpan - t);
     }
 
-    const isMarker = (pipe === 'SCALAR' || pipe === 'CACHEMISS') && rand() < 0.2;
+    const isMarker = pipe === 'SCALAR' && rand() < 0.2;
     let name: string;
     if (isMarker) {
       dur = 1;

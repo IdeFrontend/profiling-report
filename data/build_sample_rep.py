@@ -28,8 +28,8 @@ Operators:
   op1 — §11.14 catalog CTEF embeds (Communication / SimtWarpOccpy / PipeTrace, µs)
         so 流水视图显示 is visible; each ~100 X events + product Summary.jsonl /
         Sampling.json + demo-worthy FLOPS/BW/parallel util. PipeTrace plants
-        call-stack nests across SCALAR (depth 3), MTE2 and ALL (depth 2);
-        CUBE / FIXP / MTE1 / MTE3 stay exclusive. Classic `trace.json` omitted
+        call-stack nests across SCALAR (depth 3), MTE2 and MTE3 (depth 2);
+        CUBE / FIXP / MTE1 stay exclusive. Classic `trace.json` omitted
         (catalog wins over the legacy ns fallback).
   op2 — CSVs/Summary/Sampling only; ~150k-event stress `trace.json` injected at
         hydrate. Exclusive leaf spans (no multi-height); single-trace (no selector).
@@ -54,15 +54,12 @@ TYPE_SQLITE = 5
 TYPE_TXT = 7
 
 STRESS_PIPES = [
-    "ALL",
     "SCALAR",
-    "FLOWCTRL",
     "MTE1",
     "CUBE",
     "FIXP",
     "MTE2",
     "MTE3",
-    "CACHEMISS",
 ]
 STRESS_CORES = ["Core0.Cube", "Core0.Vec0", "Core0.Vec1"]
 # Typical Ascend data-path chain used for cross-pipe dependencies.
@@ -70,18 +67,11 @@ PIPELINE_ORDER = ["MTE2", "MTE1", "CUBE", "FIXP", "MTE3"]
 
 # Per-pipe occupancy / duration profile (busy fraction of the timeline).
 PIPE_PROFILE = {
-    "ALL": {"occupancy": 0.15, "avg_busy": 800, "avg_gap": 4000, "names": ["ALL_busy"]},
     "SCALAR": {
         "occupancy": 0.25,
         "avg_busy": 400,
         "avg_gap": 1200,
         "names": ["SCALAR_busy"],
-    },
-    "FLOWCTRL": {
-        "occupancy": 0.08,
-        "avg_busy": 200,
-        "avg_gap": 6000,
-        "names": ["FLOWCTRL_busy"],
     },
     "MTE1": {
         "occupancy": 0.45,
@@ -112,12 +102,6 @@ PIPE_PROFILE = {
         "avg_busy": 1800,
         "avg_gap": 2000,
         "names": ["MOV_OUT", "MTE3_busy"],
-    },
-    "CACHEMISS": {
-        "occupancy": 0.12,
-        "avg_busy": 60,
-        "avg_gap": 3500,
-        "names": ["CACHEMISS"],
     },
 }
 
@@ -267,14 +251,11 @@ def producer_params(pipe, name, rand, seq, dur, *, rich=True):
     hi = lo + max(8, int(rand() * 128))
     detail_by_pipe = {
         "SCALAR": f"S[{lo}:{hi}]",
-        "FLOWCTRL": f"FC[{lo}]",
         "MTE1": f"L1[{lo}:{hi}]",
         "MTE2": f"GM>L1[{lo}:{hi}]",
         "MTE3": f"UB>GM[{lo}:{hi}]",
         "CUBE": f"L0[{lo}:{hi}]",
         "FIXP": f"FIX[{lo}:{hi}]",
-        "ALL": f"ALL[{lo}:{hi}]",
-        "CACHEMISS": f"I$@{pc:x}",
     }
     out = {
         "op_type": pipe if name.startswith("marker_") else name,
@@ -355,8 +336,8 @@ def emit_bursty_lane(pid, tid, pipe, time_span, rand, id_prefix, seq_start=0):
             # Duration: log-ish skew — mostly short, occasional long.
             scale = rand() * rand()
             dur = max(1, int(profile["avg_busy"] * (0.15 + 2.4 * scale)))
-            # Sparse marker sprinkles on SCALAR / CACHEMISS.
-            is_marker = pipe in ("SCALAR", "CACHEMISS") and rand() < 0.35
+            # Sparse marker sprinkles on SCALAR.
+            is_marker = pipe == "SCALAR" and rand() < 0.35
             if is_marker:
                 dur = 1
                 name = f"marker_{i}"
@@ -483,7 +464,7 @@ def wire_dense_deps(lane_events, rand, min_deg=1, max_deg=5):
 OP1_MULTIHEIGHT = {
     "SCALAR": {"depth": 3, "width": 900, "starts": (500, 4500, 9500, 15500, 22000)},
     "MTE2": {"depth": 2, "width": 1400, "starts": (2000, 8000, 14000, 21000)},
-    "ALL": {"depth": 2, "width": 1100, "starts": (3000, 12000, 24000)},
+    "MTE3": {"depth": 2, "width": 1100, "starts": (3000, 12000, 24000)},
 }
 
 
@@ -565,12 +546,12 @@ def small_trace(
     irregular occupancy, Ascend-style op names, and dense 3–6 connections
     per event (cross-pipe when timing allows).
 
-    When multiheight=True, SCALAR / MTE2 / ALL carry intentional overlapping
+    When multiheight=True, SCALAR / MTE2 / MTE3 carry intentional overlapping
     call-stack nests spaced across the timeline. `time_span` / event times use
     the unit named by `display_time_unit` (catalog embeds use µs).
     """
     rand = mulberry32(seed)
-    # Calibrated so emit_bursty_lane yields ~100 X events across 7 lanes.
+    # Calibrated so emit_bursty_lane yields ~100 X events across 6 lanes.
     evs = [_m_process(1, process_name)]
     lanes = [
         (1, "SCALAR", f"Core0.Cube/SCALAR"),
@@ -579,7 +560,6 @@ def small_trace(
         (4, "CUBE",   f"Core0.Cube/CUBE"),
         (5, "FIXP",   f"Core0.Cube/FIXP"),
         (6, "MTE3",   f"Core0.Vec0/MTE3"),
-        (7, "ALL",    f"Core0.Vec0/ALL"),
     ]
     pipe_map = {}
     for tid, pipe, label in lanes:

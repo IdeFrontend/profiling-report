@@ -7,19 +7,16 @@ import {
 
 /** Sketch pipe children under each Core. */
 export const STRESS_PIPE_NAMES = [
-  'ALL',
   'SCALAR',
-  'FLOWCTRL',
   'MTE1',
   'CUBE',
   'FIXP',
   'MTE2',
   'MTE3',
-  'CACHEMISS',
 ] as const;
 
 /** Thinner Vec0 pipe set for small preset. */
-const SMALL_VEC_PIPES = ['ALL', 'SCALAR', 'MTE2', 'MTE3'] as const;
+const SMALL_VEC_PIPES = ['SCALAR', 'MTE2', 'MTE3'] as const;
 
 export type StressSwimlanePreset = 'small' | 'medium' | 'large' | 'lanes';
 
@@ -55,17 +52,17 @@ type ShapeSpec = {
 };
 
 const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
-  /** 1 Card × (9 Cube + 4 Vec0) × 654 = 8_502 */
+  /** 1 Card × (6 Cube + 3 Vec0) × 654 = 5_886 */
   small: {
     cards: 1,
     cores: [
       { core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES },
       { core: 'Core0', unit: 'Vec0', pipes: SMALL_VEC_PIPES },
     ],
-    /** 13 leaves × 654 = 8_502 (CI-friendly ~8.5k). */
+    /** 9 leaves × 654 = 5_886 (CI-friendly ~6k). */
     eventsPerPipe: 654,
   },
-  /** 2 × 3 × 9 × 6000 = 324_000 */
+  /** 2 × 3 × 6 × 6000 = 216_000 */
   medium: {
     cards: 2,
     cores: [
@@ -75,7 +72,7 @@ const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
     ],
     eventsPerPipe: 6_000,
   },
-  /** 2 × 6 × 9 × 6667 = 720_036 */
+  /** 2 × 6 × 6 × 6667 = 480_024 */
   large: {
     cards: 2,
     cores: [
@@ -88,7 +85,7 @@ const PRESETS: Record<StressSwimlanePreset, ShapeSpec> = {
     ],
     eventsPerPipe: 6_667,
   },
-  /** 50 Cards × 9 Cube pipes × 1 event = 450 (gutter windowing). */
+  /** 50 Cards × 6 Cube pipes × 1 event = 300 (gutter windowing). */
   lanes: {
     cards: 50,
     cores: [{ core: 'Core0', unit: 'Cube', pipes: STRESS_PIPE_NAMES }],
