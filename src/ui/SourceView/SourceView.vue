@@ -117,6 +117,14 @@ const searchQuery = ref('');
 type SourceViewMode = 'source' | 'asm' | 'both';
 /** Which panes the toolbar View picker shows. `both` on load and on reset. */
 const sourceView = ref<SourceViewMode>('both');
+/** Pane-bar import sits after Navigate By when the workspace is pickable and Sudu has no load error. */
+const paneBarImportVisible = computed(
+  () => workspacePickable.value && suduLoadError.value == null,
+);
+/** SASS pane-bar import only when Source is hidden; Source and SASS keeps the Source button. */
+const asmPaneBarImportVisible = computed(
+  () => paneBarImportVisible.value && sourceView.value === 'asm',
+);
 /**
  * Which dual pane owns chrome actions (search / navigate). Always one of the two;
  * defaults to Source. Clicks outside the panes do not clear it.
@@ -993,7 +1001,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
-          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
+          :class="{ 'pr-source-view__pane-bar--has-pick': paneBarImportVisible }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1018,7 +1026,7 @@ onBeforeUnmount(() => {
             />
           </div>
           <button
-            v-if="workspacePickable && suduLoadError == null"
+            v-if="paneBarImportVisible"
             type="button"
             class="pr-source-view__workspace-pick"
             data-testid="source-workspace-hint"
@@ -1177,7 +1185,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="pr-source-view__pane-bar"
-          :class="{ 'pr-source-view__pane-bar--has-pick': workspacePickable && suduLoadError == null }"
+          :class="{ 'pr-source-view__pane-bar--has-pick': asmPaneBarImportVisible }"
           data-testid="source-pane-bar"
         >
           <div class="pr-source-view__pane-bar-lead">
@@ -1201,7 +1209,7 @@ onBeforeUnmount(() => {
             />
           </div>
           <button
-            v-if="workspacePickable && suduLoadError == null"
+            v-if="asmPaneBarImportVisible"
             type="button"
             class="pr-source-view__workspace-pick"
             data-testid="source-asm-workspace-hint"

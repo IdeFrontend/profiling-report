@@ -9,6 +9,14 @@ const SOURCE_COLUMN_LABEL_KEYS: Record<string, MessageKey> = {
   samplingStall: 'sourceColumnSamplingStall',
   warpOccupancy: 'sourceColumnWarpOccupancy',
   simdStallSampling: 'sourceColumnSimdStallSampling',
+  tickCount: 'sourceColumnInstructionTicks',
+  relTime: 'sourceColumnRelativeTime',
+  vectorUtilization: 'sourceColumnVectorUtilization',
+  cacheLineCount: 'sourceColumnCacheLineCount',
+  cacheLineUtilization: 'sourceColumnCacheLineUtilization',
+  ubBankConflict: 'sourceColumnUbBankConflict',
+  activeThreads: 'sourceColumnActiveThreads',
+  ubCrossInstructionBankConflicts: 'sourceColumnCrossInstructionBankConflicts',
 };
 
 const SOURCE_NAV_LABEL_KEYS: Record<string, MessageKey> = {
