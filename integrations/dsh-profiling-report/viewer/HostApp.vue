@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import {
   ProfilingReport,
   createBaselinesHost,
@@ -44,6 +44,32 @@ const {
     : undefined,
 );
 
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+function readHarnessTheme(): 'light' | 'dark' {
+  const { body, documentElement } = document;
+  if (body.hasAttribute('data-ds-dark-theme') || documentElement.hasAttribute('data-ds-dark-theme')) {
+    return 'dark';
+  }
+  const scheme = getComputedStyle(body).colorScheme;
+  if (scheme === 'light' || scheme === 'dark') return scheme;
+  return systemTheme.matches ? 'dark' : 'light';
+}
+
+const theme = ref(readHarnessTheme());
+const syncTheme = () => { theme.value = readHarnessTheme(); };
+const themeObserver = new MutationObserver(syncTheme);
+onMounted(() => {
+  const options = { attributeFilter: ['data-ds-dark-theme', 'class', 'style'] };
+  themeObserver.observe(document.body, options);
+  themeObserver.observe(document.documentElement, options);
+  systemTheme.addEventListener('change', syncTheme);
+  syncTheme();
+});
+onUnmounted(() => {
+  themeObserver.disconnect();
+  systemTheme.removeEventListener('change', syncTheme);
+});
+
 const reportMeta = computed(() => props.model.reportMeta);
 const locale = computed(() => props.model.locale ?? 'en');
 const sessions = computed(() => props.model.cannbotSessions);
@@ -86,13 +112,14 @@ function onError(payload: { message?: string } | string): void {
 </script>
 
 <template>
-  <div class="dpr-viewer pr-root">
+  <div class="dpr-viewer pr-root" :data-theme="theme">
     <ProfilingReport
       v-if="model.source"
       :title="reportMeta?.name"
       :source="model.source"
       :report-meta="reportMeta"
       :locale="locale"
+      :theme="theme"
       :allow-html-export="false"
       :environment="'browser'"
       :sudu-worker-url="suduWorkerUrl"
@@ -129,8 +156,8 @@ function onError(payload: { message?: string } | string): void {
   height: 100%;
   width: 100%;
   min-height: 0;
-  background: #1f1f1f;
-  color: #ddd;
+  background: var(--pr-bg-deep);
+  color: var(--pr-text);
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 </style>
