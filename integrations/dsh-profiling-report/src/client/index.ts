@@ -17,6 +17,7 @@ import { hostLocaleOf, subscribeHostLocale, type HostLocaleSource } from './host
 import { DICTS, formatMessage, NS, type Translate } from './i18n.ts'
 import { basename } from './pathBrowser.ts'
 import { NpuRepPreview } from './NpuRepPreview.tsx'
+import { setupReportTabs, type ReportTabsContext } from './ReportTabs.tsx'
 import { sessionRemoteOf, type SessionRemoteBridge } from './remoteSession.ts'
 import css from './styles.css'
 
@@ -623,6 +624,10 @@ function apply(ctx: ClientContext): void {
     registerMeta(ctx, documentPreviews, t)
     registerCompareMeta(ctx, documentPreviews, t)
   })
+
+  // Keep profiling reports inside CANN Workbench: close any restored report
+  // tabs and never open them automatically in the right sidebar.
+  setupReportTabs(ctx as unknown as ReportTabsContext, t)
 }
 
 module.exports = {

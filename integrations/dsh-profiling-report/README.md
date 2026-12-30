@@ -10,6 +10,8 @@ The Cordis React client stays purity-clean (`react` only). The Vue library ships
 | Tool `npu_rep_open` | Model-callable open of a report in the sidebar (native viewer), triggered by "open <report>" |
 | Tool `npu_rep_compare` | Model-callable A/B comparison: opens the native sidebar with the baseline seeded and renders a comparison card in the chat. Optional `operator` accepts a baseline operator id or display label; unknown operators are rejected. |
 | Tool `npu_rep_html` | Model-callable convert to a sibling `.html` file (share/export) |
+| Tool `npu_rep_stage` | Stage each measured `.npu-rep` into `<workspace>/.dsh-profiling-report/inbox/`; the watcher converts it for the report registry |
+| Tool `npu_rep_report` | Publish an ad-hoc baseline/candidate pair explicitly |
 | CannWork bridge | Report buttons → confirm → `remote.session.prompt` (queue) |
 | Bundled skill | `skills/npu-rep-html/` (optional; **not** installed by `dsh plugin add`) |
 
@@ -19,10 +21,53 @@ Sidebar chrome and tool cards ship en / zh / ru dictionaries; the report viewer 
 
 **Baseline comparison (对比基线).** The native sidebar preview carries the same host contract as the exported HTML shell: the report toolbar's add-baseline control → **Add report file** → pick a `.npu-rep` / `.rep` baseline → **Compare baselines**. A browsed baseline is compared exactly as measured (its own metrics and operator list); the demo fixture seeding applies only to the web hosts' `/data/*` demo list.
 
+## Run-inbox reports
+
+A report tab must belong to exactly one operator run, so the plugin does **not** scan whole
+workspaces. It watches a per-workspace run inbox and publishes what is staged there:
+
+```
+<workspace>/.dsh-profiling-report/inbox/<UTC stamp>-<rand>-<operator>__<label>.npu-rep
+       e.g. 20261210T164520Z-5090a5fb-exp__candidate.npu-rep
+```
+
+Agents stage through the `npu_rep_stage` tool (`input`, `operator`, `label`, optional `workspace`);
+humans can run the bundled helper, which does the same (copies, stamps a fresh mtime, writes the
+canonical name and a sidecar `.json` with the source path):
+
+```sh
+node scripts/stage-npu-rep.mjs --input measurement.npu-rep --operator exp --label candidate
+# -> <workspace>/.dsh-profiling-report/inbox/20261210T164520Z-5090a5fb-exp__candidate.npu-rep
+```
+
+Within about five seconds the host converts that archive to a self-contained HTML report beside it
+and registers it with the operator, time and label. CANN Workbench displays reports in
+**Performance analysis → Report**. When the sidebar registers, restored report tabs are
+dismissed only in the mounted session if it already contains a CANN task tab.
+
+- **What is watched:** only `<workspace>/.dsh-profiling-report/inbox/` for workspaces in DSH's
+  registry. Nothing else in a workspace is published — not fixtures, not other operators'
+  archives, not another session's output. `DSH_PROFILING_REPORT_WATCH` (path-separator separated)
+  adds explicit inbox directories when no registry is reachable.
+- **Name contract:** `<YYYYMMDDTHHMMSSZ>-<8 hex>-<operator>__<label>.npu-rep`. Archives that do not
+  match still publish, but without operator/label metadata in the title.
+- **Triggers:** first scan at plugin start, then every 5 s; a file is republished only when its size
+  or mtime changed after a successful publish in the current process. Failed conversions retry on later scans.
+- **Optional age gate:** `DSH_PROFILING_REPORT_MAX_AGE_MIN` skips archives older than that; there is
+  no gate by default because the inbox is already an explicit selection.
+- **Explicit publishing** stays available through `npu_rep_report` for an ad-hoc pair.
+- **Lifetime:** the registry is process-local; after a restart the first scan republishes eligible inbox entries.
+- **Load boundaries:** the host half (watcher, routes, tool) loads when the profile starts — a
+  rebuild needs a profile restart. The browser half (document preview and sidebar wiring) loads
+  with the page — refresh once after a rebuild.
+Diagnostics for both halves land in `<tmp>/dsh-profiling-report/`: `host-watch.jsonl` records the
+resolved roots, scans and publications; `client-status.jsonl` records whether the browser found the
+sidebar services (`{"phase":"register","tabs":true,"right":true}`).
+
 ## Requirements
 
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) CLI **`dsh` ≥ 0.2.2-rc.1** (`dsh --version`)
-- Node **20.18+ / 22.19+ / 24+**
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) CLI **`dsh` `>=0.3.0-rc.4 <0.4.0`** (`dsh --version`)
+- Node **`^24.22.3 || >=26.13.1`**
 - **Web** profile (`dsh web`) or the **desktop** app. The desktop profile is Electron-managed: install into it with `dsh plugin --profile desktop add <tarball>` while the app is closed, then start the app again.
 
 ## Install (local / linked)
@@ -112,7 +157,7 @@ node scripts/verify-skill-dropin.mjs --skill <dir>   # verify another skill dire
 pnpm run e2e:smoke
 ```
 
-`pnpm run check` runs typecheck, `pnpm test`, build, vendor drift, skill verification, and the e2e smoke. CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. With `CI=true`, the smoke treats missing required artifacts and HTML conversion failures as fatal; local runs still warn and skip HTML conversion only on network errors. The optional `dsh` profile install check stays optional in local and CI runs. Node test runner tests load TypeScript through `tsx`, which works on the minimum Node 20 runtime; Vitest tests run in happy-dom. Run `pnpm run test:coverage` to enforce the client/viewer coverage thresholds.
+`pnpm run check` runs typecheck, `pnpm test`, build, vendor drift, skill verification, and the e2e smoke. CI runs `pnpm install --frozen-lockfile --ignore-scripts` (so `prepare` cannot overwrite the committed viewer bundle), `pnpm run typecheck`, `pnpm test`, `pnpm run build`, `pnpm run vendor:check`, `pnpm run verify:skill`, and `pnpm run e2e:smoke` in this directory. With `CI=true`, the smoke treats missing required artifacts and HTML conversion failures as fatal; local runs still warn and skip HTML conversion only on network errors. The optional `dsh` profile install check stays optional in local and CI runs. Node test runner tests load TypeScript through `tsx`, on the supported Node runtime; Vitest tests run in happy-dom. Run `pnpm run test:coverage` to enforce the client/viewer coverage thresholds.
 
 ## Preview modes
 
