@@ -2,9 +2,8 @@
  * Right-sidebar profiling reports.
  *
  * Profiling reports for a CANN Workbench task are rendered inside the task's
- * Performance analysis page. The old right-sidebar report tabs are never opened
- * automatically; any restored tabs from an earlier session are closed so the
- * CANN Workbench task page is what remains visible.
+ * Performance analysis page. At registration, close restored report tabs in
+ * the mounted session if a CANN Workbench task tab is present there.
  *
  * Every service lookup is optional: the sidebar surfaces are host-provided and
  * differ between the shipped bundles, so a missing service degrades this module
@@ -35,7 +34,6 @@ interface SidebarRightFace {
   mounted?: { getSnapshot?: () => string | undefined }
   openTabs?: {
     getSnapshot?: () => readonly OpenTabRecord[]
-    subscribe?: (listener: () => void) => () => void
   }
 }
 
@@ -131,7 +129,7 @@ function ReportTabBody({ props, t }: { props: ReportTabProps; t: Translate }) {
     className: 'dpr-report-frame',
     title: reportId,
     srcDoc: html,
-    sandbox: 'allow-scripts allow-same-origin allow-popups allow-downloads',
+    sandbox: 'allow-scripts allow-popups allow-downloads',
   })
 }
 
@@ -186,7 +184,7 @@ export function setupReportTabs(ctx: ReportTabsContext, t: Translate): void {
     }
     registered = true
     void postStatus({ phase: 'register', tabs: true, right: true })
-    dismissReportTabs(ctx)
+    dismissRestoredReportTabs(ctx)
     return true
   }
 
@@ -245,64 +243,29 @@ export function setupReportTabs(ctx: ReportTabsContext, t: Translate): void {
  * Close any restored right-sidebar report tabs and reveal the CANN Workbench
  * task page that they may have hidden. Reports stay inside Performance analysis.
  */
-export function dismissReportTabs(ctx: ReportTabsContext): void {
-  ctx.effect(() => {
-    let disposed = false
-    let busy = false
-    let unsubscribe: (() => void) | undefined
+function dismissRestoredReportTabs(ctx: ReportTabsContext): void {
+  const right = lookup<SidebarRightFace>(ctx, 'sidebarRight')
+  const sessionId = right?.mounted?.getSnapshot?.()
+  const tabs = right?.openTabs?.getSnapshot?.()
+  if (!right || !sessionId || !Array.isArray(tabs)) return
+  const taskTab = tabs.find(tab => tab.kind === TASK_TAB_KIND && tab.sessionId === sessionId)
+  if (!taskTab) return
 
-    const tick = (): void => {
-      if (disposed || busy) return
-      const right = lookup<SidebarRightFace>(ctx, 'sidebarRight')
-      const inventory = right?.openTabs
-      if (!right || !inventory || typeof inventory.getSnapshot !== 'function') return
-      const tabs = inventory.getSnapshot()
-      if (!Array.isArray(tabs)) return
-      const reports = tabs.filter(tab => tab.kind === REPORT_TAB_KIND)
-      if (reports.length === 0) return
-      busy = true
-      try {
-        for (const tab of reports) {
-          try {
-            if (typeof right.closeIn === 'function') right.closeIn(tab.sessionId, tab.tabId)
-            else if (typeof right.close === 'function') right.close(tab.tabId)
-          } catch {
-            /* the tab may already be closing */
-          }
-        }
-        const mounted = typeof right.mounted?.getSnapshot === 'function'
-          ? right.mounted.getSnapshot() : undefined
-        const taskTab = tabs.find(tab =>
-          tab.kind === TASK_TAB_KIND && (mounted === undefined || tab.sessionId === mounted))
-        if (taskTab && typeof right.openResource === 'function') {
-          try { right.openResource(taskTab.contentId, { kind: taskTab.kind }) } catch {
-            /* the task page may not be restorable in this session */
-          }
-        }
-        void postStatus({ phase: 'dismiss', closed: reports.length })
-      } finally {
-        busy = false
-      }
+  let closed = 0
+  for (const tab of tabs) {
+    if (tab.kind !== REPORT_TAB_KIND || tab.sessionId !== sessionId) continue
+    try {
+      if (right.closeIn) right.closeIn(sessionId, tab.tabId)
+      else if (right.close) right.close(tab.tabId)
+      else continue
+      closed += 1
+    } catch {
+      /* The restored tab may already be closing. */
     }
-
-    const subscribe = (): void => {
-      const inventory = lookup<SidebarRightFace>(ctx, 'sidebarRight')?.openTabs
-      if (!unsubscribe && inventory && typeof inventory.subscribe === 'function') {
-        unsubscribe = inventory.subscribe(tick)
-      }
-    }
-
-    tick()
-    subscribe()
-    const offService = typeof ctx.on === 'function'
-      ? ctx.on('internal/service', () => { subscribe() })
-      : undefined
-    const timer = window.setInterval(tick, 1000)
-    return () => {
-      disposed = true
-      window.clearInterval(timer)
-      unsubscribe?.()
-      if (typeof offService === 'function') offService()
-    }
-  }, `${NS}: dismiss report tabs`)
+  }
+  if (closed === 0) return
+  try { right.openResource?.(taskTab.contentId, { kind: taskTab.kind }) } catch {
+    /* The task page may not be restorable in this session. */
+  }
+  void postStatus({ phase: 'dismiss', closed })
 }

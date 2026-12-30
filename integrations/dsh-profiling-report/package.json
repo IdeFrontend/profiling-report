@@ -35,6 +35,7 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
+    "scripts/stage-npu-rep.mjs",
     "cordis.patch.yml",
     "skills/**",
     "vendor/npu-rep-html.mjs",

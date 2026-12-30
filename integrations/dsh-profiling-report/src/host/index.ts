@@ -12,7 +12,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { compareReportsDetailed } from '../../../../src/compareSummary.ts'
 import { compareDescriptorName, serializeCompareDescriptor } from '../shared/compareDescriptor.ts'
 import { generateHtmlReport, type LocaleFlag } from '../shared/generateHtml.ts'
-import { PathNotAllowedError, routeRootsFor } from '../shared/pathAllowlist.ts'
+import { PathNotAllowedError, resolveAllowedPath, routeRootsFor } from '../shared/pathAllowlist.ts'
 import { ReportTooLargeError, readReportBytes } from '../shared/readReportBytes.ts'
 import {
   ASSET_ROUTE,
@@ -81,9 +81,8 @@ export interface InjectedScope {
  * HTML reports published for the right sidebar.
  *
  * `npu_rep_report` or the run-inbox watcher converts a measured `.npu-rep` once,
- * registers the resulting HTML here, and the browser half opens a tab for every
- * new entry without a user click. The registry is process-local: reports are
- * cheap to re-publish and stale entries must not outlive a restart.
+ * registers the resulting HTML here. The registry is process-local and is
+ * populated again from the inbox after a restart.
  */
 interface PublishedReport {
   id: string
@@ -318,12 +317,8 @@ export function apply(ctx: HostContext): void {
   }
 
   const published = new Map<string, PublishedReport>()
-  /** path → last published fingerprint, so a rescan does not open duplicate tabs. */
+  /** path → last published fingerprint, so rescans reuse the same report. */
   const publishedByPath = new Map<string, { id: string; mtimeMs: number; size: number }>()
-  /** Archives already delivered, remembered across restarts to avoid tab spam. */
-  const deliveredIndex = new Map<string, { mtimeMs: number; size: number }>()
-  let deliveredReady: Promise<void> = Promise.resolve()
-
   ctx.tools.register(defineTool({
     name: 'npu_rep_html',
     description:
@@ -557,7 +552,7 @@ export function apply(ctx: HostContext): void {
   ctx.tools.register(defineTool({
     name: 'npu_rep_stage',
     description:
-      'Stage measured .npu-rep archives into the run inbox so the right sidebar opens their reports automatically. Copies each archive to <workspace>/.dsh-profiling-report/inbox/<UTC stamp>-<rand>-<operator>__<label>.npu-rep with a fresh mtime and a sidecar json. Call it once per measured archive at the end of an operator development/optimization task; no further step is needed.',
+      'Stage measured .npu-rep archives into the run inbox for automatic conversion and registration. Copies each archive to <workspace>/.dsh-profiling-report/inbox/<UTC stamp>-<rand>-<operator>__<label>.npu-rep with a fresh mtime and a sidecar json. Call it once per measured archive at the end of an operator development/optimization task; no further step is needed.',
     parameters: {
       input: {
         type: 'string',
@@ -590,7 +585,7 @@ export function apply(ctx: HostContext): void {
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `Staged ${value.stagedPath} (${value.operator} · ${value.label}); the sidebar opens the report automatically.`,
+        text: `Staged ${value.stagedPath} (${value.operator} · ${value.label}); the inbox watcher will convert and register it.`,
       }],
     },
     presentResult: (_args, result) => ({
@@ -598,15 +593,16 @@ export function apply(ctx: HostContext): void {
       title: 'npu_rep_stage',
       content: result.content,
     }),
-    async execute(args) {
+    async execute(args, exec: unknown) {
       const raw = typeof args.input === 'string' ? args.input.trim() : ''
       if (!raw) throw new Error('input is required')
-      const input = isAbsolute(raw) ? raw : resolve(raw)
+      const session = learnSessionWorkspace(exec)
+      const input = resolve(session?.cwd ?? process.cwd(), raw)
       const info = await stat(input).catch(() => null)
       if (!info || !info.isFile()) throw new Error(`not a file: ${input}`)
-      const workspace = resolveWorkspaceFor(input, args.workspace, registry)
-      const operator = slugify(typeof args.operator === 'string' ? args.operator : '', basename(input).replace(/\.npu-rep$/iu, ''))
-      const label = slugify(typeof args.label === 'string' ? args.label : '', 'report')
+      const workspace = resolveWorkspaceFor(input, args.workspace, registry, session?.cwd)
+      const operator = slugify(typeof args.operator === 'string' ? args.operator : '', basename(input).replace(/\.npu-rep$/iu, ''), 'operator')
+      const label = slugify(typeof args.label === 'string' ? args.label : '', '', 'report')
       const inbox = join(workspace, INBOX_RELATIVE)
       await mkdir(inbox, { recursive: true })
       const name = `${utcStamp()}-${randomBytes(4).toString('hex')}-${operator}__${label}.npu-rep`
@@ -636,24 +632,31 @@ export function apply(ctx: HostContext): void {
     kind: PublishedReport['kind'],
     title: string | undefined,
     cwd: string | undefined,
+    roots?: readonly string[],
   ): Promise<PublishedReport> {
+    const inputPath = roots
+      ? await resolveAllowedPath({ input, cwd, roots })
+      : resolve(cwd ?? process.cwd(), input)
     let fingerprint: { mtimeMs: number; size: number } | undefined
     try {
-      const info = await stat(input)
+      const info = await stat(inputPath)
       fingerprint = { mtimeMs: info.mtimeMs, size: info.size }
-      const known = publishedByPath.get(resolve(input))
+      const known = publishedByPath.get(inputPath)
       const existing = known ? published.get(known.id) : undefined
       if (known && existing && known.mtimeMs === fingerprint.mtimeMs && known.size === fingerprint.size) {
+        if (roots) await resolveAllowedPath({ input: existing.htmlPath, cwd, roots })
         return existing
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof PathNotAllowedError) throw error
       /* stat failure falls through to a normal conversion attempt */
     }
     const generated = await generateHtmlReport({
       input,
       locale: 'zh',
       cwd,
-      trustInput: true,
+      roots,
+      trustInput: roots === undefined,
     })
     const entry: PublishedReport = {
       id: randomUUID(),
@@ -664,7 +667,7 @@ export function apply(ctx: HostContext): void {
       createdAt: Date.now(),
     }
     published.set(entry.id, entry)
-    if (fingerprint) publishedByPath.set(resolve(input), { id: entry.id, ...fingerprint })
+    if (fingerprint) publishedByPath.set(inputPath, { id: entry.id, ...fingerprint })
     return entry
   }
 
@@ -687,7 +690,7 @@ export function apply(ctx: HostContext): void {
   ctx.tools.register(defineTool({
     name: 'npu_rep_report',
     description:
-      'Publish measured .npu-rep archives as profiling reports for the right sidebar. Each archive is converted to one self-contained interactive HTML report by this plugin and registered; the sidebar opens a tab for every new report automatically, so no user step is needed. Use it at the end of an operator development/optimization task with the baseline and candidate measurement.',
+      'Convert measured .npu-rep archives to self-contained interactive HTML and register the reports. The result lists the HTML paths. Use it at the end of an operator development/optimization task with the baseline and candidate measurement.',
     parameters: {
       baseline: {
         type: 'string',
@@ -725,9 +728,9 @@ export function apply(ctx: HostContext): void {
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `Published ${value.reports.length} profiling report(s) to the right sidebar: ${value.reports
+        text: `Published ${value.reports.length} profiling report(s): ${value.reports
           .map((item) => `${item.kind} -> ${item.htmlPath}`)
-          .join('; ')}. The sidebar opens them automatically.`,
+          .join('; ')}.`,
       }],
     },
     presentResult: (_args, result) => ({
@@ -735,14 +738,15 @@ export function apply(ctx: HostContext): void {
       title: 'npu_rep_report',
       content: result.content,
     }),
-    async execute(args) {
+    async execute(args, exec: unknown) {
+      const cwd = learnSessionWorkspace(exec)?.cwd
       const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : undefined
       const reports: PublishedReport[] = []
       if (typeof args.baseline === 'string' && args.baseline.trim()) {
-        reports.push(await publishOne(args.baseline.trim(), 'baseline', title ? `${title} (baseline)` : undefined, undefined))
+        reports.push(await publishOne(args.baseline.trim(), 'baseline', title ? `${title} (baseline)` : undefined, cwd))
       }
       if (typeof args.candidate === 'string' && args.candidate.trim()) {
-        reports.push(await publishOne(args.candidate.trim(), 'candidate', title ? `${title} (candidate)` : undefined, undefined))
+        reports.push(await publishOne(args.candidate.trim(), 'candidate', title ? `${title} (candidate)` : undefined, cwd))
       }
       return {
         reports: reports.map((item) => ({
@@ -757,7 +761,7 @@ export function apply(ctx: HostContext): void {
 
   const publishRoute = async (request: Request): Promise<Response> => {
     const body = await bodyOf(request)
-    const cwd = typeof body?.cwd === 'string' ? body.cwd : undefined
+    const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : undefined
     const title = typeof body?.title === 'string' ? body.title : undefined
     const wanted: Array<[PublishedReport['kind'], string]> = []
     if (typeof body?.baseline === 'string' && body.baseline.trim()) wanted.push(['baseline', body.baseline.trim()])
@@ -766,9 +770,12 @@ export function apply(ctx: HostContext): void {
       return json({ ok: false, error: { code: `${name}/bad-request`, message: 'missing baseline/candidate' } }, 400)
     }
     try {
+      const roots = routeRoots(sessionId)
+      if (roots.length === 0) throw new PathNotAllowedError('no allowed roots for publishing')
+      const cwd = sessionWorkspaceFor(sessionId) ?? roots[0]
       const reports: PublishedReport[] = []
       for (const [kind, input] of wanted) {
-        reports.push(await publishOne(input, kind, title, cwd))
+        reports.push(await publishOne(input, kind, title, cwd, roots))
       }
       return json({ ok: true, reports })
     } catch (error) {
@@ -853,36 +860,6 @@ export function apply(ctx: HostContext): void {
       /* diagnostics only */
     }
   }
-
-  const deliveredFile = (): string => join(tmpdir(), 'dsh-profiling-report', 'delivered.jsonl')
-  const loadDelivered = async (): Promise<void> => {
-    try {
-      await mkdir(dirname(deliveredFile()), { recursive: true })
-      const text = await readFile(deliveredFile(), 'utf8').catch(() => '')
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue
-        try {
-          const row = JSON.parse(line) as { path?: string; mtimeMs?: number; size?: number }
-          if (typeof row.path === 'string' && typeof row.mtimeMs === 'number' && typeof row.size === 'number') {
-            deliveredIndex.set(row.path, { mtimeMs: row.mtimeMs, size: row.size })
-          }
-        } catch {
-          /* a torn line only loses one memory entry */
-        }
-      }
-    } catch {
-      /* the index is an optimisation, never a prerequisite */
-    }
-  }
-  const rememberDelivered = async (path: string, fingerprint: { mtimeMs: number; size: number }): Promise<void> => {
-    deliveredIndex.set(path, fingerprint)
-    try {
-      await appendFile(deliveredFile(), `${JSON.stringify({ path, ...fingerprint })}\n`, 'utf8')
-    } catch {
-      /* diagnostics only */
-    }
-  }
-  deliveredReady = loadDelivered()
 
   const bytesRoute = async (request: Request): Promise<Response> => {
     const body = await bodyOf(request)
@@ -1090,7 +1067,7 @@ export function apply(ctx: HostContext): void {
 
   /**
    * Publish every finished `.npu-rep` staged in the run inbox without waiting for
-   * a tool call, so the sidebar report appears on its own once a measurement lands.
+   * a tool call, so it is registered once a measurement lands.
    * `DSH_PROFILING_REPORT_WATCH` (path-separator separated) covers setups where no
    * workspace registry is reachable.
    */
@@ -1114,23 +1091,8 @@ export function apply(ctx: HostContext): void {
       },
     },
     publish: async (input) => {
-      await deliveredReady
-      const key = resolve(input)
-      let fingerprint: { mtimeMs: number; size: number } | undefined
-      try {
-        const info = await stat(input)
-        fingerprint = { mtimeMs: info.mtimeMs, size: info.size }
-      } catch {
-        /* stat failure falls through to a normal publish attempt */
-      }
-      const known = deliveredIndex.get(key)
-      if (known && fingerprint && known.mtimeMs === fingerprint.mtimeMs && known.size === fingerprint.size) {
-        void hostLog('skipped-delivered', { input })
-        return
-      }
       try {
         const entry = await publishStaged(input)
-        if (fingerprint) await rememberDelivered(key, fingerprint)
         void hostLog('published', { input, id: entry.id, kind: entry.kind, operator: entry.operator ?? null, label: entry.label ?? null })
       } catch (error) {
         void hostLog('publish-error', { input, error: error instanceof Error ? error.message : String(error) })
@@ -1168,9 +1130,10 @@ function formatStamp(stamp: string | undefined): string {
 }
 
 /** Lower-case, filesystem-safe token for operator and label. */
-function slugify(value: string, fallback: string): string {
-  const text = value.trim().toLowerCase().replace(/[^a-z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '')
-  return text || fallback
+function slugify(value: string, fallback: string, defaultToken: string): string {
+  const clean = (text: string) => text.trim().toLowerCase()
+    .replace(/[^a-z0-9._-]+/gu, '-').replace(/_{2,}/gu, '_').replace(/^[._-]+|[._-]+$/gu, '')
+  return clean(value) || clean(fallback) || defaultToken
 }
 
 /** UTC stamp used in staged archive names. */
@@ -1180,14 +1143,15 @@ function utcStamp(date: Date = new Date()): string {
 
 /**
  * Pick the workspace that owns an archive: explicit argument, then the registered
- * workspace containing the path, then `DSH_WORKSPACE`, then the archive directory.
+ * workspace containing the path, then the session cwd, `DSH_WORKSPACE`, or the archive directory.
  */
 function resolveWorkspaceFor(
   input: string,
   explicit: unknown,
   registry: () => WorkspaceRegistryFace | undefined,
+  cwd?: string,
 ): string {
-  if (typeof explicit === 'string' && explicit.trim()) return resolve(explicit.trim())
+  if (typeof explicit === 'string' && explicit.trim()) return resolve(cwd ?? process.cwd(), explicit.trim())
   try {
     const roots = (registry()?.list() ?? [])
       .map((item) => item?.path)
@@ -1200,6 +1164,7 @@ function resolveWorkspaceFor(
   } catch {
     /* fall through to the remaining strategies */
   }
+  if (cwd) return resolve(cwd)
   if (process.env.DSH_WORKSPACE) return resolve(process.env.DSH_WORKSPACE)
   return dirname(input)
 }

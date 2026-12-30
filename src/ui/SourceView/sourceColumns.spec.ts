@@ -53,4 +53,21 @@ describe('visibleMetricsColumns', () => {
       'Instructions Executed',
     );
   });
+
+  it('PR-SOURCE-052: localizes remaining Source metric headers in zh-CN', () => {
+    const remaining = [
+      ['tickCount', 'Instruction Ticks', '指令周期'],
+      ['relTime', 'Relative Time', '相对时间'],
+      ['vectorUtilization', 'Vector Utilization', 'Vector利用率'],
+      ['cacheLineCount', 'Cache Line Count', '缓存行数量'],
+      ['cacheLineUtilization', 'Cache Line Utilization', '缓存行利用率'],
+      ['ubBankConflict', 'UB Bank Conflict', 'UB Bank冲突'],
+      ['activeThreads', 'Active Threads', '活跃线程'],
+      ['ubCrossInstructionBankConflicts', 'Cross-Instruction Bank Conflicts', '跨指令Bank冲突'],
+    ] as const;
+    for (const [id, en, zh] of remaining) {
+      expect(sourceColumnLabel({ id, label: en }, 'zh-CN')).toBe(zh);
+      expect(sourceColumnLabel({ id, label: en }, 'en')).toBe(en);
+    }
+  });
 });

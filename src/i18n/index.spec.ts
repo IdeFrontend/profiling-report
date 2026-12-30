@@ -50,6 +50,18 @@ describe('i18n', () => {
     expect(t('sourceColumnWarpOccupancy', 'en')).toBe('Warp Occupancy');
     expect(t('sourceColumnSimdStallSampling', 'zh-CN')).toBe('SIMD 停顿采样');
     expect(t('sourceColumnSimdStallSampling', 'en')).toBe('SIMD Stall Sampling');
+    expect(t('sourceColumnInstructionTicks', 'zh-CN')).toBe('指令周期');
+    expect(t('sourceColumnRelativeTime', 'zh-CN')).toBe('相对时间');
+    expect(t('sourceColumnVectorUtilization', 'zh-CN')).toBe('Vector利用率');
+    expect(t('sourceColumnCacheLineCount', 'zh-CN')).toBe('缓存行数量');
+    expect(t('sourceColumnCacheLineUtilization', 'zh-CN')).toBe('缓存行利用率');
+    expect(t('sourceColumnUbBankConflict', 'zh-CN')).toBe('UB Bank冲突');
+    expect(t('sourceColumnActiveThreads', 'zh-CN')).toBe('活跃线程');
+    expect(t('sourceColumnCrossInstructionBankConflicts', 'zh-CN')).toBe('跨指令Bank冲突');
+    expect(t('sourceColumnInstructionTicks', 'en')).toBe('Instruction Ticks');
+    expect(t('sourceColumnCrossInstructionBankConflicts', 'en')).toBe(
+      'Cross-Instruction Bank Conflicts',
+    );
     expect(t('sourceTipTotalCount', 'zh-CN')).toBe('总指令数：');
     expect(t('sourceTipTotalCount', 'en')).toBe('Total Instructions Count:');
     expect(t('sourceTipCategory', 'zh-CN')).toBe('类别');

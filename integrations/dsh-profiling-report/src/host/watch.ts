@@ -2,9 +2,8 @@
  * Automatic report publication.
  *
  * The `npu_rep_report` tool lets an agent publish a measured pair on purpose, but
- * the sidebar must end up with a report even when nobody calls it: as soon as a
- * finished `.npu-rep` lands in a workspace, this watcher converts it and
- * registers it, and the browser half opens the tab by itself.
+ * the run inbox can publish reports without an explicit conversion call.
+ * The watcher converts and registers finished `.npu-rep` archives.
  *
  * Scanning is deliberately bounded: a small depth, a hard file cap, and the usual
  * heavy directories skipped, so a 5 s tick stays cheap on a real workspace.
@@ -118,13 +117,13 @@ export function watchArchives(options: WatchingOptions): () => void {
           }
           const previous = seen.get(archive)
           if (previous && previous.mtimeMs === info.mtimeMs && previous.size === info.size) continue
-          seen.set(archive, { mtimeMs: info.mtimeMs, size: info.size })
           // Age gate: a task produces fresh archives; everything else in the
-          // workspace (fixtures, examples, old experiments) must not open tabs.
+          // workspace (fixtures, examples, old experiments) stays unpublished.
           if (options.maxAgeMs !== undefined && Date.now() - info.mtimeMs > options.maxAgeMs) continue
           budget -= 1
           try {
             await options.publish(archive)
+            seen.set(archive, { mtimeMs: info.mtimeMs, size: info.size })
             log(`published ${archive}`)
           } catch (error) {
             log(`publish failed for ${archive}: ${error instanceof Error ? error.message : String(error)}`)

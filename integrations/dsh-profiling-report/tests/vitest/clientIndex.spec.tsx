@@ -284,25 +284,24 @@ describe('apply registration and whenDocumentPreviews', () => {
 
   it('resolves documentPreviews from the internal service event', () => {
     const services: { current?: { register: ReturnType<typeof vi.fn> } } = {}
-    let listener: ((...args: unknown[]) => void) | undefined
-    const disposeListener = vi.fn()
+    const listeners = new Set<(...args: unknown[]) => void>()
     const documentPreviews = { register: vi.fn(() => () => undefined) }
     const context = makeContext({
       get: vi.fn((name: string) => name === 'documentPreviews' ? services.current : undefined),
       on: vi.fn((event: string, callback: (...args: unknown[]) => void) => {
-        if (event === 'internal/service') listener = callback
-        return disposeListener
+        if (event === 'internal/service') listeners.add(callback)
+        return () => { listeners.delete(callback) }
       }),
     })
     apply(context.ctx)
-    expect(listener).toBeTypeOf('function')
-    listener!('other')
+    expect(listeners.size).toBeGreaterThan(0)
+    for (const listener of listeners) listener('other')
     expect(documentPreviews.register).not.toHaveBeenCalled()
     services.current = documentPreviews
-    listener!('documentPreviews')
+    for (const listener of listeners) listener('documentPreviews')
     expect(documentPreviews.register).toHaveBeenCalledTimes(2)
     context.dispose()
-    expect(disposeListener).toHaveBeenCalled()
+    expect(listeners.size).toBe(0)
   })
 
   it('errors after the documentPreviews poll timeout', () => {

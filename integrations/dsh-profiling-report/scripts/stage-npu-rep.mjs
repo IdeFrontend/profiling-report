@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Stage a measured `.npu-rep` for the right sidebar.
+ * Stage a measured `.npu-rep` for the report registry.
  *
  * A report tab must belong to exactly one operator run, so every archive is
  * copied into the run inbox with an unambiguous name:
  *
  *   <workspace>/.dsh-profiling-report/inbox/<UTC stamp>-<rand>-<operator>__<label>.npu-rep
  *
- * The plugin watches only that inbox, parses the name, and shows the tab with the
+ * The plugin watches only that inbox, parses the name, and registers the report with the
  * operator, timestamp and label. Nothing else in the workspace is ever published.
  *
  * Usage:
@@ -50,7 +50,7 @@ function findWorkspace(explicit) {
 
 function slug(value, fallback) {
   const text = String(value ?? '').trim().toLowerCase()
-  const cleaned = text.replace(/[^a-z0-9._-]+/gu, '-').replace(/^-+|-+$/gu, '')
+  const cleaned = text.replace(/[^a-z0-9._-]+/gu, '-').replace(/_{2,}/gu, '_').replace(/^[._-]+|[._-]+$/gu, '')
   return cleaned || fallback
 }
 

@@ -33,7 +33,7 @@ function createHarness(initial: Record<string, unknown> = {}) {
   return { ctx, t: (key: string) => key, services, status, opened, closed, revealed, registeredTabs, registeredSlots, disposers, listeners }
 }
 
-function createSidebarRight(h: ReturnType<typeof createHarness>) {
+function createSidebarRight(h: ReturnType<typeof createHarness>, withTask = true) {
   return {
     openTab: (id: string, options?: unknown) => { h.opened.push({ id, options }) },
     openResource: (address: string, options?: unknown) => { h.revealed.push({ address, options }) },
@@ -42,7 +42,8 @@ function createSidebarRight(h: ReturnType<typeof createHarness>) {
     openTabs: {
       getSnapshot: () => [
         { sessionId: 'session-1', tabId: 'report-tab', kind: REPORT_TAB_ID, contentId: 'report-content' },
-        { sessionId: 'session-1', tabId: 'task-tab', kind: 'cannTask', contentId: 'dsh-resource://cann-task/ws/task' },
+        { sessionId: 'session-2', tabId: 'other-report', kind: REPORT_TAB_ID, contentId: 'other-report-content' },
+        ...(withTask ? [{ sessionId: 'session-1', tabId: 'task-tab', kind: 'cannTask', contentId: 'dsh-resource://cann-task/ws/task' }] : []),
       ],
       subscribe: () => () => {},
     },
@@ -132,9 +133,25 @@ describe('report tabs sidebar registration', () => {
       assert.equal(h.closed.length, 1)
       assert.equal(h.revealed.length, 1)
       assert.ok(!h.status.some((item) => item.phase === 'waiting'))
+      h.listeners.get('internal/service')?.('sidebarRight')
+      assert.equal(h.closed.length, 1)
     } finally {
       h.disposers.forEach((dispose) => dispose())
       restore()
     }
   })
+  it('keeps report tabs in a session without a Workbench task', () => {
+    const h = createHarness({ sidebarRightTabs: { register: () => () => {} } })
+    h.services.sidebarRight = createSidebarRight(h, false)
+    const restore = installGlobals(h.status)
+    try {
+      setupReportTabs(h.ctx, h.t)
+      assert.deepEqual(h.closed, [])
+      assert.deepEqual(h.revealed, [])
+    } finally {
+      h.disposers.forEach((dispose) => dispose())
+      restore()
+    }
+  })
+
 })

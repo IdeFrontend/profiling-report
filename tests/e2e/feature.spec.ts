@@ -3153,7 +3153,8 @@ test('PR-SOURCE-031: import source pick keeps natural width with 96px floor in o
   expect(enNarrowLabelState.whiteSpace).toBe('nowrap');
   expect(enNarrowLabelState.scrollWidth).toBeGreaterThan(enNarrowLabelState.clientWidth);
 
-  await page.setViewportSize({ width: 1024, height: 900 });
+  // Only the Source bar carries the pick in Source and SASS, so zh-CN wraps at a narrower width.
+  await page.setViewportSize({ width: 760, height: 900 });
   await page.goto('/');
   await expect(page.getByTestId('profiling-report')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('tab-source')).toBeVisible({ timeout: 30_000 });

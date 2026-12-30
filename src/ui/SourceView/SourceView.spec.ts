@@ -505,6 +505,27 @@ describe('SourceView', () => {
     );
   });
 
+  it('PR-SOURCE-031: Source and SASS shows the import button only on the Source pane bar', async () => {
+    const wrapper = mount(SourceView, {
+      props: { model: mockSourceCorrelation(), workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(false);
+
+    await pickNavigate(wrapper, 'source-view-select', 'asm');
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="source-asm-workspace-hint"]').trigger('click');
+    expect(wrapper.emitted('pick-workspace')).toHaveLength(1);
+
+    await pickNavigate(wrapper, 'source-view-select', 'source');
+    expect(wrapper.find('[data-testid="source-workspace-hint"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('a load error clears the stale source caret and document row', async () => {
     const wrapper = mount(SourceView, { props: { model: mockSourceCorrelation() } });
     await flushPromises();
@@ -2396,7 +2417,8 @@ describe('SourceView', () => {
     expect(twoLineNav?.[1]).toMatch(/overflow:\s*hidden/);
     const twoLineNavWithPick = /\.pr-source-view--pane-bars-two \.pr-source-view__pane-bar--has-pick \.pr-source-view__pane-bar-nav\s*\{([^}]*)\}/.exec(viewSrc);
     expect(twoLineNavWithPick?.[1]).toMatch(/max-width:\s*max\(44px,\s*calc\(100% - 106px\)\)/);
-    expect(bars.every((b) => b.classes().includes('pr-source-view__pane-bar--has-pick'))).toBe(true);
+    expect(bars[0]!.classes()).toContain('pr-source-view__pane-bar--has-pick');
+    expect(bars[1]!.classes()).not.toContain('pr-source-view__pane-bar--has-pick');
     wrapper.unmount();
   });
 
@@ -2911,8 +2933,16 @@ describe('SourceView', () => {
     expect(missingEnCard.get('[data-testid="source-view-asm-workspace-pick"]').text()).toBe(
       t('sourceImport', 'en'),
     );
-    expect(missingEn.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(true);
+    expect(missingEn.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(false);
     missingEn.unmount();
+
+    const missingAsmOnly = mount(SourceView, {
+      props: { model: empty, locale: 'en', workspaceAvailable: true },
+      attachTo: document.body,
+    });
+    await pickNavigate(missingAsmOnly, 'source-view-select', 'asm');
+    expect(missingAsmOnly.find('[data-testid="source-asm-workspace-hint"]').exists()).toBe(true);
+    missingAsmOnly.unmount();
   });
 
   it('keeps caret and search when resolveSourceFile overlays same-shaped model', async () => {

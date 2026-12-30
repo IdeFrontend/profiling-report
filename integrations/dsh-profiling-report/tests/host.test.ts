@@ -11,6 +11,7 @@ import {
   BYTES_ROUTE,
   HTML_ROUTE,
   MAX_JSON_ENVELOPE_BYTES,
+  PUBLISH_ROUTE,
 } from '../src/shared/routes.ts'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -389,6 +390,55 @@ test('npu_rep_html resolves a workspace-relative input against the session cwd',
     }
     assert.equal(record.input, result.inputPath)
     assert.equal(record.cwd, resolve(workspace))
+  } finally {
+    if (previous === undefined) delete process.env.NPU_REP_HTML
+    else process.env.NPU_REP_HTML = previous
+  }
+})
+
+test('stage resolves the session path and produces unambiguous operator and label tokens', async (t) => {
+  const workspace = await tempDir(t)
+  await writeFile(join(workspace, 'My__Report_.npu-rep'), 'REPORT')
+  const { tools } = bootPlugin()
+  const stage = tools.get('npu_rep_stage')
+  assert.ok(stage)
+  const result = await stage.execute(
+    { input: 'My__Report_.npu-rep', label: '_After__Tune_' },
+    execFor('stage-relative', workspace),
+  ) as { stagedPath: string; operator: string; label: string }
+  assert.equal(result.operator, 'my_report')
+  assert.equal(result.label, 'after_tune')
+  assert.match(result.stagedPath, /-my_report__after_tune\.npu-rep$/)
+  assert.equal(await readFile(result.stagedPath, 'utf8'), 'REPORT')
+})
+
+test('publishing resolves relative paths against the host session and requires route roots', async (t) => {
+  const workspace = await tempDir(t)
+  await writeFile(join(workspace, 'baseline.npu-rep'), 'REPORT')
+  const stubCli = join(workspace, 'stub-cli.mjs')
+  await writeFile(stubCli, [
+    '#!/usr/bin/env node',
+    "import { writeFileSync } from 'node:fs'",
+    'const args = process.argv.slice(2)',
+    "writeFileSync(args[args.indexOf('-o') + 1], args[0])",
+  ].join('\n'))
+  const previous = process.env.NPU_REP_HTML
+  process.env.NPU_REP_HTML = stubCli
+  try {
+    const { tools, routes } = bootPlugin()
+    const publish = tools.get('npu_rep_report')
+    assert.ok(publish)
+    const exec = execFor('publish-relative', workspace)
+    const { reports } = await publish.execute({ baseline: 'baseline.npu-rep' }, exec) as {
+      reports: Array<{ id: string; htmlPath: string }>
+    }
+    assert.equal(reports[0]?.htmlPath, join(workspace, 'baseline.html'))
+    const route = `/${PUBLISH_ROUTE}`
+    const allowed = await postRoute(routes, route, { baseline: 'baseline.npu-rep', sessionId: 'publish-relative' })
+    assert.equal(allowed.status, 200)
+    assert.equal((await allowed.json()).reports[0].id, reports[0]?.id)
+    const unknown = await postRoute(routes, route, { baseline: 'baseline.npu-rep', sessionId: 'unknown-publish-session' })
+    assert.equal(unknown.status, 403)
   } finally {
     if (previous === undefined) delete process.env.NPU_REP_HTML
     else process.env.NPU_REP_HTML = previous
